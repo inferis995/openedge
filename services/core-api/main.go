@@ -1315,8 +1315,7 @@ func main() {
 		{
 			oeeGrp.GET("", oeeHandler.Snapshot)
 			oeeGrp.GET("/history", oeeHandler.History)
-			// Test pre-config: verifica che un tag sia adatto al ruolo
-			// (running BOOL o counter monotono) prima che l'admin salvi.
+			// What a tag did in the last days, before a profile is made on it.
 			oeeGrp.GET("/test-tag/:id", oeeHandler.TestTag)
 			// Profiles CRUD — admin-only sulle scritture. La lettura è
 			// per tutti gli autenticati (la dashboard renderizza la lista).
@@ -1326,19 +1325,16 @@ func main() {
 			oeeGrp.PUT("/profiles/:id", middleware.RequireRole(models.RoleAdmin), oeeHandler.UpdateProfile)
 			oeeGrp.DELETE("/profiles/:id", middleware.RequireRole(models.RoleAdmin), oeeHandler.DeleteProfile)
 
-			// Storico persistente — query del rollup orario/giornaliero
-			// salvato dal cron worker. Range time-bounded; default ultime
-			// 24h se non specificato.
+			// The history: a row for every hour, day and shift, written by
+			// runOEECronWorker, and computed again on demand.
 			oeeHistoryHandler := handlers.NewOEEHistoryHandler(database, oeeHandler)
 			oeeGrp.GET("/history-v2", oeeHistoryHandler.History)
-			// Matrice "OEE per turno × giorno" — aggregata da oee_history
-			// con join sui turni. Funziona dopo che il cron ha popolato
-			// le ore con shift_id stampato.
 			oeeGrp.GET("/by-shift", oeeHistoryHandler.ByShift)
+			oeeGrp.POST("/recompute", middleware.RequireRole(models.RoleAdmin), oeeHistoryHandler.Recompute)
 
 			// Loss tree + Pareto cause + MTBF/MTTR. Popolato in automatico
 			// dal cron worker (PopulateLossEvents).
-			lossesHandler := handlers.NewLossesHandler(database)
+			lossesHandler := handlers.NewLossesHandler(database, oeeHandler)
 			oeeGrp.GET("/loss-tree", lossesHandler.LossTree)
 			oeeGrp.GET("/loss-categories", lossesHandler.ListCategories)
 			oeeGrp.GET("/profiles/:id/reliability", lossesHandler.MTBFMTTR)
@@ -1355,7 +1351,7 @@ func main() {
 			oeeGrp.GET("/hierarchy", oeeHandler.Hierarchy)
 
 			// Export CSV — report professionali scaricabili.
-			exportHandler := handlers.NewOEEExportHandler(database, oeeHandler, oeeHistoryHandler, lossesHandler)
+			exportHandler := handlers.NewOEEExportHandler(database, oeeHandler, lossesHandler)
 			exportPerm := middleware.RequirePermission(database, middleware.PermExportData)
 			oeeGrp.GET("/export/history.csv", exportPerm, exportHandler.ExportHistoryCSV)
 			oeeGrp.GET("/export/by-shift.csv", exportPerm, exportHandler.ExportByShiftCSV)
@@ -1363,9 +1359,7 @@ func main() {
 			oeeGrp.GET("/export/profiles.csv", exportPerm, exportHandler.ExportProfilesCSV)
 		}
 
-		// Cron worker OEE: ogni ora salva snapshot per profilo; a
-		// mezzanotte UTC aggrega in snapshot giornaliero. Ogni 5 minuti
-		// valuta le alert rules. Goroutine dedicata, niente cron lib.
+		// The OEE's history, losses, bands and alert rules.
 		go runOEECronWorker(database, oeeHandler, notifDispatcher)
 
 		// The machines' state, OEE and shift on the namespace (_state, _oee).
@@ -2618,60 +2612,40 @@ func getCloudMQTTConfig(db *sql.DB) *CloudMQTTConfig {
 	}
 }
 
-// runOEECronWorker è la goroutine che alimenta oee_history. Tick "minuto
-// uno" di ogni ora: salva snapshot orario per ogni profilo abilitato +
-// rollup fabbrica. A mezzanotte UTC: aggrega snapshot giornaliero.
-//
-// Idempotente via UNIQUE(profile_id, bucket_start, bucket_size) — se il
-// servizio riparte dopo un crash, il replay non duplica righe.
-//
-// Niente cron expression / libreria esterna: il pattern "wake up al
-// prossimo minuto:zero" è 10 righe di ticker e basta per l'uso.
-func runOEECronWorker(db *sql.DB, oee *handlers.OEEHandler, dispatcher *notifications.Dispatcher) {
+// runOEECronWorker keeps the history of the OEE. Every hour it computes the
+// last two days again (what a gateway kept while it was away arrives late)
+// and records the losses; every five minutes it evaluates the alert rules;
+// once a day it learns again which values the tags usually have. At the
+// start, whatever is missing since the last hour in the history.
+func runOEECronWorker(database *sql.DB, oee *handlers.OEEHandler, dispatcher *notifications.Dispatcher) {
 	log.Println("[OEE-CRON] worker started")
+	// Not on top of the other services' start.
+	time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute + 5*time.Second)))
 
-	// Wait until next minute:00 + 5s di margine — non sovrapporci al
-	// boot di altri servizi e ci diamo tempo che il DB sia stabile.
-	now := time.Now().UTC()
-	next := now.Truncate(time.Minute).Add(time.Minute + 5*time.Second)
-	time.Sleep(time.Until(next))
-
+	var bands, hour time.Time
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
-
-	// Recovery: al boot facciamo un primo snapshot per l'ora corrente
-	// così non si aspetta fino a HH:00 prossimo.
-	if err := handlers.RecordHourlySnapshot(db, oee, time.Now().UTC()); err != nil {
-		log.Printf("[OEE-CRON] initial snapshot failed: %v", err)
-	}
-
-	for t := range ticker.C {
-		u := t.UTC()
-		// All'ora esatta (minuto 0): snapshot orario.
-		if u.Minute() == 0 {
-			if err := handlers.RecordHourlySnapshot(db, oee, u); err != nil {
-				log.Printf("[OEE-CRON] hourly snapshot failed: %v", err)
-			} else {
-				log.Printf("[OEE-CRON] hourly snapshot ok @ %s", u.Format("2006-01-02 15:00"))
+	for t := time.Now(); ; t = <-ticker.C {
+		ctx := context.Background()
+		// First: without the bands there is nothing to measure some lines by.
+		if t.Sub(bands) >= 24*time.Hour {
+			db.KeepTagBands(database)
+			bands = t
+		}
+		// By the clock and not by the minute: a tick that was missed while
+		// something took long must not skip an hour.
+		if at := t.Truncate(time.Hour); at.After(hour) {
+			hour = at
+			if err := oee.KeepHistory(ctx, t); err != nil {
+				log.Printf("[OEE-CRON] history: %v", err)
 			}
-			// Loss events: ogni ora cattura allarmi critical chiusi nelle
-			// ultime 2h + maintenance setup. Idempotente.
-			if err := handlers.PopulateLossEvents(db, u); err != nil {
-				log.Printf("[OEE-CRON] populate loss events failed: %v", err)
-			}
-			// Mezzanotte UTC: aggregazione giornaliera del giorno precedente.
-			if u.Hour() == 0 {
-				if err := handlers.RecordDailySnapshot(db, oee, u); err != nil {
-					log.Printf("[OEE-CRON] daily snapshot failed: %v", err)
-				} else {
-					log.Println("[OEE-CRON] daily snapshot ok")
-				}
+			if err := handlers.PopulateLossEvents(ctx, database, t); err != nil {
+				log.Printf("[OEE-CRON] losses: %v", err)
 			}
 		}
-		// Ogni 5 minuti: valuta alert rules.
-		if u.Minute()%5 == 0 {
-			if err := handlers.EvaluateAlertRules(db, dispatcher, u); err != nil {
-				log.Printf("[OEE-CRON] evaluate alert rules failed: %v", err)
+		if t.Minute()%5 == 0 {
+			if err := handlers.EvaluateAlertRules(ctx, database, dispatcher, t); err != nil {
+				log.Printf("[OEE-CRON] alert rules: %v", err)
 			}
 		}
 	}

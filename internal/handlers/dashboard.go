@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -55,6 +56,8 @@ type DashboardOverview struct {
 	// profili) la UI mostra un'unica card; in modalità "profiles" mostra
 	// rollup + griglia di card per profilo.
 	OEE *OEEOverview `json:"oee,omitempty"`
+	// OEEError is why there is no OEE when there should be one.
+	OEEError string `json:"oee_error,omitempty"`
 }
 
 // MaintenanceBlock è il widget "manutenzione in corso" della dashboard.
@@ -199,8 +202,12 @@ func (h *DashboardHandler) Overview(c *gin.Context) {
 		resp.Maintenance = h.currentMaintenance(sc)
 	}
 	if h.OEE != nil && on(modules.OEE) {
-		o := h.OEE.overviewFor(ctx, sc.orgPtr())
-		resp.OEE = &o
+		if o, err := h.OEE.overviewFor(sc.orgPtr()); err != nil {
+			log.Printf("[DASHBOARD] OEE: %v", err)
+			resp.OEEError = err.Error()
+		} else {
+			resp.OEE = &o
+		}
 	}
 	c.JSON(http.StatusOK, resp)
 }

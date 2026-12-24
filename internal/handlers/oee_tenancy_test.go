@@ -166,8 +166,8 @@ func TestTheRollupAveragesOneOrganizationsProfiles(t *testing.T) {
 
 func TestAnAlertIsNotifiedWithItsOrganization(t *testing.T) {
 	org := 4
-	if orgOrZero(&org) != 4 || orgOrZero(nil) != 0 {
-		t.Error("orgOrZero")
+	if idOrZero(&org) != 4 || idOrZero(nil) != 0 {
+		t.Error("idOrZero")
 	}
 }
 
