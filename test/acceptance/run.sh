@@ -667,7 +667,7 @@ mosquitto_passwd -b -c "$WORK/ext.passwd" mes mes-secret-2026 > /dev/null
 PIDS+=($!)
 # The historian sends the forwards (and from here on keeps the history).
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 ENCRYPTION_KEY=acceptance-encryption-key-32byte \
-	"$WORK/engine-historian" > "$WORK/historian.log" 2>&1 &
+	HISTORIAN_SPOOL_DIR="$WORK/historian-spool" "$WORK/engine-historian" > "$WORK/historian.log" 2>&1 &
 PIDS+=($!)
 sleep 3
 check "a forward to this server itself is refused" 400 "$(api POST /organizations/2/mqtt-forwards \
