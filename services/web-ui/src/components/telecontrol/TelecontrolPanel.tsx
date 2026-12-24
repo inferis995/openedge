@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { formatBytes, formatLag, telecontrolApi, type TelecontrolLink } from '@/api/utility';
+import { telecontrolApi, type TelecontrolLink } from '@/api/utility';
+import { formatBytes, formatLag } from '@/lib/format';
 import { DiscoveryDialog, Facts, PointTable, Reading, ScanPanel, TagCell } from '@/components/gateways/discovery';
 import { scanRunning, shortTime, useNotice, type PanelProps } from '@/components/gateways/discoveryState';
 import { AlertTriangle, RadioTower } from '@/components/icons';

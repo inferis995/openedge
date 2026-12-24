@@ -13,7 +13,8 @@ import { driverLabel, gatewayName } from '@/lib/gatewayDrivers';
 import { cn } from '@/lib/utils';
 import type { Gateway } from '@/types';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-import { formatBytes, formatLag, utilityApi, type QualityCount, type RemoteGateway } from '@/api/utility';
+import { utilityApi, type QualityCount, type RemoteGateway } from '@/api/utility';
+import { formatBytes, formatLag } from '@/lib/format';
 import { PageHeader } from '@/components/ui/page-header';
 
 type SiteStatus = RemoteGateway['status'];
