@@ -1084,6 +1084,7 @@ func buildClassicTools() []mcpTool {
 	tools = append(tools, batchTools()...)
 	tools = append(tools, assessmentTools()...)
 	tools = append(tools, nis2Tools()...)
+	tools = append(tools, nis2RegisterTools()...)
 	tools = append(tools, otAssetTools()...)
 	tools = append(tools, otIDSRiskTools()...)
 	tools = append(tools, sequenceTools()...)
@@ -1420,6 +1421,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.nis2Tool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.nis2RegisterTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.otAssetTool(name, args); ok {
