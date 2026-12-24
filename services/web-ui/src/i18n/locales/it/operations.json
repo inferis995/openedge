@@ -457,8 +457,8 @@
     "run_summary": "{{ok}} OK, {{failed}} falliti"
   },
   "tvSynoptics": {
-    "empty": "Nessun sinottico pinnato",
-    "go_pin": "Vai ai sinottici e pinna le pagine",
-    "exit": "Esci"
+    "empty": "Nessun sinottico fissato",
+    "go_pin": "Scegli i sinottici",
+    "empty_desc": "Fissa i sinottici da mostrare: qui scorrono uno dopo l’altro."
   }
 }

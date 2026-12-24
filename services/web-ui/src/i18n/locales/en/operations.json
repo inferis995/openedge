@@ -457,8 +457,8 @@
     "run_summary": "{{ok}} OK, {{failed}} failed"
   },
   "tvSynoptics": {
-    "empty": "No pinned synoptics",
-    "go_pin": "Go to synoptics and pin pages",
-    "exit": "Exit"
+    "empty": "No pinned drawing",
+    "go_pin": "Choose the drawings",
+    "empty_desc": "Pin the drawings to show: here they follow one another."
   }
 }

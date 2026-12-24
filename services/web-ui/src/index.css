@@ -409,6 +409,12 @@
     --color-signal-critical: hsl(var(--signal-critical));
     --color-signal-info: hsl(var(--signal-info));
     --color-signal-neutral: hsl(var(--signal-neutral));
+    --color-chart-1: hsl(var(--chart-1));
+    --color-chart-2: hsl(var(--chart-2));
+    --color-chart-3: hsl(var(--chart-3));
+    --color-chart-4: hsl(var(--chart-4));
+    --color-chart-5: hsl(var(--chart-5));
+    --color-chart-6: hsl(var(--chart-6));
     color: var(--color-foreground);
   }
 }
