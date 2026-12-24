@@ -186,7 +186,7 @@
       "retention": "Retention policies, legal holds, signed archives, integrity proofs",
       "validation_pack": "IQ/OQ template for the validation team",
       "settings": "Organization, users, modules, notifications, security, integrations, system",
-      "custom_fields": "Your own fields on orders, lots, machines, articles, work orders: types, rules, roles, starter sets",
+      "custom_fields": "The fields your company adds to orders, lots, machines and other records",
       "articles": "The item master with its custom fields"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",

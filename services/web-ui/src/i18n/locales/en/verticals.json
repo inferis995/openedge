@@ -586,7 +586,8 @@
             "back": "Back to my jobs",
             "load_failed": "Your jobs did not load",
             "logged_h": "{{h}} h logged",
-            "worked_for": "At work for {{time}}, breaks not counted."
+            "worked_for": "At work for {{time}}, breaks not counted.",
+            "resume_first": "Resume the work to tick the steps."
         },
         "alarm": {
             "title": "Alarm",

@@ -4,6 +4,7 @@ import { customFieldsApi, type CustomEntityInfo } from '@/api/customFields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { QueryState } from '@/components/ui/page-state';
+import { cn } from '@/lib/utils';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { fieldLabel } from '@/lib/customFields';
 
@@ -65,10 +66,10 @@ export function PresetsDialog({ open, onOpenChange, entities, existing }: {
                                         {p.fields.map((f) => {
                                             const has = existing.has(`${f.entity}.${f.key}`);
                                             return (
-                                                <li key={`${f.entity}.${f.key}`} className="grid gap-x-4 py-1 sm:grid-cols-3">
-                                                    <span className={has ? 'text-muted-foreground' : 'font-medium'}>{fieldLabel(f, lang)}</span>
+                                                <li key={`${f.entity}.${f.key}`} className="grid grid-cols-2 gap-x-4 py-1 sm:grid-cols-3">
+                                                    <span className={cn(has ? 'text-muted-foreground' : 'font-medium', 'max-sm:row-span-2')}>{fieldLabel(f, lang)}</span>
                                                     <span className="text-muted-foreground">{entityName(f.entity)}</span>
-                                                    <span className="text-muted-foreground">{has ? t('customFields.presets.have') : t(`customFields.type.${f.type}`)}</span>
+                                                    <span className={cn('text-muted-foreground', !has && 'max-sm:hidden')}>{has ? t('customFields.presets.have') : t(`customFields.type.${f.type}`)}</span>
                                                 </li>
                                             );
                                         })}

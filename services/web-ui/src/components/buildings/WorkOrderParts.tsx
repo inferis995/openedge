@@ -100,7 +100,9 @@ export function Steps({ w, big, disabled, onCheck }: { w: WorkOrder; big?: boole
                 <h3 className={cn('font-semibold', big ? 'text-base' : 'text-sm')}>{t('bld.cmms.checklist')}</h3>
                 <span className="text-sm text-muted-foreground">{t('vx.mwo.steps_done', { done: steps.filter((c) => c.done).length, total: steps.length })}</span>
             </div>
-            {w.status !== 'in_progress' && w.allowed.includes('start') && <p className="text-sm text-muted-foreground">{t('vx.mwo.start_first')}</p>}
+            {(w.allowed.includes('start') || w.allowed.includes('resume')) && (
+                <p className="text-sm text-muted-foreground">{t(w.allowed.includes('start') ? 'vx.mwo.start_first' : 'vx.mwo.resume_first')}</p>
+            )}
             <div className="divide-y overflow-hidden rounded-lg border bg-card">
                 {steps.map((c) => (
                     <button key={c.id} type="button" role="checkbox" aria-checked={c.done} disabled={disabled} onClick={() => onCheck(c.id, !c.done)}

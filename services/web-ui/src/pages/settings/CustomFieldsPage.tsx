@@ -175,10 +175,10 @@ export default function CustomFieldsPage() {
                                                     </div>
                                                     <div className="min-w-0 text-muted-foreground">
                                                         <p>{t('customFields.settings.records', { count: usage[f.key] ?? 0 })}</p>
-                                                        {f.required && <p>{t('customFields.settings.required_short')}</p>}
-                                                        {f.visible_roles.length === 1 && f.visible_roles[0] === 'admin' && <p>{t('customFields.settings.visible_admin')}</p>}
+                                                        {f.required && <p className="first-letter:uppercase">{t('customFields.settings.required_short')}</p>}
+                                                        {f.visible_roles.length === 1 && f.visible_roles[0] === 'admin' && <p className="first-letter:uppercase">{t('customFields.settings.visible_admin')}</p>}
                                                         {f.locked_states.length > 0 && (
-                                                            <p>{t('customFields.settings.locked_short', { states: f.locked_states.map((s) => entity?.states.find((x) => x.key === s)?.name[en ? 'en' : 'it'] ?? s).join(', ') })}</p>
+                                                            <p className="first-letter:uppercase">{t('customFields.settings.locked_short', { states: f.locked_states.map((s) => entity?.states.find((x) => x.key === s)?.name[en ? 'en' : 'it'] ?? s).join(', ') })}</p>
                                                         )}
                                                     </div>
                                                 </div>

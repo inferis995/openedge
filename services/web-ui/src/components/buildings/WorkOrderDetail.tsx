@@ -72,8 +72,8 @@ export default function WorkOrderDetail({ id }: { id: number }) {
                 </div>
             </DialogHeader>
 
-            <div className="grid gap-x-8 gap-y-6 border-t pt-5 md:grid-cols-[minmax(0,1fr)_18rem]">
-                <div className="min-w-0 space-y-6">
+            <div className="grid gap-x-8 gap-y-6 border-t pt-5 md:grid-cols-[minmax(0,1fr)_18rem] md:grid-rows-[auto_1fr]">
+                <div className="min-w-0 space-y-6 empty:hidden">
                     {w.description && <p className="max-w-[72ch] whitespace-pre-wrap text-sm">{w.description}</p>}
                     <Steps w={w} disabled={!working || !online} onCheck={(item, done) => check.mutate({ item, done })} />
                     {(working || (w.labor ?? []).length > 0) && (
@@ -96,7 +96,7 @@ export default function WorkOrderDetail({ id }: { id: number }) {
                     )}
                 </div>
 
-                <aside className="min-w-0 space-y-6 md:border-l md:pl-6">
+                <aside className="min-w-0 space-y-6 md:col-start-2 md:row-span-2 md:row-start-1 md:border-l md:pl-6">
                     <DetailList>
                         <DetailItem label={t('bld.cmms.asset')}>{w.asset}</DetailItem>
                         <DetailItem label={t('bld.cmms.assignee')}>{w.assignee}</DetailItem>
@@ -116,11 +116,11 @@ export default function WorkOrderDetail({ id }: { id: number }) {
                         </Field>
                     )}
                     <Block title={t('vx.cmms.costs')}><Costs w={w} /></Block>
-                    <CustomFieldsCard key={`${w.id}-${w.status}`} entity="work_order" id={w.id} plain
+                    <CustomFieldsCard key={`${w.id}-${w.status}`} entity="work_order" id={w.id} compact plain
                         onSaved={() => qc.invalidateQueries({ queryKey: ['cmms-wos'] })} />
                 </aside>
+                <History w={w} />
             </div>
-            <History w={w} />
 
             {w.allowed.some((a) => a !== 'assign') && (
                 <DialogFooter className="sm:items-center">
@@ -210,18 +210,20 @@ function History({ w }: { w: WorkOrder }) {
     const events = w.events ?? [];
     if (events.length === 0) return null;
     return (
-        <section className="space-y-2 border-t pt-5">
+        <section className="min-w-0 space-y-2">
             <h3 className="text-sm font-semibold">{t('vx.cmms.history')}</h3>
-            <ul className="space-y-1.5 text-sm">
+            <ul className="divide-y border-y text-sm">
                 {events.map((e, i) => (
-                    <li key={i} className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 sm:grid-cols-[8rem_8rem_8rem_minmax(0,1fr)]">
+                    <li key={i} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 py-2 sm:grid-cols-[7rem_6rem_minmax(0,1fr)]">
                         <span className="text-muted-foreground"><When at={e.at} /></span>
                         <span className="font-medium">{t(`vx.cmms.event.${e.action}`, { defaultValue: e.action })}</span>
-                        <span className="max-sm:col-start-2">{e.by}</span>
-                        {/* The note of an order just opened is where it comes from. */}
-                        {e.note && <span className="whitespace-pre-wrap text-muted-foreground max-sm:col-start-2">
-                            {e.action === 'create' ? t(`bld.cmms.source_name.${e.note}`, { defaultValue: e.note }) : e.note}
-                        </span>}
+                        <span className="min-w-0 max-sm:col-start-2">
+                            {e.by}
+                            {/* The note of an order just opened is where it comes from. */}
+                            {e.note && <span className="block whitespace-pre-wrap text-muted-foreground">
+                                {e.action === 'create' ? t(`bld.cmms.source_name.${e.note}`, { defaultValue: e.note }) : e.note}
+                            </span>}
+                        </span>
                     </li>
                 ))}
             </ul>

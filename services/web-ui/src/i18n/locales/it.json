@@ -186,7 +186,7 @@
       "retention": "Politiche di conservazione, blocchi legali, archivi firmati, prove di integrità",
       "validation_pack": "Modello IQ/OQ per il gruppo di convalida",
       "settings": "Organizzazione, utenti, moduli, notifiche, sicurezza, integrazioni, sistema",
-      "custom_fields": "I vostri campi su ordini, lotti, macchine, articoli, ordini di lavoro: tipi, regole, ruoli, modelli per settore",
+      "custom_fields": "I campi che la tua azienda aggiunge a ordini, lotti, macchine e altri record",
       "articles": "Anagrafica articoli con i campi personalizzati"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",

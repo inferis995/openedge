@@ -586,7 +586,8 @@
             "back": "Torna ai miei interventi",
             "load_failed": "I tuoi interventi non sono stati caricati",
             "logged_h": "{{h}} h registrate",
-            "worked_for": "Al lavoro da {{time}}, pause escluse."
+            "worked_for": "Al lavoro da {{time}}, pause escluse.",
+            "resume_first": "Riprendi il lavoro per spuntare i passi."
         },
         "alarm": {
             "title": "Allarme",

@@ -174,7 +174,7 @@ export default function CmmsPage() {
                                             {vis('priority') && <TableCell><WorkOrderPriority w={w} /></TableCell>}
                                             {vis('status') && <TableCell><WorkOrderStatus status={w.status} /></TableCell>}
                                             {vis('assignee') && <TableCell>{w.assignee || <span className="text-muted-foreground">{isActive(w.status) ? t('vx.cmms.unassigned') : '—'}</span>}</TableCell>}
-                                            {vis('source') && <TableCell className="text-muted-foreground">{t(`bld.cmms.source_name.${w.source}`)}</TableCell>}
+                                            {vis('source') && <TableCell className="whitespace-nowrap text-muted-foreground">{t(`bld.cmms.source_name.${w.source}`)}</TableCell>}
                                             {vis('total') && <TableCell className="text-right">{w.total_cost > 0 ? money(w.total_cost, lang) : <span className="text-muted-foreground">—</span>}</TableCell>}
                                             {customShown.map((d) => <TableCell key={d.key}><CustomFieldValue def={d} value={w.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
                                         </TableRow>

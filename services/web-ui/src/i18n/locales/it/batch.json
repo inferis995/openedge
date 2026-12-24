@@ -317,7 +317,7 @@
         "was": "{{to}} (prima {{from}})",
         "system": "Sistema",
         "how": {"timer": "Dura {{time}}", "tag": "Finisce quando {{condition}}", "start": "Parte quando {{condition}}"},
-        "now": {"current": "Fase in corso", "next": "Prossima fase", "first": "Prima fase", "waits_operator": "Attende la conferma dell'operatore", "waits_tag": "Finisce quando {{condition}}", "waits_start": "Attende di partire: serve {{condition}}", "remaining": "Mancano {{time}}", "elapsed": "In corso da {{time}}", "to_release": "Da rilasciare", "ready": "Nessuna deviazione aperta: il record si può rilasciare.", "blocked_one": "{{count}} deviazione aperta, da chiudere prima del rilascio.", "blocked_other": "{{count}} deviazioni aperte, da chiudere prima del rilascio.", "see_deviations": "Vedi le deviazioni", "released": "Da {{who}}, {{at}}"},
+        "now": {"current": "Fase in corso", "next": "Prossima fase", "first": "Prima fase", "waits_operator": "Attende la conferma dell'operatore", "waits_tag": "Finisce quando {{condition}}", "waits_start": "Attende di partire: serve {{condition}}", "remaining": "Mancano {{time}}", "elapsed": "In corso da {{time}}", "to_release": "Da rilasciare", "ready": "Nessuna deviazione aperta: il record si può rilasciare.", "blocked_one": "{{count}} deviazione aperta, da chiudere prima del rilascio.", "blocked_other": "{{count}} deviazioni aperte, da chiudere prima del rilascio.", "see_deviations": "Vedi le deviazioni", "released": "Da {{who}}, {{at}}", "held": "Fase sospesa", "ran": "Eseguita finora per {{time}}"},
         "to_confirm": "Da confermare",
         "with_phase": "Insieme a {{phase}}",
         "confirmed_by": "Confermata da {{who}}",

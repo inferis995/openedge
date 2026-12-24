@@ -64,7 +64,7 @@ export function CustomFieldInput({ def, value, onChange, disabled, invalid, id, 
                         const o = def.options?.find((x) => x.value === value);
                         return o?.color ? <Swatch color={o.color} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" /> : null;
                     })()}
-                    <NativeSelect {...aria} className={cn('w-full', ring, def.options?.some((o) => o.color) && 'pl-8')} value={(value as string) ?? ''}
+                    <NativeSelect {...aria} className={cn('w-full', ring, def.options?.some((o) => o.value === value && o.color) && 'pl-8')} value={(value as string) ?? ''}
                         onChange={(e) => onChange(e.target.value || null)}>
                         <option value="">{def.required ? t('customFields.choose') : t('customFields.none')}</option>
                         {def.options?.map((o) => <option key={o.value} value={o.value}>{optionLabel(o, lang)}</option>)}

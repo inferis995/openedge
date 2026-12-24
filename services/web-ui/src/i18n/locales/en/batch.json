@@ -317,7 +317,7 @@
         "was": "{{to}} (was {{from}})",
         "system": "System",
         "how": {"timer": "Lasts {{time}}", "tag": "Ends when {{condition}}", "start": "Starts when {{condition}}"},
-        "now": {"current": "Current phase", "next": "Next phase", "first": "First phase", "waits_operator": "Waiting for the operator to confirm", "waits_tag": "Ends when {{condition}}", "waits_start": "Waiting to start: it needs {{condition}}", "remaining": "{{time}} left", "elapsed": "Running for {{time}}", "to_release": "To be released", "ready": "No open deviation: the record can be released.", "blocked_one": "{{count}} open deviation, to close before the release.", "blocked_other": "{{count}} open deviations, to close before the release.", "see_deviations": "See the deviations", "released": "By {{who}}, {{at}}"},
+        "now": {"current": "Current phase", "next": "Next phase", "first": "First phase", "waits_operator": "Waiting for the operator to confirm", "waits_tag": "Ends when {{condition}}", "waits_start": "Waiting to start: it needs {{condition}}", "remaining": "{{time}} left", "elapsed": "Running for {{time}}", "to_release": "To be released", "ready": "No open deviation: the record can be released.", "blocked_one": "{{count}} open deviation, to close before the release.", "blocked_other": "{{count}} open deviations, to close before the release.", "see_deviations": "See the deviations", "released": "By {{who}}, {{at}}", "held": "Phase on hold", "ran": "Ran for {{time}} so far"},
         "to_confirm": "To confirm",
         "with_phase": "Alongside {{phase}}",
         "confirmed_by": "Confirmed by {{who}}",

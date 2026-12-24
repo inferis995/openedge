@@ -57,9 +57,11 @@ function Current({ b, onConfirm }: { b: Batch; onConfirm: (p: PhaseRun) => void 
     // Nothing running: the phases that are next, held back by their condition or by the batch not started.
     const list = active.length > 0 ? active : phases.filter((p) => p.state === 'idle' && (p.predecessors ?? []).every((k) => done.has(k)));
     const first = list.find((p) => p.waiting);
+    // Between the last phase and the end of the batch.
+    if (list.length === 0) return <h2 id="batch-now" className="text-2xl font-semibold leading-tight">{t(`batch.state.${b.status}`)}</h2>;
     return (
         <>
-            <Heading>{t(active.length > 0 ? 'batch.now.current' : b.status === 'idle' ? 'batch.now.first' : 'batch.now.next')}</Heading>
+            <Heading>{t(active.length > 0 ? (b.status === 'held' ? 'batch.now.held' : 'batch.now.current') : b.status === 'idle' ? 'batch.now.first' : 'batch.now.next')}</Heading>
             <ul className="divide-y">
                 {list.map((p) => (
                     <li key={p.key} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4 first:pt-1 last:pb-0">
@@ -99,7 +101,7 @@ function Waits({ p, b, formula }: { p: PhaseRun; b: Batch; formula: Formula }) {
                 </div>
             )}
             <PhaseNotes p={p} />
-            {p.elapsed > 0 && prog === null && <p className="text-sm text-muted-foreground">{t('batch.now.elapsed', { time: formatDuration(p.elapsed) })}</p>}
+            {p.elapsed > 0 && prog === null && <p className="text-sm text-muted-foreground">{t(running ? 'batch.now.elapsed' : 'batch.now.ran', { time: formatDuration(p.elapsed) })}</p>}
         </>
     );
 }
