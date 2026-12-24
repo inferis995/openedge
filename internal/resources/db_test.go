@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/buildingstest"
@@ -83,7 +84,7 @@ func (f *fix) state(id int) string {
 // book imports CSV lines under the fields' own names.
 func (f *fix) book(lines ...string) *ImportResult {
 	f.t.Helper()
-	recs, err := ParseCSV(strings.NewReader("external_id;resource;customer;people;start;end;estimated_start;cancelled\n"+strings.Join(lines, "\n")), ';', nil)
+	recs, _, err := ParseCSV(strings.NewReader("external_id;resource;customer;people;start;end;estimated_start;cancelled\n"+strings.Join(lines, "\n")), ';', nil)
 	f.must(err)
 	res, err := f.st.Import(f.ctx, 1, recs, &Format{}, "test")
 	f.must(err)
@@ -153,6 +154,7 @@ func TestServicesAndResources(t *testing.T) {
 	}{
 		{"the same code", func(r *Resource) { r.Code = "Baia 3" }},
 		{"no code", func(r *Resource) { r.Code = " " }},
+		{"a zero byte", func(r *Resource) { r.Name = "a\x00b" }},
 		{"another organization's tag", func(r *Resource) { r.CommandTagID = intp(21) }},
 		{"another organization's service tag", func(r *Resource) { r.Services = []ServicePoint{{ServiceID: air.ID, RunTagID: intp(21)}} }},
 		{"another organization's site", func(r *Resource) { r.SiteID = intp(2) }},
@@ -216,6 +218,37 @@ func TestImport(t *testing.T) {
 	mine, err := f.st.ListBookings(f.ctx, 1, &BookingFilter{From: f.when(14, 45), To: f.when(14, 50), Customer: "bianchi"})
 	f.must(err)
 	expect(t, "under way within the period, by customer", len(mine), "1")
+}
+
+// The list read again changes nothing, even after the length of a booking
+// without an end changed: what was charged stays.
+func TestImportAgainAfterAnotherLength(t *testing.T) {
+	f := newFix(t)
+	y := func(h int) string { return f.when(h-48, 0).Format(time.RFC3339) }
+	line := "A1;b1;Rossi;;" + y(8) + ";;;"
+	f.book(line)
+	s, err := f.st.GetSettings(f.ctx, 1)
+	f.must(err)
+	s.DefaultMin = 90
+	f.must(f.st.PutSettings(f.ctx, 1, &s))
+	expect(t, "again", counts(f.book(line)), "0 0 1 0")
+	expect(t, "another customer", counts(f.book("A1;b1;Verdi;;"+y(8)+";;;")), "0 1 0 0")
+	list, err := f.st.ListBookings(f.ctx, 1, &BookingFilter{From: f.when(-72, 0), To: f.when(0, 0)})
+	f.must(err)
+	expect(t, "as long as it was", list[0].To.Sub(list[0].From), "1h0m0s")
+	f.book("A1;b1;Verdi;;" + y(9) + ";;;")
+	list, err = f.st.ListBookings(f.ctx, 1, &BookingFilter{From: f.when(-72, 0), To: f.when(0, 0)})
+	f.must(err)
+	expect(t, "moved", list[0].To.Sub(list[0].From), "1h30m0s")
+}
+
+// The codes no resource has are told: bookings for them switch nothing on.
+func TestImportNamesUnknownResources(t *testing.T) {
+	f := newFix(t)
+	f.resource(&Resource{Code: "SALA 1"})
+	res := f.book("A;sala 1;;;"+f.t0(8, 0)+";;;", "B;sala uno;;;"+f.t0(8, 0)+";;;", "C;Sala Uno;;;"+f.t0(9, 0)+";;;", "D;;;;"+f.t0(8, 0)+";;;")
+	expect(t, "unknown", words(res.UnknownResources), "[SALA UNO]")
+	expect(t, "none unknown", len(f.book("A;sala 1;;;"+f.t0(8, 0)+";;;").UnknownResources), "0")
 }
 
 // The same list from two senders at once: every booking once, no error.
@@ -587,11 +620,19 @@ type answer struct {
 	body string
 	code int
 	last *http.Request
+	// cut ends the body with an error, after before.
+	cut    bool
+	before func()
 }
 
 func (a *answer) RoundTrip(r *http.Request) (*http.Response, error) {
 	a.last = r
-	return &http.Response{StatusCode: a.code, Body: io.NopCloser(strings.NewReader(a.body)), Header: http.Header{}, Request: r}, nil
+	var body io.Reader = strings.NewReader(a.body)
+	if a.cut {
+		a.before()
+		body = iotest.ErrReader(io.ErrUnexpectedEOF)
+	}
+	return &http.Response{StatusCode: a.code, Body: io.NopCloser(body), Header: http.Header{}, Request: r}, nil
 }
 
 func TestConnectors(t *testing.T) {
@@ -620,6 +661,9 @@ func TestConnectors(t *testing.T) {
 	due, err = f.st.DueConnectors(f.ctx, time.Now())
 	f.must(err)
 	expect(t, "just run", len(due), "0")
+	due, err = f.st.DueConnectors(f.ctx, time.Now().Add(4*time.Minute+45*time.Second))
+	f.must(err)
+	expect(t, "due at the tick nearest to its interval", len(due), "1")
 	srv.code = 503
 	if _, err = f.st.Pull(f.ctx, 1, c); err == nil {
 		t.Error("a server that answers 503 is a failure")
@@ -627,6 +671,16 @@ func TestConnectors(t *testing.T) {
 	c, err = f.st.GetConnector(f.ctx, 1, c.ID)
 	f.must(err)
 	expect(t, "told", c.LastStatus, "error: pull: the server answered 503")
+	// The other end hangs up halfway, and the request is over by then.
+	srv.code, srv.cut = 200, true
+	gone, cancel := context.WithCancel(f.ctx)
+	srv.before = cancel
+	if _, err = f.st.Pull(gone, 1, c); err == nil {
+		t.Error("half an answer is a failure")
+	}
+	c, err = f.st.GetConnector(f.ctx, 1, c.ID)
+	f.must(err)
+	expect(t, "told too", c.LastStatus, "error: pull: the answer was cut short")
 	in.Mapping = Mapping{"voto": "x"}
 	_, err = f.st.SaveConnector(f.ctx, 1, 0, in)
 	f.refused("an unknown field", err)

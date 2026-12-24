@@ -1,6 +1,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -208,12 +209,12 @@ func TestFixedScheduleDays(t *testing.T) {
 // read turns a CSV into bookings through a mapping and a format.
 func read(t *testing.T, csv string, m Mapping, f *Format) ([]*Change, []error) {
 	t.Helper()
-	recs, err := ParseCSV(strings.NewReader(csv), ';', m)
+	recs, bad, err := ParseCSV(strings.NewReader(csv), ';', m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []*Change
-	var errs []error
+	errs := bad
 	for _, r := range recs {
 		c, err := r.Change(f, rome)
 		if err != nil {
@@ -429,7 +430,178 @@ func TestUnixTimes(t *testing.T) {
 		{"1785571200000", "", "2026-08-01T08:00:00Z"},
 		{"2026080110", "2006010215", "2026-08-01T08:00:00Z"},
 	} {
-		at, err := (&Format{TimeLayout: c.layout}).readTime(c.value, nil, nil, nil, rome)
+		at, err := (&Format{TimeLayout: c.layout}).readTime(c.value, &around{}, rome)
 		expect(t, c.value, words(at.UTC().Format(time.RFC3339), err), c.want+" <nil>")
 	}
+}
+
+// A cell can say a time in more ways than one, each read for what it is.
+func TestTimesAsFeedsWriteThem(t *testing.T) {
+	start := func(csv string, m Mapping, f *Format) string {
+		t.Helper()
+		cs, errs := read(t, csv, m, f)
+		if len(errs) > 0 || len(cs) != 1 {
+			return words(len(cs), errs)
+		}
+		out := "none"
+		for _, x := range []*time.Time{cs[0].Booking.Start, cs[0].Booking.End} {
+			if x != nil {
+				out += x.In(rome).Format(" 02/01 15:04:05.999999")
+			}
+		}
+		return strings.TrimPrefix(out, "none ")
+	}
+	day := Mapping{FExternalID: "id", FDate: "g", FStart: "s", FEnd: "e"}
+	for _, c := range []struct {
+		what, csv string
+		m         Mapping
+		f         Format
+		want      string
+	}{
+		{"a layout that is a time of the day", "id;g;s;e\nA;2026-06-10;9h30;25h00\n", day, Format{TimeLayout: "15h04"}, "0 [A: end: unreadable date \"25h00\"]"},
+		{"on the row's date, past midnight", "id;g;s;e\nA;2026-06-10;22h30;01h15\n", day, Format{TimeLayout: "15h04"}, "10/06 22:30:00 11/06 01:15:00"},
+		{"the clock of twelve hours", "id;g;s;e\nA;2026-06-10;9:30 am;3:04:05 PM\n", day, Format{}, "10/06 09:30:00 10/06 15:04:05"},
+		{"a layout without the year", "id;s\nA;10/06 09:30\n", Mapping{FExternalID: "id", FStart: "s"}, Format{TimeLayout: "02/01 15:04"},
+			"0 [A: start: \"10/06 09:30\" has no year]"},
+		{"day and hour in two columns each", "id;gi;oi;gf;of\nA;10/06/2026;09:30;12/06/2026;11:00\n",
+			Mapping{FExternalID: "id", FStart: "gi+oi", FEnd: "gf + of"}, Format{}, "10/06 09:30:00 12/06 11:00:00"},
+		{"two columns, a day of its own layout", "id;gi;oi\nA;10.06.2026;09:30\n", Mapping{FExternalID: "id", FStart: "gi+oi"}, Format{DateLayout: "02.01.2006"},
+			"10/06 09:30:00"},
+		{"two columns, one empty", "id;gi;oi;e\nA;10/06/2026;;2026-06-10 11:00\n", Mapping{FExternalID: "id", FStart: "gi+oi", FEnd: "e"}, Format{}, "10/06 11:00:00"},
+		{"from a day to a day, both whole", "id;s;e\nA;2026-06-10;12/06/2026\n", Mapping{FExternalID: "id", FStart: "s", FEnd: "e"}, Format{}, "10/06 00:00:00 13/06 00:00:00"},
+		{"a day of its own layout", "id;s;e\nA;10.06.2026;10.06.2026\n", Mapping{FExternalID: "id", FStart: "s", FEnd: "e"}, Format{TimeLayout: "02.01.2006"},
+			"10/06 00:00:00 11/06 00:00:00"},
+		{"until midnight, said as a time", "id;s;e\nA;2026-06-10 09:00;2026-06-11T00:00:00\n", Mapping{FExternalID: "id", FStart: "s", FEnd: "e"}, Format{},
+			"10/06 09:00:00 11/06 00:00:00"},
+		{"seven decimals", "id;s\nA;2026-06-10T09:30:00.1234567+02:00\n", Mapping{FExternalID: "id", FStart: "s"}, Format{}, "10/06 09:30:00.123456"},
+	} {
+		expect(t, c.what, start(c.csv, c.m, &c.f), c.want)
+	}
+}
+
+// What another system writes for "no time" is an empty cell.
+func TestTimesThatMeanNone(t *testing.T) {
+	for _, v := range []string{"0001-01-01T00:00:00Z", "0001-01-01T00:00:00", "1900-01-01 00:00:00", "01/01/1900", "1970-01-01T00:00:00Z",
+		"/Date(-62135596800000)/", "0000-00-00 00:00:00", "0000000000"} {
+		cs, errs := read(t, "id;start;end\nA;2026-06-10 09:00;"+v+"\n", Mapping{FExternalID: "id"}, &Format{})
+		if len(errs) > 0 {
+			t.Errorf("%s: %v", v, errs)
+			continue
+		}
+		expect(t, v, words(cs[0].Booking.End == nil, cs[0].Set[FEnd]), "true false")
+	}
+	for _, v := range []string{"/Date()/", "/Date("} {
+		_, errs := read(t, "id;start\nA;"+v+"\n", Mapping{FExternalID: "id"}, &Format{})
+		expect(t, v+" is told", len(errs), "1")
+	}
+}
+
+// Times nobody can mean are refused: a resource taken until the year 9999
+// would never be put off.
+func TestTimesOutOfReach(t *testing.T) {
+	now := time.Now().Truncate(time.Hour)
+	in := func(d time.Duration) *time.Time { x := now.Add(d); return &x }
+	const days = 24 * time.Hour
+	far := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	for what, b := range map[string]Booking{
+		"an end in 9999":                {Start: in(0), End: &far},
+		"a start six years ago":         {Start: in(-6 * 365 * days)},
+		"an estimate three months away": {Start: in(0), EstimatedStart: in(90 * days)},
+		"it ended three months before":  {End: in(0), ActualEnd: in(-90 * days)},
+	} {
+		if b.validate() == nil {
+			t.Errorf("%s: accepted", what)
+		}
+	}
+	for what, b := range map[string]Booking{
+		"next year, a month long": {Start: in(365 * days), End: in(395 * days)},
+		"three days late":         {Start: in(0), EstimatedStart: in(3 * days)},
+	} {
+		if err := b.validate(); err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
+
+// A cancelled column says yes or no in the usual words: any other word is
+// told, not taken for a yes.
+func TestCancelledWords(t *testing.T) {
+	for v, want := range map[string]string{"": "false", "0": "false", "Falso": "false", "NO": "false", "n": "false", "1": "true", "true": "true",
+		"Sì": "true", "si": "true", "VERO": "true", "x": "true", "Attiva": "refused", "2026-01-01": "refused"} {
+		c, err := Record{FExternalID: "A", FStart: "2026-06-10 09:00", FCancelled: v}.Change(&Format{}, rome)
+		got := "refused"
+		if err == nil {
+			got = words(c.Booking.Cancelled)
+		}
+		expect(t, "cancelled "+v, got, want)
+	}
+}
+
+// A file is read line by line: one that cannot be is told with its number,
+// the others go in, and an empty cell of a tab-separated file stays empty.
+func TestCSVLines(t *testing.T) {
+	recs, bad, err := ParseCSV(strings.NewReader("\ufeff\"id\";title;start\nA;Riunione;2026-06-10 09:00\nB;il \"solito\" gruppo;2026-06-10 10:00\nC;x;2026-06-10 11:00\n"), ';',
+		Mapping{FExternalID: "id"})
+	if err != nil || len(recs) != 2 || len(bad) != 1 {
+		t.Fatalf("%v %v %v", recs, bad, err)
+	}
+	expect(t, "the first and the last", words(recs[0][FExternalID], recs[1][FExternalID]), "A C")
+	expect(t, "the bad line", strings.HasPrefix(bad[0].Error(), "line 3: "), "true")
+	recs, _, err = ParseCSV(strings.NewReader("external_id\ttitle\tcustomer\tstart\nA\t\tRossi\t2026-06-10 09:00\n"), '\t', nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "tabs", words(recs[0][FTitle] == "", recs[0][FCustomer], recs[0][FStart]), "true Rossi 2026-06-10 09:00")
+	_, _, err = ParseCSV(strings.NewReader("external_id;customer\nA;Universit\xe0\n"), ';', nil)
+	expect(t, "Latin-1", strings.Contains(fmt.Sprint(err), "UTF-8"), "true")
+	if _, err = (Record{FExternalID: "A\x00", FStart: "2026-06-10 09:00"}).Change(&Format{}, rome); err == nil {
+		t.Error("a zero byte: accepted")
+	}
+}
+
+// The numbers a program sends are the text they are written as.
+func TestNumbersInJSON(t *testing.T) {
+	for in, want := range map[string]string{"9007199254740993": "9007199254740993", "4.0": "4", "1e3": "1000", "12.5": "12.5",
+		"123456789012345678901": "123456789012345678901"} {
+		expect(t, in, scalar(json.Number(in)), want)
+	}
+}
+
+// Moving a booking leaves behind what was known of the time it had.
+func TestAMovedBookingForgetsItsEstimate(t *testing.T) {
+	was := Booking{ExternalID: "1", Start: tp("2026-06-10 10:00"), End: tp("2026-06-10 11:00"), EstimatedStart: tp("2026-06-10 10:30"), EstimatedEnd: tp("2026-06-10 11:20")}
+	apply := func(r Record) string {
+		b := was
+		r[FExternalID] = "1"
+		c, err := r.Change(&Format{}, rome)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Merge(&b)
+		show := func(x *time.Time) string {
+			if x == nil {
+				return "-"
+			}
+			return x.In(rome).Format("02 15:04")
+		}
+		return strings.Join([]string{show(b.Start), show(b.EstimatedStart), show(b.End), show(b.EstimatedEnd)}, ", ")
+	}
+	expect(t, "to the day after", apply(Record{FStart: "2026-06-11 10:00", FEnd: "2026-06-11 11:00"}), "11 10:00, -, 11 11:00, -")
+	expect(t, "with a new estimate", apply(Record{FStart: "2026-06-11 10:00", FEstimatedStart: "2026-06-11 10:15"}), "11 10:00, 11 10:15, 10 11:00, 10 11:20")
+	expect(t, "sent again as it was", apply(Record{FStart: "2026-06-10 10:00", FEnd: "2026-06-10 11:00"}), "10 10:00, 10 10:30, 10 11:00, 10 11:20")
+}
+
+// A letter is not a word of the event nor of the status: a feed that uses
+// letters says which.
+func TestUsualWords(t *testing.T) {
+	for _, w := range []string{"A", "D", "ARR", "DEP"} {
+		if _, err := (Record{FExternalID: "1", FEvent: w, FTime: "2026-06-10 10:00"}).Change(&Format{}, rome); err == nil {
+			t.Errorf("event %s: taken for one of the usual words", w)
+		}
+	}
+	c, err := Record{FExternalID: "1", FEvent: "arrivo", FTime: "2026-06-10 10:00", FStatus: "CX"}.Change(&Format{}, rome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "arrivo, CX", words(c.Booking.Start != nil, c.Booking.Cancelled), "true false")
 }

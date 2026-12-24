@@ -163,6 +163,9 @@ func (st *Store) SaveConnector(ctx context.Context, org, id int, in *ConnectorIn
 	}
 	cfg, _ := json.Marshal(in.Config)
 	mapping, _ := json.Marshal(in.Mapping)
+	if !written(in.Name) || bytes.Contains(cfg, []byte(`\u0000`)) || bytes.Contains(mapping, []byte(`\u0000`)) {
+		return nil, invalid("a connector has no zero bytes in it")
+	}
 	enabled := in.Enabled == nil || *in.Enabled
 	secret := ""
 	keep := in.Secret == nil
@@ -220,6 +223,9 @@ func (st *Store) logRun(ctx context.Context, c *Connector, res *ImportResult, fa
 			status += ": " + res.Notes[0]
 		}
 	}
+	// The run may have failed because the request is over.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	_, _ = st.DB.ExecContext(ctx, `UPDATE resource_connectors SET last_run_at = now(), last_status = $3 WHERE id = $1 AND org_id = $2`,
 		c.ID, c.OrgID, truncate(status, 500))
 }
@@ -232,12 +238,12 @@ func (st *Store) ImportCSV(ctx context.Context, org int, c *Connector, body io.R
 	if err != nil {
 		return nil, invalid("%v", err)
 	}
-	recs, err := ParseCSV(io.LimitReader(body, 20<<20), delim, c.Mapping)
+	recs, bad, err := ParseCSV(body, delim, c.Mapping)
 	if err != nil {
 		st.logRun(ctx, c, nil, err)
 		return nil, invalid("%v", err)
 	}
-	res, err := st.Import(ctx, org, recs, &c.Config.Format, c.source())
+	res, err := st.importAll(ctx, org, recs, bad, &c.Config.Format, c.source())
 	st.logRun(ctx, c, res, err)
 	return res, err
 }
@@ -258,11 +264,22 @@ func (st *Store) ImportJSON(ctx context.Context, org int, c *Connector, doc []by
 // connection and every redirect.
 var feedHTTP = netguard.NewClient(30 * time.Second)
 
-// Pull reads the bookings from the connector's URL once.
+// Pull reads the bookings from the connector's URL once. A failure is
+// written in its last status, the ones of the reading by ImportJSON.
 func (st *Store) Pull(ctx context.Context, org int, c *Connector) (*ImportResult, error) {
 	if c.Kind != "rest" || c.Config.URL == "" {
 		return nil, invalid("the connector has no URL to pull from")
 	}
+	doc, err := c.fetch(ctx)
+	if err != nil {
+		st.logRun(ctx, c, nil, err)
+		return nil, err
+	}
+	return st.ImportJSON(ctx, org, c, doc)
+}
+
+// fetch is the document at the connector's URL.
+func (c *Connector) fetch(ctx context.Context) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Config.URL, nil)
 	if err != nil {
 		return nil, err
@@ -288,20 +305,20 @@ func (st *Store) Pull(ctx context.Context, org int, c *Connector) (*ImportResult
 	}
 	resp, err := feedHTTP.Do(req)
 	if err != nil {
-		st.logRun(ctx, c, nil, err)
 		return nil, fmt.Errorf("pull: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 20<<20))
-	if err != nil {
-		return nil, err
-	}
 	if resp.StatusCode/100 != 2 {
-		err = fmt.Errorf("pull: the server answered %d", resp.StatusCode)
-		st.logRun(ctx, c, nil, err)
-		return nil, err
+		return nil, fmt.Errorf("pull: the server answered %d", resp.StatusCode)
 	}
-	return st.ImportJSON(ctx, org, c, bytes.TrimSpace(body))
+	doc, err := readAll(resp.Body)
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, errors.New("pull: the answer was cut short")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("pull: %w", err)
+	}
+	return bytes.TrimSpace(doc), nil
 }
 
 // DueConnectors are the enabled REST connectors whose interval is up.
@@ -318,7 +335,8 @@ func (st *Store) DueConnectors(ctx context.Context, now time.Time) ([]Connector,
 		if err != nil {
 			return nil, err
 		}
-		if c.LastRunAt == nil || now.Sub(*c.LastRunAt) >= time.Duration(c.Config.IntervalMin)*time.Minute {
+		// The ticks do not fall on the minute: half a one early is on time.
+		if c.LastRunAt == nil || now.Sub(*c.LastRunAt) >= time.Duration(c.Config.IntervalMin)*time.Minute-30*time.Second {
 			out = append(out, c)
 		}
 	}

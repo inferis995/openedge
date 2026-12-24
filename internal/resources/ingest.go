@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -64,8 +65,8 @@ func known(f string) bool {
 // Mapping names, for each field, the other system's column (CSV header) or
 // key (a dotted path into a JSON item). A field left out maps to its own
 // name, but the event's (event, time, estimated, actual), read only when
-// event is mapped; external_id may name several columns, joined by "+",
-// when no single one names a booking.
+// event is mapped. Joined by "+", several columns name a booking when no
+// single one does (external_id), or make a time (a day's and an hour's).
 type Mapping map[string]string
 
 // Validate checks the mapping names known fields.
@@ -98,8 +99,13 @@ func (m Mapping) record(get func(col string) string) Record {
 			continue
 		}
 		v := get(m.col(f))
-		if v == "" && f == FExternalID && strings.Contains(m.col(f), "+") {
-			v = joined(strings.Split(m.col(f), "+"), get)
+		if v == "" && strings.Contains(m.col(f), "+") {
+			switch {
+			case f == FExternalID:
+				v = joined(strings.Split(m.col(f), "+"), "|", get)
+			case timed[f]:
+				v = joined(strings.Split(m.col(f), "+"), " ", get)
+			}
 		}
 		if v != "" {
 			rec[f] = v
@@ -108,8 +114,12 @@ func (m Mapping) record(get func(col string) string) Record {
 	return rec
 }
 
+// timed are the fields that are a time.
+var timed = map[string]bool{FStart: true, FEnd: true, FEstimatedStart: true, FEstimatedEnd: true, FActualStart: true, FActualEnd: true,
+	FTime: true, FEstimated: true, FActual: true}
+
 // joined is the columns' values together, "" unless every one has one.
-func joined(cols []string, get func(string) string) string {
+func joined(cols []string, sep string, get func(string) string) string {
 	parts := make([]string, 0, len(cols))
 	for _, c := range cols {
 		v := get(strings.TrimSpace(c))
@@ -118,7 +128,7 @@ func joined(cols []string, get func(string) string) string {
 		}
 		parts = append(parts, v)
 	}
-	return strings.Join(parts, "|")
+	return strings.Join(parts, sep)
 }
 
 // Format says how a connector reads times, events and cancellations.
@@ -139,9 +149,12 @@ type Format struct {
 
 // The usual words, in English and Italian.
 var (
-	startWords = []string{"IN", "START", "A", "ARR", "ARRIVAL", "CHECKIN", "CHECK-IN", "INGRESSO", "ENTRATA", "ARRIVO", "ARRIVI", "INIZIO"}
-	endWords   = []string{"OUT", "END", "D", "DEP", "DEPARTURE", "CHECKOUT", "CHECK-OUT", "USCITA", "PARTENZA", "PARTENZE", "FINE"}
-	cancelled  = []string{"CANCELLED", "CANCELED", "CNL", "CX", "DELETED", "ANNULLATO", "ANNULLATA", "CANCELLATO", "CANCELLATA", "DISDETTA", "DISDETTO"}
+	startWords = []string{"IN", "START", "ARRIVAL", "CHECKIN", "CHECK-IN", "INGRESSO", "ENTRATA", "ARRIVO", "ARRIVI", "INIZIO"}
+	endWords   = []string{"OUT", "END", "DEPARTURE", "CHECKOUT", "CHECK-OUT", "USCITA", "PARTENZA", "PARTENZE", "FINE"}
+	cancelled  = []string{"CANCELLED", "CANCELED", "DELETED", "ANNULLATO", "ANNULLATA", "CANCELLATO", "CANCELLATA", "DISDETTA", "DISDETTO"}
+
+	yesWords = []string{"1", "true", "yes", "y", "t", "x", "vero", "si", "sì", "s"}
+	noWords  = []string{"", "0", "false", "no", "n", "f", "falso"}
 )
 
 func oneOf(s string, words, usual []string) bool {
@@ -178,39 +191,64 @@ func (f *Format) validate() error {
 // empty clears the booking's (only a hand can send one).
 type Record map[string]string
 
-// MaxRecords is the most records one import reads.
-const MaxRecords = 20000
+// MaxRecords is the most records one import reads, MaxBytes the longest
+// document.
+const (
+	MaxRecords = 20000
+	MaxBytes   = 20 << 20
+)
 
-// ParseCSV reads records from a CSV with a header row.
-func ParseCSV(r io.Reader, delim rune, m Mapping) ([]Record, error) {
-	cr := csv.NewReader(r)
+// readAll reads a document whole: one that is too long is refused, not cut.
+func readAll(r io.Reader) ([]byte, error) {
+	doc, err := io.ReadAll(io.LimitReader(r, MaxBytes+1))
+	if err == nil && len(doc) > MaxBytes {
+		err = fmt.Errorf("more than %d MB", MaxBytes>>20)
+	}
+	return doc, err
+}
+
+// ParseCSV reads records from a CSV with a header row. bad are the lines that
+// cannot be read, each with its number: the others are.
+func ParseCSV(r io.Reader, delim rune, m Mapping) (out []Record, bad []error, err error) {
+	doc, err := readAll(r)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !utf8.Valid(doc) {
+		return nil, nil, errors.New("the file is not in UTF-8: save it as \"CSV UTF-8\"")
+	}
+	cr := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(doc, []byte("\ufeff"))))
 	cr.Comma = delim
 	cr.FieldsPerRecord = -1
-	cr.TrimLeadingSpace = true
+	// Between tabs, a cell that starts with one is an empty cell.
+	cr.TrimLeadingSpace = delim != '\t'
 	header, err := cr.Read()
 	if err != nil {
-		return nil, fmt.Errorf("no header row: %w", err)
+		return nil, nil, fmt.Errorf("no header row: %w", err)
 	}
 	idx := map[string]int{}
 	for i, h := range header {
-		h = strings.TrimSpace(strings.TrimPrefix(h, "\ufeff"))
-		idx[strings.ToLower(h)] = i
+		idx[strings.ToLower(strings.TrimSpace(h))] = i
 	}
-	var out []Record
 	for {
 		row, err := cr.Read()
 		if errors.Is(err, io.EOF) {
-			break
+			return out, bad, nil
+		}
+		if len(out)+len(bad) >= MaxRecords {
+			return nil, nil, fmt.Errorf("more than %d records", MaxRecords)
+		}
+		var pe *csv.ParseError
+		if errors.As(err, &pe) {
+			bad = append(bad, fmt.Errorf("line %d: %w", pe.StartLine, pe.Err))
+			continue
 		}
 		if err != nil {
-			return nil, err
-		}
-		if len(out) >= MaxRecords {
-			return nil, fmt.Errorf("more than %d records", MaxRecords)
+			return nil, nil, err
 		}
 		rec := m.record(func(col string) string {
 			i, ok := idx[strings.ToLower(col)]
-			if !ok || i >= len(row) || !utf8.ValidString(row[i]) {
+			if !ok || i >= len(row) {
 				return ""
 			}
 			return strings.TrimSpace(row[i])
@@ -219,7 +257,6 @@ func ParseCSV(r io.Reader, delim rune, m Mapping) ([]Record, error) {
 			out = append(out, rec)
 		}
 	}
-	return out, nil
 }
 
 // ParseJSON reads records from the array at itemsPath of a JSON document.
@@ -281,6 +318,11 @@ func scalar(v interface{}) string {
 	case string:
 		return x
 	case json.Number:
+		// A whole number is its digits, however long; 4.0 and 1e3 are whole
+		// too.
+		if n, err := x.Float64(); err == nil && strings.ContainsAny(x.String(), ".eE") {
+			return strconv.FormatFloat(n, 'f', -1, 64)
+		}
 		return x.String()
 	case bool:
 		return strconv.FormatBool(x)
@@ -324,6 +366,11 @@ func (r Record) Change(f *Format, loc *time.Location) (*Change, error) {
 	if c.Booking.ExternalID == "" || len(c.Booking.ExternalID) > 200 {
 		return nil, fmt.Errorf("no %s: map it to the column that names a booking (several joined by +), at most 200 characters", FExternalID)
 	}
+	for k, v := range r {
+		if strings.ContainsRune(v, 0) {
+			return nil, fmt.Errorf("%s has a zero byte in it", k)
+		}
+	}
 	for _, read := range []func(*Change, *Format, *time.Location) error{r.texts, r.times} {
 		if err := read(c, f, loc); err != nil {
 			return nil, fmt.Errorf("%s: %v", c.Booking.ExternalID, err)
@@ -364,7 +411,10 @@ func (r Record) texts(c *Change, f *Format, _ *time.Location) error {
 		c.Set[FCancelled] = true
 	}
 	if v, ok := r[FCancelled]; ok {
-		b.Cancelled = !oneOf(v, nil, []string{"", "0", "false", "no", "n", "f"})
+		b.Cancelled = oneOf(v, nil, yesWords)
+		if !b.Cancelled && !oneOf(v, nil, noWords) {
+			return fmt.Errorf("cancelled is yes or no, not %q: a column with words of its own is a status", v)
+		}
 		c.Set[FCancelled] = true
 	}
 	return nil
@@ -375,12 +425,16 @@ func (r Record) texts(c *Change, f *Format, _ *time.Location) error {
 func (r Record) times(c *Change, f *Format, loc *time.Location) error {
 	var date *time.Time
 	if s := r[FDate]; s != "" {
-		t, err := erp.ParseTime(s, f.DateLayout, loc)
-		if err != nil {
+		t, as, err := parseTime(s, []string{f.DateLayout}, loc)
+		switch {
+		case err != nil:
 			return fmt.Errorf("date: %v", err)
+		case as == aClock:
+			return fmt.Errorf("date: %q is a time", s)
+		case as != noTime:
+			t = t.In(loc)
+			date = &t
 		}
-		t = t.In(loc)
-		date = &t
 	}
 	fields, err := r.sides(f)
 	if err != nil {
@@ -405,19 +459,22 @@ func (r Record) times(c *Change, f *Format, loc *time.Location) error {
 			if !ok {
 				continue
 			}
-			c.Set[t.field] = true
 			if v == "" {
+				c.Set[t.field] = true
 				continue
 			}
-			near, after := *side.plan, (*time.Time)(nil)
-			if near == nil && side.after != nil {
-				after = *side.after
+			on := around{date: date, near: *side.plan, end: side.after != nil}
+			if on.near == nil && on.end {
+				on.after = *side.after
 			}
-			at, err := f.readTime(v, date, near, after, loc)
+			at, err := f.readTime(v, &on, loc)
 			if err != nil {
 				return fmt.Errorf("%s: %v", fields[t.field], err)
 			}
-			*t.dest = &at
+			if !at.IsZero() {
+				c.Set[t.field] = true
+				*t.dest = &at
+			}
 		}
 	}
 	return nil
@@ -446,17 +503,6 @@ func (r Record) sides(f *Format) (map[string]string, error) {
 	return m, nil
 }
 
-// clockOnly reads "15:04" or "1504".
-func clockOnly(s string) (int, int, bool) {
-	s = strings.TrimSpace(s)
-	for _, l := range []string{"15:04", "1504", "15.04", "15:04:05"} {
-		if t, err := time.Parse(l, s); err == nil {
-			return t.Hour(), t.Minute(), true
-		}
-	}
-	return 0, 0, false
-}
-
 // epoch reads a Unix time, in seconds (10 digits) or milliseconds (13).
 func epoch(s string) (time.Time, bool) {
 	if len(s) != 10 && len(s) != 13 {
@@ -472,40 +518,147 @@ func epoch(s string) (time.Time, bool) {
 	return time.UnixMilli(n).UTC(), true
 }
 
-// readTime reads a time: a full date and time, a Unix time, or a time of
-// the day on the record's date. A time of the day belongs to the day that
-// brings it within 12 hours of near, when given (an estimate of 00:20 for a
-// start planned at 23:50 is the next day's), else to the day after when it
-// is not after after (a booking from 22:00 to 02:00).
-func (f *Format) readTime(s string, date, near, after *time.Time, loc *time.Location) (time.Time, error) {
-	if t, ok := epoch(s); ok && f.TimeLayout == "" {
-		return t, nil
-	}
-	h, m, ok := clockOnly(s)
-	if !ok {
-		return erp.ParseTime(s, f.TimeLayout, loc)
-	}
-	if date == nil {
-		return time.Time{}, fmt.Errorf("time %q without a date", s)
-	}
-	on := func(days int) time.Time {
-		return time.Date(date.Year(), date.Month(), date.Day()+days, h, m, 0, 0, loc)
-	}
-	t := on(0)
-	switch {
-	case near != nil && t.Before(near.Add(-12*time.Hour)):
-		t = on(1)
-	case near != nil && t.After(near.Add(12*time.Hour)):
-		t = on(-1)
-	case after != nil && !t.After(*after):
-		t = on(1)
-	}
-	return t, nil
+// What a cell that holds a time was read as.
+type reading int
+
+const (
+	noTime reading = iota // the sender's way to write that there is none
+	anInstant
+	aDay   // a date alone
+	aClock // a time of the day alone
+)
+
+// usualLayouts are the ones tried after a connector's own.
+var usualLayouts = append([]string{"15:04", "1504", "15.04", "15:04:05", "3:04 PM", "3:04PM", "3:04:05 PM"}, erp.TimeLayouts...)
+
+// varies says whether a layout writes the two times differently: that is
+// what tells the parts it has.
+func varies(layout string, b time.Time) bool {
+	return time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC).Format(layout) != b.Format(layout)
 }
 
-// Merge copies into b what the record carried.
+func hasClock(l string) bool { return varies(l, time.Date(2001, 2, 3, 5, 5, 6, 0, time.UTC)) }
+func hasDay(l string) bool   { return varies(l, time.Date(2001, 2, 4, 4, 5, 6, 0, time.UTC)) }
+
+// hasYear compares two days of the same name.
+func hasYear(l string) bool { return varies(l, time.Date(2007, 2, 3, 4, 5, 6, 0, time.UTC)) }
+
+// parseTime reads a time with the first of the layouts, the feed's own and
+// then the usual ones, it is written in. The times that stand for none
+// (year 1 or 1900, the first day of 1970, a date of zeros) are read as such.
+func parseTime(s string, own []string, loc *time.Location) (time.Time, reading, error) {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "0000-00-00") {
+		return time.Time{}, noTime, nil
+	}
+	for _, l := range append(slices.Clone(own), usualLayouts...) {
+		if l == "" {
+			continue
+		}
+		t, err := time.ParseInLocation(l, s, loc)
+		if err != nil {
+			t, err = time.ParseInLocation(l, strings.ToUpper(s), loc) // am, pm
+		}
+		switch {
+		case err != nil:
+		case !hasDay(l):
+			return t, aClock, nil
+		case !hasYear(l):
+			return t, noTime, fmt.Errorf("%q has no year", s)
+		case none(t):
+			return time.Time{}, noTime, nil
+		case !hasClock(l):
+			return t, aDay, nil
+		default:
+			return t, anInstant, nil
+		}
+	}
+	t, ok := epoch(s)
+	if !ok {
+		var err error
+		if t, err = erp.ParseTime(s, "", loc); err != nil {
+			return t, noTime, err
+		}
+	}
+	if none(t) {
+		return time.Time{}, noTime, nil
+	}
+	return t, anInstant, nil
+}
+
+func none(t time.Time) bool {
+	return t.Year() <= 1900 || t.Unix() > -86400 && t.Unix() < 86400
+}
+
+// around is what a time of the day, or a day alone, is read by: the
+// record's date, the planned time it belongs near to, the start it comes
+// after, and whether it is an end.
+type around struct {
+	date, near, after *time.Time
+	end               bool
+}
+
+// readTime reads a time (the zero one: the cell says there is none): a full
+// date and time, a Unix time, a day alone, or a time of the day on the
+// record's date. A day alone is its midnight, for an end the midnight after
+// (to the 12th is the 12th included). A time of the day belongs to the day
+// that brings it within 12 hours of near, when given (an estimate of 00:20
+// for a start planned at 23:50 is the next day's), else to the day after when
+// it is not after after (a booking from 22:00 to 02:00).
+func (f *Format) readTime(s string, on *around, loc *time.Location) (time.Time, error) {
+	own := []string{f.TimeLayout}
+	if f.DateLayout != "" {
+		own = append(own, f.DateLayout, f.DateLayout+" 15:04", f.DateLayout+" 15:04:05")
+	}
+	t, as, err := parseTime(s, own, loc)
+	if err != nil {
+		return time.Time{}, err
+	}
+	t = t.Truncate(time.Microsecond) // as they are stored
+	switch {
+	case as == aDay && on.end:
+		return time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc), nil
+	case as != aClock:
+		return t, nil
+	case on.date == nil:
+		return time.Time{}, fmt.Errorf("time %q without a date", s)
+	}
+	clock := func(days int) time.Time {
+		return time.Date(on.date.Year(), on.date.Month(), on.date.Day()+days, t.Hour(), t.Minute(), t.Second(), 0, loc)
+	}
+	at := clock(0)
+	switch {
+	case on.near != nil && at.Before(on.near.Add(-12*time.Hour)):
+		at = clock(1)
+	case on.near != nil && at.After(on.near.Add(12*time.Hour)):
+		at = clock(-1)
+	case on.after != nil && !at.After(*on.after):
+		at = clock(1)
+	}
+	return at, nil
+}
+
+// Merge copies into b what the record carried. A side planned at another
+// time leaves its estimated and actual times behind, unless the record has
+// new ones: they were of the time it had.
 func (c *Change) Merge(b *Booking) {
 	in := &c.Booking
+	for _, side := range []struct {
+		planned, estimated, actual string
+		was, now                   *time.Time
+		est, act                   **time.Time
+	}{{FStart, FEstimatedStart, FActualStart, b.Start, in.Start, &b.EstimatedStart, &b.ActualStart},
+		{FEnd, FEstimatedEnd, FActualEnd, b.End, in.End, &b.EstimatedEnd, &b.ActualEnd}} {
+		if !c.Set[side.planned] || side.was == nil || side.now == nil || side.was.Equal(*side.now) {
+			continue
+		}
+		if !c.Set[side.estimated] {
+			*side.est = nil
+		}
+		if !c.Set[side.actual] {
+			*side.act = nil
+		}
+	}
 	b.ExternalID = in.ExternalID
 	for _, t := range []struct {
 		f        string
@@ -532,10 +685,28 @@ func (c *Change) Merge(b *Booking) {
 	}
 }
 
+// How far a booking's times may be: from now, and the estimated and actual
+// ones from the planned one. Beyond, a time was misread or stands for none.
+const (
+	maxAway  = 5 * 365 * 24 * time.Hour
+	maxDrift = 60 * 24 * time.Hour
+)
+
 // validate checks the times make a booking.
 func (b *Booking) validate() error {
 	if first(b.ActualStart, b.EstimatedStart, b.Start, b.ActualEnd, b.EstimatedEnd, b.End) == nil {
 		return invalid("%s: a booking needs a start or an end", b.ExternalID)
+	}
+	for _, side := range [][3]*time.Time{{b.Start, b.EstimatedStart, b.ActualStart}, {b.End, b.EstimatedEnd, b.ActualEnd}} {
+		for _, t := range side {
+			switch {
+			case t == nil:
+			case time.Since(*t).Abs() > maxAway:
+				return invalid("%s: the time %s is more than five years away", b.ExternalID, t.Format(time.RFC3339))
+			case side[0] != nil && t.Sub(*side[0]).Abs() > maxDrift:
+				return invalid("%s: %s is more than 60 days from the time planned, %s", b.ExternalID, t.Format(time.RFC3339), side[0].Format(time.RFC3339))
+			}
+		}
 	}
 	if b.Start != nil && b.End != nil && !b.End.After(*b.Start) {
 		return invalid("%s: it ends before it starts", b.ExternalID)
@@ -546,16 +717,21 @@ func (b *Booking) validate() error {
 	return nil
 }
 
-// same says whether two states of a booking are the same.
-func same(a, b *Booking) bool {
+// sameTimes says whether two states of a booking have the same times.
+func sameTimes(a, b *Booking) bool {
 	for _, t := range [][2]*time.Time{{a.Start, b.Start}, {a.End, b.End}, {a.EstimatedStart, b.EstimatedStart},
-		{a.EstimatedEnd, b.EstimatedEnd}, {a.ActualStart, b.ActualStart}, {a.ActualEnd, b.ActualEnd}, {&a.From, &b.From}, {&a.To, &b.To}} {
+		{a.EstimatedEnd, b.EstimatedEnd}, {a.ActualStart, b.ActualStart}, {a.ActualEnd, b.ActualEnd}} {
 		if (t[0] == nil) != (t[1] == nil) || t[0] != nil && !t[0].Equal(*t[1]) {
 			return false
 		}
 	}
+	return true
+}
+
+// same says whether two states of a booking are the same.
+func same(a, b *Booking) bool {
 	if (a.People == nil) != (b.People == nil) || a.People != nil && *a.People != *b.People {
 		return false
 	}
-	return a.Title == b.Title && a.Resource == b.Resource && a.Customer == b.Customer && a.Status == b.Status && a.Cancelled == b.Cancelled
+	return sameTimes(a, b) && a.Title == b.Title && a.Resource == b.Resource && a.Customer == b.Customer && a.Status == b.Status && a.Cancelled == b.Cancelled
 }

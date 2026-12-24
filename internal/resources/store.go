@@ -48,6 +48,9 @@ const (
 // code is a code as it is stored and compared: "sala 3" is "SALA 3".
 func code(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
 
+// written says whether the texts can be stored: a zero byte cannot.
+func written(texts ...string) bool { return !strings.ContainsRune(strings.Join(texts, ""), 0) }
+
 func finite(v, lo, hi float64) bool { return !math.IsNaN(v) && v >= lo && v <= hi }
 
 // ---- settings ---------------------------------------------------------------
@@ -139,7 +142,7 @@ func (s *Settings) validate() error {
 	if s.Currency = code(s.Currency); s.Currency == "" {
 		s.Currency = "EUR"
 	}
-	if len(s.Currency) > 8 {
+	if len(s.Currency) > 8 || !written(s.Currency) {
 		return invalid("the currency is at most 8 characters")
 	}
 	return nil
@@ -311,7 +314,7 @@ func scanService(sc interface{ Scan(...interface{}) error }) (Service, error) {
 // SaveService creates (id 0) or replaces a service.
 func (st *Store) SaveService(ctx context.Context, org, id int, s *Service) (*Service, error) {
 	s.Code, s.Name = code(s.Code), strings.TrimSpace(s.Name)
-	if s.Code == "" || len(s.Code) > MaxCode || len(s.Name) > 120 {
+	if s.Code == "" || len(s.Code) > MaxCode || len(s.Name) > 120 || !written(s.Code, s.Name) {
 		return nil, invalid("a service needs a code of 1 to %d characters and a name of at most 120", MaxCode)
 	}
 	if !finite(s.RatePerHour, 0, 1e6) || s.PriceKWh != nil && !finite(*s.PriceKWh, 0, 1e5) {
@@ -512,6 +515,9 @@ func (r *Resource) validate() error {
 	}
 	if len(r.Name) > 120 || len(r.Kind) > 64 {
 		return invalid("the name is at most 120 characters, the kind 64")
+	}
+	if !written(r.Code, r.Name, r.Kind) {
+		return invalid("the code, the name and the kind have no zero bytes")
 	}
 	if r.OffMode == "" {
 		r.OffMode = "write"

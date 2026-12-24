@@ -49,11 +49,24 @@ func newResourcesFix(t *testing.T) *resourcesFix {
 	return f
 }
 
+// upload sends a body of a type.
+func (f *resourcesFix) upload(path, contentType, body string) (int, map[string]any) {
+	f.t.Helper()
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, strings.NewReader(body))
+	r.Header.Set("Content-Type", contentType)
+	return f.send(r)
+}
+
 // call sends one request and reads the object it answers.
 func (f *resourcesFix) call(method, path, body string) (int, map[string]any) {
 	f.t.Helper()
+	return f.send(httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(body)))
+}
+
+func (f *resourcesFix) send(r *http.Request) (int, map[string]any) {
+	f.t.Helper()
 	w := httptest.NewRecorder()
-	f.r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(body)))
+	f.r.ServeHTTP(w, r)
 	var out map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &out)
 	return w.Code, out
@@ -107,6 +120,18 @@ func TestBookingsFromAnotherSystem(t *testing.T) {
 	f.expect("one", code, r, "200 1 1 0 0 0", keys...)
 	code, r = f.call(http.MethodPost, "/ingest", `[`+one+`,{"external_id":"A2","resource":"b1","start":"`+day+`T10:00:00Z"},{"resource":"b1"}]`)
 	f.expect("a list with one that names no booking", code, r, "200 3 1 0 1 1", keys...)
+	// The numbers of a program: a whole one written with decimals, one
+	// longer than a double holds.
+	code, r = f.call(http.MethodPost, "/ingest", `{"external_id":9007199254740993,"resource":"b1","people":4.0,"start":"`+day+`T12:00:00Z"}`)
+	f.expect("numbers", code, r, "200 1 1 0 0 0", keys...)
+	code, r = f.call(http.MethodPost, "/bookings", `{"external_id":9007199254740993,"people":1e1}`)
+	f.expect("the same booking, by hand", code, r, "200 9007199254740993 10 false", "external_id", "people", "new")
+	for _, bad := range []string{one + one, `[` + one + `] x`} {
+		code, _ = f.call(http.MethodPost, "/ingest", bad)
+		f.expect("something after the bookings", code, nil, "400")
+	}
+	code, _ = f.call(http.MethodPost, "/bookings", one+one)
+	f.expect("something after the booking", code, nil, "400")
 	code, _ = f.call(http.MethodPost, "/ingest", `"A1"`)
 	f.expect("a word", code, nil, "400")
 	code, _ = f.call(http.MethodPost, "/ingest", `[`+strings.Repeat(`{},`, 1000)+`{}]`)
@@ -119,6 +144,19 @@ func TestBookingsFromAnotherSystem(t *testing.T) {
 	path := fmt.Sprintf("/connectors/%v/import", cn["id"])
 	code, r = f.call(http.MethodPost, path, file)
 	f.expect("a file", code, r, "200 1 1 0 0 0", keys...)
+	code, r = f.upload(path, "text/csv; charset=utf-8", file)
+	f.expect("said to be a CSV", code, r, "200 1 0 0 1 0", keys...)
+	form := "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.csv\"\r\n\r\n" + file + "\r\n--x--\r\n"
+	code, r = f.upload(path, "multipart/form-data; boundary=x", form)
+	f.expect("a form", code, r, "200 1 0 0 1 0", keys...)
+	code, _ = f.upload(path, "multipart/form-data; boundary=x", strings.ReplaceAll(form, `"file"`, `"other"`))
+	f.expect("a form without the file", code, nil, "400")
+	// A form's own type on a body that is the file (curl --data-binary).
+	code, r = f.upload(path, "application/x-www-form-urlencoded", file)
+	f.expect("the file under a form's type", code, r, "200 1 0 0 1 0", keys...)
+	big := "Sala;Data;Dalle\n" + strings.Repeat("B2;"+day+";09:00;"+strings.Repeat("x", 1000)+"\n", 21000)
+	code, _ = f.upload(path, "multipart/form-data; boundary=x", strings.Replace(form, file, big, 1))
+	f.expect("a form with more than 20 MB", code, nil, "400")
 	ingest := fmt.Sprintf("/ingest/%v", cn["id"])
 	code, r = f.call(http.MethodPost, ingest, file)
 	f.expect("the same, sent by the other system", code, r, "200 1 0 0 1 0", keys...)

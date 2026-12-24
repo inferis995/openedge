@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -301,8 +302,12 @@ func (h *ResourcesHandler) SaveBooking(c *gin.Context) {
 	if !ok {
 		return
 	}
+	body, ok := readBody(c)
+	if !ok {
+		return
+	}
 	var obj map[string]interface{}
-	if err := c.ShouldBindJSON(&obj); err != nil {
+	if err := decodeNumbers(body, &obj); err != nil || obj == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the body is a booking: {resource, start, end, title, customer, people, …}"})
 		return
 	}
@@ -362,9 +367,9 @@ func (h *ResourcesHandler) IngestBookings(c *gin.Context) {
 		return
 	}
 	var objs []map[string]interface{}
-	if err := json.Unmarshal(body, &objs); err != nil {
+	if err := decodeNumbers(body, &objs); err != nil {
 		var one map[string]interface{}
-		if err := json.Unmarshal(body, &one); err != nil {
+		if err := decodeNumbers(body, &one); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "a booking or an array of bookings"})
 			return
 		}
@@ -399,14 +404,59 @@ func (h *ResourcesHandler) imported(c *gin.Context, res *resources.ImportResult,
 	c.JSON(http.StatusOK, res)
 }
 
-// readBody reads a request's body, at most 20 MB.
+// decodeNumbers reads one JSON value, its numbers as they are written: an
+// identifier can be longer than a double holds.
+func decodeNumbers(doc []byte, v interface{}) error {
+	dec := json.NewDecoder(bytes.NewReader(doc))
+	dec.UseNumber()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("something follows the value")
+	}
+	return nil
+}
+
+// readBody reads a request's body, at most resources.MaxBytes long.
 func readBody(c *gin.Context) ([]byte, bool) {
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 20<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, resources.MaxBytes))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unreadable body (at most 20 MB)"})
 		return nil, false
 	}
 	return body, true
+}
+
+// readUpload reads the multipart field "file", as long as readBody's.
+func readUpload(c *gin.Context) ([]byte, bool) {
+	refuse := func(why string) ([]byte, bool) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": why})
+		return nil, false
+	}
+	// A little more than the file, for the rest of the form.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, resources.MaxBytes+1<<20)
+	fh, err := c.FormFile("file")
+	var long *http.MaxBytesError
+	if errors.As(err, &long) {
+		return refuse("the file is over 20 MB")
+	}
+	if err != nil {
+		return refuse(`the form has no file in the field "file"`)
+	}
+	if fh.Size > resources.MaxBytes {
+		return refuse("the file is over 20 MB")
+	}
+	f, err := fh.Open()
+	if err != nil {
+		return refuse("unreadable upload")
+	}
+	defer func() { _ = f.Close() }()
+	doc, err := io.ReadAll(f)
+	if err != nil {
+		return refuse("unreadable upload")
+	}
+	return doc, true
 }
 
 // ── connectors ──────────────────────────────────────────────────────────
@@ -480,19 +530,12 @@ func (h *ResourcesHandler) ImportFile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var doc []byte
-	if fh, err := c.FormFile("file"); err == nil {
-		f, err := fh.Open()
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unreadable upload"})
-			return
-		}
-		defer func() { _ = f.Close() }()
-		if doc, err = io.ReadAll(io.LimitReader(f, 20<<20)); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unreadable upload"})
-			return
-		}
-	} else if doc, ok = readBody(c); !ok {
+	read := readBody
+	if c.ContentType() == gin.MIMEMultipartPOSTForm {
+		read = readUpload
+	}
+	doc, ok := read(c)
+	if !ok {
 		return
 	}
 	res, err := h.importDoc(c.Request.Context(), org, cn, doc)

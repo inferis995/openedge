@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,6 +65,9 @@ type BookingFilter struct {
 // ListBookings lists the bookings that take their resource at some time in
 // [from, to), by time.
 func (st *Store) ListBookings(ctx context.Context, org int, f *BookingFilter) ([]Booking, error) {
+	if strings.ContainsRune(f.Resource+f.Customer, 0) {
+		return []Booking{}, nil
+	}
 	q := `WHERE org_id = $1 AND to_at > $2 AND from_at < $3`
 	args := []interface{}{org, f.From, f.To}
 	if f.Resource != "" {
@@ -105,6 +110,9 @@ type ImportResult struct {
 	Unchanged int      `json:"unchanged"`
 	Errors    int      `json:"errors"`
 	Notes     []string `json:"notes,omitempty"`
+	// UnknownResources are the codes the records name that no resource has
+	// (the first 20): their bookings are kept, and switch nothing on.
+	UnknownResources []string `json:"unknown_resources,omitempty"`
 }
 
 func (r *ImportResult) fail(format string, a ...interface{}) {
@@ -120,12 +128,22 @@ const chunk = 1000
 // Import stores records as bookings: new ones created, known ones updated in
 // the fields the records carry, the same records again changing nothing.
 func (st *Store) Import(ctx context.Context, org int, recs []Record, f *Format, source string) (*ImportResult, error) {
+	return st.importAll(ctx, org, recs, nil, f, source)
+}
+
+// importAll is Import, with the records that could not be read (bad) told in
+// the result.
+func (st *Store) importAll(ctx context.Context, org int, recs []Record, bad []error, f *Format, source string) (*ImportResult, error) {
 	s, err := st.GetSettings(ctx, org)
 	if err != nil {
 		return nil, err
 	}
-	res := &ImportResult{Records: len(recs)}
+	res := &ImportResult{Records: len(recs) + len(bad)}
+	for _, e := range bad {
+		res.fail("%v", e)
+	}
 	byID := map[string][]*Change{}
+	named := map[string]bool{}
 	var ids []string
 	for i, r := range recs {
 		c, err := r.Change(f, s.Location())
@@ -138,6 +156,9 @@ func (st *Store) Import(ctx context.Context, org int, recs []Record, f *Format, 
 			ids = append(ids, id)
 		}
 		byID[id] = append(byID[id], c)
+		if c.Booking.Resource != "" {
+			named[c.Booking.Resource] = true
+		}
 	}
 	for len(ids) > 0 {
 		n := min(chunk, len(ids))
@@ -147,7 +168,27 @@ func (st *Store) Import(ctx context.Context, org int, recs []Record, f *Format, 
 			return res, err
 		}
 	}
-	return res, nil
+	res.UnknownResources, err = st.unknown(ctx, org, named)
+	return res, err
+}
+
+// unknown is the first 20 of the codes that no resource has.
+func (st *Store) unknown(ctx context.Context, org int, codes map[string]bool) ([]string, error) {
+	rows, err := st.DB.QueryContext(ctx, `SELECT c FROM unnest($2::text[]) c WHERE NOT EXISTS (SELECT 1 FROM resources WHERE org_id = $1 AND code = c)
+		ORDER BY c LIMIT 20`, org, pq.Array(slices.Collect(maps.Keys(codes))))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 func importChunk(ctx context.Context, tx *sql.Tx, org int, ids []string, byID map[string][]*Change, source string, res *ImportResult) error {
@@ -179,10 +220,12 @@ func importChunk(ctx context.Context, tx *sql.Tx, org int, ids []string, byID ma
 			res.fail("%v", err)
 			continue
 		}
-		next.From, next.To = next.Occupied(minutes(s.DefaultMin))
 		if was != nil && same(was, &next) {
 			res.Unchanged++
 			continue
+		}
+		if was == nil || !sameTimes(was, &next) {
+			next.From, next.To = next.Occupied(minutes(s.DefaultMin))
 		}
 		next.Source = source
 		if err := save(ctx, tx, org, &next); err != nil {
@@ -216,6 +259,8 @@ func save(ctx context.Context, tx *sql.Tx, org int, b *Booking) error {
 type Saved struct {
 	Booking
 	New bool `json:"new"`
+	// UnknownResource says no resource has the code given.
+	UnknownResource bool `json:"unknown_resource,omitempty"`
 	// Overlaps are the other bookings of the resource in the same time: a
 	// resource may be shared, so they are told, not refused.
 	Overlaps []Booking `json:"overlaps"`
@@ -243,7 +288,7 @@ func (st *Store) SaveBooking(ctx context.Context, org int, rec Record, source st
 	if err != nil {
 		return nil, err
 	}
-	out := &Saved{Booking: *b, New: res.Created > 0, Overlaps: []Booking{}}
+	out := &Saved{Booking: *b, New: res.Created > 0, UnknownResource: len(res.UnknownResources) > 0, Overlaps: []Booking{}}
 	if b.Resource != "" && !b.Cancelled {
 		out.Overlaps, err = bookings(ctx, st.DB, `WHERE org_id = $1 AND resource = $2 AND to_at > $3 AND from_at < $4 AND id <> $5 AND NOT cancelled
 			ORDER BY from_at, id LIMIT 20`, org, b.Resource, b.From, b.To, b.ID)

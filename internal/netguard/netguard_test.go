@@ -175,6 +175,43 @@ func TestRedirectRechecked(t *testing.T) {
 	}
 }
 
+// A redirect to another server goes without what was for the first one: a
+// key in a header of its own is not dropped by net/http.
+func TestRedirectElsewhereWithoutTheSecret(t *testing.T) {
+	var got http.Header
+	last := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.Header.Clone() }))
+	defer last.Close()
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/here":
+			http.Redirect(w, r, "/there", http.StatusFound)
+		case "/there":
+			got = r.Header.Clone()
+		default:
+			http.Redirect(w, r, last.URL, http.StatusFound)
+		}
+	}))
+	defer first.Close()
+	g := &Guard{Policy: func() Policy { return Policy{Allow: ParseAllow("127.0.0.1")} }}
+	for path, want := range map[string]string{"/here": "k3y", "/away": ""} {
+		got = nil
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, first.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Api-Key", "k3y")
+		req.Header.Set("Accept", "application/json")
+		resp, err := g.Client(5 * time.Second).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if got.Get("X-Api-Key") != want || got.Get("Accept") != "application/json" {
+			t.Errorf("%s: key %q, accept %q, want the key %q", path, got.Get("X-Api-Key"), got.Get("Accept"), want)
+		}
+	}
+}
+
 // DNS rebinding: the name answered a public address when the URL was
 // saved, a loopback one when it is dialed.
 func TestRebinding(t *testing.T) {

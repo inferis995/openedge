@@ -498,8 +498,21 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
 		return &BlockedError{Host: req.URL.Host, Reason: "a redirect to a URL that is not http(s)"}
 	}
+	if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host {
+		for h := range req.Header {
+			if !public[h] {
+				req.Header.Del(h)
+			}
+		}
+	}
 	return nil
 }
+
+// public are the headers a redirect to another server keeps. Any other may
+// be a key given for the first one: net/http drops Authorization and the
+// cookies, not a header with a name of its own.
+var public = map[string]bool{"Accept": true, "Accept-Encoding": true, "Accept-Language": true, "Content-Encoding": true, "Content-Type": true,
+	"Referer": true, "User-Agent": true}
 
 // NewClient is an http.Client under the server's policy.
 func NewClient(timeout time.Duration) *http.Client { return Default.Client(timeout) }
