@@ -217,6 +217,9 @@ lungo faceva fallire questa parte, e da allora i record venivano rifiutati dal
 database. L'avvio di questa versione ripara la catena e lascia in ogni
 organizzazione un record **`audit.gap`**: dice che fino a lì può mancare
 qualcosa. Le righe perse sono nel log del server, con il prefisso `[AUDIT]`.
+Se invece è questa versione a non riuscire subito (per esempio perché un
+backup tiene bloccata la tabella), i record sono salvati lo stesso, la catena
+li sigilla al tentativo riuscito e non c'è nessun `audit.gap`.
 
 ### Quando un record non si può scrivere
 

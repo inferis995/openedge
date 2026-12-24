@@ -154,6 +154,15 @@ func TestAFailedChainUpgradeIsRepaired(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO audit_logs (username, action, org_id) VALUES ('alice', 'tag.write', 1)`); err == nil {
 		t.Fatal("the fixture accepts records: it is not the failed upgrade")
 	}
+	// The first attempt to repair it is blocked in turn: what happened stays known.
+	shortWaits(t, 300*time.Millisecond)
+	tx := hold(t, db, "audit_logs")
+	blocked := newRun(t, db)
+	MigrateCompliance(context.Background(), blocked)
+	_ = tx.Rollback()
+	if len(blocked.run.failed) == 0 {
+		t.Fatal("the chain was installed under a lock")
+	}
 	m := newRun(t, db)
 	MigrateCompliance(context.Background(), m)
 	if len(m.run.failed) != 0 {
@@ -165,6 +174,29 @@ func TestAFailedChainUpgradeIsRepaired(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE action = 'audit.gap' AND NOT success AND NOT pre_existing`).Scan(&gaps); err != nil || gaps != 3 {
 		t.Fatalf("%d audit.gap records, want one for the platform and one for each organization (%v)", gaps, err)
 	}
+}
+
+// The chain cannot be installed while somebody reads audit_logs for longer than
+// an attempt waits, and the rest of the pack is created all the same. Nothing
+// is missing then: the server stores its records without the chain meanwhile.
+func TestAnAttemptBlockedByALockIsNotAGap(t *testing.T) {
+	db := oldTrail(t, 10)
+	ctx := context.Background()
+	shortWaits(t, 300*time.Millisecond)
+	tx := hold(t, db, "audit_logs")
+	first := newRun(t, db)
+	MigrateCompliance(ctx, first)
+	_ = tx.Rollback()
+	if len(first.run.failed) == 0 {
+		t.Fatal("the chain was installed under a lock: the test proves nothing")
+	}
+	mustExec(t, db, `INSERT INTO audit_logs (username, action) VALUES ('alice', 'meanwhile')`, `SELECT 1 FROM esign_signatures`)
+	second := newRun(t, db)
+	MigrateCompliance(ctx, second)
+	if len(second.run.failed) != 0 {
+		t.Fatalf("%+v", second.run.failed)
+	}
+	intact(t, db, 11) // ten, one, and no audit.gap
 }
 
 // An older release started on the database puts its own functions back; this
