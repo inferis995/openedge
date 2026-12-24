@@ -234,7 +234,7 @@ func runTagsWrite(cmd *cobra.Command, args []string) error {
 	if flagJSON {
 		return rawJSON(cmd.OutOrStdout(), data)
 	}
-	PrintSuccess("Tag %s written: %v", args[0], value)
+	PrintSuccess("Tag %s written: %s", args[0], args[1])
 	var result struct {
 		Message string `json:"message"`
 	}

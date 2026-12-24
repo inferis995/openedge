@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -61,21 +62,50 @@ func TestTagsCommands(t *testing.T) {
 	}
 }
 
-func TestAnomaliesAndDigest(t *testing.T) {
+func TestAnomalies(t *testing.T) {
 	core := newHistoryCore(t)
-	core.reply["/api/aiops/anomalies"] = func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"tag_id":1,"tag_alias":"temperatura","baseline_mean":20.25,"baseline_std_dev":0.5,
-			"anomalies":[{"bucket":"2026-12-24T10:00:00Z","value":31.5,"z_score":22.5,"direction":"high"}]}`))
-	}
+	answer := ""
+	core.reply["/api/aiops/anomalies"] = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(answer)) }
+	answer = `{"tag_id":1,"tag_alias":"temperatura","unit":"°C","method":"hours","window_hours":72,"intervals":70,"status":"ok","note":"70 hours compared",
+		"baseline":{"start":"2026-12-07T10:00:00+01:00","end":"2026-12-21T10:00:00+01:00","intervals":336,
+			"usual":{"average":{"median":20.25,"spread":0.5},"max":{"median":22,"spread":0}}},
+		"anomalies":[{"bucket":"2026-12-24T10:00:00+01:00","statistic":"average","value":31.5,"usual":20.25,"z_score":22.5,"direction":"high"},
+			{"bucket":"2026-12-24T11:00:00+01:00","statistic":"max","value":21,"usual":22,"z_score":null,"direction":"low"}]}`
 	out, err := try(t, newAnomaliesCmd(), "--tag", "temperatura", "--window", "72", "--baseline", "14")
 	if err != nil {
 		t.Fatal(err)
 	}
-	wants(t, out, "usually 20.25, give or take 0.5", "2026-12-24T10:00:00Z  31.5  22.5  high")
+	wants(t, out, "temperatura (tag 1): 70 hours compared with 336 before", "Usual average of an hour: 20.25 °C, give or take 0.5",
+		"2026-12-24T10:00:00+01:00  average  31.5  20.25  22.5  high", "2026-12-24T11:00:00+01:00  max  21  22  -  low")
 	if q := core.last("/api/aiops/anomalies"); q.Get("tag_id") != "1" || q.Get("window_hours") != "72" || q.Get("baseline_days") != "14" {
 		t.Errorf("asked %v", q)
 	}
+
+	// No anomalies says that nothing happened only when there was something to compare.
+	answer = `{"tag_id":1,"tag_alias":"temperatura","status":"not_enough_data","anomalies":[],"note":"Not enough hours before the window."}`
+	if out, err = try(t, newAnomaliesCmd(), "--tag", "1"); err != nil {
+		t.Fatal(err)
+	}
+	wants(t, out, "temperatura (tag 1): Not enough hours before the window.")
+	if strings.Contains(out, "ordinary") {
+		t.Errorf("not known passes for nothing wrong:\n%s", out)
+	}
+	answer = `{"tag_id":1,"tag_alias":"temperatura","status":"ok","intervals":1,"anomalies":[]}`
+	if out, err = try(t, newAnomaliesCmd(), "--tag", "1"); err != nil {
+		t.Fatal(err)
+	}
+	wants(t, out, "1 hour compared", "Nothing out of the ordinary.")
+}
+
+func TestDigest(t *testing.T) {
+	var d alarmDigest
+	if err := json.Unmarshal([]byte(`{"period_hours":24,"total_fired":1200,"still_active":1,"cleared":1199,"by_severity":{"critical":1200},"truncated":true,
+		"alarms":[{"severity":"critical","tag_alias":"kWh","alarm_type":"high","value_at_trigger":5000000,"trigger_time":"2026-12-24T10:00:00Z",
+			"status":"cleared","clear_time":"2026-12-24T10:30:00Z","message":"too much"}]}`), &d); err != nil {
+		t.Fatal(err)
+	}
 	var b strings.Builder
-	printDigest(&b, &alarmDigest{PeriodHours: 24, Fired: 2, Active: 1, Cleared: 1, BySeverity: map[string]int{"critical": 2}})
-	wants(t, b.String(), "Last 24 hours: 2 alarms, 1 still active, 1 cleared (critical 2, warning 0, info 0)")
+	printDigest(&b, &d)
+	wants(t, b.String(), "Last 24 hours: 1200 alarms, 1 still active, 1199 cleared (critical 1200, warning 0, info 0)",
+		"kWh  high  5000000  cleared  30 min  too much", "Only the last 1 of them")
 }

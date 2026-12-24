@@ -65,9 +65,9 @@ func newAnomaliesCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "anomalies --tag <tag>",
 		Short: "When a tag was far from its usual values",
-		Long: `The parts of the last hours in which a tag was far from what it usually is,
-measured against its own baseline: the mean and the standard deviation of the
-days before.
+		Long: `The hours in which a tag was far from what it usually is: the average, the
+lowest and the highest value of each hour (of a counter, how much it went up)
+against those of the days before. Texts and named states have no usual value.
 
 ` + tagsHelp,
 		Example: "  openedge aiops anomalies --tag temperatura --window 72 --baseline 30",
@@ -92,8 +92,8 @@ days before.
 	}
 	f := c.Flags()
 	f.StringVar(&tag, "tag", "", "The tag (required)")
-	f.IntVar(&window, "window", 0, "Hours to look at (default: 7 days)")
-	f.IntVar(&baseline, "baseline", 0, "Days the usual values are taken from (default 30)")
+	f.IntVar(&window, "window", 0, "Hours to look at, up to 720 (default 168, seven days)")
+	f.IntVar(&baseline, "baseline", 0, "Days before them the usual values are taken from, 7 to 365 (default 30)")
 	_ = c.MarkFlagRequired("tag")
 	return c
 }
@@ -105,34 +105,52 @@ func anomaliesPath(tagID, windowHours, baselineDays int) string {
 	return "/api/aiops/anomalies?" + q.Encode()
 }
 
-// anomalies is the answer of /api/aiops/anomalies.
+// anomalies is the answer of /api/aiops/anomalies. Its times are of the plant,
+// with their offset.
 type anomalies struct {
-	TagID     int            `json:"tag_id"`
-	Alias     string         `json:"tag_alias"`
-	Mean      history.Number `json:"baseline_mean"`
-	StdDev    history.Number `json:"baseline_std_dev"`
+	TagID     int    `json:"tag_id"`
+	Alias     string `json:"tag_alias"`
+	Unit      string `json:"unit"`
+	Intervals int    `json:"intervals"` // hours of the window that are known
+	Baseline  struct {
+		Intervals int `json:"intervals"`
+		Usual     map[string]struct {
+			Median float64 `json:"median"`
+			Spread float64 `json:"spread"`
+		} `json:"usual"`
+	} `json:"baseline"`
 	Anomalies []struct {
-		Bucket    string         `json:"bucket"` // RFC 3339
-		Value     history.Number `json:"value"`
-		ZScore    history.Number `json:"z_score"`
+		Bucket    string         `json:"bucket"`
+		Statistic string         `json:"statistic"` // of the hour: average, min, max or increase
+		Value     float64        `json:"value"`
+		Usual     float64        `json:"usual"`
+		ZScore    history.Number `json:"z_score"` // null: the baseline never moved
 		Direction string         `json:"direction"`
 	} `json:"anomalies"`
-	Note string `json:"note"`
+	// Status: only ok with no anomalies says that nothing happened.
+	Status string `json:"status"`
+	Note   string `json:"note"`
 }
 
 func printAnomalies(w io.Writer, a *anomalies) {
-	if a.Note != "" {
-		_, _ = fmt.Fprintf(w, "%s (tag %d): %s\n", a.Alias, a.TagID, a.Note)
+	_, _ = fmt.Fprintf(w, "%s (tag %d): ", a.Alias, a.TagID)
+	if a.Status != "ok" {
+		_, _ = fmt.Fprintln(w, a.Note)
 		return
 	}
-	_, _ = fmt.Fprintf(w, "%s (tag %d): usually %s, give or take %s\n", a.Alias, a.TagID, figure(a.Mean, 1), figure(a.StdDev, 1))
+	_, _ = fmt.Fprintf(w, "%s compared with %d before\n", counted(a.Intervals, "hour"), a.Baseline.Intervals)
+	for _, f := range history.Functions {
+		if u, ok := a.Baseline.Usual[string(f)]; ok {
+			_, _ = fmt.Fprintf(w, "  Usual %s of an hour: %s, give or take %s\n", f, withUnit(figure(history.Number(u.Median), 1), a.Unit), figure(history.Number(u.Spread), 1))
+		}
+	}
 	if len(a.Anomalies) == 0 {
 		_, _ = fmt.Fprintln(w, "Nothing out of the ordinary.")
 		return
 	}
-	t := newTable("FROM", ">VALUE", ">STD DEVIATIONS", "")
+	t := newTable("HOUR FROM", "WHAT", ">VALUE", ">USUALLY", ">STD DEVIATIONS", "")
 	for _, x := range a.Anomalies {
-		t.row(x.Bucket, figure(x.Value, 1), figure(x.ZScore, 0), x.Direction)
+		t.row(x.Bucket, x.Statistic, figure(history.Number(x.Value), 1), figure(history.Number(x.Usual), 1), figure(x.ZScore, 0), x.Direction)
 	}
 	t.write(w, "")
 }
@@ -144,38 +162,39 @@ type alarmDigest struct {
 	Active      int            `json:"still_active"`
 	Cleared     int            `json:"cleared"`
 	BySeverity  map[string]int `json:"by_severity"`
+	Truncated   bool           `json:"truncated"`
 	Alarms      []struct {
-		Severity    string      `json:"severity"`
-		TagAlias    string      `json:"tag_alias"`
-		AlarmType   string      `json:"alarm_type"`
-		Message     string      `json:"message"`
-		Value       interface{} `json:"value_at_trigger"`
-		TriggerTime string      `json:"trigger_time"` // RFC 3339
-		Status      string      `json:"status"`
-		ClearTime   string      `json:"clear_time"`
+		Severity    string         `json:"severity"`
+		TagAlias    string         `json:"tag_alias"`
+		AlarmType   string         `json:"alarm_type"`
+		Message     string         `json:"message"`
+		Value       history.Number `json:"value_at_trigger"`
+		TriggerTime string         `json:"trigger_time"` // RFC 3339
+		Status      string         `json:"status"`
+		ClearTime   string         `json:"clear_time"`
 	} `json:"alarms"`
 }
 
 func printDigest(w io.Writer, d *alarmDigest) {
-	_, _ = fmt.Fprintf(w, "Last %d hours: %d alarms, %d still active, %d cleared (critical %d, warning %d, info %d)\n",
-		d.PeriodHours, d.Fired, d.Active, d.Cleared, d.BySeverity["critical"], d.BySeverity["warning"], d.BySeverity["info"])
+	_, _ = fmt.Fprintf(w, "Last %s: %s, %d still active, %d cleared (critical %d, warning %d, info %d)\n",
+		counted(d.PeriodHours, "hour"), counted(d.Fired, "alarm"), d.Active, d.Cleared, d.BySeverity["critical"], d.BySeverity["warning"], d.BySeverity["info"])
 	if len(d.Alarms) == 0 {
 		return
 	}
 	t := newTable("SINCE", "SEVERITY", "TAG", "TYPE", ">VALUE", "STATUS", "LASTED", "MESSAGE")
 	for i := range d.Alarms {
 		a := &d.Alarms[i]
-		value, lasted := "-", ""
-		if a.Value != nil {
-			value = fmt.Sprint(a.Value)
-		}
+		lasted := ""
 		from, err := time.Parse(time.RFC3339, a.TriggerTime)
 		if until, untilErr := time.Parse(time.RFC3339, a.ClearTime); err == nil && untilErr == nil {
 			lasted = lasting(until.Sub(from))
 		}
-		t.row(a.TriggerTime, severityText(a.Severity), a.TagAlias, a.AlarmType, value, a.Status, lasted, a.Message)
+		t.row(a.TriggerTime, severityText(a.Severity), a.TagAlias, a.AlarmType, figure(a.Value, 1), a.Status, lasted, a.Message)
 	}
 	t.write(w, "")
+	if d.Truncated {
+		_, _ = fmt.Fprintf(w, "Only the last %d of them: ask for fewer --hours.\n", len(d.Alarms))
+	}
 }
 
 func severityText(s string) string {

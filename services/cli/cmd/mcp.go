@@ -677,13 +677,14 @@ func buildClassicTools() []mcpTool {
 		},
 		{
 			Name: "detect_anomalies",
-			Description: "When a tag was far from its usual values in the last window_hours: value, how many standard deviations from the mean, " +
-				"above or below. Usual is the mean and the standard deviation of the baseline_days before, in baseline_mean and baseline_std_dev; " +
-				"note says when there is not enough data to tell. Look at list_trend_notes and list_history_events before calling one a fault.",
+			Description: "The hours of the last window_hours in which a tag was far from its usual values: the average, the lowest and the highest " +
+				"value of each hour (of a counter, how much it went up) against the same of the baseline_days before, with the value, the usual one, " +
+				"how many standard deviations apart they are, and high or low. Only status ok with no anomalies means that nothing happened: otherwise " +
+				"note says why it cannot be told. Look at list_trend_notes and list_history_events before calling one a fault.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"tag_id":        propInt("The tag ID to analyze"),
-				"window_hours":  propInt("Hours to look at (default 168, seven days)"),
-				"baseline_days": propInt("Days the usual values are taken from (default 30)"),
+				"window_hours":  propInt("Hours to look at (default 168, seven days; up to 720)"),
+				"baseline_days": propInt("Days before them the usual values are taken from (default 30; 7 to 365)"),
 			}, []string{"tag_id"}),
 		},
 		{
