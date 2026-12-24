@@ -419,7 +419,6 @@ func main() {
 	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr)
 	mqttClientsHandler := handlers.NewMQTTExternalClientsHandler(database, dynsecClient)
 	systemHandler.SetRedisClient(redisClient)
-	notificationsHandler := handlers.NewNotificationsHandler(notifDispatcher)
 	diagnosticsHandler := handlers.NewDiagnosticsHandler(database, redisClient)
 
 	// Create auth service and handler
@@ -458,6 +457,7 @@ func main() {
 	pushService := push.NewService(pushCtx, database)
 	pushCancel()
 	notifDispatcher.SetPush(pushService)
+	notificationsHandler := handlers.NewNotificationsHandler(notifDispatcher)
 
 	// Create users handler
 	usersHandler := handlers.NewUsersHandler(database)
@@ -910,6 +910,7 @@ func main() {
 			// Operator-facing "is my SMTP / Telegram setup actually working?"
 			// button — returns per-channel success/error.
 			system.POST("/notifications/test", middleware.RequireGlobalAdmin(), notificationsHandler.SendTest)
+			system.GET("/notifications/status", middleware.RequireGlobalAdmin(), notificationsHandler.Status)
 			// Hardware + service health snapshot. Used by the System /
 			// Diagnostics page so an operator can see disk fill, CPU load,
 			// link errors and the postgres/redis ping in one place.
@@ -951,7 +952,7 @@ func main() {
 			// so every ten to thirty seconds, so this is more than a dozen
 			// missed messages — far too many to be a slow broker, and short
 			// enough that nobody loses a night of production over it.
-			gwWatcher := gatewayhealth.NewWatcher(database, gatewayAnnouncer{d: notifDispatcher},
+			gwWatcher := gatewayhealth.NewWatcher(database, gatewayAnnouncer{d: notifDispatcher, db: database},
 				gatewayhealth.Config{Silence: 6 * time.Minute})
 			go gwWatcher.Run(context.Background(), 1*time.Minute)
 
@@ -2080,17 +2081,22 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			flow = workflow.Raised{Annunciated: true}
 		}
 	}
-	announced := flow.Hidden == "" && flow.Annunciated
+	// Once per alarm, whoever gets to it first (alarm_attend.go).
+	first := event.Status != "ACTIVE" || attendAlarm(db, insertedID)
+	announced := first && flow.Hidden == "" && flow.Annunciated
 
-	// Fan-out to email / Telegram / ... — non-blocking; the dispatcher
-	// runs the actual send in a goroutine and applies its own rate-
-	// limiting + severity filter. Tag alias falls back to a synthetic
+	// Fan-out to email / Telegram / ... — the dispatcher queues it for its
+	// channels' workers and applies its own rate-limiting + severity filter. Tag alias falls back to a synthetic
 	// "tag #<id>" so the notification is still readable when the driver
 	// didn't include the alias.
 	if notifDispatcher != nil && announced {
 		alias := event.TagAlias
 		if alias == "" {
 			alias = fmt.Sprintf("tag #%d", event.TagID)
+		}
+		org := flow.OrgID
+		if org == 0 {
+			org = tagOrganization(db, event.TagID)
 		}
 		notifDispatcher.Dispatch(notifications.Event{
 			AlarmID: insertedID,
@@ -2105,13 +2111,14 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			Value:        event.ValueAtTrigger,
 			Description:  event.Message,
 			OccurredAt:   eventTime.UTC(),
+			OrgID:        org,
 		})
 	}
 
 	// Deliver webhook events for alarm.active / alarm.cleared to all
 	// subscribed org webhooks. Resolve org_id from tag→gateway join;
 	// failures are logged but never block the alarm pipeline.
-	go func() {
+	bg.Go("alarm fan-out", func() {
 		var orgID int
 		if err := db.QueryRow(
 			// Gateways have no org_id: the organization is the site's. This
@@ -2141,6 +2148,9 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 		if event.Status == "CLEARED" {
 			whEvent = "alarm.cleared"
 		}
+		if !first {
+			return
+		}
 		handlers.DeliverWebhookEvent(db, orgID, whEvent, map[string]interface{}{
 			"alarm_id":         insertedID,
 			"tag_id":           event.TagID,
@@ -2152,7 +2162,7 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			"threshold":        event.Threshold,
 			"occurred_at":      eventTime.UTC(),
 		})
-	}()
+	})
 }
 
 // handleWriteCommand handles write commands from external sources (cloud, mobile apps, etc.)
@@ -2382,7 +2392,10 @@ func startBackupScheduler(backupHandler *handlers.BackupHandler) {
 // It exists so internal/gatewayhealth never has to know that notifications
 // exist: what decides and what delivers stay apart, and the watcher can be
 // tested without a broker.
-type gatewayAnnouncer struct{ d *notifications.Dispatcher }
+type gatewayAnnouncer struct {
+	d  *notifications.Dispatcher
+	db *sql.DB
+}
 
 func (a gatewayAnnouncer) GatewayDown(gatewayID int, name, reason string) {
 	a.dispatch("critical", fmt.Sprintf("Gateway %q NON RAGGIUNGIBILE — %s. "+
@@ -2397,6 +2410,14 @@ func (a gatewayAnnouncer) dispatch(severity, description string, gatewayID int) 
 	if a.d == nil {
 		return
 	}
+	// Its organization's maintenance windows silence it, nobody else's.
+	var org int
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.db.QueryRowContext(ctx, `SELECT s.org_id FROM gateways g JOIN areas a ON a.id = g.area_id
+		JOIN sites s ON s.id = a.site_id WHERE g.id = $1`, gatewayID).Scan(&org); err != nil {
+		log.Printf("[GATEWAY] organization of gateway %d: %v", gatewayID, err)
+	}
 	a.d.Dispatch(notifications.Event{
 		AlarmID: 0, // synthetic: there is no row in alarm_events
 		// The channels render this field as the subject line, so it carries
@@ -2406,7 +2427,7 @@ func (a gatewayAnnouncer) dispatch(severity, description string, gatewayID int) 
 		Status:      "ACTIVE",
 		Description: description,
 		OccurredAt:  time.Now().UTC(),
-		OrgID:       0,
+		OrgID:       org,
 	})
 }
 

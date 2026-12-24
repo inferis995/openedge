@@ -43,3 +43,18 @@ func (h *NotificationsHandler) SendTest(c *gin.Context) {
 	// the per-channel error list rather than a generic 500.
 	c.JSON(http.StatusOK, gin.H{"ok": false, "errors": msgs})
 }
+
+// Status answers how each channel is doing: what waits, what went out, the
+// last error. GET /api/system/notifications/status, global administrator only.
+func (h *NotificationsHandler) Status(c *gin.Context) {
+	if h.dispatcher == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifier not initialised"})
+		return
+	}
+	channels, err := h.dispatcher.Status(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the notification queue"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"channels": channels})
+}

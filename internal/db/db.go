@@ -1903,6 +1903,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateTenantBilling(context.Background(), db)
 	MigrateOccupancy(context.Background(), db)
 	MigrateSpecialSystems(context.Background(), db)
+	MigrateNotifications(context.Background(), db) // the queue of the notifications (docs/modules/ALARMS.md)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil
