@@ -12,6 +12,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
+	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
 )
 
 func sp(s string) *string   { return &s }
@@ -206,6 +207,183 @@ func TestAnOperationGivenAnotherMachine(t *testing.T) {
 	}
 	_, err = st.Publish(ctx, 1, next.Plan.ID, "planner", now)
 	must(t, err)
+}
+
+// orderDates are an order's start, end and due date: "07T05:00 07T05:10 -".
+func orderDates(t *testing.T, c *sql.DB, order int64) string {
+	t.Helper()
+	var d [3]sql.NullTime
+	must(t, c.QueryRowContext(context.Background(), `SELECT planned_start, planned_end, due_at FROM production_orders WHERE id = $1`, order).
+		Scan(&d[0], &d[1], &d[2]))
+	out := make([]string, 0, len(d))
+	for _, x := range d {
+		is := "-"
+		if x.Valid {
+			is = x.Time.UTC().Format("02T15:04")
+		}
+		out = append(out, is)
+	}
+	return strings.Join(out, " ")
+}
+
+// queues are how many jobs machines 1 and 2 have in the published plan.
+func queues(t *testing.T, st *Store, now time.Time) string {
+	t.Helper()
+	var n [2]int
+	for i := range n {
+		q, err := st.Queue(context.Background(), 1, i+1, now, 10)
+		must(t, err)
+		n[i] = len(q)
+	}
+	return fmt.Sprint(n[0], " ", n[1])
+}
+
+func publishAll(t *testing.T, st *Store, now time.Time) int64 {
+	t.Helper()
+	v, err := st.Create(context.Background(), 1, &CreateInput{Name: "p"}, "planner", now)
+	must(t, err)
+	_, err = st.Publish(context.Background(), 1, v.Plan.ID, "planner", now)
+	must(t, err)
+	return v.Plan.ID
+}
+
+// An order without a routing is planned itself: given another machine, or a
+// routing, it leaves the plan it is in.
+func TestAnOrderWithoutARoutingLeavesThePlan(t *testing.T) {
+	st, c := testStore(t)
+	ctx := context.Background()
+	now := utc("2026-12-07T04:00:00Z")
+	m := &mes.Store{DB: c}
+	routing := json.RawMessage(`[{"operation":"stampo","asset_id":2,"run_s":60}]`)
+	for _, x := range []struct {
+		name         string
+		in           mes.OrderInput
+		dates, where string
+	}{
+		{"another quantity", mes.OrderInput{Quantity: fp(20)}, "07T05:00 07T05:10 -", "1 0"},
+		{"another machine", mes.OrderInput{AssetID: ip(2)}, "- - -", "0 0"},
+		{"a routing", mes.OrderInput{Routing: &routing}, "- - -", "0 0"},
+	} {
+		o, err := m.CreateOrder(ctx, 1, &mes.OrderInput{Code: sp(x.name), Quantity: fp(10), AssetID: ip(1), IdealCycleS: fp(60)}, "t", "", 0, "")
+		must(t, err)
+		publishAll(t, st, now)
+		if got := orderDates(t, c, o.ID) + ", " + queues(t, st, now); got != "07T05:00 07T05:10 -, 1 0" {
+			t.Fatalf("%s: published %s", x.name, got)
+		}
+		_, err = m.UpdateOrder(ctx, 1, o.ID, &x.in)
+		must(t, err)
+		if got := orderDates(t, c, o.ID) + ", " + queues(t, st, now); got != x.dates+", "+x.where {
+			t.Errorf("%s: %s, want %s, %s", x.name, got, x.dates, x.where)
+		}
+		must(t, m.DeleteOrder(ctx, 1, o.ID))
+	}
+}
+
+// An order the new plan has no place for loses the dates of the one before.
+func TestLeftOutOfTheNewPlan(t *testing.T) {
+	st, c := testStore(t)
+	ctx := context.Background()
+	now := utc("2026-12-07T04:00:00Z")
+	m := &mes.Store{DB: c}
+	must(t, st.SaveResource(ctx, 1, 1, ResourceInput{}))
+	must(t, st.SaveResource(ctx, 1, 2, ResourceInput{}))
+	routing := json.RawMessage(`[{"operation":"stampo","asset_id":1,"run_s":60}]`)
+	o, err := m.CreateOrder(ctx, 1, &mes.OrderInput{Code: sp("P"), Quantity: fp(10), Routing: &routing}, "t", "", 0, "")
+	must(t, err)
+	other, err := m.CreateOrder(ctx, 1, &mes.OrderInput{Code: sp("Q"), Quantity: fp(10), AssetID: ip(2), IdealCycleS: fp(60)}, "t", "", 0, "")
+	must(t, err)
+	first := publishAll(t, st, now)
+	planned := orderDates(t, c, o.ID)
+	inactive := false
+	must(t, st.SaveResource(ctx, 1, 1, ResourceInput{Active: &inactive}))
+	publishAll(t, st, now)
+	if got := orderDates(t, c, o.ID); got != "- - -" {
+		t.Errorf("left out: %s", got)
+	}
+	var op sql.NullTime
+	must(t, c.QueryRowContext(ctx, `SELECT planned_start FROM production_order_operations WHERE order_id = $1`, o.ID).Scan(&op))
+	if op.Valid {
+		t.Errorf("its operation: %s", op.Time)
+	}
+	if got := orderDates(t, c, other.ID); got != "07T05:00 07T05:10 -" {
+		t.Errorf("the one it has: %s", got)
+	}
+	// Nor is the end of a plan that is gone its due date.
+	must(t, st.Delete(ctx, 1, first))
+	active := true
+	must(t, st.SaveResource(ctx, 1, 1, ResourceInput{Active: &active}))
+	publishAll(t, st, now)
+	if got := orderDates(t, c, o.ID); got != planned {
+		t.Errorf("planned again: %s, want %s", got, planned)
+	}
+}
+
+// An order in the published plan is given another end by its ERP, or an end
+// alone: it is when it is due, its dates are the plan's.
+func TestAnEndGivenToAPlannedOrderIsItsDueDate(t *testing.T) {
+	st, c := testStore(t)
+	ctx := context.Background()
+	now := utc("2026-12-07T04:00:00Z")
+	m := &mes.Store{DB: c}
+	day := func(d string) *time.Time { x := utc("2026-12-" + d + "T00:00:00Z"); return &x }
+	routing := json.RawMessage(`[{"operation":"stampo","asset_id":1,"run_s":60}]`)
+	elsewhere := json.RawMessage(`[{"operation":"stampo","asset_id":2,"run_s":60}]`)
+	order := func(code string, end *time.Time) int64 {
+		o, err := m.CreateOrder(ctx, 1, &mes.OrderInput{Code: &code, Quantity: fp(10), Routing: &routing, PlannedEnd: end}, "t", "", 0, "")
+		must(t, err)
+		return o.ID
+	}
+	late := order("P", day("05"))
+	publishAll(t, st, now)
+	for _, x := range []struct {
+		name string
+		in   mes.OrderInput
+		want string
+		bad  bool
+	}{
+		{"the same end", mes.OrderInput{Quantity: fp(20), PlannedEnd: day("05")}, "07T05:00 07T05:10 05T00:00", false},
+		{"another end", mes.OrderInput{PlannedEnd: day("06")}, "07T05:00 07T05:10 06T00:00", false},
+		{"both", mes.OrderInput{PlannedStart: day("08"), PlannedEnd: day("09")}, "08T00:00 09T00:00 06T00:00", false},
+		{"both, the wrong way round", mes.OrderInput{PlannedStart: day("09"), PlannedEnd: day("08")}, "08T00:00 09T00:00 06T00:00", true},
+		{"an end, out of the plan", mes.OrderInput{Routing: &elsewhere, PlannedEnd: day("04")}, "- 04T00:00 04T00:00", false},
+		{"an end, in no plan now", mes.OrderInput{PlannedEnd: day("10")}, "- 10T00:00 10T00:00", false},
+		{"the same, due since when the planner said", mes.OrderInput{PlannedEnd: day("10")}, "- 10T00:00 12T00:00", false},
+	} {
+		if strings.HasPrefix(x.name, "the same, due") {
+			must(t, st.SetOrderTerms(ctx, 1, late, OrderTerms{DueAt: day("12")}))
+		}
+		if _, err := m.UpdateOrder(ctx, 1, late, &x.in); mes.IsValidation(err) != x.bad || (err != nil && !x.bad) {
+			t.Errorf("%s: %v", x.name, err)
+		}
+		if got := orderDates(t, c, late); got != x.want {
+			t.Errorf("%s: %s, want %s", x.name, got, x.want)
+		}
+	}
+	// The ERP sends the order again, with both its dates.
+	cc, err := m.SaveConnector(ctx, 1, 0, &mes.Connector{Name: "Gestionale", Kind: "csv", Enabled: true, Mapping: erp.Mapping{Orders: map[string]string{
+		"code": "code", "quantity": "quantity", "planned_start": "from", "planned_end": "to"}}})
+	must(t, err)
+	csv := func(quantity string) *mes.RunResult {
+		r, failed := m.ImportCSV(ctx, 1, cc, strings.NewReader("code;quantity;from;to\nE;"+quantity+";2026-12-03T00:00:00Z;2026-12-20T00:00:00Z\n"), "erp")
+		must(t, failed)
+		return r
+	}
+	if r := csv("10"); r.Created != 1 || r.Errors != 0 {
+		t.Fatalf("imported: %+v", r)
+	}
+	exec(t, c, `UPDATE production_orders SET asset_id = 2, ideal_cycle_s = 60 WHERE code = 'E'`)
+	must(t, m.DeleteOrder(ctx, 1, late))
+	publishAll(t, st, now)
+	sent := id64(t, c, `SELECT id FROM production_orders WHERE code = 'E'`)
+	if got := orderDates(t, c, sent); got != "07T05:00 07T05:10 20T00:00" {
+		t.Fatalf("published: %s", got)
+	}
+	if r := csv("20"); r.Updated != 1 || r.Errors != 0 {
+		t.Fatalf("imported again: %+v", r)
+	}
+	if got := orderDates(t, c, sent); got != "07T05:00 07T05:10 20T00:00" {
+		t.Errorf("sent again: %s", got)
+	}
 }
 
 // The machine's counters are settings of it like the others; left out,

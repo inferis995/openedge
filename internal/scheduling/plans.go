@@ -699,13 +699,15 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 	if _, err = s.planRow(ctx, tx, org, id, true); err != nil {
 		return nil, err
 	}
-	// Its orders before their operations, as whatever counts or changes
-	// them does.
-	if _, err = tx.ExecContext(ctx, `SELECT id FROM production_orders WHERE org_id = $1
-		AND id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id = $2) ORDER BY id FOR UPDATE`, org, id); err != nil {
+	var last int64 // the plan it takes the place of
+	if err = tx.QueryRowContext(ctx, `UPDATE sched_plans SET status = 'archived', updated_at = NOW()
+		WHERE org_id = $1 AND status = 'published' RETURNING id`, org).Scan(&last); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE sched_plans SET status = 'archived', updated_at = NOW() WHERE org_id = $1 AND status = 'published'`, org); err != nil {
+	// The orders of both before their operations, as whatever counts or
+	// changes them does.
+	if _, err = tx.ExecContext(ctx, `SELECT id FROM production_orders WHERE org_id = $1
+		AND id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id IN ($2, $3)) ORDER BY id FOR UPDATE`, org, id, last); err != nil {
 		return nil, err
 	}
 	// The ERP's due date survives the planned end the plan writes.
@@ -716,6 +718,9 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 		  AND o.id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id = $2)
 		  AND NOT EXISTS (SELECT 1 FROM sched_plan_ops p JOIN sched_plans s ON s.id = p.plan_id AND s.status <> 'draft'
 		      WHERE p.order_id = o.id AND p.plan_id <> $2)`, org, id); err != nil {
+		return nil, err
+	}
+	if err = leavePlan(ctx, tx, last, id); err != nil {
 		return nil, err
 	}
 	if err = moveToPlan(ctx, tx, org, id); err != nil {
@@ -742,6 +747,24 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 	}
 	row, err := s.planRow(ctx, s.DB, org, id, false)
 	return &row, err
+}
+
+// leavePlan takes the dates a plan gave from what did not start and has no
+// place in the next one.
+func leavePlan(ctx context.Context, tx *sql.Tx, last, next int64) error {
+	for _, q := range []string{
+		`UPDATE production_order_operations op SET planned_start = NULL, planned_end = NULL, updated_at = NOW()
+			WHERE op.status IN ('pending','ready') AND op.id IN (SELECT operation_id FROM sched_plan_ops WHERE plan_id = $1)
+			AND NOT EXISTS (SELECT 1 FROM sched_plan_ops p WHERE p.plan_id = $2 AND p.operation_id = op.id)`,
+		`UPDATE production_orders o SET planned_start = NULL, planned_end = NULL, updated_at = NOW()
+			WHERE o.status IN ('planned','released') AND o.id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id = $1)
+			AND NOT EXISTS (SELECT 1 FROM sched_plan_ops p WHERE p.plan_id = $2 AND p.order_id = o.id)`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, last, next); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // moveToPlan puts the operations not yet started on the machines the plan

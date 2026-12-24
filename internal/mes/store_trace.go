@@ -326,7 +326,11 @@ func (s *Store) changeLot(ctx context.Context, org int, cur, l *Lot, allow func(
 		now := *to
 		*to = *l
 		to.over(&now)
-		to.Custom = custom
+		if custom != nil {
+			to.Custom = customfields.Rebase(now.Custom, cur.Custom, custom)
+		} else {
+			to.Custom = nil
+		}
 		if err := checkLot(to); err != nil || allow == nil {
 			return err
 		}

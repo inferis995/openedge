@@ -62,6 +62,8 @@ type Order struct {
 
 	steps      []RoutingStep // a routing applyInput read, to execute
 	routingSet bool
+	plans      planning
+	due        *time.Time // when it is due, given with a change
 }
 
 // OrderEvent is one line of an order's history.
@@ -431,8 +433,21 @@ func applyNumbers(o *Order, in *OrderInput) error {
 	return nil
 }
 
-// applyPlan sets the planned dates.
+// applyPlan sets the planned dates. Once when the order is due is written
+// apart from them, a new end an ERP sends, or one given without a start,
+// moves it; and while it is in the published plan its dates are the plan's.
 func applyPlan(o *Order, in *OrderInput) error {
+	if in.PlannedStart != nil && in.PlannedEnd != nil && in.PlannedEnd.Before(*in.PlannedStart) {
+		return invalid("planned_end is before planned_start")
+	}
+	asked := in.fromERP || in.PlannedStart == nil
+	if in.PlannedEnd != nil && asked && o.plans.due && (o.plans.now || o.PlannedEnd == nil || !o.PlannedEnd.Equal(*in.PlannedEnd)) {
+		t := *in.PlannedEnd
+		o.due = &t
+	}
+	if asked && o.plans.now {
+		return nil
+	}
 	if in.PlannedStart != nil {
 		t := *in.PlannedStart
 		o.PlannedStart = &t
@@ -520,6 +535,9 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 			return nil, invalid("the order has started: its routing is being executed and cannot change")
 		}
 	}
+	if o.plans, err = plansOf(ctx, s.DB, id); err != nil {
+		return nil, err
+	}
 	if err = s.applyInput(ctx, org, o, in); err != nil {
 		return nil, err
 	}
@@ -542,9 +560,11 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 		return nil, err
 	}
 	before, _ := ParseRouting(o.Routing)
+	machine := o.AssetID
 	if err = in.onto(o, checked); err != nil {
 		return nil, err
 	}
+	custom = customfields.Rebase(o.Custom, checked.Custom, custom)
 	// The custom values are written only when given: a write that does
 	// not name them never overwrites one made meanwhile.
 	_, err = tx.ExecContext(ctx, `
@@ -561,6 +581,11 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 		}
 		return nil, err
 	}
+	if o.due != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE production_orders SET due_at = $2 WHERE id = $1`, id, *o.due); err != nil {
+			return nil, err
+		}
+	}
 	// The operations follow the routing (the quantity, the machine and its
 	// counters) while the order has not started.
 	if notStarted && (o.routingSet || in.Quantity != nil || in.AssetID != nil || in.GoodTagID != nil || in.TotalTagID != nil ||
@@ -569,24 +594,25 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 		if !o.routingSet {
 			steps = before
 		}
-		if o.routingSet || len(steps) > 0 {
-			var planned bool
-			if planned, err = inPlan(ctx, tx, o.ID); err != nil {
+		if len(steps) > 0 || !sameInt(o.AssetID, machine) {
+			if err = unplanOrder(ctx, tx, o.ID); err != nil {
 				return nil, err
 			}
+		}
+		if o.routingSet || len(steps) > 0 {
 			if err = makeOperations(ctx, tx, o, steps, before); err != nil {
 				return nil, err
-			}
-			if planned {
-				if err = clearPlan(ctx, tx, o.ID, in); err != nil {
-					return nil, err
-				}
 			}
 			// A released order's first stage is ready at once.
 			if o.Status == StatusReleased {
 				if _, err = s.advanceOperations(ctx, tx, org, o.ID, "routing", s.now()); err != nil {
 					return nil, err
 				}
+			}
+		}
+		if o.plans.now {
+			if err = clearPlan(ctx, tx, o.ID, in); err != nil {
+				return nil, err
 			}
 		}
 	}

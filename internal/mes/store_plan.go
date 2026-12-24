@@ -133,48 +133,79 @@ func (s *Store) SetMachineCounters(ctx context.Context, org, asset int, c Machin
 			}
 		}
 	}
+	for range 10 {
+		if done, err := s.setMachineCounters(ctx, org, asset, &c); err != nil || done {
+			return err
+		}
+	}
+	return &ConflictError{Msg: "operations keep arriving on the machine: try again"}
+}
+
+// setMachineCounters is false when operations of orders it did not hold
+// arrived on the machine while it waited: whoever starts one holds its order
+// and waits for the machine, so nothing is written and it is to be done again.
+func (s *Store) setMachineCounters(ctx context.Context, org, asset int, c *MachineCounters) (bool, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	// Orders, then operations, as everywhere.
 	const waitingThere = ` FROM production_order_operations WHERE org_id = $1 AND asset_id = $2 AND status IN ('pending','ready')`
-	if _, err = tx.ExecContext(ctx, `SELECT id FROM production_orders WHERE id IN (SELECT order_id`+waitingThere+`) ORDER BY id FOR UPDATE`,
-		org, asset); err != nil {
-		return err
+	held, err := intSet(tx.QueryContext(ctx, `SELECT id FROM production_orders WHERE id IN (SELECT order_id`+waitingThere+`) ORDER BY id FOR UPDATE`,
+		org, asset))
+	if err != nil {
+		return false, err
 	}
 	// Then the machine: who is putting operations on it (holdMachines) has
 	// put them there, and those take the new ones too.
 	if err = lockMachine(ctx, tx, asset); err != nil {
-		return err
+		return false, err
+	}
+	orders, err := intSet(tx.QueryContext(ctx, `SELECT order_id`+waitingThere, org, asset))
+	if err != nil {
+		return false, err
+	}
+	for id := range orders {
+		if !held[id] {
+			return false, nil
+		}
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO machine_counters (asset_id, org_id, good_tag_id, total_tag_id, scrap_tag_id, counter_max)
 		VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (asset_id) DO UPDATE SET good_tag_id = $3, total_tag_id = $4, scrap_tag_id = $5,
 		counter_max = $6, updated_at = NOW()`,
 		asset, org, nullInt(c.GoodTagID), nullInt(c.TotalTagID), nullInt(c.ScrapTagID), c.CounterMax); err != nil {
-		return err
+		return false, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id`+waitingThere, org, asset)
+	ops, err := intSet(tx.QueryContext(ctx, `SELECT id`+waitingThere, org, asset))
 	if err != nil {
-		return err
+		return false, err
 	}
 	there := map[int64]int{}
-	for rows.Next() {
-		var op int64
-		if err = rows.Scan(&op); err != nil {
-			_ = rows.Close()
-			return err
-		}
+	for op := range ops {
 		there[op] = asset
 	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
 	if err = MoveOperations(ctx, tx, org, there); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit()
+	return true, tx.Commit()
+}
+
+// intSet reads a query of ids.
+func intSet(rows *sql.Rows, err error) (map[int64]bool, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // holdMachines keeps the counters of the machines operations are about to go
@@ -406,26 +437,41 @@ func havePlans(ctx context.Context, q querier) (plans bool, err error) {
 	return plans, err
 }
 
-// inPlan: the published plan has something of the order, and gave it its
-// dates.
-func inPlan(ctx context.Context, q querier, order int64) (in bool, err error) {
-	if plans, perr := havePlans(ctx, q); perr != nil || !plans {
-		return false, perr
+// unplanOrder takes an order without a routing, which is planned itself, out
+// of the plans that are not history, as unplan does an operation.
+func unplanOrder(ctx context.Context, q querier, order int64) error {
+	if plans, err := havePlans(ctx, q); err != nil || !plans {
+		return err
 	}
-	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sched_plan_ops p JOIN sched_plans s ON s.id = p.plan_id
-		WHERE p.order_id = $1 AND s.status = 'published')`, order).Scan(&in)
-	return in, err
+	_, err := q.ExecContext(ctx, `DELETE FROM sched_plan_ops WHERE order_id = $1 AND operation_id IS NULL
+		AND plan_id IN (SELECT id FROM sched_plans WHERE status <> 'archived')`, order)
+	return err
+}
+
+// planning is what plans have of an order: now, the published one has
+// something of it and gave it its dates; due, when it is due is written apart
+// from them (due_at), as it is once a plan is published with it.
+type planning struct{ now, due bool }
+
+func plansOf(ctx context.Context, q querier, order int64) (p planning, err error) {
+	if plans, perr := havePlans(ctx, q); perr != nil || !plans {
+		return p, perr
+	}
+	err = q.QueryRowContext(ctx, `SELECT COALESCE(BOOL_OR(s.status = 'published'), FALSE), COUNT(s.id) > 0 OR BOOL_OR(o.due_at IS NOT NULL)
+		FROM production_orders o LEFT JOIN sched_plan_ops p ON p.order_id = o.id
+		LEFT JOIN sched_plans s ON s.id = p.plan_id AND s.status <> 'draft' WHERE o.id = $1 GROUP BY o.id`, order).Scan(&p.now, &p.due)
+	return p, err
 }
 
 // clearPlan clears the dates the published plan gave an order, when a change
 // has left nothing of it there: its end would be read as a due date. The
 // dates the change gives stay.
 func clearPlan(ctx context.Context, q querier, order int64, in *OrderInput) error {
-	if still, err := inPlan(ctx, q, order); err != nil || still {
+	if p, err := plansOf(ctx, q, order); err != nil || p.now {
 		return err
 	}
-	_, err := q.ExecContext(ctx, `UPDATE production_orders SET planned_start = CASE WHEN $2 THEN planned_start END,
-		planned_end = CASE WHEN $3 THEN planned_end END WHERE id = $1`, order, in.PlannedStart != nil, in.PlannedEnd != nil)
+	_, err := q.ExecContext(ctx, `UPDATE production_orders SET planned_start = $2, planned_end = $3 WHERE id = $1`,
+		order, in.PlannedStart, in.PlannedEnd)
 	return err
 }
 
@@ -486,7 +532,8 @@ func holdOrder(ctx context.Context, tx *sql.Tx, o *Order) (*Order, error) {
 	if waiting(now.Status) != waiting(o.Status) {
 		return nil, &ConflictError{Msg: "order " + o.Code + " is " + now.Status + " now: read it again"}
 	}
-	return now, nil // released meanwhile, its first stage is to be ready
+	now.plans, err = plansOf(ctx, tx, o.ID)
+	return now, err // released meanwhile, its first stage is to be ready
 }
 
 // waiting: an order in this state has not started.

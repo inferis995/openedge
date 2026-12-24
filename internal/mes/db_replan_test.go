@@ -11,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 )
 
@@ -391,6 +392,66 @@ func TestCountersGivenWhileOperationsMove(t *testing.T) {
 		return err
 	}))
 	counts("made meanwhile", made.ID, 4)
+}
+
+// The counters of a machine wait for the plan that puts an operation there,
+// and the operator who starts it does not find them in the way.
+func TestCountersGivenWhileAnOperationArrivesAndStarts(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P")}, `[{"operation":"taglio","asset_id":1}]`)
+	_, _ = routedOrder(t, st, &OrderInput{Code: strp("O")}, `[{"operation":"taglio","asset_id":2}]`)
+	tx, err := conn.BeginTx(ctx, nil)
+	must(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `SELECT 1 FROM production_orders ORDER BY id FOR UPDATE`)
+	must(t, err)
+	must(t, MoveOperations(ctx, tx, 1, map[int64]int{ops[0].ID: 2}))
+	counters, start := make(chan error, 1), make(chan error, 1)
+	go func() { counters <- st.SetMachineCounters(ctx, 1, 2, MachineCounters{TotalTagID: intp(3)}) }()
+	time.Sleep(200 * time.Millisecond)
+	go func() {
+		_, failed := st.ApplyOperationAction(ctx, 1, o.ID, ops[0].ID, ActionStart, "op", "")
+		start <- failed
+	}()
+	time.Sleep(200 * time.Millisecond)
+	must(t, tx.Commit())
+	must(t, <-counters)
+	must(t, <-start)
+}
+
+// Two custom fields written on an order (or a lot) at the same time are both
+// there.
+func TestCustomFieldsWrittenTogether(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	for _, k := range []string{"commessa", "stampo", "nota"} {
+		for _, entity := range []string{customfields.ProductionOrder, customfields.Lot} {
+			cfDefine(t, st, 1, customfields.Definition{Entity: entity, Key: k, Label: k, Type: customfields.TypeText})
+		}
+	}
+	o, err := st.CreateOrder(ctx, 1, &OrderInput{Code: strp("P"), Custom: map[string]interface{}{"nota": "x", "commessa": "C0"}}, "t", "", 0, "")
+	must(t, err)
+	l, err := st.SaveLot(ctx, 1, 0, &Lot{Code: "L", Custom: map[string]interface{}{"nota": "x", "commessa": "C0"}})
+	must(t, err)
+	change := map[string]interface{}{"stampo": "S1", "nota": nil}
+	for table, write := range map[string]func() error{
+		"production_orders": func() error { _, werr := st.UpdateOrder(ctx, 1, o.ID, &OrderInput{Custom: change}); return werr },
+		"lots": func() error {
+			_, _, werr := st.ChangeLot(ctx, 1, l.ID, &Lot{Custom: change, given: map[string]bool{"custom": true}}, false)
+			return werr
+		},
+	} {
+		must(t, whileUncommitted(t, conn, func(tx *sql.Tx) error {
+			_, werr := tx.ExecContext(ctx, `UPDATE `+table+` SET custom = custom || '{"commessa":"C1"}'`)
+			return werr
+		}, write))
+		var got string
+		must(t, conn.QueryRowContext(ctx, `SELECT custom::text FROM `+table).Scan(&got))
+		if got != `{"stampo": "S1", "commessa": "C1"}` {
+			t.Errorf("%s: %s", table, got)
+		}
+	}
 }
 
 // An order started while its change was being saved: the change is
