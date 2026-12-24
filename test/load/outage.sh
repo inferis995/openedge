@@ -2,7 +2,7 @@
 # Failures under load: does every value published reach the history, once,
 # when parts of the platform stop?
 #
-#	test/load/outage.sh                       about two minutes, 1000 values/s
+#	test/load/outage.sh                       about three minutes, 1000 values/s
 #	RATE=3000 TAGS=20000 test/load/outage.sh
 #	HISTORIAN_BIN=/path/to/another/build test/load/outage.sh   to compare builds
 #
@@ -18,7 +18,10 @@
 #	       two thirds in: the broker is restarted
 #	 +5 s  after Postgres is back: the historian is stopped (SIGTERM), stays
 #	       down 10 s, and is started again
-#	+20 s  the historian is killed once more, Postgres up
+#	+15 s  the historian is killed once more, Postgres up
+#	+10 s  Postgres is frozen for PG_FROZEN seconds (default 40): it closes no
+#	       connection, takes new ones and says nothing, like a server whose
+#	       disk hangs
 #
 # STEPS=none runs the same load with no failure: the sustained rate.
 #
@@ -36,8 +39,9 @@ RATE=${RATE:-1000}
 TAGS=${TAGS:-5000}
 DRIVERS=${DRIVERS:-8}
 PG_DOWN=${PG_DOWN:-60}
+PG_FROZEN=${PG_FROZEN:-40}
 STEPS=${STEPS:-all}
-DURATION=${DURATION:-$([ "$STEPS" = none ] && echo 60 || echo $((PG_DOWN + 55)))}
+DURATION=${DURATION:-$([ "$STEPS" = none ] && echo 60 || echo $((PG_DOWN + PG_FROZEN + 60)))}
 PG_PORT=$PORT_BASE MQTT_PORT=$((PORT_BASE + 1)) REDIS_PORT=$((PORT_BASE + 2)) API_PORT=$((PORT_BASE + 3)) METRICS_PORT=$((PORT_BASE + 4))
 MQTT_USER=core-api MQTT_PASS=outage-test-broker-password
 CORE=0 HIST=0
@@ -106,7 +110,7 @@ GEN=("$WORK/loadgen" -dsn "$DSN" -mqtt "127.0.0.1:$MQTT_PORT" -mqtt-user $MQTT_U
 historian_start
 sleep 4
 
-echo "== $TAGS tags, $RATE values/s for $DURATION s ($([ "$STEPS" = none ] && echo "no failures" || echo "Postgres down for $PG_DOWN s"))"
+echo "== $TAGS tags, $RATE values/s for $DURATION s ($([ "$STEPS" = none ] && echo "no failures" || echo "Postgres down for $PG_DOWN s, frozen for $PG_FROZEN s"))"
 T0=$(date +%s.%N)
 "${GEN[@]}" -exact -spool "$WORK/driver-spool" -rate "$RATE" -conns "$DRIVERS" -duration "${DURATION}s" -drain 5m \
 	> "$WORK/result.json" 2> "$WORK/loadgen.log" &
@@ -137,6 +141,13 @@ if [ "$STEPS" != none ]; then
 	historian_stop KILL
 	historian_start
 	say "historian killed (-9) and started again"
+	sleep 10
+	docker pause "$PREFIX-postgres" > /dev/null
+	say "Postgres frozen"
+	sleep "$PG_FROZEN"
+	say "values on disk: $(curl -s "http://127.0.0.1:$METRICS_PORT/metrics" | awk '$1 == "openedge_historian_spool_rows" { print $2 }')"
+	docker unpause "$PREFIX-postgres" > /dev/null
+	say "Postgres goes on"
 fi
 wait "$GENPID" || { cat "$WORK/loadgen.log"; exit 1; }
 curl -s "http://127.0.0.1:$METRICS_PORT/metrics" 2> /dev/null | grep '^openedge_historian' > "$WORK/metrics.txt"

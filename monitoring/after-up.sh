@@ -10,6 +10,8 @@ if docker stop openedge-promtail >/dev/null 2>&1; then
     echo "  Promtail was replaced by Alloy: its old container has been stopped."
 fi
 
+bash "$(dirname "$0")/reload.sh"
+
 ready() {
     [ "$(docker inspect -f '{{.State.Running}} {{.State.Restarting}}' "$AM" 2>/dev/null)" = "true false" ] &&
         docker exec "$AM" wget -qO- http://127.0.0.1:9093/-/ready >/dev/null 2>&1

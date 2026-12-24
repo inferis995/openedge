@@ -2,7 +2,7 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **320 tool**, uno per operazione, che per default l'agente
+agire su di essi. **335 tool**, uno per operazione, che per default l'agente
 raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, storico
 (letture, medie e statistiche pesate nel tempo, file, note, impostazioni di
 salvataggio) e viste salvate del trend, allarmi
@@ -24,7 +24,10 @@ conformità e CAPA, assessment di sicurezza OT (NIS2, IEC 62443: framework,
 risposte in blocco, punteggi e carenze, rapporti, azioni di rientro; il server
 MCP non li firma mai), incidenti NIS2 (registrazione, scadenze, bozze delle
 notifiche, risposte sulla significatività, azioni, KPI; il server MCP non
-registra mai un invio né decide la significatività), destinazioni SIEM e il
+registra mai un invio né decide la significatività), i registri NIS2
+(adempimenti, documenti, fornitori, formazione, servizi), lo stato del server
+(autocontrollo, backup, schema del database, notifiche; una copia si può far
+partire, il ripristino resta a una persona), destinazioni SIEM e il
 loro stato, l'inventario degli asset OT (sincronizzazione, importazioni CSV e
 Zeek, advisory CSAF, vulnerabilità da confermare, azioni di rientro, zone,
 condotti e conformità, la fase di identificazione), l'IDS passivo
@@ -72,7 +75,7 @@ Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
 | Modalità | Tool offerti | Peso di `tools/list` |
 |---|---|---|
 | `code` (predefinita) | `search` ed `execute` | circa 2,6 KB, 650 token |
-| `tools` | un tool per operazione, 320 tool | circa 210 KB, 53.000 token |
+| `tools` | un tool per operazione, 335 tool | circa 220 KB, 55.000 token |
 | `all` | entrambi | la somma |
 
 **Code mode** segue l'approccio descritto da

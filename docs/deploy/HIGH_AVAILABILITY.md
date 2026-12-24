@@ -109,13 +109,19 @@ HA_PEER_IP=10.0.0.12                  # l'altro server
 HA_REPLICATION_PASSWORD=<lunga e casuale>
 OPENEDGE_HA_PEER_DSN=postgres://industrial_user:<password>@10.0.0.12:5432/industrial_edge?sslmode=disable
 POSTGRES_BIND=0.0.0.0                 # il peer deve raggiungere Postgres: limitarlo al solo peer con il firewall
+COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml   # ogni comando docker compose usa anche l'overlay
 ```
 
-Avviare su entrambi con l'overlay:
+Avviare su entrambi:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d
+docker compose up -d
 ```
+
+`COMPOSE_FILE` serve per ogni comando dato dopo (`make monitoring-up`, un riavvio,
+l'avvio al boot): senza l'overlay Postgres ripartirebbe senza le impostazioni della
+replica. Il ruolo del server invece non dipende dai file: basta `OPENEDGE_HA_MODE`
+nel `.env`.
 
 Sul **primario** (solo la prima volta) creare il login di replica:
 
@@ -134,10 +140,24 @@ HA_DISCARD_FIRST=1 deploy/ha/standby-init.sh   # quando il disco non contiene du
 
 Poi installare keepalived su entrambi gli host con
 `deploy/ha/keepalived.conf.example` (l'indirizzo virtuale usato da utenti ed
-edge box) e `deploy/ha/ha-notify.sh`: quando un server prende l'indirizzo
+edge box) e `ha-notify.sh`: quando un server prende l'indirizzo
 virtuale promuove il proprio database, e questo lo rende il server attivo.
 
-keepalived tiene l'indirizzo sul server il cui controllo, `deploy/ha/ha-check.sh`,
+I due script che keepalived esegue come root vanno in una cartella di root:
+
+```bash
+sudo install -D -o root -g root -m 755 -t /usr/local/libexec/openedge deploy/ha/ha-check.sh deploy/ha/ha-notify.sh
+sudo systemctl restart keepalived
+sudo journalctl -u keepalived --since -1min | grep -iE 'script|disabl'
+```
+
+keepalived non esegue script di root che un altro utente potrebbe cambiare, e la
+cartella di OpenEdge di solito è dell'operatore: lì li disabiliterebbe, con una sola
+riga nel log (`disabling`). Il server con il database fermo si terrebbe l'indirizzo, e
+lo standby lo prenderebbe senza diventare attivo. Ripetere `install` quando un
+aggiornamento li cambia.
+
+keepalived tiene l'indirizzo sul server il cui controllo, `ha-check.sh`,
 riesce: core-api risponde, il database risponde e, sul server attivo, **si riesce
 anche a scriverci** e c'è spazio sul disco. Fallito tre volte di fila (15 secondi)
 il server cede l'indirizzo. Chi ha installato keepalived con una versione
@@ -166,7 +186,13 @@ Prima lo **standby**, poi il server attivo, senza subentri nel mezzo:
    lo standby non scrive lo storico;
 2. verificare che la replica sia ripresa: `openedge system ha`, o
    `GET /api/system/ha`;
-3. sul server attivo: `make update`. Il suo backup automatico è quello che conta.
+3. sullo standby: `sudo systemctl stop keepalived`. Durante l'aggiornamento il server
+   attivo riavvia il database e resta fermo per più di 15 secondi: lo standby
+   subentrerebbe, e il server aggiornato andrebbe ricostruito;
+4. sul server attivo: `make update`, che chiede se il passo 3 è fatto. Il suo backup
+   automatico è quello che conta;
+5. sullo standby: `sudo systemctl start keepalived`. Tra il passo 3 e questo, un guasto
+   del server attivo non fa subentrare nessuno.
 
 L'ordine è obbligato: quando il server attivo aggiorna TimescaleDB dentro il
 database, lo standby riceve la modifica e deve già avere un'immagine che contiene
@@ -240,7 +266,7 @@ Un valore è sempre in almeno un posto che sopravvive a un riavvio:
 | Si ferma | Dove aspettano i valori | Limite | Oltre il limite |
 |---|---|---|---|
 | il broker, o la rete verso il broker | sul disco del driver: un volume per gateway, `openedge-spool-<id gateway>`, eliminato con il gateway | `SPOOL_MAX_BYTES`, 64 MB: circa 600.000 valori per driver | si scartano i più vecchi, con una riga nel log del driver |
-| engine-historian (aggiornamento, crash) | nella coda del broker: ogni messaggio è confermato solo quando il suo valore è salvato | `max_queued_messages` in `mosquitto/config/mosquitto.conf`, 200.000 valori: tre minuti a 1.000 valori/s | il broker scarta |
+| engine-historian (aggiornamento, crash) | nella coda del broker: ogni messaggio è confermato solo quando il suo valore è salvato | `max_queued_messages` in `mosquitto/config/mosquitto.conf`, 50.000 valori: 50 secondi a 1.000 valori/s, 8 minuti a 100 (un aggiornamento la ferma per 4 secondi) | il broker scarta |
 | PostgreSQL (riavvio, disco pieno, ripristino) | sul disco dell'historian: volume `historian-spool` | `HISTORIAN_SPOOL_MAX_BYTES`, 2 GB (circa 14 ore a 1.000 valori/s), e `HISTORIAN_SPOOL_MAX_DAYS`, 7 | si scartano i più vecchi: log e `openedge_historian_rows_dropped_total` |
 
 Quando il pezzo torna, i valori arretrati vengono scritti in ordine e con il
@@ -286,16 +312,24 @@ gateway, non per ogni heartbeat; restano 90 giorni.
 
 ### La prova
 
-`test/load/outage.sh` (circa due minuti, serve Docker) pubblica 1.000 valori al
+`test/load/outage.sh` (circa tre minuti, serve Docker) pubblica 1.000 valori al
 secondo e intanto ferma PostgreSQL per 60 secondi, uccide l'historian
-(`kill -9`) due volte, riavvia il broker e ferma e riavvia l'historian; alla
-fine confronta ogni valore pubblicato con lo storico. 5.000 tag, macchina da 4
-vCPU condivisa con altri carichi:
+(`kill -9`) due volte, riavvia il broker, ferma e riavvia l'historian e infine
+congela PostgreSQL per 40 secondi; alla fine confronta ogni valore pubblicato
+con lo storico. 5.000 tag, macchina da 4 vCPU condivisa con altri carichi, senza
+il congelamento:
 
 | | Pubblicati | Salvati | Persi | Salvati due volte |
 |---|---:|---:|---:|---:|
 | prima | 114.869 | 43.455 | 71.414 | 1.029 |
 | ora | 114.858 | 114.858 | 0 | 0 |
+
+Congelato, PostgreSQL non chiude le connessioni, ne accetta di nuove e non
+risponde: è ciò che si vede quando il suo server perde corrente o il disco si
+blocca. I servizi se ne accorgono in circa 15 secondi (il tempo concesso a una
+scrittura, 10 secondi, più 5 senza risposta alla richiesta di annullarla), poi
+i valori vanno su disco. A 2.000 valori al secondo: 319.859 pubblicati, 319.859
+salvati, nessuno due volte.
 
 Senza interruzioni (`STEPS=none TAGS=20000 RATE=6000 test/load/outage.sh`) la
 stessa macchina salva tutti i 358.623 valori di un minuto a 6.000 al secondo,

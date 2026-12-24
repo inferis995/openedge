@@ -97,18 +97,22 @@ func (e *Engine) load(ctx context.Context, t *target) (rep *Report, err error) {
 	}
 	defer func() { _ = admin.Close() }()
 
-	// 2. What this server can take.
+	// 2. What this server can take. What an interrupted restore left goes
+	// first: it is the size of the database, and this one needs the room.
 	report(PhaseSpace, 0)
 	installed, err := e.checkServer(ctx, admin, info)
 	if err != nil {
+		return rep, err
+	}
+	if err = e.dropLeftovers(ctx, admin); err != nil {
 		return rep, err
 	}
 	rep.NeedBytes = info.restoredBytes() + spaceMargin
 	if free, ok := serverFree(ctx, admin); ok {
 		rep.FreeBytes = free
 		if free < rep.NeedBytes {
-			return rep, fmt.Errorf("%w on the database server: the restore needs about %s and %s are free",
-				ErrNoSpace, HumanBytes(uint64(rep.NeedBytes)), HumanBytes(uint64(free)))
+			return rep, fmt.Errorf("%w on the database server: the restore needs about %s and %s are free%s",
+				ErrNoSpace, HumanBytes(uint64(rep.NeedBytes)), HumanBytes(uint64(free)), e.keptSpace(ctx, admin))
 		}
 	} else {
 		rep.Warnings = append(rep.Warnings, fmt.Sprintf(
@@ -117,9 +121,6 @@ func (e *Engine) load(ctx context.Context, t *target) (rep *Report, err error) {
 
 	// 3. A new, empty database.
 	report(PhaseCreate, 0)
-	if err = e.dropLeftovers(ctx, admin); err != nil {
-		return rep, err
-	}
 	if err = e.createLike(ctx, admin, t.name); err != nil {
 		return rep, fmt.Errorf("creating the new database: %w", err)
 	}
@@ -584,6 +585,20 @@ func (e *Engine) previous(ctx context.Context, admin *sql.DB) ([]Previous, error
 	return out, nil
 }
 
+// keptSpace says what the databases of before earlier restores take: who has
+// no room for a restore can delete those.
+func (e *Engine) keptSpace(ctx context.Context, admin *sql.DB) string {
+	olds, err := e.previous(ctx, admin)
+	if err != nil || len(olds) == 0 {
+		return ""
+	}
+	var n int64
+	for _, p := range olds {
+		n += p.SizeBytes
+	}
+	return fmt.Sprintf("; %d databases of before earlier restores take %s: delete those that are not needed any more", len(olds), HumanBytes(uint64(n)))
+}
+
 var stamp = regexp.MustCompile(`^\d{8}_\d{6}$`)
 
 // databasesLike lists the databases named prefix followed by a date, in the
@@ -631,7 +646,9 @@ func (e *Engine) DropPrevious(ctx context.Context, name string) error {
 }
 
 // dropLeftovers removes what an interrupted restore or restore test left. The
-// caller holds the lock: nobody is using them.
+// caller holds the lock, which scripts/restore.sh takes too: a session of ours
+// in one of them is a dead one. Anybody else's is a person at work, or a
+// restore.sh of before it took the lock.
 func (e *Engine) dropLeftovers(ctx context.Context, admin *sql.DB) error {
 	for _, infix := range []string{restoreInfix, testInfix} {
 		names, err := databasesLike(ctx, admin, e.dbPrefix(infix))
@@ -639,6 +656,15 @@ func (e *Engine) dropLeftovers(ctx context.Context, admin *sql.DB) error {
 			return err
 		}
 		for _, n := range names {
+			var used bool
+			if err := admin.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+				WHERE datname = $1 AND backend_type = 'client backend' AND application_name <> $2)`, n, appName).Scan(&used); err != nil {
+				return err
+			}
+			if used {
+				log.Printf("[BACKUP] %s looks left by an interrupted restore, but somebody is connected to it: not removed", n)
+				continue
+			}
 			log.Printf("[BACKUP] removing %s, left by an interrupted restore", n)
 			e.drop(ctx, admin, n)
 		}

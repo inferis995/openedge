@@ -115,11 +115,13 @@ const (
 const Assessment = "assessment"
 
 // NIS2Incidents is the NIS2 incident management with its 24 h / 72 h /
-// one-month reporting timeline (docs/modules/NIS2_INCIDENTS.md); SIEMExport streams
-// the security events to a SIEM (docs/modules/SIEM.md). Both of the Sicurezza OT
+// one-month reporting timeline (docs/modules/NIS2_INCIDENTS.md); NIS2Registers the
+// records shown to the authority (docs/modules/NIS2_REGISTERS.md); SIEMExport streams
+// the security events to a SIEM (docs/modules/SIEM.md). All of the Sicurezza OT
 // pack.
 const (
 	NIS2Incidents = "nis2_incidents"
+	NIS2Registers = "nis2_registers"
 	SIEMExport    = "siem_export"
 )
 
@@ -537,6 +539,12 @@ var Catalog = []Module{
 			En: "Incident management with the reporting deadlines of NIS2 Art. 23 and It. D.Lgs. 138/2024 Art. 25 (24 h early warning, 72 h notification, intermediate report, final report within a month): countdowns and warnings to the contacts, significance helper, drafts in Italian and English (PDF and JSON) with the organization's identity, submission recorded with protocol and snapshot, incident from an alarm, response actions, lessons learned, drills, KPIs."},
 		NavPaths:    []string{"/incidents", "/settings/modules/nis2"},
 		APIPrefixes: []string{"/api/incidents"}},
+	{Key: NIS2Registers, Pack: PackOTSecurity,
+		Name: Name{It: "Registri NIS2", En: "NIS2 registers"},
+		Description: Name{It: "I registri che il soggetto NIS mostra ad ACN: adempimenti dell'anno con finestre, ricevute e promemoria (registrazione, aggiornamento annuale, categorizzazione, variazioni entro 14 giorni, referente CSIRT, termini dalla comunicazione di inserimento nell'elenco), documenti approvati dagli organi di amministrazione con versioni e revisione, fornitori rilevanti con clausole, accessi remoti e riesame del rischio, formazione con copertura, attività e servizi categorizzati con RTO, RPO e livelli attesi; esportazioni CSV, rapporto PDF/Excel, prove per l'assessment.",
+			En: "The registers a NIS entity shows to the Italian authority (ACN): the year's duties with windows, receipts and reminders (registration, annual update, categorisation, changes within 14 days, CSIRT referent, terms from the listing notice), documents approved by the management bodies with versions and review, relevant suppliers with clauses, remote access and risk review, training with coverage, activities and services with category, RTO, RPO and expected levels; CSV exports, PDF/Excel report, evidence for the assessment."},
+		NavPaths:    []string{"/nis2"},
+		APIPrefixes: []string{"/api/nis2-registers"}},
 	{Key: SIEMExport, Pack: PackOTSecurity,
 		Name: Name{It: "Esportazione SIEM", En: "SIEM export"},
 		Description: Name{It: "Gli eventi di sicurezza (accessi e tentativi falliti, blocchi, permessi, configurazione, scritture sui PLC, firme, allarmi, incidenti) inviati a un SIEM: syslog RFC 5424 su UDP, TCP e TLS, CEF, LEEF, JSON su HTTPS (Splunk HEC, Elastic/OpenSearch), coda persistente con nuovi tentativi, stato per destinazione.",

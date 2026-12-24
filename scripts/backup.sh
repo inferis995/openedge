@@ -75,7 +75,8 @@ FINAL="${OUT_DIR}/openedge_${PGDB}_${STAMP}${SUFFIX}"
 TMP="${OUT_DIR}/.$(basename "$FINAL").partial"
 ERRORS=$(mktemp)
 umask 077
-trap 'rm -f "$TMP" "$TMP.sha256" "$ERRORS"' EXIT
+GIVE_WAY=""
+trap '[ -z "$GIVE_WAY" ] || kill "$GIVE_WAY" 2>/dev/null || true; rm -f "$TMP" "$TMP.sha256" "$ERRORS"' EXIT
 # Leftovers of a run that was killed.
 find "$OUT_DIR" -maxdepth 1 -type f -name '.openedge_*.partial' -mmin +1440 -delete
 
@@ -87,11 +88,35 @@ encrypt() { if [ -n "$RECIPIENT" ]; then age_encrypt "$RECIPIENT"; else cat; fi;
 # check that the dump is whole is made on the way.
 whole() { LC_ALL=C awk '{ print } /^-- PostgreSQL database dump complete/ { ok = 1 } END { exit !ok }'; }
 
-if ! docker exec "$PG" pg_dump -U "$PGUSER" -d "$PGDB" --no-owner --no-privileges 2> "$ERRORS" |
+# Dropping an old chunk of the history needs its table, and tags it refers to, for
+# itself; pg_dump reads both until its end; and every page and every new value queues
+# behind who drops it. While the dump runs the jobs that are due are put off, and one
+# that waits already is stopped: they run later (as internal/backup/jobs.go does).
+give_way() {
+    while kill -0 $$ 2>/dev/null; do
+        docker exec "$PG" psql -X -q -A -t -U "$PGUSER" -d "$PGDB" \
+            -c "SELECT alter_job(job_id, next_start => NOW() + INTERVAL '10 minutes') FROM timescaledb_information.jobs
+                WHERE proc_name IN ('policy_retention', 'policy_compression') AND scheduled
+                AND next_start > '-infinity' AND next_start < NOW() + INTERVAL '5 minutes'" \
+            -c "SELECT pg_cancel_backend(w.pid) FROM pg_stat_activity w
+                WHERE w.datname = current_database() AND w.wait_event_type = 'Lock'
+                AND (w.backend_type <> 'client backend' OR w.query ~* '^\s*SELECT\s+drop_chunks\s*\(')
+                AND EXISTS (SELECT 1 FROM pg_stat_activity d WHERE d.datname = w.datname
+                    AND d.application_name = 'openedge-backup-dump' AND d.pid = ANY (pg_blocking_pids(w.pid)))" || true
+        sleep 3
+    done
+}
+give_way > /dev/null 2>&1 < /dev/null &
+GIVE_WAY=$!
+
+if ! docker exec -e PGAPPNAME=openedge-backup-dump "$PG" pg_dump -U "$PGUSER" -d "$PGDB" --no-owner --no-privileges 2> "$ERRORS" |
     whole | gzip -6 | encrypt > "$TMP"; then
     cat "$ERRORS" >&2
     die "the dump did not complete. No backup was written and no old one was deleted."
 fi
+kill "$GIVE_WAY" 2>/dev/null || true
+wait "$GIVE_WAY" 2>/dev/null || true
+GIVE_WAY=""
 # pg_dump always warns about the circular keys of TimescaleDB's own catalog.
 grep -vE 'circular foreign-key constraints|^pg_dump: (detail|hint): |^pg_dump: warning: You might not be able' "$ERRORS" >&2 || true
 

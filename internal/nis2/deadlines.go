@@ -395,12 +395,13 @@ type DutiesInput struct {
 //   - recipients: the recipients of the services a significant incident can
 //     affect are told without undue delay: no fixed date.
 //
-// A question not answered yet is shown as a condition, so that it is asked.
+// A question not answered yet is shown as a condition, so that it is asked: the
+// one on personal data also when the incident is not significant.
 func Duties(in *DutiesInput) []Deadline {
 	var out []Deadline
 	judgedOut := in.Significant != nil && !*in.Significant
 	if sent := first(in.Submissions, StageGDPR); sent != nil || in.PersonalData == AnsYes ||
-		in.PersonalData == AnsUnknown || in.PersonalData == "" && !judgedOut {
+		in.PersonalData == AnsUnknown || in.PersonalData == "" {
 		due := in.BreachAwareAt.Add(GDPRWithin)
 		d := Deadline{Stage: StageGDPR, DueAt: &due, SubmittedAt: sent, Required: in.PersonalData == AnsYes, Basis: "personal data breach + 72h"}
 		if !d.Required {

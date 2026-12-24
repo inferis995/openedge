@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/spool"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
@@ -241,7 +243,7 @@ func TestARowOnDiskIsTheRow(t *testing.T) {
 		}
 	}
 	w := testWriter(nil, nil)
-	if got := w.decodeRows([][]byte{[]byte("1,2"), []byte("x,1,2,0,mqtt"), []byte("1,2,NaN,0,mqtt"), []byte("{"), []byte("1,2,,0,mqtt,\"x"), []byte("1,2,3,0,mqtt")}); len(got) != 1 {
+	if got := w.decodeRows([][]byte{[]byte("1,2"), []byte("x,1,2,0,,mqtt"), []byte("1,2,NaN,0,,mqtt"), []byte("{"), []byte("1,2,,0,,mqtt,\"x"), []byte("1,2,3,0,r,mqtt")}); len(got) != 1 {
 		t.Errorf("%d of 1 good line read", len(got))
 	}
 	if n := w.health.corrupt.Load(); n != 5 {
@@ -253,18 +255,6 @@ func TestARowOnDiskIsTheRow(t *testing.T) {
 // waits on disk as it came, and becomes its row later.
 func TestAValueWaitsForItsTagToBeKnown(t *testing.T) {
 	db := testSchema(t)
-	for _, q := range []string{ // what internal/uns reads besides
-		`ALTER TABLE gateways ADD COLUMN driver_type TEXT DEFAULT 'MODBUS_TCP'`,
-		`ALTER TABLE tags ADD COLUMN code TEXT DEFAULT '', ADD COLUMN scaling_enabled BOOL,
-			ADD COLUMN scaling_eu_min FLOAT8, ADD COLUMN scaling_eu_max FLOAT8, ADD COLUMN eu_decimals INT`,
-		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, area_id INT, name TEXT, line TEXT, equipment_type TEXT, description TEXT)`,
-		`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`,
-		`CREATE TABLE uns_topic_pins (tag_id INT, topic TEXT)`,
-	} {
-		if _, err := db.ExecContext(context.Background(), q); err != nil {
-			t.Fatal(err)
-		}
-	}
 	placed, err := uns.ResolveOrg(context.Background(), db, 1)
 	if err != nil || len(placed) != 2 {
 		t.Fatalf("%+v %v", placed, err)
@@ -308,6 +298,129 @@ func TestAValueWaitsForItsTagToBeKnown(t *testing.T) {
 	}
 }
 
+// What a message comes to is decided once: deciding moves the tag's last value,
+// and the second time nothing would be left to write.
+func TestAMessageOnDiskIsNotLostWhenItsFirstWriteFails(t *testing.T) {
+	db := testSchema(t)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.ExecContext(context.Background(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := testWriter(db, testSpool(t, t.TempDir()))
+	var decided atomic.Int64
+	w.resolve = func(m message) ([]historyRow, error) {
+		if decided.Add(1) > 1 {
+			return nil, nil // as when nothing has changed since
+		}
+		return []historyRow{*sample(int(m.At), nil)}, nil
+	}
+	if err := w.disk.Append(encodeRows([]historyRow{{msg: &message{Topic: "uns/1/a", At: 3}}})...); err != nil {
+		t.Fatal(err)
+	}
+	exec(`ALTER TABLE tag_history RENAME TO away`)
+	w.start()
+	eventually(t, "a failed write", func() bool {
+		w.health.mu.Lock()
+		defer w.health.mu.Unlock()
+		return !w.health.failingSince.IsZero()
+	})
+	exec(`ALTER TABLE away RENAME TO tag_history`)
+	eventually(t, "an empty spool", w.disk.Empty)
+	w.close()
+	if n := count(t, db, `SELECT count(*) FROM tag_history`); n != 1 || decided.Load() != 1 {
+		t.Errorf("%d rows of 1, decided on %d times", n, decided.Load())
+	}
+}
+
+// A gateway whose clock is an hour behind, between the others: its rows are
+// not of their transaction, and do not cost one each.
+func TestRowsAreWrittenByTheHourTheyAreOf(t *testing.T) {
+	var rows []*historyRow
+	noon := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
+	for i := range 1000 {
+		at := noon.Add(time.Duration(i) * time.Second)
+		if i%2 == 1 {
+			at = at.Add(-time.Hour)
+		}
+		rows = append(rows, &historyRow{at: at, tagID: i % 2})
+	}
+	parts := byHour(rows)
+	if len(parts) != 2 {
+		t.Fatalf("%d parts of 2", len(parts))
+	}
+	for _, p := range parts {
+		if len(p) != 500 {
+			t.Errorf("%d rows of 500", len(p))
+		}
+		for i := 1; i < len(p); i++ {
+			if !p[i].at.After(p[i-1].at) {
+				t.Fatalf("row %d before the one it came after", i)
+			}
+		}
+	}
+}
+
+// Gateways say how they are every few seconds. Without a database each of those
+// messages is acknowledged, or they would fill the broker's hands and no value
+// would come any more; and what is kept is the changes.
+func TestWithoutADatabaseGatewaysAreHeardOnce(t *testing.T) {
+	dir := t.TempDir()
+	db := noDatabase(t)
+	s := &HistorianService{db: db, uns: uns.NewDirectory(db), events: make(chan func(), 1000), eventsDone: make(chan struct{}),
+		shutdown: make(chan struct{})}
+	s.history = testWriter(s.db, testSpool(t, dir))
+	s.history.resolve = s.rowsOf
+	s.history.start()
+	go s.runEvents()
+	var acks atomic.Int64
+	say := func(topic, status string) {
+		s.handleHealthMessage(mqtt.NewDelivery(topic, []byte(status), func() { acks.Add(1) }))
+	}
+	for range 50 {
+		say("sys/health/1/1", "online")
+		say("sys/health/1/2", "online")
+	}
+	for range 50 {
+		say("sys/health/1/2", "offline") // whose tags cannot be asked for
+	}
+	eventually(t, "150 acknowledgements", func() bool { return acks.Load() == 150 })
+	close(s.shutdown)
+	<-s.eventsDone
+	s.history.close()
+	if n := testSpool(t, dir).Stats().Records; n != 3 {
+		t.Errorf("%d messages on disk of 3", n)
+	}
+}
+
+// PostgreSQL takes the connection and says nothing, as when its container is
+// frozen: the values are on disk before the broker's queue is full.
+func TestAPostgreSQLThatSaysNothingIsNoPostgreSQL(t *testing.T) {
+	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	silent, err := db.Open(fmt.Sprintf("host=127.0.0.1 port=%d user=x password=x dbname=x sslmode=disable", l.Addr().(*net.TCPAddr).Port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	w := testWriter(silent, testSpool(t, t.TempDir()))
+	w.start()
+	began := time.Now()
+	var safe atomic.Int64
+	for i := range 200 {
+		w.add(sample(i, func(error) { safe.Add(1) }))
+	}
+	eventually(t, "200 values safe", func() bool { return safe.Load() == 200 })
+	if took := time.Since(began); took > w.insertTimeout {
+		t.Errorf("safe after %v", took)
+	}
+	w.close()
+}
+
 // What the container's health check and the monitoring rely on.
 func TestHealthAndMetrics(t *testing.T) {
 	h := newHealth()
@@ -315,7 +428,7 @@ func TestHealthAndMetrics(t *testing.T) {
 	h.connected = func() bool { return connected }
 	h.queue = func() (int, int) { return 3, 300 }
 	h.disk = testSpool(t, t.TempDir())
-	if err := h.disk.Append([]byte("1,2,3,0,mqtt")); err != nil {
+	if err := h.disk.Append([]byte("1,2,3,0,,mqtt")); err != nil {
 		t.Fatal(err)
 	}
 	ask := func() (int, string, []string) {

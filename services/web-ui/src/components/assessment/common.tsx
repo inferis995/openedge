@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
 import { ExternalLink } from '@/components/icons';
 import type { AssessmentStatus, EvidenceLink, Text, ZoneScore } from '@/api/assessment';
+import { allSettingsItems, scopeAllows } from '@/components/layout/navigation';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { chartBase, useChartTheme } from '@/hooks/useChartTheme';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
@@ -46,14 +47,20 @@ export function ScoreNote({ note, lang }: { note: Text | undefined; lang: string
  * The pages of OpenEdge that may hold a requirement's evidence, of the
  * modules that are on for the assessed organization. They are links for who
  * can open them: an external assessor works in the assessments of another
- * organization only, and the settings are the administrators'.
+ * organization only, and each settings page says whose it is.
  */
 export function EvidenceLinks({ org, links, modules }: { org: number; links: EvidenceLink[] | undefined; modules: string[] | undefined }) {
     const { t, i18n } = useTranslation();
     const user = useAuthStore((s) => s.user);
     const shown = (links ?? []).filter((l) => !l.module || (modules ?? []).includes(l.module));
     if (shown.length === 0) return null;
-    const inside = (user?.role === 'admin' && !user.org_id) || user?.org_id === org;
+    const access = { isAdmin: user?.role === 'admin', isGlobalAdmin: user?.role === 'admin' && !user.org_id, isOrgScoped: !!user?.org_id };
+    const inside = access.isGlobalAdmin || user?.org_id === org;
+    const settings = new Map(allSettingsItems().map((i) => [i.path, i.scope]));
+    const mayOpen = (page: string) => {
+        const path = page.replace(/[?#].*$/, '');
+        return !path.startsWith('/settings') || scopeAllows(settings.get(path) ?? 'admin', access);
+    };
     return (
         <div className="rounded-lg border p-3 text-sm" data-testid="openedge-evidence">
             <p className="font-medium">{t('asm.iv.openedge_evidence')}</p>
@@ -61,7 +68,7 @@ export function EvidenceLinks({ org, links, modules }: { org: number; links: Evi
             <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 {shown.map((l) => {
                     const label = tx(l.label, i18n.language);
-                    const open = inside && (user?.role === 'admin' || !l.page.startsWith('/settings'));
+                    const open = inside && mayOpen(l.page);
                     return (
                         <li key={l.page + label}>
                             {open

@@ -1,13 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"path"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -16,7 +21,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/ralph/industrial-edge-middleware/internal/airport"
+	"github.com/ralph/industrial-edge-middleware/internal/batch"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/sequences"
 )
 
 // Starting while the database is being upgraded, and running when an upgrade
@@ -32,9 +40,10 @@ import (
 // and alarms away for a problem that may be in a corner of the schema; working
 // as if nothing had happened, as it used to do, accepted changes that the
 // audit trail could not record. So: live values, alarms, history and every
-// page to read; signing in and acknowledging alarms; and nothing that
-// configures or commands, until the upgrade, which is tried again by itself,
-// is complete. OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true lifts the block.
+// page to read; signing in and acknowledging alarms; stopping what the plant's
+// own logic, which goes on, is doing; and nothing else that configures or
+// commands, until the upgrade, which is tried again by itself, is complete.
+// OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true lifts the block.
 
 // frontDoor is the HTTP server from the first moment of the process.
 type frontDoor struct {
@@ -105,7 +114,7 @@ func refuseNewerSchema() {
 // schemaGate refuses the changes while the schema is incomplete.
 func schemaGate() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if ok, reason := db.SchemaUsable(); !ok && !allowedIncomplete(c.Request.Method, c.Request.URL.Path) {
+		if ok, reason := db.SchemaUsable(); !ok && !allowedIncomplete(c.Request.Method, c.Request.URL.Path) && !stopsThePlant(c.Request) {
 			c.Header("Retry-After", "60")
 			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
 				"error": "Changes are not accepted: " + reason + ". It is tried again automatically; " +
@@ -136,6 +145,65 @@ func allowedIncomplete(method, path string) bool {
 	alarm := strings.HasPrefix(path, "/api/alarms/") || strings.HasPrefix(path, "/api/i3x/v1/alarms/")
 	return alarm && (strings.HasSuffix(path, "/ack") || strings.HasSuffix(path, "/acknowledge")) ||
 		strings.HasPrefix(path, "/api/") && strings.HasSuffix(path, "/preview")
+}
+
+// stopRequests are the requests that stop, hold, abort or release something in
+// the plant. Where the same address also starts and resumes, field is the one of
+// the body that tells, and values what goes through.
+var stopRequests = []struct {
+	method, path string
+	field        string
+	values       []string
+}{
+	{method: http.MethodPost, path: "/api/sequences/*/abort"},
+	{http.MethodPost, "/api/sequence-runs/*/commands", "command", []string{sequences.CmdHold, sequences.CmdAbort}},
+	{http.MethodPost, "/api/batches/*/commands", "command", []string{batch.CmdHold, batch.CmdPause, batch.CmdStop, batch.CmdAbort}},
+	// Gives a point back to the BMS.
+	{method: http.MethodPost, path: "/api/tags/*/release"},
+	// The protection is in force again.
+	{method: http.MethodDelete, path: "/api/interlocks/*/bypass"},
+	// The end of what somebody forced by hand.
+	{method: http.MethodDelete, path: "/api/automation/schedules/*/override"},
+	{method: http.MethodPost, path: "/api/automation/scenes/*/deactivate"},
+	{http.MethodPut, "/api/airport/gates/*/mode", "mode", []string{airport.ModeOff, airport.ModeAuto}},
+}
+
+// stopsThePlant reports whether a request is one of stopRequests. A record of it
+// that may be missing is a smaller harm than a sequence nobody can stop.
+func stopsThePlant(r *http.Request) bool {
+	for _, s := range stopRequests {
+		if ok, _ := path.Match(s.path, r.URL.Path); ok && r.Method == s.method {
+			return s.field == "" || slices.Contains(s.values, peekField(r, s.field))
+		}
+	}
+	return false
+}
+
+// peekField is a text field of the JSON body, which stays whole for the handler.
+func peekField(r *http.Request, field string) string {
+	if r.Body == nil {
+		return ""
+	}
+	head, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), r.Body), r.Body}
+	if err != nil {
+		return ""
+	}
+	// Read as the handlers do, or the two could understand different commands.
+	var body struct {
+		Command string `json:"command"`
+		Mode    string `json:"mode"`
+	}
+	if json.NewDecoder(bytes.NewReader(head)).Decode(&body) != nil {
+		return ""
+	}
+	if field == "mode" {
+		return body.Mode
+	}
+	return body.Command
 }
 
 // refuseIncomplete refuses the writes that somebody outside asks for over MQTT

@@ -1,3 +1,12 @@
+# What an installation has in its folder: the backups alone would be copied
+# into every image build, next to the database.
+backups
+mosquitto/data
+mosquitto/log
+mosquitto/config/dynamic-security.json*
+.env
+.env.*
+!.env.example
 **/.git
 **/.gitignore
 **/.vscode

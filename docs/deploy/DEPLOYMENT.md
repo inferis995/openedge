@@ -258,13 +258,23 @@ l'aggiornamento risulta *incompleto*: `/ready` resta 503, il log del server
 elenca le istruzioni fallite e core-api riprova da solo (dopo 30 secondi, poi
 fino a ogni 5 minuti). Nel frattempo si può accedere, leggere i dati,
 confermare gli allarmi, fare e ripristinare un backup; la raccolta dei dati
-continua. Ogni altra modifica viene rifiutata con 503
+continua, e con lei regole, sequenze, lotti e programmi orari già in corso. Per
+questo passano anche le richieste che fermano qualcosa: interrompere o mettere
+in attesa una sequenza; sospendere, fermare o interrompere un lotto; restituire
+un punto BACnet; togliere il bypass di un interblocco, la forzatura di un
+programma orario o uno scenario; spegnere o rimettere in automatico il clima di
+un gate. Ogni altra modifica viene rifiutata con 503
 (`"code": "schema_incomplete"`), perché potrebbe perdersi o non lasciare
 traccia nel log di audit. L'amministratore di piattaforma vede istruzioni ed
 errori in **Impostazioni → Sistema → Diagnostica**, scheda *Schema del database*
 (`GET /api/system/schema`); lo storico delle esecuzioni è nella tabella
 `schema_migrations`. `OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true` nel `.env`
 accetta comunque le modifiche.
+
+**Un ruolo di database che non possiede le tabelle** non può eseguire le
+migrazioni: lo fa il proprietario, indicato in `DB_MIGRATION_USER` e
+`DB_MIGRATION_PASSWORD`. Vedere
+[COMPLIANCE.md](../modules/COMPLIANCE.md#il-server-con-un-ruolo-suo).
 
 **Tornare a una versione precedente**: core-api non si avvia su un database già
 migrato da una versione **major** più recente, e lo dice nel log. Rimettere la

@@ -32,12 +32,13 @@ In uno script o in CI le variabili `OPENEDGE_URL`, `OPENEDGE_TOKEN`,
 | Tag calcolati e regole | `calc` · `rules` · `interlocks` · `sequences` · `automation` |
 | Allarmi | `alarms list` · `alarms console` · `alarms ack` · `alarms shelve` · `alarms kpi` · `alarms oncall` · `soe` |
 | Impianto | `orgs` · `sites` · `areas` · `gateways` · `boxes` · `equipment` · `synoptics` · `uns` · `decoders` · `engineering` · `custom-fields` |
-| Flotta e server | `fleet status` · `fleet restart` · `fleet update` · `health` · `diagnostics` · `system ha` |
+| Flotta e server | `fleet status` · `fleet restart` · `fleet update` · `health` · `diagnostics` · `system problems` · `system schema` · `system notifications` · `system ha` |
+| Backup | `system backups` · `system backup-now` (il ripristino resta a una persona: [BACKUP.md](../deploy/BACKUP.md)) |
 | Impostazioni | `settings history-retention` · `settings retain` · `settings publish-mode` · `settings write-max-age` · `users` · `modules` · `maintenance` · `shifts` |
 | Report e analisi | `reports` · `aiops summary` · `aiops anomalies` · `aiops digest` · `forecast` · `oee-profiles` |
 | MES e qualità | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes trace` · `mes erp` · `batch` · `articles` · `labor` · `shift-log` · `nc` · `capa` · `cmms` |
 | Energia, edifici, utility | `energy` · `tenants` · `fdd` · `occupancy` · `special-systems` · `utility` · `airport` |
-| Compliance e sicurezza OT | `compliance` · `assessment` · `ot` · `incidents` · `siem` |
+| Compliance e sicurezza OT | `compliance` · `assessment` · `ot` · `incidents` · `nis2` · `siem` |
 | Collegamenti | `forwards` · `protocol-servers` |
 | Il resto | `api GET /api/…`: qualsiasi endpoint con le stesse credenziali · `mcp`: vedere sotto · `completion` |
 
