@@ -451,8 +451,9 @@ l'autore o un amministratore.
 
 ### Errori
 
-Il corpo è `{"error": "…", "code": "…"}`. Un parametro sconosciuto è un errore,
-non viene ignorato.
+Il corpo è `{"error": "…", "code": "…"}`. In `query`, `analysis`, `export`,
+`range` e `notes` un parametro sconosciuto è un errore; `events`, `storage` e
+`trend-views` lo ignorano: controllare che i nomi siano quelli scritti qui.
 
 | Codice | HTTP | Che cosa fare |
 |---|---|---|
@@ -737,23 +738,33 @@ GET /api/aiops/summary?hours=24
 
 `{org_id, org_name, period_hours, generated_at, active_alarms_count,
 critical_alarms_count, total_gateways_count, tags[]}`; per ogni tag `alias`,
-`gateway_name`, `site_name`, `avg_value`, `min_value`, `max_value`,
-`sample_count`, `alarm_count`. `null` = nel periodo non si sa nulla.
+`unit`, `gateway_name`, `site_name`, `avg_value` (pesata nel tempo),
+`min_value`, `max_value`, `coverage` (percentuale del periodo con un valore:
+sotto 100, dirlo), `sample_count`, `alarm_count`, `last_value`, `last_quality`
+(0 buona, 1 incerta, 2 cattiva da `last_at`) e `last_at`. `null` = nel periodo
+non si sa nulla.
 `sample_count` conta le letture salvate: poche letture non sono poca
 informazione, un valore fermo ne scrive poche. Per un solo tag, o per un
 numero da mettere in un documento, usare `/api/history/analysis` (§5).
 
-### Anomaly detection (Z-score)
+### Anomalie
 
 ```
 GET /api/aiops/anomalies?tag_id=42&window_hours=168&baseline_days=30
 ```
 
-`{tag_id, tag_alias, baseline_mean, baseline_std_dev, anomaly_count,
-anomalies[]}`: quando il tag è stato lontano dai suoi valori abituali (media
-e deviazione dei `baseline_days` precedenti). Con `note` non ci sono dati
-sufficienti: non dire "nessuna anomalia". Prima di chiamarla guasto, guardare
-le note del trend e gli eventi dei gateway dello stesso periodo (§5).
+`{tag_id, tag_alias, unit, status, note, intervals, baseline: {intervals,
+usual: {average: {median, spread}, …}}, anomaly_count, anomalies[]}`: media,
+minimo e massimo di ogni ora (di un contatore, quanto è salito) contro quelli
+abituali delle ore dei `baseline_days` precedenti (7–365; `window_hours` 1–720).
+Un'anomalia ha `bucket` (l'ora), `statistic` (`average`, `min`, `max`,
+`increase`), `value`, `usual`, `z_score` (`null` se il valore abituale non è mai
+cambiato) e `direction` (`high`, `low`).
+
+`status` va letto per primo: solo `ok` con `anomalies` vuoto vuol dire "nessuna
+anomalia". `no_data`, `not_enough_data` e `not_applicable` (testi e stati) non
+sono una buona notizia: riferire `note`. Prima di chiamarla guasto, guardare le
+note del trend e gli eventi dei gateway dello stesso periodo (§5).
 
 ### Alarm digest
 
@@ -762,7 +773,8 @@ GET /api/aiops/alarms/digest?hours=24
 ```
 
 `{period_hours, total_fired, still_active, cleared, by_severity:
-{critical, warning, info}, alarms[]}`.
+{critical, warning, info}, alarms[], truncated}`. Con `truncated: true` i
+conteggi sono di tutti gli allarmi, l'elenco solo degli ultimi.
 
 ### Previsioni dei tag
 
@@ -812,7 +824,8 @@ con previsione `ok`, `periods[]` = totali a fine `shift` (se un turno è attivo)
 `extrapolated` se oltre l'orizzonte (dirlo: "stima al ritmo attuale").
 `GET /api/forecast/oee`: per profilo OEE l'OEE previsto a fine turno (o giorno)
 con `availability`, `performance`, `quality` (stessa formula della pagina OEE),
-`produced`, `good`, `missing` (ingressi senza previsione, contati 100%: dirlo).
+`produced`, `good`, `missing` (ingressi senza previsione affidabile, lasciati
+fuori dal calcolo: dirlo).
 
 **Macchine** (asset): gruppi di tag della stessa macchina, per qualunque impianto.
 
@@ -854,7 +867,8 @@ le linee insieme (`rollup`). Nello `snapshot`: `oee`, `availability`,
 `performance`, `quality` in percento (`null` = non noto, non zero), da dove
 viene ciascuno (`availability_source`, … : `tag`, `values`, `alarms`, `none` =
 niente per misurarlo), `pieces_produced`, `pieces_good`, `planned_minutes`,
-`unplanned` (nessun turno: nessun OEE).
+`coverage` (percentuale del tempo pianificato di cui si sa se la linea era in
+marcia: sotto 100, dirlo), `unplanned` (nessun turno: nessun OEE).
 
 Il conto è nel tempo, come lo storico (§5): disponibilità = tempo in marcia /
 tempo pianificato di cui si sa qualcosa; prestazione = tempo che i pezzi

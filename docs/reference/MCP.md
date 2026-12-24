@@ -128,7 +128,8 @@ bene gli script): `openedge mcp --mode tools`.
   orari di valori e storico sono ISO 8601 con il fuso dell'impianto
   (`2026-12-24T08:30:00+01:00`); un valore che non è noto è `null`, mai 0.
 - Un errore (API che rifiuta, argomento sbagliato) ha `isError: true`, così
-  il modello lo riconosce e si corregge.
+  il modello lo riconosce e si corregge. Gli strumenti dello storico e del
+  trend rifiutano anche un argomento che non hanno, e dicono quali hanno.
 - Il significato di `org_id`, comune a tutti i tool di un'organizzazione, è
   spiegato una volta nelle `instructions` del server invece che in ogni tool.
 

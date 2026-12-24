@@ -236,7 +236,7 @@ func knownArguments(name string, args askedArgs) error {
 			continue
 		}
 		names := slices.Sorted(maps.Keys(props))
-		return fmt.Errorf("%s has no argument %q: it takes %s", name, given, strings.Join(names, ", "))
+		return fmt.Errorf("there is no argument %q: it takes %s", given, strings.Join(names, ", "))
 	}
 	return nil
 }

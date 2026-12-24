@@ -146,7 +146,7 @@ GET  /api/i3x/v1/equipment/:id/properties/:propId # Singola proprietà con il va
 GET  /api/i3x/v1/properties                       # Tutti i tag dell'organizzazione
 GET  /api/i3x/v1/properties/:id                   # Singola proprietà con il valore live
 PUT  /api/i3x/v1/properties/:id/value             # Scrittura di un valore sul tag (i3x_write o admin)
-GET  /api/i3x/v1/properties/:id/history           # Storico di una proprietà: from, to (RFC 3339), limit
+GET  /api/i3x/v1/properties/:id/history           # Letture di una proprietà: from, to (l'ultima ora), limit (500, al massimo 5000)
 GET  /api/i3x/v1/alarms                           # Allarmi attivi in formato i3X
 GET  /api/i3x/v1/alarms/history                   # Storico allarmi in formato i3X
 ```
@@ -154,7 +154,9 @@ GET  /api/i3x/v1/alarms/history                   # Storico allarmi in formato i
 Questa scala vale solo per l'interfaccia i3X; tutte le altre API usano 0
 buona, 1 incerta, 2 cattiva ([HISTORIAN.md](../modules/HISTORIAN.md#qualità-e-buchi)).
 Per medie, statistiche ed esportazioni c'è [Storico](#storico): la proprietà
-i3X dà le singole letture.
+i3X dà le singole letture. Quando sono più di `limit` dà le più recenti, con
+`truncated` e in `next` il valore di `to` per quelle prima; `before` è la
+lettura con cui il periodo comincia.
 
 ### Esempio: login e lettura degli equipment
 
@@ -173,14 +175,27 @@ curl -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: 1" \
 
 ```
 GET /api/aiops/summary?hours=24
-    Istantanea dell'organizzazione: statistiche dei tag, conteggi degli allarmi, totali dei gateway
+    Istantanea dell'organizzazione: medie nel tempo, estremi, parte del periodo nota e ultima
+    lettura di ogni tag, conteggi degli allarmi, totali dei gateway
 
 GET /api/aiops/anomalies?tag_id=5&window_hours=168&baseline_days=30
-    Rilevamento anomalie con z-score (soglia: |z| ≥ 2.5)
+    Le ore in cui un tag è stato lontano dai suoi valori abituali (sotto)
 
 GET /api/aiops/alarms/digest?hours=24
-    Riepilogo degli allarmi raggruppati per gravità
+    Riepilogo degli allarmi raggruppati per gravità; `truncated` quando gli allarmi elencati
+    non sono tutti
 ```
+
+`anomalies` confronta media, minimo e massimo di ogni ora della finestra (di un
+contatore, quanto è salito) con gli stessi delle ore dei `baseline_days`
+precedenti: `z_score` è la distanza dalla mediana in deviazioni robuste, e conta
+da 3,5 in su. `window_hours` va da 1 a 720, `baseline_days` da 7 a 365. Ogni
+anomalia dice l'ora (`bucket`, `until`), quale `statistic`, il valore, quello
+abituale (`usual`) e la direzione (`high`, `low`); `z_score` è `null` se il
+valore abituale non è mai cambiato. **Solo `status: "ok"` con un elenco vuoto
+vuol dire che non è successo niente**: `no_data`, `not_enough_data` e
+`not_applicable` (testi e stati) dicono che non si può sapere, e `note` il
+perché.
 
 
 ## Storico
@@ -206,9 +221,10 @@ DELETE /api/trend-views/:id               # (autore o amministratore)
 
 `query`, `analysis` ed `export` si chiamano con `GET` e parametri
 nell'indirizzo, o con `POST` e un corpo JSON con gli **stessi nomi**, per
-elenchi di tag troppo lunghi per un indirizzo. Un nome sconosciuto è un errore
-`400`: un parametro scritto male non dà mai una risposta plausibile e
-sbagliata. Un token di sola lettura (`openedge:read`) può usare solo le
+elenchi di tag troppo lunghi per un indirizzo. In queste, in `range` e in
+`notes` un nome sconosciuto è un errore `400`: un parametro scritto male non
+dà una risposta plausibile e sbagliata. `events`, `storage` e `trend-views` lo
+ignorano: controllare i nomi. Un token di sola lettura (`openedge:read`) può usare solo le
 `GET`.
 
 ### Periodo
@@ -226,7 +242,7 @@ fine no.
 | Parametro | |
 |---|---|
 | `tag_ids` | fino a 50, separati da virgole |
-| `mode` | `auto` (predefinito): ciò che serve a un grafico largo `points` punti, cioè le letture se sono poche, altrimenti intervalli con media, minimo e massimo · `raw`: le letture come sono state salvate · `interval`: le funzioni chieste, pesate nel tempo |
+| `mode` | `auto` (predefinito): ciò che serve a un grafico largo `points` punti, cioè le letture se sono poche, altrimenti intervalli con media, minimo e massimo · `raw`: le letture come sono state salvate, senza guardare `interval` e `functions` · `interval`: le funzioni chieste, pesate nel tempo |
 | `points` | per `auto`, predefinito 1000 |
 | `interval` | un numero e `ms`, `s`, `m`, `h`, `d`, `w`, `mo`, `y`: `30s`, `15m`, `1h`, `1d`, `1mo`. Giorni, settimane e mesi sono del calendario dell'impianto. Al massimo 100.000 per tag |
 | `functions` | `average`, `min`, `max`, `range`, `stddev`, `first`, `last`, `delta`, `increase`, `integral`, `count`, `percent_good`, `sample_average` |

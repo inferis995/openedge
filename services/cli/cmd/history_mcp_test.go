@@ -125,7 +125,7 @@ func TestUnknownArgumentsAreRefused(t *testing.T) {
 		"save_trend_note":      {"text": "x", "tag": 1.0, "note": "y"},
 		"list_trend_views":     {"name": "x"},
 	} {
-		if msg := toolError(t, name, args); !strings.Contains(msg, "has no argument") || !strings.Contains(msg, "it takes ") {
+		if msg := toolError(t, name, args); !strings.Contains(msg, "there is no argument") || !strings.Contains(msg, "it takes ") {
 			t.Errorf("%s: %s", name, msg)
 		}
 	}

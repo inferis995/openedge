@@ -53,7 +53,8 @@ In uno script o in CI le variabili `OPENEDGE_URL`, `OPENEDGE_TOKEN`,
 - Un errore va su stderr, una volta, con il motivo dato dal server. Codice di
   uscita: 0 riuscito, 1 l'operazione è fallita (rifiutata, non trovata,
   server non raggiungibile), 2 il comando è scritto male (argomento mancante,
-  opzione sconosciuta, un file che esiste già senza `--force`).
+  opzione sconosciuta o in contraddizione con un'altra, un file che esiste già
+  senza `--force`).
 
 ### Lo storico
 
@@ -134,9 +135,9 @@ cp -r .claude/skills/openedge-ops ~/.config/opencode/skills/
 ### `openedge`: monitoraggio e controllo
 
 La lettura, e le scritture che fa un operatore: valori correnti, allarmi,
-storico (letture, medie, statistiche, file, viste del trend), anomalie, OEE, tag shadow e l'interfaccia standard i3X. Sa che un
-valore porta con sé una **qualità** e che un valore non aggiornato non va
-presentato come buono.
+storico (letture, medie, statistiche, file, viste del trend), anomalie, OEE,
+tag shadow e l'interfaccia standard i3X. Sa che un valore porta con sé una
+**qualità** e che un valore non aggiornato non va presentato come buono.
 
 ```
 "Leggi il valore corrente di tutti i tag del gateway PLC-1"

@@ -373,8 +373,9 @@ dare una banda morta alle poche misure che scrivono a ogni scansione.
 ## API
 
 Gli stessi nomi valgono nell'indirizzo di una `GET` e nel corpo JSON di una
-`POST`; un nome sconosciuto è un errore `400`, non viene ignorato. Parametri,
-risposte e codici di errore: [API.md](../reference/API.md#storico).
+`POST`. In `query`, `analysis`, `export`, `range` e `notes` un nome
+sconosciuto è un errore `400`, non viene ignorato. Parametri, risposte e
+codici di errore: [API.md](../reference/API.md#storico).
 
 | Metodo | Percorso | |
 |---|---|---|
