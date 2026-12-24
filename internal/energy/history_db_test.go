@@ -19,7 +19,6 @@ func plant(t *testing.T, now *clock) (*historytest.DB, *Service) {
 	t.Helper()
 	h := historytest.New(t)
 	h.Exec(`ALTER TABLE organizations ADD COLUMN logo BYTEA`)
-	h.Exec(`ALTER TABLE gateways ADD COLUMN driver_type TEXT DEFAULT 'MQTT'`)
 	h.Exec(`CREATE TABLE organization_modules (org_id INT, module_key TEXT, enabled BOOLEAN)`)
 	db.MigrateReports(context.Background(), h.DB)
 	db.MigrateEnergy(context.Background(), h.DB)

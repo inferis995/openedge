@@ -2,7 +2,6 @@ package energy
 
 import (
 	"context"
-	"math"
 	"slices"
 	"time"
 
@@ -109,7 +108,7 @@ func changedDays(was, is map[int]map[time.Time]history.DayMark, from, to string)
 		}
 		slices.SortFunc(dates, time.Time.Compare)
 		for i, d := range dates {
-			if sameMark(was[id][d], days[d]) {
+			if was[id][d].Same(days[d]) {
 				continue
 			}
 			lo, hi := first, d
@@ -138,12 +137,6 @@ func changedDays(was, is map[int]map[time.Time]history.DayMark, from, to string)
 		}
 	}
 	return out
-}
-
-// sameMark compares two marks; a sum of many readings is not always added up
-// in the same order.
-func sameMark(a, b history.DayMark) bool {
-	return a.Readings == b.Readings && math.Abs(a.Sum-b.Sum) <= 1e-9*max(math.Abs(a.Sum), 1)
 }
 
 // recordPeaks works out again the quarter hours of some days, of the meters

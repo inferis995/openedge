@@ -231,7 +231,7 @@ func CoverageNote(name string, coverage float64, lang string) string {
 	if lang == "en" {
 		return name + ": data for " + FormatCoverage(coverage, lang) + " of the period; the rest is not counted."
 	}
-	return name + ": dati per il " + FormatCoverage(coverage, lang) + " del periodo; il resto non è contato."
+	return name + ": dati noti per " + FormatCoverage(coverage, lang) + " del periodo; il resto non è contato."
 }
 
 // PartialText is the remark on a figure made of less than the whole period.
@@ -239,5 +239,5 @@ func PartialText(coverage float64, lang string) string {
 	if lang == "en" {
 		return "data for " + FormatCoverage(coverage, lang) + " of the time"
 	}
-	return "dati per il " + FormatCoverage(coverage, lang) + " del tempo"
+	return "dati noti: " + FormatCoverage(coverage, lang) + " del tempo"
 }

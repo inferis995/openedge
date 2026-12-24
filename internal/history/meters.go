@@ -577,6 +577,12 @@ type DayMark struct {
 	Sum      float64
 }
 
+// Same reports whether the day is as it was; a sum of many readings is not
+// always added up in the same order.
+func (d DayMark) Same(o DayMark) bool {
+	return d.Readings == o.Readings && math.Abs(d.Sum-o.Sum) <= 1e-9*max(math.Abs(d.Sum), 1)
+}
+
 // DayMarks are the marks of the UTC days from since on, for the tags that have
 // readings in them. A day whose mark is not what it was has got late readings,
 // or lost some: whatever was worked out from it can be worked out again. They

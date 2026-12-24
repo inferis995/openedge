@@ -243,12 +243,12 @@ func TestPartialPeriod(t *testing.T) {
 	if len(tbl.Columns) != 7 || tbl.Columns[6] != "Dati %" || tbl.Rows[0][6].Text != "94,4 %" || tbl.Rows[1][6].Text != "—" {
 		t.Errorf("%v %v", tbl.Columns, tbl.Rows)
 	}
-	want := "energia_attiva: dati per il 94,4 % del periodo; il resto non è contato.|" +
+	want := "energia_attiva: dati noti per 94,4 % del periodo; il resto non è contato.|" +
 		"energia_attiva: contatore sostituito o azzerato il 30/11/2026 10:21 (da 11.200,20 a 0,00)."
 	if got := strings.Join(tbl.Notes, "|"); got != want {
 		t.Errorf("notes %s", got)
 	}
-	if n := doc.Blocks[1].Tiles[0].Note; n != "dati per il 94,4 % del tempo" {
+	if n := doc.Blocks[1].Tiles[0].Note; n != "dati noti: 94,4 % del tempo" {
 		t.Errorf("tile note %q", n)
 	}
 	if _, err := RenderPDF(doc); err != nil {

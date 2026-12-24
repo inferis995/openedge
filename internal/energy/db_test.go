@@ -258,7 +258,7 @@ func checkMonthlyReport(t *testing.T, d *sql.DB, rome *time.Location, g *Node) {
 	}
 	// A day in thirty of the main meter with the two under it, of these two,
 	// and nothing of the virtual one: 120 hours of 4320.
-	if note := doc.Blocks[0].Tiles[0].Note; last[9].Text != "2,7 %" || note != "dati per il 2,7 % del tempo" || len(cost.Notes) != 4 {
+	if note := doc.Blocks[0].Tiles[0].Note; last[9].Text != "2,7 %" || note != "dati noti: 2,7 % del tempo" || len(cost.Notes) != 4 {
 		t.Errorf("covered %q, tile %q, notes %q", last[9].Text, note, cost.Notes)
 	}
 	if _, err = reports.RenderPDF(doc); err != nil {
