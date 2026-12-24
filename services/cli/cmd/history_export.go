@@ -65,7 +65,7 @@ also says the format; -o - writes a CSV on the standard output.
 	f.StringVar(&o.functions, "functions", "", "What to calculate, separated by commas (default: average,min,max)")
 	f.StringVar(&o.line, "line", "", "linear or step between two readings, in place of the tag's own")
 	f.StringVar(&o.format, "format", "", "csv or xlsx (default: from the name of the file, or csv)")
-	f.StringVar(&o.layout, "layout", "", "wide (a column per tag) or long (a row per tag and time)")
+	f.StringVar(&o.layout, "layout", "", "wide (a column per tag; default with --interval) or long (a row per tag and time; default without)")
 	f.StringVar(&o.lng, "lang", "", "it or en: headings, and in a CSV its separators")
 	f.StringVar(&o.separator, "separator", "", "comma, semicolon or tab")
 	f.StringVar(&o.decimal, "decimal", "", "point or comma")
@@ -102,12 +102,15 @@ func (o *exportFlags) settle(terminal bool) error {
 	return o.free(o.output)
 }
 
-// free refuses a name that is taken.
+// free refuses a name that is taken, or in a directory that is not there.
 func (o *exportFlags) free(path string) error {
-	if path == "" || path == "-" || o.force {
+	if path == "" || path == "-" {
 		return nil
 	}
-	if _, err := os.Stat(path); err == nil {
+	if dir, err := os.Stat(filepath.Dir(path)); err != nil || !dir.IsDir() {
+		return badUsage("there is no directory %s", filepath.Dir(path))
+	}
+	if _, err := os.Stat(path); err == nil && !o.force {
 		return badUsage("%s exists: choose another name with -o, or --force to overwrite it", path)
 	}
 	return nil
@@ -172,9 +175,15 @@ func exportFailed(err error) error {
 		return fmt.Errorf("%w. Try again in half a minute", err)
 	}
 	var refused *api.StatusError
-	if errors.As(err, &refused) && refused.Code == http.StatusGatewayTimeout {
-		return errors.New("the proxy in front of OpenEdge stopped waiting for the file (504): ask for a shorter period or an interval, " +
-			"or raise its read timeout for /api/history/export")
+	if errors.As(err, &refused) {
+		reason, _ := refused.Reason()
+		switch {
+		case refused.Code == http.StatusGatewayTimeout:
+			return errors.New("the proxy in front of OpenEdge stopped waiting for the file (504): ask for a shorter period or an interval, " +
+				"or raise its read timeout for /api/history/export")
+		case refused.Code == http.StatusForbidden && reason == "permission denied":
+			return fmt.Errorf("%w. It needs can_export_data, which an administrator gives", err)
+		}
 	}
 	if errors.Is(err, context.Canceled) {
 		return errors.New("stopped: no file was written")

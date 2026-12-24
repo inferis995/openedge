@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -124,9 +125,39 @@ func (o *queryFlags) howFlags(f *pflag.FlagSet) {
 	f.StringVar(&o.interval, "interval", "", "Calculate over intervals of this length: 30s, 15m, 1h, 1d, 1w, 1mo, 1y")
 	f.StringVar(&o.functions, "functions", "", "What to calculate, separated by commas (default: average,min,max)")
 	f.StringVar(&o.mode, "mode", "", "auto, raw (the readings as they were stored) or interval")
-	f.IntVar(&o.points, "points", 0, "About how many rows, when they are more than fit (auto, default 50)")
+	f.IntVar(&o.points, "points", 0, "About how many rows, without --interval (default 50)")
 	f.IntVar(&o.limit, "limit", 0, "Readings per tag with --mode raw (default 10000, up to 100000)")
 	f.StringVar(&o.line, "line", "", "linear or step between two readings, in place of the tag's own")
+}
+
+// check refuses what the API would leave aside without a word.
+func (o *queryFlags) check() (err error) {
+	if o.mode, err = modeFor(o.mode, o.interval, o.functions); err != nil {
+		return usageError{err}
+	}
+	raw := o.mode == string(history.Raw)
+	switch {
+	case o.limit != 0 && !raw:
+		return badUsage("--limit is for --mode raw: for fewer rows give --points, or a longer --interval")
+	case o.points != 0 && raw:
+		return badUsage("--points is not for --mode raw: give --limit")
+	case o.points != 0 && o.interval != "":
+		return badUsage("give --points or --interval, not both")
+	}
+	return nil
+}
+
+// modeFor is the mode to ask for. An interval or functions ask for figures:
+// auto leaves the choice to the API, and raw contradicts them.
+func modeFor(mode, interval, functions string) (string, error) {
+	figures := interval != "" || functions != ""
+	switch {
+	case figures && mode == string(history.Raw):
+		return "", errors.New("mode raw gives the readings as they were stored: leave it out for figures, or leave out interval and functions")
+	case figures && mode == string(history.Auto):
+		return "", nil
+	}
+	return mode, nil
 }
 
 func (o *queryFlags) values(ids []int) url.Values {
@@ -174,6 +205,9 @@ counts for eight hours. A bad reading is a gap: it has no value.
   openedge history query 4 --start now-1mo --interval 1d --functions increase`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := o.check(); err != nil {
+				return err
+			}
 			ctx, client := cmd.Context(), historyClient()
 			ids, err := resolveTags(ctx, client, args)
 			if err != nil {
@@ -249,12 +283,19 @@ func counted(n int, what string) string {
 	return strconv.Itoa(n) + " " + what + "s"
 }
 
+// noFigures: nothing of what was asked for exists for a STRING tag.
+const noFigures = "The values are texts, which have no such figure: ask for the functions first, last, count or percent_good."
+
 func printSeries(w io.Writer, s *history.Series, loc *time.Location) {
 	if s.Mode == history.Raw {
 		printReadings(w, s, loc)
 		return
 	}
 	names := columnOrder(s)
+	if len(names) == 0 {
+		_, _ = fmt.Fprintf(w, "  %s\n", noFigures)
+		return
+	}
 	head := []string{"FROM"}
 	for _, name := range names {
 		head = append(head, ">"+columnTitle(name, s))

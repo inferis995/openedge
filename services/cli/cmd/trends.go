@@ -534,6 +534,9 @@ too: what openedge history query answers, with the same options.`,
 		Example: "  openedge trends data \"Boiler room\"\n  openedge trends data 3 --interval 1h --functions average,max --json",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := o.check(); err != nil {
+				return err
+			}
 			ctx, client := cmd.Context(), historyClient()
 			row, err := findView(ctx, client, args[0])
 			if err != nil {

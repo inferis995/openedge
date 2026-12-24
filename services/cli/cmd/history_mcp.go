@@ -103,7 +103,7 @@ func historyReadTools() []mcpTool {
 				"tags":      propTags(),
 				"interval":  propStr("Figures over intervals (15m, 1h, 1d) in place of every reading"),
 				"functions": propAny("What to calculate per interval, array or comma-separated (default average, min, max)"),
-				"layout":    propStr("wide (a column per tag, default) or long (a row per tag and time)"),
+				"layout":    propStr("wide (a column per tag; default with an interval) or long (a row per tag and time; default for readings)"),
 				"lang":      propStr("it: semicolons, decimal comma, local times, as Excel reads it in Italy; en (default)"),
 				"max_rows":  propInt(fmt.Sprintf("Most rows to return here (default %d, up to %d)", toolRowsRaw, toolRowsMax)),
 			}), []string{"tags"}),
@@ -420,14 +420,17 @@ type question struct {
 
 func historyQuestion(a askedArgs) (question, error) {
 	q := question{Values: url.Values{}}
-	mode, interval, functions := a.str("mode"), a.str("interval"), strings.Join(a.list("functions"), ",")
+	interval, functions := a.str("interval"), strings.Join(a.list("functions"), ",")
+	mode, err := modeFor(a.str("mode"), interval, functions)
+	if err != nil {
+		return q, err
+	}
 	setAll(q.Values, "mode", mode, "interval", interval, "functions", functions, "line", a.str("line"))
 	q.chart = mode == "" && interval == "" && functions == "" || mode == string(history.Auto)
 	usual := toolRowsRaw
 	if q.chart {
 		usual = toolRows
 	}
-	var err error
 	if q.rows, err = a.rows(usual); err != nil {
 		return q, err
 	}
@@ -522,7 +525,7 @@ func summarize(ctx context.Context, client *api.Client, ans *historyAnswer, rows
 }
 
 // shapeHistory writes an answer for an agent, within the size a result may
-// have: the longest series lose rows until it fits.
+// have.
 func (s *mcpServer) shapeHistory(ans *historyAnswer, rows int) *toolHistory {
 	loc := zoneOf(ans.TZ)
 	out := &toolHistory{Start: iso(ans.Start, loc), End: iso(ans.End, loc), TZ: ans.TZ}
@@ -531,19 +534,33 @@ func (s *mcpServer) shapeHistory(ans *historyAnswer, rows int) *toolHistory {
 		t.cut(rows, loc)
 		out.Series = append(out.Series, t)
 	}
-	for limit := s.answerLimit(); jsonLen(out) > limit; {
-		longest := out.Series[0]
-		for _, t := range out.Series {
-			if len(t.Data) > len(longest.Data) {
-				longest = t
+	out.fit(s.answerLimit(), loc)
+	return out
+}
+
+// fit halves the largest series, again and again, until the answer has a size.
+func (h *toolHistory) fit(limit int, loc *time.Location) {
+	sizes, all := make([]int, len(h.Series)), 200 // for what is around the series
+	for i, t := range h.Series {
+		sizes[i] = jsonLen(t)
+		all += sizes[i]
+	}
+	for all > limit {
+		largest := -1
+		for i, t := range h.Series {
+			if len(t.Data) > 1 && (largest < 0 || sizes[i] > sizes[largest]) {
+				largest = i
 			}
 		}
-		if len(longest.Data) < 2 {
-			break
+		if largest < 0 {
+			return
 		}
-		longest.cut(len(longest.Data)/2, loc)
+		t := h.Series[largest]
+		t.cut(len(t.Data)/2, loc)
+		all -= sizes[largest]
+		sizes[largest] = jsonLen(t)
+		all += sizes[largest]
 	}
-	return out
 }
 
 // answerLimit is how large an answer may be. A script of code mode reads it
@@ -628,6 +645,10 @@ func (t *toolSeries) shapeReadings(x *history.Series, loc *time.Location) {
 func (t *toolSeries) shapeIntervals(x *history.Series, loc *time.Location) {
 	names := columnOrder(x)
 	t.Rows, t.Columns = "intervals", []string{"time"}
+	if len(names) == 0 {
+		t.Note = noFigures
+		return
+	}
 	for _, name := range names {
 		if name == "value" { // a chart's: the average, or for a step the value at the end
 			if name = string(history.Average); x.Line != history.Linear {
@@ -788,30 +809,34 @@ func toolExportHistory(ctx context.Context, client *api.Client, a askedArgs) (in
 	if err != nil {
 		return nil, err
 	}
+	interval, functions := a.str("interval"), strings.Join(a.list("functions"), ",")
+	if interval == "" && functions != "" {
+		return nil, errors.New("functions are calculated over an interval: give one (15m, 1h, 1d), or leave them out for every reading")
+	}
 	ids, err := a.tags(ctx, client)
 	if err != nil {
 		return nil, err
 	}
 	q := url.Values{"tag_ids": {joinIDs(ids)}, "format": {"csv"}}
 	a.period().into(q)
-	setAll(q, "interval", a.str("interval"), "functions", strings.Join(a.list("functions"), ","), "layout", a.str("layout"), "lang", a.str("lang"))
-	if a.str("interval") == "" {
-		// The file of every reading may have millions of rows: whether it is
-		// small is asked first.
-		var many bool
-		if many, err = moreReadings(ctx, client, ids, a.period(), rows); err != nil {
-			return nil, err
-		}
-		if many {
-			return download(ids, q, fmt.Sprintf("more than %d", rows)), nil
-		}
-	}
-	resp, err := client.Send(ctx, http.MethodGet, "/api/history/export?"+q.Encode(), nil)
-	if api.ErrorCode(err) == "file_too_big" {
-		return nil, exportFailed(err)
+	setAll(q, "interval", interval, "functions", functions, "layout", a.str("layout"), "lang", a.str("lang"))
+	// The file may have millions of rows: whether it is small is known before
+	// the server makes it.
+	var many bool
+	if interval == "" {
+		many, err = moreReadings(ctx, client, ids, a.period(), rows)
+	} else {
+		many, err = moreIntervals(ctx, client, ids, a.period(), interval, rows)
 	}
 	if err != nil {
 		return nil, err
+	}
+	if many {
+		return download(ids, q, fmt.Sprintf("more than %d", rows)), nil
+	}
+	resp, err := client.Send(ctx, http.MethodGet, "/api/history/export?"+q.Encode(), nil)
+	if err != nil {
+		return nil, exportFailed(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	made, _ := strconv.Atoi(resp.Header.Get("X-Rows"))
@@ -846,6 +871,23 @@ func moreReadings(ctx context.Context, client *api.Client, ids []int, p period, 
 		}
 	}
 	return false, nil
+}
+
+// moreIntervals tells whether the period has more intervals than fit. The
+// server says what the period is: it knows the plant's zone.
+func moreIntervals(ctx context.Context, client *api.Client, ids []int, p period, interval string, rows int) (bool, error) {
+	length, err := history.ParseInterval(interval)
+	if err != nil {
+		return false, err
+	}
+	q := url.Values{"tag_ids": {strconv.Itoa(ids[0])}, "mode": {"raw"}, "limit": {"1"}}
+	p.into(q)
+	var ans historyAnswer
+	if _, err = fetchInto(ctx, client, "/api/history/query?"+q.Encode(), &ans); err != nil {
+		return false, err
+	}
+	bounds, err := length.Bounds(time.UnixMilli(ans.Start), time.UnixMilli(ans.End), zoneOf(ans.TZ))
+	return len(bounds)-1 > rows, err
 }
 
 // download says how a person gets a file too large for this answer.

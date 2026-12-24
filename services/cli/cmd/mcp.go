@@ -1959,6 +1959,9 @@ func jsonSchema(props map[string]interface{}) interface{} {
 }
 
 func jsonSchemaRequired(props map[string]interface{}, required []string) interface{} {
+	if len(required) == 0 {
+		return jsonSchema(props) // "required": null is not valid JSON Schema
+	}
 	return map[string]interface{}{
 		"type":       "object",
 		"properties": props,
