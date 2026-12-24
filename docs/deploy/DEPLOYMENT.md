@@ -164,6 +164,34 @@ Dashboard predisposte automaticamente:
 - **OpenEdge Operations**: frequenza/latenza/errori delle API, connessioni al DB, Redis, messaggi MQTT/s, log
 - **Infrastructure**: CPU, RAM, disco, rete, I/O del disco, dimensioni delle tabelle PostgreSQL
 
+Metriche di core-api (`/metrics`) che dicono se qualcosa intorno non risponde:
+
+| Metrica | |
+|---|---|
+| `openedge_mqtt_connected`, `openedge_redis_connected` | 1 quando il collegamento c'è |
+| `openedge_mqtt_subscriptions_pending` | iscrizioni che il broker non ha ancora confermato: 0 a regime |
+| `openedge_live_values_dropped_total` | valori in tempo reale scartati perché ne arrivavano più di quanti se ne trattino (lo storico non ne risente) |
+| `openedge_websocket_messages_dropped_total` | messaggi non inviati a browser troppo lenti |
+| `openedge_notifications_total{channel,result}`, `openedge_notifications_pending` | notifiche inviate, ritentate, fallite, in attesa |
+| `openedge_panics_recovered_total{where}` | errori interni che non hanno fermato il processo: sono difetti, da segnalare |
+
+## Quando il broker o Redis non rispondono
+
+core-api si avvia e lavora anche senza: API, storico e configurazione restano
+disponibili. Al ritorno del broker iscrizioni, metadati dello Unified Namespace,
+allarmi e comandi riprendono da soli, senza riavvii.
+
+- **Senza broker** `/ready` risponde 200 con `"status":"degraded"` e il motivo.
+- **Senza Redis** `/ready` risponde 503 e i gateway risultano *sconosciuti*, non
+  fuori linea; i valori in tempo reale tornano da soli quando Redis risponde di
+  nuovo.
+- **Volume di Mosquitto perso o broker nuovo**: i login MQTT di organizzazioni,
+  interfaccia web e sistemi esterni, con password e permessi, vengono ricreati
+  dal database entro un minuto. Il database e la `ENCRYPTION_KEY` bastano.
+- **Modifiche alla configurazione fatte senza broker**: ogni driver confronta la
+  propria configurazione con il database una volta al minuto e si aggiorna da
+  solo.
+
 ## Schema del database e migrazioni
 
 Ogni modifica allo schema viene applicata all'avvio da core-api

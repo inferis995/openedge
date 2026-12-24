@@ -155,7 +155,7 @@ sudo make install-service
 **Verifica**:
 ```bash
 curl http://localhost:8081/health    # {"status":"ok"}
-curl http://localhost:8081/ready     # {"status":"ready","db":"ok","redis":"ok"}
+curl http://localhost:8081/ready     # {"status":"ready","db":"ok","redis":"ok","mqtt":"ok"} ("degraded" + motivo senza broker)
 docker compose ps                    # tutti i container Up (healthy)
 ```
 

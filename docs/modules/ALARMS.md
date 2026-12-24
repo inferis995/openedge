@@ -203,6 +203,34 @@ dell'organizzazione silenzia i canali.
    {"delay_s": 2700, "emails": ["direttore@cliente.it"]}]}
 ```
 
+## Consegna delle notifiche
+
+Ogni notifica è prima scritta nel database (`notification_outbox`), poi
+consegnata: un riavvio di core-api non la perde. Ogni canale ha la sua coda e i
+suoi worker, quindi un server SMTP che non risponde non ritarda Slack, Teams o
+le notifiche sui telefoni.
+
+- **Tentativi.** Un errore temporaneo (rete, timeout, SMTP 4xx, HTTP 429 o 5xx)
+  viene ritentato dopo 10 secondi, poi a intervalli crescenti fino a 2 minuti,
+  per 4 ore. Un rifiuto definitivo (password sbagliata, URL inesistente) non
+  viene ritentato. Una notifica consegnata in ritardo lo dice nel testo.
+- **Coda limitata.** 2000 notifiche in attesa per canale, 10000 per gli allarmi
+  critici: oltre, le nuove vengono scartate e contate. Il limite al minuto vale
+  per ogni organizzazione, e quello degli allarmi critici è separato.
+- **Allarmi sollevati mentre core-api era fermo.** Entro 30 secondi dal ritorno
+  vengono notificati quelli ancora aperti e non riconosciuti delle ultime 24
+  ore. Uno nato e rientrato nel frattempo resta nello storico, senza notifica.
+- **Una volta, salvo un arresto brusco.** Se il processo viene ucciso mentre un
+  messaggio parte, dopo due minuti il messaggio viene inviato di nuovo.
+- **Finestre di manutenzione.** Silenziano la propria organizzazione; una senza
+  organizzazione, creata dall'amministratore della piattaforma, le silenzia
+  tutte.
+
+Impostazioni → Sistema → Notifiche mostra per ogni canale quante notifiche
+aspettano, quante sono partite o fallite nelle ultime 24 ore e l'ultimo errore
+(`GET /api/system/notifications/status`, solo amministratore globale; metriche
+`openedge_notifications_total` e `openedge_notifications_pending`).
+
 ## Reperibilità
 
 Un **turno di reperibilità** fa ruotare i suoi partecipanti (utenti
