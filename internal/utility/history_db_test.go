@@ -219,94 +219,115 @@ func TestNightByTheClockOnTheWall(t *testing.T) {
 	}
 }
 
-// A logger that sends the night in the morning, and one that sends it after
-// three days.
-func TestNightsWaitForTheirReadings(t *testing.T) {
-	now := at(4, 5)
-	db, h := waterworks(t, &now)
+// nightShift is a district with a flow on the tag 1, and whoever looks at its
+// nights.
+type nightShift struct {
+	*historytest.DB
+	h   *history.Store
+	d   *District
+	w   *Nights
+	now time.Time
+}
+
+// newNightShift has a reading of 5 m³/h every hour, until the evening before.
+func newNightShift(t *testing.T) *nightShift {
+	t.Helper()
+	s := &nightShift{now: at(4, 5)}
+	s.DB, s.h = waterworks(t, &s.now)
 	limit := 10.0
-	d := &District{ID: 5, OrgID: 1, Inputs: []int{1}, Measure: "flow", NightStart: 120, NightEnd: 240, BucketMin: 15, TimeZone: "Europe/Rome", Threshold: &limit}
-	ctx := context.Background()
-	w := NewNights(db.DB, h)
-	run := func() map[string]error {
-		t.Helper()
-		db.Refresh()
-		due, err := w.Due(ctx, d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := map[string]error{}
-		for _, n := range due {
-			_, err := d.Record(ctx, db.DB, h, n)
-			out[n.Format(dayFormat)] = err
-		}
-		return out
+	s.d = &District{ID: 5, OrgID: 1, Inputs: []int{1}, Measure: "flow", NightStart: 120, NightEnd: 240, BucketMin: 15, TimeZone: "Europe/Rome", Threshold: &limit}
+	s.w = NewNights(s.DB.DB, s.h)
+	s.flow(at(-7*24, 0), at(-2, 0), 5)
+	return s
+}
+
+func (s *nightShift) flow(from, to time.Time, v float64) {
+	for x := from; x.Before(to); x = x.Add(time.Hour) {
+		s.Put(1, x, v)
 	}
-	stored := func(night string) (mnf float64, over bool) {
-		t.Helper()
-		if err := db.QueryRowContext(ctx, `SELECT mnf_m3h, over FROM water_mnf WHERE night = $1::date`, night).Scan(&mnf, &over); err != nil {
-			t.Fatalf("%s: %v", night, err)
-		}
-		return mnf, over
+}
+
+// look works out the nights that are due at that time, by date.
+func (s *nightShift) look(at time.Time) map[string]error {
+	s.T.Helper()
+	s.now = at
+	s.Refresh()
+	due, err := s.w.Due(context.Background(), s.d)
+	if err != nil {
+		s.T.Fatal(err)
 	}
-	// A reading an hour, until the evening before.
-	for x := at(-7*24, 0); x.Before(at(-2, 0)); x = x.Add(time.Hour) {
-		db.Put(1, x, 5)
+	out := map[string]error{}
+	for _, n := range due {
+		_, err := s.d.Record(context.Background(), s.DB.DB, s.h, n)
+		out[n.Format(dayFormat)] = err
 	}
-	got := run()
+	return out
+}
+
+func (s *nightShift) stored(night string) (mnf float64, over bool) {
+	s.T.Helper()
+	if err := s.QueryRowContext(context.Background(), `SELECT mnf_m3h, over FROM water_mnf WHERE night = $1::date`, night).Scan(&mnf, &over); err != nil {
+		s.T.Fatalf("%s: %v", night, err)
+	}
+	return mnf, over
+}
+
+// A logger that sends the night in the morning.
+func TestNightsWaitForTheirReadings(t *testing.T) {
+	s := newNightShift(t)
+	got := s.look(at(4, 5))
 	if len(got) != 7 || !errors.Is(got["2026-12-21"], ErrNightNotIn) || got["2026-12-20"] != nil {
 		t.Errorf("first look: %v", got)
 	}
-	now = at(4, 15)
-	if got = run(); len(got) != 0 {
+	if got = s.look(at(4, 15)); len(got) != 0 {
 		t.Errorf("nothing came, and yet %v", got)
 	}
-	// The logger sends at seven.
-	now = at(7, 0)
-	for x := at(-2, 0); x.Before(now); x = x.Add(time.Hour) {
-		db.Put(1, x, 12)
-	}
-	if got = run(); got["2026-12-21"] != nil || len(got) < 1 {
+	s.flow(at(-2, 0), at(7, 0), 12)
+	if got = s.look(at(7, 0)); got["2026-12-21"] != nil || len(got) < 1 {
 		t.Errorf("after the logger: %v", got)
 	}
-	if mnf, over := stored("2026-12-21"); mnf != 12 || !over {
+	if mnf, over := s.stored("2026-12-21"); mnf != 12 || !over {
 		t.Errorf("last night: %v %v", mnf, over)
 	}
 	// What goes on coming is looked at once an hour.
-	now = at(7, 10)
-	db.Put(1, at(7, 5), 12)
-	if got = run(); len(got) != 0 {
+	s.Put(1, at(7, 5), 12)
+	if got = s.look(at(7, 10)); len(got) != 0 {
 		t.Errorf("ten minutes later: %v", got)
 	}
-	now = at(8, 10)
-	if got = run(); len(got) == 0 {
+	if got = s.look(at(8, 10)); len(got) == 0 {
 		t.Error("an hour later nothing is due")
 	}
-	// Three days late, a dip in a night already worked out; the nights far from
-	// it stay as they are.
-	db.Put(1, at(-3*24+2, 30), 2)
-	db.Put(1, at(-3*24+3, 30), 5)
-	now = at(9, 20)
-	got = run()
+}
+
+// Three days late, a dip in a night already worked out; the nights far from it
+// stay as they are.
+func TestANightIsWorkedOutAgain(t *testing.T) {
+	s := newNightShift(t)
+	s.flow(at(-2, 0), at(7, 0), 12)
+	s.look(at(7, 0))
+	s.Put(1, at(-3*24+2, 30), 2)
+	s.Put(1, at(-3*24+3, 30), 5)
+	got := s.look(at(9, 20))
 	if _, ok := got["2026-12-18"]; !ok {
 		t.Errorf("late readings: %v", got)
 	}
 	if _, ok := got["2026-12-15"]; ok {
 		t.Errorf("a night nothing came for: %v", got)
 	}
-	if mnf, _ := stored("2026-12-18"); mnf != 2 {
+	if mnf, _ := s.stored("2026-12-18"); mnf != 2 {
 		t.Errorf("night with late readings: %v", mnf)
 	}
-	r, err := d.Record(ctx, db.DB, h, at(-24, 0))
+	r, err := s.d.Record(context.Background(), s.DB.DB, s.h, at(-24, 0))
 	if err != nil || r.Latest || r.Again {
 		t.Errorf("an earlier night: %+v, %v", r, err)
 	}
-	if r, err = d.Record(ctx, db.DB, h, day); err != nil || !r.Latest || !r.Again || !r.Over {
+	r, err = s.d.Record(context.Background(), s.DB.DB, s.h, day)
+	if err != nil || !r.Latest || !r.Again || !r.Over {
 		t.Errorf("last night again: %+v, %v", r, err)
 	}
 	// After a start all of them are looked at once.
-	w = NewNights(db.DB, h)
-	if got = run(); len(got) != 7 {
+	s.w = NewNights(s.DB.DB, s.h)
+	if got = s.look(at(9, 25)); len(got) != 7 {
 		t.Errorf("after a start: %v", got)
 	}
 }

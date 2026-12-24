@@ -96,14 +96,12 @@ func text(st *Statement, lang string) string {
 	return s.String()
 }
 
-// The meter shows less at the end of the period than at its beginning, or a
-// little more: it was replaced in between, in the middle of an hour, and nobody
-// wrote it down.
-func TestAResetIsNotAShortConsumption(t *testing.T) {
-	b := newBuilding(t, time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC))
-	id := b.meter("Shop", 4, "counter", nil)
-	// 1 kWh a minute, read every ten: 60 at midnight of the 18th, set to zero
-	// at 10:25 of the 22nd.
+// resetShop is a meter replaced in the middle of an hour, at 10:25 of the 22nd:
+// 1 kWh a minute, read every ten, 60 at midnight of the 18th.
+func resetShop(t *testing.T) (b *building, id int) {
+	t.Helper()
+	b = newBuilding(t, time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC))
+	id = b.meter("Shop", 4, "counter", nil)
 	reset := b.at(22, 10, 25)
 	for x := b.at(17, 23, 0); !x.After(b.at(23, 1, 0)); x = x.Add(10 * time.Minute) {
 		v := 60 + x.Sub(b.at(18, 0, 0)).Minutes()
@@ -113,8 +111,14 @@ func TestAResetIsNotAShortConsumption(t *testing.T) {
 		b.h.Put(4, x, v)
 	}
 	b.h.Refresh()
-	st := b.statement("2026-12-18", "2026-12-22")
-	m := st.Meters[0]
+	return b, id
+}
+
+// The meter shows less at the end of the period than at its beginning, or a
+// little more: it was replaced in between, and nobody wrote it down.
+func TestAResetIsNotAShortConsumption(t *testing.T) {
+	b, id := resetShop(t)
+	m := b.statement("2026-12-18", "2026-12-22").Meters[0]
 	// Five days of 1440 minutes, less the five between the last reading before
 	// the reset and the reset itself.
 	if m.MeterID != id || !near(m.Quantity, 5*1440-5) || m.Method != ConsReadings || m.Resets != 1 || m.Estimated {
@@ -123,6 +127,16 @@ func TestAResetIsNotAShortConsumption(t *testing.T) {
 	if m.Start.Value != 60 || m.End.Value != 13*60+35 || len(m.Drops) != 1 || m.Drops[0].From != 60+4*1440+10*60+20 || m.Drops[0].To != 5 {
 		t.Errorf("registers %+v to %+v, drops %+v", m.Start, m.End, m.Drops)
 	}
+	// 18 December is a Friday: F1 is 11 hours of three of the five days, with
+	// the reset in one of them.
+	if !near(m.ByBand["F1"], 3*11*60-5) {
+		t.Errorf("bands %+v", m.ByBand)
+	}
+}
+
+func TestAResetIsWrittenOnTheInvoice(t *testing.T) {
+	b, _ := resetShop(t)
+	st := b.statement("2026-12-18", "2026-12-22")
 	var billed float64
 	for _, l := range st.Lines {
 		billed += l.Quantity
@@ -130,13 +144,8 @@ func TestAResetIsNotAShortConsumption(t *testing.T) {
 			t.Errorf("line %+v", l)
 		}
 	}
-	if !near(billed, m.Quantity) {
-		t.Errorf("billed %v of %v", billed, m.Quantity)
-	}
-	// 18 December is a Friday: F1 is 11 hours of three of the five days, with
-	// the reset in one of them.
-	if !near(m.ByBand["F1"], 3*11*60-5) {
-		t.Errorf("bands %+v", m.ByBand)
+	if !near(billed, 5*1440-5) {
+		t.Errorf("billed %v", billed)
 	}
 	if s := text(st, "it"); !strings.Contains(s, "the meter was replaced or reset") || !strings.Contains(s, "22/12/2026 10:30") {
 		t.Errorf("the document does not say it:\n%s", s)
@@ -145,19 +154,21 @@ func TestAResetIsNotAShortConsumption(t *testing.T) {
 	if err := WriteCSV(&csv, []Statement{*st}); err != nil || !strings.Contains(csv.String(), "replaced or reset") {
 		t.Errorf("csv: %v\n%s", err, csv.String())
 	}
+}
 
-	// Written down, it says what the old meter counted after its last reading,
-	// and is not told twice.
-	ctx := context.Background()
+// Written down, a replacement says what the old meter counted after its last
+// reading, and is not told twice.
+func TestAResetSomebodyWroteDown(t *testing.T) {
+	b, id := resetShop(t)
 	for _, r := range []ManualReading{{MeterID: id, At: b.at(22, 10, 0), Kind: ReadingReplaceOld, Value: 60 + 4*1440 + 10*60 + 25},
 		{MeterID: id, At: b.at(22, 10, 0), Kind: ReadingReplaceNew, Value: 0}} {
-		if _, err := b.sv.Store.AddReading(ctx, 1, &r); err != nil {
+		if _, err := b.sv.Store.AddReading(context.Background(), 1, &r); err != nil {
 			t.Fatal(err)
 		}
 	}
-	m = b.statement("2026-12-18", "2026-12-22").Meters[0]
+	m := b.statement("2026-12-18", "2026-12-22").Meters[0]
 	if !near(m.Quantity, 5*1440) || m.Resets != 0 || len(m.Replacements) != 1 || len(m.Drops) != 0 {
-		t.Errorf("with the replacement written down: %+v", m)
+		t.Errorf("%+v", m)
 	}
 }
 

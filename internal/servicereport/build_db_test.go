@@ -65,7 +65,7 @@ func TestTheMonthUnderWayStopsNow(t *testing.T) {
 		t.Errorf("down %s, available %.4f, want 24h and 0.9", r.Service.Downtime, r.Service.FleetAvailability)
 	}
 	var page strings.Builder
-	if err := Render(&page, r); err != nil {
+	if err = Render(&page, r); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(page.String(), "i dati arrivano al 11/08/2026 00:00") {

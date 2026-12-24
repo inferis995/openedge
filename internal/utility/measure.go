@@ -44,14 +44,14 @@ func meters(ctx context.Context, h *history.Store, org int, ids []int, totalizer
 		}
 	}
 	if totalizers {
-		got, err := h.Meters(ctx, numeric, windows, nil)
-		if err != nil {
-			return nil, err
+		counted, merr := h.Meters(ctx, numeric, windows, nil)
+		if merr != nil {
+			return nil, merr
 		}
 		for i, t := range numeric {
 			ps := make([]part, len(windows))
 			for k := range ps {
-				if m := &got[i][k]; m.CoveredMs() > 0 && !math.IsNaN(m.Increase) {
+				if m := &counted[i][k]; m.CoveredMs() > 0 && !math.IsNaN(m.Increase) {
 					ps[k] = part{quantity: m.Increase, known: m.CoveredMs()}
 				}
 			}
