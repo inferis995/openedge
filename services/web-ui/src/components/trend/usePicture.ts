@@ -21,8 +21,10 @@ export function usePicture({ spec, stage, marks, stats, title, paths }: {
         const waiting = toast.loading(t('trendPage.picture_making'));
         const figures = await stats().finally(() => toast.dismiss(waiting));
         const { from, to } = stage.window;
+        const { under } = stage;
+        const compared = under ? `, ${t('trendPage.compared_with', { time: formatWindow(under(from), under(to), tz, lang) })}` : '';
         return drawPicture(spec, stage, marks.filter(m => m.kind === 'note' && m.to !== null).map(m => ({ from: m.from, to: m.to ?? m.from })), figures, {
-            title, paths, subtitle: `${formatWindow(from, to, tz, lang)}, ${tz} (${zoneOf(to, tz, lang)})`,
+            title, paths, subtitle: `${formatWindow(from, to, tz, lang)}, ${tz} (${zoneOf(to, tz, lang)})${compared}`,
             made: t('trendPage.made_at', { time: formatInstant(serverNow(), tz, lang, 'minute') }),
             columns: { min: t('trendPage.col_min'), average: t('trendPage.col_average'), max: t('trendPage.col_max') },
         });
