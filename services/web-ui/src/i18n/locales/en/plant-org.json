@@ -407,6 +407,9 @@
     "desc": "The page you are looking for does not exist or has been moved."
   },
   "errorBoundary": {
+    "pageTitle": "This page cannot be shown",
+    "pageDesc": "An error occurred in this page. The rest of the application keeps working: try again, or open another page from the menu.",
+    "pageAuto": "An error occurred in this page. It tries again by itself in a few seconds.",
     "title": "Something went wrong",
     "desc": "An unexpected error occurred. Reload the page; if the problem persists, contact support.",
     "reload": "Reload page",

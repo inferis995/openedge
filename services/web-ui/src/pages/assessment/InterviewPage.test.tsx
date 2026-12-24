@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import '@/i18n';
@@ -7,6 +7,7 @@ import i18n from '@/i18n';
 import { assessmentApi, type Interview, type Question, type SaveResult } from '@/api/assessment';
 import { organizationsApi } from '@/api/organizations';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useAsmOrgStore } from '@/hooks/useAssessmentOrg';
 import InterviewPage from './InterviewPage';
 
 const text = (s: string) => ({ it: s, en: s });
@@ -133,5 +134,51 @@ describe('interview mode', () => {
         await new Promise((r) => setTimeout(r, 900));
         expect(save).not.toHaveBeenCalled();
         expect(screen.getByText(/the answers do not change/)).toBeTruthy();
+    });
+
+    // An ACN baseline requirement: its measure, the text of the act line by
+    // line, and the pages of OpenEdge that may hold the evidence.
+    function baseline(): Interview {
+        const iv = interview();
+        iv.frameworks[0] = {
+            ...iv.frameworks[0], key: 'acn_base', measures: [{ key: 'ID.AM-01', name: text('Hardware inventory') }],
+            text_note: text('Unofficial translation'),
+            questions: [q('ACN-ID.AM-01-1', {
+                measure: 'ID.AM-01',
+                openedge_evidence: [
+                    { module: 'ot_assets', page: '/ot-assets', label: text('OT assets') },
+                    { module: 'nis2_registers', page: '/nis2', label: text('NIS2 registers') },
+                    { module: '', page: '/settings/backup', label: text('Backups') },
+                ],
+            })],
+        };
+        iv.evidence_modules = ['ot_assets'];
+        return iv;
+    }
+
+    it('shows the measure of a requirement and links the evidence of the active modules', async () => {
+        vi.spyOn(assessmentApi, 'interview').mockResolvedValue(baseline());
+        renderPage();
+        await screen.findByRole('heading', { name: 'Question ACN-ID.AM-01-1?' }, { timeout: 5000 });
+        expect(screen.getByText('ID.AM-01')).toBeTruthy();
+        expect(screen.getByText('Unofficial translation')).toBeTruthy();
+        const box = within(screen.getByTestId('openedge-evidence'));
+        expect(box.getByRole('link', { name: 'OT assets' }).getAttribute('href')).toBe('/ot-assets');
+        // The module is off, or unknown to this version.
+        expect(box.queryByText('NIS2 registers')).toBeNull();
+        // The settings open for administrators only: named, not linked.
+        expect(box.getByText('Backups')).toBeTruthy();
+        expect(box.queryByRole('link', { name: 'Backups' })).toBeNull();
+    });
+
+    it('names the evidence without links to an assessor of another organization', async () => {
+        useAuthStore.setState({ token: 't', user: { id: 4, username: 'carlo', role: 'assessor', full_name: 'Carlo', org_id: 9 } });
+        useAsmOrgStore.setState({ orgId: 2 });
+        vi.spyOn(assessmentApi, 'interview').mockResolvedValue(baseline());
+        renderPage();
+        await screen.findByRole('heading', { name: 'Question ACN-ID.AM-01-1?' }, { timeout: 5000 });
+        const box = within(screen.getByTestId('openedge-evidence'));
+        expect(box.getByText('OT assets')).toBeTruthy();
+        expect(box.queryByRole('link')).toBeNull();
     });
 });

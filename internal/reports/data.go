@@ -204,6 +204,9 @@ func (d *DBSource) Alarms(ctx context.Context, from, to time.Time, severities []
 		ad.StillOpen += open
 		ad.Acked += acked
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading the alarms: %w", err)
+	}
 	_ = rows.Close()
 	if top > 0 {
 		trows, err := d.DB.QueryContext(ctx, `SELECT t.alias, COUNT(*) AS n `+base+`
@@ -218,6 +221,9 @@ func (d *DBSource) Alarms(ctx context.Context, from, to time.Time, severities []
 				return nil, err
 			}
 			ad.TopTags = append(ad.TopTags, a)
+		}
+		if err := trows.Err(); err != nil {
+			return nil, fmt.Errorf("reading the alarms by tag: %w", err)
 		}
 		_ = trows.Close()
 	}

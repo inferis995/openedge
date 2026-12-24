@@ -3,8 +3,10 @@ import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Map as MapGL, Marker, Popup, NavigationControl, Source, Layer, type MapRef } from 'react-map-gl/maplibre';
-import type { MapGeoJSONFeature } from 'maplibre-gl';
-import type { LineLayerSpecification, FillLayerSpecification, StyleSpecification } from 'maplibre-gl';
+import {
+    setWorkerUrl, type FillLayerSpecification, type LineLayerSpecification, type MapGeoJSONFeature, type StyleSpecification,
+} from 'maplibre-gl';
+import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { formatLiveValue, agoParts, shortTagNames } from '@/lib/format';
 import { predictPositions } from '@/lib/predictPosition';
@@ -25,6 +27,10 @@ import TagHistoryChart from '@/components/TagHistoryChart';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageSkeleton } from '@/components/ui/page-state';
 import { NativeSelect } from '@/components/ui/native-select';
+
+// The library looks for its worker beside its own file, by a name the build
+// changes: without this no line or area is drawn on the map.
+setWorkerUrl(mapWorkerUrl);
 
 // Basemap Esri in versione raster: le tile PNG si vedono ovunque
 // (mobile incluso). Chiara col tema chiaro, scura col tema scuro.

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Plus, ShieldAlert, Trash2 } from '@/components/icons';
-import { incidentsApi, type Settings, type Taxonomy } from '@/api/incidents';
+import { incidentsApi, type ServiceLevel, type Settings, type Taxonomy } from '@/api/incidents';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { OrgPicker } from '@/components/assessment/common';
+import { RowsEditor } from '@/components/incidents/common';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { showApiError } from '@/lib/api-error-handler';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -21,7 +22,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 /**
  * Impostazioni › Moduli › Incidenti NIS2: the organization's identity as
  * the notifications carry it, who is warned before a deadline and how,
- * the incident team, the taxonomy.
+ * the thresholds that make an incident significant, the incident team, the
+ * taxonomy.
  */
 export default function IncidentSettingsPage() {
     const { t, i18n } = useTranslation();
@@ -70,6 +72,8 @@ export default function IncidentSettingsPage() {
             legal_name: form.legal_name, entity_type: form.entity_type, sector: form.sector, subsector: form.subsector, acn_code: form.acn_code,
             vat_number: form.vat_number, contact_name: form.contact_name, contact_email: form.contact_email, contact_phone: form.contact_phone,
             language: form.language, alert_hours: alertHours, alert_channels: form.alert_channels, alert_overdue: form.alert_overdue,
+            csirt_name: form.csirt_name, csirt_email: form.csirt_email, csirt_phone: form.csirt_phone, csirt_substitutes: form.csirt_substitutes,
+            dpo_contact: form.dpo_contact, service_levels: form.service_levels.filter((l) => l.name.trim() || l.threshold.trim()),
         });
     };
     const saveTaxonomy = () => {
@@ -119,6 +123,33 @@ export default function IncidentSettingsPage() {
                                     <option value="it">Italiano</option><option value="en">English</option>
                                 </NativeSelect>
                             </div>
+                        </fieldset>
+                        <fieldset disabled={!manager} className="grid gap-4 rounded-md border p-4 md:grid-cols-2">
+                            <legend className="px-1 text-sm font-semibold">{t('nis2.set.csirt')}</legend>
+                            <p className="text-sm text-muted-foreground md:col-span-2">{t('nis2.set.csirt_help')}</p>
+                            {input('csirt_name', t('nis2.set.csirt_name'))}
+                            {input('csirt_email', t('nis2.set.csirt_email'), { type: 'email' })}
+                            {input('csirt_phone', t('nis2.set.csirt_phone'), { type: 'tel' })}
+                            {input('csirt_substitutes', t('nis2.set.csirt_substitutes'), { placeholder: t('nis2.set.csirt_substitutes_placeholder') })}
+                            {input('dpo_contact', t('nis2.set.dpo'), { placeholder: t('nis2.set.dpo_placeholder') })}
+                        </fieldset>
+                        <fieldset disabled={!manager} className="space-y-3 rounded-md border p-4">
+                            <legend className="px-1 text-sm font-semibold">{t('nis2.set.levels')}</legend>
+                            <p className="text-sm text-muted-foreground">{t('nis2.set.levels_help')}</p>
+                            <RowsEditor<ServiceLevel> label={t('nis2.set.levels_list')} rows={form.service_levels ?? []} ro={!manager}
+                                blank={{ kind: 'service', name: '', measure: '', threshold: '' }} onChange={(rows) => set('service_levels', rows)}
+                                render={(l, upd) => (<>
+                                    <NativeSelect aria-label={t('nis2.set.level_kind')} value={l.kind}
+                                        onChange={(e) => upd({ ...l, kind: e.target.value as ServiceLevel['kind'] })}>
+                                        {(['service', 'access'] as const).map((k) => <option key={k} value={k}>{t(`nis2.set.level_${k}`)}</option>)}
+                                    </NativeSelect>
+                                    <Input aria-label={t('nis2.set.level_name')} className="min-w-48 flex-1" value={l.name} onChange={(e) => upd({ ...l, name: e.target.value })}
+                                        placeholder={t(`nis2.set.level_name_${l.kind}`)} />
+                                    <Input aria-label={t('nis2.set.level_measure')} className="min-w-40 flex-1" value={l.measure} onChange={(e) => upd({ ...l, measure: e.target.value })}
+                                        placeholder={t(`nis2.set.level_measure_${l.kind}`)} />
+                                    <Input aria-label={t('nis2.set.level_threshold')} className="min-w-40 flex-1" value={l.threshold} onChange={(e) => upd({ ...l, threshold: e.target.value })}
+                                        placeholder={t(`nis2.set.level_threshold_${l.kind}`)} />
+                                </>)} />
                         </fieldset>
                         <fieldset disabled={!manager} className="space-y-3 rounded-md border p-4">
                             <legend className="px-1 text-sm font-semibold">{t('nis2.set.alerts')}</legend>

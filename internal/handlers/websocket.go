@@ -1,33 +1,30 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 )
 
 // RealtimeHandler handles WebSocket connections for real-time updates
 type RealtimeHandler struct {
-	redisClient    RedisClient
-	allowedOrigins map[string]struct{}
+	redisClient RedisClient
+	allowed     func(*http.Request) bool
 }
 
 // NewRealtimeHandler creates a new real-time handler.
 // allowedOrigins is the same list used for HTTP CORS (from ALLOWED_ORIGINS env var).
 func NewRealtimeHandler(redisClient RedisClient, allowedOrigins []string) *RealtimeHandler {
-	h := &RealtimeHandler{
-		redisClient:    redisClient,
-		allowedOrigins: make(map[string]struct{}, len(allowedOrigins)),
-	}
-	for _, o := range allowedOrigins {
-		h.allowedOrigins[o] = struct{}{}
-	}
-	return h
+	return &RealtimeHandler{redisClient: redisClient, allowed: middleware.OriginAllowed(allowedOrigins)}
 }
 
 func (h *RealtimeHandler) newUpgrader() websocket.Upgrader {
@@ -38,14 +35,7 @@ func (h *RealtimeHandler) newUpgrader() websocket.Upgrader {
 		// (see middleware.WebSocketAuth). Echoing "bearer" back is required
 		// for the browser to accept the handshake.
 		Subprotocols: []string{"bearer"},
-		CheckOrigin: func(r *http.Request) bool {
-			origin := r.Header.Get("Origin")
-			if origin == "" {
-				return true // same-origin request (no Origin header)
-			}
-			_, ok := h.allowedOrigins[origin]
-			return ok
-		},
+		CheckOrigin:  h.allowed,
 	}
 }
 
@@ -70,48 +60,38 @@ func (h *RealtimeHandler) HandleRealtime(c *gin.Context) {
 		log.Printf("[WS] Failed to upgrade connection: %v", err)
 		return
 	}
-	defer conn.Close()
 
 	log.Printf("[WS] New connection for organization %d", orgID)
+	telemetry.WebSocketClients.Inc()
+	defer telemetry.WebSocketClients.Dec()
 
-	// Subscribe to organization-specific Redis channel
-	channel := fmt.Sprintf("realtime_updates:%d", orgID)
-	pubsub := h.redisClient.Subscribe(channel)
-	defer pubsub.Close()
+	// Subscribe to organization-specific Redis channel. The subscription
+	// survives a Redis that restarts, so the connection does not depend on it.
+	pubsub := h.redisClient.Subscribe(fmt.Sprintf("realtime_updates:%d", orgID))
+	defer func() { _ = pubsub.Close() }()
 
-	ch := pubsub.Channel()
+	h.serve(c.Request.Context(), conn, pubsub.Channel())
+}
 
-	// Keep-alive/ping loop (optional but recommended)
-	stop := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(30 * time.Second):
-				if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
-					return
-				}
-			}
-		}
-	}()
-	defer close(stop)
+// serve passes what arrives on ch to the client until either is gone.
+func (h *RealtimeHandler) serve(ctx context.Context, conn *websocket.Conn, ch <-chan *redis.Message) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	client := &wsConn{conn: conn, out: newWSOutbox()}
+	bg.Go("websocket writer", func() { client.run(ctx, cancel) })
 
-	// Pump messages from Redis to WebSocket
 	for {
 		select {
+		case <-ctx.Done():
+			return
 		case msg, ok := <-ch:
 			if !ok {
 				return
 			}
-			if err := conn.WriteMessage(websocket.TextMessage, []byte(msg.Payload)); err != nil {
-				log.Printf("[WS] Error writing message: %v", err)
+			if !client.send([]byte(msg.Payload)) {
+				log.Printf("[WS] closing %s: more than %d events behind", conn.RemoteAddr(), wsMaxEvents)
 				return
 			}
-		case <-c.Request.Context().Done():
-			return
 		}
 	}
 }
-
-// Note: I will need to update the RedisClient interface to support PubSub

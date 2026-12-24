@@ -327,6 +327,10 @@ func (h *TagsHandler) ExportTags(c *gin.Context) {
 		line := fmt.Sprintf("      %s: %s AT %s;", paddedAlias, dataType, code)
 		lines = append(lines, line)
 	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the tags"})
+		return
+	}
 
 	content := strings.Join(lines, "\n")
 	c.JSON(http.StatusOK, gin.H{"content": content})

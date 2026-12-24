@@ -16,6 +16,7 @@ import (
 
 	_ "github.com/lib/pq"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/configwatch"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -232,15 +233,16 @@ func main() {
 	}
 
 	// Load initial configuration
+	watch := configwatch.New(database, gatewayID)
 	if err := driver.loadConfig(); err != nil {
 		log.Fatalf("Failed to load initial config: %v", err)
 	}
 
 	// Subscribe to reload commands
 	reloadTopic := fmt.Sprintf("sys/command/reload/%d", gatewayID)
-	mqttClient.Subscribe(reloadTopic, driver.handleReloadCommand)
-	mqttClient.Subscribe("sys/command/reload/+", driver.handleReloadCommand)
-	log.Printf("[OPC-UA Driver] Subscribed to reload topic: %s", reloadTopic)
+	if err := mqttClient.Subscribe(reloadTopic, watch.Start(driver.handleReloadCommand, driver.settingsManager.Load)); err != nil {
+		log.Printf("[OPC-UA Driver] reload topic %s: %v", reloadTopic, err)
+	}
 
 	// Subscribe to settings-reload commands for hot-reload of publish mode
 	mqttClient.Subscribe("sys/command/settings-reload", driver.handleSettingsReloadCommand)
@@ -542,6 +544,9 @@ func (d *Driver) loadConfig() error {
 			return fmt.Errorf("failed to scan tag: %w", err)
 		}
 		tags = append(tags, t)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to load tags: %w", err)
 	}
 
 	// Parse connection config to get endpoint and auth

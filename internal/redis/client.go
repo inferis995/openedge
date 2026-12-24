@@ -21,6 +21,7 @@ type Config struct {
 type Client struct {
 	client *redis.Client
 	ctx    context.Context
+	state  *availability // see Watch
 }
 
 // NewClient creates a new Redis client with the given configuration
@@ -41,9 +42,12 @@ func NewClient(cfg Config) *Client {
 		ConnMaxIdleTime: 5 * time.Minute,
 	})
 
+	state := &availability{}
+	rdb.AddHook(gate{state})
 	return &Client{
 		client: rdb,
 		ctx:    context.Background(),
+		state:  state,
 	}
 }
 
@@ -85,6 +89,29 @@ func (c *Client) Get(key string) (string, error) {
 		return "", fmt.Errorf("failed to get key %s: %w", key, err)
 	}
 	return val, nil
+}
+
+// getManyKeys is how many keys one round trip of GetMany asks for: enough to
+// make the trips few, not so many that Redis serves nobody else meanwhile.
+const getManyKeys = 1000
+
+// GetMany retrieves the values of many keys in few round trips. A key that
+// does not exist is not in the result.
+func (c *Client) GetMany(keys []string) (map[string]string, error) {
+	out := make(map[string]string, len(keys))
+	for start := 0; start < len(keys); start += getManyKeys {
+		part := keys[start:min(start+getManyKeys, len(keys))]
+		vals, err := c.client.MGet(c.ctx, part...).Result()
+		if err != nil {
+			return nil, fmt.Errorf("failed to get %d keys: %w", len(part), err)
+		}
+		for i, v := range vals {
+			if s, ok := v.(string); ok {
+				out[part[i]] = s
+			}
+		}
+	}
+	return out, nil
 }
 
 // GetInt retrieves an integer value by key

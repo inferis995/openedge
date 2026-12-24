@@ -1,7 +1,9 @@
 // Package nis2 is the incident module of the "Sicurezza OT e NIS2" pack
 // (docs/modules/NIS2_INCIDENTS.md): significant-incident handling and the
 // reporting timeline of Art. 23(4) of Directive (EU) 2022/2555 and of
-// art. 25 of the Italian D.Lgs. 138/2024.
+// art. 25 of the Italian D.Lgs. 138/2024, with the two duties that go with
+// it: the notification of a personal data breach (GDPR Art. 33) and the
+// notice to the recipients of the services.
 //
 // It is a tool, not legal advice: the timeline is worked out from the
 // record, the user decides whether an incident is significant and submits
@@ -11,20 +13,32 @@
 package nis2
 
 import (
+	"fmt"
+	"sort"
 	"time"
 )
 
-// Reporting stages (Art. 23(4)(a)–(e) NIS2).
+// Reporting stages (Art. 23(4)(a)–(e) NIS2; art. 25 c. 5 D.Lgs. 138/2024).
 const (
 	StageEarlyWarning = "early_warning" // (a) within 24 h of becoming aware
 	StageNotification = "notification"  // (b) within 72 h of becoming aware
 	StageIntermediate = "intermediate"  // (c) on request of the CSIRT / authority
 	StageFinal        = "final"         // (d) within one month of the notification
-	StageProgress     = "progress"      // (e) when still ongoing at the final report's date
+	StageProgress     = "progress"      // (e) every month while still ongoing at the final report's date
+)
+
+// Notices that are not the CSIRT's: their own recipient, their own clock.
+const (
+	StageGDPR       = "gdpr"       // personal data breach, to the data protection authority (GDPR Art. 33)
+	StageRecipients = "recipients" // to the recipients of the services the incident can affect
 )
 
 // Stages in the order they are due.
-var Stages = []string{StageEarlyWarning, StageNotification, StageIntermediate, StageProgress, StageFinal}
+var Stages = []string{StageEarlyWarning, StageNotification, StageIntermediate, StageProgress, StageFinal, StageGDPR, StageRecipients}
+
+// ToCSIRT says whether a stage is a report to the CSIRT (so that sending
+// it is treating the incident as significant).
+func ToCSIRT(stage string) bool { return stage != StageGDPR && stage != StageRecipients }
 
 // ValidStage says whether s is a stage.
 func ValidStage(s string) bool {
@@ -44,6 +58,7 @@ const (
 	DeadlineLate      = "late"      // submitted after the deadline
 	DeadlineWaiting   = "waiting"   // its date depends on something not happened yet
 	DeadlineCondition = "condition" // due only if a condition holds (progress report)
+	DeadlineToSend    = "to_send"   // to send without undue delay: no fixed date
 )
 
 // EarlyWarningWithin and NotificationWithin are the periods of Art.
@@ -53,6 +68,14 @@ const (
 	EarlyWarningWithin = 24 * time.Hour
 	NotificationWithin = 72 * time.Hour
 )
+
+// GDPRWithin is the period of Art. 33(1) GDPR, counted from becoming aware
+// of the personal data breach.
+const GDPRWithin = 72 * time.Hour
+
+// maxProgressReports bounds the monthly series: an incident nobody closed
+// is not a reason to list a deadline a month for ever (ten years).
+const maxProgressReports = 120
 
 // Submission is a report already sent at a stage.
 type Submission struct {
@@ -192,9 +215,11 @@ func (d *Deadline) settle(now time.Time) {
 //   - intermediate report: on request, by the date asked;
 //   - final report: one month after the notification was submitted
 //     (provisional, from the notification's deadline, until it is);
-//   - progress report: if the incident is still being handled when the
-//     final report is due, a progress report at that date, and the final
-//     report one month after handling ends.
+//   - progress reports: if the incident is still being handled when the
+//     final report is due, one at that date and then one every month while
+//     handling goes on (art. 25 c. 5 lett. e) D.Lgs. 138/2024; the
+//     Directive alone asks for one), and the final report one month after
+//     handling ends.
 //
 // Periods in hours are elapsed time from the instant of awareness (a
 // change of daylight saving time does not move them); a period in months
@@ -243,21 +268,13 @@ func Timeline(in *TimelineInput) []Deadline {
 	}
 	finalBase := AddMonths(base, 1, loc)
 	finalSent := first(in.Submissions, StageFinal)
-	progressSent := first(in.Submissions, StageProgress)
 	ongoingAtBase := in.ResolvedAt == nil || in.ResolvedAt.After(finalBase)
 	if finalSent != nil && !finalSent.After(finalBase) {
 		// Final report sent in time: no progress report is needed.
 		ongoingAtBase = false
 	}
 	if ongoingAtBase {
-		pd := finalBase
-		p := Deadline{Stage: StageProgress, DueAt: &pd, Provisional: provisional, Basis: "notification + 1 month, if still ongoing",
-			SubmittedAt: progressSent, Required: in.ResolvedAt != nil || now.After(pd)}
-		if !p.Required {
-			p.State = DeadlineCondition
-		}
-		p.settle(now)
-		out = append(out, p)
+		out = append(out, progressDeadlines(in, base, provisional, finalSent, loc)...)
 		f := Deadline{Stage: StageFinal, Required: true, Basis: "end of handling + 1 month", SubmittedAt: finalSent}
 		switch {
 		case in.ResolvedAt != nil:
@@ -285,6 +302,123 @@ func Timeline(in *TimelineInput) []Deadline {
 		out = append(out, f)
 	}
 	return out
+}
+
+// progressDeadlines is the monthly series of progress reports of an
+// incident still being handled one month after its notification: every date
+// already passed and the next one, until handling ends or the final report
+// is sent. The first is conditional before its date (the final report is due
+// then, if handling ends in time).
+func progressDeadlines(in *TimelineInput, base time.Time, provisional bool, finalSent *time.Time, loc *time.Location) []Deadline {
+	var out []Deadline
+	for k := 1; k <= maxProgressReports; k++ {
+		due := AddMonths(base, k, loc)
+		if k > 1 && (in.ResolvedAt != nil && !due.Before(*in.ResolvedAt) || finalSent != nil && !due.Before(*finalSent)) {
+			break
+		}
+		d := Deadline{Stage: StageProgress, DueAt: &due, Provisional: provisional, Required: true,
+			Basis: fmt.Sprintf("notification + %d months, while still ongoing", k)}
+		if k == 1 {
+			d.Basis = "notification + 1 month, if still ongoing"
+			d.Required = in.ResolvedAt != nil || in.Now.After(due)
+		}
+		out = append(out, d)
+		if due.After(in.Now) {
+			break
+		}
+	}
+	matchProgress(out, base, in.Submissions)
+	for i := range out {
+		if !out[i].Required {
+			out[i].State = DeadlineCondition
+		}
+		out[i].settle(in.Now)
+	}
+	return out
+}
+
+// matchProgress says which progress report answers which month: one sent
+// after dates that passed without a report answers them all, late (it says
+// where things stand now); otherwise it answers the month it was sent in. A
+// second report in the same month does not count for the next one.
+func matchProgress(ds []Deadline, base time.Time, subs []Submission) {
+	var sent []time.Time
+	for _, s := range subs {
+		if s.Stage == StageProgress {
+			sent = append(sent, s.At)
+		}
+	}
+	sort.Slice(sent, func(i, j int) bool { return sent[i].Before(sent[j]) })
+	next := 0 // the first date without a report
+	for i := range sent {
+		at := &sent[i]
+		late := false
+		for next < len(ds) && ds[next].DueAt.Before(*at) {
+			ds[next].SubmittedAt = at
+			next++
+			late = true
+		}
+		if late || next >= len(ds) {
+			continue
+		}
+		opens := base
+		if next > 0 {
+			opens = *ds[next-1].DueAt
+		}
+		if at.After(opens) {
+			ds[next].SubmittedAt = at
+			next++
+		}
+	}
+}
+
+// DutiesInput is what the notices that are not the CSIRT's are worked out
+// from.
+type DutiesInput struct {
+	// BreachAwareAt: when the organization became aware that personal data
+	// were breached (the incident's awareness when it did not say).
+	BreachAwareAt    time.Time
+	PersonalData     string // Impact.PersonalData
+	RecipientsNotice string // Impact.RecipientsNotice
+	Significant      *bool
+	Submissions      []Submission
+	Now              time.Time
+}
+
+// Duties are the notices that go with an incident and are not the CSIRT's:
+//
+//   - gdpr: a personal data breach is notified to the data protection
+//     authority within 72 hours of becoming aware of it (GDPR Art. 33(1)),
+//     unless it is unlikely to result in a risk to people. It has nothing to
+//     do with the incident being significant for NIS2: a stolen laptop with
+//     the payroll is not, and has to be notified;
+//   - recipients: the recipients of the services a significant incident can
+//     affect are told without undue delay: no fixed date.
+//
+// A question not answered yet is shown as a condition, so that it is asked.
+func Duties(in *DutiesInput) []Deadline {
+	var out []Deadline
+	judgedOut := in.Significant != nil && !*in.Significant
+	if sent := first(in.Submissions, StageGDPR); sent != nil || in.PersonalData == AnsYes ||
+		in.PersonalData == AnsUnknown || in.PersonalData == "" && !judgedOut {
+		due := in.BreachAwareAt.Add(GDPRWithin)
+		d := Deadline{Stage: StageGDPR, DueAt: &due, SubmittedAt: sent, Required: in.PersonalData == AnsYes, Basis: "personal data breach + 72h"}
+		if !d.Required {
+			d.State, d.Basis = DeadlineCondition, "personal data breach + 72h, if personal data are involved"
+		}
+		d.settle(in.Now)
+		out = append(out, d)
+	}
+	sent := first(in.Submissions, StageRecipients)
+	if sent == nil && (judgedOut || in.RecipientsNotice == AnsNo) {
+		return out
+	}
+	d := Deadline{Stage: StageRecipients, SubmittedAt: sent, Required: in.RecipientsNotice == AnsYes, State: DeadlineToSend, Basis: "without undue delay"}
+	if !d.Required {
+		d.State, d.Basis = DeadlineCondition, "without undue delay, if the services are affected"
+	}
+	d.settle(in.Now)
+	return append(out, d)
 }
 
 // Next is the first deadline that still asks for something: overdue

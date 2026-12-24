@@ -1,9 +1,10 @@
 // The routes of the interlocks and the sequences (docs/modules/SEQUENCES.md), mounted by App.tsx.
 import { Route } from 'react-router-dom';
+import { lazyPage } from '@/lib/lazyPage';
 
-import InterlocksPage from '@/pages/InterlocksPage';
-import SequencesPage from '@/pages/SequencesPage';
-import SequenceRunPage from '@/pages/SequenceRunPage';
+const InterlocksPage = lazyPage(() => import('@/pages/InterlocksPage'));
+const SequencesPage = lazyPage(() => import('@/pages/SequencesPage'));
+const SequenceRunPage = lazyPage(() => import('@/pages/SequenceRunPage'));
 
 export const sequencesRoutes = (
     <>

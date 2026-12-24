@@ -120,7 +120,7 @@ func TestTheLinkOfAGateway(t *testing.T) {
 	}
 	for id := 1; id <= 3; id++ {
 		tag := &TagInfo{ID: id, Historize: id != 2, DataType: "REAL"}
-		s.addAll(s.offer(tag, 5.0, from.UnixMilli(), 0, "mqtt"))
+		s.addAll(s.offer(tag, MQTTPayload{V: 5.0, Ts: from.UnixMilli(), Q: 0}, "mqtt", from.UnixMilli()))
 	}
 	health("sys/health/1/1", "online", 1)
 	health("sys/health/1/1", "offline", 10)

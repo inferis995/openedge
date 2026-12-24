@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -57,7 +58,7 @@ func registerShiftLogSOE(router *gin.Engine, database *sql.DB, node *cluster.Nod
 		shiftLog.PUT("/settings", admin, slh.SaveSettings)
 	}
 	follower := &shiftlog.Follower{Store: slh.Store, Active: func(ctx context.Context) bool { return active(ctx, node) }}
-	go follower.Run(context.Background(), 10*time.Second)
+	bg.Loop(context.Background(), "shift log", func(ctx context.Context) { follower.Run(ctx, 10*time.Second) })
 
 	rec := soe.NewRecorder(database)
 	rec.Start(context.Background(), 30*time.Second)

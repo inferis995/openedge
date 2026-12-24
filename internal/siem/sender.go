@@ -22,6 +22,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
@@ -137,7 +138,7 @@ func (s *Sender) Dispatch(ctx context.Context) {
 		go func(id int64) {
 			defer func() {
 				if r := recover(); r != nil {
-					log.Printf("[SIEM] destination %d: %v", id, r)
+					bg.Recovered("siem destination", r)
 				}
 				s.mu.Lock()
 				delete(s.inFlight, id)

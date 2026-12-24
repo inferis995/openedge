@@ -63,6 +63,11 @@ func TestSerialDevice(t *testing.T) {
 		{"MBUS", models.ConnectionConfig{"host": "10.0.0.9"}, ""},
 		{"MBUS", models.ConnectionConfig{"transport": "serial", "device": "/dev/../etc/passwd"}, ""},
 		{"MODBUS_TCP", models.ConnectionConfig{"transport": "serial", "device": "/dev/ttyUSB0"}, ""},
+		{"MODBUS_TCP", models.ConnectionConfig{"transport": "rtu", "device": "/dev/ttyUSB0"}, "/dev/ttyUSB0"},
+		{"MODBUS_TCP", models.ConnectionConfig{"mode": " RTU ", "serial_port": " /dev/serial/by-id/usb-FTDI-port0 "}, "/dev/serial/by-id/usb-FTDI-port0"},
+		{"MODBUS_TCP", models.ConnectionConfig{"transport": "rtu", "device": "/dev/../etc/passwd"}, ""},
+		{"MODBUS_TCP", models.ConnectionConfig{"transport": "rtuovertcp", "ip": "10.0.0.4", "device": "/dev/ttyUSB0"}, ""},
+		{"MODBUS_TCP", models.ConnectionConfig{"ip": "10.0.0.4"}, ""},
 		{"WMBUS", models.ConnectionConfig{"device": "/dev/ttyUSB1"}, "/dev/ttyUSB1"},
 		{"WMBUS", models.ConnectionConfig{"transport": "tcp", "host": "10.0.0.4", "port": 4001.0}, ""},
 	} {

@@ -143,7 +143,7 @@ func (s *HistorianService) liveReading(t *uns.Tag) (reading, bool) {
 	if err != nil || json.Unmarshal([]byte(raw), &v) != nil {
 		return reading{}, false
 	}
-	r := reading{at: s.sampleTime(t.ID, time.Now().UnixMilli(), v.Ts), source: "mqtt"}
+	r := reading{at: s.sampleTime(tagInfoOf(t), time.Now().UnixMilli(), v.Ts), source: "mqtt"}
 	r.value, r.quality = usable(v.V, v.Q, t.DataType)
 	return r, r.quality != bad
 }

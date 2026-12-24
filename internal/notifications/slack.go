@@ -81,11 +81,11 @@ func (s *slackChannel) Send(ctx context.Context, e *Event) error {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("slack post: %w", err)
+		return fmt.Errorf("slack post: %w", withoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("slack returned %d", resp.StatusCode)
+		return refused(resp.StatusCode, "slack returned %d", resp.StatusCode)
 	}
 	return nil
 }

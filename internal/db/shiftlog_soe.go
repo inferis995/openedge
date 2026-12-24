@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -20,7 +19,7 @@ import (
 // The sequence of events keeps the state changes of the tags flagged soe,
 // with the device's own time stamp when it sent one, indexed on (org, ts).
 // Idempotent: run at every start from runAutoMigrations.
-func MigrateShiftLogSOE(ctx context.Context, db *sql.DB) {
+func MigrateShiftLogSOE(ctx context.Context, db Execer) {
 	for _, q := range shiftLogSOETables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("[DB] shift log / SOE: %v\n%s", err, firstLine(q))

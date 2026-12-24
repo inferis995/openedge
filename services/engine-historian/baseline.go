@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // baseline is a tag's last row in the history: what the next reading is
@@ -35,6 +36,22 @@ type baseline struct {
 	heard   int64
 	waiting *reading
 	due     int64
+	// lateAt and lateBad are of the last row that was older than this one: a
+	// backlog arrives in order, and a dead device is one gap in it too.
+	lateAt  int64
+	lateBad bool
+}
+
+// fromTheFuture: taken while a clock was wrong, the device's or this
+// server's. What is right would be compared with it, as "older", for years.
+func fromTheFuture(at int64, now time.Time) bool { return at > now.Add(uns.ClockAhead).UnixMilli() }
+
+// newest is the time of the newest reading heard of, stored or not.
+func (l *baseline) newest() int64 {
+	if l.waiting != nil && l.waiting.at > l.at {
+		return l.waiting.at
+	}
+	return l.at
 }
 
 // baselines holds them in memory, moved the moment a value is accepted. They
@@ -76,6 +93,10 @@ const cleanStopKey = "historian:clean_stop"
 func (b *baselines) get(tagID int, cache valueCache) baseline {
 	b.mu.Lock()
 	bl, ok := b.m[tagID]
+	if ok && fromTheFuture(bl.at, time.Now()) {
+		bl = baseline{heard: bl.heard}
+		b.m[tagID] = bl
+	}
 	ask := !ok && cache != nil && time.Now().After(b.retryAt)
 	b.mu.Unlock()
 	if ok || !ask {
@@ -91,6 +112,9 @@ func (b *baselines) get(tagID int, cache valueCache) baseline {
 	}
 	if now, ok := b.m[tagID]; ok {
 		return now // moved meanwhile
+	}
+	if fromTheFuture(bl.at, time.Now()) {
+		bl = baseline{}
 	}
 	bl.suspect = b.suspect
 	b.setLocked(tagID, bl)

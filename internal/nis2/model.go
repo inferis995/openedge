@@ -81,7 +81,28 @@ type Impact struct {
 	SafetyNote        string   `json:"safety_note,omitempty"`
 	Malicious         string   `json:"malicious,omitempty"` // yes | no | unknown
 	Notes             string   `json:"notes,omitempty"`
+	// ACNClass: the incident's class in ACN's own taxonomy (TC-ACN), as the
+	// portal asks for it; the module's categories are ENISA's.
+	ACNClass string `json:"acn_class,omitempty"`
+
+	// Personal data (GDPR Art. 33): yes | no_risk | no | unknown. no_risk is
+	// a breach unlikely to result in a risk to people: not notified, but
+	// documented (Art. 33(5)).
+	PersonalData             string     `json:"personal_data,omitempty"`
+	PersonalDataAwareAt      *time.Time `json:"personal_data_aware_at,omitempty"`
+	PersonalDataNote         string     `json:"personal_data_note,omitempty"`         // whose data, which, how many
+	PersonalDataConsequences string     `json:"personal_data_consequences,omitempty"` // likely consequences for them
+	PersonalDataDelay        string     `json:"personal_data_delay,omitempty"`        // why it is notified after 72 hours
+
+	// The notice to the recipients of the services: yes | no | unknown.
+	RecipientsNotice string `json:"recipients_notice,omitempty"`
+	RecipientsWho    string `json:"recipients_who,omitempty"`
+	RecipientsAdvice string `json:"recipients_advice,omitempty"` // what they can do about it
 }
+
+// PDNoRisk is a personal data breach unlikely to result in a risk to the
+// people concerned.
+const PDNoRisk = "no_risk"
 
 func (i *Impact) validate() error {
 	if i.Geographic != "" && !oneOf(i.Geographic, []string{"local", "regional", "national", "cross_border"}) {
@@ -92,6 +113,25 @@ func (i *Impact) validate() error {
 	}
 	if i.Malicious != "" && !oneOf(i.Malicious, []string{AnsYes, AnsNo, AnsUnknown}) {
 		return invalid("impact.malicious: yes, no or unknown")
+	}
+	if i.PersonalData != "" && !oneOf(i.PersonalData, []string{AnsYes, PDNoRisk, AnsNo, AnsUnknown}) {
+		return invalid("impact.personal_data: yes, no_risk, no or unknown")
+	}
+	if i.PersonalData == PDNoRisk && strings.TrimSpace(i.PersonalDataNote) == "" {
+		return invalid("impact.personal_data_note: say which data and why a risk is unlikely (it has to be documented)")
+	}
+	if i.PersonalDataAwareAt != nil && i.PersonalDataAwareAt.After(time.Now().Add(5*time.Minute)) {
+		return invalid("impact.personal_data_aware_at is in the future")
+	}
+	if i.RecipientsNotice != "" && !oneOf(i.RecipientsNotice, []string{AnsYes, AnsNo, AnsUnknown}) {
+		return invalid("impact.recipients_notice: yes, no or unknown")
+	}
+	for _, f := range []struct{ name, v string }{{"acn_class", i.ACNClass}, {"personal_data_note", i.PersonalDataNote},
+		{"personal_data_consequences", i.PersonalDataConsequences}, {"personal_data_delay", i.PersonalDataDelay},
+		{"recipients_who", i.RecipientsWho}, {"recipients_advice", i.RecipientsAdvice}} {
+		if len(f.v) > 4000 {
+			return invalid("impact.%s: at most 4000 characters", f.name)
+		}
 	}
 	if i.UsersAffected != nil && *i.UsersAffected < 0 || i.DurationMinutes != nil && *i.DurationMinutes < 0 ||
 		i.FinancialEUR != nil && *i.FinancialEUR < 0 {

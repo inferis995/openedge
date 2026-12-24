@@ -104,7 +104,7 @@ function TariffsTab({ admin }: { admin: boolean }) {
                     </TableBody>
                 </Table>
                 {tariffs.length === 0 && (
-                    <EmptyState icon={SlidersHorizontal} title={t('settingsUx.energy.no_tariffs')} description={t('settingsUx.energy.no_tariffs_desc')} />
+                    <EmptyState icon={SlidersHorizontal} title={t('settingsUx.kpi.no_tariffs')} description={t('settingsUx.kpi.no_tariffs_desc')} />
                 )}
             </CardContent>
             {edit && (

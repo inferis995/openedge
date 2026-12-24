@@ -244,6 +244,8 @@ func TestLateValuesReachTheRollups(t *testing.T) {
 	}
 }
 
+// timescaleTestDB is the test server's database with TimescaleDB on; a plain
+// Postgres skips.
 func timescaleTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")

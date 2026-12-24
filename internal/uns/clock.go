@@ -2,9 +2,10 @@ package uns
 
 import "time"
 
-// clockAhead is how far in the future a reading may say it was taken: two
-// clocks are never quite the same.
-const clockAhead = 5 * time.Minute
+// ClockAhead is how far in the future a reading may say it was taken: two
+// clocks are never quite the same, and one that is wrong is wrong by hours or
+// years.
+const ClockAhead = 5 * time.Minute
 
 // firstReading: no plant had a historian before, and a device that lost its
 // clock begins again from some date in the last century.
@@ -33,7 +34,7 @@ func ReadingTime(arrived time.Time, kept time.Duration, times ...int64) (ms int6
 			continue // none
 		}
 		ms := inMilliseconds(t)
-		if ms >= oldest.UnixMilli() && ms <= arrived.Add(clockAhead).UnixMilli() {
+		if ms >= oldest.UnixMilli() && ms <= arrived.Add(ClockAhead).UnixMilli() {
 			return ms, true
 		}
 		own = false

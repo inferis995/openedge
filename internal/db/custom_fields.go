@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log"
 	"strings"
@@ -29,7 +28,7 @@ var customFieldTables = []struct{ table, entity string }{
 // typed copy of the scalar values kept by a trigger, whose B-tree and
 // trigram indexes serve range filters, sorting and search. Idempotent; run
 // after the MES and the CMMS tables exist.
-func MigrateCustomFields(ctx context.Context, db *sql.DB) {
+func MigrateCustomFields(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		// A minimal item master: the MES had only item codes on orders and
 		// lots. Generic on purpose: what a company needs beyond code, name

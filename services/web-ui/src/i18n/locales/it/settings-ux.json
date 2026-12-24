@@ -126,9 +126,7 @@
       "err_number": "Un numero da 0 in su."
     },
     "backup": {
-      "cron_help": "Espressione cron a cinque campi: minuto ora giorno mese giorno-della-settimana.",
-      "run_desc": "Esegue subito il backup pianificato, con le stesse impostazioni.",
-      "save_first": "Salva prima le modifiche: il backup usa le impostazioni salvate."
+      "cron_help": "Espressione cron a cinque campi: minuto ora giorno mese giorno-della-settimana."
     },
     "influx": {
       "saved": "Impostazioni di InfluxDB salvate",

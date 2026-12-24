@@ -177,7 +177,8 @@ func (s *HistorianService) gatewayEvent(m message) ([]historyRow, error) {
 }
 
 // endValue gives a tag's live value a bad quality and ends its value in the
-// history, if it has one.
+// history, if it has one. The calculated tags that read it are told either
+// way: nothing arrives that would say so.
 func (s *HistorianService) endValue(t gatewayTag, at time.Time) []historyRow {
 	s.markLive(t.id, func(v *liveValue) bool {
 		// A value read since (the event waited for the database, and the
@@ -185,13 +186,19 @@ func (s *HistorianService) endValue(t gatewayTag, at time.Time) []historyRow {
 		if v.quality >= bad || v.ts > at.UnixMilli() {
 			return false
 		}
-		v.quality, v.reason = bad, reasonLinkLost
+		v.quality, v.reason, v.lost = bad, reasonLost, true
 		return true
 	})
-	if !t.historized {
-		return nil
+	ended := at
+	var rows []historyRow
+	if t.historized {
+		rows = s.base.end(t.id, s.cacheOrRedis(), at, sourceOffline)
 	}
-	return s.base.end(t.id, s.cacheOrRedis(), at, sourceOffline)
+	if n := len(rows); n > 0 {
+		ended = rows[n-1].at // after the last value, whatever the device's clock
+	}
+	s.calc.observe(t.id, nil, ended.UnixMilli(), bad)
+	return rows
 }
 
 // resumeLater takes up again the values of a gateway that is back, when it
@@ -223,10 +230,11 @@ func (s *HistorianService) resumeValues(gatewayID int, at time.Time) error {
 	}
 	for _, t := range tags {
 		s.markLive(t.id, func(v *liveValue) bool {
-			if v.reason != reasonLinkLost {
+			if !v.lost {
 				return false
 			}
-			v.quality, v.reason = uncertain, reasonHeld
+			v.quality, v.reason, v.lost = uncertain, reasonStale, false
+			s.calc.observe(t.id, v.value, at.UnixMilli(), uncertain)
 			return true
 		})
 		if t.historized {
@@ -264,15 +272,20 @@ func (s *HistorianService) gatewayTags(ctx context.Context, gatewayID int) ([]ga
 // Why a live value has the quality it has, when it is this service that gave
 // it: the payload's "qr", as the drivers fill it.
 const (
-	reasonLinkLost = "link_lost"
-	reasonHeld     = "held"
+	reasonLost  = "comm_failure"
+	reasonStale = "stale"
 )
 
 // liveValue is the part of a tag's live value this service may change.
 type liveValue struct {
+	value   interface{}
 	ts      int64
 	quality int
 	reason  string
+	// lost says it was given a bad quality here, for its gateway's link: a
+	// device its driver cannot reach has the same reason, and is not back when
+	// the gateway is.
+	lost bool
 }
 
 // markLive changes the quality of a tag's live value, and leaves the rest of
@@ -291,19 +304,25 @@ func (s *HistorianService) markLive(tagID int, change func(*liveValue) bool) {
 	}
 	var all map[string]json.RawMessage
 	var now struct {
-		Ts int64  `json:"ts"`
-		Q  int    `json:"q"`
-		Qr string `json:"qr"`
+		V    interface{} `json:"v"`
+		Ts   int64       `json:"ts"`
+		Q    int         `json:"q"`
+		Qr   string      `json:"qr"`
+		Lost bool        `json:"lost"`
 	}
 	if json.Unmarshal([]byte(raw), &all) != nil || json.Unmarshal([]byte(raw), &now) != nil {
 		return
 	}
-	v := liveValue{ts: now.Ts, quality: now.Q, reason: now.Qr}
+	v := liveValue{value: now.V, ts: now.Ts, quality: now.Q, reason: now.Qr, lost: now.Lost}
 	if !change(&v) {
 		return
 	}
 	all["q"], _ = json.Marshal(v.quality)
 	all["qr"], _ = json.Marshal(v.reason)
+	delete(all, "lost")
+	if v.lost {
+		all["lost"] = json.RawMessage("true")
+	}
 	marked, err := json.Marshal(all)
 	if err != nil {
 		return

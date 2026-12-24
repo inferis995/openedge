@@ -330,8 +330,8 @@ env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" 
 	"$WORK/core-api" > "$WORK/core-api-b.log" 2>&1 &
 CORE_B=$!
 PIDS+=($CORE_B)
-for _ in $(seq 60); do curl -sf http://127.0.0.1:18082/health > /dev/null && break; sleep 1; done
-check "a second core-api on the same database" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18082/health)"
+for _ in $(seq 60); do curl -sf http://127.0.0.1:18082/ready > /dev/null && break; sleep 1; done
+check "a second core-api on the same database" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18082/ready)"
 check "an automatic c chart on the scrap counter, every 2 s" 201 "$(api POST /quality/characteristics \
 	"{\"name\":\"Scarti HA\",\"chart\":\"c\",\"subgroup_size\":1,\"sampling\":\"auto\",\"tag_id\":$T_SCR,\"interval_s\":2,\"asset_id\":$CELL}")"
 CH_HA=$(json '["id"]')

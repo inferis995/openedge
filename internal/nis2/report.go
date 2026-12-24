@@ -41,7 +41,7 @@ func sectionParams(s *reports.Section) (SectionParams, error) {
 		}
 	}
 	if p.Stage != "" && !ValidStage(p.Stage) {
-		return p, fmt.Errorf("params.stage: early_warning, notification, intermediate, final or progress")
+		return p, fmt.Errorf("params.stage: %s", strings.Join(Stages, ", "))
 	}
 	return p, nil
 }
@@ -190,7 +190,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		b.Tables = append(b.Tables, t)
 	}
 	if x, err := st.Get(ctx, env.OrgID, d.IncidentID, nil); err == nil {
-		t := reports.Table{Caption: w.w("Scadenze (art. 23(4) NIS2)", "Deadlines (NIS2 Art. 23(4))"), Text: true,
+		t := reports.Table{Caption: w.w("Scadenze (art. 23(4) NIS2, art. 25 D.Lgs. 138/2024, art. 33 GDPR)", "Deadlines (NIS2 Art. 23(4), GDPR Art. 33)"), Text: true,
 			Columns: []string{w.w("Comunicazione", "Notification"), w.w("Scadenza", "Due"), w.w("Stato", "State"), w.w("Inviata", "Submitted")}}
 		for _, dl := range x.Deadlines {
 			due, subm := "—", "—"
@@ -203,7 +203,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 			if dl.SubmittedAt != nil {
 				subm = dl.SubmittedAt.UTC().Format("2006-01-02 15:04 UTC")
 			}
-			t.Rows = append(t.Rows, []reports.Cell{cellT(StageInfos[dl.Stage].Name.In(d.Language)), cellT(due), cellT(stateName(dl.State, w)), cellT(subm)})
+			t.Rows = append(t.Rows, []reports.Cell{cellT(StageInfos[dl.Stage].Name.In(d.Language)), cellT(due), cellT(stateName(dl.Stage, dl.State, w)), cellT(subm)})
 		}
 		b.Tables = append(b.Tables, t)
 	}
@@ -218,9 +218,16 @@ func orDash(s string) string {
 	return s
 }
 
-func stateName(s string, w wb) string {
+func stateName(stage, s string, w wb) string {
+	if s == DeadlineCondition && stage == StageGDPR {
+		return w.w("se ci sono dati personali", "if personal data are involved")
+	}
+	if s == DeadlineCondition && stage == StageRecipients {
+		return w.w("se i servizi ne risentono", "if the services are affected")
+	}
 	return map[string]string{DeadlinePending: w.w("da inviare", "pending"), DeadlineOverdue: w.w("SCADUTA", "OVERDUE"), DeadlineMet: w.w("inviata in tempo", "met"),
-		DeadlineLate: w.w("inviata in ritardo", "late"), DeadlineWaiting: w.w("in attesa", "waiting"), DeadlineCondition: w.w("se ancora in corso", "if still ongoing")}[s]
+		DeadlineLate: w.w("inviata in ritardo", "late"), DeadlineWaiting: w.w("in attesa", "waiting"), DeadlineCondition: w.w("se ancora in corso", "if still ongoing"),
+		DeadlineToSend: w.w("da inviare senza ritardo", "to send without delay")}[s]
 }
 
 func renderKPIs(env *reports.SectionEnv, title string, k *KPIs) reports.Block {

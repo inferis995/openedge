@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -351,10 +350,9 @@ func TestHealthAndMetrics(t *testing.T) {
 		t.Errorf("after it came back: %d %v", code, why)
 	}
 
-	reg := prometheus.NewRegistry()
-	reg.MustRegister(h)
+	h.redated.Add(4)
 	rec := httptest.NewRecorder()
-	promhttp.HandlerFor(reg, promhttp.HandlerOpts{}).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/metrics", nil))
+	promhttp.HandlerFor(h.registry(), promhttp.HandlerOpts{}).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/metrics", nil))
 	text, _ := io.ReadAll(rec.Body)
 	for _, line := range []string{
 		"openedge_historian_rows_written_total 5",
@@ -368,9 +366,19 @@ func TestHealthAndMetrics(t *testing.T) {
 		"openedge_historian_db_up 1",
 		"openedge_historian_mqtt_connected 1",
 		"openedge_historian_spool_rows 1",
+		`openedge_historian_sample_faults_total{reason="wrong_clock"} 4`,
+		`openedge_historian_sample_faults_total{reason="unknown_alias"} 0`,
+		"process_resident_memory_bytes ",
 	} {
 		if !strings.Contains(string(text), "\n"+line) {
 			t.Errorf("/metrics has no %q", line)
+		}
+	}
+	// core-api's gauges come with the packages the two share, at 0 here: next
+	// to its own they halved every average.
+	for _, line := range strings.Split(string(text), "\n") {
+		if strings.HasPrefix(line, "openedge_") && !strings.HasPrefix(line, "openedge_historian_") {
+			t.Errorf("not this service's: %s", line)
 		}
 	}
 }
