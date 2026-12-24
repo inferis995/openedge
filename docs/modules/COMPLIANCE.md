@@ -104,24 +104,97 @@ byte per ogni record salvato.
 - Quando il ruolo di database del server non è un superuser, all'avvio
   rinuncia anche a `UPDATE` e `TRUNCATE` su `audit_logs`. Il deployment
   raccomandato va oltre — l'applicazione non dovrebbe essere proprietaria
-  delle sue tabelle:
-
-  ```sql
-  -- as the database owner, once
-  CREATE ROLE openedge_app LOGIN PASSWORD '…';
-  GRANT CONNECT ON DATABASE openedge TO openedge_app;
-  GRANT USAGE ON SCHEMA public TO openedge_app;
-  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO openedge_app;
-  GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO openedge_app;
-  REVOKE UPDATE, TRUNCATE ON audit_logs, esign_signatures, haccp_records,
-         haccp_corrective_actions, haccp_verifications, audit_anchors FROM openedge_app;
-  ```
-
-  (le migrazioni girano allora come proprietario, il server come
-  `openedge_app`).
+  delle sue tabelle: [Il server con un ruolo suo](#il-server-con-un-ruolo-suo).
 - Un superuser o il proprietario della tabella può comunque disattivare un
   trigger. È a questo che servono la verifica e le ancore: a quel livello
   una modifica non viene impedita, viene **rilevata**.
+
+### Il server con un ruolo suo
+
+Il server lavora come `openedge_app`, che legge e scrive ma non può cambiare
+una tabella né disattivarne i trigger; le migrazioni girano come il ruolo
+proprietario delle tabelle.
+
+1. Creare il ruolo, una volta, come proprietario. Non servono altri permessi:
+
+   ```bash
+   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+   ```
+
+   ```sql
+   CREATE ROLE openedge_app LOGIN PASSWORD '…';
+   ```
+
+2. Scrivere la sua password nel `.env` (`OPENEDGE_APP_PASSWORD=…`) e dare i
+   due ruoli ai servizi in `docker-compose.override.yml`, che gli
+   aggiornamenti non toccano (dove i file di compose si passano con `-f`, va
+   aggiunto anche questo):
+
+   ```yaml
+   services:
+     core-api:
+       environment: &ruoli
+         DB_USER: openedge_app
+         DB_PASSWORD: ${OPENEDGE_APP_PASSWORD}
+         DB_MIGRATION_USER: ${POSTGRES_USER:-industrial_user}
+         DB_MIGRATION_PASSWORD: ${POSTGRES_PASSWORD}
+     driver-manager:
+       environment: *ruoli
+     engine-historian:
+       environment: &server
+         DB_USER: openedge_app
+         DB_PASSWORD: ${OPENEDGE_APP_PASSWORD}
+     # solo con il profilo "servers"
+     # protocol-server:
+     #   environment: *server
+   ```
+
+3. `docker compose up -d`, e controllare che `GET /ready` risponda 200.
+
+`DB_MIGRATION_USER` si usa per le migrazioni e per la durata dello storico,
+che PostgreSQL lascia cambiare solo al proprietario; per nient'altro. A ogni
+avvio dà a `openedge_app` i permessi sulle tabelle su cui non ne ha ancora:
+tutte la prima volta, quelle nuove dopo un aggiornamento. Sulle tabelle in sola
+aggiunta (`audit_logs`, firme, registrazioni HACCP, ancore) non dà `UPDATE`. I
+driver ricevono solo `openedge_app`.
+
+Se manca, o se non riesce a entrare, il server prova con il proprio ruolo. Il
+proprietario può avere già eseguito le migrazioni di questa versione da un
+altro servizio: allora si parte. Altrimenti lo schema risulta *incompleto*
+([DEPLOYMENT.md](../deploy/DEPLOYMENT.md#schema-del-database-e-migrazioni)) e
+`/ready` dice che cosa manca:
+
+| `/ready` | che cosa fare |
+|---|---|
+| `the role that owns the tables has not completed the migrations of …` | dare `DB_MIGRATION_USER` e `DB_MIGRATION_PASSWORD` al servizio, o correggerli: il log dice se la password è rifiutata |
+| `the database role of this service has no access to part of the tables of …` | lo stesso, oppure ripetere i `GRANT` qui sotto |
+
+La password del proprietario resta così nell'ambiente di core-api: la
+separazione ferma una query, non chi è entrato nel server. Per non dargliela si
+lascia `driver-manager` con il ruolo proprietario (nessuna riga
+nell'override), che esegue le stesse migrazioni, si tolgono a core-api le due
+righe `DB_MIGRATION_…` e i permessi si danno a mano, una volta, come
+proprietario:
+
+```sql
+GRANT USAGE ON SCHEMA public TO openedge_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO openedge_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO openedge_app;
+-- the tables a future version will create
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO openedge_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+       GRANT USAGE, SELECT ON SEQUENCES TO openedge_app;
+REVOKE UPDATE, TRUNCATE ON audit_logs, esign_signatures, haccp_records,
+       haccp_corrective_actions, haccp_verifications, audit_anchors FROM openedge_app;
+```
+
+In questo caso i driver usano il ruolo di `driver-manager`, e la durata dello
+storico scelta nelle impostazioni non si applica: resta quella impostata prima.
+
+`openedge_app` non può creare un database: il ripristino di un backup si fa con
+`scripts/restore.sh`, che lavora come proprietario, e la prova di ripristino
+mensile va disattivata ([BACKUP.md](../deploy/BACKUP.md)). Il backup funziona.
 
 ### Verifica
 
@@ -217,6 +290,9 @@ lungo faceva fallire questa parte, e da allora i record venivano rifiutati dal
 database. L'avvio di questa versione ripara la catena e lascia in ogni
 organizzazione un record **`audit.gap`**: dice che fino a lì può mancare
 qualcosa. Le righe perse sono nel log del server, con il prefisso `[AUDIT]`.
+Se invece è questa versione a non riuscire subito (per esempio perché un
+backup tiene bloccata la tabella), i record sono salvati lo stesso, la catena
+li sigilla al tentativo riuscito e non c'è nessun `audit.gap`.
 
 ### Quando un record non si può scrivere
 

@@ -101,7 +101,7 @@ func SetHistorianRetention(ctx context.Context, db *sql.DB, days int) error {
 	if err := storeRetention(ctx, db, days); err != nil {
 		return err
 	}
-	applyRetention(db, days, false)
+	applyRetention(ownerOf(db), days, false)
 	return nil
 }
 
@@ -142,7 +142,7 @@ func ApplyHistorianRetention(ctx context.Context, db *sql.DB) (int, error) {
 	if err := storeRetention(ctx, db, days); err != nil {
 		return 0, err
 	}
-	applyRetention(db, days, true)
+	applyRetention(ownerOf(db), days, true)
 	return days, nil
 }
 

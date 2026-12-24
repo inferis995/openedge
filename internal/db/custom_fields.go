@@ -158,7 +158,8 @@ func MigrateCustomFields(ctx context.Context, db Execer) {
 	// Search inside text fields: a trigram index when the extension is
 	// there (the TimescaleDB image and the PostgreSQL packages ship it);
 	// without it the search still works, scanning the organization's values.
-	if _, err := db.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public`); err != nil {
+	if _, err := optional(db, "the search in custom fields works without it, reading the values one by one").
+		ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public`); err != nil {
 		log.Printf("[DB] custom fields: pg_trgm not available, text search without an index: %v", err)
 		return
 	}

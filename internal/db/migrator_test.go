@@ -113,6 +113,19 @@ func testDatabase(t *testing.T) (*sql.DB, string) {
 	return db, u.String()
 }
 
+// testRole is a role for one test, without any right but to sign in.
+func testRole(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	name := fmt.Sprintf("mig_role_%d", time.Now().UnixNano())
+	mustExec(t, db, `CREATE ROLE `+name+` LOGIN PASSWORD 'test'`)
+	t.Cleanup(func() {
+		if _, err := db.ExecContext(context.Background(), `DROP OWNED BY `+name+`; DROP ROLE `+name); err != nil {
+			t.Logf("drop: %v", err)
+		}
+	})
+	return name
+}
+
 func mustExec(t *testing.T, db interface {
 	Exec(string, ...any) (sql.Result, error)
 }, stmts ...string) {
@@ -215,6 +228,20 @@ func TestFailuresAreSortedByWhatTheyMean(t *testing.T) {
 	_ = inTx(ctx, m, "two steps", func(tx *sql.Tx) error { _, err := tx.ExecContext(t.Context(), `SELECT nothing`); return err })
 	if len(m.run.failed) != 4 || len(m.run.warnings) != 2 {
 		t.Fatalf("failed %d %+v\nwarnings %d %+v", len(m.run.failed), m.run.failed, len(m.run.warnings), m.run.warnings)
+	}
+}
+
+// pg_trgm comes with a package of its own, and creating it takes a right on the
+// database: without it the search reads the values one by one.
+func TestTheTrigramExtensionIsOptional(t *testing.T) {
+	db, _ := testDatabase(t)
+	role := testRole(t, db)
+	mustExec(t, db, `GRANT ALL ON SCHEMA public TO `+role)
+	m := newRun(t, db)
+	mustExec(t, m, `SET ROLE `+role, `CREATE TABLE organizations (id SERIAL PRIMARY KEY)`)
+	MigrateCustomFields(t.Context(), m)
+	if len(m.run.failed) != 0 || len(m.run.warnings) != 1 || !strings.Contains(m.run.warnings[0].Statement, "pg_trgm") {
+		t.Fatalf("failed %+v\nwarnings %+v", m.run.failed, m.run.warnings)
 	}
 }
 
@@ -408,4 +435,35 @@ func TestMigrateOnce(t *testing.T) {
 			t.Error("did not go on after the other service")
 		}
 	})
+}
+
+// A service that reconnects starts over with another pool while the job it had
+// in the background goes on, on the connection it has, and reports.
+func TestAReconnectionDuringABackgroundJob(t *testing.T) {
+	db, dsn := testDatabase(t)
+	t.Cleanup(func() { schema.update(func(st *SchemaStatus) { *st = SchemaStatus{State: SchemaUnmanaged} }) })
+	began, goOn := make(chan struct{}), make(chan struct{})
+	startBackground(db, &migrationRun{jobs: []BackgroundJob{{Name: "long", State: "waiting",
+		run: func(_ context.Context, _ *sql.Conn, progress func(string)) error {
+			close(began)
+			<-goOn
+			progress("half way")
+			return nil
+		}}}})
+	<-began
+	_ = db.Close()
+	again, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = again.Close() }()
+	migrate(again, nil, "")
+	close(goOn)
+	for range 100 {
+		if jobs := Schema().Background; len(jobs) == 1 && jobs[0].State == "done" && jobs[0].Detail == "half way" {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("the job is lost: %+v", Schema().Background)
 }
