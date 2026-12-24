@@ -11,21 +11,16 @@ import (
 
 // Every path the browser calls must be a path the server answers.
 //
-// The trend page called POST /api/history/batch for as long as it existed and
-// nothing ever served it: selecting a tag produced a 404 and an empty chart.
-// Nothing failed loudly, because a chart with no data looks exactly like a
-// plant with no data. tagsApi carried a client for POST /api/tags/batch-current
-// on the same terms.
-//
-// Neither could be caught by a unit test on either side — each half was
-// internally consistent — and the acceptance suite only exercises the paths
-// somebody thought to write a test for. This one derives the list from the
-// frontend itself, so a call added tomorrow is checked tomorrow.
+// A chart whose data is a 404 looks exactly like a plant with no data, so
+// nothing fails loudly. No unit test on either side sees it (each half is
+// consistent with itself), and the acceptance suite exercises the paths
+// somebody thought to write a test for. The list comes from the frontend's own
+// sources instead.
 
 var (
-	// Matches api.get('/x'), api.post(`/x/${id}`), api.delete("/x").
+	// Matches api.get('/x'), api.get<T>('/x'), api.post(`/x/${id}`).
 	callRe = regexp.MustCompile(
-		"\\bapi\\.(get|post|put|patch|delete)\\s*\\(\\s*[`'\"]([^`'\"]+)[`'\"]")
+		"\\bapi\\.(get|post|put|patch|delete)\\s*(?:<[^()]*>)?\\(\\s*[`'\"]([^`'\"]+)[`'\"]")
 	// Matches someGroup := parent.Group("/prefix").
 	groupRe = regexp.MustCompile(`(\w+)\s*:?=\s*(\w+)\.Group\(\s*"([^"]*)"`)
 	// Matches group.GET("/path", handler).
@@ -196,35 +191,12 @@ func TestEveryFrontendCallHasARoute(t *testing.T) {
 	}
 }
 
-// The CLI calls the same API, and nothing was checking it.
+// The CLI, which is also the MCP server, calls the same API.
 //
-// TestEveryFrontendCallHasARoute above scans services/web-ui only. The
-// command-line client — which is also the MCP server the AI tooling drives —
-// speaks to the identical backend and had no such check at all. That is the
-// exact gap that produced the defect this file exists for: POST
-// /api/history/batch was called for as long as it existed and served by
-// nothing, and a chart with no data looks like a plant with no data.
-//
-// WHAT THIS CATCHES, AND WHAT IT CANNOT — both measured, not assumed.
-//
-// It catches a path whose SHAPE the server does not serve at all:
-// "/api/compliance/assets" fails here today, which is the check earning its
-// keep, because those endpoints existed until the NIS2 module was removed and
-// nothing else would have noticed a CLI command left pointing at one.
-//
-// It does NOT catch a typo inside a segment a parameter route accepts.
-// "/api/tags/shadows-does-not-exist" passes, because "/api/tags/:id" is
-// registered and :id absorbs any single segment. That is not a gap in the
-// implementation, it is inherent: "/api/tags/123" and "/api/tags/nonsense" are
-// the same path to a router, and no reading of the source can separate them.
-//
-// It also says nothing about the HTTP METHOD. The CLI builds most paths into a
-// variable before passing them to client.Get/Post/Put, so the verb cannot be
-// tied to the path by reading the source; a path served only under the wrong
-// verb slips through.
-//
-// Narrow, then — and still the check that would have caught the defect this
-// file was written for.
+// This catches a path whose shape the server does not serve at all. It does
+// not catch a wrong word where a route has a parameter ("/api/tags/nonsense"
+// is "/api/tags/:id" to a router), nor a wrong method: the CLI builds most
+// paths in a variable before it sends them.
 func cliCalls(t *testing.T, root string) []call {
 	t.Helper()
 
@@ -310,5 +282,74 @@ func TestEveryCLICallHasARoute(t *testing.T) {
 		t.Fatalf("%d path(s) the CLI calls reach no route in core-api — each one is a command "+
 			"that fails, or an MCP tool that hands the model a 404:\n  %s",
 			len(orphans), strings.Join(orphans, "\n  "))
+	}
+}
+
+// docCalls collects every endpoint the documentation and the skills name:
+// "GET /api/x", with {id}, <id>, $ID or :id for a parameter.
+func docCalls(t *testing.T, root string) []call {
+	t.Helper()
+	endpointRe := regexp.MustCompile(`\b(GET|POST|PUT|PATCH|DELETE)((?:/(?:GET|POST|PUT|PATCH|DELETE))*) +(/api/[^\s`+"`"+`"'|,;)]*)`)
+	placeholderRe := regexp.MustCompile(`^(\{.*\}|<.*>|\$.*|:.*|[0-9]+|…|\.\.\.)$`)
+	var calls []call
+	for _, dir := range []string{"docs", ".claude/skills", "README.md"} {
+		err := filepath.Walk(filepath.Join(root, dir), func(path string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() || filepath.Ext(path) != ".md" {
+				return err
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(root, path)
+			for _, m := range endpointRe.FindAllStringSubmatch(string(body), -1) {
+				p, _, _ := strings.Cut(m[3], "?")
+				if p, _, _ = strings.Cut(p, "["); strings.HasPrefix(p, "/api/v2/") {
+					continue // an optional part; and the paths of an ERP, not ours
+				}
+				parts := strings.Split(strings.TrimRight(p, "/.:*_"), "/")
+				for i := range parts {
+					if placeholderRe.MatchString(parts[i]) {
+						parts[i] = ":p"
+					}
+				}
+				for _, verb := range strings.Split(m[1]+m[2], "/") {
+					calls = append(calls, call{verb, strings.Join(parts, "/"), rel})
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walking %s: %v", dir, err)
+		}
+	}
+	return calls
+}
+
+func TestEveryDocumentedEndpointIsARoute(t *testing.T) {
+	root := repoRoot(t)
+	calls := docCalls(t, root)
+	if len(calls) < 200 {
+		t.Fatalf("only found %d endpoints in the documentation: the extractor is broken", len(calls))
+	}
+	routes := backendRoutes(t, root)
+	missing := map[string]bool{}
+	for _, c := range calls {
+		found := false
+		for _, r := range routes[c.method] {
+			// A documented group ("GET /api/oee") stands for what is under it.
+			found = found || matches(c.path, r)
+		}
+		if !found {
+			missing[c.method+" "+c.path+"   ("+c.file+")"] = true
+		}
+	}
+	if len(missing) > 0 {
+		list := make([]string, 0, len(missing))
+		for m := range missing {
+			list = append(list, m)
+		}
+		sort.Strings(list)
+		t.Fatalf("%d documented endpoint(s) the server does not have:\n  %s", len(list), strings.Join(list, "\n  "))
 	}
 }
