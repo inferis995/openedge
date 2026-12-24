@@ -22,7 +22,7 @@ func newHistoryStorageCmd() *cobra.Command {
 		Short: "How the readings of the tags are stored",
 		Long: `Which readings of a tag are stored:
 
-  change    when the value moves by more than --deadband (in the tag's unit):
+  change    when the value moves by --deadband or more (in the tag's unit):
             for measures. The reading before a jump is stored too, so that no
             slope is invented.
   all       every reading: for data that arrives rarely (a laboratory analysis

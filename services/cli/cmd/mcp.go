@@ -965,17 +965,21 @@ func buildClassicTools() []mcpTool {
 			Name:        "create_tag",
 			Description: "Create a single tag on a gateway.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"gateway_id":      propInt("Gateway ID"),
-				"code":            propStr("Device address, e.g. 40001 for Modbus, DB10.DBX0.0 for S7, 1001/AI:3 for BACnet"),
-				"alias":           propStr("Human-readable name"),
-				"data_type":       propStr("INT, REAL, BOOL, DINT or STRING"),
-				"historize":       propBool("Store its values in the history (default false); how is set_storage_settings"),
-				"scaling_enabled": propBool("Convert raw to engineering units"),
-				"scaling_raw_min": propAny("Raw range minimum, e.g. 0"),
-				"scaling_raw_max": propAny("Raw range maximum, e.g. 27648"),
-				"scaling_eu_min":  propAny("Engineering range minimum, e.g. 0"),
-				"scaling_eu_max":  propAny("Engineering range maximum, e.g. 100"),
-				"eu_unit":         propStr("Engineering unit, e.g. bar"),
+				"gateway_id": propInt("Gateway ID"),
+				"code":       propStr("Device address, e.g. 40001 for Modbus, DB10.DBX0.0 for S7, 1001/AI:3 for BACnet"),
+				"alias":      propStr("Human-readable name"),
+				"data_type":  propStr("INT, REAL, BOOL, DINT or STRING"),
+				"historize":  propBool("Store its values in the history (default false)"),
+				"historize_mode": propStr("What is stored: change (default: when the value moves by the deadband or more, and once every ten minutes), " +
+					"all (rare data: analyses, daily reads), interval"),
+				"historize_deadband":        propNum("Smallest change that is stored, in the tag's unit, for mode change (default 0: any)"),
+				"historize_min_interval_ms": propInt("Store no more often than this; the interval of mode interval"),
+				"scaling_enabled":           propBool("Convert raw to engineering units"),
+				"scaling_raw_min":           propAny("Raw range minimum, e.g. 0"),
+				"scaling_raw_max":           propAny("Raw range maximum, e.g. 27648"),
+				"scaling_eu_min":            propAny("Engineering range minimum, e.g. 0"),
+				"scaling_eu_max":            propAny("Engineering range maximum, e.g. 100"),
+				"eu_unit":                   propStr("Engineering unit, e.g. bar"),
 			}, []string{"gateway_id", "code", "alias", "data_type"}),
 		},
 		{
@@ -1797,7 +1801,7 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		}
 		// Only forward the optional fields that were actually supplied, so an
 		// omitted flag keeps the server's default instead of being set false.
-		for _, k := range []string{"historize", "scaling_enabled", "scaling_raw_min",
+		for _, k := range []string{"historize", "historize_mode", "historize_deadband", "historize_min_interval_ms", "scaling_enabled", "scaling_raw_min",
 			"scaling_raw_max", "scaling_eu_min", "scaling_eu_max", "eu_unit"} {
 			if v, ok := args[k]; ok {
 				body[k] = v

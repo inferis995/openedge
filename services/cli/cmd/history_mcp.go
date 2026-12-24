@@ -125,7 +125,7 @@ func historyReadTools() []mcpTool {
 		},
 		{
 			Name: "get_storage_settings",
-			Description: "How the readings of the tags are stored: mode change (when the value moves by more than deadband, in the tag's unit), all, or " +
+			Description: "How the readings of the tags are stored: mode change (when the value moves by the deadband or more, in the tag's unit), all, or " +
 				"interval (one every min_interval_ms); min_interval_ms, the shortest time between two readings; max_interval_s, after which a reading is " +
 				"stored even if nothing changed; how trends join the readings; readings of the last 24 hours and time of the last one; and the " +
 				"installation's retention. Tags by name, a gateway, a search, or all.",
