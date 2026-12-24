@@ -15,6 +15,9 @@ type Limit struct {
 	Above bool    `json:"above"` // beyond it means above it
 }
 
+// Limits are the lines of one tag.
+type Limits []Limit
+
 // Analysis is what a tag did over a window. Everything that can be is
 // weighted by time: a value held for eight hours counts eight hours.
 type Analysis struct {
@@ -107,6 +110,7 @@ type Correlation struct {
 type Report struct {
 	Start        int64         `json:"start"`
 	End          int64         `json:"end"`
+	TZ           string        `json:"tz"`
 	Interval     string        `json:"interval"` // of the traces
 	Times        []int64       `json:"times"`
 	Tags         []*Analysis   `json:"tags"`
@@ -140,7 +144,7 @@ func (s *Store) Analyze(ctx context.Context, tags []*Tag, q AnalysisQuery) (*Rep
 	if err != nil {
 		return nil, err
 	}
-	rep := &Report{Start: bounds[0], End: bounds[len(bounds)-1], Interval: iv.String(),
+	rep := &Report{Start: bounds[0], End: bounds[len(bounds)-1], TZ: q.Loc.String(), Interval: iv.String(),
 		Times: bounds[:len(bounds)-1], Tags: make([]*Analysis, len(tags))}
 	if err := Each(ctx, tags, func(ctx context.Context, i int, t *Tag) error {
 		if q.Line != "" && !t.Text() {

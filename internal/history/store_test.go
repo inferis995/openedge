@@ -6,14 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
-	_ "github.com/lib/pq"
-
-	appdb "github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 )
 
 // now of the tests: a Wednesday, in a schema of its own.
@@ -24,82 +21,22 @@ type fixture struct {
 	db *sql.DB
 	*Store
 	timescale bool
+	h         *historytest.DB
 }
 
-// testStore is a historian of two organizations. The tags: 1 a REAL, 2 a
-// laboratory value, 3 a BOOL, 4 a counter, 5 a STRING, all of the first
-// organization; 6 of the second.
+// testStore is a historian of the two organizations of historytest, at
+// testNow.
 func testStore(t *testing.T) *fixture {
 	t.Helper()
-	dsn := os.Getenv("OPENEDGE_TEST_DSN")
-	if dsn == "" {
-		t.Skip("OPENEDGE_TEST_DSN not set")
-	}
-	ctx := context.Background()
-	admin, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = admin.Close() })
-	schema := fmt.Sprintf("hist_test_%d", time.Now().UnixNano())
-	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`) })
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	db, err := sql.Open("postgres", dsn+sep+"search_path="+schema+",public")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	f := &fixture{t: t, db: db, Store: New(db)}
+	h := historytest.New(t)
+	f := &fixture{t: t, db: h.DB, Store: New(h.DB), timescale: h.Timescale, h: h}
 	f.now = func() time.Time { return testNow }
-	f.exec(`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`)
-	f.exec(`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`)
-	f.exec(`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`)
-	f.exec(`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT)`)
-	f.exec(`CREATE TABLE user_sites (user_id INT, site_id INT)`)
-	f.exec(`CREATE TABLE user_areas (user_id INT, area_id INT)`)
-	f.exec(`CREATE TABLE global_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, description TEXT)`)
-	f.exec(`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, code TEXT, alias TEXT, data_type TEXT, historize BOOL DEFAULT true,
-		eu_unit TEXT NOT NULL DEFAULT '', eu_decimals INT NOT NULL DEFAULT 2, value_labels JSONB, scaling_enabled BOOL NOT NULL DEFAULT false,
-		scaling_eu_min FLOAT8 NOT NULL DEFAULT 0, scaling_eu_max FLOAT8 NOT NULL DEFAULT 100)`)
-	f.exec(`CREATE TABLE tag_history (id BIGSERIAL, time TIMESTAMPTZ NOT NULL, tag_id INT NOT NULL, value FLOAT8, source TEXT, PRIMARY KEY (time, id))`)
-	f.exec(`CREATE INDEX ON tag_history (tag_id, time DESC)`)
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'timescaledb')`).Scan(&f.timescale); err != nil {
-		t.Fatal(err)
-	}
-	if f.timescale {
-		f.exec(`SELECT create_hypertable('tag_history', 'time', chunk_time_interval => INTERVAL '1 day')`)
-	}
-	appdb.MigrateHistory(ctx, db)
-	f.exec(`INSERT INTO organizations (name) VALUES ('Acme'), ('Rival')`)
-	f.exec(`INSERT INTO sites (org_id, name) VALUES (1, 'Plant'), (2, 'Plant')`)
-	f.exec(`INSERT INTO areas (site_id, name) VALUES (1, 'Line'), (2, 'Line')`)
-	f.exec(`INSERT INTO gateways (area_id, name) VALUES (1, 'PLC'), (2, 'PLC')`)
-	f.exec(`INSERT INTO tags (gateway_id, code, alias, data_type, eu_unit) VALUES (1, '1', 'level', 'REAL', '%'), (1, '2', 'lab', 'REAL', 'g/l'),
-		(1, '3', 'pump', 'BOOL', ''), (1, '4', 'energy', 'DINT', 'kWh'), (1, '5', 'recipe', 'STRING', ''), (2, '6', 'level', 'REAL', '%')`)
 	return f
 }
 
-func (f *fixture) exec(q string, args ...any) {
-	f.t.Helper()
-	if _, err := f.db.ExecContext(context.Background(), q, args...); err != nil {
-		f.t.Fatalf("%s: %v", q, err)
-	}
-}
+func (f *fixture) exec(q string, args ...any) { f.t.Helper(); f.h.Exec(q, args...) }
 
-// refresh brings the rollups up to date, as their policies do every few
-// minutes.
-func (f *fixture) refresh() {
-	f.t.Helper()
-	for _, l := range levels[minute:] {
-		f.exec(`CALL refresh_continuous_aggregate('` + l.view + `', NULL, NULL)`)
-	}
-}
+func (f *fixture) refresh() { f.t.Helper(); f.h.Refresh() }
 
 func (f *fixture) tag(id int) *Tag {
 	f.t.Helper()

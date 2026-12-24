@@ -34,6 +34,7 @@ func New(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
 type Tag struct {
 	ID          int                `json:"id"`
 	OrgID       int                `json:"-"`
+	SiteID      int                `json:"-"`
 	Name        string             `json:"name"`
 	Code        string             `json:"code"` // its address on the gateway
 	Path        string             `json:"path"` // site / area / gateway
@@ -76,9 +77,9 @@ type Caller struct {
 	User int // limited to their sites and areas, when they have some; 0: not limited
 }
 
-// visible is the condition on a tag's area a and site s, given Org as $2 and
+// Visible is the condition on a tag's area a and site s, given Org as $2 and
 // User as $3.
-const visible = `($2 = 0 OR s.org_id = $2)
+const Visible = `($2 = 0 OR s.org_id = $2)
 	AND ($3 = 0 OR (
 		(NOT EXISTS (SELECT 1 FROM user_sites u WHERE u.user_id = $3) OR EXISTS (SELECT 1 FROM user_sites u WHERE u.user_id = $3 AND u.site_id = s.id))
 		AND (NOT EXISTS (SELECT 1 FROM user_areas u WHERE u.user_id = $3) OR EXISTS (SELECT 1 FROM user_areas u WHERE u.user_id = $3 AND u.area_id = a.id))))`
@@ -87,14 +88,14 @@ const visible = `($2 = 0 OR s.org_id = $2)
 // or that are not for the caller: the two are not told apart.
 func (s *Store) Tags(ctx context.Context, who Caller, ids []int) (tags []*Tag, missing []int, err error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT t.id, s.org_id, COALESCE(NULLIF(t.alias, ''), t.code), t.code, s.name || ' / ' || a.name || ' / ' || g.name,
+		SELECT t.id, s.org_id, s.id, COALESCE(NULLIF(t.alias, ''), t.code), t.code, s.name || ' / ' || a.name || ' / ' || g.name,
 		       t.data_type, COALESCE(t.eu_unit, ''), COALESCE(t.eu_decimals, 2), t.value_labels, COALESCE(t.historize, false),
 		       t.trend_line, t.scaling_enabled, t.scaling_eu_min, t.scaling_eu_max
 		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id
-		WHERE t.id = ANY($1) AND `+visible, pq.Array(ids), who.Org, who.User)
+		WHERE t.id = ANY($1) AND `+Visible, pq.Array(ids), who.Org, who.User)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -107,7 +108,7 @@ func (s *Store) Tags(ctx context.Context, who Caller, ids []int) (tags []*Tag, m
 			scaled bool
 			lo, hi float64
 		)
-		if err := rows.Scan(&t.ID, &t.OrgID, &t.Name, &t.Code, &t.Path, &t.DataType, &t.Unit, &t.Decimals, &t.ValueLabels,
+		if err := rows.Scan(&t.ID, &t.OrgID, &t.SiteID, &t.Name, &t.Code, &t.Path, &t.DataType, &t.Unit, &t.Decimals, &t.ValueLabels,
 			&t.Historize, &line, &scaled, &lo, &hi); err != nil {
 			return nil, nil, err
 		}

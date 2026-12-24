@@ -472,6 +472,7 @@ func main() {
 
 	// Create history handler with PostgreSQL (no InfluxDB)
 	historyHandler := handlers.NewHistoryHandler(database)
+	storageHandler := handlers.NewStorageHandler(database)
 
 	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr)
 	mqttClientsHandler := handlers.NewMQTTExternalClientsHandler(database, dynsecClient)
@@ -1063,8 +1064,7 @@ func main() {
 		reports := api.Group("/reports")
 		reports.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
-			reports.GET("/history.csv", reportsHandler.HistoryCSV)
-			reports.GET("/alarms.csv", reportsHandler.AlarmsCSV)
+			reports.GET("/alarms.csv", middleware.RequirePermission(database, middleware.PermExportData), reportsHandler.AlarmsCSV)
 			// Audit log spans every user across the platform, so it is
 			// gated behind global admin only — org admins read their own
 			// scoped events through other UI surfaces.
@@ -1483,20 +1483,30 @@ func main() {
 			dashboard.GET("/overview", dashboardHandler.Overview)
 		}
 
-		// History endpoints (PostgreSQL-based)
+		// The history of the tags (internal/history).
 		history := api.Group("/history")
 		history.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
-			history.GET("", historyHandler.Query)
-			// The trend chart draws several tags on one axis, so it asks for
-			// them together. It has always called this path; until now nothing
-			// answered, and selecting a tag produced a 404 and an empty graph.
-			history.POST("/batch", historyHandler.BatchQuery)
-			// The trend as an Excel workbook: samples, or buckets with min/max.
-			history.POST("/export.xlsx", middleware.RequirePermission(database, middleware.PermExportData), historyHandler.ExportXLSX)
-			history.GET("/stats", historyHandler.GetTagStats)
+			// Each question can be asked with a GET, for a program or a
+			// read-only token, or with a POST, for a list of tags too long
+			// for an address.
+			export := middleware.RequirePermission(database, middleware.PermExportData)
+			history.GET("/query", historyHandler.Query)
+			history.POST("/query", historyHandler.Query)
+			history.GET("/analysis", historyHandler.Analysis)
+			history.POST("/analysis", historyHandler.Analysis)
+			history.GET("/export", export, historyHandler.Export)
+			history.POST("/export", export, historyHandler.Export)
+			history.GET("/range", historyHandler.Range)
 			history.GET("/events", historyHandler.QueryEvents)
-			history.GET("/data-range", historyHandler.GetDataRange)
+
+			history.GET("/notes", historyHandler.ListNotes)
+			history.POST("/notes", historyHandler.CreateNote)
+			history.PUT("/notes/:id", historyHandler.UpdateNote)
+			history.DELETE("/notes/:id", historyHandler.DeleteNote)
+
+			history.GET("/storage", storageHandler.List)
+			history.PUT("/storage", middleware.RequireRole(models.RoleAdmin), storageHandler.Update)
 		}
 
 		// AI-Ops endpoints (read-only, consumed by Paperclip agents)

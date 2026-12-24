@@ -14,6 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
@@ -21,9 +22,14 @@ import (
 // window, aggregation, comparison and axes of a trend, as the query string
 // the page already keeps in its address. Anyone in the organization can save
 // and open them; changing or deleting one is for its author or an admin.
-type TrendViewsHandler struct{ db *sql.DB }
+type TrendViewsHandler struct {
+	db    *sql.DB
+	store *history.Store
+}
 
-func NewTrendViewsHandler(db *sql.DB) *TrendViewsHandler { return &TrendViewsHandler{db: db} }
+func NewTrendViewsHandler(db *sql.DB) *TrendViewsHandler {
+	return &TrendViewsHandler{db: db, store: history.New(db)}
+}
 
 type TrendView struct {
 	ID        int       `json:"id"`
@@ -34,13 +40,29 @@ type TrendView struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-const maxTrendViewQuery = 4096
+const maxTrendViewQuery = 8192
 
 // trendViewKeys are the parameters a trend view may carry (see the web UI's
 // lib/trendView.ts). Anything else is refused rather than stored.
 var trendViewKeys = map[string]bool{
 	"pens": true, "range": true, "from": true, "to": true,
-	"agg": true, "live": true, "cmp": true, "y": true, "lay": true,
+	"live": true, "cmp": true, "y": true, "lay": true, "fc": true, "show": true, "tab": true, "xy": true,
+}
+
+// trendViewTags are the tags of a view's pens: "12~3b82f6,15" names 12 and 15.
+func trendViewTags(q string) []int {
+	vals, _ := url.ParseQuery(q)
+	var out []int
+	for _, pen := range strings.Split(vals.Get("pens"), ",") {
+		n := 0
+		for n < len(pen) && pen[n] >= '0' && pen[n] <= '9' {
+			n++
+		}
+		if id, err := strconv.Atoi(pen[:n]); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // validTrendViewQuery checks a saved view is a trend view: a query string of
@@ -120,6 +142,8 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 	var req struct {
 		Name  string `json:"name"`
 		Query string `json:"query"`
+		// Replace a view that has the same name; without it that is a 409.
+		Replace bool `json:"replace"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name and query are required"})
@@ -136,6 +160,19 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 	}
 	userID, _ := middleware.GetUserID(c)
 	ctx := c.Request.Context()
+	pens := trendViewTags(req.Query)
+	if len(pens) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "not a trend view"})
+		return
+	}
+	if _, missing, err := h.store.Tags(ctx, history.Caller{Org: orgID}, pens); err != nil {
+		log.Printf("[trend-views] tags: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the view"})
+		return
+	} else if len(missing) > 0 {
+		c.JSON(http.StatusForbidden, gin.H{"error": "the view has tags that are not of this organization", "code": "tags_not_found", "tag_ids": missing})
+		return
+	}
 
 	var existing int
 	var author sql.NullInt64
@@ -163,6 +200,10 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 	default:
 		if !callerIsAdmin(c) && (!author.Valid || int(author.Int64) != userID) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "another user's view: save it under another name"})
+			return
+		}
+		if !req.Replace {
+			c.JSON(http.StatusConflict, gin.H{"error": "there is a view with this name already", "code": "name_taken", "id": existing})
 			return
 		}
 		if _, err := h.db.ExecContext(ctx, `UPDATE trend_views SET query = $1, updated_at = NOW() WHERE id = $2 AND org_id = $3`,
