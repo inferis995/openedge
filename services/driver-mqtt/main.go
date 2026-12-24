@@ -267,16 +267,10 @@ func main() {
 
 	go driver.alarmManager.StartTicker(context.Background())
 
-	// Re-evaluate the last stored value of every tag every 5 minutes.
-	// Threshold alarms only converge on new samples: after a rule edit, or
-	// when samples arrive faster than the engine restarts, violating values
-	// sat without events until the next message — hours away on these
-	// devices. The sweep feeds each tag's last stored value back through the
-	// state machine with its own timestamp, so thresholds self-heal while
-	// frozen/comm_loss keep counting real silence (they watch arrivals, and
-	// this synthesizes none).
-	go driver.reevaluateLoop(context.Background(), 5*time.Minute)
-	log.Printf("[DRIVER-MQTT] Threshold re-sweep started (every 5m) for gateway %d", gatewayID)
+	// Threshold alarms only converge on new samples: after a rule edit a
+	// violating value sat without an event until the next message, hours away
+	// on these devices.
+	go driver.alarmManager.ReevaluateEvery(context.Background(), 5*time.Minute)
 
 	// Start the main loop
 	go driver.run()
@@ -1342,66 +1336,6 @@ func (d *Driver) handleLegacyWriteCommand(topic string, payload []byte) {
 	// Marshal and process through existing handler
 	cmdBytes, _ := json.Marshal(writeCmd)
 	d.handleWriteCommand(fmt.Sprintf("cmd/write/%d", d.gatewayID), cmdBytes)
-}
-
-// reevaluateLoop feeds every tag's last stored value back through the
-// threshold rules on a timer, so a rule edit (or a missed evaluation)
-// converges within minutes instead of at the next device message. Health
-// rules are untouched: EvaluateThresholdsAt records no sign of life.
-func (d *Driver) reevaluateLoop(ctx context.Context, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			d.reevaluateOnce()
-		}
-	}
-}
-
-func (d *Driver) reevaluateOnce() {
-	if d.alarmManager == nil || d.database == nil {
-		return
-	}
-	rows, err := d.database.Query(
-		`SELECT t.id, t.alias, h.value, h.time
-		 FROM tags t
-		 JOIN LATERAL (
-		   SELECT value, time FROM tag_history
-		   WHERE tag_id = t.id AND value IS NOT NULL
-		   ORDER BY time DESC LIMIT 1
-		 ) h ON true
-		 WHERE t.gateway_id = $1`, d.gatewayID)
-	if err != nil {
-		log.Printf("[DRIVER-MQTT] Re-sweep query failed for gateway %d: %v", d.gatewayID, err)
-		return
-	}
-	// Read every row and give the connection back before evaluating: an
-	// evaluation can write alarm events, and a driver's pool is two
-	// connections (db.ForDriver). Holding the cursor open while the alarm
-	// writes and the message worker each wanted another could stall the
-	// driver — no values published until the cursor let go.
-	type latest struct {
-		id    int
-		alias string
-		value float64
-		ts    time.Time
-	}
-	var vals []latest
-	for rows.Next() {
-		var v latest
-		if err := rows.Scan(&v.id, &v.alias, &v.value, &v.ts); err != nil {
-			continue
-		}
-		vals = append(vals, v)
-	}
-	_ = rows.Close()
-	for _, v := range vals {
-		d.alarmManager.EvaluateThresholdsAt(v.id, v.alias, v.value, 192, v.ts)
-	}
-	log.Printf("[DRIVER-MQTT] Re-sweep evaluated %d tags for gateway %d", len(vals), d.gatewayID)
 }
 
 // run is the main loop that handles config reloads and periodic health checks
