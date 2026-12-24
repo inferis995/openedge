@@ -461,7 +461,8 @@
       "made_other": "Nelle ultime 24 ore: {{n}} letture",
       "space": "a questo ritmo circa {{size}} in {{days}} giorni",
       "space_year": "a questo ritmo circa {{size}} in un anno",
-      "rare": "Di questo tag arrivano poche letture. Con queste impostazioni vengono salvate tutte, anche quelle uguali, e ciascuna vale fino alla successiva."
+      "rare": "Di questo tag arrivano poche letture. Con queste impostazioni vengono salvate tutte, anche quelle uguali, e ciascuna vale fino alla successiva.",
+      "most_also_same": "Salvato una volta ogni"
     },
     "errors": {
       "deadband": "Scrivi un numero, da 0 in su.",
@@ -567,6 +568,17 @@
       "no_effect": "Per come si salvano oggi non cambia niente."
     },
     "nav": "Storicizzazione",
-    "nav_hint": "Quali tag si salvano e quando"
+    "nav_hint": "Quali tag si salvano e quando",
+    "installation": {
+      "title": "Storico di tutto l'impianto",
+      "about": "Quanto si conserva lo storico, e ogni quanto si salva un valore che non cambia nei tag che non hanno un loro tempo massimo.",
+      "to_tags": "Vedi le impostazioni di ogni tag",
+      "days": "giorni, 0 per sempre",
+      "days_range": "Scrivi un numero di giorni, da 0 a {{max}}.",
+      "saved": "Impostazioni dello storico salvate",
+      "not_saved": "Le impostazioni dello storico non sono state salvate",
+      "not_taken": "Il server non ha accettato il tempo massimo tra due letture: è di una versione precedente",
+      "most": "Valore che non cambia"
+    }
   }
 }

@@ -461,7 +461,8 @@
       "made_other": "In the last 24 hours: {{n}} readings",
       "space": "about {{size}} in {{days}} days at this rate",
       "space_year": "about {{size}} in a year at this rate",
-      "rare": "Few readings of this tag arrive. With these settings all of them are stored, the same or not, and each one holds until the next."
+      "rare": "Few readings of this tag arrive. With these settings all of them are stored, the same or not, and each one holds until the next.",
+      "most_also_same": "Stored once every"
     },
     "errors": {
       "deadband": "Write a number, 0 or more.",
@@ -567,6 +568,17 @@
       "no_effect": "The way they are stored today, nothing changes."
     },
     "nav": "History storage",
-    "nav_hint": "Which tags are stored and when"
+    "nav_hint": "Which tags are stored and when",
+    "installation": {
+      "title": "History of the whole installation",
+      "about": "How long the history is kept, and how often a value that does not change is stored for the tags without a longest time of their own.",
+      "to_tags": "See the settings of each tag",
+      "days": "days, 0 for ever",
+      "days_range": "Write a number of days, from 0 to {{max}}.",
+      "saved": "History settings saved",
+      "not_saved": "The history settings were not saved",
+      "not_taken": "The server did not take the longest time between two readings: it is of an earlier version",
+      "most": "A value that does not change"
+    }
   }
 }

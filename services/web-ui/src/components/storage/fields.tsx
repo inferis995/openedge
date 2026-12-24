@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { readNumber } from '@/lib/historyFormat';
-import { timeWords, type StorageError, type StorageValue } from '@/lib/storageSettings';
+import { DEFAULT_MAX_INTERVAL_S, timeWords, type StorageError, type StorageValue } from '@/lib/storageSettings';
 import { cn } from '@/lib/utils';
 import { TimeField } from './TimeField';
 import { typedNumber } from './typedNumber';
@@ -105,22 +105,25 @@ export function LeastField({ value, onChange, interval, error, disabled, bare }:
 }
 
 /** The longest time between two readings: the installation's, never, or the tag's own. */
-export function MostField({ value, onChange, defaultMaxS, error, disabled, bare }: PieceProps<number | null> & { defaultMaxS: number }) {
+export function MostField({ value, onChange, defaultMaxS, error, disabled, bare }: PieceProps<number | null> & {
+    /** null where the installation's own is being set. */
+    defaultMaxS: number | null;
+}) {
     const { t, i18n } = useTranslation();
     const id = useId();
     const kind = value === null ? 'default' : value === 0 ? 'never' : 'own';
-    const label = t('historyStorage.fields.most');
-    const byDefault = defaultMaxS > 0 ? timeWords(defaultMaxS * 1000, i18n.language, t) : t('historyStorage.fields.most_never_short');
+    const label = t(defaultMaxS === null ? 'historyStorage.installation.most' : 'historyStorage.fields.most');
+    const byDefault = defaultMaxS ? timeWords(defaultMaxS * 1000, i18n.language, t) : t('historyStorage.fields.most_never_short');
     return (
         <Named bare={bare} label={label} id={id} error={useError(error)}
             hint={t(kind === 'never' ? 'historyStorage.fields.most_never_hint' : 'historyStorage.fields.most_hint')}>
             <NativeSelect id={id} aria-label={bare ? label : undefined} value={kind} disabled={disabled} className="w-full"
                 onChange={(e) => {
                     const to = e.target.value;
-                    onChange(to === 'default' ? null : to === 'never' ? 0 : defaultMaxS || 600);
+                    onChange(to === 'default' ? null : to === 'never' ? 0 : defaultMaxS || DEFAULT_MAX_INTERVAL_S);
                 }}>
-                <option value="default">{t('historyStorage.fields.most_default', { time: byDefault })}</option>
-                <option value="own">{t('historyStorage.fields.most_own')}</option>
+                {defaultMaxS !== null && <option value="default">{t('historyStorage.fields.most_default', { time: byDefault })}</option>}
+                <option value="own">{t(defaultMaxS === null ? 'historyStorage.fields.most_also_same' : 'historyStorage.fields.most_own')}</option>
                 <option value="never">{t('historyStorage.fields.most_never')}</option>
             </NativeSelect>
             {kind === 'own' && (

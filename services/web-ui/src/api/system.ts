@@ -89,6 +89,8 @@ export interface GlobalSettings {
     influx_flush_interval?: string;
     // Historian data retention
     historian_retention_days?: string;
+    // Longest time between two stored readings, in seconds; absent: 600.
+    historian_max_interval_s?: string;
 }
 
 export interface UpdateSettingsRequest {
@@ -129,6 +131,8 @@ export interface UpdateSettingsRequest {
     // data: the server refuses it (409) without the confirmation.
     historian_retention_days?: number;
     confirm_retention_reduction?: boolean;
+    // For the tags without one of their own; 0: only when the value changes.
+    historian_max_interval_s?: number;
 }
 
 // What the operator edits in the Notifications panel. We keep the shape
