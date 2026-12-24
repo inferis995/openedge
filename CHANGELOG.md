@@ -26,6 +26,14 @@ How this file is kept (docs/development/RELEASES.md):
 - **PDF report tables no longer cut a name or a header when there is room.**
   Every column after the first had the same width; when something would be
   cut, each column now takes what its words need.
+- **Uploads over 1 MB pass the web server.** The page's nginx kept its default
+  limit and answered 413 to files the API takes (inventories, sheets, evidence,
+  a sensor's batches); it now lets 65 MB through, Zeek logs and archives up to
+  1 GB, and the API's own limits hold.
+- **MCP: every tool that acts on the plant says so.** `activate_scene`,
+  `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
+  `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
+  for.
 - **`openedge mcp` over stdio now works with standard MCP clients.** It wrote
   each reply with an LSP-style `Content-Length` header, which MCP clients do
   not read: the official SDKs never got past `initialize`. Replies are now one
@@ -709,10 +717,12 @@ How this file is kept (docs/development/RELEASES.md):
   sent with an organization's API key; the same list again changes nothing, and
   overlaps are told, not refused. Each resource is switched on before its
   bookings and off after them on a point of any protocol (or released, on
-  BACnet) through the platform's audited write path, with an override by hand.
-  The services used (power, air, any running or power tag) are charged to the
-  booking's customer by energy and time. Saving against the fixed timetable,
-  utilization, availability, kWh per person.
+  BACnet) through the platform's audited write path, with an override by hand
+  for who may write tags. The services used (power, air, any running or power
+  tag) are charged to the booking's customer by energy and time, a use that
+  spans two bookings split between them. Saving against the hours and days the
+  resource would keep without bookings, utilization, availability, kWh per
+  person.
 - New equipment templates: serviced bay (climate, air, power), lighting
   circuit, conveyor line. New synoptic symbol for a lighting circuit; it and
   the conveyor show a system's warning and fault states (read only).

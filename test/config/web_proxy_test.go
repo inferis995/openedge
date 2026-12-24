@@ -16,17 +16,29 @@ func TestTheWebProxyLetsUploadsThrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, api, found := strings.Cut(string(body), "location /api/ {")
-	if !found {
-		t.Fatal("no location /api/")
-	}
-	api, _, _ = strings.Cut(api, "}")
-	m := regexp.MustCompile(`client_max_body_size\s+(\d+)m;`).FindStringSubmatch(api)
-	if m == nil {
-		t.Fatal("location /api/ keeps nginx's limit of 1 MB")
-	}
-	// The largest upload is an OT sensor's batch, 64 MB (handlers.MaxIngestBytes).
-	if mb, _ := strconv.Atoi(m[1]); mb < 65 {
-		t.Errorf("%d MB refuses uploads the API takes", mb)
+	for _, c := range []struct {
+		location string
+		mb       int
+	}{
+		// An OT sensor's batch, 64 MB (handlers.MaxIngestBytes), is the largest
+		// but for the logs and the archives, below.
+		{"location /api/ {", 65},
+		// Zeek logs, 512 MB (handlers.MaxZeekBytes); a retention archive, 1 GB.
+		{"location ~ ^/api/(ot-assets/import/zeek|compliance/retention/archives/verify)$ {", 1025},
+	} {
+		_, block, found := strings.Cut(string(body), c.location)
+		if !found {
+			t.Errorf("no %s", c.location)
+			continue
+		}
+		block, _, _ = strings.Cut(block, "}")
+		m := regexp.MustCompile(`client_max_body_size\s+(\d+)m;`).FindStringSubmatch(block)
+		if m == nil {
+			t.Errorf("%s keeps nginx's limit of 1 MB", c.location)
+			continue
+		}
+		if mb, _ := strconv.Atoi(m[1]); mb < c.mb {
+			t.Errorf("%s: %d MB refuses uploads the API takes", c.location, mb)
+		}
 	}
 }

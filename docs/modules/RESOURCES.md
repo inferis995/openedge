@@ -48,7 +48,8 @@ scrive.
 
 1. **Impostazioni**: fuso orario, anticipo, ritardo, prezzo dell'energia. Senza
    salvarle valgono i valori predefiniti della tabella sotto.
-2. **Servizi** (facoltativi): codice, nome, tariffa oraria, prezzo del kWh.
+2. **Servizi** (facoltativi): codice, nome, tariffa oraria, prezzo del kWh,
+   potenza oltre la quale sono in uso.
 3. **Risorse**: codice, nome, tag di comando, servizi con i loro tag.
 4. **Prenotazioni**: una a mano per provare, poi un connettore o l'invio con
    una chiave API.
@@ -69,7 +70,7 @@ scrive.
 | `default_min` | 60 | durata di una prenotazione che porta solo l'inizio o solo la fine |
 | `merge_gap_min` | 20 | due finestre distanti al massimo così sono una sola |
 | `price_kwh` | 0,20 | prezzo dell'energia quando il pacchetto Energia non ne dà uno |
-| `currency` | `EUR` | |
+| `currency` | `EUR` | la valuta di prezzi e tariffe, salvata in maiuscolo |
 | `energy_tag_id` | nessuno | un contatore di energia, per i kWh per persona |
 
 Anticipo, ritardo e intervallo vanno da 0 a 10080 minuti (7 giorni); la durata
@@ -82,18 +83,32 @@ prenotazioni non ancora finite che portano un solo orario, non quelle passate.
 |---|---|
 | `code` | unico nell'organizzazione, salvato in maiuscolo: `sala 3` è `SALA 3`. È ciò che la prenotazione nomina |
 | `name`, `kind`, `site_id` | nome, tipo (parola libera: sala, banchina, ormeggio…), sito |
-| `command_tag_id` | il punto da comandare, di qualsiasi protocollo. Senza, la risorsa ha solo prenotazioni e addebiti |
+| `command_tag_id` | il punto da comandare, di qualsiasi protocollo. Senza, la risorsa ha solo prenotazioni e addebiti. Un punto appartiene a una sola risorsa |
 | `on_value`, `off_value` | i valori di acceso (1) e spento (0), in unità ingegneristiche; per un tag BOOL conta se sono diversi da zero |
-| `off_mode` | `write` scrive il valore di spento; `release` rilascia il comando, e un punto BACnet torna al suo programma orario o al valore di riposo |
+| `off_mode` | `write` scrive il valore di spento; `release` rilascia il comando alla fine delle prenotazioni, e un punto BACnet torna al suo programma orario o al valore di riposo |
 | `lead_min`, `lag_min` | anticipo e ritardo propri; vuoti, quelli delle impostazioni |
 | `power_kw` | quanto assorbe da accesa: serve al risparmio |
 | `fixed_start`, `fixed_end` | l'orario che terrebbe senza prenotazioni (`05:00`–`23:00`): la base del risparmio e dell'utilizzo. Una fine prima dell'inizio passa la mezzanotte |
+| `fixed_days` | i giorni di quell'orario, da 0 (domenica) a 6 (sabato); vuoto, tutti. Le ore di una notte sono del giorno in cui comincia |
 | `avail_tag_id` | un tag a 1 finché la risorsa è utilizzabile |
 | `services` | i servizi offerti, ognuno con il tag di marcia, il tag di potenza (kW) o entrambi |
 | `enabled` | spenta, la risorsa non riceve comandi e non conta nell'utilizzo |
 
-`release` è solo per i punti BACnet. Con un altro protocollo si lascia
-`write`: il driver non esegue un rilascio, e il comando risulterebbe inviato.
+`release` è solo per i punti BACnet: con un altro protocollo il salvataggio è
+rifiutato (400), perché il driver non saprebbe eseguirlo. Una forzatura su
+spento scrive `off_value` anche con `release`: il programma del controllore
+potrebbe tenere acceso ciò che si vuole spento.
+
+**Un punto, una risorsa.** Ciò che un punto accende è una risorsa. Due sale con
+la stessa unità di trattamento sono una risorsa sola, oppure due risorse di cui
+una senza tag di comando. Lo stesso tag su due risorse è rifiutato, e l'errore
+dice quale lo usa già.
+
+**Cambiare una risorsa accesa.** Se cambiano `on_value`, `off_value` o
+`off_mode`, il comando in vigore si manda di nuovo con i valori nuovi. Finché è
+accesa non se ne cambia né toglie il tag di comando, e non la si cancella:
+nessuno spegnerebbe più il punto. Prima la si forza su spento, oppure la si salva
+con `enabled: false`, che lascia l'impianto com'è.
 
 Cambiare il codice di una risorsa porta con sé le sue prenotazioni. Il sistema
 esterno va aggiornato insieme: la lettura successiva rimetterebbe il codice
@@ -140,7 +155,7 @@ dell'ora dura quanto dura.
 
 ## I comandi
 
-Ogni 30 secondi (`OPENEDGE_RESOURCES_TICK`), sul server attivo, il modulo
+Ogni 30 secondi, sul server attivo, il modulo
 confronta lo stato in cui ogni risorsa deve essere con l'ultimo comando riuscito.
 Se sono diversi manda il comando. Il controllo parte subito dopo una
 prenotazione salvata o importata, una forzatura, una modifica di risorsa o
@@ -169,16 +184,18 @@ sia prenotata:
 ```
 
 Senza `until` dura finché qualcuno non rimette `auto`. Alla scadenza la risorsa
-torna alle prenotazioni da sola. La può usare ogni membro dell'organizzazione e
-resta nell'audit (`resources.mode`).
+torna alle prenotazioni da sola. Serve il permesso di scrivere i tag
+(`can_write_tags`), come per ogni comando all'impianto, e resta nell'audit
+(`resources.mode`).
 
 ### Quando un comando fallisce
 
 Un comando rifiutato o non inviato si ritenta a ogni giro. Finché fallisce allo
 stesso modo resta **una riga sola** nel registro: `attempts` conta i tentativi e
 `at` è l'ultimo. Le cause tipiche sono il gateway che non accetta scritture, un
-interblocco, un valore fuori scala, il broker non raggiungibile. Non si apre un
-allarme: il motivo è nel registro della risorsa.
+interblocco, un valore fuori scala, il broker non raggiungibile. Anche l'audit
+registra il fallimento una volta sola. Non si apre un allarme: il motivo è nel
+registro della risorsa.
 
 **Scritture firmate (pacchetto Compliance).** I comandi partono senza nessuno
 che firmi. Una risorsa il cui tag di comando richiede la firma elettronica per
@@ -212,7 +229,9 @@ curl -X POST "$OPENEDGE_URL/api/resources/bookings" \
 - Per annullare: `PUT /api/resources/bookings/{id}` con `{"cancelled": true}`.
   La prenotazione resta nell'elenco e nel conteggio delle annullate.
 - Una prenotazione può nominare una risorsa che non esiste ancora: vale quando
-  la risorsa viene creata con quel codice.
+  la risorsa viene creata con quel codice. Intanto la risposta porta
+  `unknown_resource: true` e l'elenco la segnala: un codice scritto male non
+  accende nulla.
 
 ## I connettori
 
@@ -238,7 +257,8 @@ vuoto se il documento è già un elenco.
 `auth_header` con il prefisso `auth_prefix`. È salvato cifrato e non viene mai
 restituito (`has_secret` dice se c'è). L'URL segue la policy delle connessioni in
 uscita ([MES.md](MES.md#connessioni-in-uscita)): mai questo server né i servizi
-di metadati del cloud, e le reti private solo se l'installazione le ammette.
+di metadati del cloud, e le reti private solo se l'installazione le ammette. Se
+l'indirizzo rimanda a un altro server, la chiave non lo segue.
 
 ### La mappatura
 
@@ -255,9 +275,14 @@ mappato. I nomi sono in `GET /api/resources/fields`:
 | `start`, `end`, `estimated_start`, `estimated_end`, `actual_start`, `actual_end` | |
 | `event`, `time`, `estimated`, `actual` | per le liste con una riga per evento |
 
-**Identificativi composti.** Se nessuna colonna da sola identifica la
-prenotazione se ne uniscono più d'una con `+`: `"external_id": "sala+data"`. Se
-una delle colonne è vuota il record è un errore.
+**Colonne unite.** Se nessuna colonna da sola identifica la prenotazione se ne
+uniscono più d'una con `+`: `"external_id": "sala+data"`. Se una delle colonne è
+vuota il record è un errore. Anche un orario può stare in due colonne:
+`"start": "data+ora"`.
+
+> L'identificativo deve restare lo stesso quando la prenotazione cambia. Se
+> contiene l'ora di inizio, una prenotazione spostata è una prenotazione nuova, e
+> quella vecchia resta valida accanto.
 
 **Una riga per evento.** Molte liste hanno una riga per l'arrivo e una per la
 partenza. Si mappa `event` alla colonna che lo dice; `time`, `estimated` e
@@ -292,33 +317,54 @@ sostituiscono quelle predefinite; maiuscole e minuscole non contano.
 | Campo | |
 |---|---|
 | `time_layout`, `date_layout` | un formato in notazione Go (`02.01.2006 15:04`), provato prima di quelli usuali |
-| `start_values`, `end_values` | le parole di `event`. Predefinite: `IN`, `START`, `ARRIVAL`, `CHECKIN`, `INGRESSO`, `ARRIVO`, `INIZIO`… e `OUT`, `END`, `DEPARTURE`, `CHECKOUT`, `USCITA`, `PARTENZA`, `FINE`… |
-| `cancel_values` | gli stati che annullano. Predefiniti: `CANCELLED`, `CNL`, `DELETED`, `ANNULLATA`, `CANCELLATA`, `DISDETTA`… |
+| `start_values`, `end_values` | le parole di `event`. Predefinite: `IN`, `START`, `ARRIVAL`, `CHECKIN`, `INGRESSO`, `ENTRATA`, `ARRIVO`, `INIZIO`… e `OUT`, `END`, `DEPARTURE`, `CHECKOUT`, `USCITA`, `PARTENZA`, `FINE`… |
+| `cancel_values` | gli stati che annullano. Predefiniti: `CANCELLED`, `DELETED`, `ANNULLATA`, `CANCELLATA`, `DISDETTA`… Le sigle proprie di un sistema (`CNL`, `X`…) si scrivono qui |
 
 Orari letti senza configurare nulla: RFC 3339 (`2026-12-14T09:00:00+01:00`),
 `2026-12-14T09:00:00`, `2026-12-14 09:00`, `14/12/2026 09:00`, l'ora Unix in
 secondi o millisecondi (se `time_layout` è vuoto), e la sola ora (`09:00`,
-`0900`) insieme a `date`. Un orario senza fuso è nel fuso delle impostazioni.
+`0900`, `9:00 AM`) insieme a `date`. Un orario senza fuso è nel fuso delle
+impostazioni. `14/12` è sempre giorno e mese: una lista all'americana dichiara il
+suo formato (`01/02/2006 15:04`).
 
 La sola ora trova da sé il giorno giusto. Una fine alle 02:00 di una
 prenotazione che inizia alle 22:00 è del giorno dopo. Una stima alle 00:20 per
 le 23:50 anche.
+
+- **Solo la data.** Come inizio è la mezzanotte. Come fine il giorno è compreso:
+  dal 14 al 16 vuol dire fino alla mezzanotte tra il 16 e il 17.
+- **Nessun orario.** Anno 1, anno 1900, `1970-01-01` e `0000-00-00` sono i modi
+  in cui molti programmi scrivono "vuoto", e valgono come una cella vuota.
+- **Orari impossibili.** Un orario a più di 5 anni da oggi è rifiutato, e così
+  una stima o un effettivo a più di 60 giorni dal previsto: di solito è un
+  formato letto male.
+- **`cancelled`** si legge da `1`, `true`, `yes`, `y`, `t`, `x`, `vero`, `sì`,
+  `si`, `s` e da `0`, `false`, `no`, `n`, `f`, `falso`. Un'altra parola è un
+  errore, non un no.
 
 ### Aggiornamenti, annullamenti, assenze
 
 - Importare due volte la stessa lista non cambia nulla: il risultato conta
   record letti, prenotazioni nuove, cambiate, invariate ed errori.
 - Un record cambia **solo i campi che porta**. Una cella vuota non cancella il
-  valore già presente.
+  valore già presente. Fa eccezione una prenotazione spostata: se cambia l'inizio
+  o la fine previsti, la stima e l'effettivo di quel lato, che parlavano
+  dell'orario vecchio, si svuotano se il record non ne porta di nuovi.
+- **I codici che nessuna risorsa ha** sono elencati in `unknown_resources` (i
+  primi 20). Le prenotazioni entrano lo stesso.
 - **Una prenotazione che sparisce dalla lista resta valida.** L'assenza non dice
   nulla: una lista può coprire solo la giornata, o arrivare a metà. Per annullare
   il sistema la invia con `cancelled` vero, o con uno `status` tra quelli che
-  annullano. Uno stato diverso, dopo, la riattiva.
+  annullano. Uno stato diverso, dopo, la riattiva; uno stato vuoto no, perché una
+  cella vuota non cambia nulla.
 - Una modifica a mano su una prenotazione letta da un connettore dura fino alla
-  lettura successiva, che rimette i campi che la lista porta. Si corregge
-  nell'altro sistema.
+  lettura successiva, che rimette i campi che la lista porta. Vale anche per un
+  annullamento. Si corregge nell'altro sistema; la prenotazione resta segnata
+  come sua.
 - Un record sbagliato non ferma gli altri: è contato negli errori, con il motivo
-  nelle note (le prime 50).
+  nelle note (le prime 50). In un CSV il motivo dice la riga del file.
+- Un file vuoto, uno che non è UTF-8 e uno sopra i 20 MB sono rifiutati per
+  intero.
 
 ## Inviare le prenotazioni con una chiave API
 
@@ -351,19 +397,31 @@ Un connettore disattivato risponde 409.
 
 Un **servizio** è ciò che si misura e si addebita: corrente, aria compressa,
 acqua refrigerata, le ore di una macchina. Ha una tariffa oraria
-(`rate_per_hour`) e un prezzo del kWh (`price_kwh`; vuoto, quello
-dell'organizzazione). Ogni risorsa che lo offre indica dove si misura.
+(`rate_per_hour`), un prezzo del kWh (`price_kwh`; vuoto, quello
+dell'organizzazione) e una soglia di potenza (`run_threshold_kw`, 0,5 kW se non
+detta). Ogni risorsa che lo offre indica dove si misura.
 
 Una **sessione** è un intervallo in cui il servizio ha funzionato:
 
 - con il tag di marcia, finché è sopra 0,5;
-- con il solo tag di potenza, finché è sopra 0,5 kW;
+- con il solo tag di potenza, finché è sopra la soglia del servizio. Con 0 conta
+  ogni potenza; per uno strumento da banco si abbassa, per una colonnina che
+  assorbe anche a riposo si alza;
 - l'energia è l'integrale della potenza. Senza tag di potenza ci sono solo le
   ore.
 
-Ogni sessione va **tutta** alla prenotazione della stessa risorsa con cui si
-sovrappone di più, con un margine pari all'anticipo prima e dopo. Le annullate
-non contano. Il costo è energia × prezzo + ore × tariffa.
+**A chi va una sessione.** Ogni tratto va alla prenotazione che in quel momento
+aveva la risorsa. Una sessione che continua da una prenotazione all'altra è
+divisa al confine, e ognuno paga la sua parte, con l'energia misurata in quel
+tratto.
+
+- L'uso poco prima o poco dopo, fino ai minuti di anticipo, è della prenotazione
+  vicina. Tra due prenotazioni più vicine di così l'intervallo è diviso a metà.
+- Se due prenotazioni si sovrappongono, il tempo comune è di quella cominciata
+  prima.
+- Il resto non è di nessuno. Le annullate non contano.
+
+Il costo è energia × prezzo + ore × tariffa.
 
 Esempio: la banchina `B3` è di Rossi Trasporti dalle 14:00 alle 16:00.
 
@@ -375,11 +433,15 @@ Esempio: la banchina `B3` è di Rossi Trasporti dalle 14:00 alle 16:00.
 
 `GET /api/resources/charges?from=&to=` dà il totale per cliente, per
 prenotazione e l'elenco delle sessioni. Il cliente vuoto, mostrato come **Non
-attribuito**, raccoglie le sessioni che nessuna prenotazione copre e quelle di
-prenotazioni senza cliente.
+attribuito**, raccoglie l'uso che nessuna prenotazione copre e quello di
+prenotazioni senza cliente. Tra le prenotazioni, l'uso di nessuno è una riga per
+risorsa senza `booking_id`: dice dove si consuma fuori orario.
 
 - Il cliente è un testo: `Rossi` e `Rossi Srl` sono due clienti.
-- Una sessione aperta all'inizio o alla fine del periodo è tagliata lì.
+- Una sessione aperta all'inizio o alla fine del periodo è tagliata lì, e mai
+  oltre adesso.
+- La pagina taglia giorni e mesi nel fuso delle impostazioni, come il report
+  mensile.
 - Gli addebiti si calcolano al momento, con le tariffe e le risorse di oggi.
   Cambiare una tariffa cambia anche i mesi passati, e togliere un servizio da una
   risorsa, o cancellare la risorsa, ne toglie gli addebiti: per fissarli si
@@ -390,7 +452,7 @@ prenotazioni senza cliente.
 
 | `price_source` | |
 |---|---|
-| `energy` | il modulo Energia è attivo e una tariffa elettrica dell'organizzazione è valida ([ENERGY.md](ENERGY.md)): il prezzo a metà del periodo richiesto |
+| `energy` | il modulo Energia è attivo e una tariffa elettrica dell'organizzazione è valida ([ENERGY.md](ENERGY.md)), nella valuta delle impostazioni: il prezzo a metà del periodo richiesto |
 | `configured` | altrimenti, `price_kwh` delle impostazioni |
 
 È **un prezzo solo per tutto il periodo**. Con una tariffa a fasce è quello della
@@ -400,7 +462,7 @@ suo prezzo.
 ## Il risparmio
 
 `GET /api/resources/savings?from=&to=` confronta, per ogni risorsa con un tag di
-comando, le ore di marcia con quelle dell'orario fisso.
+comando, le ore di marcia con quelle dell'orario fisso, nei suoi giorni.
 
 - **Ore risparmiate** = ore fisse − ore di marcia. Negative se la risorsa ha
   lavorato di più.
@@ -431,7 +493,7 @@ Una sala accesa 08:30–12:10 e 13:30–15:10 (5,33 ore) che terrebbe l'orario
 | `energy_kwh` | l'energia elettrica dell'**organizzazione** nel periodo. `energy_source` è `energy` (i contatori elettrici generali del pacchetto Energia, a giorni interi) o `counter` (il tag `energy_tag_id`). Se mancano entrambi è vuota |
 | `kwh_per_person` | `energy_kwh` / `people` |
 | `utilization` | per risorsa attiva: ore prenotate dentro l'orario fisso / ore dell'orario fisso, in %. Senza anticipo e ritardo; due prenotazioni sovrapposte contano una volta |
-| `availability` | per risorsa con `avail_tag_id`: media nel tempo del tag, in %. Il tempo senza un valore valido non conta |
+| `availability` | per risorsa con `avail_tag_id`: quanta parte del tempo il tag è stato acceso, in %. Il tempo senza un valore valido non conta |
 | `utilization_mean`, `availability_mean` | media semplice tra le risorse |
 
 ## Report
@@ -449,8 +511,8 @@ utente dell'organizzazione.
 |---|---|---|---|
 | GET | `/api/resources` | membro | le risorse con lo stato dovuto (`desired`), la finestra in corso e la prossima entro un giorno |
 | POST; PUT, DELETE | `/api/resources`; `/{id}` | admin | |
-| PUT | `/{id}/mode` | membro | la forzatura a mano |
-| GET | `/{id}/plan?from=&to=` | membro | prenotazioni, finestre, comandi (predefinito −6 h … +24 h) |
+| PUT | `/{id}/mode` | chi può scrivere i tag | la forzatura a mano |
+| GET | `/{id}/plan?from=&to=` | membro | prenotazioni, finestre, comandi (predefinito −6 h … +24 h); `before` è l'ultimo comando riuscito prima del periodo, `desired` e `next` sono di adesso |
 | GET | `/actions?resource_id=&from=&to=` | membro | il registro dei comandi (predefinito le ultime 24 ore) |
 | GET, PUT | `/settings` | membro, admin | |
 | GET; POST, PUT, DELETE | `/services`, `/services/{id}` | membro; admin | |
@@ -467,8 +529,10 @@ utente dell'organizzazione.
 è la mezzanotte UTC: per il mese dell'impianto si scrive l'orario con il fuso.
 
 **Permessi.** Ogni membro dell'organizzazione vede tutto, prenota, cambia e
-annulla le prenotazioni e forza una risorsa. Risorse, servizi, impostazioni,
-connettori e la cancellazione di una prenotazione sono degli amministratori. Una
+annulla le prenotazioni. Forzare una risorsa richiede il permesso di scrivere i
+tag. Risorse, servizi, impostazioni, connettori e la cancellazione di una
+prenotazione sono degli amministratori. Una prenotazione che comincia adesso
+accende la risorsa: chi prenota può accendere ciò che è prenotabile, e nient'altro. Una
 chiave API può solo inviare prenotazioni. Ogni modifica fatta da una persona
 resta nell'audit (`resources.*`).
 
@@ -505,8 +569,8 @@ Cosa il modulo **non** fa:
 - **«Riuscito» vuol dire inviato al driver**, non confermato dal dispositivo. Se
   qualcuno cambia il punto sul posto, il modulo non lo riscrive fino al prossimo
   cambio di stato.
-- Una sessione che copre due prenotazioni non si divide: va a quella con cui si
-  sovrappone di più.
+- Due prenotazioni sovrapposte sulla stessa risorsa non si dividono il consumo:
+  il contatore è uno, e il tempo comune va a quella cominciata prima.
 - Le finestre non vedono i sensori: se nessuno si presenta, la risorsa resta
   accesa fino alla fine prevista.
 - Sessioni, addebiti e disponibilità vengono dallo storico: i tag di marcia, di
