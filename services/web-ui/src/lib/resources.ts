@@ -1,10 +1,10 @@
 // Pure logic of the pages of Risorse e prenotazioni (docs/modules/RESOURCES.md):
 // what they work out from the API's answers and what their forms send, kept
 // apart so it is tested.
-import { addDays, isSameDay, startOfDay, startOfMonth, startOfWeek, subMonths } from 'date-fns';
+import { addDays, isSameDay, startOfDay, startOfWeek } from 'date-fns';
 
 import type {
-    Booking, BookingInput, ChargesReport, Connector, ConnectorInput, OnOff, Resource, ResourceAction, ResourceInput, ResourceStatus,
+    Booking, BookingInput, ChargesReport, Connector, ConnectorInput, OnOff, Resource, ResourceAction, ResourceInput, ResourcePlan, ResourceStatus,
     ResourceSettings, RunWindow, Service, ServiceInput,
 } from '@/api/resources';
 import { fromLocalInput, toLocalInput } from '@/lib/incidents';
@@ -58,6 +58,9 @@ export function bookingsOf(w: RunWindow, bookings: Map<number, Booking>): Bookin
 /** What to call a booking: its title, else its identifier. */
 export const bookingLabel = (b: Pick<Booking, 'title' | 'external_id'>) => b.title || b.external_id;
 
+/** The words without the empty ones and the repeated ones, in order. */
+export const distinct = (words: string[]) => [...new Set(words.filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
 /** The system a booking comes from: a connector's name, `api` for one sent with an API key, '' for one written here. */
 export const sourceName = (b: Pick<Booking, 'source'>, api: string) =>
     (b.source.startsWith('connector:') ? b.source.slice('connector:'.length) : b.source === 'api' ? api : '');
@@ -79,13 +82,13 @@ export function segment(start: string | number, end: string | number, from: numb
 }
 
 /**
- * When a resource ran, from the commands that were sent (oldest first): one
- * still on ran until now, one on with no command since ran all along.
+ * When a resource ran, from the commands that were sent (oldest first) and
+ * the last one before them: one still on ran until now.
  */
-export function runs(actions: ResourceAction[], state: Resource['state'], from: number, to: number, now: number): Segment[] {
+export function runs(actions: ResourceAction[], before: ResourcePlan['before'], from: number, to: number, now: number): Segment[] {
     const sent = actions.filter((a) => a.ok);
     const out: Segment[] = [];
-    let start: string | number | null = sent.length === 0 && state === 'on' ? from : null;
+    let start: string | number | null = before === 'on' ? from : null;
     const close = (end: string | number) => {
         const s = start !== null && segment(start, end, from, to);
         if (s) out.push(s);
@@ -166,11 +169,18 @@ export function byDay(bookings: Booking[], from: Date): { day: Date; bookings: B
 /** A code as the server keeps it. */
 export const asCode = (s: string) => s.trim().toUpperCase();
 
-/** The number typed, null for an empty field (never NaN, never 0 by accident). */
+/**
+ * The number typed, null for an empty field (never NaN, never 0 by accident).
+ * The comma of a decimal is read here: a number field of a browser in
+ * English drops it, and 0,25 becomes 25.
+ */
 export function typedNumber(s: string): number | null {
-    const v = s.trim() === '' ? NaN : Number(s);
+    const v = s.trim() === '' ? NaN : Number(s.trim().replace(',', '.'));
     return Number.isFinite(v) ? v : null;
 }
+
+/** Whether one of the fields holds something that is no number. */
+const notNumbers = (...fields: string[]) => fields.some((s) => s.trim() !== '' && typedNumber(s) === null);
 
 const typed = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
 
@@ -178,8 +188,13 @@ export interface ResourceForm {
     code: string; name: string; kind: string; site_id: number | null;
     command_tag_id: number | null; on_value: string; off_value: string; off_mode: ResourceInput['off_mode'];
     lead_min: string; lag_min: string; power_kw: string; fixed_start: string; fixed_end: string;
+    /** The days chosen, all of them for every day. */
+    fixed_days: number[];
     avail_tag_id: number | null; services: ResourceInput['services']; enabled: boolean;
 }
+
+/** The days of a week as they are read, from Monday (0 is Sunday). */
+export const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 /** The form of a resource, or of a new one with what the server would give it. */
 export function resourceForm(r?: Resource): ResourceForm {
@@ -188,6 +203,7 @@ export function resourceForm(r?: Resource): ResourceForm {
         command_tag_id: r?.command_tag_id ?? null, on_value: typed(r?.on_value ?? 1), off_value: typed(r?.off_value ?? 0), off_mode: r?.off_mode ?? 'write',
         lead_min: typed(r?.lead_min), lag_min: typed(r?.lag_min),
         power_kw: r?.power_kw ? typed(r.power_kw) : '', fixed_start: r?.fixed_start ?? '05:00', fixed_end: r?.fixed_end ?? '23:00',
+        fixed_days: r?.fixed_days?.length ? r.fixed_days : WEEK,
         avail_tag_id: r?.avail_tag_id ?? null,
         services: (r?.services ?? []).map(({ service_id, run_tag_id, power_tag_id }) => ({ service_id, run_tag_id, power_tag_id })),
         enabled: r?.enabled ?? true,
@@ -199,27 +215,41 @@ export function resourceInput(f: ResourceForm): ResourceInput {
         ...f, code: asCode(f.code), name: f.name.trim(), kind: f.kind.trim(),
         on_value: typedNumber(f.on_value) ?? 1, off_value: typedNumber(f.off_value) ?? 0,
         lead_min: typedNumber(f.lead_min), lag_min: typedNumber(f.lag_min), power_kw: typedNumber(f.power_kw) ?? 0,
+        fixed_days: f.fixed_days.length === WEEK.length ? [] : f.fixed_days,
     };
 }
 
 /** What stops a resource from being saved, as the end of an i18n key. */
-export function resourceProblem(f: ResourceForm): 'code' | 'service' | 'service_tag' | null {
+export function resourceProblem(f: ResourceForm): 'code' | 'number' | 'days' | 'service' | 'service_tag' | null {
     if (!f.code.trim()) return 'code';
+    if (notNumbers(f.on_value, f.off_value, f.lead_min, f.lag_min, f.power_kw)) return 'number';
+    if (f.fixed_days.length === 0) return 'days';
     if (f.services.some((s) => !s.service_id)) return 'service';
     if (f.services.some((s) => !s.run_tag_id && !s.power_tag_id)) return 'service_tag';
     return null;
 }
 
-export interface ServiceForm { code: string; name: string; rate_per_hour: string; price_kwh: string }
+export interface ServiceForm { code: string; name: string; rate_per_hour: string; price_kwh: string; run_threshold_kw: string }
+
+/** The power over which a service runs when none is given, as the server's. */
+export const RUN_THRESHOLD_KW = 0.5;
 
 export const serviceForm = (s?: Service): ServiceForm => ({
     code: s?.code ?? '', name: s?.name ?? '', rate_per_hour: typed(s?.rate_per_hour ?? 0), price_kwh: typed(s?.price_kwh),
+    run_threshold_kw: typed(s?.run_threshold_kw ?? RUN_THRESHOLD_KW),
 });
 
 /** An empty price is the organization's (null), 0 is a price. */
 export const serviceInput = (f: ServiceForm): ServiceInput => ({
     code: asCode(f.code), name: f.name.trim(), rate_per_hour: typedNumber(f.rate_per_hour) ?? 0, price_kwh: typedNumber(f.price_kwh),
+    run_threshold_kw: typedNumber(f.run_threshold_kw) ?? RUN_THRESHOLD_KW,
 });
+
+/** What stops a service from being saved, as the end of an i18n key. */
+export function serviceProblem(f: ServiceForm): 'code' | 'number' | null {
+    if (!f.code.trim()) return 'code';
+    return notNumbers(f.rate_per_hour, f.price_kwh, f.run_threshold_kw) ? 'number' : null;
+}
 
 type Figures = 'lead_min' | 'lag_min' | 'default_min' | 'merge_gap_min' | 'price_kwh';
 export type SettingsForm = Omit<ResourceSettings, Figures> & Record<Figures, string>;
@@ -276,7 +306,7 @@ export function bookingProblem(f: BookingForm, b?: Booking): 'resource' | 'time'
 /** The fields of a mapping most lists have, and those of a list with one row for each start and each end. */
 export const MAIN_FIELDS = ['external_id', 'title', 'resource', 'customer', 'people', 'start', 'end', 'status'];
 export const EVENT_FIELDS = ['event', 'time', 'estimated', 'actual'];
-/** The times of a booking's row: an event's row has its own. */
+/** The times of a booking's row: an event's row has its own, and may have some of these too. */
 export const SPAN_FIELDS = ['start', 'end', 'estimated_start', 'estimated_end', 'actual_start', 'actual_end'];
 
 export interface ConnectorForm {
@@ -305,8 +335,8 @@ export function connectorForm(c?: Connector): ConnectorForm {
 
 export function connectorInput(f: ConnectorForm): ConnectorInput {
     const words = (s: string) => s.split(',').map((w) => w.trim()).filter(Boolean);
-    const skip = f.events ? SPAN_FIELDS : EVENT_FIELDS;
-    const mapping = Object.fromEntries(Object.entries(f.mapping).map(([k, v]) => [k, v.trim()]).filter(([k, v]) => v && !skip.includes(k)));
+    // The times of a booking mapped for an event's row are the form's too, which shows them.
+    const mapping = Object.fromEntries(Object.entries(f.mapping).map(([k, v]) => [k, v.trim()]).filter(([k, v]) => v && (f.events || !EVENT_FIELDS.includes(k))));
     // The server reads the events only when their column is named.
     if (f.events) mapping.event ??= 'event';
     return {
@@ -340,16 +370,56 @@ export function lastRun(status: string): LastRun {
 
 export type PeriodKind = 'month' | 'last_month' | 'free';
 
+const DAY = 86_400_000;
+
+/** How far ahead of UTC a zone's clocks are at an instant, in ms. */
+function zoneAhead(at: number, zone: string): number {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+    }).formatToParts(at);
+    const [y, mo, d, h, mi, s] = (['year', 'month', 'day', 'hour', 'minute', 'second'] as const).map((k) => Number(parts.find((p) => p.type === k)?.value));
+    return Date.UTC(y, mo - 1, d, h, mi, s) - Math.floor(at / 1000) * 1000;
+}
+
+/** The day it is in a zone, as YYYY-MM-DD. */
+export const today = (now: number, zone: string) => new Date(now + zoneAhead(now, zone)).toISOString().slice(0, 10);
+
+/** A day some days later, or earlier. */
+export const dayAfter = (day: string, days = 1) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+
+/** The first day of a day's month. */
+export const monthOf = (day: string) => `${day.slice(0, 8)}01`;
+
+/** The instant a day begins in a zone (NaN for no day). */
+function dayStart(day: string, zone: string): number {
+    const wall = Date.parse(`${day}T00:00:00Z`);
+    if (Number.isNaN(wall)) return NaN;
+    // The clocks may change between the guess and the answer: asked again there.
+    return wall - zoneAhead(wall - zoneAhead(wall, zone), zone);
+}
+
 /**
  * The instants of a period, never beyond now: hours to come saved nothing
- * yet. A free one is between two days, both included; null when it has none.
+ * yet. Its days and months are those of the zone; a free one is between two
+ * days, both included; null when it has none.
  */
-export function figuresPeriod(kind: PeriodKind, first: string, last: string, now: Date): { from: string; to: string } | null {
-    const month = startOfMonth(now);
-    const from = kind === 'month' ? month : kind === 'last_month' ? subMonths(month, 1) : new Date(`${first}T00:00`);
-    const end = kind === 'month' ? now : kind === 'last_month' ? month : addDays(new Date(`${last}T00:00`), 1);
+export function figuresPeriod(kind: PeriodKind, first: string, last: string, now: number, zone: string): { from: string; to: string } | null {
+    const month = monthOf(today(now, zone));
+    const from = dayStart(kind === 'month' ? month : kind === 'last_month' ? monthOf(dayAfter(month, -1)) : first, zone);
+    const end = kind === 'month' ? now : kind === 'last_month' ? dayStart(month, zone) : last ? dayStart(dayAfter(last), zone) : NaN;
     if (!(from < end) || from >= now) return null;
-    return { from: from.toISOString(), to: (end < now ? end : now).toISOString() };
+    return { from: new Date(from).toISOString(), to: new Date(Math.min(end, now)).toISOString() };
+}
+
+/** A price by the kWh, with the decimals an amount has not. */
+export function unitPrice(v: number, lang: string, currency = 'EUR'): string {
+    const digits = { minimumFractionDigits: 2, maximumFractionDigits: 4 };
+    try {
+        return v.toLocaleString(lang, { style: 'currency', currency, ...digits });
+    } catch {
+        // The settings take any word for the currency, the browser only ISO codes.
+        return `${v.toLocaleString(lang, digits)} ${currency}`;
+    }
 }
 
 /** What the customers owe, and what was used that has none to charge. */

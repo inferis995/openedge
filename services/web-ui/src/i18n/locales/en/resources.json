@@ -6,6 +6,8 @@
     "new": "New resource",
     "edit": "Edit {{code}}",
     "load_failed": "The resources did not load",
+    "actions_failed": "The commands sent did not load",
+    "settings_failed": "The settings did not load",
     "saved": "Saved",
     "deleted": "Deleted",
     "refused": "Not saved: correct it and try again.",
@@ -35,7 +37,8 @@
       "on": "On",
       "off": "Off",
       "never": "Never commanded",
-      "since": "since {{at}}"
+      "since": "since {{at}}",
+      "since_date": "since {{at}}"
     },
     "run": {
       "waiting_on": "Switching on",
@@ -49,15 +52,20 @@
     },
     "why": {
       "manual_until": "Overridden by {{by}} until {{at}}",
+      "manual_until_date": "Overridden by {{by}} until {{at}}",
       "manual": "Overridden by {{by}}, with no end",
       "booking": "Booked until {{at}}: {{what}}",
+      "booking_date": "Booked until {{at}}: {{what}}",
       "before": "Getting ready for {{at}}: {{what}}",
+      "before_date": "Getting ready for {{at}}: {{what}}",
       "after": "Just finished: {{what}}",
       "unnamed": "Inside a booking window, until {{at}}",
+      "unnamed_date": "Inside a booking window, until {{at}}",
       "none": "Nothing booked now"
     },
     "next_none": "None in the next 24 hours",
     "failure": "Last tried at {{at}}: {{detail}}",
+    "failure_date": "Last tried on {{at}}: {{detail}}",
     "attempts_one": "{{count}} attempt",
     "attempts_other": "{{count}} attempts",
     "show_plan": "Show the plan",
@@ -117,6 +125,7 @@
       "command_tag": "Command tag",
       "on_value": "On value",
       "off_value": "Off value",
+      "off_value_release": "Written when somebody switches it off by hand.",
       "off_mode": "To switch off",
       "off_write": "Write the off value",
       "off_release": "Give the BACnet point back to its schedule",
@@ -126,9 +135,10 @@
       "enabled": "Commands active",
       "enabled_hint": "When off, the resource can be set up without commanding anything. It does not count in the utilization.",
       "compare": "Fixed hours and power",
-      "compare_help": "The hours it would keep without bookings: savings and utilization are worked out from them.",
+      "compare_help": "The hours it would keep without bookings, on the days picked: savings and utilization are worked out from them.",
       "fixed_start": "From",
       "fixed_end": "To",
+      "days": "Days",
       "power": "Power while on (kW)",
       "avail_tag": "Availability tag",
       "avail_hint": "It is 1 while the resource can be used.",
@@ -145,6 +155,8 @@
       "clear_tag": "Remove the tag from {{label}}",
       "problem": {
         "code": "The code is missing.",
+        "number": "A number is not valid.",
+        "days": "Pick at least one day.",
         "service": "Pick the service in each row.",
         "service_tag": "Each service needs at least one tag."
       }
@@ -161,11 +173,16 @@
       "rate": "Rate per hour",
       "price": "Price per kWh",
       "price_hint": "Empty: the organization's price. 0: the energy is not charged.",
+      "threshold": "In use over (kW)",
+      "threshold_hint": "Where there is only a power tag: under this value the service is not running. 0: any power counts.",
       "price_org": "the organization's",
       "used_by": "Offered by",
       "delete_title": "Delete the service {{code}}?",
       "in_use": "{{code}} is still offered by {{resources}}: take it off them first.",
-      "problem": "The code is missing."
+      "problem": {
+        "code": "The code is missing.",
+        "number": "A number is not valid."
+      }
     },
     "set": {
       "title": "Resource settings",
@@ -184,7 +201,7 @@
       "currency": "Currency",
       "energy_tag": "Energy counter",
       "energy_hint": "For the kWh per person, when the Energy module has no general meter.",
-      "problem": "Fill in every value. The duration is more than 0."
+      "problem": "Fill in every value with a valid number. The duration is more than 0."
     },
     "bk": {
       "title": "Bookings",
@@ -227,6 +244,7 @@
       "cancel": "Cancel the booking",
       "cancel_title": "Cancel the booking {{what}}?",
       "cancel_help": "It stays in the list as cancelled and the resource is no longer made ready. It can be restored.",
+      "cancel_imported": "It comes from {{name}}: the next update from there may restore it. Cancel it in the other system too.",
       "cancel_ok": "Cancel the booking",
       "cancel_no": "Leave it",
       "cancelled_ok": "Booking cancelled",
@@ -238,6 +256,7 @@
       "end": "End",
       "zone": "Times in this device's zone ({{zone}}).",
       "unknown": "No resource has the code {{code}} yet: the booking will count once it is set up.",
+      "unknown_mark": "No resource with this code",
       "imported": "It comes from {{name}}: the next reading puts back the fields the other system sends.",
       "live": "The other system also gives estimated or actual times: they prevail over the planned ones.",
       "problem": {
@@ -278,6 +297,7 @@
       "run_name": "Read {{name}} now",
       "result": "Result of the reading",
       "result_notes": "Rows not imported",
+      "unknown": "No resource has these codes: {{codes}}. The bookings are kept, and count once a resource has that code.",
       "failed_run": "The reading failed",
       "delete_title": "Delete the connection {{name}}?",
       "delete_help": "The bookings already read stay.",
@@ -307,7 +327,7 @@
       "rows_booking": "a booking, with its start and end",
       "rows_event": "an event: one row for the start and one for the end",
       "mapping": "Matching the fields",
-      "mapping_help": "For each datum, the file's column or the JSON's key. Empty: the column with the name shown in grey.",
+      "mapping_help": "For each datum, the file's column or the JSON's key. Several columns are joined with +: date+time. Empty: the column with the name shown in grey.",
       "id_hint": "Required in the file. When no single column is enough, join them with +: room+date.",
       "more": "Show every field",
       "less": "Show the main fields",
@@ -315,7 +335,7 @@
       "format_help": "Only needed when the values are not the usual ones. Words are separated by a comma.",
       "time_layout": "Date and time format",
       "date_layout": "Date format",
-      "layout_hint": "In Go notation: 02.01.2006 15:04",
+      "layout_hint": "Write how 2 January 2006 at 15:04 would read: 02.01.2006 15:04",
       "start_values": "Words for a start",
       "end_values": "Words for an end",
       "cancel_values": "Statuses that cancel",
@@ -358,6 +378,7 @@
       "month": "This month",
       "last_month": "Last month",
       "free": "Pick the dates",
+      "zone": "Days and months in the time zone {{zone}}.",
       "first": "From day",
       "last": "To day",
       "no_period": "Pick two dates in order, not in the future.",

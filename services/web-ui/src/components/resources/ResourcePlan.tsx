@@ -86,7 +86,7 @@ export function ResourcePlan({ resource }: { resource: Resource }) {
                             })}
                         </div>
                         <div className="relative h-5">
-                            {runs(data?.actions ?? [], resource.state, from, to, now).map((s) => <div key={s.left} style={place(s)} className="absolute inset-y-1.5 rounded-sm bg-status-good" />)}
+                            {runs(data?.actions ?? [], data?.before ?? '', from, to, now).map((s) => <div key={s.left} style={place(s)} className="absolute inset-y-1.5 rounded-sm bg-status-good" />)}
                             {failed.map((a) => (
                                 <div key={a.id} title={`${t('res.plan.failed')}: ${a.detail}`} style={{ left: left(Date.parse(a.at)) }} className="absolute inset-y-0.5 w-1 -translate-x-1/2 rounded-sm bg-status-critical" />
                             ))}

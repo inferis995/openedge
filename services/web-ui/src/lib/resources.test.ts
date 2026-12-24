@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Booking, ChargesReport, Connector, Resource, ResourceAction, ResourceStatus } from '@/api/resources';
 import {
     atText, bookingForm, bookingInput, bookingProblem, bookingState, byDay, connectorForm, connectorInput, figuresPeriod, isForced, lanes, lastActions, lastRun,
-    manualBy, resourceForm, resourceInput, resourceProblem, runs, runState, segment, serviceForm, serviceInput, settingsForm, settingsInput, sourceName,
-    startDelay, totals, typedNumber, viewPeriod, whyNow,
+    manualBy, resourceForm, resourceInput, resourceProblem, runs, runState, segment, serviceForm, serviceInput, serviceProblem, settingsForm, settingsInput, sourceName,
+    startDelay, today, totals, typedNumber, unitPrice, viewPeriod, whyNow,
 } from './resources';
 
 const t0 = Date.parse('2026-06-10T08:00:00Z');
@@ -14,7 +14,7 @@ const booking = (id: number, from: number, to: number, more: Partial<Booking> = 
 });
 const resource = (more: Partial<ResourceStatus> = {}): ResourceStatus => ({
     id: 1, code: 'ROOM-1', name: '', kind: 'room', site_id: null, command_tag_id: 7, on_value: 1, off_value: 0, off_mode: 'write', lead_min: null, lag_min: null,
-    power_kw: 0, fixed_start: '05:00', fixed_end: '23:00', avail_tag_id: null, services: [], mode: 'auto', mode_until: null, mode_by: '', state: 'off',
+    power_kw: 0, fixed_start: '05:00', fixed_end: '23:00', fixed_days: [], avail_tag_id: null, services: [], mode: 'auto', mode_until: null, mode_by: '', state: 'off',
     state_changed_at: null, enabled: true, desired: 'off', ...more,
 });
 const action = (h: number, what: 'on' | 'off', ok = true, more: Partial<ResourceAction> = {}): ResourceAction => ({
@@ -71,9 +71,12 @@ describe('the timeline', () => {
 
     it('draws when it ran from the commands that were sent', () => {
         const now = t0 + 9 * 3600_000;
-        expect(runs([action(1, 'on'), action(2, 'off', false), action(3, 'off'), action(8, 'on')], 'on', t0, to, now)).toEqual([{ left: 10, width: 20 }, { left: 80, width: 10 }]);
-        // On since before the first command known.
+        expect(runs([action(1, 'on'), action(2, 'off', false), action(3, 'off'), action(8, 'on')], '', t0, to, now)).toEqual([{ left: 10, width: 20 }, { left: 80, width: 10 }]);
+        // On since before the first of them.
         expect(runs([], 'on', t0, to, now)).toEqual([{ left: 0, width: 90 }]);
+        expect(runs([action(3, 'off')], 'on', t0, to, now)).toEqual([{ left: 0, width: 30 }]);
+        // Never on, though its first command was to switch it off.
+        expect(runs([action(3, 'off')], '', t0, to, now)).toEqual([]);
         expect(runs([], 'off', t0, to, now)).toEqual([]);
     });
 
@@ -139,6 +142,8 @@ describe('bookings', () => {
 describe('forms', () => {
     it('read a number, or nothing', () => {
         expect(['', ' ', '0', '1.5', 'x'].map(typedNumber)).toEqual([null, null, 0, 1.5, null]);
+        // A decimal comma, whatever the browser speaks.
+        expect(['0,25', '-1,5', '1.234,5'].map(typedNumber)).toEqual([0.25, -1.5, null]);
     });
 
     it('send a resource with null where the settings hold', () => {
@@ -154,12 +159,23 @@ describe('forms', () => {
         expect(resourceProblem({ ...f, code: '' })).toBe('code');
         expect(resourceProblem({ ...f, services: [{ service_id: 0, run_tag_id: 1, power_tag_id: null }] })).toBe('service');
         expect(resourceProblem({ ...f, services: [{ service_id: 1, run_tag_id: null, power_tag_id: null }] })).toBe('service_tag');
+        // What is no number is told, not taken for an empty field.
+        expect(resourceProblem({ ...f, lead_min: '10m' })).toBe('number');
+    });
+
+    it('send the days of the fixed hours, none for every day', () => {
+        const r: Resource = resource({ fixed_days: [1, 5] });
+        expect(resourceInput(resourceForm(r)).fixed_days).toEqual([1, 5]);
+        expect(resourceInput(resourceForm()).fixed_days).toEqual([]);
+        expect(resourceInput({ ...resourceForm(), fixed_days: [0, 1, 2, 3, 4, 5, 6] }).fixed_days).toEqual([]);
     });
 
     it('tell a service at no price from one at the organization\'s', () => {
         const f = { ...serviceForm(), code: 'air' };
-        expect(serviceInput(f)).toEqual({ code: 'AIR', name: '', rate_per_hour: 0, price_kwh: null });
-        expect(serviceInput({ ...f, price_kwh: '0' }).price_kwh).toBe(0);
+        expect(serviceInput(f)).toEqual({ code: 'AIR', name: '', rate_per_hour: 0, price_kwh: null, run_threshold_kw: 0.5 });
+        expect(serviceInput({ ...f, price_kwh: '0', run_threshold_kw: '0' })).toMatchObject({ price_kwh: 0, run_threshold_kw: 0 });
+        expect(serviceInput({ ...f, price_kwh: '0,2875' }).price_kwh).toBe(0.2875);
+        expect([f, { ...f, code: ' ' }, { ...f, price_kwh: '0,25 €' }].map(serviceProblem)).toEqual([null, 'code', 'number']);
     });
 
     it('do not take an empty setting for a 0', () => {
@@ -167,6 +183,7 @@ describe('forms', () => {
         expect(settingsInput(f)).toMatchObject({ lead_min: 30, lag_min: 0, price_kwh: 0.2 });
         expect(settingsInput({ ...f, lead_min: '' })).toBeNull();
         expect(settingsInput({ ...f, default_min: '0' })).toBeNull();
+        expect(settingsInput({ ...f, price_kwh: '0,31' })?.price_kwh).toBe(0.31);
         expect(settingsInput({ ...f, timezone: '' })?.timezone).toBe('Europe/Rome');
     });
 });
@@ -190,11 +207,14 @@ describe('connectors', () => {
     });
 
     it('send only the fields of the rows they read', () => {
-        const f = { ...connectorForm(c), events: true, start_values: 'IN, arrival', mapping: { ...c.mapping, time: ' when ', title: ' ' } };
+        const f = { ...connectorForm(c), events: true, start_values: 'IN, arrival', mapping: { external_id: 'id', time: ' when ', title: ' ' } };
         const input = connectorInput(f);
         expect(input.mapping).toEqual({ external_id: 'id', time: 'when', event: 'event' });
         expect(input.config.format.start_values).toEqual(['IN', 'arrival']);
-        expect(connectorInput({ ...f, events: false }).mapping).toEqual({ external_id: 'id', start: 'begin' });
+        // An event's row may also carry a time of the booking: it is never removed in silence.
+        const both = { external_id: 'id', event: 'type', time: 't', end: 'expected_out' };
+        expect(connectorInput(connectorForm({ ...c, mapping: both })).mapping).toEqual(both);
+        expect(connectorInput({ ...f, events: false }).mapping).toEqual({ external_id: 'id' });
     });
 
     it('tell how the last run went', () => {
@@ -206,17 +226,35 @@ describe('connectors', () => {
 });
 
 describe('figures', () => {
-    const now = new Date(2026, 5, 10, 15);
-    const at = (y: number, m: number, d: number) => new Date(y, m, d).toISOString();
+    const now = Date.parse('2026-06-10T15:00:00Z');
+    const rome = (kind: Parameters<typeof figuresPeriod>[0], first = '', last = '', at = now) => figuresPeriod(kind, first, last, at, 'Europe/Rome');
 
     it('cover a period that never goes beyond now', () => {
-        expect(figuresPeriod('month', '', '', now)).toEqual({ from: at(2026, 5, 1), to: now.toISOString() });
-        expect(figuresPeriod('last_month', '', '', now)).toEqual({ from: at(2026, 4, 1), to: at(2026, 5, 1) });
-        expect(figuresPeriod('free', '2026-06-02', '2026-06-03', now)).toEqual({ from: at(2026, 5, 2), to: at(2026, 5, 4) });
-        expect(figuresPeriod('free', '2026-06-02', '2026-06-30', now)?.to).toBe(now.toISOString());
-        expect(figuresPeriod('free', '2026-06-03', '2026-06-02', now)).toBeNull();
-        expect(figuresPeriod('free', '2026-06-11', '2026-06-12', now)).toBeNull();
-        expect(figuresPeriod('free', '', '2026-06-02', now)).toBeNull();
+        expect(rome('month')).toEqual({ from: '2026-05-31T22:00:00.000Z', to: '2026-06-10T15:00:00.000Z' });
+        expect(rome('last_month')).toEqual({ from: '2026-04-30T22:00:00.000Z', to: '2026-05-31T22:00:00.000Z' });
+        expect(rome('free', '2026-06-02', '2026-06-03')).toEqual({ from: '2026-06-01T22:00:00.000Z', to: '2026-06-03T22:00:00.000Z' });
+        expect(rome('free', '2026-06-02', '2026-06-30')?.to).toBe('2026-06-10T15:00:00.000Z');
+        expect(rome('free', '2026-06-03', '2026-06-02')).toBeNull();
+        expect(rome('free', '2026-06-11', '2026-06-12')).toBeNull();
+        expect(rome('free', '', '2026-06-02')).toBeNull();
+    });
+
+    it('follow the days of the site, also when they are not the browser\'s', () => {
+        // Half past midnight of July in Rome, still June in London.
+        const july = Date.parse('2026-06-30T22:30:00Z');
+        expect(today(july, 'Europe/Rome')).toBe('2026-07-01');
+        expect(today(july, 'America/New_York')).toBe('2026-06-30');
+        expect(rome('month', '', '', july)?.from).toBe('2026-06-30T22:00:00.000Z');
+        expect(figuresPeriod('last_month', '', '', Date.parse('2027-01-15T12:00:00Z'), 'America/New_York')).toEqual({ from: '2026-12-01T05:00:00.000Z', to: '2027-01-01T05:00:00.000Z' });
+        // The days the clocks change are an hour longer and shorter.
+        const after = Date.parse('2026-12-01T00:00:00Z');
+        expect(rome('free', '2026-10-25', '2026-10-25', after)).toEqual({ from: '2026-10-24T22:00:00.000Z', to: '2026-10-25T23:00:00.000Z' });
+        expect(rome('free', '2026-03-29', '2026-03-29', after)).toEqual({ from: '2026-03-28T23:00:00.000Z', to: '2026-03-29T22:00:00.000Z' });
+    });
+
+    it('show a price by the kWh with its decimals', () => {
+        expect([0.2875, 0.3, 0.004].map((v) => unitPrice(v, 'en', 'EUR'))).toEqual(['€0.2875', '€0.30', '€0.004']);
+        expect(unitPrice(0.25, 'en', 'crediti')).toBe('0.25 crediti');
     });
 
     it('keep apart what nobody can be charged for', () => {

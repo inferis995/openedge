@@ -16,10 +16,11 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { useNow } from '@/hooks/useNow';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
-import { bookingLabel, byDay, sourceName, spanText, viewPeriod, type BookingView } from '@/lib/resources';
+import { bookingLabel, byDay, distinct, sourceName, spanText, viewPeriod, type BookingView } from '@/lib/resources';
 import { cn } from '@/lib/utils';
 import { periodText } from '@/lib/verticals';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -39,11 +40,14 @@ export default function ResourceBookingsPage() {
     const reread = useReread();
     const now = useNow();
     const [view, setView] = useState<BookingView>('day');
-    const [day, setDay] = useState(() => startOfDay(new Date()));
+    // null: today, whatever day it becomes while the page stays open.
+    const [picked, setPicked] = useState<Date | null>(null);
+    const day = picked ?? startOfDay(now);
+    const setDay = (d: Date) => setPicked(isSameDay(d, now) ? null : d);
     const [resource, setResource] = useState('');
     const [customer, setCustomer] = useState('');
     const [editing, setEditing] = useState<Booking | 'new' | null>(null);
-    const { data: resources = [] } = useResources();
+    const { data: resources } = useResources();
     const period = viewPeriod(view, day);
     const range = { from: period.from.toISOString(), to: period.to.toISOString() };
     const list = useQuery({
@@ -54,7 +58,7 @@ export default function ResourceBookingsPage() {
     });
     const all = useMemo(() => list.data ?? [], [list.data]);
     // What is chosen stays among the choices, also on a day without it.
-    const codes = useMemo(() => distinct([...resources.map((r) => r.code), ...all.map((b) => b.resource), resource]), [resources, all, resource]);
+    const codes = useMemo(() => distinct([...(resources ?? []).map((r) => r.code), ...all.map((b) => b.resource), resource]), [resources, all, resource]);
     const customers = useMemo(() => distinct([...all.map((b) => b.customer), customer]), [all, customer]);
     const change = useMutation({
         mutationFn: ({ b, cancelled }: { b: Booking; cancelled: boolean }) => resourcesApi.saveBooking({ cancelled }, b.id),
@@ -71,9 +75,11 @@ export default function ResourceBookingsPage() {
     const lang = i18n.language;
     const step = view === 'week' ? 7 : 1;
     const shown = all.filter((b) => (!resource || b.resource === resource) && (!customer || b.customer === customer));
+    const unknown = (b: Booking) => !!b.resource && !!resources && !resources.some((r) => r.code === b.resource);
     const askCancel = async (b: Booking) => {
+        const from = sourceName(b, t('res.bk.api_name'));
         if (await confirmAction({
-            title: t('res.bk.cancel_title', { what: bookingLabel(b) }), description: t('res.bk.cancel_help'),
+            title: t('res.bk.cancel_title', { what: bookingLabel(b) }), description: [t('res.bk.cancel_help'), from && t('res.bk.cancel_imported', { name: from })].filter(Boolean).join(' '),
             confirmLabel: t('res.bk.cancel_ok'), cancelLabel: t('res.bk.cancel_no'),
         })) change.mutate({ b, cancelled: true });
     };
@@ -89,7 +95,7 @@ export default function ResourceBookingsPage() {
             <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1">
                     <Button size="icon" variant="outline" className="size-9" aria-label={t('res.bk.prev')} onClick={() => setDay(addDays(day, -step))}><ChevronLeft className="size-4" aria-hidden /></Button>
-                    <Button size="sm" variant="outline" onClick={() => setDay(startOfDay(new Date()))}>{t('res.bk.today')}</Button>
+                    <Button size="sm" variant="outline" onClick={() => setPicked(null)}>{t('res.bk.today')}</Button>
                     <Button size="icon" variant="outline" className="size-9" aria-label={t('res.bk.next')} onClick={() => setDay(addDays(day, step))}><ChevronRight className="size-4" aria-hidden /></Button>
                 </div>
                 <Input type="date" className="h-9 w-40" aria-label={t('res.bk.pick_day')} value={format(day, DATE)}
@@ -132,7 +138,10 @@ export default function ResourceBookingsPage() {
                                     return (
                                         <li key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 p-3 md:grid-cols-[11rem_9rem_minmax(0,1fr)_11rem_auto]">
                                             <span className="text-sm tabular-nums">{spanText(b.from, b.to, lang, g.day)}</span>
-                                            <span className="col-start-1 min-w-0 break-words text-sm font-medium md:col-start-auto">{b.resource}</span>
+                                            <span className="col-start-1 min-w-0 break-words text-sm font-medium md:col-start-auto">
+                                                {b.resource}
+                                                {unknown(b) && <StatusBadge tone="warning" dot={false} className="whitespace-normal">{t('res.bk.unknown_mark')}</StatusBadge>}
+                                            </span>
                                             <div className="col-start-1 min-w-0 md:col-start-auto">
                                                 <p className={cn('break-words text-sm', b.cancelled && 'text-muted-foreground line-through')}>{bookingLabel(b)}</p>
                                                 {details && <p className="break-words text-xs text-muted-foreground">{details}</p>}
@@ -163,5 +172,3 @@ export default function ResourceBookingsPage() {
         </div>
     );
 }
-
-const distinct = (words: string[]) => [...new Set(words.filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));

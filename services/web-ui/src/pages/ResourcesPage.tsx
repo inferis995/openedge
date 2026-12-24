@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/page-state';
+import { ErrorState, QueryState } from '@/components/ui/page-state';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import { usePagination } from '@/hooks/useDataTable';
 import { useNow } from '@/hooks/useNow';
@@ -70,6 +70,8 @@ export default function ResourcesPage() {
             <PageHeader title={t('res.title')} icon={DoorOpen} description={t('res.help')}
                 secondaryActions={isAdmin && settings.data && <Button size="sm" variant="outline" onClick={() => setConfiguring(true)}><Settings className="size-4" aria-hidden /> {t('res.settings')}</Button>}
                 actions={isAdmin && all.length > 0 && add} />
+            {all.length > 0 && actions.error && <ErrorState className="py-4" title={t('res.actions_failed')} error={actions.error} onRetry={() => void actions.refetch()} />}
+            {isAdmin && settings.error && <ErrorState className="py-4" title={t('res.settings_failed')} error={settings.error} onRetry={() => void settings.refetch()} />}
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} errorTitle={t('res.load_failed')} skeleton="cards">
                 {all.length === 0 ? (
                     <EmptyState icon={DoorOpen} title={t('res.empty.title')} description={t('res.empty.help')}
@@ -80,7 +82,7 @@ export default function ResourcesPage() {
                             <KpiTile label={t('res.kpi.count')} value={all.length} />
                             <KpiTile label={t('res.kpi.on')} value={all.filter((r) => r.state === 'on').length} />
                             <KpiTile label={t('res.kpi.forced')} value={forced} tone={forced ? 'warning' : undefined} help={t('res.kpi.forced_help')} />
-                            <KpiTile label={t('res.kpi.failed')} value={failed} tone={failed ? 'critical' : undefined} help={t('res.kpi.failed_help')} />
+                            <KpiTile label={t('res.kpi.failed')} value={actions.data && !actions.error ? failed : '—'} tone={failed ? 'critical' : undefined} help={t('res.kpi.failed_help')} />
                         </KpiGrid>
                         <DataTableToolbar search={search} onSearch={setSearch} searchPlaceholder={t('res.search')} />
                         {rows.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{t('res.no_match')}</p>}

@@ -15,12 +15,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { showApiSuccess } from '@/lib/api-error-handler';
-import { resourceForm, resourceInput, resourceProblem, type ResourceForm } from '@/lib/resources';
-import { FormField, FormFooter, Refusal, TagField } from './common';
+import { resourceForm, resourceInput, resourceProblem, WEEK, type ResourceForm } from '@/lib/resources';
+import { FormField, FormFooter, NumberInput, Refusal, TagField } from './common';
 import { useReread, useResources, useResourceSettings, useServices } from './useResources';
 
 export function ResourceDialog({ resource, onClose }: { resource?: Resource; onClose: () => void }) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const reread = useReread();
     const { data: sites = [] } = useOrgSites();
     const { data: tags = [] } = useOrgTags();
@@ -71,9 +71,9 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                         <TagField className="sm:col-span-2" label={t('res.form.command_tag')} value={f.command_tag_id} onChange={setCommand} />
                         {f.command_tag_id !== null && (
                             <>
-                                <FormField id="rs-on_value" label={t('res.form.on_value')}><Input {...text('on_value')} type="number" step="any" placeholder="1" /></FormField>
-                                <FormField id="rs-off_value" label={t('res.form.off_value')}>
-                                    <Input {...text('off_value')} type="number" step="any" placeholder="0" disabled={f.off_mode === 'release'} />
+                                <FormField id="rs-on_value" label={t('res.form.on_value')}><NumberInput {...text('on_value')} signed placeholder="1" /></FormField>
+                                <FormField id="rs-off_value" label={t('res.form.off_value')} hint={f.off_mode === 'release' && t('res.form.off_value_release')}>
+                                    <NumberInput {...text('off_value')} signed placeholder="0" />
                                 </FormField>
                                 {(bacnet || f.off_mode === 'release') && (
                                     <FormField id="rs-off-mode" label={t('res.form.off_mode')} className="sm:col-span-2">
@@ -83,8 +83,8 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                                         </NativeSelect>
                                     </FormField>
                                 )}
-                                <FormField id="rs-lead_min" label={t('res.form.lead')}><Input {...text('lead_min')} type="number" min={0} step="any" placeholder={settings && String(settings.lead_min)} /></FormField>
-                                <FormField id="rs-lag_min" label={t('res.form.lag')}><Input {...text('lag_min')} type="number" min={0} step="any" placeholder={settings && String(settings.lag_min)} /></FormField>
+                                <FormField id="rs-lead_min" label={t('res.form.lead')}><NumberInput {...text('lead_min')} placeholder={settings && String(settings.lead_min)} /></FormField>
+                                <FormField id="rs-lag_min" label={t('res.form.lag')}><NumberInput {...text('lag_min')} placeholder={settings && String(settings.lag_min)} /></FormField>
                                 <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">{t('res.form.times_hint')}</p>
                             </>
                         )}
@@ -102,7 +102,18 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                         <p className="col-span-full text-sm text-muted-foreground">{t('res.form.compare_help')}</p>
                         <FormField id="rs-fixed_start" label={t('res.form.fixed_start')}><Input {...text('fixed_start')} type="time" /></FormField>
                         <FormField id="rs-fixed_end" label={t('res.form.fixed_end')}><Input {...text('fixed_end')} type="time" /></FormField>
-                        <FormField id="rs-power_kw" label={t('res.form.power')} className="max-sm:col-span-2"><Input {...text('power_kw')} type="number" min={0} step="any" placeholder="0" /></FormField>
+                        <FormField id="rs-power_kw" label={t('res.form.power')} className="max-sm:col-span-2"><NumberInput {...text('power_kw')} placeholder="0" /></FormField>
+                        <div role="group" aria-label={t('res.form.days')} className="col-span-full grid gap-1">
+                            <span className="text-sm font-medium leading-5">{t('res.form.days')}</span>
+                            <div className="flex flex-wrap gap-1">
+                                {WEEK.map((d) => (
+                                    <Button key={d} type="button" size="sm" className="min-w-11" variant={f.fixed_days.includes(d) ? 'secondary' : 'outline'} aria-pressed={f.fixed_days.includes(d)}
+                                        onClick={() => set({ fixed_days: WEEK.filter((x) => (x === d) !== f.fixed_days.includes(x)) })}>
+                                        {new Date(2023, 0, 1 + d).toLocaleDateString(i18n.language, { weekday: 'short' })}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
                         <TagField className="col-span-full" label={t('res.form.avail_tag')} value={f.avail_tag_id} onChange={(id) => set({ avail_tag_id: id })} hint={t('res.form.avail_hint')} />
                     </fieldset>
 

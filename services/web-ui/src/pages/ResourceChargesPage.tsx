@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { format, startOfMonth, subMonths } from 'date-fns';
 import { useTranslation } from 'react-i18next';
 import { Receipt } from 'lucide-react';
 
@@ -8,6 +7,7 @@ import { resourcesApi, type ResourceKpis } from '@/api/resources';
 import { NativeSelect } from '@/components/mes/common';
 import { ChargesTable } from '@/components/resources/ChargesTable';
 import { FormField } from '@/components/resources/common';
+import { useResourceSettings } from '@/components/resources/useResources';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
@@ -15,7 +15,7 @@ import { QueryState } from '@/components/ui/page-state';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
 import { money, num } from '@/lib/buildings';
-import { figuresPeriod, totals, type PeriodKind } from '@/lib/resources';
+import { dayAfter, figuresPeriod, monthOf, today, totals, unitPrice, type PeriodKind } from '@/lib/resources';
 import { periodText } from '@/lib/verticals';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
@@ -23,17 +23,19 @@ import { useNavigationStore } from '@/stores/useNavigationStore';
 // (docs/modules/RESOURCES.md): the services charged to each customer, the
 // hours not run thanks to the bookings, how much the resources are used.
 
-const DATE = 'yyyy-MM-dd';
-
 export default function ResourceChargesPage() {
     const { t, i18n } = useTranslation();
     const { selectedOrgId } = useNavigationStore();
     // The instant the page was opened: a period that moved with the clock would be computed again at every render.
-    const [now] = useState(() => new Date());
+    const [now] = useState(() => Date.now());
     const [kind, setKind] = useState<PeriodKind>('month');
-    const [first, setFirst] = useState(() => format(startOfMonth(now), DATE));
-    const [last, setLast] = useState(() => format(now, DATE));
-    const period = useMemo(() => figuresPeriod(kind, first, last, now), [kind, first, last, now]);
+    const settings = useResourceSettings();
+    // The days and the months are the site's, as the monthly report's: from another country the figures are the same.
+    const zone = settings.data?.timezone ?? (settings.error ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined);
+    const day = today(now, zone ?? 'UTC');
+    const [chosen, setChosen] = useState<{ first?: string; last?: string }>({});
+    const { first = monthOf(day), last = day } = chosen;
+    const period = useMemo(() => (zone ? figuresPeriod(kind, first, last, now, zone) : null), [kind, first, last, now, zone]);
     const ask = { enabled: !!selectedOrgId, staleTime: 60_000 };
     const key = (what: string) => ['resources', selectedOrgId, what, period?.from, period?.to];
     const charges = useQuery({ queryKey: key('charges'), queryFn: period ? () => resourcesApi.charges(period) : skipToken, ...ask });
@@ -42,8 +44,8 @@ export default function ResourceChargesPage() {
     if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('bld.pick_org')}</p>;
 
     const lang = i18n.language;
-    const label = kind === 'free' ? (period ? periodText({ from: first, to: format(new Date(Date.parse(`${last}T12:00`) + 86_400_000), DATE) }, lang) : undefined)
-        : (kind === 'month' ? now : subMonths(startOfMonth(now), 1)).toLocaleDateString(lang, { month: 'long', year: 'numeric' });
+    const label = kind === 'free' ? (period ? periodText({ from: first, to: dayAfter(last) }, lang) : undefined)
+        : new Date(kind === 'month' ? day : dayAfter(monthOf(day), -1)).toLocaleDateString(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' });
     const c = charges.data;
     const sums = c && totals(c);
     const s = savings.data;
@@ -60,12 +62,13 @@ export default function ResourceChargesPage() {
                 </FormField>
                 {kind === 'free' && (
                     <>
-                        <FormField id="ch-first" label={t('res.ch.first')}><Input id="ch-first" type="date" className="w-40" max={format(now, DATE)} value={first} onChange={(e) => setFirst(e.target.value)} /></FormField>
-                        <FormField id="ch-last" label={t('res.ch.last')}><Input id="ch-last" type="date" className="w-40" max={format(now, DATE)} value={last} onChange={(e) => setLast(e.target.value)} /></FormField>
+                        <FormField id="ch-first" label={t('res.ch.first')}><Input id="ch-first" type="date" className="w-40" max={day} value={first} onChange={(e) => setChosen({ ...chosen, first: e.target.value })} /></FormField>
+                        <FormField id="ch-last" label={t('res.ch.last')}><Input id="ch-last" type="date" className="w-40" max={day} value={last} onChange={(e) => setChosen({ ...chosen, last: e.target.value })} /></FormField>
                     </>
                 )}
+                {zone && <p className="pb-2 text-xs text-muted-foreground">{t('res.ch.zone', { zone })}</p>}
             </div>
-            {!period ? <p role="status" className="text-sm text-muted-foreground">{t('res.ch.no_period')}</p> : (
+            {zone && !period ? <p role="status" className="text-sm text-muted-foreground">{t('res.ch.no_period')}</p> : (
                 <>
                     <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
                         <KpiTile label={t('res.ch.kpi.charged')} value={money(sums?.charged, lang, c?.currency)} period={label} help={t('res.ch.kpi.charged_help')} />
@@ -84,7 +87,7 @@ export default function ResourceChargesPage() {
                                 <>
                                     <ChargesTable report={c} />
                                     <p className="text-xs text-muted-foreground">
-                                        {t(`res.ch.price_${c.price_source}`, { price: c.price_kwh.toLocaleString(lang, { maximumFractionDigits: 4 }) + ` ${c.currency}` })} {t('res.ch.today_rates')}
+                                        {t(`res.ch.price_${c.price_source}`, { price: unitPrice(c.price_kwh, lang, c.currency) })} {t('res.ch.today_rates')}
                                     </p>
                                 </>
                             ))}

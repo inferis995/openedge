@@ -15,8 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { money } from '@/lib/buildings';
 import { confirmAction } from '@/lib/confirm';
-import { serviceForm, serviceInput } from '@/lib/resources';
-import { FormField, FormFooter, Refusal } from './common';
+import { RUN_THRESHOLD_KW, serviceForm, serviceInput, serviceProblem, unitPrice } from '@/lib/resources';
+import { FormField, FormFooter, NumberInput, Refusal } from './common';
 import { useReread, useResourceSettings, useServices } from './useResources';
 
 export function ServiceDialog({ service, onClose }: { service?: Service; onClose: () => void }) {
@@ -27,6 +27,7 @@ export function ServiceDialog({ service, onClose }: { service?: Service; onClose
         mutationFn: () => resourcesApi.saveService(serviceInput(f), service?.id),
         onSuccess: () => { reread(); showApiSuccess(t('res.saved')); onClose(); },
     });
+    const problem = serviceProblem(f);
     const field = (k: keyof typeof f) => ({ id: `sv-${k}`, value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -35,11 +36,14 @@ export function ServiceDialog({ service, onClose }: { service?: Service; onClose
                 <form id="service" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
                     <FormField id="sv-code" label={t('res.service.code')}><Input {...field('code')} maxLength={64} autoComplete="off" /></FormField>
                     <FormField id="sv-name" label={t('res.service.name')}><Input {...field('name')} maxLength={120} /></FormField>
-                    <FormField id="sv-rate_per_hour" label={t('res.service.rate')}><Input {...field('rate_per_hour')} type="number" min={0} step="any" placeholder="0" /></FormField>
-                    <FormField id="sv-price_kwh" label={t('res.service.price')} hint={t('res.service.price_hint')}><Input {...field('price_kwh')} type="number" min={0} step="any" /></FormField>
+                    <FormField id="sv-rate_per_hour" label={t('res.service.rate')}><NumberInput {...field('rate_per_hour')} placeholder="0" /></FormField>
+                    <FormField id="sv-price_kwh" label={t('res.service.price')} hint={t('res.service.price_hint')}><NumberInput {...field('price_kwh')} /></FormField>
+                    <FormField id="sv-run_threshold_kw" label={t('res.service.threshold')} hint={t('res.service.threshold_hint')} className="sm:col-span-2">
+                        <NumberInput {...field('run_threshold_kw')} placeholder={String(RUN_THRESHOLD_KW)} />
+                    </FormField>
                     <div className="sm:col-span-2"><Refusal error={save.error} /></div>
                 </form>
-                <FormFooter form="service" problem={f.code.trim() ? null : t('res.service.problem')} pending={save.isPending} onClose={onClose} />
+                <FormFooter form="service" problem={problem && t(`res.service.problem.${problem}`)} pending={save.isPending} onClose={onClose} />
             </DialogContent>
         </Dialog>
     );
@@ -62,7 +66,6 @@ export function ServicesSection({ resources }: { resources: Resource[] }) {
         if (used) { showApiError(new Error(t('res.service.in_use', { code: s.code, resources: used }))); return; }
         if (await confirmAction({ title: t('res.service.delete_title', { code: s.code }), destructive: true })) remove.mutate(s.id);
     };
-    const price = (v: number) => money(v, i18n.language, settings?.currency);
     return (
         <Section title={t('res.service.title')} description={t('res.service.help')}
             actions={<Button size="sm" variant="outline" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('res.service.new')}</Button>}>
@@ -83,9 +86,9 @@ export function ServicesSection({ resources }: { resources: Resource[] }) {
                                 {(services.data ?? []).map((s) => (
                                     <TableRow key={s.id}>
                                         <TableCell><span className="font-medium">{s.code}</span>{s.name && <div className="text-xs text-muted-foreground">{s.name}</div>}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{price(s.rate_per_hour)}</TableCell>
+                                        <TableCell className="text-right tabular-nums">{money(s.rate_per_hour, i18n.language, settings?.currency)}</TableCell>
                                         <TableCell className="text-right tabular-nums">
-                                            {s.price_kwh === null ? <span className="text-muted-foreground">{t('res.service.price_org')}</span> : price(s.price_kwh)}
+                                            {s.price_kwh === null ? <span className="text-muted-foreground">{t('res.service.price_org')}</span> : unitPrice(s.price_kwh, i18n.language, settings?.currency)}
                                         </TableCell>
                                         <TableCell className="text-sm text-muted-foreground">{offeredBy(s) || '—'}</TableCell>
                                         <TableCell className="whitespace-nowrap text-right">

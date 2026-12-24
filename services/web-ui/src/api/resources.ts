@@ -27,7 +27,7 @@ export interface ResourceInput {
     command_tag_id: number | null;
     on_value: number;
     off_value: number;
-    /** release: gives a BACnet point back to its schedule. */
+    /** release: at the end of a booking a BACnet point goes back to its schedule. */
     off_mode: 'write' | 'release';
     /** null: the settings'. */
     lead_min: number | null;
@@ -36,6 +36,8 @@ export interface ResourceInput {
     /** HH:MM, the hours it would keep without bookings. */
     fixed_start: string;
     fixed_end: string;
+    /** The days of those hours, 0 Sunday … 6 Saturday; none: every day. */
+    fixed_days: number[];
     avail_tag_id: number | null;
     services: Pick<ServicePoint, 'service_id' | 'run_tag_id' | 'power_tag_id'>[];
     enabled: boolean;
@@ -111,13 +113,15 @@ export interface BookingInput {
     cancelled?: boolean;
 }
 
-export interface SavedBooking extends Booking { new: boolean; overlaps: Booking[] }
+export interface SavedBooking extends Booking { new: boolean; overlaps: Booking[]; unknown_resource?: boolean }
 
 export interface ResourcePlan {
     resource: Resource;
     bookings: Booking[];
     windows: RunWindow[];
     actions: ResourceAction[];
+    /** The last command that went through before the period, '' for none. */
+    before: '' | OnOff;
     desired: OnOff;
     next?: RunWindow;
 }
@@ -134,7 +138,14 @@ export interface ResourceSettings {
 }
 
 /** price_kwh null: the organization's price. */
-export interface ServiceInput { code: string; name: string; rate_per_hour: number; price_kwh: number | null }
+export interface ServiceInput {
+    code: string;
+    name: string;
+    rate_per_hour: number;
+    price_kwh: number | null;
+    /** The power over which it counts as running where only its power is metered. */
+    run_threshold_kw: number;
+}
 export interface Service extends ServiceInput { id: number }
 
 export interface ConnectorFormat {
@@ -172,15 +183,25 @@ export interface Connector extends Omit<ConnectorInput, 'secret'> {
     last_status: string;
 }
 
-export interface ImportResult { records: number; created: number; updated: number; unchanged: number; errors: number; notes?: string[] }
+export interface ImportResult {
+    records: number;
+    created: number;
+    updated: number;
+    unchanged: number;
+    errors: number;
+    notes?: string[];
+    /** The codes read that no resource has, the first 20. */
+    unknown_resources?: string[];
+}
 
 export interface Usage { sessions: number; hours: number; kwh: number; energy_cost: number; time_cost: number; total: number }
 export interface ChargeLine extends Usage { service: string; name: string }
 
 /** What a customer, or one booking, owes. */
 export interface Charge extends Usage {
-    /** '' for what nobody had booked. */
+    /** '' for a booking without one, and for what nobody had booked. */
     customer: string;
+    /** Left out for what nobody had booked: one of these for each resource. */
     booking_id?: number;
     booking?: string;
     resource?: string;

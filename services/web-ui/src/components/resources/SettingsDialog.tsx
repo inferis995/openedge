@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { showApiSuccess } from '@/lib/api-error-handler';
 import { DEFAULT_TIMEZONE, settingsForm, settingsInput, type SettingsForm } from '@/lib/resources';
-import { FormField, FormFooter, Refusal, TagField } from './common';
+import { FormField, FormFooter, NumberInput, Refusal, TagField } from './common';
 import { useReread } from './useResources';
 
 export function SettingsDialog({ settings, onClose }: { settings: ResourceSettings; onClose: () => void }) {
@@ -26,7 +26,7 @@ export function SettingsDialog({ settings, onClose }: { settings: ResourceSettin
     });
     const number = (k: 'lead_min' | 'lag_min' | 'default_min' | 'merge_gap_min' | 'price_kwh', label: string, hint: string) => (
         <FormField id={`st-${k}`} label={label} hint={hint}>
-            <Input id={`st-${k}`} type="number" min={0} step="any" value={f[k]} onChange={(e) => set({ [k]: e.target.value })} />
+            <NumberInput id={`st-${k}`} value={f[k]} onChange={(e) => set({ [k]: e.target.value })} />
         </FormField>
     );
     return (

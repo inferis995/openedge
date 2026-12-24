@@ -6,6 +6,8 @@
     "new": "Nuova risorsa",
     "edit": "Modifica {{code}}",
     "load_failed": "Le risorse non sono state caricate",
+    "actions_failed": "I comandi inviati non sono stati caricati",
+    "settings_failed": "Le impostazioni non sono state caricate",
     "saved": "Salvato",
     "deleted": "Eliminato",
     "refused": "Non salvato: correggi e riprova.",
@@ -35,7 +37,8 @@
       "on": "Accesa",
       "off": "Spenta",
       "never": "Mai comandata",
-      "since": "dalle {{at}}"
+      "since": "dalle {{at}}",
+      "since_date": "dal {{at}}"
     },
     "run": {
       "waiting_on": "In accensione",
@@ -49,15 +52,20 @@
     },
     "why": {
       "manual_until": "Forzata a mano da {{by}} fino alle {{at}}",
+      "manual_until_date": "Forzata a mano da {{by}} fino al {{at}}",
       "manual": "Forzata a mano da {{by}}, senza scadenza",
       "booking": "Prenotata fino alle {{at}}: {{what}}",
+      "booking_date": "Prenotata fino al {{at}}: {{what}}",
       "before": "Si prepara per le {{at}}: {{what}}",
+      "before_date": "Si prepara per il {{at}}: {{what}}",
       "after": "Appena finita: {{what}}",
       "unnamed": "Dentro una finestra di prenotazione, fino alle {{at}}",
+      "unnamed_date": "Dentro una finestra di prenotazione, fino al {{at}}",
       "none": "Nessuna prenotazione adesso"
     },
     "next_none": "Nessuna nelle prossime 24 ore",
     "failure": "Ultimo tentativo alle {{at}}: {{detail}}",
+    "failure_date": "Ultimo tentativo il {{at}}: {{detail}}",
     "attempts_one": "{{count}} tentativo",
     "attempts_other": "{{count}} tentativi",
     "show_plan": "Mostra il piano",
@@ -117,6 +125,7 @@
       "command_tag": "Tag di comando",
       "on_value": "Valore di acceso",
       "off_value": "Valore di spento",
+      "off_value_release": "Si scrive quando qualcuno la spegne a mano.",
       "off_mode": "Per spegnere",
       "off_write": "Scrivi il valore di spento",
       "off_release": "Rilascia il punto BACnet al suo programma",
@@ -126,9 +135,10 @@
       "enabled": "Comandi attivi",
       "enabled_hint": "Spento, la risorsa si può configurare senza comandare nulla. Non conta nell'utilizzo.",
       "compare": "Orario fisso e potenza",
-      "compare_help": "L'orario che terrebbe senza prenotazioni: da qui si calcolano risparmio e utilizzo.",
+      "compare_help": "L'orario che terrebbe senza prenotazioni, nei giorni scelti: da qui si calcolano risparmio e utilizzo.",
       "fixed_start": "Dalle",
       "fixed_end": "Alle",
+      "days": "Giorni",
       "power": "Potenza da accesa (kW)",
       "avail_tag": "Tag di disponibilità",
       "avail_hint": "Vale 1 finché la risorsa si può usare.",
@@ -145,6 +155,8 @@
       "clear_tag": "Togli il tag da {{label}}",
       "problem": {
         "code": "Manca il codice.",
+        "number": "Un numero non è valido.",
+        "days": "Scegli almeno un giorno.",
         "service": "Scegli il servizio in ogni riga.",
         "service_tag": "Ogni servizio ha bisogno di almeno un tag."
       }
@@ -161,11 +173,16 @@
       "rate": "Tariffa oraria",
       "price": "Prezzo per kWh",
       "price_hint": "Vuoto: il prezzo dell'organizzazione. 0: l'energia non si addebita.",
+      "threshold": "In uso oltre (kW)",
+      "threshold_hint": "Per chi ha solo il tag di potenza: sotto questo valore il servizio è fermo. 0: conta ogni potenza.",
       "price_org": "dell'organizzazione",
       "used_by": "Offerto da",
       "delete_title": "Eliminare il servizio {{code}}?",
       "in_use": "{{code}} è ancora offerto da {{resources}}: toglilo prima da lì.",
-      "problem": "Manca il codice."
+      "problem": {
+        "code": "Manca il codice.",
+        "number": "Un numero non è valido."
+      }
     },
     "set": {
       "title": "Impostazioni delle risorse",
@@ -184,7 +201,7 @@
       "currency": "Valuta",
       "energy_tag": "Contatore di energia",
       "energy_hint": "Per i kWh per persona, se il modulo Energia non ha un contatore generale.",
-      "problem": "Compila tutti i valori. La durata è più di 0."
+      "problem": "Compila tutti i valori con numeri validi. La durata è più di 0."
     },
     "bk": {
       "title": "Prenotazioni",
@@ -227,6 +244,7 @@
       "cancel": "Annulla la prenotazione",
       "cancel_title": "Annullare la prenotazione {{what}}?",
       "cancel_help": "Resta nell'elenco come annullata e la risorsa non si prepara più. Si può ripristinare.",
+      "cancel_imported": "Arriva da {{name}}: il prossimo aggiornamento da lì può ripristinarla. Annullala anche nell'altro sistema.",
       "cancel_ok": "Annulla la prenotazione",
       "cancel_no": "Lascia com'è",
       "cancelled_ok": "Prenotazione annullata",
@@ -238,6 +256,7 @@
       "end": "Fine",
       "zone": "Orari nel fuso di questo dispositivo ({{zone}}).",
       "unknown": "Nessuna risorsa ha ancora il codice {{code}}: la prenotazione varrà quando sarà configurata.",
+      "unknown_mark": "Codice senza risorsa",
       "imported": "Arriva da {{name}}: la prossima lettura rimette i campi che l'altro sistema invia.",
       "live": "L'altro sistema indica anche orari stimati o effettivi: valgono più di quelli previsti.",
       "problem": {
@@ -278,6 +297,7 @@
       "run_name": "Leggi ora {{name}}",
       "result": "Risultato della lettura",
       "result_notes": "Righe non importate",
+      "unknown": "Nessuna risorsa ha questi codici: {{codes}}. Le prenotazioni restano, e valgono da quando una risorsa avrà quel codice.",
       "failed_run": "Lettura non riuscita",
       "delete_title": "Eliminare il collegamento {{name}}?",
       "delete_help": "Le prenotazioni già lette restano.",
@@ -307,7 +327,7 @@
       "rows_booking": "una prenotazione, con inizio e fine",
       "rows_event": "un evento: una riga per l'inizio e una per la fine",
       "mapping": "Corrispondenza dei campi",
-      "mapping_help": "Per ogni dato, la colonna del file o la chiave del JSON. Vuoto: la colonna con il nome scritto in grigio.",
+      "mapping_help": "Per ogni dato, la colonna del file o la chiave del JSON. Più colonne si uniscono con +: data+ora. Vuoto: la colonna con il nome scritto in grigio.",
       "id_hint": "Obbligatorio nel file. Se una colonna sola non basta, uniscile con +: sala+data.",
       "more": "Mostra tutti i campi",
       "less": "Mostra i campi principali",
@@ -315,7 +335,7 @@
       "format_help": "Servono solo se i valori non sono quelli usuali. Le parole si separano con una virgola.",
       "time_layout": "Formato data e ora",
       "date_layout": "Formato della data",
-      "layout_hint": "In notazione Go: 02.01.2006 15:04",
+      "layout_hint": "Scrivi come si leggerebbe il 2 gennaio 2006 alle 15:04: 02.01.2006 15:04",
       "start_values": "Parole di inizio",
       "end_values": "Parole di fine",
       "cancel_values": "Stati che annullano",
@@ -358,6 +378,7 @@
       "month": "Questo mese",
       "last_month": "Mese scorso",
       "free": "Scegli le date",
+      "zone": "Giorni e mesi nel fuso orario {{zone}}.",
       "first": "Dal giorno",
       "last": "Al giorno",
       "no_period": "Scegli due date in ordine, non nel futuro.",

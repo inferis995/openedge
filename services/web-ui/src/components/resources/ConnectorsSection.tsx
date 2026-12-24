@@ -26,7 +26,7 @@ export function ConnectorsSection() {
     const { t, i18n } = useTranslation();
     const { selectedOrgId } = useNavigationStore();
     const reread = useReread();
-    const list = useQuery({ queryKey: ['resources', selectedOrgId, 'connectors'], queryFn: resourcesApi.connectors });
+    const list = useQuery({ queryKey: ['resources', selectedOrgId, 'connectors'], queryFn: resourcesApi.connectors, refetchInterval: 30_000 });
     const [editing, setEditing] = useState<Connector | 'new' | null>(null);
     const [result, setResult] = useState<ImportResult | null>(null);
     const file = useRef<HTMLInputElement>(null);
@@ -103,7 +103,7 @@ export function ConnectorsSection() {
 
 function ResultDialog({ result, onClose }: { result: ImportResult; onClose: () => void }) {
     const { t } = useTranslation();
-    const { records, created, updated, unchanged, errors, notes = [] } = result;
+    const { records, created, updated, unchanged, errors, notes = [], unknown_resources: unknown = [] } = result;
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent>
@@ -111,6 +111,11 @@ function ResultDialog({ result, onClose }: { result: ImportResult; onClose: () =
                     <DialogTitle>{t('res.conn.result')}</DialogTitle>
                     <DialogDescription>{t('res.conn.counts', { records, created, updated, unchanged, errors })}</DialogDescription>
                 </DialogHeader>
+                {unknown.length > 0 && (
+                    <p role="status" className="break-words rounded-md border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm">
+                        {t('res.conn.unknown', { codes: unknown.join(', ') })}
+                    </p>
+                )}
                 {notes.length > 0 && (
                     <div>
                         <p className="mb-1 text-sm font-semibold">{t('res.conn.result_notes')}</p>

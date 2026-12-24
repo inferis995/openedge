@@ -34,11 +34,11 @@ export function ConnectorDialog({ connector, onClose }: { connector?: Connector;
             <Input id={`cn-${k}`} placeholder={placeholder} value={f[k]} onChange={(e) => set({ [k]: e.target.value })} />
         </FormField>
     );
-    const skip = f.events ? SPAN_FIELDS : EVENT_FIELDS;
-    const main = f.events ? [...MAIN_FIELDS, ...EVENT_FIELDS] : MAIN_FIELDS;
-    const usable = fields.filter((k) => !skip.includes(k));
-    // One already mapped is always shown.
-    const shown = usable.filter((k) => all || main.includes(k) || f.mapping[k]);
+    // One already mapped is always shown, also while its column is typed anew.
+    const mapped = (k: string) => f.mapping[k] !== undefined;
+    const main = f.events ? [...MAIN_FIELDS.filter((k) => !SPAN_FIELDS.includes(k)), ...EVENT_FIELDS] : MAIN_FIELDS;
+    const usable = fields.filter((k) => (f.events ? !SPAN_FIELDS.includes(k) || mapped(k) : !EVENT_FIELDS.includes(k)));
+    const shown = usable.filter((k) => all || main.includes(k) || mapped(k));
     const legend = 'mb-1 text-sm font-semibold';
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>

@@ -9,21 +9,22 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { showApiSuccess } from '@/lib/api-error-handler';
-import { asCode, bookingForm, bookingInput, bookingLabel, bookingProblem, hasLiveTimes, sourceName, spanText, type BookingForm } from '@/lib/resources';
+import { asCode, bookingForm, bookingInput, bookingLabel, bookingProblem, distinct, hasLiveTimes, sourceName, spanText, type BookingForm } from '@/lib/resources';
 import { FormField, FormFooter, Refusal } from './common';
-import { useReread, useResources } from './useResources';
+import { useCustomers, useReread, useResources } from './useResources';
 
 export function BookingDialog({ booking, initial, customers, onClose }: {
     booking?: Booking;
     /** What a new one starts from: the resource looked at, the time. */
     initial?: Partial<Booking>;
-    /** The customers already used: the same name written twice in two ways is two customers to charge. */
+    /** The customers on screen, offered with those of the last months: one name written in two ways is two customers to charge. */
     customers: string[];
     onClose: () => void;
 }) {
     const { t, i18n } = useTranslation();
     const reread = useReread();
     const { data: resources } = useResources();
+    const { data: used = [] } = useCustomers();
     const [current, setCurrent] = useState(booking);
     const [f, setF] = useState(() => bookingForm(booking ?? initial));
     const [saved, setSaved] = useState<SavedBooking | null>(null);
@@ -87,7 +88,7 @@ export function BookingDialog({ booking, initial, customers, onClose }: {
                     <FormField id="bk-title" label={t('res.bk.what')} className="sm:col-span-2"><Input {...text('title')} maxLength={200} /></FormField>
                     <FormField id="bk-customer" label={t('res.bk.customer')}>
                         <Input {...text('customer')} list="bk-customers" maxLength={120} autoComplete="off" />
-                        <datalist id="bk-customers">{customers.map((c) => <option key={c} value={c} />)}</datalist>
+                        <datalist id="bk-customers">{distinct([...used, ...customers]).map((c) => <option key={c} value={c} />)}</datalist>
                     </FormField>
                     <FormField id="bk-people" label={t('res.bk.people')}><Input {...text('people')} type="number" min={0} step={1} /></FormField>
                     <div className="sm:col-span-2 empty:hidden"><Refusal error={save.error} /></div>

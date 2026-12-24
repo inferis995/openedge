@@ -1,5 +1,5 @@
 // The pieces the pages and the dialogs of Risorse e prenotazioni share.
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, X } from 'lucide-react';
 
@@ -7,6 +7,7 @@ import type { Booking, ResourceAction, ResourceStatus } from '@/api/resources';
 import { TagPicker } from '@/components/automation/common';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatApiError } from '@/lib/api-error-handler';
@@ -23,6 +24,11 @@ export function FormField({ id, label, hint, className, children }: { id: string
             {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </div>
     );
+}
+
+/** A number that may have decimals, typed as text and read by typedNumber. A phone's digits have no minus: signed keeps its letters. */
+export function NumberInput({ signed, ...props }: ComponentProps<typeof Input> & { signed?: boolean }) {
+    return <Input type="text" inputMode={signed ? 'text' : 'decimal'} autoComplete="off" {...props} />;
 }
 
 /** A tag picked, or none. */

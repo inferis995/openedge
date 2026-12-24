@@ -29,14 +29,14 @@ function wrap(ui: React.ReactNode) {
 const nothing = () => {};
 const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
 const refusal = (error: string) => ({ isAxiosError: true, response: { status: 400, data: { error } } });
-const login = (role: 'user' | 'admin') => useAuthStore.setState({ user: { id: 3, username: 'carla', role, org_id: 1 } as never });
+const login = (role: 'user' | 'admin', permissions = {}) => useAuthStore.setState({ user: { id: 3, username: 'carla', role, org_id: 1, permissions } as never });
 
 const room: ResourceStatus = {
     id: 1, code: 'SALA-1', name: 'Sala grande', kind: 'sala', site_id: null, command_tag_id: 7, on_value: 1, off_value: 0, off_mode: 'write', lead_min: null, lag_min: null,
-    power_kw: 4, fixed_start: '05:00', fixed_end: '23:00', avail_tag_id: null, services: [{ service_id: 3, code: 'POWER', name: 'Corrente', run_tag_id: null, power_tag_id: 9 }],
+    power_kw: 4, fixed_start: '05:00', fixed_end: '23:00', fixed_days: [], avail_tag_id: null, services: [{ service_id: 3, code: 'POWER', name: 'Corrente', run_tag_id: null, power_tag_id: 9 }],
     mode: 'auto', mode_until: null, mode_by: '', state: 'off', state_changed_at: null, enabled: true, desired: 'off',
 };
-const power: Service = { id: 3, code: 'POWER', name: 'Corrente', rate_per_hour: 0, price_kwh: null };
+const power: Service = { id: 3, code: 'POWER', name: 'Corrente', rate_per_hour: 0, price_kwh: null, run_threshold_kw: 0.5 };
 const booking = (id: number, title: string, more: Partial<Booking> = {}): Booking => ({
     id, external_id: `B-${id}`, title, resource: 'SALA-1', customer: 'Rossi', status: '', cancelled: false, start: inHours(-0.1), end: inHours(0.1),
     from: inHours(-0.1), to: inHours(0.1), source: 'manual', updated_at: inHours(-1), ...more,
@@ -65,7 +65,7 @@ beforeEach(async () => {
     vi.spyOn(resourcesApi, 'services').mockResolvedValue([power]);
     vi.spyOn(resourcesApi, 'connectors').mockResolvedValue([portal]);
     vi.spyOn(resourcesApi, 'fields').mockResolvedValue(['external_id', 'title', 'resource', 'start', 'end', 'event', 'time', 'actual_start']);
-    vi.spyOn(resourcesApi, 'plan').mockResolvedValue({ resource: room, bookings: [], windows: [], actions: [], desired: 'off' });
+    vi.spyOn(resourcesApi, 'plan').mockResolvedValue({ resource: room, bookings: [], windows: [], actions: [], before: '', desired: 'off' });
     vi.spyOn(resourcesApi, 'settings').mockResolvedValue({ timezone: 'Europe/Rome', lead_min: 30, lag_min: 5, default_min: 60, merge_gap_min: 15, price_kwh: 0.2, energy_tag_id: null, currency: 'EUR' });
     vi.spyOn(sitesApi, 'getByOrg').mockResolvedValue([]);
     vi.spyOn(tagsApi, 'getAllWithHierarchy').mockResolvedValue([]);
@@ -116,6 +116,27 @@ describe('a resource', () => {
         }), 1]);
     });
 
+    it('is compared on the days chosen, at least one', async () => {
+        const save = vi.spyOn(resourcesApi, 'save').mockResolvedValue(room as Resource);
+        wrap(<ResourceDialog resource={room} onClose={nothing} />);
+        const days = within(screen.getByRole('group', { name: 'Giorni' })).getAllByRole('button');
+        expect(days.map((d) => [d.textContent, d.getAttribute('aria-pressed')])).toEqual(['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'].map((d) => [d, 'true']));
+        fireEvent.click(days[5]);
+        fireEvent.click(days[6]);
+        press('Salva');
+        await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ fixed_days: [1, 2, 3, 4, 5] }), 1));
+        days.slice(0, 5).forEach((d) => fireEvent.click(d));
+        expect(screen.getByText('Scegli almeno un giorno.')).toBeTruthy();
+    });
+
+    it('that releases its point still has the value a hand puts it off with', async () => {
+        const save = vi.spyOn(resourcesApi, 'save').mockResolvedValue(room as Resource);
+        wrap(<ResourceDialog resource={{ ...room, off_mode: 'release' }} onClose={nothing} />);
+        set('Valore di spento', '2');
+        press('Salva');
+        await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ off_mode: 'release', off_value: 2 }), 1));
+    });
+
     it('needs a code, and a tag for each service it offers', async () => {
         wrap(<ResourceDialog onClose={nothing} />);
         expect(screen.getByText('Manca il codice.')).toBeTruthy();
@@ -144,7 +165,18 @@ describe('services and settings', () => {
         wrap(<ServiceDialog onClose={nothing} />);
         set('Codice', 'air');
         press('Salva');
-        await waitFor(() => expect(save).toHaveBeenCalledWith({ code: 'AIR', name: '', rate_per_hour: 0, price_kwh: null }, undefined));
+        await waitFor(() => expect(save).toHaveBeenCalledWith({ code: 'AIR', name: '', rate_per_hour: 0, price_kwh: null, run_threshold_kw: 0.5 }, undefined));
+    });
+
+    it('take a price with a comma, and the power over which a service runs', async () => {
+        const save = vi.spyOn(resourcesApi, 'saveService').mockResolvedValue(power);
+        wrap(<ServiceDialog service={power} onClose={nothing} />);
+        set('Prezzo per kWh', '0,2875');
+        set('In uso oltre (kW)', '1,5');
+        press('Salva');
+        await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ price_kwh: 0.2875, run_threshold_kw: 1.5 }), 3));
+        set('Prezzo per kWh', '0,25 euro');
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Salva' }).disabled).toBe(true);
     });
 
     it('are not saved with a value missing', async () => {
@@ -189,6 +221,14 @@ describe('a booking', () => {
         await waitFor(() => expect(close).toHaveBeenCalled());
         expect(save).toHaveBeenLastCalledWith({ end: new Date('2030-06-10T09:30').toISOString() }, 9);
     });
+
+    it('offers the customers of the last months, not only those on screen', async () => {
+        const read = vi.spyOn(resourcesApi, 'bookings').mockResolvedValue([booking(1, 'A', { customer: 'Acme Srl' }), booking(2, 'B', { customer: '' }), booking(3, 'C', { customer: 'Acme Srl' })]);
+        wrap(<BookingDialog customers={['Verdi']} onClose={nothing} />);
+        const choices = () => [...document.querySelectorAll('#bk-customers option')].map((o) => o.getAttribute('value'));
+        await waitFor(() => expect(choices()).toEqual(['Acme Srl', 'Verdi']));
+        expect(Date.now() - Date.parse(read.mock.calls[0][0]?.from ?? '')).toBeGreaterThan(80 * 24 * 3600_000);
+    });
 });
 
 describe('a connector', () => {
@@ -216,8 +256,17 @@ describe('a connector', () => {
         expect(screen.getByLabelText('Parole di inizio')).toBeTruthy();
     });
 
+    it('shows and keeps a time of the booking mapped for an event', async () => {
+        const mapping = { external_id: 'id', event: 'type', time: 't', end: 'expected_out' };
+        const save = vi.spyOn(resourcesApi, 'saveConnector').mockResolvedValue(portal);
+        wrap(<ConnectorDialog connector={{ ...portal, mapping }} onClose={nothing} />);
+        expect(((await screen.findByLabelText('Fine')) as HTMLInputElement).value).toBe('expected_out');
+        press('Salva');
+        await waitFor(() => expect(save.mock.calls[0][0].mapping).toEqual(mapping));
+    });
+
     it('tells how its last run went and what a file brought', async () => {
-        const load = vi.spyOn(resourcesApi, 'importFile').mockResolvedValue({ records: 2, created: 1, updated: 0, unchanged: 0, errors: 1, notes: ['record 2: no start'] });
+        const load = vi.spyOn(resourcesApi, 'importFile').mockResolvedValue({ records: 2, created: 1, updated: 0, unchanged: 0, errors: 1, notes: ['record 2: no start'], unknown_resources: ['SALA-8', 'SALA-9'] });
         wrap(<ConnectorsSection />);
         expect(await screen.findByText('pull: the server answered 503')).toBeTruthy();
         press('Importa un file con Portale');
@@ -226,6 +275,21 @@ describe('a connector', () => {
         expect(await screen.findByText('record 2: no start')).toBeTruthy();
         expect(load).toHaveBeenCalledWith(5, file);
         expect(screen.getByText('Letti 2: nuovi 1, cambiati 0, invariati 0, errori 1')).toBeTruthy();
+        expect(screen.getByText(/SALA-8, SALA-9/)).toBeTruthy();
+    });
+
+    it('reads again by itself how the runs go', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const read = vi.spyOn(resourcesApi, 'connectors').mockResolvedValue([{ ...portal, last_status: '', last_run_at: undefined }]);
+            wrap(<ConnectorsSection />);
+            expect(await screen.findByText('Mai letto')).toBeTruthy();
+            read.mockResolvedValue([portal]);
+            await vi.advanceTimersByTimeAsync(31_000);
+            expect(await screen.findByText('pull: the server answered 503')).toBeTruthy();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 
@@ -243,8 +307,71 @@ describe('the pages', () => {
         expect(screen.queryByText('Servizi')).toBeNull();
     });
 
-    it('say why a resource is not as it should be, and who holds it', async () => {
+    it('say when the commands and the settings were not read', async () => {
+        vi.spyOn(resourcesApi, 'actions').mockRejectedValue(new Error('timeout'));
+        vi.spyOn(resourcesApi, 'settings').mockRejectedValue(new Error('timeout'));
+        wrap(<ResourcesPage />);
+        expect(await screen.findByText('I comandi inviati non sono stati caricati')).toBeTruthy();
+        expect(await screen.findByText('Le impostazioni non sono state caricate')).toBeTruthy();
+        // Not 0: how many failed is not known.
+        expect(screen.getByText('Comandi non riusciti').closest('[class*="border"]')?.textContent).toContain('—');
+    });
+
+    it('let who may write tags override, and give back also what is suspended', async () => {
+        vi.spyOn(resourcesApi, 'list').mockResolvedValue([{ ...room, mode: 'on', mode_by: 'anna', enabled: false }]);
+        const { unmount } = wrap(<ResourcesPage />);
+        expect(await screen.findByRole('button', { name: 'Torna automatica' })).toBeTruthy();
+        unmount();
+        vi.spyOn(resourcesApi, 'list').mockResolvedValue([{ ...room, mode: 'on', mode_by: 'anna' }]);
         login('user');
+        const other = wrap(<ResourcesPage />);
+        expect(await screen.findByText(/Forzata a mano da anna/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Torna automatica' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Forza' })).toBeNull();
+        other.unmount();
+        login('user', { can_write_tags: true });
+        wrap(<ResourcesPage />);
+        expect(await screen.findByRole('button', { name: 'Forza' })).toBeTruthy();
+    });
+
+    it('word a time of another day as a date', async () => {
+        vi.spyOn(resourcesApi, 'list').mockResolvedValue([{ ...room, state: 'on', desired: 'on', state_changed_at: inHours(-50), mode: 'on', mode_by: 'anna', mode_until: inHours(50) }]);
+        wrap(<ResourcesPage />);
+        expect(await screen.findByText(/^Forzata a mano da anna fino al \d/)).toBeTruthy();
+        expect(screen.getByText(/^dal \d/)).toBeTruthy();
+    });
+
+    it('move to the new day at midnight, unless a day was chosen', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 11, 24, 23, 59, 40) });
+        try {
+            wrap(<ResourceBookingsPage />);
+            expect(await screen.findByText(/24 dicembre 2026/)).toBeTruthy();
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(await screen.findByText(/25 dicembre 2026/)).toBeTruthy();
+            press('Precedente');
+            vi.setSystemTime(new Date(2026, 11, 26, 8));
+            await vi.advanceTimersByTimeAsync(31_000);
+            expect(screen.getByText(/24 dicembre 2026/)).toBeTruthy();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('mark a booking for a resource nobody configured, and warn before cancelling one of another system', async () => {
+        const ask = vi.spyOn(confirm, 'confirmAction').mockResolvedValue(false);
+        vi.spyOn(resourcesApi, 'bookings').mockResolvedValue([booking(2, 'Riunione', { source: 'connector:Portale' }), booking(3, 'Corso', { resource: 'SALA-9' })]);
+        wrap(<ResourceBookingsPage />);
+        expect(await screen.findAllByText('Codice senza risorsa')).toHaveLength(1);
+        await menu('Riunione', 'Annulla la prenotazione');
+        await waitFor(() => expect(ask).toHaveBeenCalled());
+        expect(ask.mock.calls[0][0].description).toContain('Portale');
+        await menu('Corso', 'Annulla la prenotazione');
+        await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+        expect(ask.mock.calls[1][0].description).not.toContain('lettura');
+    });
+
+    it('say why a resource is not as it should be, and who holds it', async () => {
+        login('user', { can_write_tags: true });
         vi.spyOn(resourcesApi, 'list').mockResolvedValue([
             { ...room, desired: 'on', window: { start: inHours(-1), end: inHours(1), bookings: [2] } },
             { ...room, id: 2, code: 'SALA-2', mode: 'on', mode_by: 'anna', state: 'on', desired: 'on' },
@@ -293,8 +420,13 @@ describe('the pages', () => {
         vi.spyOn(resourcesApi, 'kpis').mockResolvedValue({
             bookings: 1, cancelled: 0, people: 0, energy_kwh: null, energy_source: '', kwh_per_person: null, utilization: {}, utilization_mean: null, availability: {}, availability_mean: null,
         });
+        vi.spyOn(resourcesApi, 'settings').mockResolvedValue({ timezone: 'America/New_York', lead_min: 30, lag_min: 5, default_min: 60, merge_gap_min: 15, price_kwh: 0.2, energy_tag_id: null, currency: 'EUR' });
         wrap(<ResourceChargesPage />);
         fireEvent.click(await screen.findByRole('button', { name: 'Mostra il dettaglio di Rossi' }));
+        // The month is the site's: it begins at its midnight.
+        const from = vi.mocked(resourcesApi.charges).mock.calls[0][0].from;
+        expect(new Date(from).toLocaleString('en-GB', { timeZone: 'America/New_York' })).toMatch(/^01\/.*, 00:00:00$/);
+        expect(screen.getByText(/America\/New_York/)).toBeTruthy();
         expect(screen.getByText('Corrente')).toBeTruthy();
         expect(screen.getByText('Riunione')).toBeTruthy();
         press('Mostra il dettaglio di Non attribuito');
