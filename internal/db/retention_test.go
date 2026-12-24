@@ -24,10 +24,16 @@ func TestShorterRetention(t *testing.T) {
 	}
 }
 
-// Against TimescaleDB (OPENEDGE_TEST_DSN, skipped on a plain Postgres): the
-// whole life of the setting. A year of history is there; nothing but a window
-// an administrator shortens may touch it.
-func TestHistorianRetentionAgainstTimescale(t *testing.T) {
+// retentionDB is a TimescaleDB (OPENEDGE_TEST_DSN, skipped on a plain
+// Postgres) holding a year of history and its rollups.
+type retentionDB struct {
+	*testing.T
+	db  *sql.DB
+	ctx context.Context
+}
+
+func newRetentionDB(t *testing.T) *retentionDB {
+	t.Helper()
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")
 	if dsn == "" {
 		t.Skip("OPENEDGE_TEST_DSN not set")
@@ -37,9 +43,9 @@ func TestHistorianRetentionAgainstTimescale(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	ctx := context.Background()
+	r := &retentionDB{T: t, db: db, ctx: context.Background()}
 	var available bool
-	if err := db.QueryRowContext(ctx,
+	if err := db.QueryRowContext(r.ctx,
 		`SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb')`).Scan(&available); err != nil {
 		t.Fatal(err)
 	}
@@ -60,77 +66,92 @@ func TestHistorianRetentionAgainstTimescale(t *testing.T) {
 			SELECT time_bucket('1 hour', time) AS bucket, tag_id, avg(value) FROM tag_history GROUP BY 1, 2 WITH NO DATA`,
 		`INSERT INTO tag_history SELECT NOW() - (d || ' days')::interval, 1, d FROM generate_series(0, 359) d`,
 	} {
-		if _, err := db.ExecContext(ctx, q); err != nil {
+		if _, err := db.ExecContext(r.ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(ctx, `DROP TABLE IF EXISTS tag_history, global_settings CASCADE`)
+		_, _ = db.ExecContext(r.ctx, `DROP TABLE IF EXISTS tag_history, global_settings CASCADE`)
 	})
-	set := func(historian, legacy string) {
-		t.Helper()
-		if _, err := db.ExecContext(ctx, `DELETE FROM global_settings`); err != nil {
-			t.Fatal(err)
+	return r
+}
+
+// set stores the two settings ("" = missing).
+func (r *retentionDB) set(historian, legacy string) {
+	r.Helper()
+	if _, err := r.db.ExecContext(r.ctx, `DELETE FROM global_settings`); err != nil {
+		r.Fatal(err)
+	}
+	for k, v := range map[string]string{historianRetentionKey: historian, legacyRetentionKey: legacy} {
+		if v == "" {
+			continue
 		}
-		for k, v := range map[string]string{historianRetentionKey: historian, legacyRetentionKey: legacy} {
-			if v == "" {
-				continue
-			}
-			if _, err := db.ExecContext(ctx, `INSERT INTO global_settings (key, value) VALUES ($1, $2)`, k, v); err != nil {
-				t.Fatal(err)
-			}
+		if _, err := r.db.ExecContext(r.ctx, `INSERT INTO global_settings (key, value) VALUES ($1, $2)`, k, v); err != nil {
+			r.Fatal(err)
 		}
 	}
-	check := func(what string, setting string, raw, minute, hour int) {
-		t.Helper()
-		for _, k := range []string{historianRetentionKey, legacyRetentionKey} {
-			var v string
-			if err := db.QueryRowContext(ctx, `SELECT value FROM global_settings WHERE key = $1`, k).Scan(&v); err != nil || v != setting {
-				t.Errorf("%s: %s = %q (%v), want %s", what, k, v, err, setting)
-			}
-		}
-		for rel, want := range map[string]int{"tag_history": raw, "tag_history_1m": minute, "tag_history_1h": hour} {
-			have, _, err := policyDays(ctx, db, rel)
-			if err != nil || have != want {
-				t.Errorf("%s: %s kept %d days (%v), want %d", what, rel, have, err, want)
-			}
+}
+
+// startup applies the window as a service does when it starts.
+func (r *retentionDB) startup() {
+	r.Helper()
+	if _, err := ApplyHistorianRetention(r.ctx, r.db); err != nil {
+		r.Fatal(err)
+	}
+}
+
+// check wants both settings and the three policies (days) as given.
+func (r *retentionDB) check(what, setting string, raw, minute, hour int) {
+	r.Helper()
+	for _, k := range []string{historianRetentionKey, legacyRetentionKey} {
+		var v string
+		if err := r.db.QueryRowContext(r.ctx, `SELECT value FROM global_settings WHERE key = $1`, k).Scan(&v); err != nil || v != setting {
+			r.Errorf("%s: %s = %q (%v), want %s", what, k, v, err, setting)
 		}
 	}
+	for rel, want := range map[string]int{"tag_history": raw, "tag_history_1m": minute, "tag_history_1h": hour} {
+		have, _, err := policyDays(r.ctx, r.db, rel)
+		if err != nil || have != want {
+			r.Errorf("%s: %s kept %d days (%v), want %d", what, rel, have, err, want)
+		}
+	}
+}
+
+// The whole life of the setting. A year of history is there; nothing but a
+// window an administrator shortens may touch it.
+func TestHistorianRetentionAgainstTimescale(t *testing.T) {
+	r := newRetentionDB(t)
 
 	// A database of an older release: the page's 90 beside the real 365.
-	set("365", "90")
-	if days, err := ApplyHistorianRetention(ctx, db); err != nil || days != 365 {
+	r.set("365", "90")
+	if days, err := ApplyHistorianRetention(r.ctx, r.db); err != nil || days != 365 {
 		t.Fatalf("start-up applied %d (%v)", days, err)
 	}
-	check("upgrade", "365", 365, 365, 1095)
+	r.check("upgrade", "365", 365, 365, 1095)
 
 	// Somebody had asked for more in the page: they keep it.
-	set("365", "730")
-	if _, err := ApplyHistorianRetention(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	check("longer legacy value", "730", 730, 730, 2190)
+	r.set("365", "730")
+	r.startup()
+	r.check("longer legacy value", "730", 730, 730, 2190)
 
 	// A restart changes nothing, a rollup's longer policy included.
-	set("365", "365")
-	if _, err := ApplyHistorianRetention(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	check("restart", "365", 365, 730, 2190)
+	r.set("365", "365")
+	r.startup()
+	r.check("restart", "365", 365, 730, 2190)
 
 	// An unreadable setting is not a reason to delete.
-	set("un anno", "")
-	if _, err := ApplyHistorianRetention(ctx, db); err == nil {
+	r.set("un anno", "")
+	if _, err := ApplyHistorianRetention(r.ctx, r.db); err == nil {
 		t.Error("an unreadable window was applied")
 	}
-	if have, _, _ := policyDays(ctx, db, "tag_history"); have != 365 {
+	if have, _, _ := policyDays(r.ctx, r.db, "tag_history"); have != 365 {
 		t.Errorf("unreadable setting: tag_history kept %d days", have)
 	}
 
 	// All of that, and the year is still there.
 	time.Sleep(3 * time.Second)
 	rows := func() (n int) {
-		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM tag_history`).Scan(&n); err != nil {
+		if err := r.db.QueryRowContext(r.ctx, `SELECT count(*) FROM tag_history`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -139,16 +160,16 @@ func TestHistorianRetentionAgainstTimescale(t *testing.T) {
 		t.Fatalf("%d of 360 days left after upgrades and restarts", n)
 	}
 
-	set("365", "365")
-	if err := SetHistorianRetention(ctx, db, 0); err != nil {
+	r.set("365", "365")
+	if err := SetHistorianRetention(r.ctx, r.db, 0); err != nil {
 		t.Fatal(err)
 	}
-	check("for ever", "0", 0, 0, 0)
-	if err := SetHistorianRetention(ctx, db, 90); err != nil {
+	r.check("for ever", "0", 0, 0, 0)
+	if err := SetHistorianRetention(r.ctx, r.db, 90); err != nil {
 		t.Fatal(err)
 	}
-	check("shortened", "90", 90, 90, 270)
-	if err := SetHistorianRetention(ctx, db, 3651); err == nil {
+	r.check("shortened", "90", 90, 90, 270)
+	if err := SetHistorianRetention(r.ctx, r.db, 3651); err == nil {
 		t.Error("a window over the maximum was accepted")
 	}
 }

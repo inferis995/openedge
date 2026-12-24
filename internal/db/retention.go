@@ -134,6 +134,7 @@ func ApplyHistorianRetention(ctx context.Context, db *sql.DB) (int, error) {
 		return 0, err
 	}
 	if found && legacy != days && ShorterRetention(legacy, days) {
+		//nolint:gosec // G706: two constants and two integers, no text from outside
 		log.Printf("[RETENTION] %s (%d) and %s (%d) disagree: keeping the longer window",
 			historianRetentionKey, days, legacyRetentionKey, legacy)
 		days = legacy
@@ -209,6 +210,7 @@ func setRetentionPolicy(ctx context.Context, db *sql.DB, relation string, days i
 		log.Printf("[RETENTION] %s: retention disabled, data kept indefinitely", relation)
 		return
 	}
+	//nolint:gosec // G706: a relation named in this file and an integer
 	log.Printf("[RETENTION] %s: chunks older than %d days dropped automatically", relation, days)
 }
 
