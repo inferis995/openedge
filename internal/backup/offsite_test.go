@@ -275,6 +275,40 @@ func TestOffSiteStorageThatLosesData(t *testing.T) {
 	}
 }
 
+// A copy that was made up for is uploaded after newer ones: the newest is the
+// one its name says, for the list and for what is never deleted.
+func TestOffSiteNewestIsByName(t *testing.T) {
+	s, _ := storage(t)
+	ctx := context.Background()
+	r, err := newRemote(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	newest, older := FileName("db", now, false), FileName("db", now.Add(-48*time.Hour), false)
+	for _, name := range []string{newest, older} {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sum, _ := Checksum(path)
+		if _, err := r.upload(ctx, path, sum, nil); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(1100 * time.Millisecond) // S3 dates have seconds
+	}
+	files, err := r.list(ctx)
+	if err != nil || len(files) != 2 || files[0].Name != newest {
+		t.Fatalf("%+v, %v", files, err)
+	}
+	if n, err := r.prune(ctx, now.AddDate(1, 0, 0), 24*time.Hour); err != nil || n != 1 {
+		t.Fatalf("pruned %d, %v", n, err)
+	}
+	if files, err = r.list(ctx); err != nil || len(files) != 1 || files[0].Name != newest {
+		t.Errorf("left: %+v, %v", files, err)
+	}
+}
+
 // The whole way: backup, copy, loss of the server's disk, restore from the
 // storage; and a storage that is down, which does not cost the local backup.
 func TestBackupOffSiteAndBack(t *testing.T) {

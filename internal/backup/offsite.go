@@ -120,6 +120,14 @@ type RemoteFile struct {
 	Encrypted  bool      `json:"encrypted"`
 }
 
+// madeAt is the date in the name: a copy may be uploaded days later.
+func (f *RemoteFile) madeAt() time.Time {
+	if t, err := nameTime(f.Name); err == nil {
+		return t
+	}
+	return f.ModifiedAt
+}
+
 // list gives the backups under the prefix, the newest first. Only files with
 // the name of a backup, and not those in deeper folders: the bucket may hold
 // other things, another server's backups too under another prefix.
@@ -138,7 +146,7 @@ func (r *remote) list(ctx context.Context) ([]RemoteFile, error) {
 			out = append(out, RemoteFile{Name: name, SizeBytes: o.Size, ModifiedAt: o.LastModified, Encrypted: isEncryptedName(name)})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ModifiedAt.After(out[j].ModifiedAt) })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].madeAt().After(out[j].madeAt()) })
 	return out, nil
 }
 
