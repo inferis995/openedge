@@ -106,6 +106,7 @@ func newHistoryCore(t *testing.T) *historyCore {
 		reply(w, r)
 	}))
 	t.Cleanup(h.Close)
+	flagURL, flagToken, flagOrg = "", "", 0 // another test may have set them
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("OPENEDGE_URL", h.URL)
 	t.Setenv("OPENEDGE_TOKEN", "token")

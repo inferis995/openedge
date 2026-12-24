@@ -69,7 +69,7 @@ func historyReadTools() []mcpTool {
 	return []mcpTool{
 		{
 			Name: "query_history",
-			Description: "Stored values of up to 50 tags over a period (default: the last 24 hours). Without interval and mode: the readings " +
+			Description: "Historical values of up to 50 tags over a period (default: the last 24 hours). Without interval and mode: the readings " +
 				"when they are few, otherwise intervals with average, min and max. mode=raw: every reading as it was stored. interval + functions: " +
 				"figures weighted by time (a value that arrived once in eight hours counts for eight hours). Each series has columns and rows, the " +
 				"reading before the period (the value it begins with), its unit and how it was read. Quality is good, uncertain or bad (no value: a gap); " +
@@ -83,8 +83,8 @@ func historyReadTools() []mcpTool {
 		{
 			Name: "analyze_history",
 			Description: "Statistics of up to 50 tags over a period (default: the last 24 hours), weighted by time: average, standard deviation, " +
-				"percentiles, min and max and when they were, change, counter increase (resets included), integral (value × hours), slope per hour; hours, " +
-				"percentage and number of times in each state; time beyond the alarm thresholds, and beyond above/below; percent_good is the part of the " +
+				"percentiles, min and max and when they were, change, counter increase (resets included), integral (value × hours), slope per hour; how long " +
+				"each state lasted (running hours of a pump), in hours and percent, and how many times; time beyond the alarm thresholds, and beyond above/below; percent_good is the part of the " +
 				"time with a usable value: say it when it is low. With several tags also their correlation and the delay at which it is highest.",
 			InputSchema: jsonSchemaRequired(withPeriod("24 hours before the end", map[string]interface{}{
 				"tags":      propTags(),
@@ -116,8 +116,8 @@ func historyReadTools() []mcpTool {
 		},
 		{
 			Name: "list_history_events",
-			Description: "When the gateways went offline and came back over a period (default: the last 24 hours), oldest first: the reason of most gaps " +
-				"in the history.",
+			Description: "Disconnections of the gateways: when each went offline and came back over a period (default: the last 24 hours), oldest first. " +
+				"They are the reason of most gaps in the history.",
 			InputSchema: jsonSchema(withPeriod("24 hours before the end", map[string]interface{}{
 				"gateway_id": propInt("Only this gateway"),
 				"limit":      propInt("The most recent ones (default 200, up to 5000)"),

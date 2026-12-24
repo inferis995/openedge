@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -200,18 +202,28 @@ func runTagsGet(cmd *cobra.Command, args []string) error {
 	return err
 }
 
+// typedValue is a number, true or false, or the text itself: a recipe may be
+// called T or Inf.
+func typedValue(s string) interface{} {
+	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsInf(f, 0) && !math.IsNaN(f) {
+		return f
+	}
+	switch strings.ToLower(s) {
+	case "true":
+		return true
+	case "false":
+		return false
+	}
+	return s
+}
+
 func runTagsWrite(cmd *cobra.Command, args []string) error {
 	ctx, client := cmd.Context(), GetClient()
 	id, err := resolveTag(ctx, client, args[0])
 	if err != nil {
 		return err
 	}
-	var value interface{} = args[1]
-	if f, err := strconv.ParseFloat(args[1], 64); err == nil {
-		value = f
-	} else if b, err := strconv.ParseBool(args[1]); err == nil {
-		value = b
-	}
+	value := typedValue(args[1])
 	// The plant write endpoint: gated on the write-tags permission, audited,
 	// and the same for a login and an OAuth token. (The i3X endpoint asks for a
 	// different flag, which OAuth tokens never carry.)
