@@ -224,6 +224,12 @@ periodo, e riconosce:
   fine;
 - **il tremolio**: una discesa sotto l'1 % non è un azzeramento e non conta.
 
+Tra due letture lontane un contatore a linea retta ha contato in modo
+uniforme: di una lettura ogni otto ore, ogni ora ne ha un ottavo. Quello che
+ha contato **durante un'interruzione** non è in `increase`, che parla solo del
+tempo noto; energia, addebiti, utility e report lo recuperano come differenza
+tra i registri prima e dopo, e dicono quanta parte del periodo è nota.
+
 Su una misura che oscilla (una temperatura) `increase` è la somma di tutte le
 salite: un numero esatto e inutile. È una funzione per contatori.
 
@@ -247,8 +253,8 @@ senza sintesi e senza compressione, quindi più lento sui periodi lunghi.
 |---|---|
 | Trend, tabella delle penne, statistiche | media, estremi e valori ai cursori; mai ricalcolati nel browser |
 | Esportazioni | le letture come sono state salvate, o le funzioni su intervalli |
-| [Report](REPORTS.md) | media nel tempo, `delta` = `increase`, `integral`; fasce e turni come intervalli |
-| [Energia](ENERGY.md), [inquilini](TENANT_BILLING.md), [utility](UTILITY.md) | incremento dei contatori con azzeramenti e giri, integrale delle potenze, la parte del periodo realmente nota |
+| [Report](REPORTS.md) | media nel tempo, incremento dei contatori, integrale; fasce e turni come intervalli; una colonna *Dati %* quando una parte non è nota |
+| [Energia](ENERGY.md), [inquilini](TENANT_BILLING.md), [utility](UTILITY.md) | registri ai due estremi, azzeramenti e giri; integrale delle potenze; la parte del periodo realmente nota |
 | OEE | tempo con la macchina in marcia dentro il tempo pianificato; pezzi come incremento del contatore; ciò che non è noto resta fuori |
 | [Previsioni](FORECASTING.md), anomalie, [tag calcolati](CALCULATED_TAGS.md) | valori a passo fisso dallo stesso storico |
 
