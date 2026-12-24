@@ -20,6 +20,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	opcuaclient "github.com/ralph/industrial-edge-middleware/internal/opcua"
+	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
@@ -139,6 +140,9 @@ func (h *GatewaysHandler) getGatewayHealth(gatewayID int) (string, *int64) {
 
 	key := fmt.Sprintf("gateway_health:%d", gatewayID)
 	healthJSON, err := h.redisClient.Get(key)
+	if errors.Is(err, redis.ErrUnavailable) {
+		return "unknown", nil // nothing can be said of the gateway
+	}
 	if err != nil {
 		// No health status found - assume offline
 		log.Printf("[GATEWAY_HEALTH] No Redis key found for gateway %d (key: %s), error: %v", gatewayID, key, err)
