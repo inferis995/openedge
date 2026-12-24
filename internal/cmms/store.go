@@ -157,7 +157,7 @@ type Asset struct {
 	Location       string   `json:"location"`
 	MachineID      *int     `json:"machine_id"`
 	EquipmentID    *int     `json:"equipment_id"`
-	GateID         *int     `json:"gate_id"`
+	ResourceID     *int     `json:"resource_id"`
 	Manufacturer   string   `json:"manufacturer"`
 	Model          string   `json:"model"`
 	Serial         string   `json:"serial"`
@@ -185,7 +185,7 @@ type AssetFilter struct {
 	Role   string
 }
 
-const assetCols = `a.id, a.code, a.name, a.kind, a.location, a.machine_id, a.equipment_id, a.gate_id, a.manufacturer, a.model, a.serial,
+const assetCols = `a.id, a.code, a.name, a.kind, a.location, a.machine_id, a.equipment_id, a.resource_id, a.manufacturer, a.model, a.serial,
 	COALESCE(to_char(a.installed_on, 'YYYY-MM-DD'), ''), a.criticality, a.run_hours_tag_id, a.cycles_tag_id, a.notes,
 	(SELECT count(*) FROM cmms_work_orders w WHERE w.asset_id = a.id AND w.status IN ('open','assigned','in_progress','on_hold')), a.custom`
 
@@ -196,7 +196,7 @@ func scanAsset(sc interface{ Scan(...interface{}) error }) (Asset, error) {
 	err := sc.Scan(&a.ID, &a.Code, &a.Name, &a.Kind, &a.Location, &m, &e, &g, &a.Manufacturer, &a.Model, &a.Serial, &a.InstalledOn,
 		&a.Criticality, &rh, &cy, &a.Notes, &a.OpenWorkOrders, &custom)
 	a.Custom = customfields.Decode(custom)
-	a.MachineID, a.EquipmentID, a.GateID, a.RunHoursTagID, a.CyclesTagID = intPtr(m), intPtr(e), intPtr(g), intPtr(rh), intPtr(cy)
+	a.MachineID, a.EquipmentID, a.ResourceID, a.RunHoursTagID, a.CyclesTagID = intPtr(m), intPtr(e), intPtr(g), intPtr(rh), intPtr(cy)
 	return a, err
 }
 
@@ -294,7 +294,7 @@ func (st *Store) checkRefs(ctx context.Context, org int, a *Asset) error {
 	}{
 		{a.MachineID, `SELECT 1 FROM assets WHERE id = $1 AND org_id = $2`, "machine"},
 		{a.EquipmentID, `SELECT 1 FROM fdd_equipment WHERE id = $1 AND org_id = $2`, "HVAC unit"},
-		{a.GateID, `SELECT 1 FROM airport_gates WHERE id = $1 AND org_id = $2`, "gate"},
+		{a.ResourceID, `SELECT 1 FROM resources WHERE id = $1 AND org_id = $2`, "resource"},
 		{a.RunHoursTagID, tagOfOrg, "run hours tag"},
 		{a.CyclesTagID, tagOfOrg, "cycles tag"},
 	} {
@@ -346,17 +346,17 @@ func (st *Store) SaveAsset(ctx context.Context, org, id int, a *Asset) (*Asset, 
 	if err != nil {
 		return nil, err
 	}
-	args := []interface{}{org, a.Code, a.Name, a.Kind, a.Location, nullInt(a.MachineID), nullInt(a.EquipmentID), nullInt(a.GateID),
+	args := []interface{}{org, a.Code, a.Name, a.Kind, a.Location, nullInt(a.MachineID), nullInt(a.EquipmentID), nullInt(a.ResourceID),
 		a.Manufacturer, a.Model, a.Serial, installed, a.Criticality, nullInt(a.RunHoursTagID), nullInt(a.CyclesTagID), a.Notes,
 		customfields.Encode(custom)}
 	if id == 0 {
-		err = st.DB.QueryRowContext(ctx, `INSERT INTO cmms_assets (org_id, code, name, kind, location, machine_id, equipment_id, gate_id,
+		err = st.DB.QueryRowContext(ctx, `INSERT INTO cmms_assets (org_id, code, name, kind, location, machine_id, equipment_id, resource_id,
 			manufacturer, model, serial, installed_on, criticality, run_hours_tag_id, cycles_tag_id, notes, custom)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`, args...).Scan(&id)
 	} else {
 		var res sql.Result
 		res, err = st.DB.ExecContext(ctx, `UPDATE cmms_assets SET code = $2, name = $3, kind = $4, location = $5, machine_id = $6,
-			equipment_id = $7, gate_id = $8, manufacturer = $9, model = $10, serial = $11, installed_on = $12, criticality = $13,
+			equipment_id = $7, resource_id = $8, manufacturer = $9, model = $10, serial = $11, installed_on = $12, criticality = $13,
 			run_hours_tag_id = $14, cycles_tag_id = $15, notes = $16, custom = $17, updated_at = now() WHERE org_id = $1 AND id = $18`,
 			append(args, id)...)
 		if err == nil {
@@ -386,13 +386,13 @@ func (st *Store) DeleteAsset(ctx context.Context, org, id int) error {
 	return nil
 }
 
-// AssetFor finds the asset of an HVAC unit, a machine or a gate (the first
+// AssetFor finds the asset of an HVAC unit, a machine or a resource (the first
 // that matches, in that order); nil when none.
-func (st *Store) AssetFor(ctx context.Context, org int, equipmentID, machineID, gateID *int) *int {
+func (st *Store) AssetFor(ctx context.Context, org int, equipmentID, machineID, resourceID *int) *int {
 	for _, c := range []struct {
 		id  *int
 		col string
-	}{{equipmentID, "equipment_id"}, {machineID, "machine_id"}, {gateID, "gate_id"}} {
+	}{{equipmentID, "equipment_id"}, {machineID, "machine_id"}, {resourceID, "resource_id"}} {
 		if c.id == nil || *c.id <= 0 {
 			continue
 		}

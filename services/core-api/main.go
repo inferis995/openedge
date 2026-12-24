@@ -1447,9 +1447,12 @@ func main() {
 		registerBatch(router, database, reportService)
 		// Production scheduling with the Gantt (docs/modules/SCHEDULING.md).
 		registerScheduling(router, database)
-		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
-		// CMMS (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md).
+		// Advanced buildings: HVAC fault detection, the CMMS
+		// (docs/modules/BUILDINGS.md, docs/modules/CMMS.md).
 		registerBuildings(router, database, mqttClient, haNode)
+		// Booked resources: made ready before each booking, their services
+		// charged (docs/modules/RESOURCES.md).
+		registerResources(router, database, mqttClient, haNode)
 		// Supervisory interlocks and start/stop sequences (docs/modules/SEQUENCES.md).
 		registerSequences(router, database, mqttClient, redisClient, haNode)
 		// Time programs, calendars and scenes on points of any protocol (docs/modules/AUTOMATION.md).

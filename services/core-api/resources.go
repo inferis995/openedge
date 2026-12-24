@@ -1,0 +1,228 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/cluster"
+	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/resources"
+)
+
+// The module resources (docs/modules/RESOURCES.md): its routes and its two
+// jobs, on the active server, one at a time:
+//
+//   - the commands: every resource is put in the state its bookings (or the
+//     override) call for, through the platform's write path, audited;
+//   - the connectors: the bookings are read from the other systems, each on
+//     its interval.
+
+// bookedResources is what the jobs share.
+type bookedResources struct {
+	db    *sql.DB
+	mqtt  *mqtt.Client
+	store *resources.Store
+	// kick has the resources commanded at once.
+	kick chan struct{}
+}
+
+func registerResources(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Client, node *cluster.Node) {
+	b := &bookedResources{db: database, mqtt: mqttClient, store: &resources.Store{DB: database}, kick: make(chan struct{}, 1)}
+	h := &handlers.ResourcesHandler{Store: b.store, Kick: b.wake}
+	admin := middleware.RequireRole(models.RoleAdmin)
+	grp := router.Group("/api/resources", middleware.GlobalRateLimit())
+	grp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Resources))
+	{
+		grp.GET("", h.ListResources)
+		grp.POST("", admin, h.SaveResource)
+		grp.PUT("/:id", admin, h.SaveResource)
+		grp.DELETE("/:id", admin, h.DeleteResource)
+		// The operator's override: any member of the organization.
+		grp.PUT("/:id/mode", h.SetMode)
+		grp.GET("/:id/plan", h.Plan)
+		grp.GET("/actions", h.Actions)
+		grp.GET("/settings", h.GetSettings)
+		grp.PUT("/settings", admin, h.PutSettings)
+		grp.GET("/services", h.ListServices)
+		grp.POST("/services", admin, h.SaveService)
+		grp.PUT("/services/:id", admin, h.SaveService)
+		grp.DELETE("/services/:id", admin, h.DeleteService)
+		grp.GET("/bookings", h.ListBookings)
+		grp.POST("/bookings", h.SaveBooking)
+		grp.PUT("/bookings/:id", h.SaveBooking)
+		grp.DELETE("/bookings/:id", admin, h.DeleteBooking)
+		grp.GET("/fields", h.Fields)
+		grp.GET("/connectors", h.ListConnectors)
+		grp.POST("/connectors", admin, h.SaveConnector)
+		grp.GET("/connectors/:id", h.GetConnector)
+		grp.PUT("/connectors/:id", admin, h.SaveConnector)
+		grp.DELETE("/connectors/:id", admin, h.DeleteConnector)
+		grp.POST("/connectors/:id/run", admin, h.RunConnector)
+		grp.POST("/connectors/:id/import", admin, h.ImportFile)
+		grp.GET("/charges", h.Charges)
+		grp.GET("/savings", h.Savings)
+		grp.GET("/kpis", h.KPIs)
+	}
+	// The system that keeps the bookings sends them with an organization's
+	// API key.
+	ingest := router.Group("/api/resources/ingest", middleware.GlobalRateLimit())
+	ingest.Use(middleware.RequireAPIKey(database), apiKeyOrganization(), middleware.RequireModule(database, modules.Resources))
+	{
+		ingest.POST("/bookings", h.IngestBookings)
+		ingest.POST("/connectors/:id", h.IngestConnector)
+	}
+
+	go runJobKicked(database, node, "resources", envDuration("OPENEDGE_RESOURCES_TICK", 30*time.Second), b.kick, b.run)
+	go runJob(database, node, "resources-pull", envDuration("OPENEDGE_RESOURCES_PULL_TICK", time.Minute), b.pull)
+}
+
+func (b *bookedResources) wake() {
+	select {
+	case b.kick <- struct{}{}:
+	default:
+	}
+}
+
+// run commands every resource that is not in the state its bookings (or the
+// override) call for. A command that fails is tried again at the next tick.
+func (b *bookedResources) run(ctx context.Context) {
+	now := time.Now()
+	if err := b.store.EndOverrides(ctx, now); err != nil {
+		log.Printf("[RESOURCES] overrides: %v", err)
+	}
+	orgs, err := b.store.Orgs(ctx)
+	if err != nil {
+		log.Printf("[RESOURCES] %v", err)
+		return
+	}
+	off := modules.OrgsWithout(ctx, b.db, modules.Resources)
+	for _, org := range orgs {
+		if off[org] {
+			continue
+		}
+		list, err := b.store.Overview(ctx, org, now, 0)
+		if err != nil {
+			log.Printf("[RESOURCES] organization %d: %v", org, err)
+			continue
+		}
+		for i := range list {
+			if r := &list[i]; r.Enabled && r.CommandTagID != nil && r.Desired != r.State {
+				b.command(ctx, org, r, now)
+			}
+		}
+	}
+}
+
+// command sends one resource's command: a write of its on value, or of its
+// off value (or a release), audited as resources:org-{id} and logged in
+// resource_actions.
+func (b *bookedResources) command(ctx context.Context, org int, r *resources.Status, now time.Time) {
+	on := r.Desired == resources.ModeOn
+	reason := "booking"
+	var booking *int64
+	switch {
+	case r.Mode != resources.ModeAuto:
+		reason = "manual:" + r.ModeBy
+	case r.Window != nil:
+		booking = &r.Window.Bookings[0]
+	}
+	detail := fmt.Sprintf("resource %s %s (%s)", r.Code, r.Desired, reason)
+	err := b.send(ctx, org, &r.Resource, on, now, detail)
+	if err != nil {
+		detail = err.Error()
+	}
+	if rerr := b.store.RecordAction(ctx, org, &r.Resource, on, reason, booking, err == nil, detail, now); rerr != nil {
+		log.Printf("[RESOURCES] %s: %v", r.Code, rerr)
+	}
+}
+
+func (b *bookedResources) send(ctx context.Context, org int, r *resources.Resource, on bool, now time.Time, detail string) error {
+	var t writeTarget
+	err := b.db.QueryRowContext(ctx, `SELECT t.id, t.gateway_id, t.code, t.data_type FROM tags t
+		JOIN gateways gw ON gw.id = t.gateway_id JOIN areas a ON a.id = gw.area_id JOIN sites s ON s.id = a.site_id
+		WHERE t.id = $1 AND s.org_id = $2`, *r.CommandTagID, org).Scan(&t.ID, &t.GatewayID, &t.Code, &t.DataType)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return errors.New("the command tag is not a tag of this organization")
+	case err != nil:
+		return err
+	case b.mqtt == nil:
+		return errors.New("no broker")
+	case !on && r.OffMode == "release":
+		return sendRelease(b.db, b.mqtt, t, "resources", org, detail)
+	}
+	value := r.OffValue
+	if on {
+		value = r.OnValue
+	}
+	var v interface{} = value
+	if t.DataType == "BOOL" {
+		v = value != 0
+	}
+	return sendWrite(b.db, b.mqtt, t, v, now.UnixMilli(), "resources", org, detail)
+}
+
+// pull reads the bookings of the connectors whose interval is up.
+func (b *bookedResources) pull(ctx context.Context) {
+	list, err := b.store.DueConnectors(ctx, time.Now())
+	if err != nil {
+		log.Printf("[RESOURCES] connectors: %v", err)
+		return
+	}
+	off := modules.OrgsWithout(ctx, b.db, modules.Resources)
+	for i := range list {
+		c := &list[i]
+		if off[c.OrgID] {
+			continue
+		}
+		res, err := b.store.Pull(ctx, c.OrgID, c)
+		if err != nil {
+			log.Printf("[RESOURCES] connector %s: %v", c.Name, err)
+			continue
+		}
+		if res.Created+res.Updated > 0 {
+			log.Printf("[RESOURCES] connector %s: %d new, %d updated", c.Name, res.Created, res.Updated)
+			b.wake()
+		}
+	}
+}
+
+// sendRelease gives back the command the platform holds on a BACnet point
+// (the point returns to its schedule or relinquish default), with the same
+// checks and audit as a write.
+func sendRelease(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, via string, orgID int, detail string) error {
+	if err := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID, tag.Code); err != nil {
+		return err
+	}
+	// Giving a point back changes what the device does, as a write does: a
+	// tag whose writes need a signature is refused here too, and audited.
+	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
+		err := errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
+		log.Printf("[WRITE CMD] REJECTED release of tag %d: %v", tag.ID, err)
+		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.release", Success: false, Details: map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "via": via, "topic": detail, "error": err.Error()}})
+		return err
+	}
+	cmd := models.NewWriteCommand(tag.ID, tag.Code, nil, tag.DataType)
+	cmd.Release = true
+	payload, _ := json.Marshal(cmd)
+	err := mqttClient.Publish(fmt.Sprintf("cmd/write/%d", tag.GatewayID), string(payload))
+	details := map[string]interface{}{"tag_id": tag.ID, "code": tag.Code, "gateway_id": tag.GatewayID, "via": via, "topic": detail}
+	if err != nil {
+		details["error"] = err.Error()
+	}
+	audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.release", Success: err == nil, Details: details})
+	return err
+}

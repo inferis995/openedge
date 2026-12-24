@@ -1,4 +1,4 @@
-package airport
+package resources
 
 import (
 	"bytes"
@@ -19,11 +19,13 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
-// AODB connectors: how the flight plan reaches the platform.
+// Connectors: how the bookings of another system reach the platform.
 //
 //   - rest: pulled from a URL every interval_min (JSON, the array at
-//     items_path), or pushed by the AODB to POST /api/airport/connectors/{id}/push;
-//   - csv: uploaded to POST /api/airport/connectors/{id}/import.
+//     items_path), or pushed by the system, with an API key, to
+//     POST /api/resources/ingest/connectors/{id};
+//   - csv: uploaded to POST /api/resources/connectors/{id}/import, or pushed
+//     as the JSON is.
 //
 // Both read the records through the connector's mapping and format.
 
@@ -38,7 +40,7 @@ type ConnectorConfig struct {
 	Format      Format `json:"format"`
 }
 
-// Connector is an AODB connector.
+// Connector is a source of bookings.
 type Connector struct {
 	ID         int             `json:"id"`
 	OrgID      int             `json:"org_id"`
@@ -80,6 +82,9 @@ func (in *ConnectorInput) validate() error {
 		return invalid("%v", err)
 	}
 	c := &in.Config
+	if err := c.Format.validate(); err != nil {
+		return invalid("format: %v", err)
+	}
 	if c.URL != "" {
 		// The outbound policy (internal/netguard): an http(s) URL, not the
 		// server itself, a link-local or metadata address, nor (with
@@ -123,7 +128,7 @@ const connectorCols = `id, org_id, name, kind, config, mapping, secret, enabled,
 
 // ListConnectors lists the organization's connectors.
 func (st *Store) ListConnectors(ctx context.Context, org int) ([]Connector, error) {
-	rows, err := st.DB.QueryContext(ctx, `SELECT `+connectorCols+` FROM airport_connectors WHERE org_id = $1 ORDER BY name`, org)
+	rows, err := st.DB.QueryContext(ctx, `SELECT `+connectorCols+` FROM resource_connectors WHERE org_id = $1 ORDER BY name`, org)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +146,7 @@ func (st *Store) ListConnectors(ctx context.Context, org int) ([]Connector, erro
 
 // GetConnector reads one connector.
 func (st *Store) GetConnector(ctx context.Context, org, id int) (*Connector, error) {
-	c, err := scanConnector(st.DB.QueryRowContext(ctx, `SELECT `+connectorCols+` FROM airport_connectors WHERE id = $1 AND org_id = $2`, id, org))
+	c, err := scanConnector(st.DB.QueryRowContext(ctx, `SELECT `+connectorCols+` FROM resource_connectors WHERE id = $1 AND org_id = $2`, id, org))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -170,11 +175,11 @@ func (st *Store) SaveConnector(ctx context.Context, org, id int, in *ConnectorIn
 	}
 	var err error
 	if id == 0 {
-		err = st.DB.QueryRowContext(ctx, `INSERT INTO airport_connectors (org_id, name, kind, config, mapping, secret, enabled)
+		err = st.DB.QueryRowContext(ctx, `INSERT INTO resource_connectors (org_id, name, kind, config, mapping, secret, enabled)
 			VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`, org, in.Name, in.Kind, cfg, mapping, secret, enabled).Scan(&id)
 	} else {
 		var res sql.Result
-		res, err = st.DB.ExecContext(ctx, `UPDATE airport_connectors SET name = $3, kind = $4, config = $5, mapping = $6,
+		res, err = st.DB.ExecContext(ctx, `UPDATE resource_connectors SET name = $3, kind = $4, config = $5, mapping = $6,
 			secret = CASE WHEN $8 THEN secret ELSE $7 END, enabled = $9 WHERE id = $1 AND org_id = $2`,
 			id, org, in.Name, in.Kind, cfg, mapping, secret, keep, enabled)
 		if err == nil {
@@ -192,9 +197,9 @@ func (st *Store) SaveConnector(ctx context.Context, org, id int, in *ConnectorIn
 	return st.GetConnector(ctx, org, id)
 }
 
-// DeleteConnector deletes a connector (its flights stay).
+// DeleteConnector deletes a connector (its bookings stay).
 func (st *Store) DeleteConnector(ctx context.Context, org, id int) error {
-	res, err := st.DB.ExecContext(ctx, `DELETE FROM airport_connectors WHERE id = $1 AND org_id = $2`, id, org)
+	res, err := st.DB.ExecContext(ctx, `DELETE FROM resource_connectors WHERE id = $1 AND org_id = $2`, id, org)
 	if err != nil {
 		return err
 	}
@@ -211,12 +216,15 @@ func (st *Store) logRun(ctx context.Context, c *Connector, res *ImportResult, fa
 		status = "error: " + failure.Error()
 	case res != nil:
 		status = fmt.Sprintf("%d records: %d new, %d updated, %d unchanged, %d errors", res.Records, res.Created, res.Updated, res.Unchanged, res.Errors)
+		if len(res.Notes) > 0 {
+			status += ": " + res.Notes[0]
+		}
 	}
-	_, _ = st.DB.ExecContext(ctx, `UPDATE airport_connectors SET last_run_at = now(), last_status = $3 WHERE id = $1 AND org_id = $2`,
+	_, _ = st.DB.ExecContext(ctx, `UPDATE resource_connectors SET last_run_at = now(), last_status = $3 WHERE id = $1 AND org_id = $2`,
 		c.ID, c.OrgID, truncate(status, 500))
 }
 
-func (c *Connector) source() string { return "aodb:" + c.Name }
+func (c *Connector) source() string { return "connector:" + c.Name }
 
 // ImportCSV imports a CSV through a connector.
 func (st *Store) ImportCSV(ctx context.Context, org int, c *Connector, body io.Reader) (*ImportResult, error) {
@@ -229,30 +237,28 @@ func (st *Store) ImportCSV(ctx context.Context, org int, c *Connector, body io.R
 		st.logRun(ctx, c, nil, err)
 		return nil, invalid("%v", err)
 	}
-	id := c.ID
-	res, err := st.Import(ctx, org, recs, &c.Config.Format, c.source(), &id)
+	res, err := st.Import(ctx, org, recs, &c.Config.Format, c.source())
 	st.logRun(ctx, c, res, err)
 	return res, err
 }
 
-// ImportJSON imports a JSON document (a push from the AODB).
+// ImportJSON imports a JSON document (a push from the other system).
 func (st *Store) ImportJSON(ctx context.Context, org int, c *Connector, doc []byte) (*ImportResult, error) {
 	recs, err := ParseJSON(doc, c.Config.ItemsPath, c.Mapping)
 	if err != nil {
 		st.logRun(ctx, c, nil, err)
 		return nil, invalid("%v", err)
 	}
-	id := c.ID
-	res, err := st.Import(ctx, org, recs, &c.Config.Format, c.source(), &id)
+	res, err := st.Import(ctx, org, recs, &c.Config.Format, c.source())
 	st.logRun(ctx, c, res, err)
 	return res, err
 }
 
-// aodbHTTP dials under the outbound policy (internal/netguard) at every
+// feedHTTP dials under the outbound policy (internal/netguard) at every
 // connection and every redirect.
-var aodbHTTP = netguard.NewClient(30 * time.Second)
+var feedHTTP = netguard.NewClient(30 * time.Second)
 
-// Pull reads the flight plan from the connector's URL once.
+// Pull reads the bookings from the connector's URL once.
 func (st *Store) Pull(ctx context.Context, org int, c *Connector) (*ImportResult, error) {
 	if c.Kind != "rest" || c.Config.URL == "" {
 		return nil, invalid("the connector has no URL to pull from")
@@ -280,7 +286,7 @@ func (st *Store) Pull(ctx context.Context, org int, c *Connector) (*ImportResult
 		}
 		req.Header.Set(h, tok)
 	}
-	resp, err := aodbHTTP.Do(req)
+	resp, err := feedHTTP.Do(req)
 	if err != nil {
 		st.logRun(ctx, c, nil, err)
 		return nil, fmt.Errorf("pull: %w", err)
@@ -291,7 +297,7 @@ func (st *Store) Pull(ctx context.Context, org int, c *Connector) (*ImportResult
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
-		err = fmt.Errorf("pull: the AODB answered %d", resp.StatusCode)
+		err = fmt.Errorf("pull: the server answered %d", resp.StatusCode)
 		st.logRun(ctx, c, nil, err)
 		return nil, err
 	}
@@ -300,7 +306,7 @@ func (st *Store) Pull(ctx context.Context, org int, c *Connector) (*ImportResult
 
 // DueConnectors are the enabled REST connectors whose interval is up.
 func (st *Store) DueConnectors(ctx context.Context, now time.Time) ([]Connector, error) {
-	rows, err := st.DB.QueryContext(ctx, `SELECT `+connectorCols+` FROM airport_connectors WHERE enabled AND kind = 'rest'
+	rows, err := st.DB.QueryContext(ctx, `SELECT `+connectorCols+` FROM resource_connectors WHERE enabled AND kind = 'rest'
 		AND COALESCE(config->>'url', '') <> '' AND COALESCE((config->>'interval_min')::int, 0) > 0`)
 	if err != nil {
 		return nil, err
