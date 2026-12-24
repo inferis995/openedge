@@ -310,7 +310,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                                 </TrendChart>
                             </div>
                             {phone && <div className="flex justify-center border-t py-0.5">{hands}</div>}
-                            {!phone && <Divider height={panelHeight} max={Math.max(0, room - 330)} onHeight={setPanel} />}
+                            {!phone && <Divider height={panelHeight} max={Math.max(0, room - 330)} onHeight={setPanel} onReset={() => setPanel(AS_NEEDED)} />}
                             <div className="flex flex-col overflow-hidden" style={phone ? undefined : { height: panelHeight }}>
                                 <BottomPanel tab={view.tab} onTab={tab => dispatch({ type: 'tab', tab })} measure={measure} onMeasure={setMeasure} onLook={look} table={table} phone={phone} tz={tz}
                                     analysis={v => (shown ? (

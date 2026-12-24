@@ -126,7 +126,7 @@ function Legend({ stage, spec, onHighlight }: { stage: Stage; spec: ChartSpec; o
 }
 
 /** Between the chart and what is under it: dragged, or moved with the arrows. */
-export function Divider({ height, max, onHeight }: { height: number; max: number; onHeight: (h: number) => void }) {
+export function Divider({ height, max, onHeight, onReset }: { height: number; max: number; onHeight: (h: number) => void; onReset: () => void }) {
     const { t } = useTranslation();
     const set = (h: number) => onHeight(Math.round(Math.min(max, Math.max(0, h))));
     const drag = (e: PointerEvent<HTMLDivElement>) => {
@@ -142,7 +142,7 @@ export function Divider({ height, max, onHeight }: { height: number; max: number
     };
     return (
         <div role="separator" aria-orientation="horizontal" tabIndex={0} aria-label={t('trendPage.divider')} aria-valuemin={0} aria-valuemax={max} aria-valuenow={height}
-            onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={drag} onKeyDown={key}
+            onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={drag} onKeyDown={key} onDoubleClick={onReset}
             className="group relative z-10 h-1.5 shrink-0 cursor-row-resize touch-none border-y bg-muted outline-hidden hover:bg-accent focus-visible:bg-primary" />
     );
 }

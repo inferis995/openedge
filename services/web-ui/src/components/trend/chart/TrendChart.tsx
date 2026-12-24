@@ -117,7 +117,7 @@ export function TrendChart({
             )}
             <div className="relative min-h-0 flex-1">
                 <div ref={plot} tabIndex={0} role="application" aria-roledescription={t('trendPage.chart')} aria-label={label} aria-describedby={hints}
-                    className={cn('absolute inset-0 touch-pan-y select-none overflow-x-hidden overflow-y-auto overscroll-contain outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                    className={cn('absolute inset-0 touch-pan-y select-none overflow-x-hidden overflow-y-auto outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                         hand ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair')}
                     onKeyDown={e => {
                         if (e.target !== e.currentTarget || !host || !onKey(e, host)) return;
