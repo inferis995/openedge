@@ -657,11 +657,13 @@ make backup-full                      # OUTPUT=/mnt/nas per scriverlo altrove
 make backup-to-usb USB=/media/chiavetta
 
 # Restore: con lo stack acceso, in un database nuovo; lo scambio avviene solo se la
-# copia è completa. Il database di prima resta fino a restore-drop-previous
+# copia è completa. Il database di prima resta fino a restore-drop-previous, anche
+# dopo altri ripristini
 make restore-list
 make restore-test BACKUP=<file>       # prova soltanto, non tocca nulla
 make restore BACKUP=<file>            # IDENTITY=age-key.txt se cifrato
-make restore-undo                     # rimette il database di prima
+make restore-undo                     # rimette il database di prima (uno più vecchio:
+                                      # ./scripts/restore.sh --undo <database>)
 
 # Server perso: su una macchina nuova, repo alla stessa versione, senza .env
 ./scripts/restore-full.sh openedge-full_<data>.tar.age --identity age-key.txt

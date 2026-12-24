@@ -118,9 +118,10 @@ const BackupConfig = ({ initial, timeZone, onSaved }: Props) => {
     const s3 = form.backup_s3_enabled === 'true';
     const preset = custom || !SCHEDULES.some((s) => s.value === form.backup_schedule) ? 'custom' : form.backup_schedule;
     const errRetention = isDays(now.backup_retention_days, 1) ? undefined : t('backup.err_retention');
-    const errCron = now.backup_schedule.split(/\s+/).length !== 5 ? t('backup.err_cron') : undefined;
+    // Only what is on the page can be wrong, or nobody could tell why it does not save.
+    const errCron = enabled && now.backup_schedule.split(/\s+/).length !== 5 ? t('backup.err_cron') : undefined;
     const errBucket = s3 && !now.backup_s3_bucket ? t('backup.err_bucket') : undefined;
-    const errS3Retention = isDays(now.backup_s3_retention_days, 0) ? undefined : t('backup.err_s3_retention');
+    const errS3Retention = !s3 || isDays(now.backup_s3_retention_days, 0) ? undefined : t('backup.err_s3_retention');
     const valid = !errRetention && !errCron && !errBucket && !errS3Retention;
     const dirty = JSON.stringify(now) !== JSON.stringify(trimmed(formOf(initial)));
 
@@ -128,7 +129,9 @@ const BackupConfig = ({ initial, timeZone, onSaved }: Props) => {
         if (!valid) return;
         setSaving(true);
         try {
-            await systemApi.updateSettings({ backup: now });
+            // The server refuses a wrong value even where it is not used: what is hidden stays as it is stored.
+            const hidden: (keyof Form)[] = [...(enabled ? [] : ['backup_schedule' as const]), ...(s3 ? [] : ['backup_s3_retention_days' as const])];
+            await systemApi.updateSettings({ backup: Object.fromEntries(KEYS.filter((k) => !hidden.includes(k)).map((k) => [k, now[k]])) });
             toast.success(t('backup.saved'));
             onSaved?.();
         } catch (e: unknown) {

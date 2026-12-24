@@ -3,7 +3,7 @@ import { AlertTriangle, Loader2, PlayCircle, RefreshCw, RotateCcw, Trash2 } from
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { backupApi, type BackupJob, type BackupOverview } from '@/api/backup';
+import { backupApi, type BackupJob, type BackupOverview, type PreviousDatabase } from '@/api/backup';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -57,8 +57,8 @@ const BackupStatusCard = ({ overview: o, unreachable, onChanged }: Props) => {
         }
     };
 
-    const dropPrevious = async (name: string) => {
-        if (!(await confirmAction({ title: t('backup.previous_delete'), description: t('backup.previous_delete_desc'), destructive: true }))) return;
+    const dropPrevious = async ({ name, replaced_at }: PreviousDatabase) => {
+        if (!(await confirmAction({ title: t('backup.previous_delete', { when: when(replaced_at) }), description: t('backup.previous_delete_desc'), destructive: true }))) return;
         try {
             await backupApi.dropPrevious(name);
             toast.success(t('backup.previous_deleted'));
@@ -199,9 +199,9 @@ const BackupStatusCard = ({ overview: o, unreachable, onChanged }: Props) => {
                         <div className="min-w-0 space-y-1">
                             <p className="font-medium">{t('backup.previous', { when: when(p.replaced_at), size: fileSize(p.size_bytes) })}</p>
                             <p className="text-xs text-muted-foreground">{t('backup.previous_desc')}</p>
-                            <p className="break-all font-mono text-xs text-muted-foreground">./scripts/restore.sh --undo</p>
+                            <p className="break-all font-mono text-xs text-muted-foreground">./scripts/restore.sh --undo {p.name}</p>
                         </div>
-                        <Button variant="outline" size="sm" disabled={!!job} onClick={() => void dropPrevious(p.name)}>
+                        <Button variant="outline" size="sm" disabled={!!job} onClick={() => void dropPrevious(p)}>
                             <Trash2 size={14} className="mr-2" aria-hidden />{t('backup.previous_free')}
                         </Button>
                     </div>

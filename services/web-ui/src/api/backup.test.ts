@@ -2,7 +2,7 @@ import { AxiosError, type AxiosResponse } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from './client';
-import { backupApi } from './backup';
+import { backupApi, type BackupUpload } from './backup';
 
 vi.mock('./client', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
 
@@ -12,15 +12,23 @@ const file = new File([new Uint8Array(25)], 'openedge_x_20260101_030000.sql.gz')
 const never = new AbortController().signal;
 
 /** Without living through the waits between the attempts. */
-const upload = () => {
-    const done = backupApi.upload(file, vi.fn(), never);
+const upload = (up: BackupUpload = { id: '', chunk: 0, sent: 0 }, onProgress = vi.fn()) => {
+    const done = backupApi.upload(file, up, onProgress, never).then(() => up.id);
     done.catch(() => undefined);
     void vi.runAllTimersAsync();
     return done;
 };
+/** What is wrong for this long, from the second piece on. */
+const downFor = (ms: number, fault: () => Error) => {
+    let since = 0;
+    return server({}, (received) => {
+        if (received >= 10) since ||= Date.now();
+        if (since && Date.now() - since < ms) throw fault();
+    });
+};
 
 /** The server's side of an upload: what it holds, and what goes wrong at which call. */
-const server = (faults: Record<number, () => never>) => {
+const server = (faults: Record<number, () => never>, check?: (received: number) => void) => {
     let received = 0;
     let calls = 0;
     const offsets: number[] = [];
@@ -28,6 +36,7 @@ const server = (faults: Record<number, () => never>) => {
         const offset = (config?.params as { offset: number }).offset;
         offsets.push(offset);
         faults[++calls]?.();
+        check?.(received);
         if (offset !== received) throw failure(409, { received });
         received += (body as Blob).size;
         return { data: { received } };
@@ -73,10 +82,40 @@ describe('sending a backup in pieces', () => {
         expect(api.delete).toHaveBeenCalledWith('/system/restore/uploads/u1');
     });
 
-    it('gives up after a while', async () => {
-        vi.mocked(api.put).mockRejectedValue(failure(502));
-        await expect(upload()).rejects.toThrow();
-        expect(vi.mocked(api.put).mock.calls.length).toBe(6);
-        expect(api.delete).toHaveBeenCalled();
+    it('waits for a connection that is away for minutes, and says so', async () => {
+        const s = downFor(20 * 60_000, () => failure());
+        const onProgress = vi.fn();
+        await expect(upload(undefined, onProgress)).resolves.toBe('u1');
+        expect(s.size()).toBe(25);
+        expect(onProgress).toHaveBeenCalledWith(40, true);
+        expect(api.delete).not.toHaveBeenCalled();
+    });
+
+    it('stops after half an hour, and goes on from there when asked', async () => {
+        const s = downFor(40 * 60_000, () => failure(502));
+        const up = { id: '', chunk: 0, sent: 0 };
+        await expect(upload(up)).rejects.toThrow();
+        expect(up).toEqual({ id: 'u1', chunk: 10, sent: 10 });
+        expect(api.delete).not.toHaveBeenCalled();
+        await expect(upload(up)).resolves.toBe('u1');
+        expect(s.size()).toBe(25);
+        expect(api.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks at once when the disk of the server is full, and keeps what it has', async () => {
+        const s = server({ 2: () => { throw failure(507); } });
+        const up = { id: '', chunk: 0, sent: 0 };
+        await expect(upload(up)).rejects.toThrow();
+        expect(s.offsets).toEqual([0, 10]);
+        expect(api.delete).not.toHaveBeenCalled();
+        await expect(upload(up)).resolves.toBe('u1');
+    });
+
+    it('starts again when the server does not know the upload any more', async () => {
+        const s = server({ 2: () => { throw failure(404); } });
+        const up = { id: '', chunk: 0, sent: 0 };
+        await expect(upload(up)).rejects.toThrow();
+        expect(s.offsets).toEqual([0, 10]);
+        expect(up).toMatchObject({ id: '', sent: 0 });
     });
 });

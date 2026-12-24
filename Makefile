@@ -153,7 +153,7 @@ backup-to-usb:
 	./scripts/backup-to-usb.sh $(USB)
 
 ## Restore the database from a backup, with the stack running. The current database is
-## replaced only when the restored copy is complete, and is kept until the next restore.
+## replaced only when the restored copy is complete, and is kept until restore-drop-previous.
 ##   make restore BACKUP=openedge_industrial_edge_20261224_030000.sql.gz
 ##   make restore BACKUP=... IDENTITY=/media/key/age-key.txt     (an encrypted one)
 restore:
@@ -169,11 +169,11 @@ restore-test:
 restore-list:
 	./scripts/restore.sh --list
 
-## Put back the database the last restore replaced
+## Put back the database the last restore replaced (an earlier one: scripts/restore.sh --help)
 restore-undo:
 	./scripts/restore.sh --undo --yes
 
-## Delete that database and free its space
+## Delete that database, and those of the restores before it, and free their space
 restore-drop-previous:
 	./scripts/restore.sh --drop-previous
 

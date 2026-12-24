@@ -19,14 +19,20 @@ nel database non si leggono più.
 
 - L'orario è un'espressione cron a cinque campi nell'**ora del server**: il fuso è
   quello di `TZ` nel `.env` (`Europe/Rome` se non è impostato; UTC se core-api
-  gira senza `TZ`). La pagina mostra quale fuso sta usando.
+  gira senza `TZ`). La pagina mostra quale fuso sta usando. Un orario che il
+  passaggio all'ora legale salta (le 2:00) quella notte vale alle 3:00.
 - Un backup saltato perché il server era spento parte circa 5 minuti dopo
   l'avvio.
 - Un backup non riuscito viene ritentato dopo 30 minuti, poi dopo 2 ore, poi
-  all'orario normale.
+  all'orario normale. Uno interrotto (un blackout, core-api terminato) è un backup non
+  riuscito: al riavvio la pagina lo mostra, arriva una notifica e viene ritentato.
 - Un backup o un ripristino per volta. In una coppia ad alta affidabilità i
   backup li fa solo il server attivo, sul proprio disco: con una copia remota
   si trovano nello stesso posto quelli di tutti e due.
+- Mentre un backup legge il database, la conservazione e la compressione dello
+  storico aspettano e ripartono entro 10 minuti dalla fine: insieme a un backup
+  fermerebbero letture e scritture dei tag fino alla sua fine. Vale anche per
+  `scripts/backup.sh`.
 
 ## I file
 
@@ -41,10 +47,13 @@ Stanno nel volume Docker `backups` (`/backups` dentro core-api), non in
 docker compose exec core-api ls -lh /backups                  # elenco
 docker compose cp core-api:/backups/<file> .                  # portarne uno fuori
 docker compose cp <file> core-api:/backups/                   # metterne uno dentro: compare nella pagina
+docker compose exec -u root core-api chown openedge:openedge /backups/<file>   # e core-api lo può leggere
 ```
 
 Dopo ogni backup riuscito vengono eliminati quelli più vecchi dei giorni di
-conservazione. L'ultimo backup buono non viene mai eliminato, nemmeno a mano.
+conservazione. L'ultimo backup buono non viene mai eliminato, nemmeno a mano: gli
+altri file della cartella contano solo se sono stati verificati, o se lo sono prima
+di eliminare questo.
 
 ## Cifratura
 
@@ -102,15 +111,27 @@ Se qualcosa va storto prima dello scambio, **il database in uso non è stato
 toccato** e la pagina dice perché.
 
 Serve spazio, sul disco di PostgreSQL, per una seconda copia del database: se
-non basta il ripristino non comincia e dice quanto ne serve.
+non basta il ripristino non comincia e dice quanto ne serve. I database di prima
+di altri ripristini (qui sotto) occupano il loro spazio finché non si eliminano;
+la copia lasciata a metà da un ripristino interrotto viene eliminata al riavvio di
+core-api, e comunque prima di misurarlo. Una copia remota o un file del proprio
+computer passano dalla cartella dei backup: se lì non ci stanno il ripristino si
+ferma e lo dice, prima di riempire il disco.
+
+Si fa un'operazione alla volta: `scripts/restore.sh` non parte mentre OpenEdge sta
+facendo un backup, un ripristino o una prova, e viceversa.
 
 ### Dopo il ripristino
 
-Il database di prima resta sul server come `<database>_before_restore_<data>`.
-Quando i dati ripristinati sono stati controllati, si elimina dalla pagina (oppure
-con `./scripts/restore.sh --drop-previous`). Per tornare indietro:
-`./scripts/restore.sh --undo`. Il ripristino successivo elimina comunque quello
-più vecchio.
+Il database di prima resta sul server come `<database>_before_restore_<data>`,
+finché non lo elimina l'amministratore: anche dopo altri ripristini. Dopo un
+ripristino sbagliato e uno giusto, quello scritto dopo l'ultimo backup è solo nel
+primo dei due. La pagina li elenca tutti con lo spazio che occupano.
+
+Quando i dati ripristinati sono stati controllati, si eliminano dalla pagina
+(oppure con `./scripts/restore.sh --drop-previous <database>`; senza nome, tutti).
+Per tornare indietro: `./scripts/restore.sh --undo`, che rimette l'ultimo, o
+`--undo <database>` per uno preciso.
 
 I servizi si ricollegano da soli e rileggono la configurazione. Se qualcosa
 mostra ancora dati vecchi: «riavvia i servizi» nella pagina, o
@@ -120,9 +141,12 @@ mostra ancora dati vecchi: «riavvia i servizi» nella pagina, o
 
 Dal browser il file viene inviato a pezzi da 8 MB: non incontra i limiti di
 dimensione o di durata dei proxy (nginx, Traefik, Caddy, Cloudflare) e se cade
-la connessione riprende da dove era arrivato. Il limite è 100 GB
-(`BACKUP_UPLOAD_MAX_GB` nel `.env`). Per file molto grandi è più veloce copiarli
-nel volume, come sopra, e ripristinarli dall'elenco.
+la connessione riprende da dove era arrivato: ci prova da solo per mezz'ora, poi
+si ferma e **Continua l'invio** lo riprende, finché la finestra resta aperta.
+Chiudere la finestra lo annulla; un riavvio di core-api durante l'invio lo fa
+ricominciare. Il limite è 100 GB (`BACKUP_UPLOAD_MAX_GB` nel `.env`). Per file
+molto grandi è più veloce copiarli nel volume, come sopra, e ripristinarli
+dall'elenco.
 
 `POST /api/system/restore` con il file in una sola richiesta funziona ancora, per
 gli script: con Traefik (`docker-compose.vps.yml`, Coolify) una richiesta deve
@@ -149,8 +173,8 @@ che NIS2 e le normative di settore chiedono (`GET /api/system/backup/runs`).
 
 - La pagina mostra l'ultimo backup riuscito, l'errore dell'ultimo non riuscito e
   l'esito dell'ultima prova.
-- Un backup automatico o una prova non riusciti arrivano sui canali di
-  Impostazioni → Notifiche.
+- Un backup automatico o una prova non riusciti, e un ripristino interrotto da un
+  arresto del server, arrivano sui canali di Impostazioni → Notifiche.
 - Per Prometheus, core-api espone:
 
 | Metrica | Significato |

@@ -32,12 +32,15 @@ type Conn struct {
 // maintenanceDB is where one stands to create, rename and drop databases.
 const maintenanceDB = "postgres"
 
+// appName is what pg_stat_activity says of this package's sessions.
+const appName = "openedge-backup"
+
 // open connects to a database of the server, outside the application's pool:
 // no statement timeout (creating a hypertable's index takes what it takes) and
 // one connection, so that session settings stay.
 func (c Conn) open(db string) (*sql.DB, error) {
-	dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable connect_timeout=10 application_name=openedge-backup",
-		dsnValue(c.Host), c.Port, dsnValue(c.User), dsnValue(c.Password), dsnValue(db))
+	dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable connect_timeout=10 application_name=%s",
+		dsnValue(c.Host), c.Port, dsnValue(c.User), dsnValue(c.Password), dsnValue(db), appName)
 	d, err := sql.Open("postgres", dsn)
 	if err != nil {
 		return nil, err
@@ -69,7 +72,7 @@ func quoteIdent(s string) string { return pq.QuoteIdentifier(s) }
 func (c Conn) command(ctx context.Context, db, tool string, args ...string) *exec.Cmd {
 	// #nosec G204 -- one of the PostgreSQL tools, with the arguments of this package; no shell.
 	cmd := exec.CommandContext(ctx, tool, append([]string{"-h", c.Host, "-p", strconv.Itoa(c.Port), "-U", c.User, "-d", db, "-w"}, args...)...)
-	cmd.Env = append(os.Environ(), "PGPASSWORD="+c.Password, "PGAPPNAME=openedge-backup")
+	cmd.Env = append(os.Environ(), "PGPASSWORD="+c.Password, "PGAPPNAME="+appName)
 	return cmd
 }
 
