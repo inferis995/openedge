@@ -162,7 +162,7 @@ func nameTime(name string) (time.Time, error) {
 	if m[2] != "" {
 		return time.ParseInLocation(stampLayout, m[2], Location())
 	}
-	return time.ParseInLocation("20060102-150405", m[3], Location())
+	return time.ParseInLocation("20060102-150405", m[3], time.UTC)
 }
 
 // Reconcile makes the catalog say what is in this server's folder: files of

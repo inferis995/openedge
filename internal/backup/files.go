@@ -43,7 +43,7 @@ func safeName(s string) string {
 }
 
 // Files OpenEdge has written over time: the current name, scripts/backup.sh's
-// earlier one (no database name) and the in-app zips up to release 5.
+// earlier one (no database name) and the zips the application used to make.
 var backupName = regexp.MustCompile(`^(openedge_(?:.+_)?(\d{8}_\d{6})\.sql\.gz(?:\.age)?|(?:full-backup|backup)-(\d{8}-\d{6})\.zip)$`)
 
 // IsBackupName says whether a file of the backup folder is a backup: what is

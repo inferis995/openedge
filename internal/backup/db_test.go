@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"database/sql"
@@ -338,6 +339,59 @@ func TestRestoreFromAnOlderTimescale(t *testing.T) {
 			r.exec(`SELECT compress_chunk(c, if_not_compressed => true) FROM show_chunks('tag_history', older_than => INTERVAL '5 days') c`)
 			r.exec(`CALL refresh_continuous_aggregate('tag_history_1h', NULL, NULL)`)
 		})
+	}
+}
+
+// What the application made until now: a zip whose dump begins by dropping the
+// live database and connects to it by name. Taken here on a server where the
+// jobs of TimescaleDB belonged to another role.
+func TestRestoreAZipOfAnEarlierRelease(t *testing.T) {
+	r := newRig(t)
+	cmd := r.e.Conn.command(context.Background(), r.e.Conn.Database, "pg_dump", "-F", "p", "--create", "--clean", "--if-exists", "--no-owner", "--no-acl")
+	dump, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(dump, []byte("DROP DATABASE IF EXISTS "+r.e.Conn.Database)) {
+		t.Fatal("this is not the dump the test is about")
+	}
+	if r.timescale {
+		was := bytes.Count(dump, []byte("\t"+r.e.Conn.User+"\t"))
+		dump = bytes.ReplaceAll(dump, []byte("\t"+r.e.Conn.User+"\t"), []byte("\toe_nobody_has_this_role\t"))
+		if was == 0 {
+			t.Fatal("no job with an owner in the dump")
+		}
+	}
+	name := "full-backup-20260101-030000.zip"
+	f, err := os.Create(filepath.Join(r.e.Dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(f)
+	w, _ := z.Create("full_backup.sql")
+	if _, err := w.Write(dump); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(z.Close(), f.Close()); err != nil {
+		t.Fatal(err)
+	}
+	r.exec(`DELETE FROM alarm_definitions; DELETE FROM tags`)
+	if j := r.wait(r.e.Restore(Source{File: name}, "", "")); j.Status != StatusOK {
+		t.Fatalf("%+v", j)
+	}
+	if n := r.count(`SELECT count(*) FROM tags`); n != 50 {
+		t.Errorf("%d tags", n)
+	}
+	if n := r.count(`SELECT count(*) FROM tag_history`); n != 30001 {
+		t.Errorf("%d rows of history", n)
+	}
+	if r.timescale {
+		if n := r.count(`SELECT count(*) FROM timescaledb_information.jobs WHERE owner::text = '` + r.e.Conn.User + `' AND proc_name = 'policy_retention'`); n == 0 {
+			t.Error("the retention job did not find an owner")
+		}
+	}
+	if got := r.databases(); !strings.HasPrefix(got, beforeInfix) || strings.Contains(got, " ") {
+		t.Errorf("databases: %q", got)
 	}
 }
 

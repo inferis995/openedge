@@ -272,6 +272,11 @@ func (f *sqlFilter) line(line []byte) error {
 			}
 			return f.emit(line)
 		}
+		if bytes.HasPrefix(line, []byte("COPY ")) {
+			// Not something pg_dump writes: its rows would be read as
+			// statements, or it reads a file of the server.
+			return fmt.Errorf("the file has a COPY that is not of a backup (%.60s): refused", line)
+		}
 		if bytes.HasPrefix(line, []byte("CREATE EXTENSION IF NOT EXISTS timescaledb ")) {
 			f.info.HasTimescale = true
 		}
@@ -332,7 +337,7 @@ type meter struct {
 
 func (m *meter) add(n int) {
 	m.n += int64(n)
-	if m.total <= 0 {
+	if m.total <= 0 || m.on == nil {
 		return
 	}
 	if pct := int(min(m.n*100/m.total, 100)); pct != m.last {
