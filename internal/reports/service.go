@@ -22,6 +22,7 @@ import (
 	"github.com/lib/pq"
 	_ "golang.org/x/image/webp"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
@@ -521,10 +522,7 @@ func (s *Service) archive(ctx context.Context, j *Job, title string, g *Generate
 	}
 	details, _ := json.Marshal(map[string]interface{}{"org_id": j.OrgID, "archive_id": id, "job_id": j.ID, "title": title,
 		"template_id": j.TemplateID, "schedule_id": j.ScheduleID, "period_from": j.PeriodFrom, "period_to": j.PeriodTo, "files_sha256": files})
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO audit_logs (org_id, username, action, ip_address, user_agent, details, success)
-		VALUES ($1, 'reports', 'report.generate', '0.0.0.0', 'openedge/reports', $2, true)`, j.OrgID, details); err != nil {
-		log.Printf("[REPORTS] audit of archive %d: %v", id, err)
-	}
+	record.Write(s.DB, record.Record{Org: j.OrgID, Username: "reports", Action: "report.generate", UserAgent: "openedge/reports", Details: details, Success: true})
 	return id, nil
 }
 

@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -14,7 +13,7 @@ import (
 // planner's blocks, the material an order needs, and the plans (drafts and
 // the published one) with their operations. Every table carries org_id.
 // Idempotent: run at every start from runAutoMigrations, after the MES.
-func MigrateScheduling(ctx context.Context, db *sql.DB) {
+func MigrateScheduling(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`ALTER TABLE production_orders ADD COLUMN IF NOT EXISTS priority INT NOT NULL DEFAULT 5 CHECK (priority BETWEEN 1 AND 9)`,
 		`ALTER TABLE production_orders ADD COLUMN IF NOT EXISTS due_at TIMESTAMPTZ`,

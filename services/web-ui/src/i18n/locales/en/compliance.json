@@ -42,6 +42,7 @@
       "anchor_now": "Anchor now",
       "chain_state": "Chain state",
       "never_verified": "Never verified",
+      "sealing": "The records written before the last upgrade are still being sealed into the chain: verification and export are complete when it is done.",
       "state_ok": "Intact",
       "state_broken": "Chain broken",
       "first_broken": "First broken link: record #{{seq}} ({{kind}})",

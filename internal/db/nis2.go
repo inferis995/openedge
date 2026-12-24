@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -27,7 +26,7 @@ import (
 // rows with source 'incident' (the table the assessment module made
 // generic). Every table carries org_id; every query filters on it.
 // Idempotent.
-func MigrateNIS2Incidents(ctx context.Context, db *sql.DB) {
+func MigrateNIS2Incidents(ctx context.Context, db Execer) {
 	for _, q := range nis2Tables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: nis2 incidents migration: %v", err)

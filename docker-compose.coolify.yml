@@ -158,6 +158,10 @@ services:
       # Exceptions: a plant reached through a VPN, e.g. 10.8.0.0/24.
       OPENEDGE_OUTBOUND_ALLOW: ${OPENEDGE_OUTBOUND_ALLOW:-}
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
+      # What to do when the database is not at this release's schema
+      # (docs/deploy/DEPLOYMENT.md, "Schema del database e migrazioni").
+      OPENEDGE_ALLOW_INCOMPLETE_SCHEMA: ${OPENEDGE_ALLOW_INCOMPLETE_SCHEMA:-}
+      OPENEDGE_ALLOW_NEWER_SCHEMA: ${OPENEDGE_ALLOW_NEWER_SCHEMA:-}
       PUBLIC_HOST: ${PUBLIC_HOST}
       # Tag forecasting (docs/modules/FORECASTING.md): on with the statistical engine;
       # FORECASTER_URL=http://forecaster:8000 adds the Timestral service below.

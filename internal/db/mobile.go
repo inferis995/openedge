@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -20,7 +19,7 @@ import (
 //   - user_favorites: per user and organization, the tags and machines the
 //     mobile home shows first.
 //   - alarm_events.ack_comment: what the operator wrote when acknowledging.
-func MigrateMobile(ctx context.Context, db *sql.DB) {
+func MigrateMobile(ctx context.Context, db Execer) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS push_vapid (
 			id INTEGER PRIMARY KEY CHECK (id = 1),

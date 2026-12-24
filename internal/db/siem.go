@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -29,7 +28,7 @@ import (
 // queued if and only if it is committed. The triggers never make the
 // writer fail: an error is a warning in the server log. With no destination
 // at all they cost one indexed lookup. Idempotent.
-func MigrateSIEM(ctx context.Context, db *sql.DB) {
+func MigrateSIEM(ctx context.Context, db Execer) {
 	for _, q := range siemDDL {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: siem migration: %v\n%s", err, firstLine(q))

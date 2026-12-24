@@ -209,6 +209,7 @@ Per un PC touchscreen fisso su cui l'operatore non deve mai vedere il desktop.
 | Il disco si riempie in fretta | Diagnostica → scheda Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare **Durata dello storico** (`historian_retention_days`) in Impostazioni → Sistema. |
 | Dopo un aggiornamento qualcosa non va | `make update-rollback`: torna alla versione di prima, senza perdere dati. Se l'aggiornamento non è partito, l'ha già fatto da solo. |
 | Server perso, o database rovinato | [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), un passo alla volta. |
+| Dopo un aggiornamento le modifiche sono rifiutate ("the upgrade of the database … is incomplete") | Diagnostica → scheda Schema del database: dice quali istruzioni sono fallite e perché. L'aggiornamento viene ritentato da solo; di solito basta che finisca ciò che blocca il database (un backup in corso). Vedere [DEPLOYMENT.md](DEPLOYMENT.md), "Schema del database e migrazioni". |
 | L'operatore ha dimenticato la password | Amministrazione → Utenti → reset. In modalità on-prem non c'è il reset via e-mail (di proposito: SMTP non è garantito). |
 
 ---

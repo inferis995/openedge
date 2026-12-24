@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
+	schemadb "github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	internalredis "github.com/ralph/industrial-edge-middleware/internal/redis"
@@ -44,6 +45,13 @@ func (h *HealthHandler) Ready(c *gin.Context) {
 			"status": "not_ready",
 			"error":  "db: " + err.Error(),
 		})
+		return
+	}
+
+	// The upgrade of the database: 503 until every statement this release
+	// needs has gone through (internal/db/schema.go).
+	if ok, reason := schemadb.SchemaUsable(); !ok {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "error": "schema: " + reason})
 		return
 	}
 

@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -20,7 +19,7 @@ import (
 //     LOCKED so that of two servers only one runs it, retried with backoff.
 //   - report_archive / report_files: every report generated, with its files,
 //     kept in the database so both servers of a pair see the same archive.
-func MigrateReports(ctx context.Context, db *sql.DB) {
+func MigrateReports(ctx context.Context, db Execer) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS report_settings (
 			org_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,

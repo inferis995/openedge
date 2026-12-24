@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/table';
 import { SelfCheckSection } from '@/components/settings/SelfCheckSection';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import SchemaCard from '@/components/system/SchemaCard';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 const REFRESH_INTERVAL = 5_000;
@@ -145,6 +146,13 @@ const DiagnosticsPage = () => {
         refetchInterval: HEALTH_REFRESH_INTERVAL,
     });
 
+    const { data: schema } = useQuery({
+        queryKey: ['schema-status'],
+        queryFn: diagnosticsApi.schema,
+        refetchInterval: REFRESH_INTERVAL,
+        enabled: isGlobalAdmin,
+    });
+
     if (isLoading) return <div className="p-8 text-muted-foreground">{t('common.loading')}</div>;
     if (isError) return <div className="p-8 text-status-critical">{t('diagnosticsPage.load_failed', { reason: (error as Error)?.message })}</div>;
     if (!data) return null;
@@ -160,6 +168,8 @@ const DiagnosticsPage = () => {
             {isGlobalAdmin && <SelfCheckSection />}
 
             {health && <SystemHealthSection health={health} />}
+
+            {schema && <SchemaCard info={schema} />}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 

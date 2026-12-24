@@ -193,7 +193,7 @@ env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" 
 	OPENEDGE_HACCP_TICK_SECONDS=2 OPENEDGE_AUDIT_ANCHOR_DIR="$WORK/anchors" \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
-for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/health > /dev/null && break; sleep 1; done
+for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/ready > /dev/null && break; sleep 1; done
 
 echo "== plant"
 TOKEN=$(curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
