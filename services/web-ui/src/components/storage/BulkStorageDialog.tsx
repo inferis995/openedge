@@ -82,7 +82,7 @@ export function BulkStorageDialog({ tags, defaultMaxS, onClose, onSaved }: {
                 </DialogHeader>
                 <div className="divide-y border-y">
                     <Setting label={t('historyStorage.fields.store')} on={draft.historize !== undefined} onToggle={(on) => (on ? set({ historize: true }) : leave('historize'))}>
-                        <Segmented value={draft.historize ? 'on' : 'off'} onValueChange={(v) => set({ historize: v === 'on' })} label={t('historyStorage.fields.store')}
+                        <Segmented value={draft.historize ? 'on' : 'off'} onValueChange={(v) => set({ historize: v === 'on' })} label={t('historyStorage.fields.store')} className="[&>button]:flex-none"
                             options={[{ value: 'on', label: t('historyStorage.bulk.store') }, { value: 'off', label: t('historyStorage.bulk.do_not_store') }]} />
                     </Setting>
                     <Setting label={t('historyStorage.fields.when')} on={draft.mode !== undefined} onToggle={(on) => (on ? setMode('change') : leaveMode())}>
