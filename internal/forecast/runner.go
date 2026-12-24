@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -144,14 +145,11 @@ func (r *Runner) RunOutlooks(ctx context.Context) error {
 		for i := range notices {
 			r.tell(&notices[i])
 		}
-		if err != nil {
-			return err
-		}
 		if now := r.Now(); now.Sub(r.lastAuto) >= AutomaticEvery {
 			r.lastAuto = now
-			return r.Outlooks.RunAutomatic(ctx, off)
+			err = errors.Join(err, r.Outlooks.RunAutomatic(ctx, off))
 		}
-		return nil
+		return err
 	})
 }
 

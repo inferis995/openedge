@@ -333,9 +333,53 @@ func TestTotalKeepsItsWord(t *testing.T) {
 	}
 }
 
+// A month still to start counts from its first day, and so do its limit and
+// its drawing.
+func TestTotalOfAPeriodToCome(t *testing.T) {
+	december := time.Date(2026, 12, 1, 0, 0, 0, 0, rome)
+	january := december.AddDate(0, 1, 0)
+	q := TotalQuery{From: december, To: january}
+	d := Days{First: time.Date(2026, 8, 1, 0, 0, 0, 0, rome), Loc: rome, Now: outlookNow, Today: 40, Until: outlookNow}
+	today := time.Date(outlookNow.Year(), outlookNow.Month(), outlookNow.Day(), 0, 0, 0, 0, rome)
+	rng := rand.New(rand.NewSource(1))
+	for at := d.First; at.Before(today); at = at.AddDate(0, 0, 1) {
+		x := 100 + 10*rng.NormFloat64()
+		if w := at.Weekday(); w == time.Saturday || w == time.Sunday {
+			x = 30
+		}
+		d.Totals = append(d.Totals, x)
+	}
+	// December 2026: 23 workdays and 8 weekend days.
+	want := 23*100.0 + 8*30
+	o := d.Total(q)
+	if o.Current != nil || o.Past != nil || math.Abs(*o.Q50-want) > 0.03*want || *o.Q10 >= *o.Q50 || *o.Q90 <= *o.Q50 {
+		t.Errorf("December: %.0f (%.0f to %.0f), so far %v, want about %.0f", *o.Q50, *o.Q10, *o.Q90, o.Current, want)
+	}
+	first, last := o.Ahead[0], o.Ahead[len(o.Ahead)-1]
+	if !first.T.Equal(december) || *first.Q50 != 0 || !last.T.Equal(january) || math.Abs(*last.Q50-*o.Q50) > 1 {
+		t.Errorf("drawn from %v %v to %v %v", first.T, *first.Q50, last.T, *last.Q50)
+	}
+	q.Budget = ptrTo(want / 2)
+	if o = d.Total(q); o.State != OutlookExpected || o.P50.Before(december.AddDate(0, 0, 13)) || o.P50.After(december.AddDate(0, 0, 18)) {
+		t.Errorf("half of it: %s on %v", o.State, o.P50)
+	}
+	q.Budget = ptrTo(want * 1.3)
+	if o = d.Total(q); o.State != OutlookNotExpected {
+		t.Errorf("a third more: %s", o.State)
+	}
+
+	h, future := known(runHours, 7, 60, 50, true)
+	at := func(when time.Time) float64 { return future[int(when.Sub(outlookNow).Hours())-1] }
+	truth := at(january) - at(december)
+	o = h.Total(TotalQuery{From: december, To: january})
+	if math.Abs(*o.Q50-truth) > 0.1*truth || o.Current != nil {
+		t.Errorf("running hours in December: %.0f, were %.0f", *o.Q50, truth)
+	}
+}
+
 func TestTotalBudget(t *testing.T) {
 	month := time.Date(2026, 11, 1, 0, 0, 0, 0, rome)
-	d := Days{First: month.AddDate(0, 0, -90), Loc: rome, Now: outlookNow, Today: 40}
+	d := Days{First: month.AddDate(0, 0, -90), Loc: rome, Now: outlookNow, Today: 40, Until: outlookNow}
 	rng := rand.New(rand.NewSource(1))
 	for i := 0; i < 90+17; i++ { // complete days, up to yesterday
 		x := 100 + 10*rng.NormFloat64()

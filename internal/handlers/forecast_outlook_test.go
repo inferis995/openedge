@@ -68,15 +68,18 @@ const askLevel = `{"kind":"reach","tag_id":1,"target":10,"created_by":2,"id":77}
 
 func TestForecastQuestionPreview(t *testing.T) {
 	h := questionDB(t)
-	w := asUser(h.PreviewQuestion, 1, 1, "viewer", "/", "", askLevel)
+	const ask = "/?kind=reach&tag_id=1&target=10"
+	w := asUser(h.PreviewQuestion, 1, 1, "viewer", ask, "", "")
 	var q forecast.Question
 	if err := json.Unmarshal(w.Body.Bytes(), &q); err != nil || w.Code != http.StatusOK || q.Answer == nil || q.Answer.State != forecast.OutlookExpected {
 		t.Fatalf("preview: %d %s", w.Code, w.Body)
 	}
-	if w = asUser(h.PreviewQuestion, 2, 3, "admin", "/", "", askLevel); w.Code != http.StatusBadRequest {
-		t.Errorf("another organization's tag: %d %s", w.Code, w.Body)
+	for _, q := range []string{ask, ask + "&OrgID=1", ask + "&org_id=1"} {
+		if w = asUser(h.PreviewQuestion, 2, 3, "admin", q, "", ""); w.Code != http.StatusBadRequest {
+			t.Errorf("another organization's tag, %s: %d %s", q, w.Code, w.Body)
+		}
 	}
-	if w = asUser(h.PreviewQuestion, 1, 1, "admin", "/", "", `{"kind":"total","meter_id":1}`); w.Code != http.StatusBadRequest {
+	if w = asUser(h.PreviewQuestion, 1, 1, "admin", "/?kind=total&meter_id=1", "", ""); w.Code != http.StatusBadRequest {
 		t.Errorf("energy module off: %d %s", w.Code, w.Body)
 	}
 	if w = asUser(h.SuggestQuestions, 1, 1, "viewer", "/?tag_id=0", "", ""); w.Code != http.StatusBadRequest {

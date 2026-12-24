@@ -227,8 +227,8 @@ func (a *Outlooks) maintenance(ctx context.Context, org int) ([]Prediction, erro
 		}
 		h.Counter = true
 		x.p.Answer = h.Reach(ReachQuery{Target: x.last + x.interval, Direction: Up})
-		if x.p.Answer.State == OutlookReached {
-			continue
+		if s := x.p.Answer.State; s == OutlookReached || s == OutlookLearning || s == OutlookNotExpected {
+			continue // it has its work order, or there is no date to give
 		}
 		if c := x.p.Answer.Current; c != nil {
 			x.p.Facts["remaining"] = x.last + x.interval - *c
@@ -273,15 +273,16 @@ func (a *Outlooks) parts(ctx context.Context, org int) ([]Prediction, error) {
 		}
 		if n := len(parts); n == 0 || parts[n-1].p.RefID != x.p.RefID {
 			x.p.Source, x.p.Subject, x.stock, x.low = SourcePart, code, stock, lo
+			// Every day after the first withdrawal counts, most of them empty:
+			// the first one only says since when the part is used.
 			first := at.In(loc)
-			x.d = Days{First: time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, loc), Loc: loc, Now: now}
-			// Every day since the first withdrawal counts, most of them empty.
-			x.d.Totals = make([]float64, int(math.Round(today.Sub(x.d.First).Hours()/hoursPerDay)))
+			x.d = Days{First: time.Date(first.Year(), first.Month(), first.Day()+1, 0, 0, 0, 0, loc), Loc: loc, Now: now}
+			x.d.Totals = make([]float64, max(0, int(math.Round(today.Sub(x.d.First).Hours()/hoursPerDay))))
 			parts = append(parts, &x)
 		}
 		cur := parts[len(parts)-1]
 		cur.times++
-		if i := int(math.Floor(at.Sub(cur.d.First).Hours() / hoursPerDay)); i < len(cur.d.Totals) {
+		if i := int(math.Floor(at.Sub(cur.d.First).Hours() / hoursPerDay)); i >= 0 && i < len(cur.d.Totals) {
 			cur.d.Totals[i] += qty
 		}
 		// Today's are out of the stock already: nothing to add.

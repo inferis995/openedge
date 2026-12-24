@@ -762,6 +762,8 @@ func main() {
 			// likely or almost certain.
 			forecastRunner.OnRisk = func(n forecast.RiskNotice) { announceForecastRisk(notifDispatcher, n) }
 			forecastRunner.OnOutlook = func(n forecast.OutlookNotice) { announceOutlook(database, notifDispatcher, &n) }
+			// It is told once: not in a maintenance window, where it would be lost.
+			forecastRunner.Outlooks.Quiet = notifDispatcher.MaintenanceCheck
 			go forecastRunner.Start(context.Background())
 		}
 		forecastHandler := handlers.NewForecastHandler(database, forecastRunner)
@@ -775,7 +777,7 @@ func main() {
 			forecastGroup.GET("/questions", forecastHandler.ListQuestions)
 			forecastGroup.GET("/questions/suggestions", forecastHandler.SuggestQuestions)
 			forecastGroup.POST("/questions", forecastHandler.CreateQuestion)
-			forecastGroup.POST("/questions/preview", forecastHandler.PreviewQuestion)
+			forecastGroup.GET("/questions/preview", forecastHandler.PreviewQuestion)
 			forecastGroup.PUT("/questions/:id", forecastHandler.UpdateQuestion)
 			forecastGroup.DELETE("/questions/:id", forecastHandler.DeleteQuestion)
 			// Machines: tags grouped per machine, with a health from their forecasts.

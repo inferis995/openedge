@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"math"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/energy"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
@@ -22,6 +24,9 @@ type Outlooks struct {
 	DB *sql.DB
 	// Now is the clock (tests).
 	Now func() time.Time
+	// Quiet, when set, says that an organization is not to be told anything now
+	// (a maintenance window): what is worth telling waits for the end of it.
+	Quiet func(org int) bool
 }
 
 func (a *Outlooks) now() time.Time {
@@ -189,8 +194,8 @@ func (a *Outlooks) tagTotal(ctx context.Context, q *Question, s *subject, loc *t
 	}
 	now := a.now()
 	from, to := q.window(now, loc)
-	if from.After(now) {
-		return Outlook{}, badQuestion("the period has not started yet")
+	if to.After(now.AddDate(0, 0, MaxLookAheadDays+1)) {
+		return Outlook{}, badQuestion("the period must end within a year from now")
 	}
 	tq := TotalQuery{From: from, To: to, Budget: q.Target}
 	since, _ := periodBefore(tq)
@@ -210,7 +215,7 @@ func (a *Outlooks) tagTotal(ctx context.Context, q *Question, s *subject, loc *t
 		h.addUp(1)
 	case isRate:
 		h.addUp(perHour)
-	case !h.Counter && lastReading(h.Values) >= MinOutlookDays*hoursPerDay:
+	case !h.Counter && len(finite(h.Values)) >= MinOutlookDays*hoursPerDay:
 		return Outlook{}, badQuestion("%s is neither a counter nor a rate (such as kW or m³/h): there is no total to give", s.name)
 	default:
 		h.Counter = true
@@ -245,7 +250,7 @@ func (h *Hours) addUp(perHour float64) {
 			v[i] = sum
 		}
 	}
-	h.Counter, h.Last = true, nil
+	h.Counter, h.Last, h.rate = true, nil, true
 }
 
 // hours reads a tag's hourly history: from the continuous aggregate, or from
@@ -267,11 +272,7 @@ func (a *Outlooks) hours(ctx context.Context, tagID int, since time.Time, loc *t
 		return nil, err
 	}
 	h.Values = mean
-	kind, isBool := a.kindOf(ctx, tagID)
-	if kind == "" {
-		kind, _ = Classify(Series{Start: since, Step: time.Hour, Values: mean}, isBool)
-	}
-	if kind == KindCounter {
+	if a.isCounter(ctx, tagID, mean) {
 		h.Counter, h.Values = true, top
 	}
 	var last sql.NullFloat64
@@ -310,22 +311,43 @@ func (a *Outlooks) readHours(ctx context.Context, q string, tagID int, since, no
 	return mean, top, rows.Err()
 }
 
-// kindOf is the kind the tag's own forecast found, or was told.
-func (a *Outlooks) kindOf(ctx context.Context, tagID int) (kind Kind, isBool bool) {
-	var k string
+// isCounter: the tag's own forecast found it to be one, or was told; or it is
+// seen here, hour by hour. The forecast looks at every minute, where a counter
+// that moves now and then looks like a value that stands still.
+func (a *Outlooks) isCounter(ctx context.Context, tagID int, v []float64) bool {
+	var known, isBool bool
 	if a.DB.QueryRowContext(ctx, `
-		SELECT COALESCE(f.kind, ''), t.data_type = 'BOOL' FROM tags t LEFT JOIN tag_forecasts f ON f.tag_id = t.id
-		WHERE t.id = $1`, tagID).Scan(&k, &isBool) != nil {
-		return "", false
+		SELECT COALESCE(f.kind = 'counter', FALSE), COALESCE(t.data_type = 'BOOL', FALSE)
+		FROM tags t LEFT JOIN tag_forecasts f ON f.tag_id = t.id WHERE t.id = $1`, tagID).Scan(&known, &isBool) != nil || isBool {
+		return false
 	}
-	return Kind(k), isBool
+	return known || isCounter(v) || climbs(v)
+}
+
+// climbs reports whether the values only ever go up, however seldom (hours
+// counted whole, a pulse every m³), a reset now and then apart.
+func climbs(v []float64) bool {
+	up, down := 0, 0
+	prev := math.NaN()
+	for _, x := range v {
+		if math.IsNaN(x) {
+			continue
+		}
+		if x > prev {
+			up++
+		} else if x < prev {
+			down++
+		}
+		prev = x
+	}
+	return up >= 8 && float64(down) <= math.Max(1, 0.05*float64(up)) && !isBinary(finite(v))
 }
 
 func (a *Outlooks) meterTotal(ctx context.Context, q *Question, loc *time.Location) (Outlook, error) {
 	now := a.now()
 	from, to := q.window(now, loc)
-	if from.After(now) {
-		return Outlook{}, badQuestion("the period has not started yet")
+	if to.After(now.AddDate(0, 0, MaxLookAheadDays+1)) {
+		return Outlook{}, badQuestion("the period must end within a year from now")
 	}
 	d, err := a.meterDays(ctx, *q.MeterID, q.Metric, now, loc)
 	if err != nil {
@@ -334,7 +356,8 @@ func (a *Outlooks) meterTotal(ctx context.Context, q *Question, loc *time.Locati
 	return d.Total(TotalQuery{From: from, To: to, Budget: q.Target}), nil
 }
 
-// meterDays reads what a meter measured day by day (or what it cost).
+// meterDays reads what a meter measured day by day (or what it cost). The
+// energy module writes a day without readings as zero: it is not one.
 func (a *Outlooks) meterDays(ctx context.Context, meter int, metric string, now time.Time, loc *time.Location) (*Days, error) {
 	col := "quantity"
 	if metric == MetricCost {
@@ -343,8 +366,9 @@ func (a *Outlooks) meterDays(ctx context.Context, meter int, metric string, now 
 	lt := now.In(loc)
 	today := time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, loc)
 	rows, err := a.DB.QueryContext(ctx, `
-		SELECT day, SUM(`+col+`) FROM energy_daily
-		WHERE meter_id = $1 AND day > $2::date AND day <= $3::date GROUP BY day ORDER BY day`,
+		SELECT day, SUM(`+col+`), MAX(computed_at) FROM energy_daily
+		WHERE meter_id = $1 AND day > $2::date AND day <= $3::date
+		GROUP BY day HAVING MAX(buckets) > 0 ORDER BY day`,
 		meter, today.AddDate(-2, 0, 0).Format(dayFormat), today.Format(dayFormat))
 	if err != nil {
 		return nil, err
@@ -354,12 +378,13 @@ func (a *Outlooks) meterDays(ctx context.Context, meter int, metric string, now 
 	for rows.Next() {
 		var day time.Time
 		var v float64
-		if err := rows.Scan(&day, &v); err != nil {
+		var until time.Time
+		if err := rows.Scan(&day, &v, &until); err != nil {
 			return nil, err
 		}
 		at := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
 		if !at.Before(today) {
-			d.Today = v
+			d.Today, d.Until = v, until
 			continue
 		}
 		if len(d.Totals) == 0 {
@@ -388,8 +413,15 @@ func refreshAnswer(o *Outlook) time.Duration {
 		return 15 * time.Minute
 	case o.State == OutlookLearning:
 		return 6 * time.Hour
+	case o.over():
+		return 24 * time.Hour
 	}
 	return time.Hour
+}
+
+// over: the period of a total has ended, and the answer is what it came to.
+func (o *Outlook) over() bool {
+	return o.PeriodEnd != nil && o.At != nil && !o.At.Before(*o.PeriodEnd)
 }
 
 // OutlookNotice is an answer worth telling: a date that came close, a budget
@@ -403,44 +435,69 @@ type OutlookNotice struct {
 const questionsPerRun = 50
 
 // RunDue answers again the questions whose turn has come, leaving out the
-// organizations in off, and returns what is worth telling.
+// organizations in off, and returns what is worth telling. A question that
+// fails is put off, and does not hold up the others.
 func (a *Outlooks) RunDue(ctx context.Context, off map[int]bool) ([]OutlookNotice, error) {
-	skip := make([]int, 0, len(off))
-	for o := range off {
-		skip = append(skip, o)
+	list := func(m map[int]bool) any {
+		ids := make([]int, 0, len(m))
+		for o := range m {
+			ids = append(ids, o)
+		}
+		return pq.Array(ids)
 	}
 	qs, subjects, err := a.questions(ctx, ` WHERE q.next_run_at <= $1 AND NOT (q.org_id = ANY($2))
-		ORDER BY q.next_run_at LIMIT $3`, a.now(), pq.Array(skip), questionsPerRun)
+		AND NOT (q.meter_id IS NOT NULL AND q.org_id = ANY($3)) ORDER BY q.next_run_at LIMIT $4`,
+		a.now(), list(off), list(modules.OrgsWithout(ctx, a.DB, modules.Energy)), questionsPerRun)
 	if err != nil {
 		return nil, err
 	}
 	var notices []OutlookNotice
+	var failed []error
 	for i := range qs {
-		q := &qs[i]
-		var bad *QuestionError
-		if err := a.answer(ctx, q, subjects[i]); errors.As(err, &bad) {
-			// It cannot be asked any more (its tag changed): try tomorrow.
-			_, _ = a.DB.ExecContext(ctx, `UPDATE forecast_questions SET next_run_at = $2 WHERE id = $1`,
-				q.ID, a.now().Add(24*time.Hour))
-			continue
-		} else if err != nil {
-			return notices, err
+		if ctx.Err() != nil {
+			return notices, ctx.Err()
 		}
-		tell, alerted := q.worthTelling(a.now())
-		raw, err := json.Marshal(q.Answer)
+		tell, err := a.refresh(ctx, &qs[i], subjects[i])
 		if err != nil {
-			return notices, err
-		}
-		if _, err := a.DB.ExecContext(ctx, `
-			UPDATE forecast_questions SET answer = $2::jsonb, answered_at = $3, next_run_at = $4, alerted = $5
-			WHERE id = $1`, q.ID, string(raw), a.now(), a.now().Add(refreshAnswer(q.Answer)), alerted); err != nil {
-			return notices, err
+			failed = append(failed, fmt.Errorf("question %d: %w", qs[i].ID, err))
+			_, _ = a.DB.ExecContext(ctx, `UPDATE forecast_questions SET next_run_at = $2 WHERE id = $1`,
+				qs[i].ID, a.now().Add(30*time.Minute))
 		}
 		if tell {
-			notices = append(notices, OutlookNotice{OrgID: q.OrgID, Question: *q})
+			notices = append(notices, OutlookNotice{OrgID: qs[i].OrgID, Question: qs[i]})
 		}
 	}
-	return notices, nil
+	return notices, errors.Join(failed...)
+}
+
+// refresh answers one question again and says whether to tell.
+func (a *Outlooks) refresh(ctx context.Context, q *Question, s *subject) (tell bool, err error) {
+	var bad *QuestionError
+	if err = a.answer(ctx, q, s); errors.As(err, &bad) {
+		// What it is about has changed since: the old answer must not stand.
+		q.Answer = learning(ReasonChanged, 0, nil)
+	} else if err != nil {
+		return false, err
+	}
+	tell, alerted := q.worthTelling(a.now())
+	if tell && a.Quiet != nil && a.Quiet(q.OrgID) {
+		tell, alerted = false, q.alerted
+	}
+	raw, err := json.Marshal(q.Answer)
+	if err != nil {
+		return false, err
+	}
+	// Somebody may have changed or deleted it meanwhile: then this is the
+	// answer to another question.
+	res, err := a.DB.ExecContext(ctx, `
+		UPDATE forecast_questions SET answer = $2::jsonb, answered_at = $3, next_run_at = $4, alerted = $5
+		WHERE id = $1 AND updated_at = $6`,
+		q.ID, string(raw), a.now(), a.now().Add(refreshAnswer(q.Answer)), alerted, q.UpdatedAt)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return tell && n > 0, err
 }
 
 // worthTelling decides whether the answer deserves a notification, once per
@@ -448,6 +505,9 @@ func (a *Outlooks) RunDue(ctx context.Context, off map[int]bool) ([]OutlookNotic
 // answer has clearly moved away, so that one that wavers does not ring twice.
 func (q *Question) worthTelling(now time.Time) (tell bool, alerted string) {
 	o := q.Answer
+	if o.State == OutlookLearning {
+		return false, q.alerted // no answer is no news
+	}
 	key, near, far := "", false, false
 	if q.Kind == AskTotal {
 		if o.PeriodStart != nil {

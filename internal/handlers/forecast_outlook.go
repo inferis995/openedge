@@ -96,10 +96,33 @@ func (h *ForecastHandler) energyOn(c *gin.Context, org int, meter *int) bool {
 	return false
 }
 
-// PreviewQuestion answers a question without saving it.
+// PreviewQuestion answers a question without saving it: a read, with the
+// question in the query string, so that whoever may only read can ask.
 func (h *ForecastHandler) PreviewQuestion(c *gin.Context) {
-	q, ok := readQuestion(c)
-	if !ok || !h.energyOn(c, q.OrgID, q.MeterID) {
+	org, ok := orgFromContext(c)
+	if !ok {
+		return
+	}
+	// Only these are the caller's to say: a query is bound by field name too.
+	var ask struct {
+		Kind      string   `form:"kind"`
+		TagID     *int     `form:"tag_id"`
+		MeterID   *int     `form:"meter_id"`
+		Metric    string   `form:"metric"`
+		Target    *float64 `form:"target"`
+		Direction string   `form:"direction"`
+		KeepJumps bool     `form:"keep_jumps"`
+		Period    string   `form:"period"`
+		From      string   `form:"from"`
+		To        string   `form:"to"`
+	}
+	if err := c.ShouldBindQuery(&ask); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid question"})
+		return
+	}
+	q := &forecast.Question{OrgID: org, Kind: ask.Kind, TagID: ask.TagID, MeterID: ask.MeterID, Metric: ask.Metric, Target: ask.Target,
+		Direction: forecast.Direction(ask.Direction), KeepJumps: ask.KeepJumps, Period: ask.Period, From: ask.From, To: ask.To}
+	if !h.energyOn(c, org, q.MeterID) {
 		return
 	}
 	if err := h.outlooks().Ask(c.Request.Context(), q); err != nil {

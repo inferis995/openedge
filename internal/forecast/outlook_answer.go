@@ -11,7 +11,7 @@ import (
 func (h *Hours) Reach(q ReachQuery) Outlook {
 	n := lastReading(h.Values)
 	if n == 0 {
-		return learning(ReasonNoData, 0)
+		return *learning(ReasonNoData, 0, nil)
 	}
 	last := h.Values[n-1]
 	if h.Last != nil && h.Counter {
@@ -25,9 +25,9 @@ func (h *Hours) Reach(q ReachQuery) Outlook {
 	if q.SkipJumps {
 		away = -dir.sign()
 	}
-	p, why := h.prepare(away)
+	p, not := h.prepare(away)
 	if p == nil {
-		return learning(why, n/hoursPerDay)
+		return *not
 	}
 	o := p.reach(q.Target, dir, q.Scale, h.Now)
 	lo, hi := spread(p.levels)
@@ -35,15 +35,15 @@ func (h *Hours) Reach(q ReachQuery) Outlook {
 	if p.skipped > 0 && o.State != OutlookLearning {
 		o.Skipped, o.LastSkipped = p.skipped, ptrTo(p.lastSkp)
 	}
-	o.Past = p.drawLevels(h.Values[:n], o.lookBackHours())
+	o.Past = p.drawLevels(o.lookBackHours())
 	return o
 }
 
 // Reach answers when an amount will have been used up: Target counted from now.
 func (d *Days) Reach(q ReachQuery) Outlook {
-	p, why := d.prepare()
+	p, not := d.prepare()
 	if p == nil {
-		return learning(why, len(d.Totals))
+		return *not
 	}
 	return p.reach(q.Target-d.Today, Up, q.Scale, d.Now)
 }
@@ -77,7 +77,7 @@ func (p *past) reach(target float64, dir Direction, scale float64, now time.Time
 			return o
 		}
 	}
-	horizon := min(MaxLookAheadDays, max(14, 2*len(p.days)))
+	horizon := min(MaxLookAheadDays, max(14, 2*days))
 	shift := h.settled(p.days)
 	if shift*dir.sign() >= gap {
 		shift = 0
@@ -205,7 +205,8 @@ func (p *past) recurrence(o *Outlook, target float64, dir Direction, hint float6
 			there = false
 		}
 	}
-	span := float64(len(p.levels)) / hoursPerDay
+	// The days it could have been seen there: a long hole says nothing.
+	span := float64(len(finite(p.inc))) / hoursPerDay
 	o.Times = times
 	o.Trust = TrustMedium
 	if o.HistoryDays >= 4*trendDays && hint < 1.5 {
@@ -229,27 +230,30 @@ func (p *past) recurrence(o *Outlook, target float64, dir Direction, hint float6
 
 // Total answers "how much by the end of the period?" for a counter.
 func (h *Hours) Total(q TotalQuery) Outlook {
-	p, why := h.prepare(0)
+	p, not := h.prepare(0)
 	if p == nil {
-		return learning(why, lastReading(h.Values)/hoursPerDay)
+		return *not
 	}
-	sum := func(from, to time.Time) (total float64, whole bool) {
-		seen := 0
-		for i, d := range p.inc {
-			t := p.start.Add(time.Duration(i) * time.Hour)
-			if t.Before(from) || !t.Before(to) || math.IsNaN(d) {
+	at := func(i int) time.Time { return p.start.Add(time.Duration(i) * time.Hour) }
+	sum := func(from, to time.Time) (total, seen float64) {
+		for i, d := range p.all {
+			if t := at(i); t.Before(from) || !t.Before(to) || math.IsNaN(d) {
 				continue
 			}
 			total += d
 			seen++
 		}
-		return total, float64(seen) >= 0.95*to.Sub(from).Hours()
+		return total, seen
 	}
-	soFar, _ := sum(q.From, p.end.Add(time.Hour))
-	o := p.total(q, soFar, soFar, h.Now)
-	o.Partial = p.start.After(q.From.Add(hoursPerDay * time.Hour))
-	o.Past = countUp(q.From, p.start, p.inc, func(i int) time.Time { return p.start.Add(time.Duration(i) * time.Hour) })
-	if before, whole := sum(periodBefore(q)); whole {
+	until := earlier(q.To, p.end)
+	soFar, seen := sum(q.From, until)
+	o := p.total(q, counted{amount: soFar, from: math.Max(0, q.From.Sub(p.end).Hours())}, h.Now)
+	// A counter's first reading has nothing to be compared with, and a period
+	// may begin within an hour.
+	o.Partial = until.Sub(q.From).Hours()-seen > hoursPerDay
+	o.Past = countUp(q.From, until, p.all, at)
+	from, to := periodBefore(q)
+	if before, seen := sum(from, to); seen >= 0.95*to.Sub(from).Hours() {
 		o.Previous = &before
 	}
 	return o
@@ -257,58 +261,85 @@ func (h *Hours) Total(q TotalQuery) Outlook {
 
 // Total answers "how much by the end of the period?" for daily amounts.
 func (d *Days) Total(q TotalQuery) Outlook {
-	p, why := d.prepare()
+	p, not := d.prepare()
 	if p == nil {
-		return learning(why, len(d.Totals))
+		return *not
 	}
 	first := d.First.In(d.Loc)
-	sum := func(from, to time.Time) (total float64, whole bool) {
-		seen, want := 0, 0
+	at := func(i int) time.Time { return first.AddDate(0, 0, i) }
+	days := func(from, to time.Time) float64 { return math.Round(to.Sub(from).Hours() / hoursPerDay) }
+	sum := func(from, to time.Time) (total, seen float64) {
 		for i, x := range d.Totals {
-			t := first.AddDate(0, 0, i)
-			if t.Before(from) || !t.Before(to) {
+			if t := at(i); t.Before(from) || !t.Before(to) || math.IsNaN(x) {
 				continue
 			}
-			want++
-			if !math.IsNaN(x) {
-				total += x
-				seen++
-			}
+			total += x
+			seen++
 		}
-		return total, seen > 0 && float64(seen) >= 0.95*math.Round(to.Sub(from).Hours()/hoursPerDay) && want >= seen
+		return total, seen
 	}
-	done, _ := sum(q.From, p.end)
-	o := p.total(q, done, done+d.Today, d.Now)
-	o.Partial = first.After(q.From)
-	o.Past = countUp(q.From, first, d.Totals, func(i int) time.Time { return first.AddDate(0, 0, i) })
-	if before, whole := sum(periodBefore(q)); whole {
-		o.Previous = &before
+	until := earlier(q.To, p.end)
+	soFar, seen := sum(q.From, until)
+	o := counted{amount: soFar, from: math.Max(0, q.From.Sub(p.end).Hours())}
+	lt := d.Now.In(d.Loc)
+	today := time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, d.Loc)
+	if !d.Now.Before(q.From) && d.Now.Before(q.To) {
+		// Today is known as far as Until: what is to come starts from there.
+		// The days before it that nobody has worked out yet are to come too.
+		known := today
+		if d.Until.After(today) {
+			o.amount += d.Today
+			known = earlier(d.Until, d.Now)
+		}
+		o.upTo, o.from = today.Sub(p.end).Hours(), known.Sub(p.end).Hours()
+		o.since = math.Max(0, q.From.Sub(p.end).Hours())
 	}
-	return o
+	a := p.total(q, o, d.Now)
+	a.Partial = until.After(q.From) && seen < days(q.From, until)
+	a.Past = countUp(q.From, until, d.Totals, at)
+	if n := len(a.Ahead); n > 0 && o.from > 0 && a.Current != nil {
+		if len(a.Past) == 0 {
+			a.Past = []OutlookPoint{{T: q.From, V: ptrTo(0.0)}}
+		}
+		a.Past = append(a.Past, OutlookPoint{T: a.Ahead[0].T, V: a.Ahead[0].Q50})
+	}
+	from, to := periodBefore(q)
+	if before, seen := sum(from, to); seen > 0 && seen >= 0.95*days(from, to) {
+		a.Previous = &before
+	}
+	return a
+}
+
+func earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
 }
 
 // chartPoints is about how many points a chart's past has.
 const chartPoints = 90
 
-// countUp is what was counted since the beginning of the period, drawn:
-// amounts[i] was added between at(i) and at(i+1).
-func countUp(from, start time.Time, amounts []float64, at func(i int) time.Time) []OutlookPoint {
-	if start.After(from) {
-		from = start
+// countUp is what was counted from the beginning of the period until a moment
+// of it, drawn: amounts[i] was added between at(i) and at(i+1).
+func countUp(from, until time.Time, amounts []float64, at func(i int) time.Time) []OutlookPoint {
+	if at(0).After(from) {
+		from = at(0)
 	}
 	first := sort.Search(len(amounts), func(i int) bool { return !at(i).Before(from) })
-	if first == len(amounts) {
+	end := sort.Search(len(amounts), func(i int) bool { return !at(i).Before(until) })
+	if first >= end {
 		return nil
 	}
-	step := (len(amounts) - first + chartPoints - 1) / chartPoints
+	step := (end - first + chartPoints - 1) / chartPoints
 	sum := 0.0
 	out := []OutlookPoint{{T: from, V: ptrTo(0.0)}}
-	for i := first; i < len(amounts); i++ {
+	for i := first; i < end; i++ {
 		if !math.IsNaN(amounts[i]) {
 			sum += amounts[i]
 		}
 		// Whole steps counted back from the latest one.
-		if (len(amounts)-1-i)%step == 0 {
+		if (end-1-i)%step == 0 {
 			out = append(out, OutlookPoint{T: at(i + 1), V: ptrTo(sum)})
 		}
 	}
@@ -326,25 +357,47 @@ func periodBefore(q TotalQuery) (from, to time.Time) {
 	return f.AddDate(0, 0, -int(math.Round(t.Sub(f).Hours()/hoursPerDay))), f
 }
 
-// total projects what is counted from done (at the end of the history) to the
-// end of the period; soFar is what is counted now.
-func (p *past) total(q TotalQuery, done, soFar float64, now time.Time) Outlook {
+// counted is how much of a period's total is known already, and the hours after
+// the end of the history from which the futures add to it.
+type counted struct {
+	amount float64
+	from   float64
+	// since and upTo: hours before from that are not in amount either (days not
+	// worked out yet).
+	since, upTo float64
+}
+
+// by is the total of one future by an hour not before c.from.
+func (c *counted) by(f *futures, k int, hours float64) float64 {
+	x := c.amount + f.after(k, hours) - f.after(k, c.from)
+	if c.upTo > c.since {
+		x += f.after(k, c.upTo) - f.after(k, c.since)
+	}
+	return x
+}
+
+// total projects what is counted so far to the end of the period. A period
+// still to start counts from its first hour: what the futures bring before is
+// not its own.
+func (p *past) total(q TotalQuery, c counted, now time.Time) Outlook {
 	o := Outlook{State: OutlookEstimated, Target: q.Budget, HistoryDays: p.usable(),
-		Current: ptrTo(soFar), At: ptrTo(p.end), PeriodStart: ptrTo(q.From), PeriodEnd: ptrTo(q.To)}
-	if o.At.After(now) || p.end.Before(now) {
-		o.At = ptrTo(now)
+		Current: ptrTo(c.amount), At: ptrTo(now), PeriodStart: ptrTo(q.From), PeriodEnd: ptrTo(q.To)}
+	if q.From.After(now) {
+		o.Current = nil
+	}
+	left := q.To.Sub(p.end).Hours()
+	if left <= 0 {
+		// It is over, and all of it is known.
+		o.Q10, o.Q50, o.Q90 = ptrTo(c.amount), ptrTo(c.amount), ptrTo(c.amount)
+		o.At, o.Trust = ptrTo(q.To), TrustHigh
+		o.budget(nil, now)
+		return o
 	}
 	if o.HistoryDays < MinOutlookDays {
 		o.wait(MinOutlookDays)
 		return o
 	}
-	left := q.To.Sub(p.end).Hours()
-	if left <= 0 {
-		o.Q10, o.Q50, o.Q90 = &soFar, &soFar, &soFar
-		o.Trust = TrustHigh
-		o.budget(nil, soFar, now)
-		return o
-	}
+	c.from, c.upTo = math.Min(c.from, left), math.Min(c.upTo, left)
 	days := int(math.Ceil(left / hoursPerDay))
 	h, rec, ok := model(p, days)
 	if !ok {
@@ -352,38 +405,63 @@ func (p *past) total(q TotalQuery, done, soFar float64, now time.Time) Outlook {
 		return o
 	}
 	o.PerDay = finiteOrNil(h.drift)
-	gap := math.NaN()
-	if q.Budget != nil {
-		gap = *q.Budget - done
-	}
-	f := draw(p, h, days, 0, gap, Up, seedOf(p, left))
+	f := draw(p, h, days, 0, math.NaN(), Up, seedOf(p, left))
 	end := make([]float64, len(f.ends))
 	for k := range end {
-		end[k] = math.Max(soFar, done+f.after(k, left))
+		end[k] = c.by(f, k, left)
 	}
 	sort.Float64s(end)
 	o.Q10, o.Q50, o.Q90 = ptrTo(quantile(end, 0.1)), ptrTo(quantile(end, 0.5)), ptrTo(quantile(end, 0.9))
 	// The error is on what is still to come: what is counted is counted.
-	if rest := *o.Q50 - done; *o.Q50 > 0 && !math.IsNaN(rec.err) {
-		rec.err *= rest / *o.Q50
+	if *o.Q50 > 0 && !math.IsNaN(rec.err) {
+		rec.err *= (*o.Q50 - c.amount) / *o.Q50
 	}
 	o.score(&rec, float64(days))
-	for k, x := range f.crossing {
-		if x > left {
-			f.crossing[k] = math.Inf(1)
-		}
+	if q.Budget != nil {
+		f.exceed(&c, *q.Budget, left)
 	}
-	o.budget(f, soFar, now)
-	f.fan(&o, done, left/hoursPerDay)
+	o.budget(f, now)
+	f.countOn(&o, &c, left)
 	return o
 }
 
+// exceed finds when each future goes over a budget.
+func (f *futures) exceed(c *counted, budget, left float64) {
+	for k := range f.crossing {
+		f.crossing[k] = math.Inf(1)
+		if c.by(f, k, left) < budget {
+			continue
+		}
+		// A total never goes down: halve the hours where it goes over.
+		over := sort.Search(int(math.Ceil(left-c.from)), func(i int) bool { return c.by(f, k, c.from+float64(i)) >= budget })
+		f.crossing[k] = math.Min(left, c.from+float64(over))
+	}
+}
+
+// countOn is the band of what is counted, from now (or the beginning of the
+// period, when it is still to come) to its end.
+func (f *futures) countOn(o *Outlook, c *counted, left float64) {
+	step := math.Max(1, math.Ceil((left-c.from)/fanPoints))
+	buf := make([]float64, len(f.ends))
+	for x := c.from; ; x = math.Min(left, x+step) {
+		for k := range buf {
+			buf[k] = c.by(f, k, x)
+		}
+		sort.Float64s(buf)
+		o.Ahead = append(o.Ahead, OutlookPoint{T: f.p.end.Add(time.Duration(x * float64(time.Hour))),
+			Q10: finiteOrNil(quantile(buf, 0.1)), Q50: finiteOrNil(quantile(buf, 0.5)), Q90: finiteOrNil(quantile(buf, 0.9))})
+		if x >= left {
+			return
+		}
+	}
+}
+
 // budget says whether the total goes over it, and when.
-func (o *Outlook) budget(f *futures, soFar float64, now time.Time) {
+func (o *Outlook) budget(f *futures, now time.Time) {
 	if o.Target == nil {
 		return
 	}
-	if soFar >= *o.Target {
+	if o.Current != nil && *o.Current >= *o.Target {
 		o.State = OutlookReached
 		o.Probability = ptrTo(1.0)
 		return
@@ -408,6 +486,14 @@ func (f *futures) after(k int, hours float64) float64 {
 	j := int(hours / hoursPerDay)
 	if j >= f.days {
 		return f.ends[k][f.days-1]
+	}
+	if i := int(hours); f.p.growing && i < len(f.hourly[k]) {
+		// The first days are known hour by hour: a night adds nothing.
+		x := 0.0
+		if i > 0 {
+			x = f.hourly[k][i-1]
+		}
+		return x + (f.hourly[k][i]-x)*(hours-float64(i))
 	}
 	before := 0.0
 	if j > 0 {
@@ -484,7 +570,8 @@ func (o *Outlook) lookBackHours() int {
 }
 
 // drawLevels thins the last hours of a history to a chart's worth of points.
-func (p *past) drawLevels(v []float64, hours int) []OutlookPoint {
+func (p *past) drawLevels(hours int) []OutlookPoint {
+	v := p.raw
 	from := max(0, len(v)-hours)
 	step := max(1, (len(v)-from+chartPoints-1)/chartPoints)
 	var out []OutlookPoint

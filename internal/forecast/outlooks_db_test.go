@@ -144,6 +144,7 @@ func TestQuestions(t *testing.T) {
 		"not recorded":               {OrgID: 1, Kind: forecast.AskReach, TagID: id(6), Target: num(1)},
 		"tag and meter":              {OrgID: 1, Kind: forecast.AskTotal, TagID: id(1), MeterID: id(1)},
 		"no such meter":              {OrgID: 1, Kind: forecast.AskTotal, MeterID: id(9)},
+		"too far ahead":              {OrgID: 1, Kind: forecast.AskTotal, TagID: id(2), Period: "custom", From: "2028-01-01", To: "2028-02-01"},
 		"backwards period":           {OrgID: 1, Kind: forecast.AskTotal, TagID: id(2), Period: "custom", From: "2026-11-10", To: "2026-11-01"},
 	} {
 		if err := a.Ask(ctx, bad); !badQuestion(err) {
@@ -294,8 +295,11 @@ func working(t *testing.T, conn *sql.DB) {
 		started, outlookClock.AddDate(0, 0, 1), outlookClock.AddDate(0, 0, -2))
 	// Energy: 100 kWh a day at 0.2, since September.
 	exec(`INSERT INTO energy_meters (org_id, site_id, name, tag_id) VALUES (1, 1, 'Generale', 5)`)
-	exec(`INSERT INTO energy_daily (org_id, meter_id, day, carrier, quantity, cost)
-		SELECT 1, 1, d::date, 'electricity', 100, 20 FROM generate_series('2026-09-15'::date, '2026-11-17'::date, '1 day') d`)
+	exec(`INSERT INTO energy_daily (org_id, meter_id, day, carrier, quantity, cost, buckets)
+		SELECT 1, 1, d::date, 'electricity', 100, 20, 1 FROM generate_series('2026-09-15'::date, '2026-11-17'::date, '1 day') d`)
+	// Before the meter was read, a backfill wrote empty days.
+	exec(`INSERT INTO energy_daily (org_id, meter_id, day, carrier, quantity, cost, buckets)
+		SELECT 1, 1, d::date, 'electricity', 0, 0, 0 FROM generate_series('2026-06-01'::date, '2026-09-14'::date, '1 day') d`)
 	exec(`INSERT INTO tag_forecasts VALUES (7, 'ok', 'process', jsonb_build_array(jsonb_build_object('rule_id', 9, 'type', 'high',
 		'threshold', 80, 'severity', 'critical', 'message', 'Troppo caldo', 'likelihood', 'likely', 'at', '2026-11-18T15:00:00Z')))`)
 }
@@ -399,5 +403,136 @@ func TestPredictionsGoAway(t *testing.T) {
 	}
 	if other, err := a.Upcoming(ctx, 2); err != nil || len(other) != 0 {
 		t.Errorf("organization 2 sees %v, %v", other, err)
+	}
+}
+
+// A counter that moves once in a while (hours counted whole, a pulse every
+// m³) is one, whatever its forecast made of it minute by minute.
+func TestSlowCounters(t *testing.T) {
+	conn, a := outlookDB(t)
+	ctx := context.Background()
+	hourly(t, conn, 3, 40, func(i int, _ time.Time) float64 { return math.Floor(float64(i) / 12) }) // 2 a day
+	if _, err := conn.ExecContext(ctx, `INSERT INTO tag_forecasts (tag_id, status, kind) VALUES (3, 'ok', 'degradation')`); err != nil {
+		t.Fatal(err)
+	}
+	q := &forecast.Question{OrgID: 1, Kind: forecast.AskTotal, TagID: id(3)}
+	if err := a.Ask(ctx, q); err != nil || math.Abs(*q.Answer.Q50-60) > 3 {
+		t.Errorf("November: %+v, %v", q.Answer, err)
+	}
+	// Three readings of a new one are too few to answer, not to ask.
+	hourly(t, conn, 4, 0, func(int, time.Time) float64 { return 5 })
+	if q = (&forecast.Question{OrgID: 1, Kind: forecast.AskTotal, TagID: id(4)}); a.Ask(ctx, q) != nil || q.Answer.State != forecast.OutlookLearning {
+		t.Errorf("a new tag: %+v", q.Answer)
+	}
+}
+
+// question saves one and puts it first in the queue.
+func question(t *testing.T, conn *sql.DB, a *forecast.Outlooks, q *forecast.Question) *forecast.Question {
+	t.Helper()
+	saved, err := a.Save(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	due(t, conn)
+	return saved
+}
+
+func due(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	if _, err := conn.ExecContext(context.Background(), `UPDATE forecast_questions SET next_run_at = '2026-01-01'`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runDue(t *testing.T, conn *sql.DB, a *forecast.Outlooks) []forecast.OutlookNotice {
+	t.Helper()
+	due(t, conn)
+	n, err := a.RunDue(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Told once: not again after a silence of the readings, not in a maintenance
+// window but after it, and not for a period that is over within its limit.
+func TestToldOnceAndInTime(t *testing.T) {
+	conn, a := outlookDB(t)
+	hourly(t, conn, 3, 40, counting(1))
+	q := question(t, conn, a, &forecast.Question{OrgID: 1, Kind: forecast.AskTotal, TagID: id(3), Target: num(100), Notify: true})
+	if q.Answer.State != forecast.OutlookReached {
+		t.Fatalf("%+v", q.Answer)
+	}
+	a.Quiet = func(org int) bool { return org == 1 }
+	if n := runDue(t, conn, a); len(n) != 0 {
+		t.Errorf("told in a maintenance window: %+v", n)
+	}
+	a.Quiet = nil
+	if n := runDue(t, conn, a); len(n) != 1 {
+		t.Errorf("after the window: %+v", n)
+	}
+	a.Now = func() time.Time { return outlookClock.Add(60 * time.Hour) } // no readings since
+	if n := runDue(t, conn, a); len(n) != 0 {
+		t.Errorf("stale: %+v", n)
+	}
+	a.Now = func() time.Time { return outlookClock }
+	if n := runDue(t, conn, a); len(n) != 0 {
+		t.Errorf("told again after a silence: %+v", n)
+	}
+	// 1 to 10 October: eight shifts of 16 hours.
+	past := question(t, conn, a, &forecast.Question{OrgID: 1, Kind: forecast.AskTotal, TagID: id(3), Target: num(200), Notify: true,
+		Period: forecast.PeriodCustom, From: "2026-10-12", To: "2026-10-18"})
+	if o := past.Answer; o.State != forecast.OutlookNotExpected || math.Abs(*o.Q50-80) > 1 {
+		t.Errorf("a week of October: %s %v", o.State, *o.Q50)
+	}
+	if n := runDue(t, conn, a); len(n) != 0 {
+		t.Errorf("a period over within its limit: %+v", n)
+	}
+	all, err := a.Upcoming(context.Background(), 1)
+	if err != nil || find(all, forecast.SourceQuestion, int64(past.ID)) != nil {
+		t.Errorf("listed as coming: %+v, %v", all, err)
+	}
+}
+
+// One question that fails does not hold up the others; one that no longer fits
+// its tag says so; one changed while it was being answered keeps the change.
+func TestOneQuestionDoesNotStopTheOthers(t *testing.T) {
+	conn, a := outlookDB(t)
+	ctx := context.Background()
+	hourly(t, conn, 1, 30, func(i int, _ time.Time) float64 { return 92 - 0.1*float64(i) })
+	hourly(t, conn, 2, 30, func(i int, _ time.Time) float64 { return 92 - 0.1*float64(i) })
+	changed := question(t, conn, a, &forecast.Question{OrgID: 1, Kind: forecast.AskReach, TagID: id(1), Target: num(8)})
+	other := question(t, conn, a, &forecast.Question{OrgID: 1, Kind: forecast.AskReach, TagID: id(2), Target: num(8)})
+	if _, err := conn.ExecContext(ctx, `UPDATE tags SET data_type = 'STRING' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `UPDATE forecast_questions SET answer = NULL WHERE id = $1`, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	runDue(t, conn, a)
+	if q, err := a.Question(ctx, 1, changed.ID); err != nil || q.Answer.State != forecast.OutlookLearning || q.Answer.Reason != forecast.ReasonChanged {
+		t.Errorf("a tag that became a text: %+v, %v", q.Answer, err)
+	}
+	if q, err := a.Question(ctx, 1, other.ID); err != nil || q.Answer == nil || q.Answer.State != forecast.OutlookExpected {
+		t.Errorf("the other: %+v, %v", q.Answer, err)
+	}
+
+	// Changed by somebody between the reading and the writing of the answer:
+	// the clock is asked in between.
+	due(t, conn)
+	edited := false
+	a.Now = func() time.Time {
+		if !edited {
+			edited = true
+			return outlookClock
+		}
+		_, _ = conn.ExecContext(ctx, `UPDATE forecast_questions SET target = 1, answer = NULL, updated_at = NOW() WHERE id = $1`, other.ID)
+		return outlookClock
+	}
+	if _, err := a.RunDue(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := a.Question(ctx, 1, other.ID); err != nil || q.Answer != nil || *q.Target != 1 {
+		t.Errorf("the old answer over the new question: %+v, %v", q, err)
 	}
 }

@@ -131,7 +131,7 @@ func (h *Hours) finish(need float64, started time.Time) (Outlook, bool) {
 	if p == nil || p.usable() < MinOutlookDays {
 		return Outlook{}, false
 	}
-	m, ok := learn(p.days, 0)
+	m, ok := learn(p.days, 0, p.growing)
 	if !ok || m.drift <= 0 {
 		return Outlook{}, false
 	}

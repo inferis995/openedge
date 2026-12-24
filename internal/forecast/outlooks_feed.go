@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
@@ -53,7 +54,11 @@ func (a *Outlooks) Upcoming(ctx context.Context, org int) ([]Coming, error) {
 		return nil, err
 	}
 	out := []Coming{}
+	noEnergy := modules.OrgsWithout(ctx, a.DB, modules.Energy)[org]
 	for i := range questions {
+		if questions[i].MeterID != nil && noEnergy {
+			continue
+		}
 		if c, ok := questions[i].coming(); ok {
 			out = append(out, c)
 		}
@@ -84,7 +89,7 @@ func (q *Question) coming() (Coming, bool) {
 	o := q.Answer
 	c := Coming{Source: SourceQuestion, RefID: int64(q.ID), TagID: q.TagID, MeterID: q.MeterID, Title: q.Name,
 		Subject: q.Subject, Place: q.Place, Unit: q.Unit, Kind: q.Kind}
-	if o == nil {
+	if o == nil || o.over() {
 		return c, false
 	}
 	switch o.State {

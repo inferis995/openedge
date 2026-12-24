@@ -22,26 +22,33 @@ type habits struct {
 	jitter float64    // variance of the part that does not stay
 	doubt  float64    // how uncertain the drift itself is, per day
 	widen  float64    // how much too narrow the range proved on the past (≥ 1)
+	span   int        // days ahead that was tried over
 	// byDay, byWeekend: which days stand for a coming one.
 	byDay, byWeekend bool
+	// growing: amounts, that are never negative; next says which days of the
+	// pool are followed by the very next one.
+	growing bool
+	next    []bool
 }
 
 // learn reads the habits of the last days (all of them when window is 0).
 // It needs at least two usable days.
-func learn(days []day, window int) (*habits, bool) {
+func learn(days []day, window int, growing bool) (*habits, bool) {
 	if window > 0 && window < len(days) {
 		days = days[len(days)-window:]
 	}
 	var use []day
+	var next []bool
 	for i := range days {
 		if days[i].ok {
 			use = append(use, days[i])
+			next = append(next, i+1 < len(days) && days[i+1].ok)
 		}
 	}
 	if len(use) < 2 {
 		return nil, false
 	}
-	h := &habits{pool: use, widen: 1}
+	h := &habits{pool: use, widen: 1, span: 1, growing: growing, next: next}
 	h.weekly()
 	res := make([]float64, len(use))
 	ss := 0.0
@@ -57,7 +64,7 @@ func learn(days []day, window int) (*habits, bool) {
 		h.drift += m / 7
 	}
 	h.persistence(res)
-	if h.lasts < stockLike {
+	if h.lasts < stockLike && !growing {
 		h.fitLine(days)
 	}
 	kept := h.lasts * h.sigma
@@ -236,7 +243,7 @@ func (h *habits) spreadOver(n float64) float64 {
 // when it began: what its hours are then measured from.
 func (h *habits) settle(days []day) {
 	h.off = make([]float64, len(h.pool))
-	if h.jitter <= 0 {
+	if h.jitter <= 0 || h.growing {
 		return
 	}
 	k := 0
@@ -254,7 +261,7 @@ func (h *habits) settle(days []day) {
 func (h *habits) settled(days []day) float64 {
 	kept := h.lasts * h.lasts * h.sigma * h.sigma
 	noise := h.jitter / 2
-	if noise <= 0 || len(days) < 3 {
+	if noise <= 0 || len(days) < 3 || h.growing {
 		return 0
 	}
 	r := kept / noise
@@ -297,17 +304,18 @@ func check(p *past, window, span int) record {
 	var miss, moved float64
 	var z []float64
 	for o := n - span; o >= least && rec.tests < maxOrigins; o -= step {
-		h, ok := learn(p.days[:o], window)
+		h, ok := learn(p.days[:o], window, p.growing)
 		if !ok {
 			continue
 		}
 		got, want, missing := 0.0, 0.0, 0
 		for i := o; i < o+span; i++ {
-			got += p.days[i].total
-			want += h.mean[p.days[i].weekday]
 			if !p.days[i].ok {
 				missing++
+				continue
 			}
+			got += p.days[i].total
+			want += h.mean[p.days[i].weekday]
 		}
 		if missing*2 > span {
 			continue
@@ -361,11 +369,11 @@ func model(p *past, span int) (*habits, record, bool) {
 	if !found {
 		best = record{err: math.NaN(), span: span, widen: 1}
 	}
-	h, ok := learn(p.days, window)
+	h, ok := learn(p.days, window, p.growing)
 	if !ok {
 		return nil, best, false
 	}
-	h.widen = best.widen
+	h.widen, h.span = best.widen, max(1, best.span)
 	return h, best, true
 }
 
@@ -470,10 +478,6 @@ func draw(p *past, h *habits, days int, shift, gap float64, dir Direction, seed 
 	f := &futures{p: p, h: h, days: days,
 		ends: make([][]float64, outlookPaths), hourly: make([][]float64, outlookPaths),
 		crossing: make([]float64, outlookPaths), peak: h.peakHour(p, dir), peaks: make([][]float64, outlookPaths)}
-	var stand [7][]int
-	for w := range stand {
-		stand[w] = h.candidates(time.Weekday(w))
-	}
 	when := make([]time.Weekday, days)
 	for j := range when {
 		when[j] = p.weekdayAhead(j)
@@ -481,22 +485,18 @@ func draw(p *past, h *habits, days int, shift, gap float64, dir Direction, seed 
 	fine := min(days, fineDays)
 	sign := dir.sign()
 	rng := rand.New(rand.NewSource(seed)) // #nosec G404 -- a simulation: it must be repeatable, not secret
+	next := h.drawer(rng)
 	for k := range f.ends {
 		f.ends[k] = make([]float64, days)
 		f.hourly[k] = make([]float64, 0, fine*hoursPerDay)
 		f.crossing[k] = math.Inf(1)
 		// Each future also has its own idea of the drift, within the doubt.
-		lean := rng.NormFloat64() * h.doubt
-		x := shift
+		lean := rng.NormFloat64()
+		x, pick := shift, -1
 		for j := 0; j < days; j++ {
-			idx := stand[when[j]]
-			pick := idx[rng.Intn(len(idx))]
+			pick = next(when[j], pick)
 			d := &h.pool[pick]
-			own := h.mean[d.weekday] + math.Min(1, h.lasts)*(d.total-h.mean[d.weekday])
-			total := h.mean[when[j]] + h.widen*(h.lasts*h.fair*(d.total-h.mean[d.weekday])+lean)
-			if p.growing {
-				total = math.Max(0, total)
-			}
+			own, total := h.bring(d, when[j], lean)
 			if j < fine || (math.IsInf(f.crossing[k], 1) && !math.IsNaN(gap)) {
 				for i := 0; i < hoursPerDay; i++ {
 					c := x - h.off[pick] + d.at(i, total, own, p.growing)
@@ -516,6 +516,77 @@ func draw(p *past, h *habits, days int, shift, gap float64, dir Direction, seed 
 		}
 	}
 	return f
+}
+
+// bring is what a day like d brings when it comes on a weekday w, in a future
+// that leans that much from the usual; own is the part of d that was here to
+// stay.
+func (h *habits) bring(d *day, w time.Weekday, lean float64) (own, total float64) {
+	differs := d.total - h.mean[d.weekday]
+	if h.growing {
+		// The day as it was, a little more or less of it: whatever is added to
+		// amounts instead of multiplying them, those near zero cannot go below
+		// it and the total comes out too high.
+		return d.total, (d.total + h.mean[w] - h.mean[d.weekday]) * math.Max(0, 1+lean*h.unsure())
+	}
+	return h.mean[d.weekday] + math.Min(1, h.lasts)*differs, h.mean[w] + h.widen*(h.lasts*h.fair*differs+lean*h.doubt)
+}
+
+// unsure is how uncertain the usual pace of an amount is, next to itself: what
+// the days learned from leave open, and what the range proved short of when it
+// was tried on the past.
+func (h *habits) unsure() float64 {
+	if h.drift <= 0 {
+		return 0
+	}
+	n := float64(h.span)
+	short := (h.widen*h.widen - 1) * h.spreadOver(n) * h.spreadOver(n) / (n * n)
+	return math.Min(0.6, math.Sqrt(h.doubt*h.doubt+short)/h.drift)
+}
+
+// drawer picks the past day that stands for a coming one, given the one before
+// it. Amounts whose days go together (a campaign, a stop, a job every ten days)
+// are drawn in runs of days that did follow each other, as long as that lasts;
+// anything else a day at a time.
+func (h *habits) drawer(rng *rand.Rand) func(w time.Weekday, before int) int {
+	var stand, same [7][]int
+	for w := range stand {
+		stand[w] = h.candidates(time.Weekday(w))
+	}
+	for i := range h.pool {
+		same[h.pool[i].weekday] = append(same[h.pool[i].weekday], i)
+	}
+	goOn := 1 - 1/h.together()
+	return func(w time.Weekday, before int) int {
+		of := stand[w]
+		if goOn > 0 {
+			if before >= 0 && h.next[before] && h.pool[before+1].weekday == w && rng.Float64() < goOn {
+				return before + 1
+			}
+			// A run that begins on its own weekday can go on through the week.
+			if len(same[w]) > 0 {
+				of = same[w]
+			}
+		}
+		return of[rng.Intn(len(of))]
+	}
+}
+
+// together is how many days in a row go together, on average.
+func (h *habits) together() float64 {
+	if !h.growing || h.sigma <= 0 {
+		return 1
+	}
+	// How much more, or less, the days vary summed up than one by one: for a
+	// habit that fades from a day to the next, that says how fast it does.
+	r := h.lasts * h.lasts
+	if r < 1 {
+		r = 1 / math.Max(r, 1e-3)
+	}
+	if r < 1.5 {
+		return 1
+	}
+	return math.Max(1, math.Min(1+2*(r-1), float64(len(h.pool))/3))
 }
 
 // peakHour is the hour (0 to 23, from when the days are cut) the usual day is

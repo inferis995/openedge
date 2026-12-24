@@ -27,9 +27,13 @@ type past struct {
 	growing bool
 	skipped int
 	lastSkp time.Time
-	levels  []float64 // cleaned hourly levels, for the chart and the crossings
+	raw     []float64 // hourly values as they were read, for the chart
+	levels  []float64 // the same cleaned, for the crossings
 	start   time.Time // of levels
 	inc     []float64 // hourly changes with the jumps left out (counters: reset-free)
+	// all is inc with the long holes too: what changed across one is known
+	// from the readings on its two sides, only not when.
+	all []float64
 }
 
 const (
@@ -50,24 +54,25 @@ func (p *past) usable() int {
 	return n
 }
 
-// prepare turns hourly values into days. away is the sign of the moves to
-// leave out as refills or replacements (0: none).
-func (h *Hours) prepare(away float64) (*past, string) {
-	v := append([]float64(nil), h.Values...)
-	n := lastReading(v)
+// prepare turns hourly values into days, or says why it cannot. away is the
+// sign of the moves to leave out as refills or replacements (0: none).
+func (h *Hours) prepare(away float64) (*past, *Outlook) {
+	first, n := firstReading(h.Values), lastReading(h.Values)
 	if n == 0 {
-		return nil, ReasonNoData
+		return nil, learning(ReasonNoData, 0, nil)
 	}
-	v = v[:n]
+	// The empty hours before the first reading are not a history.
+	raw := h.Values[first:n]
+	v := append([]float64(nil), raw...)
 	end := h.Start.Add(time.Duration(n) * time.Hour)
 	stale := 48.0
 	if g := 3 * medianGap(v); g > stale {
 		stale = g
 	}
 	if h.Now.Sub(end).Hours() > stale {
-		return nil, ReasonStale
+		return nil, learning(ReasonStale, len(v)/hoursPerDay, &end)
 	}
-	p := &past{end: end, loc: h.Loc, growing: h.Counter, start: h.Start}
+	p := &past{end: end, loc: h.Loc, growing: h.Counter, raw: raw, start: h.Start.Add(time.Duration(first) * time.Hour)}
 	if h.Counter {
 		dropDips(v)
 	} else {
@@ -76,7 +81,7 @@ func (h *Hours) prepare(away float64) (*past, string) {
 	}
 	p.levels = v
 	p.last = v[lastReading(v)-1]
-	p.inc = h.changes(v)
+	p.inc, p.all = h.changes(v)
 	if away != 0 && !h.Counter {
 		p.leaveOut(away)
 	}
@@ -84,7 +89,16 @@ func (h *Hours) prepare(away float64) (*past, string) {
 		p.last = *h.Last
 	}
 	p.cutDays()
-	return p, ""
+	return p, nil
+}
+
+// firstReading is where the readings start, lastReading where they end.
+func firstReading(v []float64) int {
+	i := 0
+	for i < len(v) && math.IsNaN(v[i]) {
+		i++
+	}
+	return i
 }
 
 func lastReading(v []float64) int {
@@ -210,59 +224,77 @@ func smooth3(v []float64) {
 	}
 }
 
+// moved is the change between two readings that follow each other.
+type moved struct {
+	from, to int // hours
+	perHour  float64
+}
+
 // changes are the hour-by-hour changes. A hole is drawn across when it is
-// short (the total is right, only its shape is lost); a counter's reset counts
-// what the counter shows after it.
-func (h *Hours) changes(v []float64) []float64 {
-	inc := make([]float64, len(v))
+// short (the total is right, only its shape is lost); all has the long ones
+// too. A counter's reset counts what the counter shows after it.
+func (h *Hours) changes(v []float64) (inc, all []float64) {
+	inc, all = make([]float64, len(v)), make([]float64, len(v))
 	for i := range inc {
-		inc[i] = math.NaN()
+		inc[i], all[i] = math.NaN(), math.NaN()
 	}
 	reach := maxGapHours
 	if g := int(3 * medianGap(v)); g > reach {
 		reach = g
 	}
+	var moves []moved
 	prev := -1
 	for i, x := range v {
 		if math.IsNaN(x) {
 			continue
 		}
-		if prev >= 0 && i-prev <= reach {
+		if prev >= 0 {
 			d := x - v[prev]
 			if h.Counter && d < 0 {
 				d = math.Max(0, x)
 			}
-			for j := prev + 1; j <= i; j++ {
-				inc[j] = d / float64(i-prev)
-			}
+			moves = append(moves, moved{prev, i, d / float64(i-prev)})
 		}
 		prev = i
 	}
+	limit := math.Inf(1)
 	if h.Counter {
-		dropJumps(inc)
+		limit = jumpLimit(moves)
 	}
-	return inc
+	for _, m := range moves {
+		short := m.to-m.from <= reach
+		if m.perHour > limit || (h.rate && !short) {
+			continue
+		}
+		for j := m.from + 1; j <= m.to; j++ {
+			all[j] = m.perHour
+			if short {
+				inc[j] = m.perHour
+			}
+		}
+	}
+	return inc, all
 }
 
-// dropJumps erases the hours in which a counter grew far more than it ever
-// does (it was replaced, or reset to a value that is not zero).
-func dropJumps(inc []float64) {
-	var pos []float64
-	for _, d := range inc {
-		if d > 0 {
-			pos = append(pos, d)
+// maxJumps is how many times in a history a counter may have been replaced, or
+// reset to a value that is not zero.
+const maxJumps = 3
+
+// jumpLimit is how much a counter may grow in an hour before it is one of
+// those: far more than in any other hour, those few apart. Load that is heavy
+// for a few hours a week is no fault, however light the rest.
+func jumpLimit(moves []moved) float64 {
+	var up []float64
+	for _, m := range moves {
+		if m.perHour > 0 {
+			up = append(up, m.perHour)
 		}
 	}
-	if len(pos) < 24 {
-		return
+	if len(up) < 24 {
+		return math.Inf(1)
 	}
-	sort.Float64s(pos)
-	limit := 20 * quantile(pos, 0.95)
-	for i, d := range inc {
-		if d > limit {
-			inc[i] = math.NaN()
-		}
-	}
+	sort.Float64s(up)
+	return 20 * up[len(up)-1-maxJumps]
 }
 
 // spread is the range the readings move in: 2nd to 98th percentile.
@@ -314,16 +346,17 @@ func (p *past) leaveOut(away float64) {
 	}
 	for _, r := range runs {
 		for k := r.from; k < r.to; k++ {
-			p.inc[k] = math.NaN()
+			p.inc[k], p.all[k] = math.NaN(), math.NaN()
 		}
 		p.skipped++
 		p.lastSkp = p.start.Add(time.Duration(r.from) * time.Hour)
 	}
 }
 
-// cutDays cuts the hourly changes into days ending at the last reading. A
-// missing hour gets what that hour usually brings; a day with too many of them
-// is not learned from.
+// cutDays cuts the hourly changes into days ending at the last reading. An hour
+// missing gets its share of what changed across the hole or, when that is not
+// known, what that hour usually brings; a day with too many of them is not
+// learned from.
 func (p *past) cutDays() {
 	n := len(p.inc) / hoursPerDay
 	off := len(p.inc) - n*hoursPerDay
@@ -344,13 +377,16 @@ func (p *past) cutDays() {
 	p.days = make([]day, n)
 	for d := range p.days {
 		first := off + d*hoursPerDay
-		start := p.start.Add(time.Duration(first) * time.Hour)
-		x := day{weekday: start.In(p.loc).Weekday()}
+		// Counted back from the end: when the clocks change, the days before
+		// must not swap names with the ones after.
+		x := day{weekday: p.weekdayAhead(d - n)}
 		missing := 0
 		for h := 0; h < hoursPerDay; h++ {
 			c := p.inc[first+h]
 			if math.IsNaN(c) {
-				c = usual[h]
+				if c = p.all[first+h]; math.IsNaN(c) {
+					c = usual[h]
+				}
 				missing++
 			}
 			x.total += c
@@ -369,10 +405,10 @@ func recent(days []day) []day {
 }
 
 // prepare turns daily amounts into days, spread evenly over their hours.
-func (d *Days) prepare() (*past, string) {
+func (d *Days) prepare() (*past, *Outlook) {
 	n := lastReading(d.Totals)
 	if n == 0 {
-		return nil, ReasonNoData
+		return nil, learning(ReasonNoData, 0, nil)
 	}
 	p := &past{loc: d.Loc, growing: true, start: d.First}
 	p.days = make([]day, n)
@@ -390,12 +426,13 @@ func (d *Days) prepare() (*past, string) {
 	p.days = recent(p.days)
 	p.end = date.AddDate(0, 0, n)
 	if d.Now.Sub(p.end) > 3*hoursPerDay*time.Hour {
-		return nil, ReasonStale
+		return nil, learning(ReasonStale, n, &p.end)
 	}
-	return p, ""
+	return p, nil
 }
 
-// weekdayAhead is the weekday of the j-th day after the end.
+// weekdayAhead is the weekday of the j-th day after the end (negative: before
+// it): the one most of its hours fall in.
 func (p *past) weekdayAhead(j int) time.Weekday {
-	return p.end.In(p.loc).AddDate(0, 0, j).Weekday()
+	return p.end.In(p.loc).Add(hoursPerDay/2*time.Hour).AddDate(0, 0, j).Weekday()
 }

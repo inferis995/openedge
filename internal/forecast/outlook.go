@@ -52,6 +52,7 @@ const (
 	ReasonAway         = "away"          // it is moving the other way
 	ReasonBeyond       = "beyond"        // on its way, but past LookAheadDays
 	ReasonPaused       = "paused"        // nothing is moving now (an order on hold)
+	ReasonChanged      = "changed"       // the tag changed, and the question no longer fits it
 )
 
 // Trust is how far an answer deserves to be believed.
@@ -129,8 +130,8 @@ type Outlook struct {
 	Q90         *float64   `json:"q90,omitempty"`
 	// Previous is the total of the period before, when the history has it.
 	Previous *float64 `json:"previous,omitempty"`
-	// Partial: the history starts after the period did, so Current misses the
-	// first part.
+	// Partial: part of the period has no readings (the history starts after it
+	// did, or they stopped for a while), so Current misses it.
 	Partial bool `json:"partial,omitempty"`
 
 	// Trust: high, medium or low. TypicalError is the average error the same
@@ -199,15 +200,20 @@ type Hours struct {
 	// Now is the clock; Last, when known, the latest raw reading.
 	Now  time.Time
 	Last *float64
+	// rate: the counter was made by adding up a rate, which nobody knows while
+	// it is not read (a counter goes on counting).
+	rate bool
 }
 
 // Days is a history of daily amounts (a meter's kWh, the pieces withdrawn from
 // a stock): Totals[i] is the local day First + i days, all of them complete.
-// NaN: no data. Today is what was counted since the last one ended.
+// NaN: no data. Today is what the day under way had counted at Until; a zero
+// Until: nothing is known of it.
 type Days struct {
 	First  time.Time
 	Totals []float64
 	Today  float64
+	Until  time.Time
 	Loc    *time.Location
 	Now    time.Time
 }
@@ -221,6 +227,8 @@ func finiteOrNil(v float64) *float64 {
 	return &v
 }
 
-func learning(reason string, days int) Outlook {
-	return Outlook{State: OutlookLearning, Reason: reason, HistoryDays: days}
+// learning is no answer yet: days of history there are, last the end of the
+// readings when they stopped.
+func learning(reason string, days int, last *time.Time) *Outlook {
+	return &Outlook{State: OutlookLearning, Reason: reason, HistoryDays: days, At: last}
 }
