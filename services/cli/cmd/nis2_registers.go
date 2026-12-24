@@ -22,8 +22,6 @@ import (
 // pack asks). The MCP server closes no duty and attaches no receipt either:
 // the server refuses both to agents and API keys.
 
-const nrBase = "/api/nis2-registers"
-
 var (
 	nrState, nrRelevance, nrQ, nrGroup, nrValid, nrColumns, nrLang, nrFormat, nrFile string
 	nrYear, nrDays                                                                   int
@@ -171,9 +169,9 @@ func nrSaveCmd(use, short, path string, f nrFields) *cobra.Command {
 				return fmt.Errorf("nothing to save: --set key=value, with key one of %s", strings.Join(f.names(), ", "))
 			}
 			if len(args) == 1 {
-				return nrPut(nrBase+path+"/"+args[0], body)
+				return nrPut(path+"/"+args[0], body)
 			}
-			return postPrint(nrBase+path, body)
+			return postPrint(path, body)
 		}}
 	nrSetFlag(c, f)
 	return c
@@ -208,7 +206,7 @@ func nrDash(v interface{}) string {
 
 // nrTable prints a list as columns; --json prints it as it is.
 func nrTable(path string, format string, head []interface{}, row func(x map[string]interface{}) []interface{}) error {
-	raw, err := GetClient().RawGet(nrBase + path)
+	raw, err := GetClient().RawGet(path)
 	if err != nil {
 		return err
 	}
@@ -236,7 +234,7 @@ func nrTrainingQuery(group, valid string) string {
 }
 
 func nrDownload(path, def string) error {
-	raw, err := GetClient().RawGet(nrBase + path)
+	raw, err := GetClient().RawGet(path)
 	if err != nil {
 		return err
 	}
@@ -245,11 +243,11 @@ func nrDownload(path, def string) error {
 
 var (
 	nrSummaryCmd = &cobra.Command{Use: "summary", Short: "What is in the registers, what is due and what is missing", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error { return getPrint(nrBase + "/summary") }}
+		RunE: func(cmd *cobra.Command, args []string) error { return getPrint("/api/nis2-registers/summary") }}
 
 	nrDeadlinesCmd = &cobra.Command{Use: "deadlines", Short: "What falls due in the coming days, overdue first (--days, default 90)", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return nrTable("/deadlines"+qlQuery("days", strconv.Itoa(nrDays)), "%-10v %-12v %6v  %-20v %v\n",
+			return nrTable("/api/nis2-registers/deadlines"+qlQuery("days", strconv.Itoa(nrDays)), "%-10v %-12v %6v  %-20v %v\n",
 				[]interface{}{"KIND", "DUE", "DAYS", "OWNER", "WHAT"}, func(x map[string]interface{}) []interface{} {
 					what := nrText(x["title"])
 					if d := nrText(x["detail"]); d != "" {
@@ -260,7 +258,7 @@ var (
 		}}
 
 	nrEvidenceCmd = &cobra.Command{Use: "evidence", Short: "What the registers hold for each ACN measure code", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error { return getPrint(nrBase + "/evidence") }}
+		RunE: func(cmd *cobra.Command, args []string) error { return getPrint("/api/nis2-registers/evidence") }}
 
 	nrSettingsCmd = &cobra.Command{Use: "settings", Short: "Date of listing by ACN, categorisation model, reminders (change: --set)", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -269,9 +267,9 @@ var (
 				return err
 			}
 			if len(body) == 0 {
-				return getPrint(nrBase + "/settings")
+				return getPrint("/api/nis2-registers/settings")
 			}
-			return nrPut(nrBase+"/settings", body)
+			return nrPut("/api/nis2-registers/settings", body)
 		}}
 
 	nrDutiesCmd = &cobra.Command{Use: "duties", Short: "The duties towards the authority and the organization's own (--state, --year)", Args: cobra.NoArgs,
@@ -280,7 +278,7 @@ var (
 			if nrYear > 0 {
 				year = strconv.Itoa(nrYear)
 			}
-			return nrTable("/duties"+qlQuery("state", nrState, "year", year), "%-22v %-12v %-14v %-12v %-20v %v\n",
+			return nrTable("/api/nis2-registers/duties"+qlQuery("state", nrState, "year", year), "%-22v %-12v %-14v %-12v %-20v %v\n",
 				[]interface{}{"KEY", "OCCURRENCE", "STATE", "DUE", "OWNER", "TITLE"}, func(x map[string]interface{}) []interface{} {
 					return []interface{}{x["key"], x["occurrence"], x["state"], nrDash(x["due"]), nrDash(x["owner_name"]), nrText(x["title"])}
 				})
@@ -297,12 +295,12 @@ var (
 			if len(body) == 0 {
 				return fmt.Errorf("nothing to change: --set key=value")
 			}
-			return nrPut(nrBase+"/duties/"+args[0]+"/"+args[1], body)
+			return nrPut(fmt.Sprintf("/api/nis2-registers/duties/%s/%s", args[0], args[1]), body)
 		}}
 
 	nrReceiptCmd = &cobra.Command{Use: "receipt <key> <occurrence> <file>", Short: "Attach the receipt of a duty", Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			raw, err := nrUpload(nrBase+"/duties/"+args[0]+"/"+args[1]+"/receipts", args[2])
+			raw, err := nrUpload(fmt.Sprintf("/api/nis2-registers/duties/%s/%s/receipts", args[0], args[1]), args[2])
 			if err != nil {
 				return err
 			}
@@ -317,15 +315,15 @@ var (
 				return err
 			}
 			body["duty"] = "change_14d"
-			return postPrint(nrBase+"/changes", body)
+			return postPrint("/api/nis2-registers/changes", body)
 		}}
 
 	nrDocumentsCmd = &cobra.Command{Use: "documents [id]", Short: "The documents the management approves; with an id: one with its versions", Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
-				return getPrint(nrBase + "/documents/" + args[0])
+				return getPrint("/api/nis2-registers/documents/" + args[0])
 			}
-			return nrTable("/documents", "%-6v %-12v %-12v %-24v %v\n",
+			return nrTable("/api/nis2-registers/documents", "%-6v %-12v %-12v %-24v %v\n",
 				[]interface{}{"ID", "STATE", "REVIEW", "TYPE", "TITLE"}, func(x map[string]interface{}) []interface{} {
 					return []interface{}{x["id"], nrDash(x["state"]), nrDash(x["next_review_on"]), x["doc_type"], x["title"]}
 				})
@@ -338,7 +336,7 @@ var (
 			if err != nil {
 				return err
 			}
-			raw, err := GetClient().RawPost(nrBase+"/documents/"+args[0]+"/versions", body)
+			raw, err := GetClient().RawPost(fmt.Sprintf("/api/nis2-registers/documents/%s/versions", args[0]), body)
 			if err != nil {
 				return err
 			}
@@ -349,7 +347,7 @@ var (
 				if err = json.Unmarshal(raw, &v); err != nil {
 					return err
 				}
-				if raw, err = nrUpload(fmt.Sprintf("%s/documents/%s/versions/%d/file", nrBase, args[0], v.ID), nrFile); err != nil {
+				if raw, err = nrUpload(fmt.Sprintf("/api/nis2-registers/documents/%s/versions/%d/file", args[0], v.ID), nrFile); err != nil {
 					return fmt.Errorf("version %d is saved, its file is not: %w", v.ID, err)
 				}
 			}
@@ -361,9 +359,9 @@ var (
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
-				return getPrint(nrBase + "/suppliers/" + args[0])
+				return getPrint("/api/nis2-registers/suppliers/" + args[0])
 			}
-			return nrTable("/suppliers"+qlQuery("relevance", nrRelevance, "q", nrQ), "%-6v %-13v %-8v %-12v %-12v %v\n",
+			return nrTable("/api/nis2-registers/suppliers"+qlQuery("relevance", nrRelevance, "q", nrQ), "%-6v %-13v %-8v %-12v %-12v %v\n",
 				[]interface{}{"ID", "RELEVANCE", "REMOTE", "CONTRACT", "REVIEW", "NAME"}, func(x map[string]interface{}) []interface{} {
 					remote := "no"
 					if b, _ := x["remote_access"].(bool); b {
@@ -380,19 +378,19 @@ var (
 			if err != nil {
 				return err
 			}
-			return postPrint(nrBase+"/suppliers/"+args[0]+"/reviews", body)
+			return postPrint(fmt.Sprintf("/api/nis2-registers/suppliers/%s/reviews", args[0]), body)
 		}}
 
 	nrSuppliersExportCmd = &cobra.Command{Use: "suppliers-export", Args: cobra.NoArgs,
 		Short: "Suppliers as CSV: --columns acn (the relevant ones, the fields of the annual update) or full; -o",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return nrDownload("/suppliers/export"+qlQuery("columns", nrColumns, "lang", nrLang), "nis2-suppliers.csv")
+			return nrDownload("/api/nis2-registers/suppliers/export"+qlQuery("columns", nrColumns, "lang", nrLang), "nis2-suppliers.csv")
 		}}
 
 	nrSuppliersImportCmd = &cobra.Command{Use: "suppliers-import <file>", Args: cobra.ExactArgs(1),
 		Short: "Read suppliers from CSV or XLSX: says what it would do; --apply writes them (all of them, or none if a row is wrong)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			raw, err := nrUpload(nrBase+"/suppliers/import"+qlQuery("dry_run", strconv.FormatBool(!nrApply)), args[0])
+			raw, err := nrUpload("/api/nis2-registers/suppliers/import"+qlQuery("dry_run", strconv.FormatBool(!nrApply)), args[0])
 			if err != nil {
 				return err
 			}
@@ -402,18 +400,20 @@ var (
 
 	nrTrainingCmd = &cobra.Command{Use: "training", Short: "The training log (--group management|staff|specialist, --valid true|false)", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return nrTable("/training"+nrTrainingQuery(nrGroup, nrValid), "%-6v %-12v %-12v %-12v %-24v %v\n",
+			return nrTable("/api/nis2-registers/training"+nrTrainingQuery(nrGroup, nrValid), "%-6v %-12v %-12v %-12v %-24v %v\n",
 				[]interface{}{"ID", "GROUP", "HELD", "EXPIRES", "PERSON", "COURSE"}, func(x map[string]interface{}) []interface{} {
 					return []interface{}{x["id"], x["role_group"], nrDash(x["held_on"]), nrDash(x["expires_on"]), x["person_name"], x["course"]}
 				})
 		}}
 
 	nrCoverageCmd = &cobra.Command{Use: "training-coverage", Short: "Who has valid training, whose has expired, who has none", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error { return getPrint(nrBase + "/training/coverage") }}
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return getPrint("/api/nis2-registers/training/coverage")
+		}}
 
 	nrTrainingFileCmd = &cobra.Command{Use: "training-file <id> <file>", Short: "Attach the evidence of a training record", Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			raw, err := nrUpload(nrBase+"/training/"+args[0]+"/files", args[1])
+			raw, err := nrUpload(fmt.Sprintf("/api/nis2-registers/training/%s/files", args[0]), args[1])
 			if err != nil {
 				return err
 			}
@@ -423,7 +423,7 @@ var (
 
 	nrServicesCmd = &cobra.Command{Use: "services", Short: "Activities and services with macro-area, relevance category, RTO/RPO", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return nrTable("/services", "%-6v %-10v %-8v %-8v %-26v %v\n",
+			return nrTable("/api/nis2-registers/services", "%-6v %-10v %-8v %-8v %-26v %v\n",
 				[]interface{}{"ID", "CATEGORY", "RTO h", "RPO h", "MACRO-AREA", "NAME"}, func(x map[string]interface{}) []interface{} {
 					return []interface{}{x["id"], nrDash(x["category"]), nrDash(x["rto_hours"]), nrDash(x["rpo_hours"]), nrDash(x["macro_area"]), x["name"]}
 				})
@@ -431,7 +431,7 @@ var (
 
 	nrServicesExportCmd = &cobra.Command{Use: "services-export", Short: "Activities and services as CSV (--columns acn|full, -o)", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return nrDownload("/services/export"+qlQuery("columns", nrColumns, "lang", nrLang), "nis2-services.csv")
+			return nrDownload("/api/nis2-registers/services/export"+qlQuery("columns", nrColumns, "lang", nrLang), "nis2-services.csv")
 		}}
 
 	nrReportCmd = &cobra.Command{Use: "report", Short: "The registers as one report (--format pdf|xlsx, --lang it|en, -o)", Args: cobra.NoArgs,
@@ -439,7 +439,7 @@ var (
 			if nrFormat != "pdf" && nrFormat != "xlsx" {
 				return fmt.Errorf("--format: pdf or xlsx")
 			}
-			return nrDownload("/report.pdf"+qlQuery("lang", nrLang, "format", nrFormat), "nis2-registers."+nrFormat)
+			return nrDownload("/api/nis2-registers/report.pdf"+qlQuery("lang", nrLang, "format", nrFormat), "nis2-registers."+nrFormat)
 		}}
 )
 
@@ -466,11 +466,11 @@ func init() {
 		nrSetFlag(c, f)
 	}
 	nis2Cmd.AddCommand(nrSummaryCmd, nrDeadlinesCmd, nrEvidenceCmd, nrSettingsCmd, nrDutiesCmd, nrDutySetCmd, nrReceiptCmd, nrChangeCmd,
-		nrSaveCmd("duty-save", "A duty of the organization's own, one-off or yearly", "/custom-duties", nrOwnDuty),
-		nrDocumentsCmd, nrSaveCmd("document-save", "A document of the register", "/documents", nrDocFields), nrVersionCmd,
-		nrSuppliersCmd, nrSaveCmd("supplier-save", "A supplier", "/suppliers", nrSupplierFields), nrReviewCmd, nrSuppliersExportCmd, nrSuppliersImportCmd,
-		nrTrainingCmd, nrCoverageCmd, nrSaveCmd("training-save", "A training record", "/training", nrTrainingFields), nrTrainingFileCmd,
-		nrServicesCmd, nrSaveCmd("service-save", "An activity or service", "/services", nrServiceFields), nrServicesExportCmd, nrReportCmd)
+		nrSaveCmd("duty-save", "A duty of the organization's own, one-off or yearly", "/api/nis2-registers/custom-duties", nrOwnDuty),
+		nrDocumentsCmd, nrSaveCmd("document-save", "A document of the register", "/api/nis2-registers/documents", nrDocFields), nrVersionCmd,
+		nrSuppliersCmd, nrSaveCmd("supplier-save", "A supplier", "/api/nis2-registers/suppliers", nrSupplierFields), nrReviewCmd, nrSuppliersExportCmd, nrSuppliersImportCmd,
+		nrTrainingCmd, nrCoverageCmd, nrSaveCmd("training-save", "A training record", "/api/nis2-registers/training", nrTrainingFields), nrTrainingFileCmd,
+		nrServicesCmd, nrSaveCmd("service-save", "An activity or service", "/api/nis2-registers/services", nrServiceFields), nrServicesExportCmd, nrReportCmd)
 	nis2Cmd.SilenceUsage, nis2Cmd.SilenceErrors = true, true
 	for _, c := range nis2Cmd.Commands() {
 		c.SilenceUsage, c.SilenceErrors = true, true
@@ -554,9 +554,9 @@ func (s *mcpServer) nrSave(path string, id int, body map[string]interface{}) (st
 		return "", fmt.Errorf("nothing to save: give the fields to set")
 	}
 	if id > 0 {
-		return s.toolPut(fmt.Sprintf("%s%s/%d", nrBase, path, id), body)
+		return s.toolPut(fmt.Sprintf("%s/%d", path, id), body)
 	}
-	return s.toolPost(nrBase+path, body)
+	return s.toolPost(path, body)
 }
 
 //nolint:gocyclo // one case per tool
@@ -571,59 +571,59 @@ func (s *mcpServer) nis2RegisterTool(name string, args map[string]interface{}) (
 		if y := intArg(args, "year"); y > 0 {
 			year = strconv.Itoa(y)
 		}
-		out, err = s.toolGet(nrBase + "/duties" + qlQuery("state", strArg(args, "state"), "year", year))
+		out, err = s.toolGet("/api/nis2-registers/duties" + qlQuery("state", strArg(args, "state"), "year", year))
 	case "update_nis2_duty":
 		key, occ := strArg(args, "key"), strArg(args, "occurrence")
 		body := pick(args, nrAgentDuty...)
 		if !nrPathWord(key) || !nrPathWord(occ) || len(body) == 0 {
 			return "", true, fmt.Errorf("key and occurrence from list_nis2_duties, and one of %s", strings.Join(nrAgentDuty, ", "))
 		}
-		out, err = s.toolPut(nrBase+"/duties/"+key+"/"+occ, body)
+		out, err = s.toolPut(fmt.Sprintf("/api/nis2-registers/duties/%s/%s", key, occ), body)
 	case "save_nis2_duty":
 		if strArg(args, "happened_on") != "" {
 			body := pick(args, nrChangeFields.names()...)
 			body["duty"] = "change_14d"
-			out, err = s.toolPost(nrBase+"/changes", body)
+			out, err = s.toolPost("/api/nis2-registers/changes", body)
 			break
 		}
-		out, err = s.nrSave("/custom-duties", intArg(args, "duty_id"), pick(args, nrOwnDuty.names()...))
+		out, err = s.nrSave("/api/nis2-registers/custom-duties", intArg(args, "duty_id"), pick(args, nrOwnDuty.names()...))
 	case "list_nis2_documents":
-		path := "/documents"
+		path := "/api/nis2-registers/documents"
 		if id := intArg(args, "document_id"); id > 0 {
-			path = fmt.Sprintf("/documents/%d", id)
+			path = fmt.Sprintf("/api/nis2-registers/documents/%d", id)
 		}
-		out, err = s.toolGet(nrBase + path)
+		out, err = s.toolGet(path)
 	case "save_nis2_document":
 		out, err = s.nrDocument(args)
 	case "list_nis2_suppliers":
-		path := "/suppliers" + qlQuery("relevance", strArg(args, "relevance"), "q", strArg(args, "q"))
+		path := "/api/nis2-registers/suppliers" + qlQuery("relevance", strArg(args, "relevance"), "q", strArg(args, "q"))
 		if id := intArg(args, "supplier_id"); id > 0 {
-			path = fmt.Sprintf("/suppliers/%d", id)
+			path = fmt.Sprintf("/api/nis2-registers/suppliers/%d", id)
 		}
-		out, err = s.toolGet(nrBase + path)
+		out, err = s.toolGet(path)
 	case "save_nis2_supplier":
 		f, _ := args["fields"].(map[string]interface{})
-		out, err = s.nrSave("/suppliers", intArg(args, "supplier_id"), pick(f, nrSupplierFields.names()...))
+		out, err = s.nrSave("/api/nis2-registers/suppliers", intArg(args, "supplier_id"), pick(f, nrSupplierFields.names()...))
 	case "list_nis2_training":
 		valid := ""
 		if b, ok := args["valid"].(bool); ok {
 			valid = strconv.FormatBool(b)
 		}
-		if out, err = s.toolGet(nrBase + "/training" + nrTrainingQuery(strArg(args, "group"), valid)); err != nil {
+		if out, err = s.toolGet("/api/nis2-registers/training" + nrTrainingQuery(strArg(args, "group"), valid)); err != nil {
 			break
 		}
-		if cov, cerr := s.toolGet(nrBase + "/training/coverage"); cerr == nil {
+		if cov, cerr := s.toolGet("/api/nis2-registers/training/coverage"); cerr == nil {
 			out += "\n\nCoverage:\n" + cov
 		}
 	case "save_nis2_training":
-		out, err = s.nrSave("/training", intArg(args, "training_id"), pick(args, nrTrainingFields.names()...))
+		out, err = s.nrSave("/api/nis2-registers/training", intArg(args, "training_id"), pick(args, nrTrainingFields.names()...))
 	case "list_nis2_services":
-		out, err = s.toolGet(nrBase + "/services")
+		out, err = s.toolGet("/api/nis2-registers/services")
 	case "save_nis2_service":
 		f, _ := args["fields"].(map[string]interface{})
-		out, err = s.nrSave("/services", intArg(args, "service_id"), pick(f, nrServiceFields.names()...))
+		out, err = s.nrSave("/api/nis2-registers/services", intArg(args, "service_id"), pick(f, nrServiceFields.names()...))
 	case "get_nis2_registers_report":
-		out, err = s.toolPost(nrBase+"/report", pick(args, "lang", "formats"))
+		out, err = s.toolPost("/api/nis2-registers/report", pick(args, "lang", "formats"))
 	default:
 		return "", false, nil
 	}
@@ -640,17 +640,17 @@ func (s *mcpServer) nrOverview(args map[string]interface{}) (string, error) {
 	if days <= 0 {
 		days = 90
 	}
-	out, err := s.toolGet(nrBase + "/summary")
+	out, err := s.toolGet("/api/nis2-registers/summary")
 	if err != nil {
 		return "", err
 	}
-	due, err := s.toolGet(nrBase + "/deadlines" + qlQuery("days", strconv.Itoa(days)))
+	due, err := s.toolGet("/api/nis2-registers/deadlines" + qlQuery("days", strconv.Itoa(days)))
 	if err != nil {
 		return "", err
 	}
 	out += fmt.Sprintf("\n\nDue within %d days:\n%s", days, due)
 	if boolArg(args, "evidence") {
-		ev, err := s.toolGet(nrBase + "/evidence")
+		ev, err := s.toolGet("/api/nis2-registers/evidence")
 		if err != nil {
 			return "", err
 		}
@@ -667,7 +667,7 @@ func (s *mcpServer) nrDocument(args map[string]interface{}) (string, error) {
 	var out string
 	var err error
 	if len(body) > 0 || version == nil {
-		if out, err = s.nrSave("/documents", id, body); err != nil {
+		if out, err = s.nrSave("/api/nis2-registers/documents", id, body); err != nil {
 			return "", err
 		}
 	}
@@ -683,5 +683,5 @@ func (s *mcpServer) nrDocument(args map[string]interface{}) (string, error) {
 		}
 		id = d.ID
 	}
-	return s.toolPost(fmt.Sprintf("%s/documents/%d/versions", nrBase, id), pick(version, nrVersionFields.names()...))
+	return s.toolPost(fmt.Sprintf("/api/nis2-registers/documents/%d/versions", id), pick(version, nrVersionFields.names()...))
 }
