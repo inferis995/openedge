@@ -669,11 +669,13 @@ make backup-to-usb
 make restore BACKUP=./backups/openedge_20260617_030000.sql.gz
 ```
 
-Il ripristino dall'interfaccia (Sistema → Backup) riavvia poi i container nell'ordine
-giusto, core-api per ultimo. Se i container hanno nomi diversi da quelli standard
-(`openedge-postgres`, `openedge-redis`, `openedge-mosquitto`, `openedge-driver-manager`,
-`openedge-engine-historian`, `openedge-web-ui`, `openedge-core-api`) impostare
-`OPENEDGE_RESTORE_CONTAINERS` (elenco separato da virgole, core-api per ultimo).
+I backup automatici si configurano nell'interfaccia (Impostazioni → Sistema →
+Backup, `docs/deploy/BACKUP.md`): attivi di serie alle 03:00 ora del server, con
+cifratura age, copia remota S3, prova di ripristino mensile. Stanno nel volume
+`backups` (`docker compose exec core-api ls /backups`), non in `./backups`. Il
+ripristino dall'interfaccia carica il file in un nuovo database, lo controlla e
+solo allora lo scambia con quello in uso, che resta come
+`<db>_before_restore_<data>`; poi core-api si riavvia da solo.
 
 ---
 

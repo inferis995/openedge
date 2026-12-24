@@ -478,7 +478,7 @@ certificazione**. Può essere approvato con una firma elettronica
 | 11.200(a) — due componenti, entrambi a ogni firma | password (e TOTP con MFA) inserite a ogni firma | OQ-02, OQ-03 | |
 | 11.200(a)(2), 11.300 — solo i legittimi titolari; controlli su codici/password | riautenticazione per firma, blocco, nessuna firma dal server MCP, da chiavi API o token delegati; politica delle password, età massima, MFA, revisione degli accessi | OQ-03, OQ-05 | gestire token persi e codici di recupero; rivedere gli eventi di sicurezza |
 | Annex 11 §7.1 — sicurezza dei dati e controlli di accuratezza | prove di integrità dello storico, verifica della catena, checksum degli archivi | OQ-07, OQ-12 | sicurezza fisica |
-| Annex 11 §7.2 — backup | `scripts/backup.sh`; verificare la catena dopo un ripristino | | pianificare i backup, testare i ripristini |
+| Annex 11 §7.2 — backup | [backup automatici](../deploy/BACKUP.md) verificati, prova di ripristino periodica registrata; verificare la catena dopo un ripristino | | pianificare i backup, controllare gli esiti delle prove |
 | Annex 11 §11 — valutazione periodica | revisioni degli accessi, storico delle verifiche | | valutare periodicamente il sistema |
 | Annex 11 §12.4 — identità e orario delle modifiche dei dati | audit trail con utente, organizzazione, orario e route | OQ-07 | |
 | Annex 11 §16 — continuità operativa | attivo/standby ([HIGH_AVAILABILITY.md](../deploy/HIGH_AVAILABILITY.md)) | | definire e testare la continuità |

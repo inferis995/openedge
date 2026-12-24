@@ -50,8 +50,12 @@ dettaglio dopo un rilascio vedi anche `docs/development/RELEASE-ACCEPTANCE.md`.
 
 1. Impostazioni → Backup: backup automatici **attivi**, orario e
    conservazione, chiave di cifratura `age` se i backup escono dal server,
-   copia remota S3/MinIO se possibile.
-2. **Prova di ripristino**, almeno una volta, su una macchina di prova:
+   copia remota S3/MinIO se possibile («Prova la connessione» prima di
+   salvare). Dettagli in [BACKUP.md](BACKUP.md).
+2. Nella stessa pagina: **Fai un backup ora**, poi **Prova un ripristino
+   ora**. Devono riuscire tutti e due; la durata della prova è il tempo di
+   ripristino da scrivere nel piano di continuità.
+3. **Ripristino vero**, almeno una volta, su una macchina di prova:
    ```bash
    make backup-now                                   # backup a mano (host)
    make restore BACKUP=./backups/openedge_<data>.sql.gz

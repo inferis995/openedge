@@ -169,8 +169,10 @@ Poi, **su una macchina o VM usa e getta** (mai il sistema in produzione del
 cliente), ripristinare quell'archivio e confermare che tag, utenti e storico
 tornano.
 
-Confermare anche che il backup programmato giri davvero: controllare le date
-il giorno dopo l'installazione.
+Confermare anche i backup dell'applicazione (Impostazioni → Sistema → Backup,
+[BACKUP.md](../deploy/BACKUP.md)): **Fai un backup ora** e **Prova un ripristino
+ora** devono riuscire, e il giorno dopo l'installazione la pagina deve mostrare
+il backup della notte.
 
 ---
 

@@ -116,6 +116,7 @@ services:
       MQTT_PUBLIC_PORT: 8883
       PORT: 8081
       BACKUP_PATH: /backups
+      BACKUP_UPLOAD_MAX_GB: ${BACKUP_UPLOAD_MAX_GB:-}
       JWT_SECRET: ${JWT_SECRET}
       ALLOWED_ORIGINS: https://${PUBLIC_HOST}
       # Proxies whose X-Forwarded-For is believed. Empty: loopback and the
@@ -138,6 +139,7 @@ services:
       # A server organizations share: connectors and webhooks may not reach
       # the private networks behind it (internal/netguard).
       OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-true}
+      OPENEDGE_OUTBOUND_ALLOW: ${OPENEDGE_OUTBOUND_ALLOW:-}
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
       PUBLIC_HOST: ${PUBLIC_HOST}
       # Tag forecasting (docs/modules/FORECASTING.md): on with the statistical engine;

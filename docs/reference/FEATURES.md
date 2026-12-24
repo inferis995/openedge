@@ -78,7 +78,7 @@ dice quali un'organizzazione può attivare e disattivare.
 ## Gestione della piattaforma
 - **Aggiornamenti OTA**: aggiornamenti over-the-air sicuri degli edge agent con verifica SHA256, approvazione dell'amministratore di organizzazione, rollback automatico
 - **Monitoraggio della salute**: probe di liveness/readiness, watchdog MQTT con riconnessione automatica, heartbeat degli edge
-- **Gestione dei dati**: volumi Docker con nome, tuning di PostgreSQL, conservazione dello storico (configurabile), script di backup e ripristino
+- **Gestione dei dati**: volumi Docker con nome, tuning di PostgreSQL, conservazione dello storico (configurabile), [backup automatici](../deploy/BACKUP.md) verificati, cifrati (age) e con copia remota S3, ripristino dall'interfaccia che non tocca il database in uso finché la copia non è controllata, prova di ripristino periodica con tempo misurato
 - **Gestione della flotta**: vista flotta per l'amministratore globale: tutte le organizzazioni con stato online/offline degli edge, ultimo ping, versione dell'agent
 - **Connettore InfluxDB v2**: esportazione continua verso InfluxDB (dimensione del batch e intervallo di flush configurabili, basata su watermark, nessuna perdita di dati)
 - **Editor SCADA**: widget orologio: 12h/24h, data visibile, colore; setpoint: unità, decimali, min/max/passo, finestra di conferma

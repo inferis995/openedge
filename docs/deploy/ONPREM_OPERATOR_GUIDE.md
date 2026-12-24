@@ -95,7 +95,8 @@ sudo journalctl -u openedge -f                      # segue i log (Linux/systemd
 sudo systemctl restart openedge                     # riavvia tutto
 ```
 
-Per l'equivalente su Windows vedere `windows/README.md`.
+Per l'equivalente su Windows vedere `windows/README.md`. Backup automatici e
+ripristino dall'interfaccia: [BACKUP.md](BACKUP.md).
 
 ---
 
@@ -166,7 +167,7 @@ Per un PC touchscreen fisso su cui l'operatore non deve mai vedere il desktop.
 | I tag risultano "stale" (non aggiornati) | Pagina Diagnostica → verificare che il container driver-manager sia attivo. Poi controllare il topic di salute MQTT del gateway in Monitor MQTT. |
 | Il caricamento di una ricetta risulta "fallito" | La pubblicazione MQTT verso il gateway non è riuscita. Verificare che il broker sia attivo (Diagnostica) e che il container del driver del gateway sia in esecuzione. |
 | Gli allarmi non arrivano per e-mail | Impostazioni → Notifiche → "Invia una prova". L'errore per canale dice esattamente cosa non va (autenticazione, host, destinatario). |
-| Il container di backup è fermo | Controllare `docker compose ps`: probabilmente le credenziali del DB in `.env` non coincidono con quelle con cui è stato inizializzato Postgres. |
+| L'ultimo backup non è riuscito | Impostazioni → Sistema → Backup: la pagina dice perché (di solito lo spazio sul disco). Risolto il problema, **Fai un backup ora**. Vedere [BACKUP.md](BACKUP.md). |
 | Il disco si riempie in fretta | Diagnostica → scheda Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare **Durata dello storico** (`historian_retention_days`) in Impostazioni → Sistema. |
 | Aggiornamento fallito, UI irraggiungibile | `make restore BACKUP=./backups/openedge-pre-update-...dump`. L'istantanea pre-aggiornamento ha preso il nome al momento dell'aggiornamento. |
 | L'operatore ha dimenticato la password | Amministrazione → Utenti → reset. In modalità on-prem non c'è il reset via e-mail (di proposito: SMTP non è garantito). |

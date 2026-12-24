@@ -29,7 +29,8 @@ make onprem-tls         # Caddy con CA interna, HTTPS su :443
 # 4. Installare come servizio di sistema (avvio automatico al boot)
 sudo make install-service
 
-# 5. Backup (da aggiungere a cron)
+# 5. Backup: quelli automatici sono già attivi (ogni notte alle 03:00, docs/deploy/BACKUP.md).
+#    Una seconda copia in ./backups, da aggiungere a cron:
 ./scripts/backup.sh 30  # conserva 30 giorni
 ```
 

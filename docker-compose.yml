@@ -190,6 +190,7 @@ services:
       MQTT_PUBLIC_PORT: ${MQTT_PUBLIC_PORT:-18830}
       PORT: ${PORT:-8081}
       BACKUP_PATH: /backups
+      BACKUP_UPLOAD_MAX_GB: ${BACKUP_UPLOAD_MAX_GB:-}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — run 'make start'}
       # Left unset in a normal deployment: the shipped defaults (300/min, burst
       # 50) apply. Raised only by the acceptance suite, which is not a plant.
