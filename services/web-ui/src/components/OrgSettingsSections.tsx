@@ -359,7 +359,8 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                                 {wh.last_triggered_at ? (
                                                     <span className={wh.last_status_code && wh.last_status_code >= 200 && wh.last_status_code < 300
                                                         ? 'text-status-good' : 'text-status-critical'}>
-                                                        {wh.last_status_code} · {formatRelativeTime(wh.last_triggered_at)}
+                                                        {wh.last_status_code ? `${wh.last_status_code} · ` : ''}{formatRelativeTime(wh.last_triggered_at)}
+                                                        {wh.last_error && <span className="block max-w-[260px] truncate" title={wh.last_error}>{wh.last_error}</span>}
                                                     </span>
                                                 ) : '—'}
                                             </TableCell>

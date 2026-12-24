@@ -2553,4 +2553,41 @@ paths:
       summary: 'The server''s own checks: what is broken now, and what was.'
       tags:
       - System
+  /users/{id}/mfa:
+    delete:
+      description: Turns two-step verification off for a user who lost the phone and
+        the recovery codes, and ends their sessions. Where the organization requires
+        it, the next login asks to set it up again. Not for your own account.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Reset a user's two-step verification.
+      tags:
+      - Users
 swagger: "2.0"

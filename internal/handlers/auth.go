@@ -16,6 +16,7 @@ import (
 	totpLib "github.com/pquerna/otp/totp"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"golang.org/x/crypto/bcrypt"
@@ -41,12 +42,12 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	userID := int(claims["user_id"].(float64))
 
 	var profile struct {
-		ID       int     `json:"id"`
-		Username string  `json:"username"`
-		FullName *string `json:"full_name"`
-		Email    *string `json:"email"`
-		Role     string  `json:"role"`
-		OrgID    *int    `json:"org_id"`
+		ID       int             `json:"id"`
+		Username string          `json:"username"`
+		FullName *string         `json:"full_name"`
+		Email    *string         `json:"email"`
+		Role     string          `json:"role"`
+		OrgID    *int            `json:"org_id"`
 		Perms    map[string]bool `json:"permissions"`
 	}
 	err := h.db.QueryRowContext(c.Request.Context(),
@@ -283,9 +284,14 @@ func (h *AuthHandler) beginTOTPEnrollment(c *gin.Context, userID int, username s
 		return
 	}
 
+	sealed, err := crypto.Seal(key.Secret())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save TOTP secret"})
+		return
+	}
 	// Store secret (still disabled — user must confirm with a valid code first)
 	if _, err := h.db.ExecContext(c.Request.Context(),
-		`UPDATE users SET totp_secret=$1, totp_enabled=false WHERE id=$2`, key.Secret(), userID); err != nil {
+		`UPDATE users SET totp_secret=$1, totp_enabled=false WHERE id=$2`, sealed, userID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save TOTP secret"})
 		return
 	}
@@ -378,6 +384,11 @@ func (h *AuthHandler) MFAEnable(c *gin.Context) {
 		return
 	}
 
+	secret, err := crypto.Open(secret)
+	if err != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "the stored MFA secret cannot be read (ENCRYPTION_KEY changed): run /mfa/setup again"})
+		return
+	}
 	if !totpLib.Validate(req.Code, secret) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid code — try again"})
 		return

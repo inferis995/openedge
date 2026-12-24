@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/migrations"
 )
@@ -86,6 +87,16 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		return
 	}
 
+	// Load MQTT credentials — may be empty if DynSec is not configured.
+	var mqttUser, mqttPass string
+	_ = h.db.QueryRowContext(c.Request.Context(),
+		`SELECT username, password FROM org_mqtt_credentials WHERE org_id = $1`, orgID,
+	).Scan(&mqttUser, &mqttPass)
+	if mqttPass, err = crypto.Open(mqttPass); err != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "the organization's MQTT password was stored with another ENCRYPTION_KEY and cannot be read (docs/deploy/DISASTER_RECOVERY.md)"})
+		return
+	}
+
 	// Every download is a box, and gets an identity. Without one, a second
 	// installation in the same organization would pull every gateway the first
 	// one is already polling.
@@ -119,12 +130,6 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		return
 	}
 	auditAPIKey(c, h.db, "api-keys.create", &key)
-
-	// Load MQTT credentials — may be empty if DynSec is not configured.
-	var mqttUser, mqttPass string
-	_ = h.db.QueryRowContext(c.Request.Context(),
-		`SELECT username, password FROM org_mqtt_credentials WHERE org_id = $1`, orgID,
-	).Scan(&mqttUser, &mqttPass)
 
 	// A password for the box's own broker, different for every installation.
 	localPass := make([]byte, 18)

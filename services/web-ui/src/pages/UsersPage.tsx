@@ -34,7 +34,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import {
-    Users, Plus, Trash2, Pencil, Shield, ShieldCheck, User as UserIcon, Building2, Network, MapPin, Layers, KeyRound,
+    Users, Plus, Trash2, Pencil, Shield, ShieldCheck, ShieldOff, User as UserIcon, Building2, Network, MapPin, Layers, KeyRound,
     Lock, LockOpen, Search, UserPlus,
 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
@@ -435,6 +435,22 @@ const UsersPage = () => {
         }
     };
 
+    const handleResetMfa = async (user: User) => {
+        if (!(await confirmAction({
+            title: t('settingsUx.users.reset_mfa_title', { name: user.username }),
+            description: t('settingsUx.users.reset_mfa_desc'),
+            confirmLabel: t('settingsUx.users.reset_mfa'),
+            destructive: true,
+        }))) return;
+        try {
+            await usersApi.resetMfa(user.id);
+            toast.success(t('settingsUx.users.mfa_was_reset', { name: user.username }));
+            void refresh();
+        } catch (err) {
+            showApiError(err);
+        }
+    };
+
     const scopeText = (user: User) => {
         const parts: string[] = [];
         if (user.site_ids?.length > 0) parts.push(t('usersPage.site_count', { count: user.site_ids.length }));
@@ -603,6 +619,12 @@ const UsersPage = () => {
                                                             <Button variant="ghost" size="icon" className="size-8 text-status-critical" onClick={() => void handleUnlock(user)}
                                                                 aria-label={`${t('settingsUx.users.unlock')} ${user.username}`} title={t('settingsUx.users.unlock')}>
                                                                 <LockOpen size={16} />
+                                                            </Button>
+                                                        )}
+                                                        {user.mfa_enabled && user.id !== currentUser?.id && (
+                                                            <Button variant="ghost" size="icon" className="size-8" onClick={() => void handleResetMfa(user)}
+                                                                aria-label={`${t('settingsUx.users.reset_mfa')} ${user.username}`} title={t('settingsUx.users.reset_mfa')}>
+                                                                <ShieldOff size={16} />
                                                             </Button>
                                                         )}
                                                         {user.role !== 'admin' && (

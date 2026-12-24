@@ -765,6 +765,7 @@ func runAutoMigrations(db Execer) {
 	}
 
 	// Migration: user_invites — org admin invites users via one-time link (7d TTL).
+	// `token` holds the link's digest (handlers.inviteDigest, sealSecrets).
 	userInvites := []string{
 		`CREATE TABLE IF NOT EXISTS user_invites (
 			id          SERIAL PRIMARY KEY,

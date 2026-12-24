@@ -11,6 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 	"github.com/spf13/cobra"
 )
 
@@ -464,6 +465,52 @@ must be at least 12 characters; the user changes it from the profile page.
 	},
 }
 
+// userID is the id of a user given by name or by id.
+func userID(client *api.Client, arg string) int {
+	if id, err := strconv.Atoi(arg); err == nil {
+		return id
+	}
+	var items []struct {
+		ID       int    `json:"id"`
+		Username string `json:"username"`
+	}
+	if err := client.Get("/api/users", &items); err != nil {
+		PrintError("%v", err)
+	}
+	for _, u := range items {
+		if strings.EqualFold(u.Username, arg) {
+			return u.ID
+		}
+	}
+	PrintError("no user %q (see: openedge users list)", arg)
+	return 0
+}
+
+var usersUnlockCmd = &cobra.Command{
+	Use: "unlock <username|id>", Short: "Unlock an account locked by failed logins", Args: cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		client := GetClient()
+		if err := client.Post(fmt.Sprintf("/api/users/%d/unlock", userID(client, args[0])), nil, nil); err != nil {
+			PrintError("%v", err)
+		}
+		PrintSuccess("%s can log in again", args[0])
+	},
+}
+
+var usersResetMFACmd = &cobra.Command{
+	Use: "reset-mfa <username|id>", Short: "Turn off two-step verification for who lost the phone and the recovery codes", Args: cobra.ExactArgs(1),
+	Long: `Turns two-step verification off and ends the user's sessions. Make sure that it
+is really this person asking: until they set it up again, the password is enough.
+Where the organization requires it, the next login asks for it.`,
+	Run: func(cmd *cobra.Command, args []string) {
+		client := GetClient()
+		if err := client.Request("DELETE", fmt.Sprintf("/api/users/%d/mfa", userID(client, args[0])), nil, nil); err != nil {
+			PrintError("%v", err)
+		}
+		PrintSuccess("%s can log in with the password and set two-step verification up again", args[0])
+	},
+}
+
 func init() {
 	orgsCmd.AddCommand(orgsCreateCmd)
 
@@ -500,7 +547,7 @@ func init() {
 	for _, f := range []string{"username", "password"} {
 		_ = usersCreateCmd.MarkFlagRequired(f)
 	}
-	usersCmd.AddCommand(usersListCmd, usersCreateCmd)
+	usersCmd.AddCommand(usersListCmd, usersCreateCmd, usersUnlockCmd, usersResetMFACmd)
 
 	rootCmd.AddCommand(apiCmd, sitesCmd, areasCmd, decodersCmd, usersCmd)
 }

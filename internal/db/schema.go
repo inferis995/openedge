@@ -345,6 +345,7 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 				log.Printf("[DB] the rights of the drivers: %v", err)
 			}
 		}
+		sealSecrets(ctx, conn)
 	}
 	stopWatch()
 

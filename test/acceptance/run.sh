@@ -234,9 +234,15 @@ EOF
 
 # The organization's MQTT login, which core-api made with the organization
 # (the same query as driver-manager's driverMQTTLogin).
-read -r ORG_MQTT_USER ORG_MQTT_PASS < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' \
+read -r ORG_MQTT_USER ORG_MQTT_SEALED < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' \
 	-c "SELECT username, password FROM org_mqtt_credentials WHERE org_id = 2")
-check "the organization has its own MQTT login" 1 "$([ -n "$ORG_MQTT_USER" ] && echo 1 || echo 0)"
+ORG_MQTT_PASS=$("$BACNET_PY" -c "
+import base64, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+raw = base64.urlsafe_b64decode(sys.argv[1].removeprefix('enc:v1:'))
+print(AESGCM(b'acceptance-encryption-key-32byte').decrypt(raw[:12], raw[12:], None).decode())" "$ORG_MQTT_SEALED")
+check "the organization has its own MQTT login, encrypted in the database" "1 1" \
+	"$([ -n "$ORG_MQTT_PASS" ] && echo 1 || echo 0) $([ "${ORG_MQTT_SEALED#enc:v1:}" != "$ORG_MQTT_SEALED" ] && echo 1 || echo 0)"
 i=0
 for d in modbus s7 opcua; do
 	i=$((i + 1))

@@ -966,6 +966,7 @@ func main() {
 			users.PUT("/:id", usersHandler.Update)
 			users.DELETE("/:id", usersHandler.Delete)
 			users.POST("/:id/unlock", usersHandler.Unlock)
+			users.DELETE("/:id/mfa", usersHandler.ResetMFA)
 		}
 
 		// CSV reports — operator-facing exports for history, alarms and the

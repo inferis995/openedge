@@ -64,7 +64,11 @@
       "err_password": "The password needs at least 12 characters.",
       "password_help": "At least 12 characters. Give it to the person over a safe channel.",
       "write_help": "applies to commands from the APIs and the i3X explorer.",
-      "perms_desc": "A user sees the data of the sites assigned to them; these permissions open the actions. An administrator has them all."
+      "perms_desc": "A user sees the data of the sites assigned to them; these permissions open the actions. An administrator has them all.",
+      "reset_mfa": "Reset two-step verification",
+      "reset_mfa_title": "Reset the two-step verification of {{name}}?",
+      "reset_mfa_desc": "For somebody who lost the phone and the recovery codes. Make sure that it is really this person asking: afterwards the password is enough to log in, until they set it up again.",
+      "mfa_was_reset": "{{name}} can log in with the password and set it up again"
     },
     "perm_group": {
       "plant": "Plant",

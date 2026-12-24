@@ -752,7 +752,7 @@ organizzazione, non nuove organizzazioni.
 Al momento della creazione il sistema crea automaticamente:
 - Utente MQTT dedicato (`org-{id}`) in Mosquitto DynSec
 - ACL sul proprio Unified Namespace `uns/{org_id}/#` (lettura; scrittura solo su `…/_set` per le utenze esterne abilitate)
-- Credenziali MQTT salvate in `org_mqtt_credentials`
+- Credenziali MQTT salvate in `org_mqtt_credentials`, cifrate con `ENCRYPTION_KEY`
 
 ### Campi personalizzati dell'organizzazione
 
@@ -892,6 +892,13 @@ curl -X DELETE $AUTH $BASE/api/auth/me/mfa/disable \
 - Ognuno è **usa-e-getta**: una volta usato viene marcato come consumato
 - Rigenera con `POST /api/auth/me/mfa/recovery-codes` (invalida tutti i vecchi)
 - Funzionano sia dal browser che dalla CLI
+
+**Telefono e codici persi**: un amministratore azzera la verifica dell'utente
+da Utenti → scudo, o con `openedge users reset-mfa <utente>` (`DELETE
+/api/users/:id/mfa`). Prima fatti confermare dall'utente, di persona o al
+telefono, che la richiesta è sua: dopo, per entrare basta la password. Non è tra
+gli strumenti MCP: lo decide una persona. Account bloccato per troppi tentativi:
+`openedge users unlock <utente>`.
 
 ---
 

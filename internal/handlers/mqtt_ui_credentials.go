@@ -2,9 +2,11 @@ package handlers
 
 import (
 	"database/sql"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
@@ -85,9 +87,13 @@ func (h *MQTTUICredentialsHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read MQTT credentials"})
 		return
 	}
-	if username.Valid && username.String != "" && password.Valid && password.String != "" {
+	stored, openErr := crypto.Open(password.String)
+	if openErr != nil {
+		slog.Error("the web UI's MQTT login cannot be read: making a new one", "org_id", orgID, "err", openErr)
+	}
+	if username.Valid && username.String != "" && stored != "" {
 		c.JSON(http.StatusOK, mqttUICredentials{
-			Username: username.String, Password: password.String, Path: "/mqtt", UNSFilter: topics.OrgFilter(orgID),
+			Username: username.String, Password: stored, Path: "/mqtt", UNSFilter: topics.OrgFilter(orgID),
 		})
 		return
 	}
@@ -126,11 +132,16 @@ func (h *MQTTUICredentialsHandler) Get(c *gin.Context) {
 		return
 	}
 
+	sealed, err := crypto.Seal(newPassword)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to store MQTT credentials"})
+		return
+	}
 	if _, err := h.db.ExecContext(ctx,
 		`INSERT INTO org_mqtt_credentials (org_id, username, password, ui_username, ui_password)
 		 VALUES ($1, $2, $3, $4, $5)
 		 ON CONFLICT (org_id) DO UPDATE SET ui_username = $4, ui_password = $5`,
-		orgID, newUsername, newPassword, newUsername, newPassword,
+		orgID, newUsername, sealed, newUsername, sealed,
 	); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to store MQTT credentials"})
 		return

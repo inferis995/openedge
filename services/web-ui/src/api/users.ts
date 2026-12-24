@@ -63,4 +63,9 @@ export const usersApi = {
     unlock: async (id: number): Promise<void> => {
         await api.post(`/users/${id}/unlock`);
     },
+
+    /** Turns two-step verification off for who lost the phone and the codes. */
+    resetMfa: async (id: number): Promise<void> => {
+        await api.delete(`/users/${id}/mfa`);
+    },
 };

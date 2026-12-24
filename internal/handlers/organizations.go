@@ -113,12 +113,17 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 			log.Printf("[ORG] MQTT login of organization %d's web UI not on the broker yet: %v", org.ID, viewerErr)
 		}
 
+		sealed, sealErr := sealAll(mqttPass, uiPass)
+		if sealErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store the organization's MQTT credentials"})
+			return
+		}
 		// Store credentials so edge manager can pull them via the config API
 		if _, err := tx.ExecContext(c.Request.Context(),
 			`INSERT INTO org_mqtt_credentials (org_id, username, password, ui_username, ui_password)
 			 VALUES ($1, $2, $3, $4, $5)
 			 ON CONFLICT (org_id) DO UPDATE SET username = $2, password = $3, ui_username = $4, ui_password = $5`,
-			org.ID, mqttUser, mqttPass, uiUser, uiPass,
+			org.ID, mqttUser, sealed[0], uiUser, sealed[1],
 		); err != nil {
 			log.Printf("[ORG] failed to store the MQTT credentials of organization %d: %v", org.ID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store the organization's MQTT credentials"})

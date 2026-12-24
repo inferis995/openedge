@@ -64,7 +64,11 @@
       "err_password": "La password deve avere almeno 12 caratteri.",
       "password_help": "Almeno 12 caratteri. Comunicala alla persona per un canale sicuro.",
       "write_help": "vale per i comandi dalle API e dall'esploratore i3X.",
-      "perms_desc": "Un utente vede i dati dei siti che gli sono assegnati; questi permessi gli aprono le azioni. Un amministratore li ha tutti."
+      "perms_desc": "Un utente vede i dati dei siti che gli sono assegnati; questi permessi gli aprono le azioni. Un amministratore li ha tutti.",
+      "reset_mfa": "Azzera la verifica in due passaggi",
+      "reset_mfa_title": "Azzerare la verifica in due passaggi di {{name}}?",
+      "reset_mfa_desc": "Serve a chi ha perso il telefono e i codici di recupero. Accertati che sia davvero questa persona a chiederlo: dopo, per entrare basta la password finché non la configura di nuovo.",
+      "mfa_was_reset": "{{name}} può entrare con la password e configurarla di nuovo"
     },
     "perm_group": {
       "plant": "Impianto",

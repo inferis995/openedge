@@ -190,6 +190,8 @@ type orgLogins struct {
 	id                             int
 	user, pass, viewer, viewerPass string
 	external                       []mqtt.Login
+	// Stored with another ENCRYPTION_KEY: it cannot be read.
+	passLost, viewerPassLost bool
 }
 
 // Once reconciles every organization.
@@ -231,6 +233,13 @@ func (r *MQTTRoleReconciler) Once(ctx context.Context) {
 			r.problem(about, "could not read the organization", err)
 			continue
 		}
+		// The boxes in the field have that password: as long as the broker knows
+		// it they go on working, and a new one would leave them outside.
+		_, onBroker := state.Clients[o.user]
+		kept := o.passLost && onBroker
+		if kept {
+			o.passLost = false
+		}
 		if !standby {
 			if err := r.complete(ctx, scope, o); err != nil {
 				r.problem(about, "could not give the organization its logins", err)
@@ -251,6 +260,10 @@ func (r *MQTTRoleReconciler) Once(ctx context.Context) {
 			}
 		}
 		var problem error
+		if kept {
+			problem = fmt.Errorf("the password of %s was stored with another ENCRYPTION_KEY: its edge boxes keep working, "+
+				"a new one cannot be installed (docs/deploy/DISASTER_RECOVERY.md)", o.user)
+		}
 		for _, l := range o.logins() {
 			known[l.Username] = true
 			if l.Password == "" {
@@ -314,13 +327,16 @@ func (o *orgLogins) logins() []mqtt.Login {
 // complete gives an organization the logins it has never had: one created
 // while the broker was unreachable, or by a version that made none, or whose
 // only login is the web UI's (which cannot publish, so a driver started with
-// it reads the machine and delivers nothing).
+// it reads the machine and delivers nothing). A password stored with another
+// ENCRYPTION_KEY is replaced too.
 func (r *MQTTRoleReconciler) complete(ctx context.Context, scope mqtt.TenantScope, o *orgLogins) error {
-	edge := o.user == "" || o.user == o.viewer
-	if !edge && o.viewer != "" {
+	edge := o.user == "" || o.user == o.viewer || o.passLost
+	viewer := o.viewer == "" || o.viewerPassLost
+	if !edge && !viewer {
 		return nil
 	}
 	n := *o
+	n.passLost, n.viewerPassLost = false, false
 	var err error
 	if edge {
 		n.user = fmt.Sprintf("org-%d", o.id)
@@ -328,23 +344,30 @@ func (r *MQTTRoleReconciler) complete(ctx context.Context, scope mqtt.TenantScop
 			return err
 		}
 	}
-	if n.viewer == "" {
+	if viewer {
 		n.viewer = mqtt.OrgViewerUsername(o.id)
 		if n.viewerPass, err = mqtt.GeneratePassword(); err != nil {
 			return err
 		}
 	}
 	// Broker first: a password in the database is one the broker accepts.
-	if err := r.dynsec.EnsureOrgUser(scope, n.user, n.pass); err != nil {
-		return err
+	if n.pass != "" {
+		if err = r.dynsec.EnsureOrgUser(scope, n.user, n.pass); err != nil {
+			return err
+		}
 	}
 	if err := r.dynsec.EnsureOrgViewer(scope, n.viewer, n.viewerPass); err != nil {
 		return err
 	}
+	sealed, err := sealAll(n.pass, n.viewerPass)
+	if err != nil {
+		return err
+	}
 	if _, err := r.db.ExecContext(ctx, `
 		INSERT INTO org_mqtt_credentials (org_id, username, password, ui_username, ui_password) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (org_id) DO UPDATE SET username = $2, password = $3, ui_username = $4, ui_password = $5`,
-		o.id, n.user, n.pass, n.viewer, n.viewerPass); err != nil {
+		ON CONFLICT (org_id) DO UPDATE SET username = $2, password = COALESCE(NULLIF($3, ''), org_mqtt_credentials.password),
+			ui_username = $4, ui_password = $5`,
+		o.id, n.user, sealed[0], n.viewer, sealed[1]); err != nil {
 		return err
 	}
 	slog.Info("mqtt logins: created for an organization that had none", "org_id", o.id)
@@ -367,6 +390,12 @@ func (r *MQTTRoleReconciler) read(ctx context.Context) ([]orgLogins, error) {
 		var o orgLogins
 		if err = rows.Scan(&o.id, &o.user, &o.pass, &o.viewer, &o.viewerPass); err != nil {
 			return nil, err
+		}
+		if o.pass, err = crypto.Open(o.pass); err != nil {
+			o.passLost = true
+		}
+		if o.viewerPass, err = crypto.Open(o.viewerPass); err != nil {
+			o.viewerPassLost = true
 		}
 		at[o.id] = len(orgs)
 		orgs = append(orgs, o)
@@ -400,6 +429,19 @@ func (r *MQTTRoleReconciler) read(ctx context.Context) ([]orgLogins, error) {
 		}
 	}
 	return orgs, ext.Err()
+}
+
+// sealAll encrypts values for the columns of db.SealedColumns.
+func sealAll(values ...string) ([]string, error) {
+	out := make([]string, len(values))
+	for i, v := range values {
+		sealed, err := crypto.Seal(v)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = sealed
+	}
+	return out, nil
 }
 
 func scopeFingerprint(s mqtt.TenantScope) string {

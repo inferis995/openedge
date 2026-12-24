@@ -46,6 +46,18 @@ How this file is kept (docs/development/RELEASES.md):
   there is the same image as everywhere else, and its volume can be emptied if
   it does not start (it holds current values only).
 
+- **Passwords in the database are encrypted.** The organizations' MQTT logins,
+  the secrets of two-step verification and of webhooks were stored as they are:
+  they are now encrypted with `ENCRYPTION_KEY`, those already there at the first
+  start; of an invitation's link only the digest is kept. What each of them
+  does if that key is lost is in
+  [docs/deploy/DISASTER_RECOVERY.md](docs/deploy/DISASTER_RECOVERY.md#se-la-encryption_key-è-persa).
+
+- **Two-step verification can be reset** by an administrator for who lost the
+  phone and the recovery codes: Users › the shield, or `openedge users
+  reset-mfa`. It ends the user's sessions and is in the audit log. New also
+  `openedge users unlock`.
+
 - **An API key opens one thing, and can end.** A key is made for a calendar, for
   a fire or access panel, or for an edge box, and opens nothing else; it lasts
   a year unless you say otherwise, and the organization's administrators are
