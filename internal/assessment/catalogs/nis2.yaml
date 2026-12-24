@@ -7,7 +7,8 @@
 # measures by function, category and subcategory of that framework, and their
 # requirements have a catalog of their own, acn_base.yaml.
 #
-# 2026.2: score_note says that the score does not measure the ACN baseline.
+# 2026.2: NIS2-S-02 asks for the whole yearly calendar of D.Lgs. 138/2024;
+# score_note says that the score does not measure the ACN baseline.
 key: nis2
 version: "2026.2"
 zone_scoped: false
@@ -38,8 +39,8 @@ sources:
     title: "D.Lgs. 4 settembre 2024, n. 138 (recepimento NIS2)"
     url: "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2024-09-04;138"
     note:
-      it: "Art. 23 organi di amministrazione, art. 24 misure di gestione del rischio, art. 25 notifica degli incidenti. Numerazione dei commi da verificare sul testo vigente."
-      en: "Art. 23 management bodies, Art. 24 risk-management measures, Art. 25 incident notification. Paragraph numbering to verify on the text in force."
+      it: "Art. 23 organi di amministrazione, art. 24 misure di gestione del rischio, art. 25 notifica degli incidenti. Artt. 7 e 30 verificati sul testo vigente (Normattiva, dicembre 2026); la numerazione dei commi degli altri articoli è da verificare."
+      en: "Art. 23 management bodies, Art. 24 risk-management measures, Art. 25 incident notification. Arts. 7 and 30 checked against the text in force (Normattiva, December 2026); the paragraph numbering of the other articles is to verify."
   - key: acn
     title: "ACN — determinazioni sulle specifiche di base (n. 164179/2025; n. 379907/2025)"
     url: "https://www.acn.gov.it/portale/nis"
@@ -513,12 +514,12 @@ questions:
     remediation: {it: "Documentare l'analisi di applicabilità con codici ATECO/NACE e dati dimensionali.", en: "Document the applicability analysis with NACE codes and size data."}
   - id: NIS2-S-02
     domain: scope
-    refs: [{source: nis2, ref: "Art. 3(3)-(4)"}, {source: dlgs138, ref: "art. 7", uncertain: true, note: "registrazione annuale sulla piattaforma ACN: verificare articolo e finestre temporali"}]
+    refs: [{source: nis2, ref: "Art. 3(3)-(4)"}, {source: dlgs138, ref: "art. 7, c. 1, 4 e 7"}, {source: dlgs138, ref: "art. 30, c. 1"}]
     weight: 3
     answer: ynp
     effort: low
     cost: low
-    text: {it: "La registrazione e l'aggiornamento annuale dei dati sulla piattaforma dell'autorità nazionale sono eseguiti nei termini?", en: "Are the registration and the yearly update of data on the national authority's platform done on time?"}
-    guidance: {it: "Il recepimento italiano prevede una registrazione annuale sulla piattaforma ACN in una finestra a inizio anno: verificare il calendario vigente.", en: "The Italian transposition provides for a yearly registration on the ACN platform in a window early in the year: check the current calendar."}
-    evidence: {it: "Ricevuta di registrazione, comunicazioni ACN.", en: "Registration receipt, ACN communications."}
-    remediation: {it: "Mettere a calendario la finestra di aggiornamento con un responsabile e un sostituto.", en: "Put the update window in the calendar with an owner and a deputy."}
+    text: {it: "La registrazione, l'aggiornamento annuale dei dati, l'elenco delle attività e dei servizi con la loro categoria e le variazioni sono comunicati sulla piattaforma dell'autorità nazionale nei termini?", en: "Are the registration, the yearly update of data, the list of activities and services with their category and any changes submitted on the national authority's platform on time?"}
+    guidance: {it: "Ogni anno, sulla piattaforma ACN: registrazione o suo aggiornamento dal 1° gennaio al 28 febbraio (art. 7, c. 1); aggiornamento annuale delle informazioni, per chi è nell'elenco, dal 15 aprile al 31 maggio (art. 7, c. 4); elenco e categorizzazione di attività e servizi dal 1° maggio al 30 giugno (art. 30, c. 1). Ogni modifica delle informazioni trasmesse entro 14 giorni (art. 7, c. 7). L'ACN stabilisce le modalità con propria determinazione: controllare sulla piattaforma quella in vigore.", en: "Every year, on the ACN platform: registration or its update from 1 January to 28 February (Art. 7(1)); yearly update of the information, for listed entities, from 15 April to 31 May (Art. 7(4)); list and categorization of activities and services from 1 May to 30 June (Art. 30(1)). Any change to the information submitted within 14 days (Art. 7(7)). ACN sets the procedure with its own determination: check on the platform the one in force."}
+    evidence: {it: "Ricevute di registrazione, aggiornamento e categorizzazione dell'ultimo anno; comunicazioni ACN.", en: "Receipts of registration, update and categorization of the last year; ACN communications."}
+    remediation: {it: "Mettere a calendario le tre finestre annuali con un responsabile e un sostituto e definire chi segnala le variazioni entro 14 giorni.", en: "Put the three yearly windows in the calendar with an owner and a deputy and define who reports changes within 14 days."}
