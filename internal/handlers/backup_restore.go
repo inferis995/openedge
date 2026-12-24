@@ -281,7 +281,7 @@ func (h *BackupHandler) ImportRestore(c *gin.Context) {
 }
 
 func receive(path string, r io.Reader) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- a name this server made, never the client's
 	if err != nil {
 		return err
 	}

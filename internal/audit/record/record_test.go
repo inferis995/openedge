@@ -26,7 +26,7 @@ func testDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	name := fmt.Sprintf("record_test_%d", time.Now().UnixNano())
-	if _, err = admin.ExecContext(t.Context(), `CREATE SCHEMA ` + name); err != nil {
+	if _, err = admin.ExecContext(t.Context(), `CREATE SCHEMA `+name); err != nil {
 		t.Fatal(err)
 	}
 	u, _ := url.Parse(dsn)

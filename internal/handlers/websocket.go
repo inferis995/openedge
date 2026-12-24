@@ -17,21 +17,14 @@ import (
 
 // RealtimeHandler handles WebSocket connections for real-time updates
 type RealtimeHandler struct {
-	redisClient    RedisClient
-	allowedOrigins map[string]struct{}
+	redisClient RedisClient
+	allowed     func(*http.Request) bool
 }
 
 // NewRealtimeHandler creates a new real-time handler.
 // allowedOrigins is the same list used for HTTP CORS (from ALLOWED_ORIGINS env var).
 func NewRealtimeHandler(redisClient RedisClient, allowedOrigins []string) *RealtimeHandler {
-	h := &RealtimeHandler{
-		redisClient:    redisClient,
-		allowedOrigins: make(map[string]struct{}, len(allowedOrigins)),
-	}
-	for _, o := range allowedOrigins {
-		h.allowedOrigins[o] = struct{}{}
-	}
-	return h
+	return &RealtimeHandler{redisClient: redisClient, allowed: middleware.OriginAllowed(allowedOrigins)}
 }
 
 func (h *RealtimeHandler) newUpgrader() websocket.Upgrader {
@@ -42,14 +35,7 @@ func (h *RealtimeHandler) newUpgrader() websocket.Upgrader {
 		// (see middleware.WebSocketAuth). Echoing "bearer" back is required
 		// for the browser to accept the handshake.
 		Subprotocols: []string{"bearer"},
-		CheckOrigin: func(r *http.Request) bool {
-			origin := r.Header.Get("Origin")
-			if origin == "" {
-				return true // same-origin request (no Origin header)
-			}
-			_, ok := h.allowedOrigins[origin]
-			return ok
-		},
+		CheckOrigin:  h.allowed,
 	}
 }
 

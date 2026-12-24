@@ -196,3 +196,37 @@ func TestWebSocketOutbox(t *testing.T) {
 		t.Error("a client may fall behind without end")
 	}
 }
+
+// The live values followed only the addresses in ALLOWED_ORIGINS: from the
+// server's own IP, or behind HTTPS on the plant's network, they never came.
+func TestWebSocketFromTheServersOwnPages(t *testing.T) {
+	feed := make(chan *redis.Message)
+	url, _ := wsServe(t, feed)
+	own := "http" + strings.TrimPrefix(url, "ws")
+	conn, _, err := websocket.DefaultDialer.Dial(url, http.Header{"Origin": {own}})
+	if err != nil {
+		t.Fatalf("a page of this server is refused: %v", err)
+	}
+	_ = conn.Close()
+
+	h := NewRealtimeHandler(nil, []string{"https://portal.example.com"})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := h.newUpgrader()
+		if c, err := u.Upgrade(w, r, nil); err == nil {
+			_ = c.Close()
+		}
+	}))
+	defer srv.Close()
+	for origin, want := range map[string]int{
+		"https://portal.example.com": http.StatusSwitchingProtocols,
+		"https://evil.example":       http.StatusForbidden,
+	} {
+		c, resp, _ := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), http.Header{"Origin": {origin}})
+		if c != nil {
+			_ = c.Close()
+		}
+		if resp == nil || resp.StatusCode != want {
+			t.Errorf("%s: %v, want %d", origin, resp, want)
+		}
+	}
+}

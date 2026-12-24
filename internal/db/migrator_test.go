@@ -91,7 +91,7 @@ func testDatabase(t *testing.T) (*sql.DB, string) {
 		t.Fatal(err)
 	}
 	name := fmt.Sprintf("mig_test_%d", time.Now().UnixNano())
-	if _, err = admin.ExecContext(t.Context(), `CREATE DATABASE ` + name); err != nil {
+	if _, err = admin.ExecContext(t.Context(), `CREATE DATABASE `+name); err != nil {
 		t.Fatal(err)
 	}
 	u, err := url.Parse(dsn)

@@ -17,7 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	_ "github.com/ralph/industrial-edge-middleware/docs/reference/api"
@@ -43,7 +42,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
-	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 	"github.com/ralph/industrial-edge-middleware/internal/push"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
@@ -376,23 +374,13 @@ func main() {
 		c.Next()
 	})
 
-	// CORS — origins loaded from ALLOWED_ORIGINS env var (comma-separated).
-	// Default covers localhost dev ports only; set explicitly for production.
+	// The pages this server serves may call it whatever address they were opened
+	// with; ALLOWED_ORIGINS (comma-separated) adds the ones served elsewhere.
 	allowedOrigins := []string{"http://localhost:3000", "http://127.0.0.1:3000"}
 	if raw := os.Getenv("ALLOWED_ORIGINS"); raw != "" {
 		allowedOrigins = strings.Split(raw, ",")
-		for i, o := range allowedOrigins {
-			allowedOrigins[i] = strings.TrimSpace(o)
-		}
 	}
-	router.Use(cors.New(cors.Config{
-		AllowOrigins:     allowedOrigins,
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "X-Organization-ID"},
-		ExposeHeaders:    []string{"Content-Length", pagecursor.Header},
-		AllowCredentials: true,
-		MaxAge:           12 * time.Hour,
-	}))
+	router.Use(middleware.CORS(allowedOrigins))
 
 	// Wire up Mosquitto Dynamic Security client (requires MQTT_USERNAME to be the admin user)
 	var dynsecClient *mqtt.DynsecClient

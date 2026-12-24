@@ -86,7 +86,7 @@ func TestIncompleteSchema(t *testing.T) {
 	}
 	defer func() { _ = admin.Close() }()
 	name := fmt.Sprintf("ready_test_%d", time.Now().UnixNano())
-	if _, err = admin.ExecContext(t.Context(), `CREATE DATABASE ` + name); err != nil {
+	if _, err = admin.ExecContext(t.Context(), `CREATE DATABASE `+name); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = admin.ExecContext(context.Background(), `DROP DATABASE `+name+` WITH (FORCE)`) }()
