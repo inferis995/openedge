@@ -145,7 +145,8 @@ migliaia di tag come fanno i driver. Misurato su una macchina da 4 vCPU e
 | 100.000 | 4.000 | 239.984 / 239.984 | 5.569 | 0,9 s | 524 / 1.271 ms |
 | 100.000 | 5.000 | 300.000 / 300.000 | 64.914 | 6,7 s | (in ritardo durante la pubblicazione) |
 
-Nulla perso a nessuna frequenza; la capacità sostenuta di quella macchina è
+Nulla perso a nessuna frequenza, con tutto in funzione (quando qualcosa si
+ferma: sezione seguente); la capacità sostenuta di quella macchina è
 poco più di 4.000 valori al secondo. Un edificio da 100.000 punti che cambiano
 una volta al minuto ciascuno fa circa 1.700 valori al secondo. Prima delle
 modifiche arrivate con questo documento, la stessa macchina salvava circa 11
@@ -167,3 +168,51 @@ Con 10.000 tag calcolati che leggono i primi tag
 nemmeno a 4.000/s; i loro valori (circa 300 al secondo qui) vengono
 acquisiti in aggiunta, il che alza arretrato e latenza al limite di questa
 macchina (le misure sono lì).
+
+## Quando si ferma un pezzo
+
+Un valore è sempre in almeno un posto che sopravvive a un riavvio:
+
+| Si ferma | Dove aspettano i valori | Limite | Oltre il limite |
+|---|---|---|---|
+| il broker, o la rete verso il broker | sul disco del driver: un volume per gateway, `openedge-spool-<id gateway>`, eliminato con il gateway | `SPOOL_MAX_BYTES`, 64 MB: circa 600.000 valori per driver | si scartano i più vecchi, con una riga nel log del driver |
+| engine-historian (aggiornamento, crash) | nella coda del broker: ogni messaggio è confermato solo quando il suo valore è salvato | `max_queued_messages` in `mosquitto/config/mosquitto.conf`, 200.000 valori: tre minuti a 1.000 valori/s | il broker scarta |
+| PostgreSQL (riavvio, disco pieno, ripristino) | sul disco dell'historian: volume `historian-spool` | `HISTORIAN_SPOOL_MAX_BYTES`, 2 GB (circa 14 ore a 1.000 valori/s), e `HISTORIAN_SPOOL_MAX_DAYS`, 7 | si scartano i più vecchi: log e `openedge_historian_rows_dropped_total` |
+
+Quando il pezzo torna, i valori arretrati vengono scritti in ordine e con il
+loro orario. Un valore consegnato due volte è salvato una volta sola (stesso
+tag, stesso istante), e i grafici si aggiornano anche per i valori arrivati
+con al massimo 30 giorni di ritardo.
+
+Cosa può ancora andare perso: ciò che supera i limiti qui sopra e, se manca la
+corrente al server del broker, ciò che era in coda per l'historian da meno di
+cinque minuti (l'historian svuota la coda in continuazione: conta solo se in
+quel momento era fermo). Un valore rifiutato dal database, perché il suo tag è
+stato eliminato, è contato in `openedge_historian_rows_dropped_total`.
+
+engine-historian risponde sulla porta 9464 della rete interna (mai pubblicata;
+`HISTORIAN_METRICS_ADDR`): `/metrics` per Prometheus e `/health`, che dà 200 solo
+se è collegato al broker e il database non rifiuta le scritture da più di 60
+secondi, altrimenti 503 con i motivi. Docker lo interroga ogni 30 secondi:
+
+```bash
+docker inspect -f '{{.State.Health.Status}}' openedge-engine-historian
+docker compose exec engine-historian wget -qO- http://127.0.0.1:9464/health
+```
+
+### La prova
+
+`test/load/outage.sh` (circa due minuti, serve Docker) pubblica 1.000 valori al
+secondo e intanto ferma PostgreSQL per 60 secondi, uccide l'historian
+(`kill -9`) due volte, riavvia il broker e ferma e riavvia l'historian; alla
+fine confronta ogni valore pubblicato con lo storico. 5.000 tag, macchina da 4
+vCPU condivisa con altri carichi:
+
+| | Pubblicati | Salvati | Persi | Salvati due volte |
+|---|---:|---:|---:|---:|
+| prima | 114.869 | 43.455 | 71.414 | 1.029 |
+| ora | 114.858 | 114.858 | 0 | 0 |
+
+Senza interruzioni (`STEPS=none TAGS=20000 RATE=6000 test/load/outage.sh`) la
+stessa macchina salva tutti i 358.623 valori di un minuto a 6.000 al secondo,
+2,1 secondi dopo l'ultimo.
