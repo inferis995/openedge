@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/history"
@@ -274,7 +275,15 @@ func TestTagsHistoryIsHistoryQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if alias.Flags().FlagUsages() != real.Flags().FlagUsages() || alias.Long != real.Long {
+	flags := func(c *cobra.Command) (out []string) {
+		c.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			if f.Name != "help" { // it has the name of the command
+				out = append(out, f.Name+" "+f.DefValue+" "+f.Usage)
+			}
+		})
+		return out
+	}
+	if !slices.Equal(flags(alias), flags(real)) || alias.Long != real.Long {
 		t.Error("tags history and history query differ")
 	}
 }

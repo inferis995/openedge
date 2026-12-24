@@ -53,7 +53,7 @@ func documents(t *testing.T) map[string]string {
 }
 
 func TestTheDocumentsSayHowManyToolsThereAre(t *testing.T) {
-	stated := regexp.MustCompile(`(?i)\b(\d{3})\s+(?:\w+\s+)?(tool|tools|operazioni|operations)\b`)
+	stated := regexp.MustCompile(`(?i)\b(\d{3})\s+(?:(?:MCP|classic)\s+)?tools?\b`)
 	want, said := len(classicTools()), map[string]int{}
 	for name, text := range documents(t) {
 		for _, m := range stated.FindAllStringSubmatch(text, -1) {
@@ -114,7 +114,7 @@ func TestTheCommandsInTheDocumentsExist(t *testing.T) {
 	for file, text := range documents(t) {
 		for _, line := range commandLines(text) {
 			checked++
-			if err := checkCommandLine(line); err != nil {
+			if err := checkCommandLine(line, true); err != nil {
 				t.Errorf("%s: %s\n\t%v", file, line, err)
 			}
 		}
@@ -124,28 +124,78 @@ func TestTheCommandsInTheDocumentsExist(t *testing.T) {
 	}
 }
 
+// commandLines are the command lines of the blocks: a quote may go on over
+// several lines.
 func commandLines(text string) (out []string) {
-	inBlock := false
-	joined := strings.ReplaceAll(text, "\\\n", " ")
-	for _, line := range strings.Split(joined, "\n") {
+	inBlock, open := false, ""
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\\\n", " "), "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "```") {
-			inBlock = !inBlock
+			inBlock, open = !inBlock, ""
 			continue
 		}
-		line = strings.TrimPrefix(line, "$ ")
-		if inBlock && strings.HasPrefix(line, "openedge ") {
-			out = append(out, line)
+		if open != "" {
+			line = open + " " + line
+		} else if line = strings.TrimPrefix(line, "$ "); !inBlock || !strings.HasPrefix(line, "openedge ") {
+			continue
 		}
+		if _, closed := shellWords(line); !closed {
+			open = line
+			continue
+		}
+		open = ""
+		out = append(out, line)
 	}
 	return out
 }
 
-func checkCommandLine(line string) error {
-	cmd, rest, err := rootCmd.Find(shellWords(line)[1:])
+// Commands named in a sentence may be without their arguments, but the
+// command and the flags are right.
+func TestTheCommandsNamedInTheTextExist(t *testing.T) {
+	span := regexp.MustCompile("`(openedge [^`]+)`")
+	checked := 0
+	for file, text := range documents(t) {
+		for _, m := range span.FindAllStringSubmatch(text, -1) {
+			checked++
+			line := strings.Join(strings.Fields(m[1]), " ")
+			if err := checkCommandLine(line, false); err != nil {
+				t.Errorf("%s: %s\n\t%v", file, line, err)
+			}
+		}
+	}
+	if checked < 50 {
+		t.Errorf("only %d commands found: the extractor is broken", checked)
+	}
+}
+
+// checkCommandLine checks a line, once for each of its alternatives
+// (start|stop); complete: with the arguments and the flags it needs.
+func checkCommandLine(line string, complete bool) error {
+	words, _ := shellWords(line)
+	most := 1
+	for _, w := range words {
+		most = max(most, len(strings.Split(w, "|")))
+	}
+	for i := range most {
+		one := make([]string, len(words))
+		for j, w := range words {
+			choices := strings.Split(w, "|")
+			one[j] = choices[i%len(choices)]
+		}
+		if err := checkCommand(one[1:], complete); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkCommand(words []string, complete bool) error {
+	cmd, rest, err := rootCmd.Find(words)
 	if err != nil {
 		return err
 	}
+	cmd.InitDefaultHelpFlag()
+	cmd.InitDefaultVersionFlag()
 	// The real flags keep what a test sets in them.
 	flags := pflag.NewFlagSet(cmd.Name(), pflag.ContinueOnError)
 	cmd.InheritedFlags() // merges those of the parents
@@ -157,8 +207,14 @@ func checkCommandLine(line string) error {
 	if err := flags.Parse(rest); err != nil {
 		return err
 	}
-	if cmd.HasSubCommands() && !cmd.Runnable() && flags.NArg() == 0 {
-		return nil // a group: it prints its help
+	if cmd.HasSubCommands() && !cmd.Runnable() {
+		if flags.NArg() > 0 {
+			return badUsage("%s has no command %q", cmd.CommandPath(), flags.Arg(0))
+		}
+		return nil // it prints its help
+	}
+	if !complete {
+		return nil
 	}
 	if err := cmd.ValidateArgs(flags.Args()); err != nil {
 		return err
@@ -190,20 +246,33 @@ func (v *anyValue) Set(s string) error {
 	return err
 }
 
+// How a command line is described: <id>, one word; [file], perhaps one.
+var (
+	placeholder = regexp.MustCompile(`^<[^<>]+>`)
+	optionalArg = regexp.MustCompile(`^\[[^\]-][^\]]*\]`)
+)
+
 // shellWords splits a command line as a shell does, up to a comment, a pipe
-// or a redirection. [--what is optional] is read as if it were there.
-func shellWords(line string) (out []string) {
+// or a redirection; closed is false when a quote goes on. <what> is one word,
+// [--what is optional] is read as if it were there, [an argument] is not.
+func shellWords(line string) (out []string, closed bool) {
 	var word strings.Builder
 	var quote rune
 	open := false
 	end := func() {
-		if open {
-			out = append(out, word.String())
+		w := word.String()
+		forFlag := len(out) > 0 && strings.HasPrefix(out[len(out)-1], "--")
+		if open && (w != "…" || forFlag) { // otherwise: and so on
+			out = append(out, w)
 		}
 		word.Reset()
 		open = false
 	}
-	for _, r := range line {
+	skip := 0
+	for i, r := range line {
+		if i < skip {
+			continue
+		}
 		switch {
 		case quote != 0 && r == quote:
 			quote = 0
@@ -211,16 +280,23 @@ func shellWords(line string) (out []string) {
 			word.WriteRune(r)
 		case r == '"' || r == '\'':
 			quote, open = r, true
+		case r == '<' && placeholder.MatchString(line[i:]):
+			skip, open = i+len(placeholder.FindString(line[i:])), true
+			word.WriteByte('1') // where a number is wanted too
+		case !open && optionalArg.MatchString(line[i:]):
+			skip = i + len(optionalArg.FindString(line[i:]))
 		case r == ' ' || r == '[' || r == ']':
 			end()
+		case r == '|' && open && !strings.HasPrefix(line[i+1:], " "): // start|stop
+			word.WriteRune(r)
 		case r == '#' && !open, r == '|', r == '>', r == ';', r == '&':
 			end()
-			return out
+			return out, true
 		default:
 			word.WriteRune(r)
 			open = true
 		}
 	}
 	end()
-	return out
+	return out, quote == 0
 }
