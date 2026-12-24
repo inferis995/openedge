@@ -23,6 +23,8 @@ export function outagesOf(events: HistoryEvent[], window: { start: number; end: 
     const away = new Map<number, Outage>();
     const seen = new Set<number>();
     for (const e of before) {
+        // The window that comes next may be here before what went before it.
+        if (e.timestamp >= window.start) continue;
         seen.add(e.gateway_id);
         if (e.status === 'online') continue;
         const o = { gateway: e.gateway_id, source: e.source, status: e.status, from: e.timestamp, to: null, message: e.message };

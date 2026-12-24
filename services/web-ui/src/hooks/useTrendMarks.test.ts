@@ -18,6 +18,9 @@ describe('outages', () => {
         expect(spans([], [event(200, 'offline', 1), event(300, 'online', 2)])).toEqual([[1, 'offline', 200, null]]);
         expect(spans([event(2000, 'online')], [event(200, 'error')])).toEqual([[1, 'error', 200, 2000]]);
     });
+    it('are once each while the window moves and what was before it is not here yet', () => {
+        expect(spans([event(1000, 'offline'), event(2000, 'online')], [event(1000, 'offline')])).toEqual([[1, 'offline', 1000, 2000]]);
+    });
     it('are of each gateway by itself', () => {
         expect(spans([event(2000, 'offline', 1), event(2500, 'offline', 2), event(3000, 'online', 2), event(4000, 'online', 1)])).toEqual([[1, 'offline', 2000, 4000], [2, 'offline', 2500, 3000]]);
     });

@@ -175,6 +175,14 @@ describe('live', () => {
         const fresh = renewed(raw([[10, 0]], { data_type: 'STRING', line: 'step', texts: ['A'], known_until: 91_000 }), old, 91_000);
         expect(fresh.texts[fresh.r.v[1] as number]).toBe('B');
     });
+    it('goes on from the last reading stored, however long ago; intervals are stored up to now', () => {
+        const old = raw([[10, 1], [20, 2], [30_000, 2.1], [60_000, 2.2]]);
+        const one = raw([[10, 1], [20, 2]], { known_until: 91_000 });
+        expect(renewed(one, old, 91_000).r.t).toEqual([10, 20, 30_000, 60_000]);
+        const many = traceOf(series({ mode: 'interval', interval: '10s', times: [0, 80_000], known_until: 91_000, columns: { value: [1, 2], min: [1, 2], max: [1, 2] } }), { start: 0, end: 91_000 });
+        append(old, { time: 88_000, value: 2.3, quality: 0 });
+        expect(renewed(many, old, 91_000).r.t).toEqual([88_000]);
+    });
     it('does not grow for ever', () => {
         const tr = live();
         for (let i = 0; i < MAX_LIVE + 10; i++) append(tr, { time: 1000 + i, value: i, quality: 0 });
