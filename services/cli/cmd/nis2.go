@@ -20,14 +20,14 @@ import (
 // records no submission and takes no significance decision at all.
 
 var (
-	inStatus, inTitle, inDesc, inSeverity, inCategory, inSubcategory, inDetected, inAware, inNote, inStage, inLang, inFormat                                                 string
-	inKind, inProtocol, inAt, inDecide, inRationale, inPhase, inDue, inChannel                                                                                               string
-	inAnswers                                                                                                                                                                []string
-	inDrill                                                                                                                                                                  bool
-	inOwner                                                                                                                                                                  int
-	inPersonal, inPersonalNote, inPersonalAware, inPersonalEffects, inPersonalDelay, inRecipients, inRecipientsWho, inRecipientsAdvice, inACNClass, inResolved, inLevelsFile string
-	inSet                                                                                                                                                                    []string
-	siemPlatform                                                                                                                                                             bool
+	inStatus, inTitle, inDesc, inSeverity, inCategory, inSubcategory, inDetected, inAware string
+	inNote, inStage, inLang, inFormat, inKind, inProtocol, inAt, inDecide, inRationale    string
+	inPhase, inDue, inChannel, inACNClass, inResolved, inLevelsFile                       string
+	inPersonal, inPersonalNote, inPersonalAware, inPersonalEffects, inPersonalDelay       string
+	inRecipients, inRecipientsWho, inRecipientsAdvice                                     string
+	inAnswers, inSet                                                                      []string
+	inDrill, siemPlatform                                                                 bool
+	inOwner                                                                               int
 )
 
 var incidentsCmd = &cobra.Command{Use: "incidents", Aliases: []string{"incident"},
