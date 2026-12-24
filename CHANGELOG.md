@@ -43,6 +43,14 @@ How this file is kept (docs/development/RELEASES.md):
   another list separator would cut the cell; numbers are untouched, and the tag
   import removes the apostrophe it wrote.
 
+- **Every image is signed and has its SBOM**, the passive OT sensor and the
+  forecaster included, and the CLI is among the release's files. An image with
+  a known critical vulnerability that has a fix is not published, and a release
+  starts only from a commit whose checks passed. The code goes through static
+  analysis (CodeQL, gosec) and a search for secrets at every change; the nightly
+  scan covers the images of others (PostgreSQL, Mosquitto, Redis, Grafana…)
+  ([docs/development/DEPENDENCY-SECURITY.md](docs/development/DEPENDENCY-SECURITY.md)).
+
 ### Fixed
 
 - **History is no longer cut to 90 days by mistake.** Two settings drove the

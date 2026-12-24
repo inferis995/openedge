@@ -31,6 +31,8 @@ on:
       - "services/*/Dockerfile"
       - "services/forecaster/requirements*.txt"
       - "scripts/*-gate.sh"
+      - "scripts/third-party-images.sh"
+      - "docker-compose*.yml"
       - ".github/workflows/security.yml"
 
 permissions:
@@ -46,9 +48,9 @@ jobs:
     name: Go Dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -64,9 +66,9 @@ jobs:
     name: Frontend Dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -108,8 +110,9 @@ jobs:
     outputs:
       services: ${{ steps.collect.outputs.services }}
       builder: ${{ steps.collect.outputs.builder }}
+      thirdparty: ${{ steps.collect.outputs.thirdparty }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Collect services to build, and builder bases to scan
         id: collect
@@ -128,6 +131,10 @@ jobs:
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "builder=$builder" >> "$GITHUB_OUTPUT"
 
+          thirdparty=$(./scripts/third-party-images.sh | jq -R . | jq -sc .)
+          echo "third-party images (run by customers): $thirdparty"
+          echo "thirdparty=$thirdparty" >> "$GITHUB_OUTPUT"
+
   runtime-images:
     name: Runtime Image ${{ matrix.service }}
     needs: collect-images
@@ -137,7 +144,7 @@ jobs:
       matrix:
         service: ${{ fromJSON(needs.collect-images.outputs.services) }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Build it, then scan what was built.
       #
@@ -232,66 +239,133 @@ jobs:
           exit-code: "1"
           format: table
 
+  # The database, the broker, the cache, the proxy and the monitoring come from
+  # others, and a customer runs them because our compose files say so: a hole in
+  # one of them is ours to answer for. The broker had one that needed no login
+  # (CVE-2026-110486), and every gate here was green, because no gate looked.
+  #
+  # The remedy is a newer tag in the compose files. HIGH is printed and CRITICAL
+  # fails: these images carry Go and system packages whose fix only their
+  # maintainers can release, and a HIGH nobody here can fix would keep the scan
+  # red for good. An accepted CRITICAL goes in .trivyignore, with a reason and a
+  # date.
+  third-party-images:
+    name: Third-party Image ${{ matrix.image }}
+    needs: collect-images
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.collect-images.outputs.thirdparty) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Report what is in ${{ matrix.image }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+          format: table
+
+      - name: Fail on CRITICAL in ${{ matrix.image }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+          format: table
+
   # ── Make a scheduled failure visible ────────────────────────────────────────
+  #
+  # One issue per episode: opened the night the scan turns red, with the jobs
+  # that failed; a comment only when that list changes; closed the night the
+  # scan is green again. An issue that stayed open for months with the same
+  # sentence every night told nobody anything, and the dates of opening and
+  # closing are the fix time SECURITY.md promises.
   report:
     name: Report
-    needs: [go-vulnerabilities, frontend-vulnerabilities, runtime-images, builder-images]
+    needs: [go-vulnerabilities, frontend-vulnerabilities, collect-images, runtime-images, builder-images, third-party-images]
     # Only for the scheduled run: a push or a manual dispatch already has
     # somebody looking at the result.
-    if: failure() && github.event_name == 'schedule'
+    if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       issues: write
     steps:
-      - name: Open or update the tracking issue
-        uses: actions/github-script@v9
+      - name: Open, update or close the tracking issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const title = 'Scheduled security scan is failing';
-            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}` +
-                           `/actions/runs/${context.runId}`;
+            const { owner, repo } = context.repo;
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
+              { owner, repo, run_id: context.runId, filter: 'latest', per_page: 100 });
+            const failed = jobs.filter(j => j.conclusion === 'failure')
+              .sort((a, b) => a.name.localeCompare(b.name));
+            const unfinished = jobs.filter(j => j.conclusion === 'cancelled' || j.conclusion === 'timed_out');
+
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            // Compared with the last one posted, so a night with the same
+            // failures adds nothing.
+            const mark = `<!-- failed: ${failed.map(j => j.name).join(' | ')} -->`;
+            const list = failed.map(j => `- [${j.name}](${j.html_url})`).join('\n');
+
+            const open = (await github.rest.issues.listForRepo(
+              { owner, repo, state: 'open', labels: 'security-scan' })).data[0];
+
+            if (failed.length === 0) {
+              if (open && unfinished.length === 0) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: open.number,
+                  body: `The scan is green again: ${runUrl}` });
+                await github.rest.issues.update({ owner, repo, issue_number: open.number,
+                  state: 'closed', state_reason: 'completed' });
+              }
+              return;
+            }
+
             const body = [
-              'The nightly dependency scan failed. This is code that did not change —',
-              'an advisory was published against it, or a base image tag went stale.',
+              'The nightly scan failed. This is code that did not change: an advisory was',
+              'published against it, or a base image went stale. The log of each job names',
+              'the package, the advisory and the version that fixes it.',
+              '',
+              list,
               '',
               `Run: ${runUrl}`,
               '',
-              'Which job failed tells you where to look:',
-              '- **Go Dependencies** — `go get -u` the module, or add a documented',
+              '- **Go Dependencies**: `go get -u` the module, or add a documented',
               '  exception to `scripts/govulncheck-gate.sh`.',
-              '- **Frontend Dependencies** — `npm audit fix` in `services/web-ui`.',
-              '- **Runtime Image** — the image we ship has a fixable CVE. The runtime',
+              '- **Frontend Dependencies**: `npm audit fix` in `services/web-ui`.',
+              '- **Runtime Image**: the image we ship has a fixable CVE. The runtime',
               '  stages run `apk upgrade`, so a rebuild usually clears it; if not, bump',
               '  the `FROM` tag in that service Dockerfile.',
-              '- **Builder Image** — only CRITICAL stops the build here; nothing in a',
+              '- **Third-party Image**: bump its tag in the compose files, and in',
+              '  `internal/handlers/edge_installer.go` when an edge box runs it too.',
+              '- **Builder Image**: only CRITICAL stops the build here; nothing in a',
               '  builder ships. Pin a digest or bump the tag.',
               '',
-              'Closing this without fixing it will simply reopen tomorrow.',
+              'How soon each severity must be fixed is in `SECURITY.md`. This issue closes',
+              'by itself when the scan is green.',
+              '',
+              mark,
             ].join('\n');
 
-            const existing = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'security-scan',
-            });
-
-            if (existing.data.length > 0) {
-              // Comment rather than open a duplicate, so a scan that stays red
-              // does not produce one issue per night.
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.data[0].number,
-                body: `Still failing — ${runUrl}`,
-              });
-            } else {
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title,
-                body,
-                labels: ['security-scan'],
-              });
+            if (!open) {
+              await github.rest.issues.create({ owner, repo, body, labels: ['security-scan'],
+                title: `Security scan: ${failed.length} job${failed.length > 1 ? 's' : ''} failing since ${new Date().toISOString().slice(0, 10)}` });
+              return;
+            }
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number: open.number, per_page: 100 });
+            const last = [open.body || '', ...comments.map(c => c.body || '')].reverse()
+              .find(b => b.includes('<!-- failed: '));
+            if (!last || !last.includes(mark)) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: open.number,
+                body: `The failing jobs changed:\n\n${list}\n\nRun: ${runUrl}\n\n${mark}` });
             }
