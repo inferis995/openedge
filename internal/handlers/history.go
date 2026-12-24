@@ -333,13 +333,14 @@ type historyAnswer struct {
 // @Param tz query string false "IANA time zone (default: the plant's)"
 // @Param mode query string false "auto, raw or interval"
 // @Param points query int false "About how many values a chart can show (auto; default 1000)"
-// @Param interval query string false "15m, 1h, 1d, 1w, 1mo (mode=interval)"
+// @Param interval query string false "A number and ms, s, m, h, d, w, mo or y: 30s, 15m, 1h, 1d, 1w, 1mo (mode=interval; up to 100,000 intervals in the period)"
 // @Param functions query string false "average, min, max, range, stddev, first, last, delta, increase, integral, count, percent_good, sample_average"
 // @Param limit query int false "Readings per tag (mode=raw; default 10000, up to 100000)"
 // @Param line query string false "linear or step, in place of the tag's own"
 // @Success 200 {object} historyAnswer
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
+// @Failure 422 {object} map[string]string
 // @Router /api/history/query [get]
 // @Router /api/history/query [post]
 func (h *HistoryHandler) Query(c *gin.Context) {
@@ -366,7 +367,7 @@ func (h *HistoryHandler) Query(c *gin.Context) {
 // Analysis reports on some tags over a period.
 //
 // @Summary Analyse the history
-// @Description For each tag: average, standard deviation and percentiles weighted by time, extremes and when they were, change, counter increase, integral, slope, time in each state, time beyond each alarm threshold, part of the time with a usable value, longest silence. For several tags also how they move together (correlation, and the delay at which it is highest).
+// @Description For each tag: average, standard deviation and percentiles weighted by time, extremes and when they were, change, counter increase, integral, slope, time in each state, time beyond each alarm threshold, part of the time with a usable value, longest silence. For several tags also how they move together (correlation, and the delay at which it is highest). The body of a POST can also have limits of its own, up to 20 for a tag: {"limits":{"12":[{"name":"warm","value":60,"above":true}]}}.
 // @Tags history
 // @Accept json
 // @Produce json
@@ -380,6 +381,7 @@ func (h *HistoryHandler) Query(c *gin.Context) {
 // @Success 200 {object} history.Report
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
+// @Failure 422 {object} map[string]string
 // @Router /api/history/analysis [get]
 // @Router /api/history/analysis [post]
 func (h *HistoryHandler) Analysis(c *gin.Context) {

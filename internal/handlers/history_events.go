@@ -30,13 +30,15 @@ const maxHistoryEvents = 5000
 // @Tags history
 // @Produce json
 // @Param X-Organization-ID header int false "Organization"
-// @Param start query string true "As in /api/history/query"
-// @Param end query string true "As in /api/history/query"
+// @Param start query string false "As in /api/history/query"
+// @Param end query string false "As in /api/history/query"
+// @Param tz query string false "IANA time zone of start and end (default: UTC)"
 // @Param gateway_id query int false "Of one gateway"
 // @Param limit query int false "Up to 5000 (the default)"
 // @Success 200 {array} HistoryEvent
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
+// @Header 200 {string} X-Truncated "true when there are more than the limit"
 // @Router /api/history/events [get]
 func (h *HistoryHandler) QueryEvents(c *gin.Context) {
 	who, ok := historyCaller(c)
