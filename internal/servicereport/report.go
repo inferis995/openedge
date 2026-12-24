@@ -14,7 +14,10 @@ type Report struct {
 	Organization string    `json:"organization"`
 	From         time.Time `json:"from"`
 	To           time.Time `json:"to"`
-	GeneratedAt  time.Time `json:"generated_at"`
+	// Until is where the figures stop: To, or the moment the report was made
+	// when the period was not over.
+	Until       time.Time `json:"until"`
+	GeneratedAt time.Time `json:"generated_at"`
 
 	Plant   Plant    `json:"plant"`
 	Service Service  `json:"service"`
@@ -61,7 +64,10 @@ type TagAlarms struct {
 	Count int    `json:"count"`
 }
 
-// History is what was recorded.
+// Open says that the period was not over when the report was made.
+func (r *Report) Open() bool { return !r.Until.IsZero() && r.Until.Before(r.To) }
+
+// History is what was recorded: the good readings, and the tags that had any.
 type History struct {
 	Samples int64 `json:"samples"`
 	Tags    int   `json:"tags"`
@@ -80,11 +86,20 @@ type Backups struct {
 //
 // orgID zero means every organization, which only a global admin asks for.
 func Build(ctx context.Context, db *sql.DB, orgID int, from, to time.Time) (*Report, error) {
+	return buildAt(ctx, db, orgID, from, to, time.Now().UTC())
+}
+
+func buildAt(ctx context.Context, db *sql.DB, orgID int, from, to, now time.Time) (*Report, error) {
 	if !to.After(from) {
 		return nil, fmt.Errorf("the period ends before it starts")
 	}
 
-	r := &Report{From: from, To: to, GeneratedAt: time.Now().UTC()}
+	r := &Report{From: from, To: to, Until: to, GeneratedAt: now}
+	if now.Before(to) {
+		// An interruption still open would otherwise last until the end of the
+		// month, and the days to come would count as days of service.
+		r.Until = now
+	}
 
 	if orgID > 0 {
 		if err := db.QueryRowContext(ctx,
@@ -116,7 +131,7 @@ func Build(ctx context.Context, db *sql.DB, orgID int, from, to time.Time) (*Rep
 		}
 	}
 
-	if err := r.buildService(ctx, db, orgID, gateways, from, to); err != nil {
+	if err := r.buildService(ctx, db, orgID, gateways, from, r.Until); err != nil {
 		return nil, err
 	}
 	if err := r.buildAlarms(ctx, db, orgID, from, to); err != nil {
@@ -275,6 +290,7 @@ func (r *Report) buildTopTags(ctx context.Context, db *sql.DB, orgID int, from, 
 }
 
 func (r *Report) buildHistory(ctx context.Context, db *sql.DB, orgID int, from, to time.Time) error {
+	// A row of bad quality says that the value was lost: it is not a sample.
 	err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*), COUNT(DISTINCT h.tag_id)
 		FROM tag_history h
@@ -284,7 +300,8 @@ func (r *Report) buildHistory(ctx context.Context, db *sql.DB, orgID int, from, 
 		JOIN sites s ON s.id = a.site_id
 		JOIN organizations o ON o.id = s.org_id
 		WHERE ($1 = 0 OR o.id = $1)
-		  AND h.time >= $2 AND h.time < $3`,
+		  AND h.time >= $2 AND h.time < $3
+		  AND h.quality < 2 AND (h.value IS NOT NULL OR h.text_value IS NOT NULL)`,
 		orgID, from, to).Scan(&r.History.Samples, &r.History.Tags)
 	if err != nil {
 		return fmt.Errorf("reading the historian: %w", err)
