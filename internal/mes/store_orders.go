@@ -461,8 +461,13 @@ func (s *Store) CreateOrder(ctx context.Context, org int, in *OrderInput, by, so
 	if source == "" {
 		source = "manual"
 	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	var id int64
-	err = s.DB.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		INSERT INTO production_orders (org_id, code, item, item_description, quantity, uom, asset_id, line, routing,
 			good_tag_id, total_tag_id, scrap_tag_id, counter_max, ideal_cycle_s, planned_start, planned_end, notes,
 			created_by, source, connector_id, external_ref, custom)
@@ -476,14 +481,18 @@ func (s *Store) CreateOrder(ctx context.Context, org int, in *OrderInput, by, so
 		}
 		return nil, err
 	}
-	_, _ = s.DB.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, to_status, source, by_user)
-		VALUES ($1, $2, 'status', 'planned', $3, $4)`, org, id, source, by)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, to_status, source, by_user)
+		VALUES ($1, $2, 'status', 'planned', $3, $4)`, org, id, source, by); err != nil {
+		return nil, err
+	}
 	if len(o.steps) > 0 {
 		o.ID = id
-		if err := makeOperations(ctx, s.DB, o, o.steps, nil); err != nil {
-			_, _ = s.DB.ExecContext(ctx, `DELETE FROM production_orders WHERE id = $1`, id)
+		if err = makeOperations(ctx, tx, o, o.steps, nil); err != nil {
 			return nil, err
 		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
 	}
 	return s.GetOrder(ctx, org, id)
 }
@@ -501,7 +510,6 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 	if err != nil {
 		return nil, err
 	}
-	before, _ := ParseRouting(o.Routing)
 	notStarted := waiting(o.Status)
 	if !notStarted {
 		if in.Code != nil || in.Item != nil || in.AssetID != nil || in.GoodTagID != nil || in.TotalTagID != nil ||
@@ -527,7 +535,14 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err = holdOrder(ctx, tx, o); err != nil {
+	// The change is made on the order as it is now: what it does not name
+	// was perhaps written meanwhile (a plan's dates), and stays.
+	checked := o
+	if o, err = holdOrder(ctx, tx, checked); err != nil {
+		return nil, err
+	}
+	before, _ := ParseRouting(o.Routing)
+	if err = in.onto(o, checked); err != nil {
 		return nil, err
 	}
 	// The custom values are written only when given: a write that does
@@ -555,8 +570,17 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 			steps = before
 		}
 		if o.routingSet || len(steps) > 0 {
+			var planned bool
+			if planned, err = inPlan(ctx, tx, o.ID); err != nil {
+				return nil, err
+			}
 			if err = makeOperations(ctx, tx, o, steps, before); err != nil {
 				return nil, err
+			}
+			if planned {
+				if err = clearPlan(ctx, tx, o.ID, in); err != nil {
+					return nil, err
+				}
 			}
 			// A released order's first stage is ready at once.
 			if o.Status == StatusReleased {
@@ -578,6 +602,31 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 	return s.GetOrder(ctx, org, id)
 }
 
+// onto makes the change on an order: checked is one it was made on already,
+// with the machine, the tags and the routing it gives found and checked.
+func (in *OrderInput) onto(o, checked *Order) error {
+	if err := applyText(o, in); err != nil {
+		return err
+	}
+	if err := applyNumbers(o, in); err != nil {
+		return err
+	}
+	for _, f := range []struct {
+		given *int
+		to    **int
+		is    *int
+	}{{in.AssetID, &o.AssetID, checked.AssetID}, {in.GoodTagID, &o.GoodTagID, checked.GoodTagID},
+		{in.TotalTagID, &o.TotalTagID, checked.TotalTagID}, {in.ScrapTagID, &o.ScrapTagID, checked.ScrapTagID}} {
+		if f.given != nil {
+			*f.to = f.is
+		}
+	}
+	if in.Routing != nil {
+		o.Routing, o.steps, o.routingSet = checked.Routing, checked.steps, true
+	}
+	return applyPlan(o, in)
+}
+
 // requantify gives the operations of a started order that are not completed
 // its new quantity, but those whose step has a quantity of its own.
 func requantify(ctx context.Context, q querier, o *Order, steps []RoutingStep) error {
@@ -593,19 +642,31 @@ func requantify(ctx context.Context, q querier, o *Order, steps []RoutingStep) e
 	return nil
 }
 
-// DeleteOrder deletes an order that never ran.
+// DeleteOrder deletes an order that never ran, with its movements: what it
+// had put into a lot leaves the lot.
 func (s *Store) DeleteOrder(ctx context.Context, org int, id int64) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM production_orders WHERE id = $1 AND org_id = $2 AND status IN ('planned','released')`, id, org)
+	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if _, err := s.GetOrder(ctx, org, id); err != nil {
-			return err
-		}
+	defer func() { _ = tx.Rollback() }()
+	var status string
+	if err = tx.QueryRowContext(ctx, `SELECT status FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`, id, org).Scan(&status); err != nil {
+		return notFound(err)
+	}
+	if !waiting(status) {
 		return invalid("only a planned or released order can be deleted; close it instead")
 	}
-	return nil
+	if _, err = tx.ExecContext(ctx, `SELECT 1 FROM lots WHERE id IN (SELECT lot_id FROM lot_links WHERE order_id = $1) ORDER BY id FOR UPDATE`, id); err != nil {
+		return err
+	}
+	if err = takeOut(ctx, tx, `k.order_id = $1`, id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM production_orders WHERE id = $1`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ApplyAction moves an order through its lifecycle. At most one order is

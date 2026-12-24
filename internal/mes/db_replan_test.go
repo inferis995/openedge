@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -254,6 +255,142 @@ func TestCountersFollowTheMachine(t *testing.T) {
 			t.Errorf("%s accepted", name)
 		}
 	}
+}
+
+// A change waits for the plan being published and is made on what it finds:
+// the dates the plan wrote, and what else was written, stay.
+func TestAChangeKeepsWhatItDoesNotName(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	o, _ := routedOrder(t, st, &OrderInput{Code: strp("P"), Quantity: floatp(100), Item: strp("A")}, `[{"operation":"taglio","asset_id":1}]`)
+	err := whileUncommitted(t, conn, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE production_orders SET planned_start = '2026-12-07T10:00:00Z', planned_end = '2026-12-07T12:00:00Z',
+			item = 'B', line = 'L2', quantity = 80 WHERE id = $1`, o.ID)
+		return err
+	}, func() error {
+		_, err := st.UpdateOrder(ctx, 1, o.ID, &OrderInput{Notes: strp("urgente"), IdealCycleS: floatp(5)})
+		return err
+	})
+	must(t, err)
+	got, err := st.GetOrder(ctx, 1, o.ID)
+	must(t, err)
+	if got.PlannedStart == nil || got.PlannedEnd == nil || got.Item != "B" || got.Line != "L2" || got.Quantity != 80 || got.Notes != "urgente" ||
+		got.IdealCycleS != 5 {
+		t.Errorf("a note over another change: %+v", got)
+	}
+	// Checked on what it finds too.
+	early, _ := time.Parse(time.RFC3339, "2026-12-07T09:00:00Z")
+	if _, err = st.UpdateOrder(ctx, 1, o.ID, &OrderInput{PlannedEnd: &early}); !IsValidation(err) {
+		t.Errorf("an end before the start the plan gave: %v", err)
+	}
+}
+
+// An order that leaves the plan loses the dates the plan gave it: its end is
+// not a due date. What it is given with the change stays.
+func TestOutOfThePlanWithoutItsDates(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	on := func(asset int, name string) *json.RawMessage {
+		r := json.RawMessage(fmt.Sprintf(`[{"step":%d,"operation":"%s","asset_id":%d}]`, len(name), name, asset))
+		return &r
+	}
+	due, _ := time.Parse(time.RFC3339, "2026-12-20T00:00:00Z")
+	for _, c := range []struct {
+		name string
+		in   OrderInput
+		plan string // where it is planned, "" nowhere
+		want string
+	}{
+		{"another machine", OrderInput{Routing: on(2, "taglio")}, "published", "- -"},
+		{"another operation", OrderInput{Routing: on(1, "piega")}, "published", "- -"},
+		{"another machine and its end", OrderInput{Routing: on(2, "taglio"), PlannedEnd: &due}, "published", "- 20"},
+		{"the same machine", OrderInput{Routing: on(1, "taglio")}, "published", "07 07"},
+		{"in a draft only: the dates are not a plan's", OrderInput{Routing: on(2, "taglio")}, "draft", "07 07"},
+		{"in no plan", OrderInput{Routing: on(2, "taglio")}, "", "07 07"},
+	} {
+		dbExec(t, conn, `UPDATE sched_plans SET status = $1`, map[bool]string{true: "draft", false: "published"}[c.plan == "draft"])
+		o, ops := routedOrder(t, st, &OrderInput{Code: strp(c.name)}, string(*on(1, "taglio")))
+		if c.plan != "" {
+			plan(t, conn, ops[0], 1)
+		}
+		dbExec(t, conn, `UPDATE production_orders SET planned_start = '2026-12-07T10:00:00Z', planned_end = '2026-12-07T12:00:00Z' WHERE id = $1`, o.ID)
+		got, err := st.UpdateOrder(ctx, 1, o.ID, &c.in)
+		must(t, err)
+		day := func(d *time.Time) string {
+			if d == nil {
+				return "-"
+			}
+			return d.UTC().Format("02")
+		}
+		if is := day(got.PlannedStart) + " " + day(got.PlannedEnd); is != c.want {
+			t.Errorf("%s: %s, want %s", c.name, is, c.want)
+		}
+	}
+}
+
+// The routing takes the machine the plan had chosen: the plan stays, the
+// machine left is no alternative any more.
+func TestTheRoutingAgreesWithThePlan(t *testing.T) {
+	st, conn := planStore(t)
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P")}, `[{"operation":"taglio","asset_id":1}]`)
+	plan(t, conn, ops[0], 2)
+	dbExec(t, conn, `UPDATE production_order_operations SET alt_asset_ids = '{1}'`)
+	raw := json.RawMessage(`[{"operation":"taglio","asset_id":2}]`)
+	_, err := st.UpdateOrder(context.Background(), 1, o.ID, &OrderInput{Routing: &raw})
+	must(t, err)
+	if got := planned(t, conn, ops[0].ID); got != "machine 2 at 07T10 alternatives [] transfer 60 rows 1" {
+		t.Errorf("taglio: %s", got)
+	}
+}
+
+// Counters given to a machine while operations go to it reach them.
+func TestCountersGivenWhileOperationsMove(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	routing := func(asset int) *json.RawMessage {
+		r := json.RawMessage(fmt.Sprintf(`[{"operation":"taglio","asset_id":%d}]`, asset))
+		return &r
+	}
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P")}, string(*routing(1)))
+	counts := func(when string, order int64, want int) {
+		t.Helper()
+		now, err := st.Operations(ctx, 1, order)
+		must(t, err)
+		got := 0
+		if now[0].TotalTagID != nil {
+			got = *now[0].TotalTagID
+		}
+		if got != want {
+			t.Errorf("%s: counts with %d, want %d", when, got, want)
+		}
+	}
+	// A plan being published puts it there.
+	err := whileUncommitted(t, conn, func(tx *sql.Tx) error {
+		return MoveOperations(ctx, tx, 1, map[int64]int{ops[0].ID: 2})
+	}, func() error { return st.SetMachineCounters(ctx, 1, 2, MachineCounters{TotalTagID: intp(3)}) })
+	must(t, err)
+	counts("published there meanwhile", o.ID, 3)
+	// An order is changed, or made, while the counters are being given.
+	give := func(tx *sql.Tx) error {
+		if err := lockMachine(ctx, tx, 1); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO machine_counters (asset_id, org_id, total_tag_id) VALUES (1, 1, 4)`)
+		return err
+	}
+	other, _ := routedOrder(t, st, &OrderInput{Code: strp("O")}, string(*routing(2)))
+	must(t, whileUncommitted(t, conn, give, func() error {
+		_, err := st.UpdateOrder(ctx, 1, other.ID, &OrderInput{Routing: routing(1)})
+		return err
+	}))
+	counts("given to it meanwhile", other.ID, 4)
+	dbExec(t, conn, `DELETE FROM machine_counters WHERE asset_id = 1`)
+	var made *Order
+	must(t, whileUncommitted(t, conn, give, func() (err error) {
+		made, err = st.CreateOrder(ctx, 1, &OrderInput{Code: strp("N"), Routing: routing(1)}, "t", "", 0, "")
+		return err
+	}))
+	counts("made meanwhile", made.ID, 4)
 }
 
 // An order started while its change was being saved: the change is

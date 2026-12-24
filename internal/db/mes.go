@@ -208,23 +208,28 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS expiry_date DATE`,
 		// Why quality had a lot consumed that the checks refuse.
 		`ALTER TABLE lot_links ADD COLUMN IF NOT EXISTS override_reason TEXT NOT NULL DEFAULT ''`,
-		// What a production added to its lot (it may have been registered
-		// with that quantity beforehand). With the column, once, the lots
-		// made on the way before it: one made by its first consumption
-		// holds an unknown quantity (0), not that one's; one made by its
-		// first production holds all that was produced into it.
+		// The quantity a lot was registered with: what is made fills it first,
+		// then adds to the lot. With the column, once, the lots made on the
+		// way before it, whose quantity was what their first movement said:
+		// they hold all that was produced into them, or nobody knows (0).
+		// (Such a lot is written milliseconds before that movement, with
+		// nothing a person or a delivery would say of it.)
 		`DO $$
 		BEGIN
 			IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-				AND table_name = 'lot_links' AND column_name = 'added') THEN
+				AND table_name = 'lots' AND column_name = 'registered') THEN
 				RETURN;
 			END IF;
-			ALTER TABLE lot_links ADD COLUMN added DOUBLE PRECISION NOT NULL DEFAULT 0;
-			UPDATE lots l SET quantity = CASE WHEN f.kind = 'consumed' THEN 0 ELSE f.produced END
-			FROM (SELECT DISTINCT ON (k.lot_id) k.lot_id, k.kind, k.quantity, k.at,
-				(SELECT SUM(p.quantity) FROM lot_links p WHERE p.lot_id = k.lot_id AND p.kind = 'produced' AND LOWER(p.uom) = LOWER(k.uom)) AS produced
+			ALTER TABLE lots ADD COLUMN registered DOUBLE PRECISION NOT NULL DEFAULT 0;
+			UPDATE lots SET registered = quantity WHERE quantity <> 0;
+			UPDATE lots l SET registered = 0, quantity = f.produced
+			FROM (SELECT DISTINCT ON (k.lot_id) k.lot_id, k.quantity, k.uom, k.at,
+				COALESCE((SELECT SUM(p.quantity) FROM lot_links p WHERE p.lot_id = k.lot_id AND p.kind = 'produced'
+					AND (p.uom = '' OR k.uom = '' OR LOWER(p.uom) = LOWER(k.uom))), 0) AS produced
 				FROM lot_links k ORDER BY k.lot_id, k.id) f
-			WHERE f.lot_id = l.id AND l.quantity = f.quantity AND f.at BETWEEN l.created_at AND l.created_at + INTERVAL '2 seconds';
+			WHERE f.lot_id = l.id AND l.quantity = f.quantity AND l.uom = f.uom AND l.supplier = '' AND l.notes = ''
+				AND l.production_date IS NULL AND l.expiry_date IS NULL
+				AND f.at BETWEEN l.created_at AND l.created_at + INTERVAL '500 milliseconds';
 		END $$`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_lot ON lot_links (lot_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_order ON lot_links (order_id)`,

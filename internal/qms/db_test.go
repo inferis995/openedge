@@ -221,6 +221,77 @@ func TestReworkOfALotOfUnknownQuantity(t *testing.T) {
 	expect(t, "reworked", l5.Status, "released")
 }
 
+// Two non-conformities on one lot: scrapped whole by the first, it is not
+// back with the second's rework.
+func TestScrappedLotStaysScrapped(t *testing.T) {
+	f := newFixture(t)
+	ctx, st := f.ctx, f.st
+	l := f.lot("L-400", 100)
+	open := func(title string, qty float64) *NC {
+		n, err := st.CreateNC(ctx, 1, &NCInput{Title: &title, LotID: &l.ID, QtyAffected: &qty}, bob)
+		must(t, err)
+		return n
+	}
+	first, second := open("Cricche", 100), open("Bave", 5)
+	for _, c := range []struct {
+		nc   int64
+		line Line
+	}{{first.ID, Line{Decision: DecScrap, Qty: 100}}, {second.ID, Line{Decision: DecRework, Qty: 5}}} {
+		_, err := st.ProposeDisposition(ctx, 1, c.nc, &DispositionInput{Lines: []Line{c.line}}, manager)
+		must(t, err)
+		for _, a := range []string{ActApprove, ActClose} {
+			_, err = st.Act(ctx, 1, c.nc, &ActInput{Action: a}, carla)
+			must(t, err)
+			now, _ := f.lots.GetLot(ctx, 1, l.ID)
+			expect(t, "after "+a+" of "+c.line.Decision, fmt.Sprint(now.Quantity, " ", now.Status), "0 scrapped")
+		}
+	}
+}
+
+// Pieces made into a lot while quality moves it are not lost.
+func TestLotFilledWhileQualityMovesIt(t *testing.T) {
+	f := newFixture(t)
+	ctx, st := f.ctx, f.st
+	l := f.lot("L-500", 100)
+	meanwhile := func(move func() error) {
+		t.Helper()
+		tx, err := f.db.BeginTx(ctx, nil)
+		must(t, err)
+		defer func() { _ = tx.Rollback() }()
+		_, err = tx.ExecContext(ctx, `UPDATE lots SET quantity = quantity + 50 WHERE id = $1`, l.ID)
+		must(t, err)
+		done := make(chan error, 1)
+		go func() { done <- move() }()
+		time.Sleep(300 * time.Millisecond)
+		must(t, tx.Commit())
+		must(t, <-done)
+	}
+	is := func(want string) {
+		t.Helper()
+		now, err := f.lots.GetLot(ctx, 1, l.ID)
+		must(t, err)
+		expect(t, "the lot", fmt.Sprint(now.Quantity, " ", now.Status), want)
+	}
+	var nc *NC
+	meanwhile(func() (err error) {
+		nc, err = st.CreateNC(ctx, 1, &NCInput{Title: sp("Bave"), LotID: &l.ID, QtyAffected: fp(15)}, bob)
+		return err
+	})
+	is("150 quarantine")
+	_, err := st.ProposeDisposition(ctx, 1, nc.ID, &DispositionInput{Lines: []Line{{Decision: DecScrap, Qty: 10}, {Decision: DecRework, Qty: 5}}}, manager)
+	must(t, err)
+	act := func(action string) func() error {
+		return func() error {
+			_, aerr := st.Act(ctx, 1, nc.ID, &ActInput{Action: action}, carla)
+			return aerr
+		}
+	}
+	meanwhile(act(ActApprove))
+	is("190 quarantine")
+	meanwhile(act(ActClose))
+	is("240 released")
+}
+
 func (f *fixture) characteristic() int {
 	var id int
 	must(f.t, f.db.QueryRowContext(f.ctx, `INSERT INTO quality_characteristics (org_id, name, chart, subgroup_size, asset_id)

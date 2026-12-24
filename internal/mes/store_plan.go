@@ -3,7 +3,6 @@ package mes
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"math"
 
 	"github.com/lib/pq"
@@ -145,6 +144,11 @@ func (s *Store) SetMachineCounters(ctx context.Context, org, asset int, c Machin
 		org, asset); err != nil {
 		return err
 	}
+	// Then the machine: who is putting operations on it (holdMachines) has
+	// put them there, and those take the new ones too.
+	if err = lockMachine(ctx, tx, asset); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO machine_counters (asset_id, org_id, good_tag_id, total_tag_id, scrap_tag_id, counter_max)
 		VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (asset_id) DO UPDATE SET good_tag_id = $3, total_tag_id = $4, scrap_tag_id = $5,
 		counter_max = $6, updated_at = NOW()`,
@@ -171,6 +175,13 @@ func (s *Store) SetMachineCounters(ctx context.Context, org, asset int, c Machin
 		return err
 	}
 	return tx.Commit()
+}
+
+// holdMachines keeps the counters of the machines operations are about to go
+// to as they are until those are there.
+func holdMachines(ctx context.Context, q querier, assets []int) error {
+	_, err := q.ExecContext(ctx, `SELECT 1 FROM assets WHERE id = ANY($1) ORDER BY id FOR SHARE`, pq.Array(assets))
+	return err
 }
 
 // MoveOperations puts operations that have not started on the machines a
@@ -213,6 +224,13 @@ func MoveOperations(ctx context.Context, tx *sql.Tx, org int, to map[int64]int) 
 		list = append(list, m)
 	}
 	if err = rows.Err(); err != nil || len(list) == 0 {
+		return err
+	}
+	assets := make([]int, 0, len(to))
+	for _, asset := range to {
+		assets = append(assets, asset)
+	}
+	if err = holdMachines(ctx, tx, assets); err != nil {
 		return err
 	}
 	machines, err := machineCounters(ctx, tx, org)
@@ -306,6 +324,20 @@ func makeOperations(ctx context.Context, q querier, o *Order, steps, before []Ro
 	if err != nil {
 		return err
 	}
+	var assets []int
+	for i := range steps {
+		if steps[i].AssetID != nil {
+			assets = append(assets, *steps[i].AssetID)
+		}
+	}
+	for _, m := range made {
+		if m.asset != nil {
+			assets = append(assets, *m.asset)
+		}
+	}
+	if err = holdMachines(ctx, q, assets); err != nil {
+		return err
+	}
 	machines, err := machineCounters(ctx, q, o.OrgID)
 	if err != nil {
 		return err
@@ -330,7 +362,16 @@ func makeOperations(ctx context.Context, q querier, o *Order, steps, before []Ro
 				}
 			}
 			if !sameInt(asset, m.asset) || (asset == nil && st.WorkCenter != was.WorkCenter) {
-				if err = unplan(ctx, q, m.id, asset, was.AssetID); err != nil {
+				if err = unplan(ctx, q, m.id); err != nil {
+					return err
+				}
+			}
+			if !sameInt(asset, m.asset) || !sameInt(st.AssetID, was.AssetID) {
+				// Neither its machine nor the one its routing named is an
+				// alternative of it.
+				if _, err = q.ExecContext(ctx, `UPDATE production_order_operations SET
+					alt_asset_ids = array_remove(array_remove(alt_asset_ids, $2::int), $3::int) WHERE id = $1`,
+					m.id, nullInt(asset), nullInt(was.AssetID)); err != nil {
 					return err
 				}
 			}
@@ -365,19 +406,44 @@ func makeOperations(ctx context.Context, q querier, o *Order, steps, before []Ro
 
 // unplan takes an operation that goes to another machine out of the plans
 // that are not history: they have it where it cannot be done any more.
-// Neither its machine nor the one its routing named is an alternative.
-func unplan(ctx context.Context, q querier, op int64, asset, was *int) error {
-	if _, err := q.ExecContext(ctx, `UPDATE production_order_operations SET planned_start = NULL, planned_end = NULL,
-		alt_asset_ids = array_remove(array_remove(alt_asset_ids, $2::int), $3::int) WHERE id = $1`, op, nullInt(asset), nullInt(was)); err != nil {
+func unplan(ctx context.Context, q querier, op int64) error {
+	if _, err := q.ExecContext(ctx, `UPDATE production_order_operations SET planned_start = NULL, planned_end = NULL WHERE id = $1`, op); err != nil {
 		return err
 	}
-	// (No plans: a database the scheduling module never touched.)
-	var plans bool
-	if err := q.QueryRowContext(ctx, `SELECT to_regclass('sched_plan_ops') IS NOT NULL`).Scan(&plans); err != nil || !plans {
+	if plans, err := havePlans(ctx, q); err != nil || !plans {
 		return err
 	}
 	_, err := q.ExecContext(ctx, `DELETE FROM sched_plan_ops WHERE operation_id = $1
 		AND plan_id IN (SELECT id FROM sched_plans WHERE status <> 'archived')`, op)
+	return err
+}
+
+// havePlans: false on a database the scheduling module never touched.
+func havePlans(ctx context.Context, q querier) (plans bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT to_regclass('sched_plan_ops') IS NOT NULL`).Scan(&plans)
+	return plans, err
+}
+
+// inPlan: the published plan has something of the order, and gave it its
+// dates.
+func inPlan(ctx context.Context, q querier, order int64) (in bool, err error) {
+	if plans, perr := havePlans(ctx, q); perr != nil || !plans {
+		return false, perr
+	}
+	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sched_plan_ops p JOIN sched_plans s ON s.id = p.plan_id
+		WHERE p.order_id = $1 AND s.status = 'published')`, order).Scan(&in)
+	return in, err
+}
+
+// clearPlan clears the dates the published plan gave an order, when a change
+// has left nothing of it there: its end would be read as a due date. The
+// dates the change gives stay.
+func clearPlan(ctx context.Context, q querier, order int64, in *OrderInput) error {
+	if still, err := inPlan(ctx, q, order); err != nil || still {
+		return err
+	}
+	_, err := q.ExecContext(ctx, `UPDATE production_orders SET planned_start = CASE WHEN $2 THEN planned_start END,
+		planned_end = CASE WHEN $3 THEN planned_end END WHERE id = $1`, order, in.PlannedStart != nil, in.PlannedEnd != nil)
 	return err
 }
 
@@ -400,22 +466,20 @@ func clearOperations(ctx context.Context, q querier, order int64, made []*madeOp
 	return err
 }
 
-// holdOrder locks an order whose change was prepared on what it was: one
-// that started (or ended) meanwhile is not changed.
-func holdOrder(ctx context.Context, tx *sql.Tx, o *Order) error {
-	var status string
-	err := tx.QueryRowContext(ctx, `SELECT status FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`, o.ID, o.OrgID).Scan(&status)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
+// holdOrder locks an order whose change was prepared on what it was (o) and
+// answers what it is: one that started (or ended) meanwhile is not changed.
+func holdOrder(ctx context.Context, tx *sql.Tx, o *Order) (*Order, error) {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM production_orders WHERE id = $1 FOR UPDATE`, o.ID); err != nil {
+		return nil, err
 	}
+	now, err := scanOrder(tx.QueryRowContext(ctx, `SELECT `+orderCols+orderFrom+` WHERE o.id = $1 AND o.org_id = $2`, o.ID, o.OrgID))
 	if err != nil {
-		return err
+		return nil, notFound(err)
 	}
-	if waiting(status) != waiting(o.Status) {
-		return &ConflictError{Msg: "order " + o.Code + " is " + status + " now: read it again"}
+	if waiting(now.Status) != waiting(o.Status) {
+		return nil, &ConflictError{Msg: "order " + o.Code + " is " + now.Status + " now: read it again"}
 	}
-	o.Status = status // released meanwhile, its first stage is to be ready
-	return nil
+	return now, nil // released meanwhile, its first stage is to be ready
 }
 
 // waiting: an order in this state has not started.

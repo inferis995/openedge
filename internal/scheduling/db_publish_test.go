@@ -94,6 +94,81 @@ func TestPublishTakesTheOrdersFirst(t *testing.T) {
 	must(t, <-done)
 }
 
+// Saving a draft takes its orders before its rows: whoever holds an order
+// and takes it out of the plans does not wait for the draft.
+func TestADraftTakesTheOrdersFirst(t *testing.T) {
+	st, c := testStore(t)
+	ctx := context.Background()
+	now := utc("2026-12-07T04:00:00Z")
+	m := &mes.Store{DB: c}
+	var orders, ops []int64
+	for i := 0; i < 3; i++ {
+		routing := json.RawMessage(`[{"operation":"stampo","asset_id":1,"run_s":60}]`)
+		o, err := m.CreateOrder(ctx, 1, &mes.OrderInput{Code: sp(fmt.Sprint("P", i)), Quantity: fp(10), Routing: &routing}, "t", "", 0, "")
+		must(t, err)
+		orders = append(orders, o.ID)
+		ops = append(ops, id64(t, c, `SELECT id FROM production_order_operations WHERE order_id = $1`, o.ID))
+	}
+	v, err := st.Create(ctx, 1, &CreateInput{Name: "p"}, "planner", now)
+	must(t, err)
+	for name, save := range map[string]func() error{
+		"pinned": func() error { return st.Pin(ctx, 1, v.Plan.ID, OpKey(ops[2]), true, now) },
+		"another draft": func() error {
+			_, failed := st.Create(ctx, 1, &CreateInput{Name: "q"}, "planner", now)
+			return failed
+		},
+	} {
+		tx, err := c.BeginTx(ctx, nil)
+		must(t, err)
+		_, err = tx.ExecContext(ctx, `SELECT 1 FROM production_orders WHERE id = $1 FOR UPDATE`, orders[0])
+		must(t, err)
+		done := make(chan error, 1)
+		go func() { done <- save() }()
+		time.Sleep(300 * time.Millisecond)
+		// (Taken out of the plans, and another order: neither waits.)
+		_, err = tx.ExecContext(ctx, `SELECT 1 FROM sched_plan_ops WHERE operation_id = $1 FOR UPDATE NOWAIT`, ops[0])
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `SELECT 1 FROM production_orders WHERE id = $1 FOR UPDATE NOWAIT`, orders[2])
+		}
+		if err != nil {
+			t.Errorf("%s: a row held while the order is waited for: %v", name, err)
+		}
+		must(t, tx.Rollback())
+		must(t, <-done)
+	}
+}
+
+// Taken out of the only plan it was in, an order does not get the plan's end
+// as its due date.
+func TestThePlansEndIsNoDueDate(t *testing.T) {
+	st, c := testStore(t)
+	ctx := context.Background()
+	now := utc("2026-12-07T04:00:00Z")
+	m := &mes.Store{DB: c}
+	routing := func(asset int) *json.RawMessage {
+		r := json.RawMessage(fmt.Sprintf(`[{"operation":"stampo","asset_id":%d,"run_s":60}]`, asset))
+		return &r
+	}
+	o, err := m.CreateOrder(ctx, 1, &mes.OrderInput{Code: sp("P"), Quantity: fp(10), Routing: routing(1)}, "t", "", 0, "")
+	must(t, err)
+	v, err := st.Create(ctx, 1, &CreateInput{Name: "p"}, "planner", now)
+	must(t, err)
+	_, err = st.Publish(ctx, 1, v.Plan.ID, "planner", now)
+	must(t, err)
+	_, err = m.UpdateOrder(ctx, 1, o.ID, &mes.OrderInput{Routing: routing(2)})
+	must(t, err)
+	later := utc("2026-12-07T12:00:00Z")
+	next, err := st.Create(ctx, 1, &CreateInput{Name: "q"}, "planner", later)
+	must(t, err)
+	_, err = st.Publish(ctx, 1, next.Plan.ID, "planner", later)
+	must(t, err)
+	var due sql.NullTime
+	must(t, c.QueryRowContext(ctx, `SELECT due_at FROM production_orders WHERE id = $1`, o.ID).Scan(&due))
+	if due.Valid {
+		t.Errorf("due %s: nobody asked for it by then", due.Time)
+	}
+}
+
 // Its routing gives a planned operation another machine: it leaves the
 // queue of the one it was planned on, and the next plan puts it on its own
 // even if it was pinned.

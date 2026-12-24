@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -276,6 +278,151 @@ func TestLotChangeKeepsWhatItDoesNotName(t *testing.T) {
 	}
 }
 
+// What a lot holds as productions are recorded and removed, and its
+// quantity corrected by a person: what it was registered with is filled
+// first, the rest adds to it and leaves with its movement.
+func TestLotQuantityFollowsItsProductions(t *testing.T) {
+	st, conn := testStore(t)
+	ctx := context.Background()
+	for i, c := range []struct {
+		name       string
+		registered float64 // -1: made on the way
+		steps      string  // +q produced, -n the n-th production removed, =q corrected
+		want       []float64
+	}{
+		{"counted again, there was more", -1, "+100 =130 +20", []float64{100, 130, 150}},
+		{"counted again, some is missing", -1, "+100 =90 +20", []float64{100, 90, 110}},
+		{"600 typed for 60, more made before it is removed", 100, "+600 +50 -1 +60", []float64{600, 650, 100, 110}},
+		{"the first of two removed", 100, "+60 +60 -1", []float64{100, 120, 100}},
+		{"all removed", 100, "+60 +60 -1 -2", []float64{100, 120, 100, 100}},
+		{"more registered while it is filled", 100, "+40 =120 +80 +10", []float64{100, 120, 120, 130}},
+		{"less registered while it is filled", 100, "+40 =30 +10", []float64{100, 30, 40}},
+		{"registered with none, then filled", 0, "+100 +50 -1", []float64{100, 150, 50}},
+		{"nobody knows how much there is any more", -1, "+100 =0 +20 -1 =50 +5", []float64{100, 0, 0, 0, 50, 55}},
+		{"unknown, then all removed", -1, "+100 =0 -1 +20", []float64{100, 0, 0, 20}},
+	} {
+		order := lotOrder(t, st, "O"+strconv.Itoa(i))
+		code := "L" + strconv.Itoa(i)
+		if c.registered >= 0 {
+			_, err := st.SaveLot(ctx, 1, 0, &Lot{Code: code, Quantity: c.registered})
+			must(t, err)
+		}
+		var made []int64
+		for n, step := range strings.Fields(c.steps) {
+			q, err := strconv.ParseFloat(step[1:], 64)
+			must(t, err)
+			switch step[0] {
+			case '+':
+				v, lerr := st.AddLink(ctx, 1, &LinkInput{Kind: LinkProduced, OrderID: order, LotCode: code, Quantity: q}, "op")
+				must(t, lerr)
+				made = append(made, v.ID)
+			case '-':
+				_, err = st.DeleteLink(ctx, 1, made[int(q)-1])
+				must(t, err)
+			case '=':
+				l, _ := st.LotByCode(ctx, 1, code)
+				_, _, err = st.ChangeLot(ctx, 1, l.ID, &Lot{Quantity: q, given: map[string]bool{"quantity": true}}, false)
+				must(t, err)
+			}
+			if l, _ := st.LotByCode(ctx, 1, code); l.Quantity != c.want[n] {
+				t.Errorf("%s: %v after %s, want %v", c.name, l.Quantity, strings.Join(strings.Fields(c.steps)[:n+1], " "), c.want[n])
+			}
+		}
+	}
+	// What was consumed of it, a scrapped lot and another unit.
+	order := lotOrder(t, st, "X")
+	must(t, func() error {
+		_, err := st.AddLink(ctx, 1, &LinkInput{Kind: LinkConsumed, OrderID: order, LotCode: "RAW", CreateLot: true, LotQuantity: 50, Quantity: 10}, "op")
+		return err
+	}())
+	dbExec(t, conn, `ALTER TABLE lots DROP CONSTRAINT lots_status_check`) // the quality migration widens it
+	dbExec(t, conn, `INSERT INTO lots (org_id, code, uom, status) VALUES (1, 'GONE', 'kg', 'scrapped')`)
+	for _, c := range []struct {
+		code, uom string
+		q, want   float64
+	}{{"RAW", "", 45, 50}, {"RAW", "", 10, 55}, {"GONE", "kg", 5, 5}, {"GONE", "kg", 5, 10}, {"GONE", "pz", 100, 10}} {
+		_, err := st.AddLink(ctx, 1, &LinkInput{Kind: LinkProduced, OrderID: order, LotCode: c.code, UOM: c.uom, Quantity: c.q}, "op")
+		must(t, err)
+		if l, _ := st.LotByCode(ctx, 1, c.code); l.Quantity != c.want {
+			t.Errorf("%v %s produced into %s: %v, want %v", c.q, c.uom, c.code, l.Quantity, c.want)
+		}
+	}
+}
+
+// An order that never ran is deleted with its movements: what it had put
+// into a lot leaves it, what other orders made stays.
+func TestDeleteOrderTakesItsProductionsOut(t *testing.T) {
+	st, conn := testStore(t)
+	ctx := context.Background()
+	right := lotOrder(t, st, "A")
+	o, err := st.CreateOrder(ctx, 1, &OrderInput{Code: strp("B"), Quantity: floatp(1)}, "op", "", 0, "")
+	must(t, err)
+	for _, l := range []struct {
+		order int64
+		q     float64
+	}{{right, 50}, {o.ID, 100}, {o.ID, 7}} {
+		_, err = st.AddLink(ctx, 1, &LinkInput{Kind: LinkProduced, OrderID: l.order, LotCode: "Z", Quantity: l.q}, "op")
+		must(t, err)
+	}
+	// A production being recorded into the same lot is not lost.
+	lot, _ := st.LotByCode(ctx, 1, "Z")
+	err = whileUncommitted(t, conn, func(tx *sql.Tx) error {
+		_, lerr := st.link(ctx, tx, 1, &LinkInput{Kind: LinkProduced, OrderID: right, Quantity: 5}, lot.ID, "2026-12-01", "op")
+		return lerr
+	}, func() error { return st.DeleteOrder(ctx, 1, o.ID) })
+	must(t, err)
+	if lot, _ = st.LotByCode(ctx, 1, "Z"); lot.Quantity != 55 {
+		t.Errorf("50 and 5 made by the order that stays: %v", lot.Quantity)
+	}
+	_, err = st.ApplyAction(ctx, 1, right, ActionStart, "op", "")
+	must(t, err)
+	if err = st.DeleteOrder(ctx, 1, right); !IsValidation(err) {
+		t.Errorf("an order that ran: %v", err)
+	}
+	if err = st.DeleteOrder(ctx, 1, o.ID); err != ErrNotFound {
+		t.Errorf("deleted twice: %v", err)
+	}
+}
+
+// A lot is changed as it is when the change is written: what somebody else
+// wrote while it waited is kept.
+func TestLotChangeOverAnother(t *testing.T) {
+	st, conn := testStore(t)
+	ctx := context.Background()
+	l, err := st.SaveLot(ctx, 1, 0, &Lot{Code: "L", Item: "ACC", Quantity: 100, Supplier: "S"})
+	must(t, err)
+	err = whileUncommitted(t, conn, func(tx *sql.Tx) error {
+		_, failed := tx.ExecContext(ctx, `UPDATE lots SET supplier = 'T', quantity = 150 WHERE id = $1`, l.ID)
+		return failed
+	}, func() error {
+		in, _ := ParseLotChange([]byte(`{"notes":"x"}`))
+		_, _, failed := st.ChangeLot(ctx, 1, l.ID, in, false)
+		return failed
+	})
+	must(t, err)
+	if l, _ = st.GetLot(ctx, 1, l.ID); l.Supplier != "T" || l.Quantity != 150 || l.Notes != "x" {
+		t.Errorf("a note over another change: %+v", l)
+	}
+	// Expired meanwhile: who has not quality's role no longer moves the date.
+	err = whileUncommitted(t, conn, func(tx *sql.Tx) error {
+		_, failed := tx.ExecContext(ctx, `UPDATE lots SET expiry_date = '2020-01-01' WHERE id = $1`, l.ID)
+		return failed
+	}, func() error {
+		in, _ := ParseLotChange([]byte(`{"expiry_date":"2030-01-01"}`))
+		_, _, failed := st.ChangeLot(ctx, 1, l.ID, in, false)
+		return failed
+	})
+	if !errors.Is(err, ErrQualityRole) {
+		t.Errorf("the date of a lot that expired meanwhile: %v", err)
+	}
+	// However it is written.
+	for _, d := range []string{" 2030-01-01", "\t2030-01-01", "  "} {
+		if _, _, err = st.ChangeLot(ctx, 1, l.ID, &Lot{ExpiryDate: &d, given: map[string]bool{"expiry_date": true}}, false); !errors.Is(err, ErrQualityRole) {
+			t.Errorf("an expired lot given %q: %v", d, err)
+		}
+	}
+}
+
 // Before this version a lot made on the way by a consumption had as its
 // quantity what was first consumed, and one filled in several times what
 // was first produced: the check on what is left would refuse them. They
@@ -284,26 +431,35 @@ func TestLotQuantitiesPutRightOnUpgrade(t *testing.T) {
 	st, conn := testStore(t)
 	ctx := context.Background()
 	order := lotOrder(t, st, "O")
-	at := func(code string, quantity float64, seconds int, links string) {
+	at := func(code, more string, quantity, seconds float64, links string) {
 		dbExec(t, conn, `INSERT INTO lots (org_id, code, quantity, created_at) VALUES (1, $1, $2, '2026-12-01T08:00:00Z')`, code, quantity)
+		if more != "" {
+			dbExec(t, conn, `UPDATE lots SET `+more+` WHERE code = $1`, code)
+		}
 		if links != "" {
 			dbExec(t, conn, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, at) SELECT 1, x.kind, l.id, $2, x.q,
-				l.created_at + make_interval(secs => $3 + x.n * 3600) FROM lots l, `+links+` WHERE l.code = $1`, code, order, seconds)
+				l.created_at + make_interval(secs => $3::float8 + x.n * 3600) FROM lots l, `+links+` WHERE l.code = $1`, code, order, seconds)
 		}
 	}
-	at("way", 10, 0, `(VALUES ('consumed', 10, 0), ('consumed', 7, 1)) AS x(kind, q, n)`)
-	at("received", 10, 60, `(VALUES ('consumed', 10, 0)) AS x(kind, q, n)`)
-	at("measured", 50, 0, `(VALUES ('consumed', 10, 0)) AS x(kind, q, n)`)
-	at("filled", 38, 0, `(VALUES ('produced', 38, 0), ('produced', 20, 1), ('consumed', 5, 2)) AS x(kind, q, n)`)
-	at("scrapped", 30, 0, `(VALUES ('produced', 38, 0), ('produced', 20, 1)) AS x(kind, q, n)`)
-	at("alone", 4, 0, "")
+	at("way", "", 10, 0.02, `(VALUES ('consumed', 10, 0), ('consumed', 7, 1)) AS x(kind, q, n)`)
+	at("way2", "", 50, 0.02, `(VALUES ('consumed', 50, 0), ('produced', 200, 1)) AS x(kind, q, n)`)
+	at("received", "", 10, 60, `(VALUES ('consumed', 10, 0)) AS x(kind, q, n)`)
+	at("measured", "", 50, 0.02, `(VALUES ('consumed', 10, 0)) AS x(kind, q, n)`)
+	at("script", "", 500, 1, `(VALUES ('consumed', 500, 0)) AS x(kind, q, n)`)
+	at("delivered", "supplier = 'ACME'", 500, 0.02, `(VALUES ('consumed', 500, 0)) AS x(kind, q, n)`)
+	at("weighed", "uom = 'kg'", 500, 0.02, `(VALUES ('consumed', 500, 0)) AS x(kind, q, n)`)
+	at("dated", "expiry_date = '2027-01-01'", 500, 0.02, `(VALUES ('consumed', 500, 0)) AS x(kind, q, n)`)
+	at("filled", "", 38, 0.02, `(VALUES ('produced', 38, 0), ('produced', 20, 1), ('consumed', 5, 2)) AS x(kind, q, n)`)
+	at("scrapped", "", 30, 0.02, `(VALUES ('produced', 38, 0), ('produced', 20, 1)) AS x(kind, q, n)`)
+	at("hand", "", 0, 60, `(VALUES ('produced', 100, 0), ('produced', 50, 1)) AS x(kind, q, n)`)
+	at("alone", "", 4, 0, "")
 	quantities := func() string {
 		var s string
 		must(t, conn.QueryRowContext(ctx, `SELECT string_agg(code || ' ' || quantity, ', ' ORDER BY id) FROM lots`).Scan(&s))
 		return s
 	}
-	want := "way 0, received 10, measured 50, filled 58, scrapped 30, alone 4"
-	dbExec(t, conn, `ALTER TABLE lot_links DROP COLUMN added`)
+	want := "way 0, way2 200, received 10, measured 50, script 500, delivered 500, weighed 500, dated 500, filled 58, scrapped 30, hand 0, alone 4"
+	dbExec(t, conn, `ALTER TABLE lots DROP COLUMN registered`)
 	db.MigrateMES(ctx, conn)
 	if got := quantities(); got != want {
 		t.Errorf("after the upgrade: %s\nwant %s", got, want)
@@ -313,6 +469,26 @@ func TestLotQuantitiesPutRightOnUpgrade(t *testing.T) {
 	db.MigrateMES(ctx, conn)
 	if got := quantities(); got != "way 10"+want[len("way 0"):] {
 		t.Errorf("started again: %s", got)
+	}
+	// From then on they go on as the others: what is made adds to them, one
+	// nobody gave a quantity to stays unknown.
+	for _, c := range []struct {
+		code  string
+		after float64
+	}{{"way2", 210}, {"filled", 68}, {"scrapped", 40}, {"hand", 0}, {"alone", 10}} {
+		_, err := st.AddLink(ctx, 1, &LinkInput{Kind: LinkProduced, OrderID: order, LotCode: c.code, Quantity: 10}, "op")
+		must(t, err)
+		if l, _ := st.LotByCode(ctx, 1, c.code); l.Quantity != c.after {
+			t.Errorf("10 more made into %s: %v, want %v", c.code, l.Quantity, c.after)
+		}
+	}
+	// What was recorded before the upgrade leaves its lot too.
+	var first int64
+	must(t, conn.QueryRowContext(ctx, `SELECT MIN(k.id) FROM lot_links k JOIN lots l ON l.id = k.lot_id WHERE l.code = 'filled'`).Scan(&first))
+	_, err := st.DeleteLink(ctx, 1, first)
+	must(t, err)
+	if l, _ := st.LotByCode(ctx, 1, "filled"); l.Quantity != 30 {
+		t.Errorf("38 of 68 removed: %v", l.Quantity)
 	}
 }
 

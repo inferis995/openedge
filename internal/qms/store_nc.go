@@ -747,14 +747,18 @@ func (s *Store) open(ctx context.Context, org int, in *NCInput, by Actor) (*NC, 
 // the owner is told.
 func (s *Store) afterOpen(ctx context.Context, org int, n *NC, st *Settings, by Actor) {
 	if n.LotID != nil && st.QuarantineOnOpen && s.Lots != nil && (n.LotStatus == "available" || n.LotStatus == "released") {
-		if l, err := s.Lots.GetLot(ctx, org, *n.LotID); err == nil {
-			prev := l.Status
-			l.Status, l.Custom = lotHeld, nil
-			if _, err = s.Lots.SaveLot(ctx, org, l.ID, l); err == nil {
-				_ = ncEvent(ctx, s.DB, org, n.ID, by.Name, "lot_quarantine", "", "", "",
-					map[string]interface{}{"lot_id": l.ID, "lot_code": l.Code, "from": prev, "to": lotHeld})
-				n.LotStatus = lotHeld
+		var prev string
+		l, err := s.Lots.MoveLot(ctx, org, *n.LotID, func(l *mes.Lot) error {
+			if prev = l.Status; prev != "available" && prev != lotReleased {
+				return errLotLeft
 			}
+			l.Status = lotHeld
+			return nil
+		})
+		if err == nil {
+			_ = ncEvent(ctx, s.DB, org, n.ID, by.Name, "lot_quarantine", "", "", "",
+				map[string]interface{}{"lot_id": l.ID, "lot_code": l.Code, "from": prev, "to": lotHeld})
+			n.LotStatus = lotHeld
 		}
 	}
 	if n.OwnerID != nil && *n.OwnerID != by.UserID {
@@ -1104,29 +1108,32 @@ func (s *Store) Act(ctx context.Context, org int, id int64, in *ActInput, by Act
 	return n, nil
 }
 
+// errLotLeft: the lot is not in the state to move it from (any more).
+var errLotLeft = errors.New("the lot has moved")
+
 // applyDisposition moves the NC's lot by its approved disposition, through
 // the traceability's lot logic (the lot's quantity and state).
 func (s *Store) applyDisposition(ctx context.Context, org int, n *NC, by Actor) (*LotEffect, error) {
 	if n.LotID == nil || s.Lots == nil {
 		return nil, nil
 	}
-	l, err := s.Lots.GetLot(ctx, org, *n.LotID)
+	other, err := s.otherOpenOnLot(ctx, org, *n.LotID, n.ID)
+	if err != nil {
+		return nil, err
+	}
+	var e LotEffect
+	_, err = s.Lots.MoveLot(ctx, org, *n.LotID, func(l *mes.Lot) error {
+		e = PlanLotEffect(l.Quantity, l.Status, n.Dispositions, other)
+		e.LotID, e.LotCode = l.ID, l.Code
+		l.Quantity, l.Status = e.QtyAfter, e.StatusAfter
+		l.Notes = appendNote(l.Notes, fmt.Sprintf("%s: %s", n.Number, effectNote(&e)))
+		return nil
+	})
 	if errors.Is(err, mes.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
-	}
-	other, err := s.otherOpenOnLot(ctx, org, l.ID, n.ID)
-	if err != nil {
-		return nil, err
-	}
-	e := PlanLotEffect(l.Quantity, l.Status, n.Dispositions, other)
-	e.LotID, e.LotCode = l.ID, l.Code
-	l.Quantity, l.Status, l.Custom = e.QtyAfter, e.StatusAfter, nil
-	l.Notes = appendNote(l.Notes, fmt.Sprintf("%s: %s", n.Number, effectNote(&e)))
-	if _, err = s.Lots.SaveLot(ctx, org, l.ID, l); err != nil {
-		return nil, fmt.Errorf("lot %s: %w", l.Code, err)
+		return nil, fmt.Errorf("lot %s: %w", n.LotCode, err)
 	}
 	return &e, nil
 }
@@ -1156,16 +1163,18 @@ func (s *Store) releaseLot(ctx context.Context, org int, n *NC, by Actor) map[st
 	if n.LotID == nil || s.Lots == nil {
 		return nil
 	}
-	l, err := s.Lots.GetLot(ctx, org, *n.LotID)
-	if err != nil || l.Status != lotHeld {
+	if other, err := s.otherOpenOnLot(ctx, org, *n.LotID, n.ID); err != nil || other {
 		return nil
 	}
-	if other, oerr := s.otherOpenOnLot(ctx, org, l.ID, n.ID); oerr != nil || other {
+	l, err := s.Lots.MoveLot(ctx, org, *n.LotID, func(l *mes.Lot) error {
+		if l.Status != lotHeld {
+			return errLotLeft
+		}
+		l.Status = lotReleased
+		l.Notes = appendNote(l.Notes, fmt.Sprintf("%s: %s → %s", n.Number, lotHeld, lotReleased))
 		return nil
-	}
-	l.Status, l.Custom = lotReleased, nil
-	l.Notes = appendNote(l.Notes, fmt.Sprintf("%s: %s → %s", n.Number, lotHeld, lotReleased))
-	if _, err = s.Lots.SaveLot(ctx, org, l.ID, l); err != nil {
+	})
+	if err != nil {
 		return nil
 	}
 	_ = by

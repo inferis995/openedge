@@ -93,6 +93,12 @@ func (l *Lot) over(cur *Lot) {
 	if l.Kind == "" {
 		l.Kind = cur.Kind
 	}
+	if l.ProductionDate == nil {
+		l.ProductionDate = cur.ProductionDate
+	}
+	if l.ExpiryDate == nil {
+		l.ExpiryDate = cur.ExpiryDate
+	}
 }
 
 const lotCols = `id, code, item, kind, quantity, uom, supplier, status, notes, created_at, custom,
@@ -236,10 +242,13 @@ func checkLot(l *Lot) error {
 	}
 	var dates [2]time.Time
 	for i, d := range []*string{l.ProductionDate, l.ExpiryDate} {
-		if d == nil || strings.TrimSpace(*d) == "" {
+		if d == nil {
 			continue
 		}
-		t, err := time.Parse("2006-01-02", strings.TrimSpace(*d))
+		if *d = strings.TrimSpace(*d); *d == "" {
+			continue
+		}
+		t, err := time.Parse("2006-01-02", *d)
 		if err != nil {
 			return invalid("production_date and expiry_date: YYYY-MM-DD")
 		}
@@ -252,16 +261,12 @@ func checkLot(l *Lot) error {
 	return nil
 }
 
-// dateArg is a lot date for SQL: whether to write it, and its value (nil
-// clears it).
-func dateArg(d *string) (bool, interface{}) {
-	if d == nil {
-		return false, nil
+// dateArg is a lot date for SQL (none and "" are no date).
+func dateArg(d *string) interface{} {
+	if d == nil || *d == "" {
+		return nil
 	}
-	if *d == "" {
-		return true, nil
-	}
-	return true, *d
+	return *d
 }
 
 // SaveLot creates (id 0) or changes a lot.
@@ -269,82 +274,130 @@ func dateArg(d *string) (bool, interface{}) {
 // state and the kind it does not name: correcting the notes of a lot in
 // quarantine does not release it.
 func (s *Store) SaveLot(ctx context.Context, org int, id int64, l *Lot) (*Lot, error) {
-	var err error
-	previous := ""
-	var cur *Lot
-	if id != 0 {
-		if cur, err = s.GetLot(ctx, org, id); err != nil {
-			return nil, err
-		}
-		if previous = cur.Status; l.SeenStatus != "" && l.SeenStatus != previous {
-			return nil, lotMoved(previous)
-		}
-		l.over(cur)
-	}
-	if err = checkLot(l); err != nil {
-		return nil, err
-	}
 	if id == 0 {
-		custom, cerr := s.cf().Check(ctx, org, customfields.Lot, customfields.Write{Actor: actorOr(l.Actor), Creating: true,
-			Automatic: l.onTheWay, State: l.Status, Input: l.Custom})
-		if cerr != nil {
-			return nil, cerr
-		}
-		_, made := dateArg(l.ProductionDate)
-		_, expires := dateArg(l.ExpiryDate)
-		err = s.DB.QueryRowContext(ctx, `INSERT INTO lots (org_id, code, item, kind, quantity, uom, supplier, status, notes, custom,
-			production_date, expiry_date)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::date,$12::date) RETURNING id`, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier,
-			l.Status, l.Notes, customfields.Encode(custom), made, expires).Scan(&id)
-	} else {
-		// The dates not given are kept: check the pair as it will be.
-		madeOn, expiresOn := l.ProductionDate, l.ExpiryDate
-		if madeOn == nil {
-			madeOn = cur.ProductionDate
-		}
-		if expiresOn == nil {
-			expiresOn = cur.ExpiryDate
-		}
-		if madeOn != nil && expiresOn != nil && *madeOn != "" && *expiresOn != "" && *expiresOn < *madeOn {
-			return nil, invalid("expiry_date: before the production date")
-		}
-		custom := cur.Custom
-		if l.Custom != nil {
-			// The state before the change locks a field.
-			if custom, err = s.cf().Check(ctx, org, customfields.Lot, customfields.Write{Actor: actorOr(l.Actor),
-				State: cur.Status, Current: cur.Custom, Input: l.Custom}); err != nil {
-				return nil, err
-			}
-		}
-		var res sql.Result
-		setMade, made := dateArg(l.ProductionDate)
-		setExpires, expires := dateArg(l.ExpiryDate)
-		res, err = s.DB.ExecContext(ctx, `UPDATE lots SET code=$3, item=$4, kind=$5, quantity=CASE WHEN $18 THEN $6 ELSE quantity END, uom=$7, supplier=$8, status=$9, notes=$10,
-			custom = CASE WHEN $11 THEN $12::jsonb ELSE custom END,
-			production_date = CASE WHEN $13 THEN $14::date ELSE production_date END,
-			expiry_date = CASE WHEN $15 THEN $16::date ELSE expiry_date END
-			WHERE id = $1 AND org_id = $2 AND status = $17`, id, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier, l.Status, l.Notes,
-			l.Custom != nil, customfields.Encode(custom), setMade, made, setExpires, expires, previous, l.gives("quantity"))
-		if err == nil {
-			if n, _ := res.RowsAffected(); n == 0 {
-				if cur, err = s.GetLot(ctx, org, id); err != nil {
-					return nil, err
-				}
-				return nil, lotMoved(cur.Status)
-			}
-		}
+		return s.createLot(ctx, org, l)
 	}
+	cur, err := s.GetLot(ctx, org, id)
 	if err != nil {
-		if pqUnique(err) {
-			return nil, invalid("a lot with code %q exists already", l.Code)
-		}
 		return nil, err
 	}
-	saved, err := s.GetLot(ctx, org, id)
-	if err == nil && s.Hooks.LotStatusChanged != nil && saved.Status != previous {
-		s.Hooks.LotStatusChanged(ctx, org, saved, previous)
-	}
+	saved, _, err := s.changeLot(ctx, org, cur, l, nil)
 	return saved, err
+}
+
+func (s *Store) createLot(ctx context.Context, org int, l *Lot) (*Lot, error) {
+	if err := checkLot(l); err != nil {
+		return nil, err
+	}
+	custom, err := s.cf().Check(ctx, org, customfields.Lot, customfields.Write{Actor: actorOr(l.Actor), Creating: true,
+		Automatic: l.onTheWay, State: l.Status, Input: l.Custom})
+	if err != nil {
+		return nil, err
+	}
+	var id int64
+	err = s.DB.QueryRowContext(ctx, `INSERT INTO lots (org_id, code, item, kind, quantity, registered, uom, supplier, status, notes, custom,
+		production_date, expiry_date)
+		VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11::date,$12::date) RETURNING id`, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier,
+		l.Status, l.Notes, customfields.Encode(custom), dateArg(l.ProductionDate), dateArg(l.ExpiryDate)).Scan(&id)
+	if err != nil {
+		return nil, lotSaved(err, l.Code)
+	}
+	return s.lotNow(ctx, org, id, "")
+}
+
+// changeLot writes what l gives over the lot as it is, if it still is in the
+// state cur has (and allow, if any, agrees).
+func (s *Store) changeLot(ctx context.Context, org int, cur, l *Lot, allow func(to, was *Lot) error) (saved, was *Lot, err error) {
+	if l.SeenStatus != "" && l.SeenStatus != cur.Status {
+		return nil, nil, lotMoved(cur.Status)
+	}
+	var custom map[string]interface{}
+	if l.Custom != nil {
+		// The state before the change locks a field.
+		if custom, err = s.cf().Check(ctx, org, customfields.Lot, customfields.Write{Actor: actorOr(l.Actor),
+			State: cur.Status, Current: cur.Custom, Input: l.Custom}); err != nil {
+			return nil, nil, err
+		}
+	}
+	return s.writeLot(ctx, org, cur.ID, true, func(to *Lot) error {
+		if to.Status != cur.Status {
+			return lotMoved(to.Status)
+		}
+		now := *to
+		*to = *l
+		to.over(&now)
+		to.Custom = custom
+		if err := checkLot(to); err != nil || allow == nil {
+			return err
+		}
+		return allow(to, &now)
+	})
+}
+
+// MoveLot changes a lot held until it is written: change gets it as it is
+// and alters what is to change (its state, its quantity, its notes).
+func (s *Store) MoveLot(ctx context.Context, org int, id int64, change func(l *Lot) error) (*Lot, error) {
+	saved, _, err := s.writeLot(ctx, org, id, false, func(l *Lot) error {
+		l.Custom = nil
+		if err := change(l); err != nil {
+			return err
+		}
+		return checkLot(l)
+	})
+	return saved, err
+}
+
+// writeLot writes a lot changed by change, which gets it as it is, held.
+// Custom values are written when change gives some. counted: somebody counted
+// the quantity given. was is the lot before.
+func (s *Store) writeLot(ctx context.Context, org int, id int64, counted bool, change func(l *Lot) error) (saved, was *Lot, err error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	was, err = scanLot(tx.QueryRowContext(ctx, `SELECT `+lotCols+` FROM lots WHERE id = $1 AND org_id = $2 FOR UPDATE`, id, org))
+	if err != nil {
+		return nil, nil, notFound(err)
+	}
+	l := *was
+	if err = change(&l); err != nil {
+		return nil, nil, err
+	}
+	// A lot counted before all it was registered with is made: what is still
+	// to be made of it is what the count leaves.
+	if _, err = tx.ExecContext(ctx, `UPDATE lots l SET code=$2, item=$3, kind=$4, quantity=$5, uom=$6, supplier=$7, status=$8, notes=$9,
+		custom = CASE WHEN $10 THEN $11::jsonb ELSE custom END, production_date=$12::date, expiry_date=$13::date,
+		registered = CASE WHEN $14 AND `+madeInto+` < registered THEN GREATEST(0, registered + $5 - quantity) ELSE registered END
+		WHERE id = $1`, id, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier, l.Status, l.Notes,
+		l.Custom != nil, customfields.Encode(l.Custom), dateArg(l.ProductionDate), dateArg(l.ExpiryDate), counted); err != nil {
+		return nil, nil, lotSaved(err, l.Code)
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	saved, err = s.lotNow(ctx, org, id, was.Status)
+	return saved, was, err
+}
+
+// madeInto is what was produced into a lot l, in its unit.
+const madeInto = `(SELECT COALESCE(SUM(k.quantity), 0) FROM lot_links k WHERE k.lot_id = l.id AND k.kind = 'produced'
+	AND (k.uom = '' OR l.uom = '' OR LOWER(k.uom) = LOWER(l.uom)))`
+
+// lotNow is a lot just written; who follows its state is told when it moved.
+func (s *Store) lotNow(ctx context.Context, org int, id int64, previous string) (*Lot, error) {
+	l, err := s.GetLot(ctx, org, id)
+	if err == nil && s.Hooks.LotStatusChanged != nil && l.Status != previous {
+		s.Hooks.LotStatusChanged(ctx, org, l, previous)
+	}
+	return l, err
+}
+
+func lotSaved(err error, code string) error {
+	if pqUnique(err) {
+		return invalid("a lot with code %q exists already", code)
+	}
+	return err
 }
 
 // DeleteLot deletes a lot and its links, and answers what they were. One
@@ -513,6 +566,15 @@ func (s *Store) linkLot(ctx context.Context, org int, in *LinkInput) (*Lot, erro
 // link records a link with its lot held: what the checks read is what the
 // link takes. today is the organization's date.
 func (s *Store) link(ctx context.Context, tx *sql.Tx, org int, in *LinkInput, lotID int64, today, by string) (int64, error) {
+	// The order first, as whoever deletes it does.
+	var order int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM production_orders WHERE id = $1 AND org_id = $2 FOR KEY SHARE`, in.OrderID, org).Scan(&order)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, invalid("order %d is not an order of this organization", in.OrderID)
+	}
+	if err != nil {
+		return 0, err
+	}
 	lot, err := scanLot(tx.QueryRowContext(ctx, `SELECT `+lotCols+` FROM lots WHERE id = $1 AND org_id = $2 FOR UPDATE`, lotID, org))
 	if err != nil {
 		return 0, notFound(err)
@@ -523,7 +585,7 @@ func (s *Store) link(ctx context.Context, tx *sql.Tx, org int, in *LinkInput, lo
 		return 0, err
 	}
 	same := sameUnit(in.UOM, lot.UOM)
-	override, added := "", 0.0
+	override := ""
 	if in.Kind == LinkConsumed {
 		left := lot.Quantity - linked
 		if lot.Quantity <= 0 || !same {
@@ -535,17 +597,18 @@ func (s *Store) link(ctx context.Context, tx *sql.Tx, org int, in *LinkInput, lo
 			}
 			override = in.Override
 		}
-	} else if same {
+	} else if same && (lot.Quantity > 0 || linked <= 0 || lot.Status == "scrapped" || lot.Status == "returned") {
 		// Filled in several times, a lot holds all of it: what is made goes
-		// into what it was registered with first, then adds to it.
-		added = math.Max(0, linked+in.Quantity-math.Max(linked, lot.Quantity))
-		if _, err = tx.ExecContext(ctx, `UPDATE lots SET quantity = quantity + $2 WHERE id = $1`, lot.ID, added); err != nil {
+		// into what it was registered with first, then adds to it. (One that
+		// had some and now has 0 is one nobody knows the quantity of.)
+		if _, err = tx.ExecContext(ctx, `UPDATE lots SET quantity = quantity + GREATEST(0, $2::float8 + $3 - registered) - GREATEST(0, $2 - registered)
+			WHERE id = $1`, lot.ID, linked, in.Quantity); err != nil {
 			return 0, err
 		}
 	}
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, uom, by_user, override_reason, added)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, org, in.Kind, lot.ID, in.OrderID, in.Quantity, in.UOM, by, override, added).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, uom, by_user, override_reason)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, org, in.Kind, lot.ID, in.OrderID, in.Quantity, in.UOM, by, override).Scan(&id)
 	return id, err
 }
 
@@ -598,8 +661,8 @@ func (l *Lot) forQuality(cur *Lot, today string) string {
 		if was != nil {
 			b = *was
 		}
-		if a = b; d != nil {
-			a = strings.TrimSpace(*d)
+		if d != nil {
+			a = *d
 		}
 		return a == b
 	}
@@ -626,27 +689,24 @@ func (s *Store) ChangeLot(ctx context.Context, org int, id int64, l *Lot, qualit
 	if l.SeenStatus != "" && l.SeenStatus != cur.Status {
 		return nil, nil, lotMoved(cur.Status)
 	}
-	l.SeenStatus = cur.Status
-	l.over(cur)
-	l.Code = strings.TrimSpace(l.Code)
-	if why := l.forQuality(cur, s.now().In(s.zone(ctx, org)).Format("2006-01-02")); why != "" && !quality {
-		return nil, nil, fmt.Errorf("%s: %w", why, ErrQualityRole)
-	}
-	if heldLot(cur.Status) && !heldLot(l.Status) {
-		if modules.Enabled(ctx, s.DB, org, modules.QualityNC) {
-			var number string
-			err = s.DB.QueryRowContext(ctx, `SELECT number FROM quality_nc WHERE org_id = $1 AND lot_id = $2
-				AND status NOT IN ('closed', 'cancelled') ORDER BY id LIMIT 1`, org, id).Scan(&number)
-			if err == nil {
-				return nil, nil, &ConflictError{Code: LotInNC, Msg: "non-conformity " + number + " holds the lot: dispose it there"}
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return nil, nil, err
-			}
+	if heldLot(cur.Status) && l.Status != "" && !heldLot(l.Status) && modules.Enabled(ctx, s.DB, org, modules.QualityNC) {
+		var number string
+		err = s.DB.QueryRowContext(ctx, `SELECT number FROM quality_nc WHERE org_id = $1 AND lot_id = $2
+			AND status NOT IN ('closed', 'cancelled') ORDER BY id LIMIT 1`, org, id).Scan(&number)
+		if err == nil && quality {
+			return nil, nil, &ConflictError{Code: LotInNC, Msg: "non-conformity " + number + " holds the lot: dispose it there"}
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, nil, err
 		}
 	}
-	saved, err = s.SaveLot(ctx, org, id, l)
-	return saved, cur, err
+	today := s.now().In(s.zone(ctx, org)).Format("2006-01-02")
+	return s.changeLot(ctx, org, cur, l, func(to, was *Lot) error {
+		if why := to.forQuality(was, today); why != "" && !quality {
+			return fmt.Errorf("%s: %w", why, ErrQualityRole)
+		}
+		return nil
+	})
 }
 
 func lotMoved(status string) error {
@@ -674,14 +734,24 @@ func (s *Store) DeleteLink(ctx context.Context, org int, id int64) (*LotLinkView
 	if err = notInBatch(ctx, tx, `m.link_id = $1`, id); err != nil {
 		return nil, err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE lots l SET quantity = GREATEST(0, l.quantity - k.added) FROM lot_links k
-		WHERE k.id = $1 AND l.id = k.lot_id AND k.added > 0`, id); err != nil {
+	if err = takeOut(ctx, tx, `k.id = $1`, id); err != nil {
 		return nil, err
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM lot_links WHERE id = $1`, id); err != nil {
 		return nil, err
 	}
 	return v, tx.Commit()
+}
+
+// takeOut takes productions about to be removed (where, of lot_links k) out
+// of their lots, which the caller holds: the reverse of recording them.
+func takeOut(ctx context.Context, tx *sql.Tx, where string, id int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE lots l SET quantity = GREATEST(0, l.quantity - GREATEST(0, m.made - l.registered) + GREATEST(0, m.made - m.gone - l.registered))
+		FROM (SELECT l.id, `+madeInto+` AS made, g.gone FROM lots l JOIN (SELECT k.lot_id, SUM(k.quantity) AS gone
+			FROM lot_links k JOIN lots l ON l.id = k.lot_id WHERE `+where+` AND k.kind = 'produced'
+			AND (k.uom = '' OR l.uom = '' OR LOWER(k.uom) = LOWER(l.uom)) GROUP BY k.lot_id) g ON g.lot_id = l.id) m
+		WHERE m.id = l.id`, id)
+	return err
 }
 
 const linkView = `SELECT k.id, k.kind, k.lot_id, l.code, l.item, k.order_id, o.code, k.quantity, k.uom, k.by_user, k.at, k.override_reason

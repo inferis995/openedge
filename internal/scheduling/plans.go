@@ -261,6 +261,17 @@ func (s *Store) allConflicts(ctx context.Context, m *Model, asg []Assignment, co
 
 // writeOps replaces a plan's operations (in batches: thousands of rows).
 func (s *Store) writeOps(ctx context.Context, tx *sql.Tx, org int, plan int64, m *Model, asg []Assignment) error {
+	// Its orders first, as whoever publishes or changes them does.
+	orders := make([]int64, 0, len(asg))
+	for _, a := range asg {
+		if oi := m.Ops[a.Key]; oi != nil {
+			orders = append(orders, oi.OrderID)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT id FROM production_orders WHERE id = ANY($1)
+		OR id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id = $2) ORDER BY id FOR KEY SHARE`, pq.Array(orders), plan); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sched_plan_ops WHERE plan_id = $1`, plan); err != nil {
 		return err
 	}
