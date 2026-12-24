@@ -28,7 +28,7 @@ tests:
         values: '5x9 1000+1000x9 10000x20'
       - series: 'openedge_historian_last_write_timestamp_seconds{job="historian"}'
         values: '0+60x9 540x30'
-      - series: 'openedge_historian_rows_dropped_total{job="historian", reason="queue_full"}'
+      - series: 'openedge_historian_rows_dropped_total{job="historian", reason="spool_full"}'
         values: '0x19 1000+1000x20'
     promql_expr_test:
       - expr: *firing
@@ -51,7 +51,7 @@ tests:
   - name: the first values lost after a start, and the end of the alert
     interval: 1m
     input_series:
-      - series: 'openedge_historian_rows_dropped_total{job="historian", reason="queue_full"}'
+      - series: 'openedge_historian_rows_dropped_total{job="historian", reason="spool_full"}'
         values: '_x10 250x40'
     promql_expr_test:
       - expr: *firing
@@ -101,3 +101,43 @@ tests:
       - expr: *firing
         eval_time: 15m
         exp_samples: [{labels: '{alertname="HistorianDisconnectedFromBroker"}', value: 1}]
+
+  # The queue is empty because the values went to disk: they still wait.
+  - name: values on disk that are not written back, on a disk spool filling up
+    interval: 1m
+    input_series:
+      - series: 'openedge_historian_queue_length{job="historian"}'
+        values: '0x60'
+      - series: 'openedge_historian_spool_rows{job="historian"}'
+        values: '0x9 5000+5000x50'
+      - series: 'openedge_historian_spool_bytes{job="historian"}'
+        values: '0x9 10+2x50'
+      - series: 'openedge_historian_spool_max_bytes{job="historian"}'
+        values: '100x60'
+      - series: 'openedge_historian_last_write_timestamp_seconds{job="historian"}'
+        values: '0+60x9 540x50'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 9m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 15m
+        exp_samples: [{labels: '{alertname="HistorianStuck"}', value: 1}]
+      - expr: *firing
+        eval_time: 45m
+        exp_samples:
+          - {labels: '{alertname="HistorianStuck"}', value: 1}
+          - {labels: '{alertname="HistorianQueueFilling"}', value: 1}
+
+  - name: a tag is deleted, then the database refuses values for an hour
+    interval: 1m
+    input_series:
+      - series: 'openedge_historian_rows_dropped_total{job="historian", reason="rejected"}'
+        values: '0x9 3x50 3+2x60'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 55m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 100m
+        exp_samples: [{labels: '{alertname="HistorianRejectedRows"}', value: 1}]

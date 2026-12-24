@@ -96,7 +96,7 @@ func (cfg *Config) database(ctx context.Context, _ Levels) []State {
 	var one int
 	if err := cfg.DB.QueryRowContext(ctx, `SELECT 1`).Scan(&one); err != nil {
 		return []State{{Key: KeyDatabase, Level: Critical, Value: short(err),
-			Message: "Il database non risponde: nessuno può accedere e i valori dell'impianto non vengono salvati (" + short(err) + ")."}}
+			Message: "Il database non risponde: nessuno può accedere e i valori dell'impianto non arrivano allo storico (" + short(err) + ")."}}
 	}
 	return []State{{Key: KeyDatabase, Value: fmt.Sprintf("%d ms", time.Since(start).Milliseconds())}}
 }
@@ -150,6 +150,8 @@ func reasons(code int, body []byte) string {
 
 // lossCheck sees the values the historian had to throw away: the counter in
 // its metrics went up. It stays a problem for ten minutes after the last one.
+// Values the database rejects do not count: a tag deleted while its values are
+// on the way leaves some.
 type lossCheck struct {
 	url  string
 	seen bool
@@ -167,7 +169,7 @@ func (l *lossCheck) look(ctx context.Context, _ Levels) []State {
 		s.Level = Unknown
 		return []State{s}
 	}
-	return []State{l.judge(sumMetric(body, "openedge_historian_rows_dropped_total"), time.Now())}
+	return []State{l.judge(sumMetric(body, "openedge_historian_rows_dropped_total", `reason="rejected"`), time.Now())}
 }
 
 func (l *lossCheck) judge(total float64, now time.Time) State {
@@ -364,13 +366,14 @@ func get(ctx context.Context, url string) (int, []byte, error) {
 	return resp.StatusCode, body, err
 }
 
-// sumMetric adds up the series of a metric in Prometheus's text format.
-func sumMetric(body []byte, name string) float64 {
+// sumMetric adds up the series of a metric in Prometheus's text format, without
+// those with the label except.
+func sumMetric(body []byte, name, except string) float64 {
 	var sum float64
 	sc := bufio.NewScanner(strings.NewReader(string(body)))
 	for sc.Scan() {
 		rest, ok := strings.CutPrefix(sc.Text(), name)
-		if !ok || rest == "" || (rest[0] != '{' && rest[0] != ' ') {
+		if !ok || rest == "" || (rest[0] != '{' && rest[0] != ' ') || strings.Contains(rest, except) {
 			continue
 		}
 		fields := strings.Fields(rest[strings.LastIndexByte(rest, '}')+1:])

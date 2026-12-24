@@ -123,10 +123,11 @@ func TestSumMetric(t *testing.T) {
 # TYPE openedge_historian_rows_dropped_total counter
 openedge_historian_rows_dropped_total{reason="queue_full"} 12
 openedge_historian_rows_dropped_total{reason="a } b"} 1e+03
+openedge_historian_rows_dropped_total{reason="rejected"} 7
 openedge_historian_rows_dropped_total_created 99
 openedge_historian_rows_written_total 5
 `
-	if got := sumMetric([]byte(body), "openedge_historian_rows_dropped_total"); got != 1012 {
+	if got := sumMetric([]byte(body), "openedge_historian_rows_dropped_total", `reason="rejected"`); got != 1012 {
 		t.Fatalf("%v", got)
 	}
 }

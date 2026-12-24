@@ -99,7 +99,7 @@ groups:
           severity: critical
         annotations:
           summary: "PostgreSQL is down"
-          description: "The database has not answered for over a minute: nobody can log in and values from the plant are not being stored."
+          description: "The database has not answered for over a minute: nobody can log in and the plant's values are not reaching the history."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#postgresdown"
 
       - alert: DBConnectionsHigh
@@ -324,12 +324,12 @@ groups:
           severity: critical
         annotations:
           summary: "The historian cannot write to the database"
-          description: "The database refuses the historian's writes. Values wait in its queue; when it is full they are lost."
+          description: "The database does not take the historian's writes. The values wait; when there is no more room for them, they are lost."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historiandatabasedown"
 
       - alert: HistorianStuck
         expr: |
-          openedge_historian_queue_length > 0
+          (openedge_historian_queue_length > 0 or openedge_historian_spool_rows > 0)
           and time() - openedge_historian_last_write_timestamp_seconds > 120
         for: 2m
         labels:
@@ -340,11 +340,12 @@ groups:
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historianstuck"
 
       # The second half sees the first loss after a start, which has no earlier
-      # sample to be an increase of.
+      # sample to be an increase of. Values the database rejects are apart, below.
       - alert: HistorianDroppingRows
         expr: |
-          increase(openedge_historian_rows_dropped_total[10m]) > 0
-          or (openedge_historian_rows_dropped_total > 0 unless openedge_historian_rows_dropped_total offset 10m)
+          increase(openedge_historian_rows_dropped_total{reason!="rejected"}[10m]) > 0
+          or (openedge_historian_rows_dropped_total{reason!="rejected"} > 0
+            unless openedge_historian_rows_dropped_total{reason!="rejected"} offset 10m)
         labels:
           severity: critical
         annotations:
@@ -352,14 +353,28 @@ groups:
           description: "{{ $value | humanize }} values were not stored in the last 10 minutes (reason: {{ $labels.reason }}). They will be missing from the trends."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historiandroppingrows"
 
+      # A tag deleted while its values are on the way leaves a few of these:
+      # only a stream of them is a fault.
+      - alert: HistorianRejectedRows
+        expr: increase(openedge_historian_rows_dropped_total{reason="rejected"}[10m]) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The database keeps refusing some values"
+          description: "{{ $value | humanize }} values were refused in the last 10 minutes, and it has been going on for half an hour. The historian's log says which and why."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historianrejectedrows"
+
       - alert: HistorianQueueFilling
-        expr: openedge_historian_queue_length / (openedge_historian_queue_capacity > 0) > 0.5
+        expr: |
+          openedge_historian_queue_length / (openedge_historian_queue_capacity > 0) > 0.5
+          or openedge_historian_spool_bytes / (openedge_historian_spool_max_bytes > 0) > 0.5
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "The historian does not keep up"
-          description: "Its queue is {{ $value | humanizePercentage }} full: when it is full, values are lost. The database is slow, or the plant sends more than it can store."
+          description: "The room for the values that wait for the database is {{ $value | humanizePercentage }} full: when it is full, values are lost. The database is down or slow, or the plant sends more than it can store."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historianqueuefilling"
 
       - alert: HistorianDisconnectedFromBroker
@@ -464,8 +479,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "The last automatic backup failed"
-          description: "The reason is in Settings → Backup and in core-api's log. The previous backups are still there."
+          summary: "The last backup failed"
+          description: "The backup, or its copy off this server, did not work: the reason is in Settings → Backup. The previous backups are still there."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#backupfailed"
 
       # One and a half times the longest wait in the configured schedule; 36
