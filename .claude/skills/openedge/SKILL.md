@@ -1994,7 +1994,7 @@ openedge diagnostics
 | `--token` | `OPENEDGE_TOKEN` | JWT token (override config file) |
 | `--org` | `OPENEDGE_ORG_ID` | Organization ID |
 | `--json` | — | Output JSON grezzo invece di tabella |
-| `--insecure` | — | Non controlla il certificato TLS (on-prem con certificato proprio) |
+| `--insecure` | `OPENEDGE_INSECURE=true` | Non controlla il certificato TLS (on-prem con certificato proprio) |
 
 **Precedenza**: flag → variabili d'ambiente → `~/.openedge/config.json`.
 
