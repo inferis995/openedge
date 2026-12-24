@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/ralph/industrial-edge-middleware/internal/spool"
@@ -185,14 +186,19 @@ func (h *health) Collect(ch chan<- prometheus.Metric) {
 	gauge(descSpoolMax, float64(limit))
 }
 
+// registry is this service's own: the default one also has the gauges of
+// core-api, linked in with the packages they share, at 0 for ever here.
+func (h *health) registry() *prometheus.Registry {
+	r := prometheus.NewRegistry()
+	r.MustRegister(h, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	return r
+}
+
 // serve answers on addr until ctx ends. A port that cannot be had costs the
 // metrics, not the history.
 func (h *health) serve(ctx context.Context, addr string) {
-	if err := prometheus.Register(h); err != nil {
-		log.Printf("[HISTORIAN] metrics: %v", err)
-	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", promhttp.Handler())
+	mux.Handle("GET /metrics", promhttp.HandlerFor(h.registry(), promhttp.HandlerOpts{}))
 	mux.HandleFunc("GET /health", h.serveHealth)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
