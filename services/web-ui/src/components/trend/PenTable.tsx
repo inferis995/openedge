@@ -65,7 +65,7 @@ export function PenTable(p: PenTableProps) {
                     {measuring && <TableHead className="text-right">B</TableHead>}
                     {both && <TableHead className="text-right">{t('trendPage.col_delta')}</TableHead>}
                     {both && <TableHead className="text-right">{t('trendPage.col_slope')}</TableHead>}
-                    {both && <TableHead className="text-right"><abbr title={t('trendPage.col_between_long')} className="no-underline">{t('trendPage.col_between')}</abbr></TableHead>}
+                    {both && <TableHead className="whitespace-nowrap text-right"><abbr title={t('trendPage.col_between_long')} className="no-underline">{t('trendPage.col_between')}</abbr></TableHead>}
                     <TableHead className="hidden text-right xl:table-cell">{t('trendPage.col_scale')}</TableHead>
                     <TableHead className="w-28"><span className="sr-only">{t('common.actions')}</span></TableHead>
                 </TableRow>

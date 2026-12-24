@@ -71,7 +71,8 @@ export function useTrendMarks({ orgId, ids, gateways, answer, show, names }: {
     });
     const notes = useQuery({
         queryKey: ['trend-notes', orgId, who, window], ...base,
-        queryFn: ({ signal }) => historyApi.notes.list({ start: window?.start ?? 0, end: window?.end ?? 0, tag_ids: who }, signal),
+        // A little further than now: a note just written is of after the last answer.
+        queryFn: ({ signal }) => historyApi.notes.list({ start: window?.start ?? 0, end: answer && answer.end >= answer.now ? answer.end + 600e3 : window?.end ?? 0, tag_ids: who }, signal),
         enabled: on && show.includes('notes'),
     });
 

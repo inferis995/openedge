@@ -31,6 +31,7 @@ export interface TrendChartProps {
     onBack?: () => void;
     onStep?: (by: -1 | 1) => void;
     onZoom?: (factor: number, around?: number) => void;
+    onNote?: (at: number) => void;
     /** After every drawing: the scales as they are. */
     onScene?: (s: Scene | null) => void;
     /** Over the chart: loading, nothing there, what went wrong. */
@@ -45,7 +46,7 @@ const NOTHING: Measure = { a: null, b: null };
 
 /** Curves, states, time and what happened, in one place. It fills the box it is in. */
 export function TrendChart({
-    stage, spec, label, marks, markRows, onMark, measure = NOTHING, onMeasure, hand = false, until, onLook, onBack, onStep, onZoom, onScene, children, className,
+    stage, spec, label, marks, markRows, onMark, measure = NOTHING, onMeasure, hand = false, until, onLook, onBack, onStep, onZoom, onNote, onScene, children, className,
 }: TrendChartProps) {
     const { t } = useTranslation();
     const hints = useId();
@@ -85,13 +86,13 @@ export function TrendChart({
         return () => { watch.disconnect(); el.removeEventListener('scroll', fit); };
     }, [engine]);
 
-    const live = useRef({ hand, until, onLook, onBack, onStep, onZoom, onMeasure, measure, spec });
-    useEffect(() => { live.current = { hand, until, onLook, onBack, onStep, onZoom, onMeasure, measure, spec }; });
+    const live = useRef({ hand, until, onLook, onBack, onStep, onZoom, onNote, onMeasure, measure, spec });
+    useEffect(() => { live.current = { hand, until, onLook, onBack, onStep, onZoom, onNote, onMeasure, measure, spec }; });
     const host = useMemo<KeyHost | null>(() => (engine ? {
         stage, scene: () => engine.scene, hand: () => live.current.hand,
         until: () => Math.max(stage.now, live.current.until ?? 0),
         look: w => live.current.onLook?.(w), back: () => live.current.onBack?.(), step: by => live.current.onStep?.(by), zoom: (f, at) => live.current.onZoom?.(f, at),
-        select: setSelection,
+        select: setSelection, note: at => live.current.onNote?.(at),
         measure: (which, at) => live.current.onMeasure?.({ ...live.current.measure, [which]: at }),
         pens: () => (live.current.spec.highlighted !== null ? [live.current.spec.highlighted] : live.current.spec.pens.filter(p => !p.hidden).map(p => p.id)),
     } : null), [engine, stage]);
@@ -104,7 +105,7 @@ export function TrendChart({
         const shown = spec.pens.filter(p => !p.hidden).slice(0, 6);
         setSpoken([formatInstant(at, spec.tz, spec.lang), ...shown.map(p => {
             const r = readPen(stage, p, at, spec, t);
-            return `${p.label} ${r.text} ${r.unit}${r.note ? `, ${r.note}` : ''}`;
+            return `${p.label} ${r.text}${r.unit && ` ${r.unit}`}${r.note ? `, ${r.note}` : ''}`;
         })].join('. '));
     };
 

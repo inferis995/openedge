@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { SavedTrendView } from '@/api/trendViews';
-import { Check, Download, Link2, Maximize2, MessageSquarePlus, Minimize2, Printer, Image as Picture, SlidersHorizontal, Tags, Trend, Undo } from '@/components/icons';
+import { Check, Download, HelpCircle, Link2, Maximize2, MessageSquarePlus, Minimize2, Printer, Image as Picture, SlidersHorizontal, Tags, Trend, Undo } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -29,6 +29,7 @@ import { around, decodeView, MAX_PENS } from '@/lib/trendView';
 import { cn } from '@/lib/utils';
 import { AnalysisPanel } from './AnalysisPanel';
 import { BottomPanel, Divider } from './BottomPanel';
+import { ChartHelp } from './ChartHelp';
 import { ChartNotices, NotStored, useSpan } from './ChartNotices';
 import { within } from './chart/gestures';
 import { colorOf, type ChartPen, type ChartSpec } from './chart/scene';
@@ -73,6 +74,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const [panel, setPanel] = useKept('openedge.trend.panel', AS_NEEDED);
     const [sheet, setSheet] = useState<'tags' | 'options' | null>(null);
     const [exporting, setExporting] = useState(false);
+    const [help, setHelp] = useState(false);
     const [note, setNote] = useState<NoteDraft | null>(null);
     const [hand, setHand] = useState(false);
     const [measure, setMeasure] = useState<Measure>(NO_MEASURE);
@@ -150,10 +152,12 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
         look({ from: at - s * 0.8, to: at + s * 0.2 });
     };
     const goMark = (m: Mark) => { if (m.note?.editable) setNote({ note: m.note, start: m.from, end: m.to, tagId: m.note.tag_id }); else look(around(m.from, m.to ?? (m.open ? null : m.from), serverNow())); };
-    const newNote = () => {
-        const { a, b } = measure;
-        const two = a !== null && b !== null && a !== b;
-        setNote({ start: two ? Math.min(a, b) : a ?? b ?? stage.cursor?.at ?? Math.min(stage.window.to, serverNow()), end: two ? Math.max(a, b) : null, tagId: spec.highlighted });
+    /** Of the stretch measured, of the instant looked at, of now, or somewhere on screen: the dialog has the time to change. */
+    const newNote = (at?: number) => {
+        const { a, b } = measure, w = stage.window, now = serverNow();
+        const two = at === undefined && a !== null && b !== null && a !== b;
+        const one = at ?? a ?? b ?? stage.cursor?.at ?? (now <= w.to ? now : (w.from + w.to) / 2);
+        setNote({ start: Math.round(two ? Math.min(a, b) : one), end: two ? Math.max(a, b) : null, tagId: spec.highlighted });
     };
     const toggleMeasure = () => {
         const w = stage.window, third = (Math.min(w.to, serverNow()) - w.from) / 3;
@@ -220,9 +224,10 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
             phone && !own && { id: 'keep', label: t('trendPage.keep_view_long'), icon: Check, onSelect: keep },
             phone && canExport && { id: 'export', label: t('trendPage.export'), icon: Download, onSelect: () => setExporting(true), disabled: empty },
             { id: 'link', label: t('trendPage.copy_link'), icon: Link2, onSelect: () => void share(), disabled: empty },
-            { id: 'note', label: t('trendPage.note_add'), icon: MessageSquarePlus, onSelect: newNote, disabled: empty },
+            { id: 'note', label: t('trendPage.note_add'), icon: MessageSquarePlus, onSelect: () => newNote(), disabled: empty },
             { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty },
             { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: picture.print, disabled: empty },
+            !phone && { id: 'help', label: t('trendPage.help'), icon: HelpCircle, onSelect: () => setHelp(true) },
         ]} />
     );
     const zoneNote = foreign && <span className="text-xs text-muted-foreground">{t('trendPage.zone_note', { zone: tz })}</span>;
@@ -299,7 +304,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                             <NotStored names={pens.filter(p => data.tags.get(p.id)?.historize === false).map(p => p.label)} />
                             <div ref={box.ref} className={cn('flex min-h-0 flex-col', phone ? 'h-[58dvh] min-h-80' : 'flex-1')}>
                                 <TrendChart className="flex-1" stage={stage} spec={spec} label={label} marks={marks} markRows={markRows} onMark={goMark} measure={measure} onMeasure={setMeasure}
-                                    hand={hand} until={until} onLook={look} onBack={() => dispatch({ type: 'back' })} onStep={step} onZoom={zoom} onScene={box.onScene}>
+                                    hand={hand} until={until} onLook={look} onBack={() => dispatch({ type: 'back' })} onStep={step} onZoom={zoom} onNote={newNote} onScene={box.onScene}>
                                     <ChartNotices orgId={orgId} ids={visible.map(p => p.id)} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
                                         offline={view.live && !data.connected} tz={tz} onRetry={data.refetch} onGo={go} />
                                     {!visible.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t('trendPage.all_hidden')}</p>}
@@ -316,7 +321,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                                     readings={() => (shown ? <ReadingsTable pens={colors} period={shown} tz={tz} onInstant={go} /> : null)}
                                     events={() => (
                                         <EventsPanel marks={marks} now={serverNow()} tz={tz} loading={events.loading} error={events.error} tooMany={events.tooMany}
-                                            onRetry={() => { events.renewAlarms(); events.renewNotes(); data.refetch(); }} onAdd={newNote}
+                                            onRetry={() => { events.renewAlarms(); events.renewNotes(); data.refetch(); }} onAdd={() => newNote()}
                                             onGo={m => look(around(m.from, m.to ?? (m.open ? null : m.from), serverNow()))} onNote={goMark} />
                                     )} />
                             </div>
@@ -337,6 +342,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
             {exporting && shown && (
                 <ExportDialog open onOpenChange={setExporting} period={{ start: shown.from, end: shown.to }} tz={tz} tags={answer?.series.filter(s => ids.includes(s.id)) ?? []} />
             )}
+            {help && <ChartHelp onClose={() => setHelp(false)} />}
             {note && <NoteDialog draft={note} tz={tz} pens={pens} onClose={() => setNote(null)} onSaved={events.renewNotes} />}
             <p className="sr-only" role="status">{answer ? t('trendPage.updated', { time: formatInstant(answer.now, tz, lang, 'minute'), zone: zoneOf(answer.now, tz, lang) }) : ''}</p>
         </div>

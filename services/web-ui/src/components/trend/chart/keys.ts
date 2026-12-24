@@ -9,6 +9,8 @@ export interface KeyHost extends GestureHost {
     zoom(factor: number, around?: number): void;
     /** Puts measuring cursor A or B at an instant. */
     measure(which: 'a' | 'b', at: number): void;
+    /** Writes a note at an instant. */
+    note(at: number): void;
     /** The pens whose readings the cursor jumps between with Ctrl. */
     pens(): number[];
 }
@@ -57,6 +59,7 @@ export function onKey(e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'm
         case '-': case '_': host.zoom(2, stage.cursor?.at); return true;
         case 'a': case 'A': host.measure('a', cursor); return true;
         case 'b': case 'B': host.measure('b', cursor); return true;
+        case 'n': case 'N': host.note(cursor); return true;
         default: return false;
     }
 }

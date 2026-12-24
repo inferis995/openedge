@@ -74,7 +74,7 @@ export function NoteDialog({ draft, tz, pens, onClose, onSaved }: {
     const known = draft.tagId === null || pens.some(p => p.id === draft.tagId);
     return (
         <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
-            <DialogContent>
+            <DialogContent className="sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle>{t(draft.note ? 'trendPage.note_edit' : 'trendPage.note_add')}</DialogTitle>
                     <DialogDescription>{t('trendPage.note_hint', { zone: `${tz}, ${zoneOf(draft.start, tz, i18n.language)}` })}</DialogDescription>
@@ -83,7 +83,7 @@ export function NoteDialog({ draft, tz, pens, onClose, onSaved }: {
                     <Field label={t('trendPage.note_text')} htmlFor="note-text">
                         <Textarea id="note-text" value={text} maxLength={LONGEST} rows={3} autoFocus onChange={e => setText(e.target.value)} />
                     </Field>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-4 *:min-w-0 sm:grid-cols-2 [&_input]:min-w-0">
                         <Field label={t('trendPage.note_start')} htmlFor="note-start">
                             <Input id="note-start" type="datetime-local" step={1} value={start} onChange={e => setStart(e.target.value)} />
                         </Field>
