@@ -545,6 +545,8 @@
     "missing": "Mancante",
     "checks": "Controlli di sicurezza",
     "passed_badge": "{{passed}}/{{total}} superati",
+    "open_page": "Apri",
+    "open_page_of": "Apri la pagina di: {{name}}",
     "not_assessed_note_one": "{{count}} controllo riguarda misure organizzative che il software non può accertare: resta in capo al titolare dell'impianto. Questa schermata è un'autovalutazione, non una certificazione.",
     "not_assessed_note_other": "{{count}} controlli riguardano misure organizzative che il software non può accertare: restano in capo al titolare dell'impianto. Questa schermata è un'autovalutazione, non una certificazione.",
     "events": "Eventi di sicurezza recenti",

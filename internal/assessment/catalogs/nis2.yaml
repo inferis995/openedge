@@ -5,9 +5,12 @@
 # Art. 21(2)); the National Framework (FNCS 2025, aligned to NIST CSF 2.0) is
 # referenced by category only: the ACN determinations organize their baseline
 # measures by function, category and subcategory of that framework, and their
-# requirement codes are not reproduced here (see notes and sources).
+# requirements have a catalog of their own, acn_base.yaml.
+#
+# 2026.2: NIS2-S-02 asks for the whole yearly calendar of D.Lgs. 138/2024;
+# score_note says that the score does not measure the ACN baseline.
 key: nis2
-version: "2026.1"
+version: "2026.2"
 zone_scoped: false
 name:
   it: "NIS2 — misure di gestione del rischio e notifica (Dir. UE 2022/2555, D.Lgs. 138/2024)"
@@ -16,8 +19,11 @@ description:
   it: "Governance (art. 20), le dieci misure dell'art. 21(2) lettere a)–j), la notifica degli incidenti significativi (art. 23) e gli adempimenti del recepimento italiano, lette per un'azienda con impianti industriali."
   en: "Governance (Art. 20), the ten measures of Art. 21(2)(a)–(j), significant-incident reporting (Art. 23) and the Italian transposition's duties, read for a company running industrial plants."
 notes:
-  it: "Strumento di supporto all'assessment, non parere legale. I riferimenti agli articoli della Direttiva sono verificati sul testo ufficiale; la numerazione dei commi del D.Lgs. 138/2024 e la corrispondenza puntuale con i requisiti delle determinazioni ACN (n. 164179/2025, sostituita/affinata dalla n. 379907/2025, applicabile dal 15/01/2026) vanno verificate sul testo vigente: dove il catalogo non è certo lo segnala come «da verificare». Il Framework nazionale è citato per categoria (codici NIST CSF 2.0)."
-  en: "An assessment aid, not legal advice. References to the Directive's articles were checked against the official text; the paragraph numbering of D.Lgs. 138/2024 and the exact correspondence with the requirements of the ACN determinations (no. 164179/2025, refined by no. 379907/2025, applicable from 15 Jan 2026) must be checked against the text in force: where the catalog is not certain it says «to verify». The National Framework is cited by category (NIST CSF 2.0 codes)."
+  it: "Strumento di supporto all'assessment, non parere legale. I riferimenti agli articoli della Direttiva sono verificati sul testo ufficiale; la numerazione dei commi del D.Lgs. 138/2024 e la corrispondenza puntuale con i requisiti delle determinazioni ACN (n. 164179/2025, sostituita/affinata dalla n. 379907/2025, applicabile dal 15/01/2026) vanno verificate sul testo vigente: dove il catalogo non è certo lo segnala come «da verificare». I requisiti delle misure di base ACN, uno per uno, sono nel catalogo «acn_base». Il Framework nazionale è citato per categoria (codici NIST CSF 2.0)."
+  en: "An assessment aid, not legal advice. References to the Directive's articles were checked against the official text; the paragraph numbering of D.Lgs. 138/2024 and the exact correspondence with the requirements of the ACN determinations (no. 164179/2025, refined by no. 379907/2025, applicable from 15 Jan 2026) must be checked against the text in force: where the catalog is not certain it says «to verify». The requirements of the ACN baseline measures, one by one, are in the catalog «acn_base». The National Framework is cited by category (NIST CSF 2.0 codes)."
+score_note:
+  it: "Il punteggio NIS2 riassume le risposte a questo questionario: non misura il rispetto delle misure di sicurezza di base ACN (determinazione n. 379907/2025). Per quello c'è il catalogo «ACN — misure di sicurezza di base», un requisito per domanda."
+  en: "The NIS2 score sums up the answers to this questionnaire: it does not measure compliance with the ACN baseline security measures (determination no. 379907/2025). For that there is the catalog «ACN — baseline security measures», one question per requirement."
 sources:
   - key: nis2
     title: "Directive (EU) 2022/2555 (NIS2), OJ L 333, 27.12.2022"
@@ -33,14 +39,14 @@ sources:
     title: "D.Lgs. 4 settembre 2024, n. 138 (recepimento NIS2)"
     url: "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2024-09-04;138"
     note:
-      it: "Art. 23 organi di amministrazione, art. 24 misure di gestione del rischio, art. 25 notifica degli incidenti. Numerazione dei commi da verificare sul testo vigente."
-      en: "Art. 23 management bodies, Art. 24 risk-management measures, Art. 25 incident notification. Paragraph numbering to verify on the text in force."
+      it: "Art. 23 organi di amministrazione, art. 24 misure di gestione del rischio, art. 25 notifica degli incidenti. Artt. 7 e 30 verificati sul testo vigente (Normattiva, dicembre 2026); la numerazione dei commi degli altri articoli è da verificare."
+      en: "Art. 23 management bodies, Art. 24 risk-management measures, Art. 25 incident notification. Arts. 7 and 30 checked against the text in force (Normattiva, December 2026); the paragraph numbering of the other articles is to verify."
   - key: acn
     title: "ACN — determinazioni sulle specifiche di base (n. 164179/2025; n. 379907/2025)"
     url: "https://www.acn.gov.it/portale/nis"
     note:
-      it: "Misure di base per soggetti importanti (allegato 1) ed essenziali (allegato 2), organizzate secondo il Framework nazionale; incidenti significativi di base (allegati 3 e 4). Requisiti puntuali non riprodotti: da verificare sugli allegati vigenti."
-      en: "Baseline measures for important (annex 1) and essential (annex 2) entities, organized by the National Framework; baseline significant incidents (annexes 3 and 4). Individual requirements not reproduced: verify on the annexes in force."
+      it: "Misure di base per soggetti importanti (allegato 1) ed essenziali (allegato 2), organizzate secondo il Framework nazionale; incidenti significativi di base (allegati 3 e 4). I requisiti degli allegati 1 e 2, uno per uno, sono nel catalogo «acn_base»; gli allegati 3 e 4 sono da verificare."
+      en: "Baseline measures for important (annex 1) and essential (annex 2) entities, organized by the National Framework; baseline significant incidents (annexes 3 and 4). The requirements of annexes 1 and 2, one by one, are in the catalog «acn_base»; annexes 3 and 4 are to verify."
     uncertain: true
   - key: fncs
     title: "Framework Nazionale per la Cybersecurity e la Data Protection (ed. 2025) / NIST CSF 2.0 (NIST CSWP 29)"
@@ -508,12 +514,12 @@ questions:
     remediation: {it: "Documentare l'analisi di applicabilità con codici ATECO/NACE e dati dimensionali.", en: "Document the applicability analysis with NACE codes and size data."}
   - id: NIS2-S-02
     domain: scope
-    refs: [{source: nis2, ref: "Art. 3(3)-(4)"}, {source: dlgs138, ref: "art. 7", uncertain: true, note: "registrazione annuale sulla piattaforma ACN: verificare articolo e finestre temporali"}]
+    refs: [{source: nis2, ref: "Art. 3(3)-(4)"}, {source: dlgs138, ref: "art. 7, c. 1, 4 e 7"}, {source: dlgs138, ref: "art. 30, c. 1"}]
     weight: 3
     answer: ynp
     effort: low
     cost: low
-    text: {it: "La registrazione e l'aggiornamento annuale dei dati sulla piattaforma dell'autorità nazionale sono eseguiti nei termini?", en: "Are the registration and the yearly update of data on the national authority's platform done on time?"}
-    guidance: {it: "Il recepimento italiano prevede una registrazione annuale sulla piattaforma ACN in una finestra a inizio anno: verificare il calendario vigente.", en: "The Italian transposition provides for a yearly registration on the ACN platform in a window early in the year: check the current calendar."}
-    evidence: {it: "Ricevuta di registrazione, comunicazioni ACN.", en: "Registration receipt, ACN communications."}
-    remediation: {it: "Mettere a calendario la finestra di aggiornamento con un responsabile e un sostituto.", en: "Put the update window in the calendar with an owner and a deputy."}
+    text: {it: "La registrazione, l'aggiornamento annuale dei dati, l'elenco delle attività e dei servizi con la loro categoria e le variazioni sono comunicati sulla piattaforma dell'autorità nazionale nei termini?", en: "Are the registration, the yearly update of data, the list of activities and services with their category and any changes submitted on the national authority's platform on time?"}
+    guidance: {it: "Ogni anno, sulla piattaforma ACN: registrazione o suo aggiornamento dal 1° gennaio al 28 febbraio (art. 7, c. 1); aggiornamento annuale delle informazioni, per chi è nell'elenco, dal 15 aprile al 31 maggio (art. 7, c. 4); elenco e categorizzazione di attività e servizi dal 1° maggio al 30 giugno (art. 30, c. 1). Ogni modifica delle informazioni trasmesse entro 14 giorni (art. 7, c. 7). L'ACN stabilisce le modalità con propria determinazione: controllare sulla piattaforma quella in vigore.", en: "Every year, on the ACN platform: registration or its update from 1 January to 28 February (Art. 7(1)); yearly update of the information, for listed entities, from 15 April to 31 May (Art. 7(4)); list and categorization of activities and services from 1 May to 30 June (Art. 30(1)). Any change to the information submitted within 14 days (Art. 7(7)). ACN sets the procedure with its own determination: check on the platform the one in force."}
+    evidence: {it: "Ricevute di registrazione, aggiornamento e categorizzazione dell'ultimo anno; comunicazioni ACN.", en: "Receipts of registration, update and categorization of the last year; ACN communications."}
+    remediation: {it: "Mettere a calendario le tre finestre annuali con un responsabile e un sostituto e definire chi segnala le variazioni entro 14 giorni.", en: "Put the three yearly windows in the calendar with an owner and a deputy and define who reports changes within 14 days."}

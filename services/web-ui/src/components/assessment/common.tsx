@@ -1,12 +1,16 @@
 // Pieces the assessment pages share: the organization the assessor works
 // in, the status badge, the charts (compliance per domain, SL-A against
 // SL-T per FR) and the downloads.
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
-import type { AssessmentStatus, ZoneScore } from '@/api/assessment';
+import { ExternalLink } from 'lucide-react';
+import type { AssessmentStatus, EvidenceLink, Text, ZoneScore } from '@/api/assessment';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { chartBase, useChartTheme } from '@/hooks/useChartTheme';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { tx } from '@/lib/assessment';
 
 /** The organization picker of an assessor assigned to several. */
 export function OrgPicker({ className }: { className?: string }) {
@@ -28,6 +32,46 @@ export function StatusPill({ status }: { status: AssessmentStatus }) {
     const { t } = useTranslation();
     const tone = status === 'frozen' ? 'good' : status === 'review' ? 'info' : 'warning';
     return <StatusBadge tone={tone}>{t(`asm.status.${status}`)}</StatusBadge>;
+}
+
+/** What a framework's score does not measure, next to the score. */
+export function ScoreNote({ note, lang }: { note: Text | undefined; lang: string }) {
+    const text = tx(note, lang);
+    if (!text) return null;
+    return <p className="rounded-md border border-status-info/40 bg-status-info/10 p-3 text-sm" role="note">{text}</p>;
+}
+
+/**
+ * The pages of OpenEdge that may hold a requirement's evidence, of the
+ * modules that are on for the assessed organization. They are links for who
+ * can open them: an external assessor works in the assessments of another
+ * organization only, and the settings are the administrators'.
+ */
+export function EvidenceLinks({ org, links, modules }: { org: number; links: EvidenceLink[] | undefined; modules: string[] | undefined }) {
+    const { t, i18n } = useTranslation();
+    const user = useAuthStore((s) => s.user);
+    const shown = (links ?? []).filter((l) => !l.module || (modules ?? []).includes(l.module));
+    if (shown.length === 0) return null;
+    const inside = (user?.role === 'admin' && !user.org_id) || user?.org_id === org;
+    return (
+        <div className="rounded-lg border p-3 text-sm" data-testid="openedge-evidence">
+            <p className="font-medium">{t('asm.iv.openedge_evidence')}</p>
+            <p className="text-xs text-muted-foreground">{t('asm.iv.openedge_evidence_help')}</p>
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                {shown.map((l) => {
+                    const label = tx(l.label, i18n.language);
+                    const open = inside && (user?.role === 'admin' || !l.page.startsWith('/settings'));
+                    return (
+                        <li key={l.page + label}>
+                            {open
+                                ? <Link to={l.page} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline">{label}<ExternalLink className="size-3" aria-hidden /></Link>
+                                : label}
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
+    );
 }
 
 /** SL-A against SL-T per FR for the zones of an IEC 62443 assessment. */

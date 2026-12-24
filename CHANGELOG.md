@@ -72,6 +72,21 @@ How this file is kept (docs/development/RELEASES.md):
   server also declares the `prompts` capability, so clients see the five
   guided prompts.
 
+- **The Security Center no longer says that OpenEdge does nothing for risk,
+  incidents, suppliers and vulnerabilities.** The four entries now tell what
+  is recorded for the organization: OT risk scenarios, open incidents and
+  overdue reporting deadlines (drills left out), OT assets with the
+  advisories to check, edge boxes with a version other than the latest
+  published; or that the module is off. A link opens the page. They are still
+  *not assessed*: a full register does not prove that the measure is
+  adequate. `GET /api/security/compliance` has a new optional field `link`.
+
+- **NIS2 assessment, question `NIS2-S-02`**: it asks for the whole yearly
+  calendar of D.Lgs. 138/2024 (registration, the update of the information
+  due from 15 April to 31 May, the list of activities and services from
+  1 May to 30 June), with the paragraphs checked on the text in force.
+  Catalog version `2026.2`; assessments already started keep their copy.
+
 ### Changed (action may be needed)
 
 - **A reverse proxy on another machine must be listed in `TRUSTED_PROXIES`.**
@@ -131,6 +146,21 @@ How this file is kept (docs/development/RELEASES.md):
   checked in CI; `/swagger` serves it as before.
 
 ### Added
+
+- **Assessment catalog of the ACN baseline security measures** (`acn_base`,
+  module `assessment`; [docs/modules/ASSESSMENT.md](docs/modules/ASSESSMENT.md)).
+  One question per requirement of annexes 1 and 2 to ACN determination
+  379907/2025, with the Italian text of the act (the English one is an
+  unofficial translation): 87 requirements for important entities, 116 for
+  essential ones. The entity type is proposed from the NIS2 profile and can
+  be chosen (`--entity important|essential`, `entity_type` in the API and in
+  the MCP tool `create_assessment`). Guidance, evidence and remediation are
+  written for industrial plants; each requirement points to the pages of
+  OpenEdge that may hold its evidence, of the active modules only. Reports
+  have a new section, `assessment_requirements`: requirements met out of the
+  total, and measure › requirement › status › evidence. It is a
+  self-assessment, not a statement of conformity. The NIS2 catalog and its
+  reports now say that their score does not measure the ACN baseline.
 
 - **MCP code mode** (`openedge mcp --mode code`; docs/reference/MCP.md).
   Two tools instead of about 300: `search` finds operations in the catalog,

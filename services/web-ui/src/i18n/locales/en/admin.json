@@ -545,6 +545,8 @@
     "missing": "Missing",
     "checks": "Security checks",
     "passed_badge": "{{passed}}/{{total}} passed",
+    "open_page": "Open",
+    "open_page_of": "Open the page of: {{name}}",
     "not_assessed_note_one": "{{count}} check covers organizational measures the software cannot verify: it remains the plant owner's responsibility. This screen is a self-assessment, not a certification.",
     "not_assessed_note_other": "{{count}} checks cover organizational measures the software cannot verify: they remain the plant owner's responsibility. This screen is a self-assessment, not a certification.",
     "events": "Recent security events",
