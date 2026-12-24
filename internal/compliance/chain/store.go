@@ -74,7 +74,8 @@ type Result struct {
 	PurgedThroughSeq int64  `json:"purged_through_seq"`
 	Unsealed         int64  `json:"unsealed"`
 	// Sealing: an upgrade is still adding the records of before the chain to
-	// it (internal/db/audit_seal.go); Unsealed is how many are to come.
+	// it (internal/db/audit_seal.go). Not all of those still to come are in
+	// Unsealed: which organization an old record belongs to is worked out then.
 	Sealing    bool      `json:"sealing,omitempty"`
 	Broken     *Break    `json:"broken,omitempty"`
 	VerifiedAt time.Time `json:"verified_at"`
@@ -131,9 +132,7 @@ func VerifyOrg(ctx context.Context, db *sql.DB, org int, trigger string) (*Resul
 	w.Finish(head.Seq, head.Hash)
 	res.Checked, res.Broken = w.Checked, w.Broken
 	_ = db.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs WHERE COALESCE(org_id, 0) = $1 AND hash IS NULL`, org).Scan(&res.Unsealed)
-	if res.Unsealed > 0 {
-		res.Sealing = Sealing(ctx, db)
-	}
+	res.Sealing = Sealing(ctx, db)
 	if res.Broken == nil && res.Unsealed > 0 && !res.Sealing {
 		res.Broken = &Break{Kind: "unsealed", Found: strconv.FormatInt(res.Unsealed, 10)}
 	}
