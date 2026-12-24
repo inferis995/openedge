@@ -116,7 +116,7 @@ func TestGeneralMeterWithoutReadings(t *testing.T) {
 		t.Fatalf("energy %v, coverage %v", k.EnergyKWh, k.EnergyCoverage)
 	}
 	expect(t, "energy", words(*k.EnergyKWh, k.EnergySource, *k.EnergyCoverage), "240 energy 0.5")
-	expect(t, "the note", known(&reports.SectionEnv{Language: "en"}, reports.TileValue{}, k.EnergyCoverage).Note, "data for 50.0 % of the time")
+	expect(t, "the note", energyTile(&reports.SectionEnv{Language: "en"}, k, "Energia", "Energy", *k.EnergyKWh, 0, "kWh").Note, "data for 50.0 % of the time")
 }
 
 // Nothing has happened after now: neither hours of use nor availability.

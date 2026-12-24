@@ -65,11 +65,12 @@ func tile(env *reports.SectionEnv, it, en string, v float64, dec int, unit strin
 	return reports.TileValue{Label: env.Word(it, en), Value: reports.FormatNumber(v, dec, env.Language), Num: &x, Unit: unit, Decimals: dec}
 }
 
-// known adds to a figure how much of the period it is made of, when that is
-// less than nearly all of it.
-func known(env *reports.SectionEnv, t reports.TileValue, coverage *float64) reports.TileValue {
-	if coverage != nil && reports.Partial(*coverage) {
-		t.Note = reports.PartialText(*coverage, env.Language)
+// energyTile is a figure of the energy, with how much of the period it is made
+// of when that is less than nearly all of it.
+func energyTile(env *reports.SectionEnv, k *KPIs, it, en string, v float64, dec int, unit string) reports.TileValue {
+	t := tile(env, it, en, v, dec, unit)
+	if c := k.EnergyCoverage; c != nil && reports.Partial(*c) {
+		t.Note = reports.PartialText(*c, env.Language)
 	}
 	return t
 }
@@ -112,10 +113,10 @@ func renderKPIs(ctx context.Context, env *reports.SectionEnv, s *reports.Section
 		tile(env, "Passeggeri", "Passengers", float64(k.Passengers), 0, ""),
 	}
 	if k.EnergyKWh != nil {
-		tiles = append(tiles, known(env, tile(env, "Energia", "Energy", *k.EnergyKWh, 0, "kWh"), k.EnergyCoverage))
+		tiles = append(tiles, energyTile(env, k, "Energia", "Energy", *k.EnergyKWh, 0, "kWh"))
 	}
 	if k.KWhPerPax != nil {
-		tiles = append(tiles, known(env, tile(env, "Energia per passeggero", "Energy per passenger", *k.KWhPerPax, 2, "kWh/pax"), k.EnergyCoverage))
+		tiles = append(tiles, energyTile(env, k, "Energia per passeggero", "Energy per passenger", *k.KWhPerPax, 2, "kWh/pax"))
 	}
 	if k.AvailabilityMean != nil {
 		tiles = append(tiles, tile(env, "Disponibilità pontili", "Bridge availability", *k.AvailabilityMean, 1, "%"))
