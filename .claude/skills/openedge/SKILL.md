@@ -804,6 +804,7 @@ openedge incidents create --title "PLC linea 2 riprogrammato" --severity high --
 openedge incidents from-alarm 4711                       # da un allarme della console
 openedge incidents deadlines 12
 openedge incidents update 12 --personal-data yes --personal-data-note "Badge di 40 dipendenti" --recipients yes --recipients-who "Clienti della linea 2"
+openedge incidents update 12 --personal-data-consequences "Furto d'identità" --recipients-advice "Cambiare la password"   # campi delle due bozze; --personal-data-delay oltre 72 h
 openedge incidents draft 12 --stage early_warning --lang it --format pdf -o prenotifica.pdf
 openedge incidents draft 12 --stage gdpr --lang it       # bozza per il Garante
 openedge incidents settings --set csirt_name="Mario Rossi" --set csirt_email=csirt@example.com --service-levels soglie.json

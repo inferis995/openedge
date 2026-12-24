@@ -103,8 +103,11 @@ func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify 
 			skip = append(skip, o)
 		}
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+incidentCols+incidentFrom+` WHERE x.status NOT IN ('closed','dismissed')
-		AND (x.significant IS NOT FALSE OR x.impact->>'personal_data' = 'yes') AND NOT (x.org_id = ANY($1))`, pq.Array(skip))
+	// A closed incident still owes what was not sent: closing it before the
+	// final report, or with a breach the authority was not told of, is normal.
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+incidentCols+incidentFrom+` WHERE x.status <> 'dismissed'
+		AND (x.significant IS TRUE OR x.significant IS NULL AND x.status <> 'closed' OR x.impact->>'personal_data' = 'yes')
+		AND NOT (x.org_id = ANY($1))`, pq.Array(skip))
 	if err != nil {
 		return res, err
 	}

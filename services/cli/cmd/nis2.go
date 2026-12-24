@@ -20,14 +20,14 @@ import (
 // records no submission and takes no significance decision at all.
 
 var (
-	inStatus, inTitle, inDesc, inSeverity, inCategory, inSubcategory, inDetected, inAware, inNote, inStage, inLang, inFormat string
-	inKind, inProtocol, inAt, inDecide, inRationale, inPhase, inDue, inChannel                                               string
-	inAnswers                                                                                                                []string
-	inDrill                                                                                                                  bool
-	inOwner                                                                                                                  int
-	inPersonal, inPersonalNote, inPersonalAware, inRecipients, inRecipientsWho, inACNClass, inResolved, inLevelsFile         string
-	inSet                                                                                                                    []string
-	siemPlatform                                                                                                             bool
+	inStatus, inTitle, inDesc, inSeverity, inCategory, inSubcategory, inDetected, inAware, inNote, inStage, inLang, inFormat                                                 string
+	inKind, inProtocol, inAt, inDecide, inRationale, inPhase, inDue, inChannel                                                                                               string
+	inAnswers                                                                                                                                                                []string
+	inDrill                                                                                                                                                                  bool
+	inOwner                                                                                                                                                                  int
+	inPersonal, inPersonalNote, inPersonalAware, inPersonalEffects, inPersonalDelay, inRecipients, inRecipientsWho, inRecipientsAdvice, inACNClass, inResolved, inLevelsFile string
+	inSet                                                                                                                                                                    []string
+	siemPlatform                                                                                                                                                             bool
 )
 
 var incidentsCmd = &cobra.Command{Use: "incidents", Aliases: []string{"incident"},
@@ -66,7 +66,8 @@ func incidentImpact(get func(path string) ([]byte, error), id string, change map
 func impactFlags() (map[string]interface{}, error) {
 	out := map[string]interface{}{}
 	for k, v := range map[string]string{"personal_data": inPersonal, "personal_data_note": inPersonalNote, "recipients_notice": inRecipients,
-		"recipients_who": inRecipientsWho, "acn_class": inACNClass} {
+		"recipients_who": inRecipientsWho, "recipients_advice": inRecipientsAdvice, "acn_class": inACNClass,
+		"personal_data_consequences": inPersonalEffects, "personal_data_delay": inPersonalDelay} {
 		if v != "" {
 			out[k] = v
 		}
@@ -79,6 +80,16 @@ func impactFlags() (map[string]interface{}, error) {
 		out["personal_data_aware_at"] = t
 	}
 	return out, nil
+}
+
+// utcMinute prints an instant of the API, which comes in the organization's
+// time zone, in UTC.
+func utcMinute(v string) string {
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return v
+	}
+	return t.UTC().Format("2006-01-02 15:04")
 }
 
 func timeFlag(name, v string) (interface{}, error) {
@@ -111,14 +122,11 @@ var inListCmd = &cobra.Command{
 		printJSONOr(raw, func() {
 			var list []map[string]interface{}
 			_ = json.Unmarshal(raw, &list)
-			fmt.Printf("%-15s %-13s %-9s %-5s %-24s %s\n", "NUMBER", "STATUS", "SEVERITY", "SIGN", "NEXT DEADLINE", "TITLE")
+			fmt.Printf("%-15s %-13s %-9s %-5s %-30s %s\n", "NUMBER", "STATUS", "SEVERITY", "SIGN", "NEXT DEADLINE (UTC)", "TITLE")
 			for _, x := range list {
 				next := "—"
 				if n, ok := x["next_deadline"].(map[string]interface{}); ok {
-					next = fmt.Sprintf("%s %s", n["stage"], strings.Replace(fmt.Sprint(n["due_at"]), "T", " ", 1))
-					if len(next) > 24 {
-						next = next[:24]
-					}
+					next = fmt.Sprintf("%s %s", n["stage"], utcMinute(fmt.Sprint(n["due_at"])))
 				}
 				sig := "?"
 				if b, ok := x["significant"].(bool); ok {
@@ -127,7 +135,7 @@ var inListCmd = &cobra.Command{
 				if d, _ := x["drill"].(bool); d {
 					sig += "*"
 				}
-				fmt.Printf("%-15v %-13v %-9v %-5s %-24s %v\n", x["number"], x["status"], x["severity"], sig, next, x["title"])
+				fmt.Printf("%-15v %-13v %-9v %-5s %-30s %v\n", x["number"], x["status"], x["severity"], sig, next, x["title"])
 			}
 		})
 		return nil
@@ -162,13 +170,13 @@ var inDeadlinesCmd = &cobra.Command{Use: "deadlines <id>", Short: "The reporting
 			for _, d := range x.Deadlines {
 				due, sub, rem := "—", "—", ""
 				if d.DueAt != nil {
-					due = strings.Replace((*d.DueAt)[:16], "T", " ", 1)
+					due = utcMinute(*d.DueAt)
 					if d.Provisional {
 						due += "~"
 					}
 				}
 				if d.SubmittedAt != nil {
-					sub = strings.Replace((*d.SubmittedAt)[:16], "T", " ", 1)
+					sub = utcMinute(*d.SubmittedAt)
 				}
 				if d.Remaining != nil {
 					rem = (time.Duration(*d.Remaining) * time.Second).Round(time.Minute).String()
@@ -494,7 +502,10 @@ func init() {
 		c.Flags().StringVar(&inPersonalNote, "personal-data-note", "", "whose data, which, how many; or why there is no risk to people")
 		c.Flags().StringVar(&inPersonalAware, "personal-data-aware", "", "when the breach of personal data became known, if later than the incident")
 		c.Flags().StringVar(&inRecipients, "recipients", "", "are the recipients of the services to be told: yes, no, unknown")
+		c.Flags().StringVar(&inPersonalEffects, "personal-data-consequences", "", "what can happen to the people concerned")
+		c.Flags().StringVar(&inPersonalDelay, "personal-data-delay", "", "why the authority was told after 72 hours")
 		c.Flags().StringVar(&inRecipientsWho, "recipients-who", "", "which recipients")
+		c.Flags().StringVar(&inRecipientsAdvice, "recipients-advice", "", "what the recipients can do to protect themselves")
 		c.Flags().StringVar(&inACNClass, "acn-class", "", "the class in ACN's taxonomy (TC-ACN), as the portal asks for it")
 	}
 	inUpdateCmd.Flags().StringVar(&inResolved, "resolved", "", "when handling ended: the final report is due one month after")
@@ -566,7 +577,7 @@ func nis2Tools() []mcpTool {
 				"description": propStr("What happened"), "severity": propStr("low, medium, high, critical"), "category": propStr("Taxonomy category"),
 				"subcategory": propStr("Type"), "detected_at": propStr("RFC 3339"), "aware_at": propStr("RFC 3339"), "drill": propBool("A drill"),
 				"impact": propAny("{services_disrupted, users_affected, duration_minutes, geographic_spread, financial_eur, cross_border, safety, malicious, acn_class, " +
-					"personal_data yes|no_risk|no|unknown, personal_data_note, personal_data_consequences, personal_data_aware_at, recipients_notice yes|no|unknown, recipients_who, recipients_advice}"),
+					"personal_data yes|no_risk|no|unknown, personal_data_note, personal_data_consequences, personal_data_aware_at, personal_data_delay (reasons, over 72 h), recipients_notice yes|no|unknown, recipients_who, recipients_advice}"),
 				"iocs": propAny("[{type ip|domain|url|hash|file|email|account|process|other, value, note}]"), "assets": propAny("[{kind, label, site_id}]")})},
 		{Name: "update_incident", Description: "Change an incident (managers: the organization's administrators and its security officers): status " +
 			"(open, investigating, contained, recovered, closed, dismissed with a note), severity, category, root_cause, description, impact, iocs, " +

@@ -53,8 +53,8 @@ var StageInfos = map[string]StageInfo{
 			"If the incident breached personal data: to the data protection authority within 72 hours of becoming aware of it, unless it is unlikely to result in a risk to people. It is separate from the CSIRT's. If the risk is high, the people concerned are told too (Art. 34)."}},
 	StageRecipients: {Key: StageRecipients, Name: Text{"Avviso ai destinatari dei servizi", "Notice to the recipients of the services"},
 		Ref: "Dir. (UE) 2022/2555 art. 23(1) e (2); D.Lgs. 138/2024 art. 25",
-		What: Text{"Ai destinatari dei servizi su cui l'incidente significativo può ripercuotersi, senza ingiustificato ritardo: che cosa è successo, che effetti può avere per loro, che cosa possono fare.",
-			"To the recipients of the services the significant incident is likely to affect, without undue delay: what happened, how it can affect them, what they can do."}},
+		What: Text{"Ai destinatari dei servizi su cui l'incidente significativo può ripercuotersi, senza ingiustificato ritardo, se opportuno e possibile e sentito prima il CSIRT Italia, o quando lo ordina l'ACN: che cosa è successo, che effetti può avere per loro, che cosa possono fare.",
+			"To the recipients of the services the significant incident is likely to affect, without undue delay, where appropriate and possible and after hearing the CSIRT, or when the authority orders it: what happened, how it can affect them, what they can do."}},
 }
 
 // Field is one item of a draft.
@@ -113,6 +113,9 @@ type DraftInput struct {
 	Lang     string
 	Loc      *time.Location
 	Now      time.Time
+	// SentAt: when it was sent, for a report already sent and only recorded
+	// now. nil: it is still to be sent.
+	SentAt *time.Time
 }
 
 type wb struct{ lang string }
@@ -251,7 +254,11 @@ func BuildDraft(in *DraftInput) *Draft {
 
 	switch in.Stage {
 	case StageGDPR:
-		gdprFields(add, x, d.DueAt, in.Now, actions, w, loc)
+		sent := in.Now
+		if in.SentAt != nil {
+			sent = *in.SentAt
+		}
+		gdprFields(add, x, d.DueAt, sent, actions, w, loc)
 	case StageRecipients:
 		add("description", "Che cosa è successo", "What happened", x.Description, true, "description")
 		add("affected", "Servizi coinvolti", "Services affected", strings.Join(nonEmpty(x.Affected.Services, x.Impact.ServicesDisrupted), " — "), true, "affected")
@@ -452,11 +459,14 @@ func iocText(list []IOC) string {
 	return strings.Join(lines, "\n")
 }
 
-// updatesText lists the timeline since the last report sent.
+// updatesText lists the timeline since the last report sent to the CSIRT: a
+// notice to the data protection authority or to the recipients told it
+// nothing. OpenEdge's own reminders are not news of the incident. A long list
+// keeps the latest.
 func updatesText(events []Event, reports []ReportRef, loc *time.Location, w wb) string {
 	var since time.Time
 	for i := range reports {
-		if reports[i].SubmittedAt.After(since) {
+		if st := reports[i].Stage; st != StageGDPR && st != StageRecipients && reports[i].SubmittedAt.After(since) {
 			since = reports[i].SubmittedAt
 		}
 	}
@@ -464,13 +474,13 @@ func updatesText(events []Event, reports []ReportRef, loc *time.Location, w wb) 
 	sort.SliceStable(evs, func(i, j int) bool { return evs[i].At.Before(evs[j].At) })
 	var lines []string
 	for _, e := range evs {
-		if !e.At.After(since) || e.Kind == "report" || strings.TrimSpace(e.Text) == "" {
+		if !e.At.After(since) || e.Kind == "report" || e.Kind == "alert" || strings.TrimSpace(e.Text) == "" {
 			continue
 		}
 		lines = append(lines, e.At.In(loc).Format("2006-01-02 15:04")+" — "+e.Text)
 	}
 	if len(lines) > 30 {
-		lines = append(lines[:30], w.w("…", "…"))
+		lines = append([]string{w.w("… (le voci precedenti sono nella cronologia)", "… (the earlier entries are in the timeline)")}, lines[len(lines)-30:]...)
 	}
 	return strings.Join(lines, "\n")
 }
