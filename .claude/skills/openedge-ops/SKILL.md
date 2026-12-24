@@ -466,12 +466,12 @@ CP56Time2a, `gi_interval_s`/`ci_interval_s`; codice tag `CA/IOA[:tipo][>IOA coma
 Utility → Siti remoti (docs/modules/UTILITY.md).
 
 **Inoltro MQTT per organizzazione**: Impostazioni organizzazione → MQTT → "Inoltro verso broker esterni" (o
-`openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix aeroporto/bms --site 3`).
+`openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix sede/bms --site 3`).
 Invia solo i valori di quell'organizzazione (eventualmente solo alcuni siti) al broker del destinatario, JSON
 `{"tag","tag_id","v","ts","q","unit"}` su `prefisso/sito/area/gateway/tag`; solo in uscita. Da preferire al Cloud Sync
 globale (che inoltra tutto il server) su server condivisi; sui SaaS impostare `mqtt_forward_block_private=true`.
 
-**Connessioni in uscita** (connettori ERP/SAP, pull AODB, webhook, Slack/Teams, InfluxDB): mai loopback, link-local e
+**Connessioni in uscita** (connettori ERP/SAP e delle prenotazioni, webhook, Slack/Teams, InfluxDB): mai loopback, link-local e
 metadati cloud (169.254.169.254); reti private solo se `outbound_block_private` è falso (default on-prem: falso; i compose
 VPS/Coolify impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`). Eccezioni dell'operatore: `OPENEDGE_OUTBOUND_ALLOW`
 (CIDR o ip:porta, ad es. un sidecar sullo stesso host), mai i metadati.
@@ -766,14 +766,13 @@ storico, trend, sinottici, report, MQTT, i3X, integrazioni, utenti) e
 | Pacchetto | Moduli (tra parentesi: richiede) |
 |---|---|
 | `production` | `oee`(shifts) `shifts` `recipes` `maintenance` `kpis` `production_orders` `downtime`(oee) `batch`(production_orders, traceability) `scheduling` `cmms`(maintenance) `labor` `shift_log` |
-| `buildings` | `equipment` `schedules` `fdd`(equipment) `sequences` `building_automation` `engineering`(equipment) `occupancy` `special_systems` |
+| `buildings` | `equipment` `schedules` `fdd`(equipment) `sequences` `building_automation` `engineering`(equipment) `occupancy` `resources` `special_systems` |
 | `energy` | `energy` `tenant_billing`(energy) |
 | `utility` | `grid` `water` `renewables` `soe` |
 | `quality` | `quality` `traceability`(production_orders) `quality_nc` |
 | `compliance` | `data_integrity` `esignature`(data_integrity) `haccp` |
 | `ot_security` | `assessment` `nis2_incidents` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
 | `analytics` | `forecast` |
-| `airport` | `airport` |
 
 Il core comprende anche `automation` (regole) e `protocol_servers`. Niente
 licenze: tutto gratuito e tutto acceso per una nuova organizzazione. Spegnere
@@ -1419,6 +1418,14 @@ openedge tags import <gateway-id> foglio.csv [--apply]
 openedge engineering preview --template uta-px --sheet istanze.xlsx      # anteprima
 openedge engineering apply   --template uta-px --sheet istanze.xlsx      # tutto o niente
 openedge engineering ede import --gateway-id <id> ede.csv --states st.csv --machines --recognize [--apply]
+# Risorse prenotate: sale, banchine di carico, laboratori… (docs/modules/RESOURCES.md). Con un tag di comando
+# una risorsa è comandata appena salvata: "enabled": false nel JSON finché le prenotazioni non ci sono
+openedge api PUT /api/resources/settings '{"timezone":"Europe/Rome","lead_min":30,"lag_min":10,"price_kwh":0.2}'
+openedge resources services save --code POWER --name Corrente --price 0.3   # poi il suo id nel JSON delle risorse
+openedge resources save -f sala.json                       # --id N: la sostituisce per intero
+openedge resources connectors import <id> prenotazioni.csv  # le prenotazioni di un altro sistema (il connettore si crea dalla UI o via API)
+openedge resources list                                    # stato dovuto e perché
+openedge resources actions                                 # i comandi inviati e il loro esito
 openedge users create --org 1 --username mario --password '<12+>' --role user
 openedge decoders test --preset mido --payload-file msg.txt --topic '<topic>'
 

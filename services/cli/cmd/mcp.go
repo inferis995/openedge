@@ -1976,7 +1976,7 @@ func intArg(args map[string]interface{}, key string) int {
 
 func strArg(args map[string]interface{}, key string) string {
 	v, ok := args[key]
-	if !ok {
+	if !ok || v == nil {
 		return ""
 	}
 	if s, ok := v.(string); ok {

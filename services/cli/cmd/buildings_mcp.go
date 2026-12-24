@@ -6,15 +6,17 @@ import (
 	"strconv"
 )
 
-// ---- MCP: HVAC fault detection, the Aeroporti pack, the CMMS -----------------
+// ---- MCP: HVAC fault detection, the CMMS ---------------------------------------
+
+// bldPeriodProps adds a tool's from and to.
+func bldPeriodProps(p map[string]interface{}) map[string]interface{} {
+	p["from"] = propStr("Start, RFC 3339 or YYYY-MM-DD")
+	p["to"] = propStr("End, RFC 3339 or YYYY-MM-DD")
+	return p
+}
 
 func buildingsTools() []mcpTool {
-	period := func(p map[string]interface{}) map[string]interface{} {
-		p["from"] = propStr("Start, RFC 3339 or YYYY-MM-DD")
-		p["to"] = propStr("End, RFC 3339 or YYYY-MM-DD")
-		return p
-	}
-	return []mcpTool{
+	return append([]mcpTool{
 		{Name: "list_fdd_rules", Description: "The HVAC fault detection rule library (module fdd): per template (ahu, fcu, vav, chiller, boiler, " +
 			"zone_group) the rules with their severity, persistence (for_s), parameters, the roles they read, the share of power a fault " +
 			"wastes and the recommended action.",
@@ -39,30 +41,6 @@ func buildingsTools() []mcpTool {
 		{Name: "replay_fdd_rules", Description: "Judge a unit's rules on its history as the engine would have (default 24 h, at most 168): the " +
 			"episodes each rule would have raised. Nothing is stored: to check a unit's bindings and parameters.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"equipment_id": propInt("The unit"), "hours": propAny("How far back")}, []string{"equipment_id"})},
-		{Name: "list_flights", Description: "The airport's flight board (module airport): flight, arrival or departure, gate, airline, " +
-			"scheduled, estimated and actual time, passengers, status (default from 3 hours ago to 24 hours ahead).",
-			InputSchema: jsonSchema(period(map[string]interface{}{"gate": propStr("Only this gate"), "airline": propStr("Only this airline")}))},
-		{Name: "save_flight", Description: "Enter or update one flight as the AODB would: {flight, direction (A or D), scheduled, estimated, " +
-			"actual, gate, stand, airline, aircraft_type, passengers, status}; times RFC 3339 in the airport's zone. Idempotent.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{"flight": propStr("Flight number"), "direction": propStr("A or D"),
-				"scheduled": propStr("Scheduled time"), "estimated": propStr("Estimated time"), "actual": propStr("Actual time"),
-				"gate": propStr("Gate"), "airline": propStr("Airline"), "passengers": propInt("Passengers"), "status": propStr("Status")},
-				[]string{"flight", "direction", "scheduled"})},
-		{Name: "list_gates", Description: "The gates and stands: HVAC point, state sent, the state the flights (or the manual override) call " +
-			"for now, the current and next window, PCA and 400 Hz points. With gate_id: the gate's timeline (flights, windows, commands sent).",
-			InputSchema: jsonSchema(period(map[string]interface{}{"gate_id": propInt("One gate's timeline")}))},
-		{Name: "set_gate_hvac_mode", Description: "Override a gate's HVAC by hand: on or off (until a time, or until put back), or auto to " +
-			"give it back to the flights. Audited; the command goes out through the platform's write path at once.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{"gate_id": propInt("The gate"), "mode": propStr("auto, on or off"),
-				"until": propStr("RFC 3339 time the override ends")}, []string{"gate_id", "mode"})},
-		{Name: "get_airport_chargeback", Description: "PCA and 400 Hz use over a period: sessions from their running and power tags, " +
-			"attributed to the flight at the gate, billed per airline and flight (energy × price + hours × rate).",
-			InputSchema: jsonSchema(period(map[string]interface{}{}))},
-		{Name: "get_airport_savings", Description: "The gates' HVAC hours driven by the flights against their fixed schedule: hours, kWh and € saved per gate.",
-			InputSchema: jsonSchema(period(map[string]interface{}{}))},
-		{Name: "get_airport_kpis", Description: "Airport KPIs over a period: movements, passengers, energy and kWh per passenger, bridge " +
-			"availability per gate, minutes to acknowledge airport and HVAC alarms, fault to work order start and completion.",
-			InputSchema: jsonSchema(period(map[string]interface{}{}))},
 		{Name: "list_work_orders", Description: "Maintenance work orders (module cmms): number, title, asset, source (manual, alarm, fdd, " +
 			"schedule, condition), priority, status, assignee, labor and parts cost; active first. With work_order_id: one with its " +
 			"checklist, parts, labor, photos and history.",
@@ -77,14 +55,14 @@ func buildingsTools() []mcpTool {
 			"done; notes), close, reopen, cancel.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"work_order_id": propInt("The work order"), "action": propStr("The action"),
 				"assignee": propStr("For assign"), "notes": propStr("Notes")}, []string{"work_order_id", "action"})},
-		{Name: "list_cmms_assets", Description: "The maintained assets: code, name, machine, HVAC unit or gate, criticality, run hours and cycles, open work orders.",
+		{Name: "list_cmms_assets", Description: "The maintained assets: code, name, machine, HVAC unit or booked resource, criticality, run hours and cycles, open work orders.",
 			InputSchema: jsonSchema(map[string]interface{}{})},
 		{Name: "list_spare_parts", Description: "Spare parts with their stock, minimum and unit cost (low: only those at or under their minimum).",
 			InputSchema: jsonSchema(map[string]interface{}{"low": propBool("Only those to reorder")})},
 		{Name: "get_cmms_kpis", Description: "Maintenance KPIs over a period: work orders opened and completed, preventive share, backlog " +
 			"(open, overdue, by priority), labor and parts cost, MTBF and MTTR per asset.",
-			InputSchema: jsonSchema(period(map[string]interface{}{}))},
-	}
+			InputSchema: jsonSchema(bldPeriodProps(map[string]interface{}{}))},
+	}, bookedResourceTools()...)
 }
 
 // bldQuery copies string arguments into a query.
@@ -105,7 +83,7 @@ func bldQuery(args map[string]interface{}, keys ...string) string {
 }
 
 func (s *mcpServer) buildingsTool(name string, args map[string]interface{}) (string, bool, error) {
-	for _, tool := range []func(string, map[string]interface{}) (string, bool, error){s.fddTool, s.airportTool, s.cmmsTool} {
+	for _, tool := range []func(string, map[string]interface{}) (string, bool, error){s.fddTool, s.bookedResourceTool, s.cmmsTool} {
 		if out, ok, err := tool(name, args); ok {
 			return out, true, err
 		}
@@ -144,37 +122,6 @@ func (s *mcpServer) fddTool(name string, args map[string]interface{}) (string, b
 			return "", true, err
 		}
 		out, err := s.toolPost(fmt.Sprintf("/api/fdd/equipment/%d/replay", id), pick(args, "hours"))
-		return out, true, err
-	}
-	return "", false, nil
-}
-
-func (s *mcpServer) airportTool(name string, args map[string]interface{}) (string, bool, error) {
-	switch name {
-	case "list_flights":
-		out, err := s.toolGet("/api/airport/flights" + bldQuery(args, "from", "to", "gate", "airline"))
-		return out, true, err
-	case "save_flight":
-		out, err := s.toolPost("/api/airport/flights", pick(args, "flight", "direction", "scheduled", "estimated", "actual", "gate",
-			"stand", "airline", "aircraft_type", "passengers", "status"))
-		return out, true, err
-	case "list_gates":
-		if id := intArg(args, "gate_id"); id > 0 {
-			out, err := s.toolGet(fmt.Sprintf("/api/airport/gates/%d/plan", id) + bldQuery(args, "from", "to"))
-			return out, true, err
-		}
-		out, err := s.toolGet("/api/airport/gates")
-		return out, true, err
-	case "set_gate_hvac_mode":
-		id, err := needID(args, "gate_id")
-		if err != nil {
-			return "", true, err
-		}
-		out, err := s.toolPut(fmt.Sprintf("/api/airport/gates/%d/mode", id), pick(args, "mode", "until"))
-		return out, true, err
-	case "get_airport_chargeback", "get_airport_savings", "get_airport_kpis":
-		path := map[string]string{"get_airport_chargeback": "chargeback", "get_airport_savings": "savings", "get_airport_kpis": "kpis"}[name]
-		out, err := s.toolGet("/api/airport/" + path + bldQuery(args, "from", "to"))
 		return out, true, err
 	}
 	return "", false, nil

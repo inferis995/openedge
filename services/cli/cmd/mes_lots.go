@@ -27,14 +27,17 @@ var (
 
 const lotIDHelp = "the lot is named by its id, not by its code"
 
-// lotNamed is the id of the lot a command names: by its code, which may well
+// lotNamed is the id of the lot a command names.
+func lotNamed(arg string) (string, error) { return idNamed(arg, lotByID, "lot", lotByCode) }
+
+// idNamed is the id of the thing a command names: by its code, which may well
 // be a number, or with --id by its id.
-func lotNamed(arg string) (string, error) {
-	if !lotByID {
-		return lotByCode(GetClient(), arg)
+func idNamed(arg string, byID bool, what string, byCode func(*api.Client, string) (string, error)) (string, error) {
+	if !byID {
+		return byCode(GetClient(), arg)
 	}
 	if n, err := strconv.ParseInt(arg, 10, 64); err != nil || n <= 0 {
-		return "", fmt.Errorf("--id: %q is not a lot's id", arg)
+		return "", fmt.Errorf("--id: %q is not a %s's id", arg, what)
 	}
 	return arg, nil
 }
@@ -272,18 +275,28 @@ func (s *mcpServer) mesLotTool(name string, args map[string]interface{}) (string
 	return "", false, nil
 }
 
-// lotArg is the id of the lot a tool names: lot, its code (which an agent may
-// well give as a number), or lot_id.
+// lotArg is the id of the lot a tool names: lot (its code) or lot_id.
 func (s *mcpServer) lotArg(args map[string]interface{}) (string, error) {
-	if id := intArg(args, "lot_id"); id > 0 {
+	return s.namedArg(args, "lot", lotByCode)
+}
+
+// namedArg is the id of the thing a tool names: key is its code, key_id its
+// id.
+func (s *mcpServer) namedArg(args map[string]interface{}, key string, byCode func(*api.Client, string) (string, error)) (string, error) {
+	if id := intArg(args, key+"_id"); id > 0 {
 		return strconv.Itoa(id), nil
 	}
-	code := strings.TrimSpace(strArg(args, "lot"))
-	if n, number := args["lot"].(float64); number {
-		code = strconv.FormatFloat(n, 'f', -1, 64)
-	}
+	code := codeArg(args, key)
 	if code == "" {
-		return "", fmt.Errorf("lot (its code) or lot_id is required")
+		return "", fmt.Errorf("%[1]s (its code) or %[1]s_id is required", key)
 	}
-	return lotByCode(s.client, code)
+	return byCode(s.client, code)
+}
+
+// codeArg is a code, which an agent may well give as a number.
+func codeArg(args map[string]interface{}, key string) string {
+	if n, number := args[key].(float64); number {
+		return strconv.FormatFloat(n, 'f', -1, 64)
+	}
+	return strings.TrimSpace(strArg(args, key))
 }
