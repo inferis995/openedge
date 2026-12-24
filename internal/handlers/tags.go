@@ -1135,6 +1135,10 @@ func (h *TagsHandler) ListWithHierarchy(c *gin.Context) {
 
 		tags = append(tags, tag)
 	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the tags"})
+		return
+	}
 
 	if tags == nil {
 		tags = []TagWithHierarchy{}
@@ -1259,6 +1263,9 @@ func (h *TagsHandler) getTagsWithHierarchy(orgID int) ([]TagWithHierarchy, error
 		tag.OrgName = orgName.String
 
 		tags = append(tags, tag)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return tags, nil

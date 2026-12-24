@@ -944,6 +944,9 @@ func (m *Manager) syncGateways() error {
 
 		gateways = append(gateways, g)
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("%s: reading the gateways: %w", ErrCodeDBQuery, err)
+	}
 
 	// On the server, poll only what no box is responsible for. A gateway that
 	// has just been given to a box drops out of this list, and the cleanup at

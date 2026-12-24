@@ -543,6 +543,9 @@ func (d *Driver) loadConfig() error {
 		}
 		tags = append(tags, t)
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to load tags: %w", err)
+	}
 
 	// Parse connection config to get endpoint and auth
 	endpoint, _ := gateway.ConnectionConfig["endpoint"].(string)

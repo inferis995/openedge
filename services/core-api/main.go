@@ -101,6 +101,10 @@ func loadScalingCache(database *sql.DB) {
 		}
 		newEntries[id] = cfg
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[scaling] cache load error (keeping the current one): %v", err)
+		return
+	}
 
 	// Delete stale entries.
 	scalingCache.Range(func(k, _ interface{}) bool {

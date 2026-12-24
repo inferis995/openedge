@@ -228,6 +228,10 @@ func (c *InfluxDBConnector) reload() {
 		}
 		cfg[k] = v
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[influxdb] reading the configuration: %v", err)
+		return
+	}
 
 	batchSize := 500
 	if n, err := fmt.Sscanf(cfg["influx_batch_size"], "%d", &batchSize); n == 0 || err != nil {

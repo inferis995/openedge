@@ -337,6 +337,9 @@ func (s *Service) EnqueueDue(ctx context.Context) (int, error) {
 		}
 		list = append(list, d)
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	_ = rows.Close()
 	n := 0
 	for _, d := range list {
@@ -558,6 +561,9 @@ func (s *Service) recipientAddresses(ctx context.Context, orgID int, r Recipient
 			if rows.Scan(&e) == nil {
 				add(e)
 			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
 		}
 		_ = rows.Close()
 	}

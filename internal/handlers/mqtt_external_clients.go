@@ -96,6 +96,10 @@ func (h *MQTTExternalClientsHandler) List(c *gin.Context) {
 		m.OnBroker = onBroker[m.Username]
 		out = append(out, m)
 	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list MQTT logins"})
+		return
+	}
 	c.JSON(http.StatusOK, out)
 }
 

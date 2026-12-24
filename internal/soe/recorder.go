@@ -75,6 +75,11 @@ func (r *Recorder) Reload(ctx context.Context) {
 		}
 		tags[id] = org
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[SOE] loading the soe tags: %v", err)
+		_ = rows.Close()
+		return
+	}
 	_ = rows.Close()
 	on := map[int]bool{}
 	for id, org := range tags {

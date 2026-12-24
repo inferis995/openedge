@@ -113,6 +113,10 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 			config.Organizations = append(config.Organizations, org)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch organizations"})
+		return
+	}
 
 	// Fetch sites
 	rows2, err := h.db.Query("SELECT id, org_id, name, created_at FROM sites ORDER BY id")
@@ -126,6 +130,10 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 		if err := rows2.Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt); err == nil {
 			config.Sites = append(config.Sites, site)
 		}
+	}
+	if err := rows2.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch sites"})
+		return
 	}
 
 	// Fetch areas
@@ -141,6 +149,10 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 			config.Areas = append(config.Areas, area)
 		}
 	}
+	if err := rows3.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch areas"})
+		return
+	}
 
 	// Fetch gateways
 	rows4, err := h.db.Query("SELECT id, area_id, name, driver_type, connection_config, scan_rate_ms, enabled, created_at FROM gateways ORDER BY id")
@@ -155,6 +167,10 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 			config.Gateways = append(config.Gateways, gw)
 		}
 	}
+	if err := rows4.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch gateways"})
+		return
+	}
 
 	// Fetch tags (using correct column names from model)
 	rows5, err := h.db.Query("SELECT id, gateway_id, code, alias, data_type, historize, historize_deadband, created_at FROM tags ORDER BY id")
@@ -168,6 +184,10 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 		if err := rows5.Scan(&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType, &tag.Historize, &tag.HistorizeDeadband, &tag.CreatedAt); err == nil {
 			config.Tags = append(config.Tags, tag)
 		}
+	}
+	if err := rows5.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch tags"})
+		return
 	}
 
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=edge-config-%s.json", time.Now().Format("2006-01-02")))
@@ -768,6 +788,10 @@ func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 			continue
 		}
 		published++
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "reading the tags failed part way: run it again"})
+		return
 	}
 	log.Printf("[SYSTEM] republish-retained: published=%d skipped=%d failed=%d", published, skipped, failed)
 	c.JSON(http.StatusOK, gin.H{

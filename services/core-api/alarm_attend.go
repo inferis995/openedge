@@ -37,13 +37,16 @@ func attendAlarm(db *sql.DB, eventID int) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	res, err := db.ExecContext(ctx, `UPDATE alarm_events SET attended_at = NOW() WHERE id = $1 AND attended_at IS NULL`, eventID)
-	if err != nil {
+	// An event whose row is not here (its publisher keeps its own) is nobody
+	// else's to notify.
+	var mine bool
+	if err := db.QueryRowContext(ctx, `
+		WITH taken AS (UPDATE alarm_events SET attended_at = NOW() WHERE id = $1 AND attended_at IS NULL RETURNING id)
+		SELECT EXISTS (SELECT 1 FROM taken) OR NOT EXISTS (SELECT 1 FROM alarm_events WHERE id = $1)`, eventID).Scan(&mine); err != nil {
 		log.Printf("[ALARM] taking charge of alarm %d: %v", eventID, err)
 		return true
 	}
-	n, err := res.RowsAffected()
-	return err != nil || n > 0
+	return mine
 }
 
 // watchMissedAlarms handles the open alarms nobody was told of, as if their

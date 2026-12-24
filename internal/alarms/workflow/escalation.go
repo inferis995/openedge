@@ -176,6 +176,9 @@ func (s *Service) policyFor(ctx context.Context, e *event) *alarms.EscalationPol
 			return p
 		}
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[ALARM-WF] the escalation policy of alarm %d: %v", e.ID, err)
+	}
 	return nil
 }
 
@@ -242,6 +245,9 @@ func (s *Service) escalate(ctx context.Context) {
 		if rows.Scan(&d.event, &d.org, &d.policy, &d.start, &d.done.Cycle, &d.done.Level) == nil {
 			list = append(list, d)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[ALARM-WF] escalations due: %v", err)
 	}
 	_ = rows.Close()
 	var jobs []sendJob

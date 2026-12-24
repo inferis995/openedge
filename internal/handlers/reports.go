@@ -139,6 +139,10 @@ func (h *ReportsHandler) HistoryCSV(c *gin.Context) {
 			valStr,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		// The status is sent already: the file has to say it is not whole.
+		_ = w.Write([]string{"ERROR", "incomplete: " + err.Error()})
+	}
 }
 
 // AlarmsCSV exports alarm_events for the caller's org over the range.
@@ -210,6 +214,9 @@ func (h *ReportsHandler) AlarmsCSV(c *gin.Context) {
 			status, severity, alarmType, msg, alias, code, valStr,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		_ = w.Write([]string{"ERROR", "incomplete: " + err.Error()})
+	}
 }
 
 // AuditCSV exports audit_logs for the caller's org. Global-admin only —
@@ -271,6 +278,9 @@ func (h *ReportsHandler) AuditCSV(c *gin.Context) {
 			strconv.FormatInt(id, 10), strconv.Itoa(uid), uname, action, ip, ua,
 			details, strconv.FormatBool(success), created.UTC().Format(time.RFC3339),
 		})
+	}
+	if err := rows.Err(); err != nil {
+		_ = w.Write([]string{"ERROR", "incomplete: " + err.Error()})
 	}
 }
 

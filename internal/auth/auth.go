@@ -412,6 +412,11 @@ func (s *Service) CompleteMFALogin(ctx context.Context, mfaToken, code, ipAddres
 					break
 				}
 			}
+			qErr = rows.Err()
+		}
+		if qErr != nil && usedID == 0 {
+			// The code may be good: not a failed attempt.
+			return nil, fmt.Errorf("reading the recovery codes: %w", qErr)
 		}
 		if usedID == 0 {
 			newCount := s.registerFailedLogin(ctx, user, failedLoginCount, ipAddress)

@@ -289,6 +289,9 @@ func (d *Driver) loadConfig() error {
 		}
 		tags = append(tags, tag)
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to load tags: %w", err)
+	}
 
 	unsTopics, unsErr := d.pub.Load(context.Background(), d.database, d.gatewayID)
 	if unsErr != nil {
