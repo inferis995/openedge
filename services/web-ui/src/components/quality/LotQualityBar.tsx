@@ -10,6 +10,7 @@ import { useIsQuality } from '@/hooks/useIsQuality';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { rereadLots } from '@/lib/lots';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { StatusTone } from '@/lib/status';
 
@@ -34,8 +35,9 @@ export default function LotQualityBar({ lot }: { lot: Lot }) {
     const quality = useIsQuality();
     const move = useMutation({
         mutationFn: (status: string) => mesApi.saveLot({ id: lot.id, status, seen_status: lot.status }),
-        onSuccess: () => { qc.invalidateQueries({ queryKey: ['mes-lots'] }); qc.invalidateQueries({ queryKey: ['qnc-list'] }); },
         onError: (e) => showApiError(e, t('qnc.lot.failed')),
+        // Refused, the lot is perhaps not in the state shown any more.
+        onSettled: () => { rereadLots(qc); void qc.invalidateQueries({ queryKey: ['qnc-list'] }); },
     });
     const quarantine = async () => {
         if (await confirmAction({ title: t('qnc.lot.quarantine_q', { code: lot.code }), description: nc ? t('qnc.lot.quarantine_hint') : undefined })) move.mutate('quarantine');

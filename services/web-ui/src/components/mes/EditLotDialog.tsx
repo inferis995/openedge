@@ -1,12 +1,15 @@
 // Corrects a lot: what it is and how much of it there is. What a held lot
 // is stays as it was found, except for quality (the server refuses it too).
+// Moved meanwhile by somebody else, it is read again: what was typed stays,
+// the rest is as the lot is now.
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { mesApi, type Lot } from '@/api/mes';
 import { useIsQuality } from '@/hooks/useIsQuality';
 import { showApiError } from '@/lib/api-error-handler';
+import { rereadLots } from '@/lib/lots';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -16,19 +19,25 @@ import { NativeSelect } from '@/components/mes/common';
 const HELD = ['quarantine', 'blocked', 'scrapped', 'returned'];
 const FIELDS = ['item', 'kind', 'quantity', 'uom', 'supplier', 'notes'] as const;
 
-export function EditLotDialog({ lot, onSaved, onClose }: { lot: Lot; onSaved: (l: Lot) => void; onClose: () => void }) {
+interface Form { item: string; kind: Lot['kind']; quantity: string; uom: string; supplier: string; notes: string }
+
+export function EditLotDialog({ lot, onClose }: { lot: Lot; onClose: () => void }) {
     const { t } = useTranslation();
+    const qc = useQueryClient();
     const quality = useIsQuality();
-    const [form, setForm] = useState({ item: lot.item, kind: lot.kind, quantity: String(lot.quantity), uom: lot.uom, supplier: lot.supplier, notes: lot.notes });
-    const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
+    const [typed, setTyped] = useState<Partial<Form>>({});
+    const set = (change: Partial<Form>) => setTyped({ ...typed, ...change });
     const locked = HELD.includes(lot.status) && !quality;
+    const form: Form = { item: lot.item, kind: lot.kind, quantity: String(lot.quantity), uom: lot.uom,
+        supplier: typed.supplier ?? lot.supplier, notes: typed.notes ?? lot.notes, ...(locked ? {} : typed) };
     // Only what was changed is sent: the rest may have moved meanwhile.
     const now = { ...form, quantity: Number(form.quantity) || 0 };
     const changed = Object.fromEntries(FIELDS.filter((f) => now[f] !== lot[f]).map((f) => [f, now[f]]));
     const save = useMutation({
         mutationFn: () => mesApi.saveLot({ id: lot.id, seen_status: lot.status, ...changed }),
-        onSuccess: (saved) => { onSaved(saved); onClose(); },
+        onSuccess: onClose,
         onError: (e) => showApiError(e, t('mes.trace.lot_failed')),
+        onSettled: () => rereadLots(qc),
     });
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -36,7 +45,7 @@ export function EditLotDialog({ lot, onSaved, onClose }: { lot: Lot; onSaved: (l
                 <DialogHeader><DialogTitle>{t('mes.trace.edit_lot', { code: lot.code })}</DialogTitle></DialogHeader>
                 <form id="edit-lot" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
                     <div className="grid gap-1">
-                        <Label htmlFor="el-qty">{t('mes.orders.quantity')}</Label>
+                        <Label htmlFor="el-qty">{t('mes.trace.total_quantity')}</Label>
                         <Input id="el-qty" type="number" min={0} step="any" disabled={locked} value={form.quantity} onChange={(e) => set({ quantity: e.target.value })} />
                     </div>
                     <div className="grid gap-1">

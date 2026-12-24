@@ -8,6 +8,7 @@ import { AlertTriangle } from 'lucide-react';
 
 import { mesApi } from '@/api/mes';
 import { formatApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { rereadLots } from '@/lib/lots';
 import { useIsQuality } from '@/hooks/useIsQuality';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -29,6 +30,8 @@ export function RecordMovementDialog({ onClose }: { onClose: () => void }) {
     const [quantity, setQuantity] = useState('');
     const [create, setCreate] = useState(false);
     const [received, setReceived] = useState('');
+    // The code was refused as nobody's: another one is asked about again.
+    const [unknown, setUnknown] = useState(false);
     const [override, setOverride] = useState('');
     // What material is recorded against: the orders on the floor or just done.
     const { data: orders = [] } = useQuery({ queryKey: ['mes-orders-active'], queryFn: () => mesApi.orders({ status: 'released,running,paused,completed' }) });
@@ -39,16 +42,20 @@ export function RecordMovementDialog({ onClose }: { onClose: () => void }) {
             override: override.trim() || undefined,
         }),
         onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: ['mes-lots'] });
-            void qc.invalidateQueries({ queryKey: ['mes-trace'] });
+            rereadLots(qc);
             showApiSuccess(t('mes.trace.linked'));
             onClose();
         },
+        onError: (e) => setUnknown(formatApiError(e).code === 'lot_not_found'),
     });
     const refused = add.error ? formatApiError(add.error) : null;
     const code = refused?.code ?? '';
     // Another lot, order or movement: what was refused no longer applies.
     const change = (f: () => void) => { f(); setOverride(''); add.reset(); };
+    const changeLot = (value: string) => change(() => {
+        setLot(value);
+        if (unknown) { setCreate(false); setReceived(''); setUnknown(false); }
+    });
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent>
@@ -70,8 +77,7 @@ export function RecordMovementDialog({ onClose }: { onClose: () => void }) {
                     </div>
                     <div className="grid gap-1">
                         <Label htmlFor="mv-lot">{kind === 'produced' ? t('mes.trace.lot_code_hint') : t('mes.trace.code')}</Label>
-                        <Input id="mv-lot" value={lot}
-                            onChange={(e) => change(() => { setLot(e.target.value); if (code === 'lot_not_found') setCreate(false); })} />
+                        <Input id="mv-lot" value={lot} onChange={(e) => changeLot(e.target.value)} />
                     </div>
                     {kind === 'consumed' && (
                         <div className="flex items-center gap-2">

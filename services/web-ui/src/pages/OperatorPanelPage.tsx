@@ -7,6 +7,7 @@ import { mesApi, type DowntimeEvent, type OrderAction } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { useQuantityEntry } from '@/hooks/useQuantityEntry';
 import { useQueryHealth } from '@/hooks/useQueryHealth';
 import { showApiError } from '@/lib/api-error-handler';
 import { allowedActions, formatDuration } from '@/lib/mes';
@@ -17,7 +18,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Figure, MachineSelect, Progress, StatusBadge, Unanswered } from '@/components/mes/common';
 import { fmtNum, fmtTime, pct } from '@/lib/mesFormat';
-import { quantityEntry, untilAnswered, type QuantityEntry } from '@/lib/quantityEntry';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { SampleForm } from '@/components/mes/SampleForm';
 import { PageHeader } from '@/components/ui/page-header';
@@ -111,13 +111,8 @@ function OrderCard({ asset }: { asset: number }) {
         onSuccess: refresh,
         onError: (e) => showApiError(e, t('mes.orders.action_failed')),
     });
-    const qty = useMutation({
-        ...untilAnswered,
-        mutationFn: ({ order, entry }: { order: number; entry: QuantityEntry }) => mesApi.quantity(order, entry),
-        onSuccess: () => { setCustom(''); refresh(); },
-        onError: (e) => showApiError(e, t('mes.orders.quantity_failed')),
-    });
-    const busy = !online || act.isPending || qty.isPending;
+    const pieces = useQuantityEntry(cur?.order.id, () => { setCustom(''); void refresh(); });
+    const busy = !online || act.isPending || pieces.busy;
     if (isLoading) return <PageSkeleton variant="cards" rows={1} />;
     if (error && !cur) return <ErrorState title={t('vx.panel.order_failed')} error={error} onRetry={() => void refetch()} />;
     if (!cur) {
@@ -141,7 +136,7 @@ function OrderCard({ asset }: { asset: number }) {
     }
     const o = cur.order;
     const routed = (o.operations ?? 0) > 0;
-    const count = (good: number, scrap: number) => qty.mutate({ order: o.id, entry: quantityEntry(good, scrap, t('mes.panel.title')) });
+    const count = (good: number, scrap: number) => pieces.enter(good, scrap, t('mes.panel.title'));
     return (
         <section className={cn('space-y-4 rounded-xl border-2 bg-card p-4', o.status === 'running' ? 'border-status-good/60' : o.status === 'paused' ? 'border-status-warning/70' : 'border-border')}
             aria-labelledby="panel-order">
@@ -171,7 +166,7 @@ function OrderCard({ asset }: { asset: number }) {
             </div>
             {!routed && <div className="space-y-2">
                 <p className="text-sm font-medium">{t('vx.panel.count_title')}</p>
-                <Unanswered entry={qty} />
+                <Unanswered entry={pieces.waiting} />
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[1, 10].map((n) => (
                         <Button key={`g${n}`} size="lg" variant="outline" className="h-14 border-status-good/50 text-lg" disabled={busy}

@@ -240,12 +240,13 @@
       "edit_lot": "Modifica il lotto {{code}}",
       "notes": "Note",
       "held_lot": "Il lotto è fermo: articolo, tipo e quantità li cambia solo la qualità.",
-      "unknown_quantity": "Quantità 0 vuol dire che non si sa quanta ce n'è: i consumi non vengono controllati.",
+      "total_quantity": "Quantità ricevuta o prodotta in tutto",
+      "unknown_quantity": "Conta anche quello che è già stato consumato, che viene tolto da sé. Quantità 0 vuol dire che non si sa quanta ce n'è: i consumi non vengono controllati.",
       "refused": {
         "lot_not_found": "Nessun lotto con questo codice: controllalo, oppure indica che è un lotto nuovo.",
         "lot_not_available": "Il lotto non è disponibile: è in quarantena, bloccato o già consumato.",
         "lot_expired": "Il lotto è scaduto.",
-        "lot_quantity": "Nel lotto ne resta meno: se ce n'è di più, correggi la quantità del lotto."
+        "lot_quantity": "Nel lotto ne resta meno: se ce n'è di più, correggi la quantità ricevuta o prodotta in tutto (Modifica)."
       },
       "override": "Motivo della deroga",
       "by_override": "in deroga: {{reason}}",

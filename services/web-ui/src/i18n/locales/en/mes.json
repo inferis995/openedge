@@ -240,12 +240,13 @@
       "edit_lot": "Edit lot {{code}}",
       "notes": "Notes",
       "held_lot": "The lot is held: only quality changes its item, kind and quantity.",
-      "unknown_quantity": "Quantity 0 means that nobody knows how much there is: consumption is not checked.",
+      "total_quantity": "Quantity received or made in all",
+      "unknown_quantity": "It includes what was consumed already, which is taken off by itself. Quantity 0 means that nobody knows how much there is: consumption is not checked.",
       "refused": {
         "lot_not_found": "No lot with this code: check it, or say it is a new lot.",
         "lot_not_available": "The lot is not available: in quarantine, blocked or used up.",
         "lot_expired": "The lot has expired.",
-        "lot_quantity": "The lot has less left: if there is more, correct the lot's quantity."
+        "lot_quantity": "The lot has less left: if there is more, correct the quantity received or made in all (Edit)."
       },
       "override": "Reason for the exception",
       "by_override": "by exception: {{reason}}",

@@ -7,8 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { mesOperationsApi, type OperationAction } from '@/api/mesOperations';
 import { showApiError } from '@/lib/api-error-handler';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { useQuantityEntry } from '@/hooks/useQuantityEntry';
 import { fmtNum } from '@/lib/mesFormat';
-import { quantityEntry, untilAnswered, type QuantityEntry } from '@/lib/quantityEntry';
 import { Button } from '@/components/ui/button';
 import { Progress, Unanswered } from '@/components/mes/common';
 import { OperationActions, OperationStatusBadge } from '@/components/mes/OperationParts';
@@ -26,15 +26,10 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
         onSuccess: () => qc.invalidateQueries({ queryKey: ['mes-panel'] }),
         onError: (e) => showApiError(e, t('mesRouting.action_failed')),
     });
-    const qty = useMutation({
-        ...untilAnswered,
-        mutationFn: ({ order, op, entry }: { order: number; op: number; entry: QuantityEntry }) => mesOperationsApi.quantity(order, op, entry),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ['mes-panel'] }),
-        onError: (e) => showApiError(e, t('mes.orders.quantity_failed')),
-    });
+    const pieces = useQuantityEntry(data?.operation?.order_id, () => void qc.invalidateQueries({ queryKey: ['mes-panel'] }));
     // Offline, nothing can be sent: the buttons wait, like the order's.
     const online = useOnlineStatus();
-    const busy = !online || act.isPending || qty.isPending;
+    const busy = !online || act.isPending || pieces.busy;
     const op = data?.operation;
     const ready = data?.ready ?? [];
     if (!op && ready.length === 0) return null;
@@ -57,7 +52,7 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
             </section>
         );
     }
-    const count = (good: number, scrap: number) => qty.mutate({ order: op.order_id, op: op.id, entry: quantityEntry(good, scrap, t('mes.panel.title')) });
+    const count = (good: number, scrap: number) => pieces.enter(good, scrap, t('mes.panel.title'), op.id);
     return (
         <section className="space-y-4 rounded-xl border-2 border-status-good/60 bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -71,7 +66,7 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
                 <OperationActions status={op.status} last={op.last} name={op.name} busy={busy} size="lg"
                     onAction={(a) => act.mutate({ order: op.order_id, op: op.id, a })} />
             </div>
-            <Unanswered entry={qty} />
+            <Unanswered entry={pieces.waiting} />
             <Progress value={op.progress} />
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-lg tabular-nums">{fmtNum(op.good_qty)} / {fmtNum(op.quantity)} · {t('mesRouting.scrap')} {fmtNum(op.scrap_qty)}</span>

@@ -6,6 +6,7 @@ import { Boxes, GitBranch, Plus, Search, ArrowRight, ArrowLeft, Pencil, QrCode }
 
 import { mesApi, type Lot } from '@/api/mes';
 import { showApiError } from '@/lib/api-error-handler';
+import { rereadLots } from '@/lib/lots';
 import { traceLevels } from '@/lib/mes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,7 +41,7 @@ const TraceabilityPage = () => {
     const [selected, setSelected] = useState<Lot | null>(null);
     const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
     const [labelOf, setLabelOf] = useState<Lot | null>(null);
-    const [editing, setEditing] = useState<Lot | null>(null);
+    const [editing, setEditing] = useState(false);
     const { isAdmin } = useAuthStore();
     // The lots' own fields: filters on the list, the card of the lot, the new lot's form.
     const custom = useCustomList('lot');
@@ -53,6 +54,10 @@ const TraceabilityPage = () => {
         queryFn: () => mesApi.trace(selected?.id ?? 0, direction),
         enabled: !!selected,
     });
+    // The lot as it is: the list may not have it (scanned, or found with
+    // another search), and somebody else may have moved it.
+    const { data: read } = useQuery({ queryKey: ['mes-lot', selected?.id], queryFn: () => mesApi.lot(selected?.id ?? 0), enabled: !!selected });
+    const lot = selected && (read?.lot ?? lots.find((l) => l.id === selected.id) ?? selected);
     const levels = useMemo(() => traceLevels(trace?.nodes ?? []), [trace]);
     const [newLot, setNewLot] = useState<Partial<Lot> | null>(null);
     const [recording, setRecording] = useState(false);
@@ -117,27 +122,24 @@ const TraceabilityPage = () => {
                     </QueryState>
                 </div>
                 <div className="space-y-4">
-                    {!selected ? <EmptyState icon={GitBranch} title={t('mes.trace.pick_lot')} description={t('vx.trace.pick_hint')} className="rounded-md border border-dashed" /> : (
+                    {!lot ? <EmptyState icon={GitBranch} title={t('mes.trace.pick_lot')} description={t('vx.trace.pick_hint')} className="rounded-md border border-dashed" /> : (
                         <>
                             <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="text-lg font-semibold">{selected.code}</h2>
+                                <h2 className="text-lg font-semibold">{lot.code}</h2>
                                 <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={14} /> {t('mes.trace.forward')}</Button>
                                 <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={14} /> {t('mes.trace.backward')}</Button>
-                                <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setEditing(lots.find((l) => l.id === selected.id) ?? selected)}><Pencil size={14} /> {t('common.edit')}</Button>
-                                <Button size="sm" variant="outline" className="gap-1" onClick={() => setLabelOf(lots.find((l) => l.id === selected.id) ?? selected)}><QrCode size={14} /> {t('gs1.label')}</Button>
+                                <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setEditing(true)}><Pencil size={14} /> {t('common.edit')}</Button>
+                                <Button size="sm" variant="outline" className="gap-1" onClick={() => setLabelOf(lot)}><QrCode size={14} /> {t('gs1.label')}</Button>
                             </div>
-                            {(() => {
-                                const cur = lots.find((l) => l.id === selected.id) ?? selected;
-                                return (cur.production_date || cur.expiry_date) ? (
-                                    <p className="text-sm text-muted-foreground">
-                                        {cur.production_date && <>{t('gs1.production_date')}: <span className="tabular-nums text-foreground">{cur.production_date}</span></>}
-                                        {cur.production_date && cur.expiry_date && ' · '}
-                                        {cur.expiry_date && <>{t('gs1.expiry_date')}: <span className="tabular-nums text-foreground">{cur.expiry_date}</span></>}
-                                    </p>
-                                ) : null;
-                            })()}
-                            <LotQualityBar lot={lots.find((l) => l.id === selected.id) ?? selected} />
-                            <CustomFieldsCard key={selected.id} entity="lot" id={selected.id} onSaved={() => qc.invalidateQueries({ queryKey: ['mes-lots'] })} />
+                            {(lot.production_date || lot.expiry_date) && (
+                                <p className="text-sm text-muted-foreground">
+                                    {lot.production_date && <>{t('gs1.production_date')}: <span className="tabular-nums text-foreground">{lot.production_date}</span></>}
+                                    {lot.production_date && lot.expiry_date && ' · '}
+                                    {lot.expiry_date && <>{t('gs1.expiry_date')}: <span className="tabular-nums text-foreground">{lot.expiry_date}</span></>}
+                                </p>
+                            )}
+                            <LotQualityBar lot={lot} />
+                            <CustomFieldsCard key={lot.id} entity="lot" id={lot.id} onSaved={() => rereadLots(qc)} />
                             {trace?.truncated && (
                                 <p role="status" className="rounded-md border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm">{t('vx.trace.truncated')}</p>
                             )}
@@ -214,8 +216,7 @@ const TraceabilityPage = () => {
                 </DialogContent>
             </Dialog>
             {labelOf && <Gs1LabelDialog key={labelOf.id} target={{ kind: 'lot', lot: labelOf }} onClose={() => setLabelOf(null)} />}
-            {editing && <EditLotDialog key={editing.id} lot={editing} onClose={() => setEditing(null)}
-                onSaved={(l) => { setSelected(l); void qc.invalidateQueries({ queryKey: ['mes-lots'] }); void qc.invalidateQueries({ queryKey: ['mes-trace'] }); void qc.invalidateQueries({ queryKey: ['gs1-label'] }); }} />}
+            {editing && lot && <EditLotDialog key={lot.id} lot={lot} onClose={() => setEditing(false)} />}
             {recording && <RecordMovementDialog onClose={() => setRecording(false)} />}
         </div>
     );
