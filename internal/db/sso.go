@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"log"
 	"strings"
@@ -27,7 +26,7 @@ import (
 // are carried over once into oidc_providers and then removed from the old
 // table, so a configuration an administrator later deletes does not come
 // back at the next start. Idempotent.
-func MigrateSSO(ctx context.Context, db *sql.DB) {
+func MigrateSSO(ctx context.Context, db Execer) {
 	for _, q := range ssoTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: sso migration: %v", err)
@@ -98,7 +97,7 @@ type legacySSO struct {
 //   - Azure AD without a tenant ("common", any tenant in the world) cannot be
 //     verified against a single issuer: carried over disabled, to be completed
 //     by an administrator.
-func migrateLegacySSOProviders(ctx context.Context, db *sql.DB) error {
+func migrateLegacySSOProviders(ctx context.Context, db Execer) error {
 	var exists bool
 	if err := db.QueryRowContext(ctx, `SELECT to_regclass('sso_providers') IS NOT NULL`).Scan(&exists); err != nil || !exists {
 		return err
@@ -139,7 +138,7 @@ func migrateLegacySSOProviders(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func migrateLegacySSO(ctx context.Context, db *sql.DB, l *legacySSO) error {
+func migrateLegacySSO(ctx context.Context, db Execer, l *legacySSO) error {
 	issuer := ""
 	enabled := l.enabled
 	autoProvision := true

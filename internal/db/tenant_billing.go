@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -14,7 +13,7 @@ import (
 // An issued statement is frozen: its lines, readings and amounts are JSON
 // written once; the store refuses to change it (corrections are notes).
 // Every table carries org_id. Idempotent.
-func MigrateTenantBilling(ctx context.Context, db *sql.DB) {
+func MigrateTenantBilling(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS tenant_tenants (
 			id            SERIAL PRIMARY KEY,

@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -29,7 +28,7 @@ import (
 // are written by a trigger on alarm_events (so every writer is covered: the
 // drivers, the rules, BACnet devices, the sweeps), the others (shelve,
 // suppress, out of service, escalate, close notes) by core-api.
-func MigrateAlarmWorkflow(ctx context.Context, db *sql.DB) {
+func MigrateAlarmWorkflow(ctx context.Context, db Execer) {
 	var hadAckRequired, hadTransitions bool
 	_ = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
 		WHERE table_schema = current_schema() AND table_name = 'alarm_events' AND column_name = 'ack_required')`).Scan(&hadAckRequired)
