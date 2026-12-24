@@ -34,10 +34,10 @@ func (t *teamsChannel) Name() string  { return "teams" }
 func (t *teamsChannel) Enabled() bool { return t.enabled }
 
 func (t *teamsChannel) Send(ctx context.Context, e *Event) error {
-	themeColor := "FF0000"
+	themeColor := "D82018"
 	statusText := "ACTIVE"
 	if e.Status == "CLEARED" {
-		themeColor = "36a64f"
+		themeColor = "278F5B"
 		statusText = "CLEARED"
 	}
 

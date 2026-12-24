@@ -5,13 +5,15 @@ import (
 	"html/template"
 	"io"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/brand"
 )
 
 // Render writes the report as a self-contained HTML document.
 //
 // HTML rather than PDF, and self-contained rather than a page in the app: this
 // is a file that gets saved, attached to an email, and printed. No external
-// stylesheet, no script, no font to fetch — it has to look the same on a
+// stylesheet, no script, no font to fetch (its letters are inside) — it has to look the same on a
 // machine that has never heard of OpenEdge, including one with no network.
 // Printing it to PDF is one keystroke in every browser, which is a cheaper
 // dependency than a headless renderer in the container.
@@ -47,47 +49,49 @@ var reportFuncs = template.FuncMap{
 	// period. The range is half-open — [1 Aug, 1 Sep) — and a heading that says
 	// "1 agosto — 1 settembre" reads as if a day were counted twice.
 	"endOfPeriod": func(t time.Time) string { return t.Add(-time.Second).Format("02/01/2006") },
+
+	"brandCSS":  func() template.CSS { return brand.CSS },
+	"brandMark": func() template.HTML { return brand.Mark },
 }
 
 var reportTemplate = template.Must(template.New("report").Funcs(reportFuncs).Parse(`<!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<title>Rapporto di servizio — {{.Organization}} — {{date .From}}</title>
+<title>Rapporto di servizio di {{.Organization}}, {{date .From}}</title>
 <style>
-  :root { color-scheme: light; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         color: #18181b; background: #fff; margin: 0; padding: 32px; line-height: 1.5; }
+  {{brandCSS}}
+  body { background: #fff; padding: 32px; font-size: 15px; }
   .wrap { max-width: 900px; margin: 0 auto; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  h2 { font-size: 15px; margin: 28px 0 8px; padding-bottom: 4px;
-       border-bottom: 1px solid #e4e4e7; text-transform: uppercase;
-       letter-spacing: .04em; color: #52525b; }
-  .sub { color: #71717a; font-size: 13px; margin: 0 0 4px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f4f4f5; }
-  th { color: #71717a; font-weight: 600; font-size: 11px;
-       text-transform: uppercase; letter-spacing: .04em; }
-  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
-  .tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-  .tile { flex: 1 1 140px; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 12px; }
-  .tile .k { font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: .04em; }
-  .tile .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .note { font-size: 12px; color: #71717a; margin-top: 6px; }
-  footer { margin-top: 36px; padding-top: 10px; border-top: 1px solid #e4e4e7;
-           font-size: 11px; color: #a1a1aa; }
+  h1 { font-size: 28px; font-weight: 600; line-height: 1.2; margin: 24px 0 4px; }
+  h2 { font-size: 19px; font-weight: 600; margin: 32px 0 8px; }
+  .sub { color: var(--muted); margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #e8ebea; }
+  th { font-weight: 600; background: #f1f3f2; border-bottom-color: var(--line); }
+  td.n, th.n { text-align: right; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+           border: solid var(--line); border-width: 1px 0; overflow: hidden; }
+  .tile { padding: 10px 16px; margin: 0 -1px -1px 0; border: solid var(--line); border-width: 0 1px 1px 0; }
+  .tile .k { color: var(--muted); font-size: 13px; }
+  .tile .v { font-size: 26px; font-weight: 600; line-height: 1.25; }
+  .note { color: var(--muted); max-width: 72ch; margin: 10px 0 0; }
+  footer { margin-top: 40px; padding-top: 10px; border-top: 1px solid var(--line);
+           font-size: 13px; color: var(--muted); }
   @media print {
     body { padding: 0; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     h2 { break-after: avoid; }
     table { break-inside: auto; }
-    tr { break-inside: avoid; }
+    tr, .tile { break-inside: avoid; }
   }
 </style>
 </head>
 <body><div class="wrap">
 
-<h1>Rapporto di servizio — {{.Organization}}</h1>
-<p class="sub">Periodo dal {{date .From}} al {{endOfPeriod .To}} · generato il {{datetime .GeneratedAt}}</p>
+<div class="brand">{{brandMark}}OpenEdge</div>
+<h1>Rapporto di servizio di {{.Organization}}</h1>
+<p class="sub">Periodo dal {{date .From}} al {{endOfPeriod .To}}, generato il {{datetime .GeneratedAt}}</p>
 
 <h2>Impianto</h2>
 <div class="tiles">
@@ -153,11 +157,11 @@ var reportTemplate = template.Must(template.New("report").Funcs(reportFuncs).Par
 <div class="tiles">
   <div class="tile"><div class="k">Eseguite</div><div class="v">{{.Taken}}</div></div>
   <div class="tile"><div class="k">Fallite</div><div class="v">{{.Failed}}</div></div>
-  <div class="tile"><div class="k">Ultima</div><div class="v">{{if .LastTaken}}{{datetime .LastTaken}}{{else}}—{{end}}</div></div>
+  <div class="tile"><div class="k">Ultima</div><div class="v">{{if .LastTaken}}{{datetime .LastTaken}}{{else}}–{{end}}</div></div>
 </div>
 {{end}}
 
-<footer>OpenEdge · rapporto generato automaticamente dai dati registrati nel periodo indicato.</footer>
+<footer>Rapporto generato automaticamente da OpenEdge dai dati registrati nel periodo indicato.</footer>
 </div></body>
 </html>
 `))

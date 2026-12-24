@@ -39,7 +39,7 @@ func (s *slackChannel) Send(ctx context.Context, e *Event) error {
 	statusText := "🔴 ACTIVE"
 	if e.Status == "CLEARED" {
 		statusText = "✅ CLEARED"
-		color = "#36a64f"
+		color = "#278F5B"
 	}
 
 	payload := map[string]interface{}{
@@ -106,12 +106,12 @@ func severityEmoji(sev string) string {
 func severityColor(sev string) string {
 	switch sev {
 	case "critical":
-		return "#FF0000"
+		return "#D82018"
 	case "high":
-		return "#FF6600"
+		return "#D57113"
 	case "medium":
-		return "#FFA500"
+		return "#F09800"
 	default:
-		return "#FFFF00"
+		return "#1674CA"
 	}
 }

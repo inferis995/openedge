@@ -182,7 +182,7 @@ func (x *xlsxWriter) tiles(tiles []TileValue) {
 func (x *xlsxWriter) table(t *Table) {
 	mutedS := x.style("muted", &excelize.Style{Font: &excelize.Font{Color: "71717A"}})
 	head := x.style("head", &excelize.Style{Font: &excelize.Font{Bold: true, Color: "52525B"},
-		Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"F4F4F5"}}})
+		Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"F1F3F2"}}})
 	if t.Caption != "" {
 		x.set(1, t.Caption, mutedS)
 		x.row++
