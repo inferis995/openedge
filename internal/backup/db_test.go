@@ -466,6 +466,9 @@ func TestEncryptedBackup(t *testing.T) {
 	if j = r.wait(r.e.Test("")); j.Status != StatusOK || j.Filename != name {
 		t.Fatalf("test: %+v", j)
 	}
+	if n := r.count(`SELECT count(*) FROM backup_catalog WHERE tested_at IS NOT NULL AND filename = '` + name + `'`); n != 1 {
+		t.Error("the catalog does not say that the file was tested")
+	}
 	for key, want := range map[string]error{"": ErrNeedsIdentity, other.String(): ErrWrongIdentity, "hunter2": ErrBadIdentity} {
 		if _, _, err := r.e.Restore(Source{File: name}, key, ""); !errors.Is(err, want) {
 			t.Errorf("restore with the key %q: %v", key, err)

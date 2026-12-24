@@ -529,7 +529,8 @@ func (e *Engine) test(ctx context.Context, s Settings) error {
 	}
 	defer func() { _ = admin.Close() }()
 	e.drop(ctx, admin, rep.RestoredDB)
-	return nil
+	_, err = e.DB.ExecContext(ctx, `UPDATE backup_catalog SET tested_at = $2 WHERE filename = $1`, name, e.now())
+	return err
 }
 
 func marshal(v any) []byte {

@@ -236,7 +236,13 @@ var (
 		Name: "openedge_backup_last_success_timestamp_seconds", Help: "When the last backup made by core-api was verified. 0: never.",
 	})
 	metricFailed = promauto.NewGauge(prometheus.GaugeOpts{
-		Name: "openedge_backup_last_run_failed", Help: "1 when the last backup failed, or its off-site copy did.",
+		Name: "openedge_backup_last_run_failed", Help: "1 when the last backup failed.",
+	})
+	metricInterval = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "openedge_backup_interval_seconds", Help: "The longest time between two backups on the configured schedule.",
+	})
+	metricNotCopied = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "openedge_backup_offsite_missing", Help: "Backups of the last 7 days that are not in the off-site storage. 0 when it is not configured.",
 	})
 	metricTestAt = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "openedge_backup_restore_test_last_success_timestamp_seconds", Help: "When a backup was last restored successfully in a test. 0: never.",
@@ -250,10 +256,19 @@ var (
 func (e *Engine) observe(ctx context.Context) {
 	if s, err := LoadSettings(ctx, e.DB); err == nil {
 		metricEnabled.Set(b2f(s.Enabled))
+		metricInterval.Set(longestWait(s.Schedule, e.now(), Location()).Seconds())
+		var missing float64
+		if s.S3.Enabled {
+			err = e.DB.QueryRowContext(ctx, `SELECT count(*) FROM backup_catalog
+				WHERE deleted_at IS NULL AND s3_key IS NULL AND node = $1 AND created_at > $2`, e.Node, e.now().Add(-catchUp)).Scan(&missing)
+		}
+		if err == nil {
+			metricNotCopied.Set(missing)
+		}
 	}
 	last, err := e.lastRun(ctx, `kind IN ('scheduled', 'manual')`)
 	if err == nil && last != nil {
-		metricFailed.Set(b2f(last.Status == StatusFailed || last.Status == StatusWarning))
+		metricFailed.Set(b2f(last.Status == StatusFailed))
 	}
 	good, err := e.lastRun(ctx, `kind IN ('scheduled', 'manual') AND status IN ('ok', 'warning')`)
 	if err == nil && good != nil && good.FinishedAt != nil {
@@ -266,6 +281,28 @@ func (e *Engine) observe(ctx context.Context) {
 			metricTestSeconds.Set(test.Report.Seconds)
 		}
 	}
+}
+
+// longestWait is the longest gap of a schedule over the coming month: a day
+// for every night, three for the nights of the working week.
+func longestWait(schedule string, now time.Time, loc *time.Location) time.Duration {
+	c, err := reports.ParseCron(schedule)
+	if err != nil {
+		return 0
+	}
+	var longest time.Duration
+	at := c.Next(now, loc)
+	for end := now.AddDate(0, 0, 35); !at.IsZero(); {
+		next := c.Next(at, loc)
+		if next.IsZero() {
+			break
+		}
+		longest = max(longest, next.Sub(at))
+		if at = next; at.After(end) {
+			break
+		}
+	}
+	return longest
 }
 
 func b2f(b bool) float64 {

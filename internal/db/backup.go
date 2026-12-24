@@ -7,10 +7,15 @@ import (
 	"log"
 )
 
+type backupDB interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+}
+
 // MigrateBackup prepares the tables of internal/backup and retires
 // backup_settings, a second set of backup settings the page never showed: the
 // scheduler read only that one, whose default was "off".
-func MigrateBackup(ctx context.Context, db *sql.DB) {
+func MigrateBackup(ctx context.Context, db backupDB) {
 	for _, q := range []string{
 		`ALTER TABLE backup_catalog
 			ADD COLUMN IF NOT EXISTS node                TEXT NOT NULL DEFAULT '',
@@ -62,7 +67,7 @@ func MigrateBackup(ctx context.Context, db *sql.DB) {
 // global_settings, once, and drops it. "Off" there was the default nobody
 // could see, not a choice, and is not carried over. A value the administrator
 // changed on the page wins over the old table's.
-func retireBackupSettings(ctx context.Context, db *sql.DB) error {
+func retireBackupSettings(ctx context.Context, db backupDB) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

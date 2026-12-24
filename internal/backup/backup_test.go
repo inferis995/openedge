@@ -257,6 +257,18 @@ func TestNextBackup(t *testing.T) {
 	}
 }
 
+func TestLongestWait(t *testing.T) {
+	now := time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
+	for schedule, want := range map[string]time.Duration{
+		"0 3 * * *": 24 * time.Hour, "0 */6 * * *": 6 * time.Hour, "0 3 * * 1-5": 72 * time.Hour, "0 3 * * 0": 7 * 24 * time.Hour,
+		"0 8-18 * * 1-5": 62 * time.Hour, "0 3 1 * *": 31 * 24 * time.Hour, "nonsense": 0,
+	} {
+		if got := longestWait(schedule, now, time.UTC); got != want {
+			t.Errorf("%s: %v, want %v", schedule, got, want)
+		}
+	}
+}
+
 func TestTestDue(t *testing.T) {
 	at := func(d, h, m int) time.Time { return time.Date(2026, 6, d, h, m, 0, 0, time.UTC) }
 	never := time.Time{}

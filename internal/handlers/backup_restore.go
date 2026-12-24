@@ -132,12 +132,19 @@ func (h *BackupHandler) AppendUpload(c *gin.Context) {
 	}
 	// One byte more than expected tells a file larger than announced.
 	n, err := io.Copy(f, io.LimitReader(c.Request.Body, min(u.size-offset, 4*chunkBytes)+1))
-	if err == nil && (offset+n > u.size || n > 4*chunkBytes) {
+	tooLarge := offset+n > u.size || n > 4*chunkBytes
+	if err != nil || tooLarge {
+		// Nothing of a refused piece may stay behind the next one.
+		if terr := f.Truncate(offset); terr != nil {
+			backupError(c, terr)
+			return
+		}
+	}
+	if err == nil && tooLarge {
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "The piece is too large, or the file is not the one announced", "received": u.received})
 		return
 	}
 	if err != nil {
-		// What was written is written again by the next attempt.
 		log.Printf("[BACKUP] receiving %s: %v", u.name, err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "The piece did not arrive whole", "received": u.received})
 		return
