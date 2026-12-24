@@ -17,7 +17,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
-	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
@@ -51,11 +50,9 @@ func (h *WebhooksHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid organization id"})
 		return
 	}
-	if !middleware.IsGlobalAdmin(c) {
-		if cOrgID, ok := middleware.GetOrganizationID(c); !ok || cOrgID != orgID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
-			return
-		}
+	if !ownOrganization(c, orgID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 
 	var req struct {
@@ -110,11 +107,9 @@ func (h *WebhooksHandler) List(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid organization id"})
 		return
 	}
-	if !middleware.IsGlobalAdmin(c) {
-		if cOrgID, ok := middleware.GetOrganizationID(c); !ok || cOrgID != orgID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
-			return
-		}
+	if !ownOrganization(c, orgID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 
 	rows, err := h.db.QueryContext(c.Request.Context(), `
@@ -149,11 +144,9 @@ func (h *WebhooksHandler) Delete(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
 		return
 	}
-	if !middleware.IsGlobalAdmin(c) {
-		if cOrgID, ok := middleware.GetOrganizationID(c); !ok || cOrgID != orgID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
-			return
-		}
+	if !ownOrganization(c, orgID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 
 	res, err := h.db.ExecContext(c.Request.Context(),

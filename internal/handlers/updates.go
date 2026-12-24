@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
@@ -145,7 +146,7 @@ func (h *UpdatesHandler) CreateRelease(c *gin.Context) {
 	}
 
 	// Auto-insert pending approval rows for every existing org (best-effort).
-	go func() {
+	bg.Go("release approvals", func() {
 		rows, err := h.db.QueryContext(context.Background(), `SELECT id FROM organizations ORDER BY id`)
 		if err != nil {
 			log.Printf("[UPDATES] failed to fetch orgs for release %d: %v", releaseID, err)
@@ -163,7 +164,7 @@ func (h *UpdatesHandler) CreateRelease(c *gin.Context) {
 				ON CONFLICT (org_id, release_id) DO NOTHING
 			`, orgID, releaseID)
 		}
-	}()
+	})
 
 	audit.Log(c, h.db, audit.Entry{
 		Action:  "release.publish",
@@ -249,6 +250,17 @@ func (h *UpdatesHandler) GetFleetUpdateStatus(c *gin.Context) {
 
 // ─── Org admin endpoints ────────────────────────────────────────────────────
 
+// ownOrganization says whether the caller may act on the organization of the
+// path: their own, or any for a global administrator. These routes name the
+// organization themselves, so they have no organization context.
+func ownOrganization(c *gin.Context, orgID int) bool {
+	if middleware.IsGlobalAdmin(c) {
+		return true
+	}
+	own, ok := middleware.OrgIDFromJWT(c)
+	return ok && own == orgID
+}
+
 // GetPendingUpdate handles GET /api/organizations/:id/update.
 // Returns the latest release info + org approval status.
 func (h *UpdatesHandler) GetPendingUpdate(c *gin.Context) {
@@ -259,12 +271,9 @@ func (h *UpdatesHandler) GetPendingUpdate(c *gin.Context) {
 	}
 
 	// Verify access: global admin or org admin of that org.
-	if !middleware.IsGlobalAdmin(c) {
-		ctxOrgID, ok := middleware.GetOrganizationID(c)
-		if !ok || ctxOrgID != orgID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
-			return
-		}
+	if !ownOrganization(c, orgID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 
 	type updateResp struct {
@@ -334,7 +343,8 @@ func (h *UpdatesHandler) GetPendingUpdate(c *gin.Context) {
 }
 
 // ApproveUpdate handles POST /api/organizations/:id/approve-update.
-// Sets approved_at=NOW(), status='approved', approved_by=userID.
+// Sets approved_at=NOW(), status='approved', approved_by=userID. An update that
+// failed can be approved again: that is how it is tried once more.
 func (h *UpdatesHandler) ApproveUpdate(c *gin.Context) {
 	orgID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -343,12 +353,9 @@ func (h *UpdatesHandler) ApproveUpdate(c *gin.Context) {
 	}
 
 	// Verify access: global admin or org admin of that org.
-	if !middleware.IsGlobalAdmin(c) {
-		ctxOrgID, ok := middleware.GetOrganizationID(c)
-		if !ok || ctxOrgID != orgID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
-			return
-		}
+	if !ownOrganization(c, orgID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 
 	var body struct {
@@ -364,8 +371,8 @@ func (h *UpdatesHandler) ApproveUpdate(c *gin.Context) {
 
 	res, err := h.db.ExecContext(c.Request.Context(), `
 		UPDATE org_update_approvals
-		SET status='approved', approved_at=$1, approved_by=$2
-		WHERE org_id=$3 AND release_id=$4 AND status='pending'
+		SET status='approved', approved_at=$1, approved_by=$2, started_at=NULL, completed_at=NULL, error_msg=NULL
+		WHERE org_id=$3 AND release_id=$4 AND status IN ('pending', 'failed', 'rolled_back')
 	`, now, userID, orgID, body.ReleaseID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "db error"})
@@ -488,6 +495,10 @@ func (h *UpdatesHandler) EdgeUpdateStatus(c *gin.Context) {
 		return
 	}
 
+	// Older agents' word for it.
+	if body.Status == "apply_failed" {
+		body.Status = "failed"
+	}
 	validStatuses := map[string]bool{
 		"updating": true, "success": true, "failed": true, "rolled_back": true,
 	}
@@ -521,16 +532,18 @@ func (h *UpdatesHandler) EdgeUpdateStatus(c *gin.Context) {
 
 	// Log security event on failure or rollback.
 	if body.Status == "failed" || body.Status == "rolled_back" {
-		go func() {
-			_, _ = h.db.ExecContext(context.Background(), `
+		bg.Go("ota security event", func() {
+			if _, err := h.db.ExecContext(context.Background(), `
 				INSERT INTO security_events (org_id, event_type, severity, actor, resource, detail)
 				VALUES ($1, $2, 'high', 'edge-agent', 'ota-update', jsonb_build_object(
 					'release_id', $3::int,
-					'status', $4,
-					'error_msg', $5
+					'status', $4::text,
+					'error_msg', $5::text
 				))
-			`, orgID, "ota_"+body.Status, body.ReleaseID, body.Status, body.ErrorMsg)
-		}()
+			`, orgID, "ota_"+body.Status, body.ReleaseID, body.Status, body.ErrorMsg); err != nil {
+				log.Printf("[UPDATES] security event of release %d: %v", body.ReleaseID, err)
+			}
+		})
 	}
 
 	c.JSON(http.StatusOK, gin.H{"ok": true})
