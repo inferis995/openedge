@@ -105,6 +105,7 @@ import {
     MqttLoginsSettings, OrganizationSettings, OrgSection, SystemSection,
 } from '@/pages/settings/sections';
 
+import { PageErrorBoundary } from '@/components/ErrorBoundary';
 import { useEffect, useState, useRef } from 'react';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useTrendStore } from '@/stores/useTrendStore';
@@ -141,10 +142,19 @@ const LayoutWrapper = () => {
     }
     return (
         <MainLayout>
-            <Outlet />
+            <PageErrorBoundary resetKey={location.pathname}>
+                <Outlet />
+            </PageErrorBoundary>
         </MainLayout>
     );
 };
+
+/** The wall displays: nobody is there to press a button. */
+const KioskWrapper = () => (
+    <PageErrorBoundary resetKey={useLocation().pathname} retryEvery={30_000}>
+        <Outlet />
+    </PageErrorBoundary>
+);
 
 function App() {
     const { selectedOrgId, setSelectedOrgId } = useNavigationStore();
@@ -216,8 +226,10 @@ function App() {
             {/* TV/Kiosk mode — full-screen senza sidebar/header. Resta
                 sotto RequireAuth ma fuori dal LayoutWrapper. */}
             <Route element={<RequireAuth />}>
-                <Route path="/tv/oee" element={<OEEKioskPage />} />
-                <Route path="/tv/synoptics" element={<TvSynopticsPage />} />
+                <Route element={<KioskWrapper />}>
+                    <Route path="/tv/oee" element={<OEEKioskPage />} />
+                    <Route path="/tv/synoptics" element={<TvSynopticsPage />} />
+                </Route>
             </Route>
 
             <Route element={<RequireAuth />}>
