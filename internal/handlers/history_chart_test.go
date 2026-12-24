@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -53,5 +54,41 @@ func TestTheChartStartsFromTheStateOfTheTag(t *testing.T) {
 	}
 	if p, err := h.getSeedValue(3, start); err != nil || p != nil {
 		t.Errorf("a tag never heard of: %+v %v", p, err)
+	}
+}
+
+// An outage is one row with no value, where it began. Between points drawn an
+// interval at a time it still is a gap, whether or not the interval it began in
+// also has values.
+func TestAnOutageIsAGapHoweverWideTheIntervals(t *testing.T) {
+	db := zonesDB(t)
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `CREATE TABLE tag_history (time TIMESTAMPTZ, tag_id INT, value FLOAT8, source TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	// A value a minute; none from 1:05 to 1:45, and off again at 2:35.
+	if _, err := db.ExecContext(ctx, `INSERT INTO tag_history
+		SELECT ts, 1, 20, 'mqtt' FROM generate_series($1::timestamptz, $1::timestamptz + INTERVAL '154 minutes', INTERVAL '1 minute') ts
+			WHERE ts < $1::timestamptz + INTERVAL '65 minutes' OR ts >= $1::timestamptz + INTERVAL '105 minutes'
+		UNION ALL SELECT $1::timestamptz + m * INTERVAL '1 minute', 1, NULL, 'offline' FROM unnest(ARRAY[65, 155]) m`, start); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHistoryHandler(db)
+	points, err := h.bucketsFromRaw(ctx, 1, start, start.Add(3*time.Hour), 10*time.Minute, "avg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ""
+	for _, p := range points {
+		minute := time.UnixMilli(p.Timestamp).Sub(start).Minutes()
+		if p.Value == nil {
+			got += fmt.Sprintf("[%.0f] ", minute)
+		} else {
+			got += fmt.Sprintf("%.0f ", minute)
+		}
+	}
+	if want := "0 10 20 30 40 50 60 [70] 100 110 120 130 140 150 [160] "; got != want {
+		t.Errorf("points at %s, want %s (gaps in brackets)", got, want)
 	}
 }

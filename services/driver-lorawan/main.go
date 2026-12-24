@@ -46,7 +46,7 @@ import (
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
-	_ "github.com/lib/pq"
+	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
@@ -732,13 +732,13 @@ func connectDB() (*sql.DB, error) {
 	dbname := getEnv("DB_NAME", "industrial_db")
 	connStr := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
 		host, port, user, pass, dbname)
-	db, err := sql.Open("postgres", connStr)
+	conn, err := db.Open(connStr)
 	if err != nil {
 		return nil, err
 	}
 	for i := 0; i < 10; i++ {
-		if err = db.PingContext(context.Background()); err == nil {
-			return db, nil
+		if err = conn.PingContext(context.Background()); err == nil {
+			return conn, nil
 		}
 		log.Printf("DB not ready (attempt %d/10): %v", i+1, err)
 		time.Sleep(3 * time.Second)

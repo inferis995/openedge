@@ -78,7 +78,9 @@ How this file is kept (docs/development/RELEASES.md):
   the historian's own disk and are written, in order and with their own time,
   when it is back. The broker keeps each value until it is stored, so a
   restart or an update of the historian loses nothing, and a value delivered
-  twice is stored once.
+  twice is stored once. A database server that loses power or hangs, and closes
+  no connection, is noticed within seconds: before, the services waited for it
+  for as long as it lasted.
 
 - **The drivers' offline buffer survives updates and restarts**, on a volume
   per gateway deleted with the gateway; `SPOOL_MAX_BYTES` in `.env` has an
@@ -92,7 +94,9 @@ How this file is kept (docs/development/RELEASES.md):
   history. A device with its clock ahead no longer puts values in the future.
   A value that changes and returns within a moment (5, 6, 5) is kept.
   Calculated tags lose their good quality when the gateway they read from
-  goes away.
+  goes away. The availability in the OEE goes by time, not by how many values
+  were stored: a machine that is off for half the shift is available for half
+  of it.
 
 - **Sparkplug devices of other makers** that send metrics by number after
   their birth are stored, with the values of the birth; a birth that was

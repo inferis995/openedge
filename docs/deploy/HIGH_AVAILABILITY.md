@@ -307,16 +307,24 @@ gateway, non per ogni heartbeat; restano 90 giorni.
 
 ### La prova
 
-`test/load/outage.sh` (circa due minuti, serve Docker) pubblica 1.000 valori al
+`test/load/outage.sh` (circa tre minuti, serve Docker) pubblica 1.000 valori al
 secondo e intanto ferma PostgreSQL per 60 secondi, uccide l'historian
-(`kill -9`) due volte, riavvia il broker e ferma e riavvia l'historian; alla
-fine confronta ogni valore pubblicato con lo storico. 5.000 tag, macchina da 4
-vCPU condivisa con altri carichi:
+(`kill -9`) due volte, riavvia il broker, ferma e riavvia l'historian e infine
+congela PostgreSQL per 40 secondi; alla fine confronta ogni valore pubblicato
+con lo storico. 5.000 tag, macchina da 4 vCPU condivisa con altri carichi, senza
+il congelamento:
 
 | | Pubblicati | Salvati | Persi | Salvati due volte |
 |---|---:|---:|---:|---:|
 | prima | 114.869 | 43.455 | 71.414 | 1.029 |
 | ora | 114.858 | 114.858 | 0 | 0 |
+
+Congelato, PostgreSQL non chiude le connessioni, ne accetta di nuove e non
+risponde: è ciò che si vede quando il suo server perde corrente o il disco si
+blocca. I servizi se ne accorgono in circa 15 secondi (il tempo concesso a una
+scrittura, 10 secondi, più 5 senza risposta alla richiesta di annullarla), poi
+i valori vanno su disco. A 2.000 valori al secondo: 319.859 pubblicati, 319.859
+salvati, nessuno due volte.
 
 Senza interruzioni (`STEPS=none TAGS=20000 RATE=6000 test/load/outage.sh`) la
 stessa macchina salva tutti i 358.623 valori di un minuto a 6.000 al secondo,

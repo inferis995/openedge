@@ -18,9 +18,8 @@ import (
 
 	"database/sql"
 
-	_ "github.com/lib/pq"
-
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/forward"
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -72,6 +71,9 @@ type HistorianService struct {
 	events     chan func()
 	eventsDone chan struct{}
 	cloudQueue chan cloudMessage
+	// unrecorded is the status each gateway (by topic) was last heard in while
+	// the database could not be asked. Of the events' goroutine.
+	unrecorded map[string]string
 
 	// base decides on the live values, replayed on the messages that waited
 	// on disk for a database (baseline.go).
@@ -307,10 +309,8 @@ func main() {
 	dbPassword := getEnv("DB_PASSWORD", "postgres")
 	dbName := getEnv("DB_NAME", "industrial_edge")
 
-	// connect_timeout: a server that has gone (not refused: gone) answers
-	// nothing, and every connection attempt would otherwise wait minutes.
-	database, err := sql.Open("postgres", fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable connect_timeout=5",
+	database, err := db.Open(fmt.Sprintf(
+		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
 		dbHost, dbPort, dbUser, dbPassword, dbName))
 	if err != nil {
 		log.Fatalf("Invalid database configuration: %v", err)
@@ -356,6 +356,7 @@ func main() {
 		shutdown:     make(chan struct{}),
 		events:       make(chan func(), 10000),
 		eventsDone:   make(chan struct{}),
+		unrecorded:   map[string]string{},
 		cloudQueue:   make(chan cloudMessage, 10000),
 		deviceTagMap: make(map[string]map[int]bool),
 		tags:         newTagDirectory(database),
@@ -499,7 +500,8 @@ func (s *HistorianService) handleHealthMessage(d mqtt.Delivery) {
 	// JSON object used to be stored as the status and overflowed the column,
 	// so driver failures never reached the event log. An empty payload clears
 	// a deleted gateway's retained status and is not an event.
-	if _, ok := gatewayhealth.ParsePayload(d.Payload); !ok {
+	status, ok := gatewayhealth.ParsePayload(d.Payload)
+	if !ok {
 		if len(d.Payload) > 0 {
 			log.Printf("[HISTORIAN] Ignoring health payload on %s: %.120s", d.Topic, d.Payload)
 		}
@@ -509,7 +511,14 @@ func (s *HistorianService) handleHealthMessage(d mqtt.Delivery) {
 	m, t := received(d), newTicket(d)
 	if !s.later(func() {
 		rows, err := s.gatewayEvent(m)
-		if err != nil {
+		switch {
+		case err == nil:
+			delete(s.unrecorded, m.Topic)
+		case s.unrecorded[m.Topic] != status:
+			// Kept until it can be recorded. What says the same again is not:
+			// every gateway does so every few seconds, and all of it would have
+			// to be asked about before the values behind it are written.
+			s.unrecorded[m.Topic] = status
 			s.park(m, t)
 		}
 		for _, r := range rows {

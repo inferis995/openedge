@@ -101,6 +101,12 @@ type Delivery struct {
 	ack      func()
 }
 
+// NewDelivery is a message that did not come from a broker: for the tests of
+// an AckHandler.
+func NewDelivery(topic string, payload []byte, ack func()) Delivery {
+	return Delivery{Topic: topic, Payload: payload, ack: ack}
+}
+
 // Ack tells the broker the message is safe. From any goroutine, at any time;
 // more than once does nothing. After the connection it came on has gone it
 // does nothing either: the broker delivers the message again.

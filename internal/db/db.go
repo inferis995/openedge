@@ -20,7 +20,7 @@ const defaultInitialAdminPassword = "admin123"
 
 // Connect establishes a connection to PostgreSQL using the provided configuration
 func Connect(cfg Config) (*sql.DB, error) {
-	db, err := sql.Open("postgres", cfg.dsn())
+	db, err := Open(cfg.dsn())
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -46,7 +46,7 @@ func Connect(cfg Config) (*sql.DB, error) {
 	oc := cfg.Owner()
 	var owner *sql.DB
 	if oc.User != cfg.User {
-		if owner, err = sql.Open("postgres", oc.dsn()); err != nil {
+		if owner, err = Open(oc.dsn()); err != nil {
 			return nil, fmt.Errorf("%s: %w", EnvMigrationUser, err)
 		}
 		owner.SetMaxIdleConns(0) // used now and then: no session of its kept open
