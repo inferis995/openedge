@@ -14,6 +14,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -65,6 +66,7 @@ func testDB(t *testing.T) *sql.DB {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
+	historytest.Extend(t, conn)
 	db.MigrateReports(ctx, conn)
 	db.MigrateEnergy(ctx, conn)
 	db.MigrateAutomation(ctx, conn)

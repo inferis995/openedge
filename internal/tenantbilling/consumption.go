@@ -200,6 +200,30 @@ func (sv *Service) counted(ctx context.Context, st *history.Store, c *calc, m *B
 
 func distance(a, b time.Time) time.Duration { return a.Sub(b).Abs() }
 
+// Replacements pairs the replacement readings of [from, to): each old
+// meter's last reading with the new meter's first at the same time (or the
+// next one).
+func Replacements(manual []ManualReading, from, to time.Time) []Replacement {
+	var out []Replacement
+	var pending *ManualReading
+	for i := range manual {
+		r := &manual[i]
+		if r.At.Before(from) || !r.At.Before(to) {
+			continue
+		}
+		switch r.Kind {
+		case ReadingReplaceOld:
+			pending = r
+		case ReadingReplaceNew:
+			if pending != nil {
+				out = append(out, Replacement{At: pending.At, OldFinal: pending.Value, NewInitial: r.Value})
+				pending = nil
+			}
+		}
+	}
+	return out
+}
+
 // typedNear is the reading typed in nearest to t, within the window.
 func typedNear(manual []ManualReading, t time.Time) *Reading {
 	var best *Reading
@@ -226,13 +250,14 @@ func (sv *Service) counterResult(ctx context.Context, st *history.Store, c *calc
 	}
 	lang := c.req.Lang
 	notes := d.ends(c, res)
-	if res.Start == nil || res.End == nil {
+	replaced := Replacements(d.manual, d.from, d.to)
+	metered := d.whole != nil && d.start == nil && d.end == nil && len(replaced) == 0
+	if res.Start == nil || res.End == nil || metered && math.IsNaN(d.whole.Increase) {
 		return nil, append(notes, d.estimate(c, m, res)...), nil
 	}
-	res.Method = ConsReadings
-	res.Replacements = Replacements(d.manual, d.from, d.to)
-	unexplained := d.drops(res.Replacements)
-	if d.whole != nil && d.start == nil && d.end == nil && len(res.Replacements) == 0 {
+	res.Method, res.Replacements = ConsReadings, replaced
+	unexplained := d.drops(replaced)
+	if metered {
 		res.Quantity, res.Rollovers, res.Resets = d.whole.Increase, d.whole.Rollovers(), d.whole.Resets()
 		res.Coverage = c.covered(d.whole.CoveredMs())
 	} else {
@@ -240,12 +265,15 @@ func (sv *Service) counterResult(ctx context.Context, st *history.Store, c *calc
 		if m.RolloverAt != nil {
 			roll = *m.RolloverAt
 		}
-		all := append([]Replacement{}, res.Replacements...)
+		all, seen := append([]Replacement{}, replaced...), 0
 		for i := range unexplained {
 			all = append(all, asReplacement(&unexplained[i], roll))
+			if !unexplained[i].Rollover {
+				seen++
+			}
 		}
 		res.Quantity, res.Rollovers, res.Resets = ReadingConsumption(res.Start.Value, res.End.Value, all, roll)
-		if res.Resets > len(unexplained) {
+		if res.Resets > seen {
 			res.Estimated = true
 			notes = append(notes, word(lang, "il contatore è sceso senza una sostituzione registrata: si conta da zero, quello che ha segnato prima non è noto",
 				"the counter went down without a recorded replacement: counted from zero, what it counted before is not known"))
@@ -297,8 +325,8 @@ func (d *counted) ends(c *calc, res *MeterResult) []string {
 	return notes
 }
 
-// estimate is the daily average of the days before the period, times its
-// days.
+// estimate is the daily average of the days before the period, times the days
+// of it gone by.
 func (d *counted) estimate(c *calc, m *BillingMeter, res *MeterResult) []string {
 	res.Method, res.Estimated = ConsMissing, true
 	quantity, days := math.NaN(), 0.0
@@ -312,12 +340,12 @@ func (d *counted) estimate(c *calc, m *BillingMeter, res *MeterResult) []string 
 		quantity, _, _ = ReadingConsumption(a.Value, b.Value, Replacements(d.manual, a.At, b.At), roll)
 		days = b.At.Sub(a.At).Hours() / 24
 	case d.before != nil:
-		quantity, days = d.before.Increase, (time.Duration(d.before.CoveredMs()) * time.Millisecond).Hours()/24
+		quantity, days = d.before.Increase, (time.Duration(d.before.CoveredMs())*time.Millisecond).Hours()/24
 	}
 	if math.IsNaN(quantity) || days < enoughDays {
 		return nil
 	}
-	res.Method, res.Quantity = ConsEstimate, EstimateFromAverage(quantity, days, c.end.Sub(c.start).Hours()/24)
+	res.Method, res.Quantity = ConsEstimate, EstimateFromAverage(quantity, days, max(0, c.upTo.Sub(c.start)).Hours()/24)
 	return []string{fmt.Sprintf(word(c.req.Lang, "manca una lettura: stimato con la media giornaliera dei %.0f giorni prima",
 		"a reading is missing: estimated at the daily average of the %.0f days before"), days)}
 }
