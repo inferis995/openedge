@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/configwatch"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/modbus"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -250,14 +251,14 @@ func main() {
 	driver.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: driver.publishMode})
 
 	// Load initial configuration
+	watch := configwatch.New(database, gatewayID)
 	if err := driver.loadConfig(); err != nil {
 		log.Fatalf("[DRIVER] Failed to load config: %v", err)
 	}
 
 	// Subscribe to reload commands
 	reloadTopic := fmt.Sprintf("sys/command/reload/%d", gatewayID)
-	mqttClient.Subscribe(reloadTopic, driver.handleReloadCommand)
-	mqttClient.Subscribe("sys/command/reload/+", driver.handleReloadCommand)
+	mqttClient.Subscribe(reloadTopic, watch.Start(driver.handleReloadCommand, driver.settingsManager.Load))
 	log.Printf("[DRIVER] Subscribed to reload topic: %s", reloadTopic)
 
 	// Subscribe to settings-reload commands for hot-reload of publish mode

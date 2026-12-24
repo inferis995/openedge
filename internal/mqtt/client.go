@@ -331,7 +331,10 @@ func (c *Client) PublishWithQoS(topic string, payload interface{}, qos byte, ret
 func (c *Client) publish(topic string, payload interface{}, qos byte, retained, logIt bool) error {
 	err := c.publishNow(topic, payload, qos, retained)
 	if err == nil {
-		if logIt {
+		switch {
+		case strings.HasPrefix(topic, "$CONTROL/"):
+			// The broker's logins are set through it: passwords.
+		case logIt:
 			log.Printf("[MQTT] Published to topic %s (QoS=%d, retained=%t): %v", topic, qos, retained, payload)
 		}
 		return nil
