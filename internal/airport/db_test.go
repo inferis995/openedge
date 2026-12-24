@@ -40,7 +40,7 @@ func TestAirportStore(t *testing.T) {
 	historytest.Extend(t, f.conn)
 	f.st = &Store{DB: f.conn}
 	// Yesterday: a whole day, all of it gone by.
-	f.day = time.Now().UTC().Truncate(24 * time.Hour).AddDate(0, 0, -1)
+	f.day = time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
 	f.setup()
 	f.importPlan()
 	f.planAndSavings()
