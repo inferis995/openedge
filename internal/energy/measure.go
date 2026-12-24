@@ -37,7 +37,6 @@ type measured struct {
 	value float64
 	last  time.Time // of a counter, when it was read last, at most the end
 	count int64     // good readings
-	drops []history.Drop
 }
 
 func nothing() measured { return measured{quantity: math.NaN(), value: math.NaN()} }
@@ -51,7 +50,7 @@ func (m *measured) add(o *measured) {
 	}
 	m.quantity += o.quantity
 	m.known, m.read, m.count = m.known+o.known, m.read+o.read, m.count+o.count
-	m.value, m.last, m.drops = o.value, o.last, append(m.drops, o.drops...)
+	m.value, m.last = o.value, o.last
 }
 
 func ms(v int64) time.Duration { return time.Duration(v) * time.Millisecond }
@@ -121,7 +120,7 @@ func measure(ctx context.Context, st *history.Store, org int, gauges []gauge, wi
 }
 
 func ofCounter(m *history.Meter, w history.Window, now time.Time) measured {
-	out := measured{quantity: m.Increase, known: ms(m.CoveredMs()), value: math.NaN(), count: m.Count, drops: m.Drops}
+	out := measured{quantity: m.Increase, known: ms(m.CoveredMs()), value: math.NaN(), count: m.Count}
 	out.read = out.known
 	if m.End == nil {
 		return out

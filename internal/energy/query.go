@@ -380,44 +380,65 @@ func (st *Store) EnPISeries(ctx context.Context, org, id int, p Period) (*EnPIRe
 	return rep, nil
 }
 
+// enpiSums is what some of a period's days add up to.
+type enpiSums struct {
+	energy, variable, expected float64
+	days                       int
+}
+
+func (s *enpiSums) add(pt *EnPIPoint) {
+	s.energy += pt.Energy
+	if pt.Variable != nil {
+		s.variable += *pt.Variable
+	}
+	if pt.Expected != nil {
+		s.expected += *pt.Expected
+	}
+	s.days++
+}
+
 // summarize works out the period's EnPI and, with a baseline, the EnPI it
-// would have had and the improvement.
+// would have had and the improvement. The energy of a day whose variable is not
+// known is not spread over the others' variable, and a day the baseline does
+// not judge (it is not over, half of it is missing) is no loss: the improvement
+// is that of the days it judges.
 func (rep *EnPIReport) summarize(normalized bool) {
-	var sumE, sumV, sumX float64
-	haveV, haveX := false, false
+	var all, valued, judged enpiSums
 	for i := range rep.Points {
 		pt := &rep.Points[i]
-		sumE += pt.Energy
-		if pt.Variable != nil {
-			sumV += *pt.Variable
-			haveV = true
+		all.add(pt)
+		if normalized && pt.Variable == nil {
+			continue
 		}
+		valued.add(pt)
 		if pt.Expected != nil {
-			sumX += *pt.Expected
-			haveX = true
+			judged.add(pt)
 		}
 	}
-	rep.Energy = sumE
-	switch {
-	case !normalized:
-		v := sumE
-		rep.Value = &v
-	case haveV && sumV != 0:
-		v := sumE / sumV
-		rep.Variable = &sumV
-		rep.Value = &v
+	per := func(energy, variable float64) *float64 {
+		if normalized {
+			if variable == 0 {
+				return nil
+			}
+			energy /= variable
+		}
+		return &energy
 	}
-	if !haveX {
+	rep.Energy = all.energy
+	if valued.days == 0 {
 		return
 	}
-	rep.Expected = &sumX
-	bv := sumX
-	if normalized && haveV && sumV != 0 {
-		bv = sumX / sumV
+	if normalized {
+		rep.Variable = &valued.variable
 	}
-	rep.BaselineValue = &bv
-	if bv != 0 && rep.Value != nil {
-		imp := (bv - *rep.Value) / bv * 100
+	rep.Value = per(valued.energy, valued.variable)
+	if judged.days == 0 {
+		return
+	}
+	rep.Expected = &judged.expected
+	rep.BaselineValue = per(judged.expected, judged.variable)
+	if judged.expected != 0 {
+		imp := (judged.expected - judged.energy) / judged.expected * 100
 		rep.ImprovementPct = &imp
 	}
 }

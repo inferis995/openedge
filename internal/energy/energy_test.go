@@ -374,6 +374,35 @@ func TestCusumDetectsSaving(t *testing.T) {
 	near(t, "first deviation", c.Points[0].Deviation, act[0]-exp[0], 1e-12)
 }
 
+// A period's EnPI is made of the days that have what it needs.
+func TestEnPIOfAPeriod(t *testing.T) {
+	v := func(x float64) *float64 { return &x }
+	rep := EnPIReport{Points: []EnPIPoint{
+		{Energy: 90, Variable: v(10), Expected: v(100)},
+		{Energy: 110, Variable: v(10), Expected: v(100)},
+		{Energy: 40, Variable: v(5)}, // not over, not judged
+		{Energy: 100},                // nobody wrote the pieces down
+	}}
+	rep.summarize(true)
+	near(t, "energy", rep.Energy, 340, 1e-9)
+	near(t, "variable", *rep.Variable, 25, 1e-9)
+	near(t, "value", *rep.Value, 240.0/25, 1e-9)
+	near(t, "expected", *rep.Expected, 200, 1e-9)
+	near(t, "baseline value", *rep.BaselineValue, 10, 1e-9)
+	near(t, "improvement", *rep.ImprovementPct, 0, 1e-9)
+
+	rep = EnPIReport{Points: []EnPIPoint{{Energy: 90, Expected: v(100)}, {Energy: 40}}}
+	rep.summarize(false)
+	near(t, "value, not normalized", *rep.Value, 130, 1e-9)
+	near(t, "improvement, not normalized", *rep.ImprovementPct, 10, 1e-9)
+
+	rep = EnPIReport{}
+	rep.summarize(false)
+	if rep.Value != nil || rep.ImprovementPct != nil {
+		t.Errorf("the EnPI of nothing: %v %v", rep.Value, rep.ImprovementPct)
+	}
+}
+
 func TestPeakForecast(t *testing.T) {
 	q0 := time.Date(2025, 5, 6, 10, 0, 0, 0, time.UTC)
 	at := func(m float64) time.Time { return q0.Add(time.Duration(m * float64(time.Minute))) }
