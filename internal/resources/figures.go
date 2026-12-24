@@ -234,6 +234,18 @@ type run struct {
 	basis    string
 }
 
+// lastBefore is the last command of a resource that went through before t, ""
+// for none.
+func (st *Store) lastBefore(ctx context.Context, org, id int, t time.Time) (string, error) {
+	var action string
+	err := st.DB.QueryRowContext(ctx, `SELECT action FROM resource_actions WHERE resource_id = $1 AND org_id = $2 AND ok AND at < $3
+		ORDER BY at DESC, id DESC LIMIT 1`, id, org, t).Scan(&action)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return action, err
+}
+
 // running is when a resource ran over [from, to): from its commands, known
 // from the first one until now; before any, as its bookings plan.
 func (st *Store) running(ctx context.Context, org int, r *Resource, s *Settings, from, to time.Time) (*run, error) {
@@ -241,10 +253,8 @@ func (st *Store) running(ctx context.Context, org int, r *Resource, s *Settings,
 	if err != nil {
 		return nil, err
 	}
-	var prior string
-	err = st.DB.QueryRowContext(ctx, `SELECT action FROM resource_actions WHERE resource_id = $1 AND org_id = $2 AND ok AND at < $3
-		ORDER BY at DESC, id DESC LIMIT 1`, r.ID, org, from).Scan(&prior)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	prior, err := st.lastBefore(ctx, org, r.ID, from)
+	if err != nil {
 		return nil, err
 	}
 	var cs []Command

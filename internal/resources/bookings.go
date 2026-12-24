@@ -315,6 +315,9 @@ type Plan struct {
 	Bookings []Booking `json:"bookings"`
 	Windows  []Window  `json:"windows"`
 	Actions  []Action  `json:"actions"`
+	// Before is the last command that went through before the period: on, off,
+	// or "" for none.
+	Before string `json:"before"`
 	// Desired and Next are of now, also when it is not in the period.
 	Desired string  `json:"desired"`
 	Next    *Window `json:"next,omitempty"`
@@ -335,6 +338,9 @@ func (st *Store) Plan(ctx context.Context, org int, r *Resource, s *Settings, fr
 	}
 	ws := within(Windows(list, p), from, to)
 	out := &Plan{Resource: *r, Bookings: calling(list, ws), Windows: ws, Actions: actions}
+	if out.Before, err = st.lastBefore(ctx, org, r.ID, from); err != nil {
+		return nil, err
+	}
 	if now.Before(from) || !now.Before(to) {
 		// Now is not in the period: its windows are others.
 		if list, err = st.ListBookings(ctx, org, &BookingFilter{From: now.Add(-margin), To: now.Add(margin + 24*time.Hour), Resource: r.Code}); err != nil {

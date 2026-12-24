@@ -382,6 +382,14 @@ func TestPlanAndSavings(t *testing.T) {
 		f.sent(r, a.on, f.when(a.h-24, a.m))
 	}
 	saving("commanded", "commands 3.167 15.5 246.667 49.33 79.57")
+	// The plan says how the resource was when its period begins.
+	before := func(at time.Time) string {
+		t.Helper()
+		p, err := f.st.Plan(f.ctx, 1, r, &s, at, end, f.when(7, 45))
+		f.must(err)
+		return p.Before
+	}
+	expect(t, "before", words(before(f.when(7-24, 30)), before(f.when(8-24, 0)), before(f.day)), " on off")
 }
 
 func TestChargesAndKPIs(t *testing.T) {
