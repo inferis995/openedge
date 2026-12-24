@@ -22,9 +22,12 @@ fi
 # One line per channel: name, requests that were accepted, requests that failed.
 # Requests, not alertmanager_notifications_total: that one goes up when a
 # notification is started, before anybody has answered. Without the
-# heartbeat's, which leave every few minutes on their own.
+# heartbeat's, which leave every few minutes on their own. In a custom.yml the
+# receivers have the names somebody chose.
 counters() {
-    docker exec "$AM" wget -qO- http://127.0.0.1:9093/metrics | grep 'receiver_name="operators"' | awk '
+    docker exec "$AM" wget -qO- http://127.0.0.1:9093/metrics | awk -v custom="$custom" '
+        !/receiver_name="/ || /receiver_name="heartbeat"/ { next }
+        !custom && !/receiver_name="operators"/ { next }
         { match($0, /integration="[^"]*"/); name = substr($0, RSTART + 13, RLENGTH - 14) }
         /^alertmanager_notification_requests_total\{/        { sent[name] += $NF }
         /^alertmanager_notification_requests_failed_total\{/ { failed[name] += $NF }
@@ -45,9 +48,9 @@ outcome() {
 
 # Alertmanager's names for the channels. Those of a custom.yml are not known
 # here: whatever answers is reported.
-names=
+names="" custom=""
 case "$channels" in
-    *custom.yml*) ;;
+    *custom.yml*) custom=1 ;;
     *) names=$(sed 's/, */ /g; s/teams/msteamsv2/' <<< "$channels") ;;
 esac
 
@@ -82,7 +85,10 @@ for name in ${names:-$(cut -d' ' -f1 <<< "$after")}; do
     [ "$result" = delivered ] || bad=1
     echo "  ${name/msteamsv2/teams}: ${result:-NO ANSWER}"
 done
-[ "$seen" = 1 ] || bad=1
+if [ "$seen" = 0 ]; then
+    bad=1
+    echo "  NO ANSWER from any channel of custom.yml: its routes may send this alert nowhere, or wait longer than 90 seconds (group_wait)."
+fi
 
 if [ "$bad" = 1 ]; then
     echo "Why, from Alertmanager's log (docker logs $AM):" >&2

@@ -1,5 +1,5 @@
 .PHONY: forecast-up forecast-down forecast-status forecast-logs forecast-import-model
-.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb backup-full restore restore-test restore-undo restore-list restore-drop-previous restore-full update-rollback export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-up-edge vps-down vps-logs vps-status preflight preflight-monitoring preflight-vps preflight-vps-monitoring coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli monitoring-test-alert monitoring-check vps-up-monitoring
+.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb backup-full restore restore-test restore-undo restore-list restore-drop-previous restore-full update-rollback export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-compose-file vps-up-edge vps-down vps-logs vps-status preflight preflight-monitoring preflight-vps preflight-vps-monitoring coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli monitoring-test-alert monitoring-check vps-up-monitoring
 
 # ── Version (docs/development/RELEASES.md) ───────────────────────────────────────────────
 # SemVer from the nearest vX.Y.Z tag; an untagged commit reads 3.20.1-315-gabc1234.
@@ -11,13 +11,14 @@ BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 VERSION_PKG = github.com/ralph/industrial-edge-middleware/internal/version
 GO_LDFLAGS  = -s -w -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(BUILD_DATE)
 
-COMPOSE         = docker compose
-COMPOSE_TLS     = docker compose --profile tls
+# The files the installation runs with, whichever they are (VPS, HA, serial).
+COMPOSE         = ./scripts/compose.sh
+COMPOSE_TLS     = $(COMPOSE) --profile tls
 COMPOSE_VPS          = docker compose -f docker-compose.yml -f docker-compose.vps.yml
 COMPOSE_VPS_EDGE     = docker compose -f docker-compose.yml -f docker-compose.vps.yml --profile edge
 COMPOSE_VPS_MON      = docker compose -f docker-compose.yml -f docker-compose.vps.yml --profile monitoring
 COMPOSE_COOLIFY = docker compose -f docker-compose.coolify.yml
-COMPOSE_MONITORING = docker compose --profile monitoring
+COMPOSE_MONITORING = $(COMPOSE) --profile monitoring
 
 ## Create .env from example if missing; auto-generate JWT_SECRET if unset or placeholder
 setup-env:
@@ -224,8 +225,13 @@ preflight-vps:
 preflight-vps-monitoring:
 	@bash scripts/preflight.sh .env --cloud --with-monitoring
 
+# After this every "docker compose ..." here is about the VPS stack, also one
+# written without the files.
+vps-compose-file:
+	@grep -q '^COMPOSE_FILE=' .env || { printf 'COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml\n' >> .env; echo "[vps] COMPOSE_FILE added to .env"; }
+
 ## Start the VPS stack (Traefik + Let's Encrypt + all services)
-vps-up: setup-env preflight-vps
+vps-up: setup-env preflight-vps vps-compose-file
 	$(COMPOSE_VPS) build
 	$(COMPOSE_VPS) up -d
 	@echo ""
@@ -236,7 +242,7 @@ vps-up: setup-env preflight-vps
 ## Start the VPS stack WITH monitoring (Prometheus + Grafana + Loki + exporters).
 ## Grafana is published at grafana.$$PUBLIC_HOST, so it needs its own DNS A
 ## record and a real password — which is why this has its own preflight.
-vps-up-monitoring: setup-env preflight-vps-monitoring
+vps-up-monitoring: setup-env preflight-vps-monitoring vps-compose-file
 	$(COMPOSE_VPS_MON) build
 	$(COMPOSE_VPS_MON) up -d
 	@echo ""
@@ -245,7 +251,7 @@ vps-up-monitoring: setup-env preflight-vps-monitoring
 	@bash monitoring/after-up.sh
 
 ## Start the VPS stack + edge (driver-manager on the same VPS — all-in-one cloud)
-vps-up-edge: setup-env preflight-vps
+vps-up-edge: setup-env preflight-vps vps-compose-file
 	$(COMPOSE_VPS_EDGE) build
 	# driver-manager starts each gateway's driver from these images; built
 	# only, never started here (it runs them per gateway).

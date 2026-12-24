@@ -289,3 +289,76 @@ func TestEveryContainersLogIsBounded(t *testing.T) {
 		}
 	}
 }
+
+// A service keeps the configuration it started with. monitoring/reload.sh starts
+// it again when a file changes, and has to know every file that is mounted.
+func TestEveryMountedMonitoringFileIsReloaded(t *testing.T) {
+	root := repoRoot(t)
+	var compose struct {
+		Services map[string]struct {
+			Volumes []any `yaml:"volumes"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal([]byte(read(t, root, "docker-compose.yml")), &compose); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	_, list, _ := strings.Cut(read(t, root, "monitoring/reload.sh"), "<<'EOT'\n")
+	for line := range strings.Lines(list) {
+		fields := strings.Fields(line)
+		for i := 1; i < len(fields); i++ {
+			listed[fields[0]+" "+fields[i]] = true
+		}
+	}
+	mounts := 0
+	for name, service := range compose.Services {
+		for _, v := range service.Volumes {
+			mount, _ := v.(string)
+			file, ok := strings.CutPrefix(mount, "./monitoring/")
+			if !ok {
+				continue
+			}
+			mounts++
+			file, _, _ = strings.Cut(file, ":")
+			if !listed[name+" "+file] {
+				t.Errorf("monitoring/reload.sh does not start %s again when monitoring/%s changes", name, file)
+			}
+		}
+	}
+	if mounts == 0 {
+		t.Fatal("no mount of ./monitoring found in docker-compose.yml")
+	}
+}
+
+// A command without docker-compose.ha.yml must not turn a standby into a server
+// that drives the plant: the role comes from the base file too.
+func TestTheRoleInAPairDoesNotDependOnTheOverlay(t *testing.T) {
+	root := repoRoot(t)
+	type file struct {
+		Services map[string]struct {
+			Environment map[string]any `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	var base, ha file
+	if err := yaml.Unmarshal([]byte(read(t, root, "docker-compose.yml")), &base); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal([]byte(read(t, root, "docker-compose.ha.yml")), &ha); err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for name, service := range ha.Services {
+		for key := range service.Environment {
+			if !strings.HasPrefix(key, "OPENEDGE_") {
+				continue
+			}
+			checked++
+			if _, ok := base.Services[name].Environment[key]; !ok {
+				t.Errorf("%s of %s is only in docker-compose.ha.yml", key, name)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("docker-compose.ha.yml sets no OPENEDGE_ variable")
+	}
+}

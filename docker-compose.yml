@@ -83,7 +83,7 @@ services:
     # $$ escapes compose interpolation so the expansion happens in the container.
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync everysec --maxmemory 256mb --maxmemory-policy allkeys-lru $${REDIS_PASSWORD:+--requirepass \"$$REDIS_PASSWORD\"}"]
+    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync everysec --maxmemory ${REDIS_MAXMEMORY:-256mb} --maxmemory-policy allkeys-lru $${REDIS_PASSWORD:+--requirepass \"$$REDIS_PASSWORD\"}"]
     # Datastore — loopback only (see postgres).
     ports:
       - "${REDIS_BIND:-127.0.0.1}:6379:6379"
@@ -239,6 +239,12 @@ services:
       # "forecaster" service (compose profile "forecast").
       FORECAST_ENABLED: ${FORECAST_ENABLED:-true}
       FORECASTER_URL: ${FORECASTER_URL:-}
+      # The role of this server in an active/standby pair. Here and not in
+      # docker-compose.ha.yml only: a command without that file would make a
+      # standby drive the plant (docs/deploy/HIGH_AVAILABILITY.md).
+      OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-}
+      OPENEDGE_NODE_NAME: ${OPENEDGE_NODE_NAME:-}
+      OPENEDGE_HA_PEER_DSN: ${OPENEDGE_HA_PEER_DSN:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -372,6 +378,10 @@ services:
       ORG_ID: ${ORG_ID:-0}
       AGENT_VERSION: ${AGENT_VERSION:-v1.0.0}
       HEALTH_PORT: "8081"
+      # Active/standby pair: as for core-api.
+      OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-}
+      OPENEDGE_NODE_NAME: ${OPENEDGE_NODE_NAME:-}
+      OPENEDGE_HA_PEER_DSN: ${OPENEDGE_HA_PEER_DSN:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     extra_hosts:
@@ -428,6 +438,10 @@ services:
       HISTORIAN_SPOOL_MAX_BYTES: ${HISTORIAN_SPOOL_MAX_BYTES:-2147483648}
       HISTORIAN_SPOOL_MAX_DAYS: ${HISTORIAN_SPOOL_MAX_DAYS:-7}
       HISTORIAN_MAX_FUTURE_SECONDS: ${HISTORIAN_MAX_FUTURE_SECONDS:-60}
+      # Active/standby pair: as for core-api.
+      OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-}
+      OPENEDGE_NODE_NAME: ${OPENEDGE_NODE_NAME:-}
+      OPENEDGE_HA_PEER_DSN: ${OPENEDGE_HA_PEER_DSN:-}
     volumes:
       - historian-spool:/var/lib/openedge/historian
     # A stop writes what is in memory first, for at most 30 seconds.

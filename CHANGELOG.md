@@ -53,8 +53,8 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **Mosquitto 2.1.4.** Versions 2.1.0 to 2.1.2 can be taken over without a
   password (CVE-2026-110486). `make update` says so when it finds one, and
-  replaces it. Every third-party image now has a precise version, which `.env`
-  can override.
+  replaces it. Every third-party image now has a precise version; `.env` can
+  override those of the database, the broker, Redis and the proxies.
 
 - **Backups can be encrypted.** With an age public key in the settings only
   your private key, which OpenEdge never stores, opens them. The secret of the
@@ -259,8 +259,21 @@ How this file is kept (docs/development/RELEASES.md):
   `monitoring/alertmanager/custom.yml`. If `METRICS_TOKEN` is set, `/metrics`
   requires it: give it to any Prometheus of your own.
 
-- **HA pairs**: install the new `keepalived.conf`, and update the standby
-  first.
+- **HA pairs**: install the new `keepalived.conf` and its two scripts, which
+  now go outside the checkout (`deploy/ha/keepalived.conf.example`): where
+  OpenEdge's folder belongs to an operator, keepalived was not running them.
+  Update the standby first, then stop keepalived on it while the active server
+  is updated.
+
+- **`make` and `make install-service` use the compose files the installation
+  runs with.** On a VPS, a pair or a server with a serial port, commands such as
+  `make monitoring-up` or a start at boot used `docker-compose.yml` alone.
+  `make vps-up` now writes `COMPOSE_FILE` in `.env`; on a pair add it by hand
+  ([docs/deploy/HIGH_AVAILABILITY.md](docs/deploy/HIGH_AVAILABILITY.md)).
+
+- **`backup-to-usb.sh` stops when the destination is on the server's own disk**,
+  which is what a NAS that is not mounted looks like (`--same-disk` allows it),
+  and deletes the copies older than `BACKUP_RETENTION_DAYS`.
 
 - **Report retention now takes effect**: archived reports older than the
   configured days (365 by default) are deleted after the update. Raise it
@@ -368,9 +381,11 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **OpenEdge checks itself**, also without the monitoring stack: database,
   broker, Redis, historian, lost values, disk space, backups and clock. It
-  tells the operators on the alarm notification channels when a problem starts
-  and when it is over; the Diagnostics page shows the current state, and a
-  card for the last upgrade of the database.
+  tells the operators on the alarm notification channels when a problem starts,
+  again if at that moment nobody could be told (no channel yet, a maintenance
+  window), and when it is over if notices of recovery are on; the Diagnostics
+  page shows the current state, and a card for the last upgrade of the
+  database.
 
 - **Settings → System → Notifications shows what each channel delivered**:
   queued, sent, failed and the last error.

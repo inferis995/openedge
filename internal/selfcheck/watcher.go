@@ -8,7 +8,8 @@
 // (docs/deploy/MONITORING.md).
 //
 // One problem is one notification when it starts and one when it ends, however
-// long it lasts and however many times the server restarts meanwhile.
+// long it lasts and however many times the server restarts meanwhile. While
+// nobody can be told (no channel yet, a maintenance window) it waits.
 package selfcheck
 
 import (
@@ -67,8 +68,10 @@ type Problem struct {
 	StartedAt  time.Time  `json:"started_at"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 
-	level Level
-	saved bool
+	level   Level
+	saved   bool
+	told    bool // the operators know, at this level
+	telling bool // on its way to them
 }
 
 // Store keeps the problems across restarts.
@@ -79,7 +82,9 @@ type Store interface {
 
 // Announcer tells the operators.
 type Announcer interface {
-	Problem(p *Problem)
+	// Problem answers, at once or later, whether there was anybody to tell.
+	// If not it is called again at the next scan.
+	Problem(p *Problem, done func(told bool))
 	Resolved(p *Problem)
 }
 
@@ -171,7 +176,40 @@ func (w *Watcher) Scan(ctx context.Context, now time.Time) {
 	w.states = all
 	w.dropGone(all, now)
 	w.mu.Unlock()
+	w.tell()
 	w.save(ctx)
+}
+
+// tell announces the open problems nobody has been told of.
+func (w *Watcher) tell() {
+	if w.announce == nil {
+		return
+	}
+	w.mu.Lock()
+	var news []Problem
+	for _, p := range w.open {
+		if !p.told && !p.telling {
+			p.telling = true
+			news = append(news, *p)
+		}
+	}
+	w.mu.Unlock()
+	for i := range news {
+		n := &news[i]
+		w.announce.Problem(n, func(told bool) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			p := w.open[n.Key]
+			if p == nil || !p.StartedAt.Equal(n.StartedAt) {
+				return
+			}
+			p.telling = false
+			// Worse meanwhile: that is still to be said.
+			if told && p.level == n.level {
+				p.told, p.saved = true, false
+			}
+		})
+	}
 }
 
 // level is that of the open problem, OK when there is none.
@@ -206,12 +244,9 @@ func (w *Watcher) judge(c *Check, s *State, now time.Time) {
 			p = &Problem{Key: s.Key, StartedAt: n.since.UTC().Truncate(time.Second)}
 			w.open[s.Key] = p
 		}
-		p.level, p.Severity, p.Value, p.Message, p.saved = s.Level, s.Level.String(), s.Value, s.Message, false
+		p.level, p.Severity, p.Value, p.Message, p.saved, p.told = s.Level, s.Level.String(), s.Value, s.Message, false, false
 		n.bad = 0
 		log.Printf("[SELFCHECK] %s: %s", p.Severity, p.Message)
-		if w.announce != nil {
-			w.announce.Problem(p)
-		}
 	case s.Level == OK && p != nil:
 		n.bad = 0
 		if n.good++; n.good < c.Clear {
@@ -219,7 +254,7 @@ func (w *Watcher) judge(c *Check, s *State, now time.Time) {
 		}
 		w.resolve(p, now)
 		log.Printf("[SELFCHECK] resolved: %s", p.Key)
-		if w.announce != nil {
+		if w.announce != nil && (p.told || p.telling) {
 			w.announce.Resolved(p)
 		}
 	default:

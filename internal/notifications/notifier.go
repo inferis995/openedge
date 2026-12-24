@@ -144,30 +144,35 @@ func NewDispatcher(db *sql.DB) *Dispatcher {
 // it according to the operator's filtering rules. It returns once the event
 // is stored; the channels' workers send it.
 func (d *Dispatcher) Dispatch(e Event) {
-	if d.tooEarly(&e) {
-		return
+	if !d.tooEarly(&e) {
+		d.tell(&e)
 	}
+}
+
+// Tell is Dispatch for who keeps the event and tries again: it answers whether
+// somebody is being told.
+func (d *Dispatcher) Tell(e *Event) bool {
+	return !d.settingsUnread() && d.tell(e)
+}
+
+func (d *Dispatcher) tell(e *Event) bool {
 	d.mu.RLock()
 	channels := append([]Channel(nil), d.channels...)
 	minSev := d.minSeverity
 	notifyCleared := d.notifyOnCleared
 	d.mu.RUnlock()
 
-	if len(channels) == 0 {
-		return
-	}
-	if severityRank(e.Severity) < minSev {
-		return
-	}
-	if e.Status == "CLEARED" && !notifyCleared {
-		return
+	if len(channels) == 0 || severityRank(e.Severity) < minSev || (e.Status == "CLEARED" && !notifyCleared) {
+		return false
 	}
 	// Maintenance window check — silenziamo le notifiche durante le
 	// finestre di manutenzione programmata. Il check è fail-open: se la
 	// callback non è settata o crasha, l'evento esce comunque.
 	if d.MaintenanceCheck != nil && d.MaintenanceCheck(e.OrgID) {
-		log.Printf("[NOTIF] maintenance window active, skipping alarm %d (%s)", e.AlarmID, e.Severity)
-		return
+		if e.AlarmID > 0 {
+			log.Printf("[NOTIF] maintenance window active, skipping alarm %d (%s)", e.AlarmID, e.Severity)
+		}
+		return false
 	}
 	var names []string
 	for _, ch := range channels {
@@ -176,18 +181,19 @@ func (d *Dispatcher) Dispatch(e Event) {
 		}
 	}
 	if len(names) == 0 {
-		return
+		return false
 	}
 	// One organization's flapping sensor, or a storm of warnings, does not
 	// use up what the others and the critical alarms may send.
-	if !d.rateLimit.allowKey(fmt.Sprintf("%d/%t", e.OrgID, isCritical(&e))) {
+	if !d.rateLimit.allowKey(fmt.Sprintf("%d/%t", e.OrgID, isCritical(e))) {
 		log.Printf("[NOTIF] rate-limited, dropping alarm %d (%s)", e.AlarmID, e.Severity)
 		for _, name := range names {
 			telemetry.NotificationsTotal.WithLabelValues(name, "dropped").Inc()
 		}
-		return
+		return false
 	}
-	d.enqueue(&e, names, 0)
+	d.enqueue(e, names, 0)
+	return true
 }
 
 // tooEarly keeps an event for when the settings have been read.

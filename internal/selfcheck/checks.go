@@ -161,12 +161,17 @@ type lossCheck struct {
 
 const lossQuiet = 10 * time.Minute
 
-func (l *lossCheck) look(ctx context.Context, _ Levels) []State {
+func (l *lossCheck) look(ctx context.Context, levels Levels) []State {
 	s := State{Key: KeyHistorianLoss}
 	code, body, err := get(ctx, l.url+"/metrics")
 	if err != nil || code != http.StatusOK {
 		s.Level = Unknown
 		return []State{s}
+	}
+	if !l.seen && levels(KeyHistorianLoss) > OK {
+		// core-api restarted with the loss still open: it is over ten minutes
+		// after the last value lost from now on, not at once.
+		l.at = time.Now()
 	}
 	return []State{l.judge(sumMetric(body, "openedge_historian_rows_dropped_total", `reason="rejected"`), time.Now())}
 }
@@ -207,11 +212,11 @@ func (cfg *Config) disks(_ context.Context, levels Levels) []State {
 	var out []State
 	seen := map[uint64]bool{}
 	for _, path := range cfg.Disks {
-		total, free, ok := diskSpace(path)
-		if !ok || total == 0 || seen[total] {
+		total, free, device, ok := diskSpace(path)
+		if !ok || total == 0 || seen[device] {
 			continue // not mounted, or the disk of a path already looked at
 		}
-		seen[total] = true
+		seen[device] = true
 		key := KeyDisk + ":" + path
 		out = append(out, diskState(key, path, total, free, levels(key)))
 	}

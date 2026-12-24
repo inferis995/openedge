@@ -9,8 +9,10 @@ OE_ROOT="${OE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 OE_TAG="${OE_TAG:-OPENEDGE}"
 
 # Git Bash on Windows rewrites arguments that look like paths ("/backups") before
-# docker sees them.
+# docker sees them. With that off, git and docker have to be given C:/OpenEdge, which
+# bash takes too, not /c/OpenEdge.
 export MSYS_NO_PATHCONV=1
+if command -v cygpath >/dev/null 2>&1; then OE_ROOT=$(cygpath -m "$OE_ROOT"); fi
 
 log()  { printf '[%s] %s\n' "$OE_TAG" "$*"; }
 warn() { printf '[%s] WARNING: %s\n' "$OE_TAG" "$*" >&2; }
@@ -148,7 +150,7 @@ abspath() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; 
 # started with (its files and project name, read from the running containers), so
 # a VPS, an HA pair or a serial overlay is not brought back up as something else.
 compose_init() {
-    local id files f only_default=1
+    local id files f chosen only_default=1
     COMPOSE=(docker compose)
     OE_PROJECT="" OE_FILES="" # OE_FILES: the compose files, when not the default ones
     docker compose version >/dev/null 2>&1 ||
@@ -157,7 +159,13 @@ compose_init() {
     [ -n "$id" ] || id=$(service_container postgres -a)
     [ -n "$id" ] || return 0
     OE_PROJECT=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$id")
-    [ -z "${COMPOSE_FILE:-}" ] || return 0
+    # COMPOSE_FILE says it, in the environment or in .env, and compose reads both.
+    chosen=$(env_get COMPOSE_FILE)
+    if [ -n "$chosen" ]; then
+        COMPOSE=(docker compose --project-directory "$OE_ROOT" -p "$OE_PROJECT")
+        [ "$chosen" = docker-compose.yml ] || OE_FILES=${chosen//:/,}
+        return 0
+    fi
     files=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id")
     COMPOSE=(docker compose --project-directory "$OE_ROOT" -p "$OE_PROJECT")
     local -a list=() args=()

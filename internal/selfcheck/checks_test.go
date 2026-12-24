@@ -118,6 +118,22 @@ func TestHistorianLoss(t *testing.T) {
 	}
 }
 
+// core-api restarts while the historian is losing values: the problem that is
+// open is not over at the first look.
+func TestHistorianLossAcrossARestart(t *testing.T) {
+	dropped := 500
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, "openedge_historian_rows_dropped_total{reason=\"spool_full\"} %d\n", dropped)
+	}))
+	defer srv.Close()
+	for open, want := range map[Level]Level{Critical: Critical, OK: OK} {
+		l := &lossCheck{url: srv.URL}
+		if s := l.look(context.Background(), level(open))[0]; s.Level != want {
+			t.Errorf("with a %s problem open: %s", open, s.Level)
+		}
+	}
+}
+
 func TestSumMetric(t *testing.T) {
 	body := `# HELP openedge_historian_rows_dropped_total Rows.
 # TYPE openedge_historian_rows_dropped_total counter

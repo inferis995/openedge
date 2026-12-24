@@ -40,11 +40,12 @@ groups:
           description: "{{ $value | humanizePercentage }} of {{ $labels.mountpoint }} ({{ $labels.device }}) is free. PostgreSQL is about to stop: free space now."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#diskspacecritical"
 
-      # Only where less than 40% is left: the trend of an almost empty disk over
-      # a few hours (a backup being written, an update) says nothing.
+      # Only where less than 40% is left, and while it goes on: an update or a
+      # restore takes several GB at once, and over six hours that is a trend.
       - alert: DiskWillFillSoon
         expr: |
           predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|iso9660|vfat"}[6h], 4 * 24 * 3600) < 0
+          and predict_linear(node_filesystem_avail_bytes[30m], 4 * 24 * 3600) < 0
           and node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.40
         for: 1h
         labels:
@@ -326,11 +327,15 @@ groups:
           description: "Changes are refused until it is. Settings → Diagnostics says which statements failed and why."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#schemaincomplete"
 
-      # The second half sees the first one after a start, as for the historian.
+      # The second half sees the first one, which has no earlier sample to be an
+      # increase of: two minutes before there was no counter, and core-api was
+      # being watched or was not running yet. Without that, everything counted
+      # since its last start would be news each time Prometheus comes back.
       - alert: AuditRecordsNotStored
         expr: |
           increase(openedge_audit_write_failures_total[1h]) > 0
-          or (openedge_audit_write_failures_total > 0 unless openedge_audit_write_failures_total offset 1h)
+          or max_over_time((openedge_audit_write_failures_total > 0 unless openedge_audit_write_failures_total offset 2m
+            and on (job, instance) (process_start_time_seconds offset 2m or time() - process_start_time_seconds < 120))[1h:1m])
         labels:
           severity: critical
         annotations:
@@ -343,7 +348,8 @@ groups:
       - alert: NotificationsNotDelivered
         expr: |
           sum by (channel) (increase(openedge_notifications_total{result=~"failed|dropped"}[1h])) > 0
-          or sum by (channel) (openedge_notifications_total{result=~"failed|dropped"} > 0 unless openedge_notifications_total offset 1h) > 0
+          or sum by (channel) (max_over_time((openedge_notifications_total{result=~"failed|dropped"} > 0 unless openedge_notifications_total offset 2m
+            and on (job, instance) (process_start_time_seconds offset 2m or time() - process_start_time_seconds < 120))[1h:1m])) > 0
         labels:
           severity: critical
         annotations:
@@ -374,7 +380,8 @@ groups:
       - alert: InternalErrorRecovered
         expr: |
           sum by (where) (increase(openedge_panics_recovered_total[1h])) > 0
-          or sum by (where) (openedge_panics_recovered_total > 0 unless openedge_panics_recovered_total offset 1h) > 0
+          or sum by (where) (max_over_time((openedge_panics_recovered_total > 0 unless openedge_panics_recovered_total offset 2m
+            and on (job, instance) (process_start_time_seconds offset 2m or time() - process_start_time_seconds < 120))[1h:1m])) > 0
         labels:
           severity: warning
         annotations:
@@ -419,13 +426,14 @@ groups:
           description: "{{ $value }} values are waiting and nothing has been written for over 2 minutes."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historianstuck"
 
-      # The second half sees the first loss after a start, which has no earlier
-      # sample to be an increase of. Values the database rejects are apart, below.
+      # The second half sees the first loss, which has no earlier sample to be an
+      # increase of (as for AuditRecordsNotStored). Values the database rejects are apart, below.
       - alert: HistorianDroppingRows
         expr: |
           increase(openedge_historian_rows_dropped_total{reason!="rejected"}[10m]) > 0
-          or (openedge_historian_rows_dropped_total{reason!="rejected"} > 0
-            unless openedge_historian_rows_dropped_total{reason!="rejected"} offset 10m)
+          or max_over_time((openedge_historian_rows_dropped_total{reason!="rejected"} > 0
+            unless openedge_historian_rows_dropped_total{reason!="rejected"} offset 2m
+            and on (job, instance) (process_start_time_seconds offset 2m or time() - process_start_time_seconds < 120))[10m:1m])
         labels:
           severity: critical
         annotations:

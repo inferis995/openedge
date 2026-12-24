@@ -67,6 +67,18 @@ tests:
         eval_time: 2h
         exp_samples: [{labels: '{alertname="DiskWillFillSoon", mountpoint="/"}', value: 1}]
 
+  - name: a disk that lost 5 GB to an update and does not grow
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '240e9x1200'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '80e9x720 80e9-0.5e9x10 75e9x470'
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertstate="firing", alertname!="Watchdog"}[1200m])
+        eval_time: 1200m
+        exp_samples: []
+
   - name: inodes, and a file system that has none to count
     interval: 1m
     input_series:

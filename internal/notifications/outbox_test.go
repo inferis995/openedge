@@ -287,3 +287,29 @@ func TestSettings(t *testing.T) {
 		t.Error("a failed read of the settings switched the channels off")
 	}
 }
+
+// OpenEdge's own checks repeat a problem nobody was told about: they have to
+// know that nobody was.
+func TestTellSaysWhetherSomebodyIsTold(t *testing.T) {
+	event := &Event{OrgID: 1, Severity: "critical", Status: "ACTIVE"}
+	if dispatcher(nil).Tell(event) {
+		t.Error("told without a channel")
+	}
+	slack := &fakeChannel{name: "slack"}
+	d := dispatcher(nil, slack)
+	maintenance := true
+	d.MaintenanceCheck = func(int) bool { return maintenance }
+	if d.Tell(event) {
+		t.Error("told during a maintenance window")
+	}
+	maintenance = false
+	d.unread = true
+	if d.Tell(event) {
+		t.Error("told before the channels are known")
+	}
+	d.unread = false
+	if !d.Tell(event) {
+		t.Error("not told, with a channel ready")
+	}
+	eventually(t, "slack hears of it once", func() bool { return len(slack.events()) == 1 })
+}

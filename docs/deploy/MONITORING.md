@@ -80,7 +80,7 @@ modifica: `make monitoring-up` e `make monitoring-test-alert`.
 Per regole che le variabili non esprimono (turni, destinatari diversi per
 gravità) scrivere una propria configurazione di Alertmanager in
 `monitoring/alertmanager/custom.yml`: viene usata così com'è, e le variabili
-non contano più.
+non contano più. `make monitoring-up` riavvia ciò che ha la configurazione cambiata.
 
 ### Il server spento: segnale di vita
 
@@ -108,7 +108,8 @@ lo fa da solo.
 
 ## In coppia attivo/standby
 
-Il profilo va attivato su entrambi i server, ognuno con il proprio
+Il profilo va attivato su entrambi i server (`make monitoring-up`; `COMPOSE_FILE`
+nel `.env` come in [HIGH_AVAILABILITY.md](HIGH_AVAILABILITY.md)), ognuno con il proprio
 `ALERTMANAGER_SITE_NAME`: ciascuno controlla i propri servizi e la propria
 metà della replica (`ReplicationBroken`, `ReplicationLag`).
 
@@ -116,8 +117,11 @@ metà della replica (`ReplicationBroken`, `ReplicationLag`).
 
 Sono in `monitoring/alert.rules.yml`. `make monitoring-check` controlla la
 sintassi di tutta la configurazione ed esegue i test delle regole
-(`monitoring/tests/`); non serve che lo stack sia avviato. Poi
-`docker restart openedge-prometheus`.
+(`monitoring/tests/`); non serve che lo stack sia avviato. Poi `make monitoring-up`,
+che riavvia ciò che ha la configurazione cambiata.
+
+Un aggiornamento si ferma se trova file di OpenEdge modificati a mano, e dice quali:
+metterli da parte con `git stash` prima e `git stash pop` dopo.
 
 ## Cosa fare quando arriva un avviso
 
@@ -230,8 +234,8 @@ storico non è a rischio: Redis tiene solo i valori correnti.
 #### RedisEvictingKeys
 
 Redis ha finito i 256 MB che gli sono concessi. Con molte migliaia di tag può
-essere normale: alzare `--maxmemory` di `redis` in `docker-compose.yml`,
-restando sotto `REDIS_MEM_LIMIT`, poi `docker compose up -d redis`.
+essere normale: alzare `REDIS_MAXMEMORY` in `.env` (di partenza `256mb`), restando
+sotto `REDIS_MEM_LIMIT`, poi `docker compose up -d redis`.
 
 ### Broker MQTT
 
@@ -265,8 +269,11 @@ servono tutte, alzare `MOSQUITTO_MEM_LIMIT` in `.env`.
 #### CoreAPIDisconnectedFromBroker
 
 Se il broker è attivo, sta rifiutando core-api: il log di
-`openedge-mosquitto` dice perché. Di solito `MQTT_ADMIN_PASSWORD` è cambiata in
-`.env` senza riavviare entrambi: `docker compose up -d mosquitto core-api`.
+`openedge-mosquitto` dice perché. Di solito `MQTT_ADMIN_PASSWORD` è cambiata solo in
+`.env`: quella vera sta dentro il broker, che non la legge da lì. Rimettere in `.env`
+quella di prima e dare `docker compose up -d`; per cambiarla davvero, i comandi sono in
+[Password di esempio](ONPREM_OPERATOR_GUIDE.md#password-di-esempio-ancora-in-uso).
+Non riavviare core-api finché il broker è *unhealthy*: non ripartirebbe.
 
 ### API
 

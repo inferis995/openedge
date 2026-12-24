@@ -109,13 +109,19 @@ HA_PEER_IP=10.0.0.12                  # l'altro server
 HA_REPLICATION_PASSWORD=<lunga e casuale>
 OPENEDGE_HA_PEER_DSN=postgres://industrial_user:<password>@10.0.0.12:5432/industrial_edge?sslmode=disable
 POSTGRES_BIND=0.0.0.0                 # il peer deve raggiungere Postgres: limitarlo al solo peer con il firewall
+COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml   # ogni comando docker compose usa anche l'overlay
 ```
 
-Avviare su entrambi con l'overlay:
+Avviare su entrambi:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d
+docker compose up -d
 ```
+
+`COMPOSE_FILE` serve per ogni comando dato dopo (`make monitoring-up`, un riavvio,
+l'avvio al boot): senza l'overlay Postgres ripartirebbe senza le impostazioni della
+replica. Il ruolo del server invece non dipende dai file: basta `OPENEDGE_HA_MODE`
+nel `.env`.
 
 Sul **primario** (solo la prima volta) creare il login di replica:
 
@@ -134,10 +140,24 @@ HA_DISCARD_FIRST=1 deploy/ha/standby-init.sh   # quando il disco non contiene du
 
 Poi installare keepalived su entrambi gli host con
 `deploy/ha/keepalived.conf.example` (l'indirizzo virtuale usato da utenti ed
-edge box) e `deploy/ha/ha-notify.sh`: quando un server prende l'indirizzo
+edge box) e `ha-notify.sh`: quando un server prende l'indirizzo
 virtuale promuove il proprio database, e questo lo rende il server attivo.
 
-keepalived tiene l'indirizzo sul server il cui controllo, `deploy/ha/ha-check.sh`,
+I due script che keepalived esegue come root vanno in una cartella di root:
+
+```bash
+sudo install -D -o root -g root -m 755 -t /usr/local/libexec/openedge deploy/ha/ha-check.sh deploy/ha/ha-notify.sh
+sudo systemctl restart keepalived
+sudo journalctl -u keepalived --since -1min | grep -iE 'script|disabl'
+```
+
+keepalived non esegue script di root che un altro utente potrebbe cambiare, e la
+cartella di OpenEdge di solito è dell'operatore: lì li disabiliterebbe, con una sola
+riga nel log (`disabling`). Il server con il database fermo si terrebbe l'indirizzo, e
+lo standby lo prenderebbe senza diventare attivo. Ripetere `install` quando un
+aggiornamento li cambia.
+
+keepalived tiene l'indirizzo sul server il cui controllo, `ha-check.sh`,
 riesce: core-api risponde, il database risponde e, sul server attivo, **si riesce
 anche a scriverci** e c'è spazio sul disco. Fallito tre volte di fila (15 secondi)
 il server cede l'indirizzo. Chi ha installato keepalived con una versione
@@ -166,7 +186,13 @@ Prima lo **standby**, poi il server attivo, senza subentri nel mezzo:
    lo standby non scrive lo storico;
 2. verificare che la replica sia ripresa: `openedge system ha`, o
    `GET /api/system/ha`;
-3. sul server attivo: `make update`. Il suo backup automatico è quello che conta.
+3. sullo standby: `sudo systemctl stop keepalived`. Durante l'aggiornamento il server
+   attivo riavvia il database e resta fermo per più di 15 secondi: lo standby
+   subentrerebbe, e il server aggiornato andrebbe ricostruito;
+4. sul server attivo: `make update`, che chiede se il passo 3 è fatto. Il suo backup
+   automatico è quello che conta;
+5. sullo standby: `sudo systemctl start keepalived`. Tra il passo 3 e questo, un guasto
+   del server attivo non fa subentrare nessuno.
 
 L'ordine è obbligato: quando il server attivo aggiorna TimescaleDB dentro il
 database, lo standby riceve la modifica e deve già avere un'immagine che contiene

@@ -122,12 +122,15 @@ altro apparecchio, e una fuori dallo stabilimento o staccata dalla rete: un
 ransomware cifra anche il NAS che trova montato.
 
 - `make backup-to-usb USB=/media/disco` copia i più recenti dei due tipi su
-  qualsiasi cartella montata, li rilegge e ne controlla la somma.
+  qualsiasi cartella montata, li rilegge e ne controlla la somma. Se la cartella è sul
+  disco del server (di solito vuol dire che il NAS non è montato) si ferma con un
+  errore invece di riempire il server.
 - `make backup-full OUTPUT=/mnt/nas` scrive direttamente lì.
 - I backup automatici si copiano da soli su uno storage S3: [BACKUP.md](BACKUP.md).
 
 Si cancellano dopo `BACKUP_RETENTION_DAYS` giorni (30), e solo quando ne esiste uno
-nuovo riuscito.
+nuovo riuscito. Vale anche per le copie fatte da `backup-to-usb.sh`; quelle che
+`make backup-full OUTPUT=...` scrive altrove, anche.
 
 ## Ripristinare il database
 
@@ -201,8 +204,9 @@ passphrase).
 8. Controllare: accesso, ultimi valori, tutti i gateway collegati, un allarme di
    prova che arriva. Poi fare subito un `make backup-full` nuovo.
 
-Su un VPS i passi sono gli stessi: l'archivio ricorda che l'installazione usava
-`docker-compose.vps.yml`. Su Coolify gli script non girano: i volumi e le variabili
+Su un VPS e su una coppia i passi sono gli stessi: l'archivio ricorda con quali file
+girava l'installazione (`docker-compose.vps.yml`, `docker-compose.ha.yml`), e
+`make install-service` li usa anche per l'avvio al boot. Su Coolify gli script non girano: i volumi e le variabili
 sono suoi. Lì servono i backup automatici con copia su S3, e una copia delle variabili
 d'ambiente tenuta altrove (`ENCRYPTION_KEY` per prima).
 
