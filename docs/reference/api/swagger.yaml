@@ -1934,7 +1934,7 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Statistics of the history
+      summary: Analyze the history
       tags:
       - history
     post:
@@ -2001,7 +2001,7 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Statistics of the history
+      summary: Analyze the history
       tags:
       - history
   /api/history/events:

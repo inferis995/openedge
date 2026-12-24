@@ -113,83 +113,65 @@ func historyCaller(c *gin.Context) (history.Caller, bool) {
 func bindHistory(c *gin.Context) (r historyRequest, err error) {
 	if c.Request.Method == http.MethodPost {
 		d := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
-		d.DisallowUnknownFields() // a misspelt field would be ignored, and the answer be another one
-		if err := d.Decode(&r); err != nil {
+		d.DisallowUnknownFields() // a misspelled field would be ignored, and the answer be another one
+		if err = d.Decode(&r); err != nil {
 			return r, fmt.Errorf("the request is not valid: %w", err)
 		}
 		return r, nil
 	}
 	for name, values := range c.Request.URL.Query() {
-		v := strings.TrimSpace(strings.Join(values, ","))
-		if v == "" {
-			continue
-		}
-		number := func(to *int) error {
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				return fmt.Errorf("%s must be a number", name)
+		if v := strings.TrimSpace(strings.Join(values, ",")); v != "" {
+			if err = r.set(name, v); err != nil {
+				return r, err
 			}
-			*to = n
-			return nil
-		}
-		switch name {
-		case "tag_ids", "tag_id":
-			for _, s := range strings.Split(v, ",") {
-				id, convErr := strconv.Atoi(strings.TrimSpace(s))
-				if convErr != nil {
-					return r, fmt.Errorf("tag_ids must be numbers separated by commas")
-				}
-				r.TagIDs = append(r.TagIDs, id)
-			}
-		case "functions":
-			for _, s := range strings.Split(v, ",") {
-				r.Functions = append(r.Functions, history.Function(strings.TrimSpace(s)))
-			}
-		case "start":
-			r.Start = v
-		case "end":
-			r.End = v
-		case "tz":
-			r.TZ = v
-		case "mode":
-			r.Mode = v
-		case "points":
-			err = number(&r.Points)
-		case "interval":
-			r.Interval = v
-		case "limit":
-			err = number(&r.Limit)
-		case "line":
-			r.Line = history.Line(v)
-		case "bins":
-			err = number(&r.Bins)
-		case "format":
-			r.Format = v
-		case "layout":
-			r.Layout = v
-		case "labels":
-			b, convErr := strconv.ParseBool(v)
-			if convErr != nil {
-				return r, fmt.Errorf("labels must be true or false")
-			}
-			r.Labels = &b
-		case "separator":
-			r.Separator = v
-		case "decimal":
-			r.Decimal = v
-		case "times":
-			r.Times = v
-		case "lang":
-			r.Lang = v
-		case "org_id", "organization_id", "token", "_": // of the middleware
-		default:
-			return r, fmt.Errorf("unknown parameter %q", name)
-		}
-		if err != nil {
-			return r, err
 		}
 	}
 	return r, nil
+}
+
+// set takes a parameter of the address.
+func (r *historyRequest) set(name, v string) error {
+	texts := map[string]*string{
+		"start": &r.Start, "end": &r.End, "tz": &r.TZ, "mode": &r.Mode, "interval": &r.Interval, "line": (*string)(&r.Line),
+		"format": &r.Format, "layout": &r.Layout, "separator": &r.Separator, "decimal": &r.Decimal, "times": &r.Times, "lang": &r.Lang,
+	}
+	numbers := map[string]*int{"points": &r.Points, "limit": &r.Limit, "bins": &r.Bins}
+	switch name {
+	case "tag_ids", "tag_id":
+		for _, s := range strings.Split(v, ",") {
+			id, err := strconv.Atoi(strings.TrimSpace(s))
+			if err != nil {
+				return errors.New("tag_ids must be numbers separated by commas")
+			}
+			r.TagIDs = append(r.TagIDs, id)
+		}
+	case "functions":
+		for _, s := range strings.Split(v, ",") {
+			r.Functions = append(r.Functions, history.Function(strings.TrimSpace(s)))
+		}
+	case "labels":
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return errors.New("labels must be true or false")
+		}
+		r.Labels = &b
+	case "org_id", "organization_id", "token", "_": // of the middleware
+	default:
+		if to := texts[name]; to != nil {
+			*to = v
+			return nil
+		}
+		to := numbers[name]
+		if to == nil {
+			return fmt.Errorf("unknown parameter %q", name)
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("%s must be a number", name)
+		}
+		*to = n
+	}
+	return nil
 }
 
 // ask understands a request and loads its tags. It answers itself when the
@@ -366,7 +348,7 @@ func (h *HistoryHandler) Query(c *gin.Context) {
 
 // Analysis reports on some tags over a period.
 //
-// @Summary Statistics of the history
+// @Summary Analyze the history
 // @Description For each tag: average, standard deviation and percentiles weighted by time, extremes and when they were, change, counter increase, integral, slope, time in each state, time beyond each alarm threshold, part of the time with a usable value, longest silence. For several tags also how they move together (correlation, and the delay at which it is highest). The body of a POST can also have limits of its own, up to 20 for a tag: {"limits":{"12":[{"name":"warm","value":60,"above":true}]}}.
 // @Tags history
 // @Accept json
@@ -402,8 +384,8 @@ func (h *HistoryHandler) Analysis(c *gin.Context) {
 		return
 	}
 	for id, l := range a.Limits {
-		n, err := strconv.Atoi(id)
-		if err != nil || len(l) > 20 {
+		n, bad := strconv.Atoi(id)
+		if bad != nil || len(l) > 20 {
 			badHistory(c, "bad_request", errors.New("limits: up to 20 for each tag id"))
 			return
 		}

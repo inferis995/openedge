@@ -1163,7 +1163,7 @@ const docTemplate = `{
                 "tags": [
                     "history"
                 ],
-                "summary": "Statistics of the history",
+                "summary": "Analyze the history",
                 "parameters": [
                     {
                         "type": "integer",
@@ -1256,7 +1256,7 @@ const docTemplate = `{
                 "tags": [
                     "history"
                 ],
-                "summary": "Statistics of the history",
+                "summary": "Analyze the history",
                 "parameters": [
                     {
                         "type": "integer",

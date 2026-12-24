@@ -1152,7 +1152,7 @@
                 "tags": [
                     "history"
                 ],
-                "summary": "Statistics of the history",
+                "summary": "Analyze the history",
                 "parameters": [
                     {
                         "type": "integer",
@@ -1245,7 +1245,7 @@
                 "tags": [
                     "history"
                 ],
-                "summary": "Statistics of the history",
+                "summary": "Analyze the history",
                 "parameters": [
                     {
                         "type": "integer",

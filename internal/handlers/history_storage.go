@@ -69,6 +69,41 @@ type storageAnswer struct {
 	Historized    int   `json:"historized"`
 }
 
+// storageFilter is which tags a list is of.
+type storageFilter struct {
+	ids                    []int
+	gateway, limit, offset int
+	like                   string
+}
+
+func storageFilterOf(c *gin.Context) (f storageFilter, err error) {
+	f = storageFilter{ids: []int{}, limit: 200}
+	for _, p := range []struct {
+		name     string
+		to       *int
+		min, max int
+	}{{"gateway_id", &f.gateway, 1, math.MaxInt32}, {"limit", &f.limit, 1, 1000}, {"offset", &f.offset, 0, math.MaxInt32}} {
+		if s := c.Query(p.name); s != "" {
+			n, bad := strconv.Atoi(s)
+			if bad != nil || n < p.min || n > p.max {
+				return f, fmt.Errorf("%s must be between %d and %d", p.name, p.min, p.max)
+			}
+			*p.to = n
+		}
+	}
+	if s := c.Query("tag_ids"); s != "" {
+		for _, x := range strings.Split(s, ",") {
+			n, bad := strconv.Atoi(strings.TrimSpace(x))
+			if bad != nil {
+				return f, errors.New("tag_ids must be numbers separated by commas")
+			}
+			f.ids = append(f.ids, n)
+		}
+	}
+	f.like = "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(c.Query("q"))) + "%"
+	return f, nil
+}
+
 // List says how the tags are stored.
 //
 // @Summary Storage settings of the tags
@@ -90,36 +125,12 @@ func (h *StorageHandler) List(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var (
-		ctx                    = c.Request.Context()
-		ids                    = []int{}
-		gateway, limit, offset = 0, 200, 0
-	)
-	for _, p := range []struct {
-		name     string
-		to       *int
-		min, max int
-	}{{"gateway_id", &gateway, 1, math.MaxInt32}, {"limit", &limit, 1, 1000}, {"offset", &offset, 0, math.MaxInt32}} {
-		if s := c.Query(p.name); s != "" {
-			n, err := strconv.Atoi(s)
-			if err != nil || n < p.min || n > p.max {
-				badHistory(c, "bad_request", fmt.Errorf("%s must be between %d and %d", p.name, p.min, p.max))
-				return
-			}
-			*p.to = n
-		}
+	f, err := storageFilterOf(c)
+	if err != nil {
+		badHistory(c, "bad_request", err)
+		return
 	}
-	if s := c.Query("tag_ids"); s != "" {
-		for _, x := range strings.Split(s, ",") {
-			n, err := strconv.Atoi(strings.TrimSpace(x))
-			if err != nil {
-				badHistory(c, "bad_request", errors.New("tag_ids must be numbers separated by commas"))
-				return
-			}
-			ids = append(ids, n)
-		}
-	}
-	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(c.Query("q"))) + "%"
+	ctx := c.Request.Context()
 	const from = `
 		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id
@@ -127,7 +138,7 @@ func (h *StorageHandler) List(c *gin.Context) {
 		JOIN sites s ON s.id = a.site_id
 		WHERE (cardinality($1::int[]) = 0 OR t.id = ANY($1)) AND ` + history.Visible + `
 		  AND ($4 = 0 OR g.id = $4) AND (COALESCE(t.alias, '') ILIKE $5 OR t.code ILIKE $5 OR g.name ILIKE $5)`
-	args := []any{pq.Array(ids), who.Org, who.User, gateway, like}
+	args := []any{pq.Array(f.ids), who.Org, who.User, f.gateway, f.like}
 
 	out := storageAnswer{Tags: []*TagStorage{}, MaxIntervalS: models.DefaultHistorizeMaxIntervalS, RetentionDays: 365}
 	rows, err := h.db.QueryContext(ctx, `SELECT t.id, COALESCE(t.historize, false)`+from, args...)
@@ -139,7 +150,7 @@ func (h *StorageHandler) List(c *gin.Context) {
 	for rows.Next() {
 		var id int
 		var on bool
-		if err := rows.Scan(&id, &on); err != nil {
+		if err = rows.Scan(&id, &on); err != nil {
 			_ = rows.Close()
 			historyFailed(c, "storage", err)
 			return
@@ -149,7 +160,7 @@ func (h *StorageHandler) List(c *gin.Context) {
 			out.Historized++
 		}
 	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		historyFailed(c, "storage", err)
 		return
 	}
@@ -159,7 +170,7 @@ func (h *StorageHandler) List(c *gin.Context) {
 		SELECT t.id, COALESCE(NULLIF(t.alias, ''), t.code), t.code, s.name || ' / ' || a.name || ' / ' || g.name, t.data_type, COALESCE(t.eu_unit, ''),
 		       COALESCE(t.historize, false), t.historize_mode, COALESCE(t.historize_deadband, 0), t.historize_min_interval_ms, t.historize_max_interval_s,
 		       t.trend_line, t.value_labels`+from+`
-		ORDER BY s.name, a.name, g.name, COALESCE(NULLIF(t.alias, ''), t.code), t.id LIMIT $6 OFFSET $7`, append(args, limit, offset)...)
+		ORDER BY s.name, a.name, g.name, COALESCE(NULLIF(t.alias, ''), t.code), t.id LIMIT $6 OFFSET $7`, append(args, f.limit, f.offset)...)
 	if err != nil {
 		historyFailed(c, "storage", err)
 		return
@@ -170,7 +181,7 @@ func (h *StorageHandler) List(c *gin.Context) {
 		var t TagStorage
 		var most sql.NullInt64
 		var labels models.ValueLabels
-		if err := rows.Scan(&t.ID, &t.Name, &t.Code, &t.Path, &t.DataType, &t.Unit, &t.Historize, &t.Mode, &t.Deadband, &t.MinIntervalMs, &most,
+		if err = rows.Scan(&t.ID, &t.Name, &t.Code, &t.Path, &t.DataType, &t.Unit, &t.Historize, &t.Mode, &t.Deadband, &t.MinIntervalMs, &most,
 			&t.TrendLine, &labels); err != nil {
 			_ = rows.Close()
 			historyFailed(c, "storage", err)
@@ -185,12 +196,12 @@ func (h *StorageHandler) List(c *gin.Context) {
 		byID[t.ID] = &t
 		page = append(page, t.ID)
 	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		historyFailed(c, "storage", err)
 		return
 	}
 
-	if err := h.activity(ctx, &out, all, page, byID); err != nil {
+	if err = h.activity(ctx, &out, all, page, byID); err != nil {
 		historyFailed(c, "storage", err)
 		return
 	}
@@ -218,13 +229,13 @@ func (h *StorageHandler) activity(ctx context.Context, out *storageAnswer, all, 
 	for rows.Next() {
 		var id int
 		var at time.Time
-		if err := rows.Scan(&id, &at); err != nil {
+		if err = rows.Scan(&id, &at); err != nil {
 			return err
 		}
 		ms := at.UnixMilli()
 		byID[id].LastAt = &ms
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return err
 	}
 	settings, err := h.db.QueryContext(ctx, `SELECT key, value FROM global_settings WHERE key IN ('historian_retention_days', 'historian_max_interval_s')`)

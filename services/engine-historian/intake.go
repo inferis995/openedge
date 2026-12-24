@@ -118,8 +118,9 @@ func (s *HistorianService) rowsOf(m message) ([]historyRow, error) {
 // storeWaiting stores the readings that were left out for coming too soon and
 // turned out to be the last (all of them, at a stop).
 func (s *HistorianService) storeWaiting(all bool) {
-	for _, r := range s.base.due(time.Now(), all) {
-		s.history.add(&r)
+	rows := s.base.due(time.Now(), all)
+	for i := range rows {
+		s.history.add(&rows[i])
 	}
 }
 

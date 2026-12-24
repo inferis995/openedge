@@ -167,33 +167,19 @@ func (x *xlsxFile) end() error {
 	return x.w.Flush()
 }
 
-// summary writes what each tag did over the whole period, and when it had no
-// usable value.
-func (s *Store) summary(ctx context.Context, x *xlsxFile, tags []*Tag) error {
-	q := x.q
-	sheet, gaps := q.word("summary"), q.word("gaps")
-	head := []any{q.word("tag"), q.word("path"), q.word("address"), q.word("type"), q.word("unit")}
-	functions := []Function{Count, PercentGood, Average, Min, Max, StdDev, First, Last, Delta, Increase, Integral}
-	for _, f := range functions {
-		head = append(head, q.word(string(f)))
-	}
-	head = append(head, q.word("min_at"), q.word("max_at"), q.word("longest"))
-	if err := x.table(sheet, 1, head); err != nil {
-		return err
-	}
-	if err := x.table(gaps, 1, []any{q.word("tag"), q.word("path"), q.word("from"), q.word("to"), q.word("duration")}); err != nil {
-		return err
-	}
-	type result struct {
-		total   Bucket
-		silence int64
-		gaps    []piece
-		texts   []string
-	}
-	results := make([]result, len(tags))
-	lo, hi := q.Start.UnixMilli(), q.End.UnixMilli()
-	if err := Each(ctx, tags, func(ctx context.Context, i int, t *Tag) error {
-		c, r := &collector{tag: t}, &results[i]
+// total is what a tag did over a whole period: its figures, the longest time
+// without a reading, and when it had no usable value.
+type total struct {
+	bucket  Bucket
+	silence int64
+	gaps    []piece
+	texts   []string
+}
+
+func (s *Store) totals(ctx context.Context, tags []*Tag, lo, hi int64) ([]total, error) {
+	out := make([]total, len(tags))
+	return out, Each(ctx, tags, func(ctx context.Context, i int, t *Tag) error {
+		c, r := &collector{tag: t}, &out[i]
 		var at int64
 		w, err := s.walk(ctx, t, []int64{lo, hi}, calculationRows, func(w *walker) {
 			at = w.start()
@@ -212,33 +198,58 @@ func (s *Store) summary(ctx context.Context, x *xlsxFile, tags []*Tag) error {
 		if at < upTo {
 			r.gaps = append(r.gaps, piece{t0: at, t1: upTo})
 		}
-		r.total, r.silence, r.texts = w.buckets[0], c.silence(w, upTo), w.texts.names
+		r.bucket, r.silence, r.texts = w.buckets[0], c.silence(w, upTo), w.texts.names
 		return nil
-	}); err != nil {
+	})
+}
+
+// totalRow is a tag's line of the summary.
+func (x *xlsxFile) totalRow(t *Tag, r *total, functions []Function) []any {
+	row := []any{t.Name, t.Path, t.Code, t.DataType, t.Unit}
+	for _, f := range functions {
+		v := f.Of(&r.bucket)
+		switch {
+		case t.Text() && !forTexts[f] || math.IsNaN(v):
+			row = append(row, nil)
+		case t.Text() && (f == First || f == Last):
+			row = append(row, t.label(v, r.texts))
+		default:
+			row = append(row, excelize.Cell{StyleID: x.decimals(f.decimals(t)), Value: v})
+		}
+	}
+	if r.bucket.has && !t.Text() {
+		row = append(row, excelize.Cell{StyleID: x.time, Value: x.wall(r.bucket.MinAt)}, excelize.Cell{StyleID: x.time, Value: x.wall(r.bucket.MaxAt)})
+	} else {
+		row = append(row, nil, nil)
+	}
+	return append(row, excelize.Cell{StyleID: x.decimals(2), Value: float64(r.silence) / msPerHour})
+}
+
+// summary writes what each tag did over the whole period, and when it had no
+// usable value.
+func (s *Store) summary(ctx context.Context, x *xlsxFile, tags []*Tag) error {
+	q := x.q
+	sheet, gaps := q.word("summary"), q.word("gaps")
+	head := []any{q.word("tag"), q.word("path"), q.word("address"), q.word("type"), q.word("unit")}
+	functions := []Function{Count, PercentGood, Average, Min, Max, StdDev, First, Last, Delta, Increase, Integral}
+	for _, f := range functions {
+		head = append(head, q.word(string(f)))
+	}
+	head = append(head, q.word("min_at"), q.word("max_at"), q.word("longest"))
+	if err := x.table(sheet, 1, head); err != nil {
+		return err
+	}
+	if err := x.table(gaps, 1, []any{q.word("tag"), q.word("path"), q.word("from"), q.word("to"), q.word("duration")}); err != nil {
+		return err
+	}
+	results, err := s.totals(ctx, tags, q.Start.UnixMilli(), q.End.UnixMilli())
+	if err != nil {
 		return err
 	}
 	line := 2
 	for i, t := range tags {
 		r := &results[i]
-		row := []any{t.Name, t.Path, t.Code, t.DataType, t.Unit}
-		for _, f := range functions {
-			v := f.Of(&r.total)
-			switch {
-			case t.Text() && !forTexts[f] || math.IsNaN(v):
-				row = append(row, nil)
-			case t.Text() && (f == First || f == Last):
-				row = append(row, t.label(v, r.texts))
-			default:
-				row = append(row, excelize.Cell{StyleID: x.decimals(f.decimals(t)), Value: v})
-			}
-		}
-		if r.total.has && !t.Text() {
-			row = append(row, excelize.Cell{StyleID: x.time, Value: x.wall(r.total.MinAt)}, excelize.Cell{StyleID: x.time, Value: x.wall(r.total.MaxAt)})
-		} else {
-			row = append(row, nil, nil)
-		}
-		row = append(row, excelize.Cell{StyleID: x.decimals(2), Value: float64(r.silence) / msPerHour})
-		if err := x.line(sheet, i+2, row); err != nil {
+		if err := x.line(sheet, i+2, x.totalRow(t, r, functions)); err != nil {
 			return err
 		}
 		for _, g := range r.gaps {

@@ -39,8 +39,8 @@ func (f *feed) got() []string { return described(f.rows) }
 
 func described(rows []historyRow) []string {
 	out := []string{}
-	for _, r := range rows {
-		v := "-"
+	for i := range rows {
+		r, v := &rows[i], "-"
 		if r.value.Valid {
 			v = strconv.FormatFloat(r.value.Float64, 'g', -1, 64)
 		}

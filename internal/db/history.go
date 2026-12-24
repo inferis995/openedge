@@ -82,7 +82,7 @@ var rollups = []rollup{
 	{"tag_history_1d", "1 day", "7 days", "1 day", "1 hour"},
 }
 
-func (r rollup) create() string {
+func (r *rollup) create() string {
 	return fmt.Sprintf(`CREATE MATERIALIZED VIEW %s
 		WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
 		SELECT time_bucket(INTERVAL '%s', time) AS bucket, tag_id,

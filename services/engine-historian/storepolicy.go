@@ -157,32 +157,8 @@ func (b *baselines) offerLocked(t *TagInfo, r reading, now time.Time, longest ti
 		r.at = max(now.UnixMilli(), r.at+1)
 	}
 
-	switch {
-	case last.known && r.at < last.at:
-		// From before the last one stored (a device that sends its log, a
-		// link that was down): history nobody has. It is stored whatever the
-		// value, the state being about a later moment; if it is there
-		// already, it is left as it is or corrected. Of a bad period, one row
-		// here too.
-		again := r.quality == bad && last.lateBad && r.at >= last.lateAt
-		last.lateAt, last.lateBad = r.at, r.quality == bad
-		b.setLocked(t.ID, last)
-		if again {
-			return nil
-		}
-		row := r.row(t.ID)
-		row.replace = r.quality != bad
-		return []historyRow{row}
-
-	case last.known && r.at == last.at:
-		// The same instant: the same reading again, or a correction of it.
-		if last.value == r.value && last.quality == r.quality {
-			b.setLocked(t.ID, last)
-			return nil
-		}
-		row := b.storeLocked(t.ID, last, r)
-		row.replace = true
-		return []historyRow{row}
+	if last.known && r.at <= last.at {
+		return b.lateLocked(t.ID, &last, r)
 	}
 
 	store, before := t.wants(&last, r, longest)
@@ -191,11 +167,11 @@ func (b *baselines) offerLocked(t *TagInfo, r reading, now time.Time, longest ti
 			// Known to be bad already. It is the source that says so now: a
 			// link that comes back does not bring the old value with it.
 			last.ended, last.held, last.waiting, last.due = "", nil, nil, 0
-			b.setLocked(t.ID, last)
-			b.storedLocked(t.ID, last)
+			b.setLocked(t.ID, &last)
+			b.storedLocked(t.ID, &last)
 			return nil
 		}
-		b.waitLocked(t, last, r, now)
+		b.waitLocked(t, &last, r, now)
 		return nil
 	}
 	w := last.waiting
@@ -203,13 +179,40 @@ func (b *baselines) offerLocked(t *TagInfo, r reading, now time.Time, longest ti
 	if before && w != nil && w.at < r.at {
 		rows = append(rows, w.row(t.ID))
 	}
-	rows = append(rows, b.storeLocked(t.ID, last, r))
+	rows = append(rows, b.storeLocked(t.ID, &last, r))
 	if w != nil && w.at > r.at {
 		// It came out of order, and the newer one was left out for being
 		// like the last stored: it may not be like this one.
 		rows = append(rows, b.offerLocked(t, *w, now, longest)...)
 	}
 	return rows
+}
+
+// lateLocked takes a reading that is not newer than the last one stored.
+func (b *baselines) lateLocked(tagID int, last *baseline, r reading) []historyRow {
+	if r.at == last.at {
+		// The same instant: the same reading again, or a correction of it.
+		if last.value == r.value && last.quality == r.quality {
+			b.setLocked(tagID, last)
+			return nil
+		}
+		row := b.storeLocked(tagID, last, r)
+		row.replace = true
+		return []historyRow{row}
+	}
+	// From before the last one stored (a device that sends its log, a link that
+	// was down): history nobody has. It is stored whatever the value, the state
+	// being about a later moment; if it is there already, it is left as it is or
+	// corrected. Of a bad period, one row here too.
+	again := r.quality == bad && last.lateBad && r.at >= last.lateAt
+	last.lateAt, last.lateBad = r.at, r.quality == bad
+	b.setLocked(tagID, last)
+	if again {
+		return nil
+	}
+	row := r.row(tagID)
+	row.replace = r.quality != bad
+	return []historyRow{row}
 }
 
 // wants says whether a reading newer than the last one stored goes in, and
@@ -254,7 +257,7 @@ func (t *TagInfo) wants(last *baseline, r reading, longest time.Duration) (store
 // if it turns out to be the last (due). Without that a tag that goes to 80
 // half a second after a row, and is then silent for eight hours, would be 40
 // for eight hours.
-func (b *baselines) waitLocked(t *TagInfo, last baseline, r reading, now time.Time) {
+func (b *baselines) waitLocked(t *TagInfo, last *baseline, r reading, now time.Time) {
 	if last.waiting != nil && r.at < last.waiting.at {
 		return
 	}
@@ -267,15 +270,15 @@ func (b *baselines) waitLocked(t *TagInfo, last baseline, r reading, now time.Ti
 }
 
 // storeLocked makes a reading the tag's last one stored, and its row.
-func (b *baselines) storeLocked(tagID int, last baseline, r reading) historyRow {
+func (b *baselines) storeLocked(tagID int, last *baseline, r reading) historyRow {
 	next := baseline{value: r.value, quality: r.quality, at: r.at, known: true, heard: last.heard, lateAt: last.lateAt, lateBad: last.lateBad}
-	b.setLocked(tagID, next)
-	return b.rowLocked(tagID, next, r)
+	b.setLocked(tagID, &next)
+	return b.rowLocked(tagID, &next, r)
 }
 
 // rowLocked is a reading's row, that tells Redis of the state it leaves once
 // it is safe.
-func (b *baselines) rowLocked(tagID int, state baseline, r reading) historyRow {
+func (b *baselines) rowLocked(tagID int, state *baseline, r reading) historyRow {
 	row := r.row(tagID)
 	row.done = func(err error) {
 		if err == nil {
@@ -297,7 +300,7 @@ func (b *baselines) due(now time.Time, all bool) []historyRow {
 			continue
 		}
 		if last.due != 0 {
-			rows = append(rows, b.storeLocked(id, last, *last.waiting))
+			rows = append(rows, b.storeLocked(id, &last, *last.waiting))
 		}
 		delete(b.pending, id)
 	}
@@ -316,8 +319,8 @@ func (b *baselines) end(tagID int, cache valueCache, at time.Time, why string) [
 	if !last.known || last.quality == bad && !last.suspect {
 		if last.known && why == sourceOff && last.ended != sourceOff {
 			last.ended, last.held = sourceOff, nil
-			b.setLocked(tagID, last)
-			b.storedLocked(tagID, last)
+			b.setLocked(tagID, &last)
+			b.storedLocked(tagID, &last)
 		}
 		return nil
 	}
@@ -338,8 +341,8 @@ func (b *baselines) end(tagID int, cache valueCache, at time.Time, why string) [
 	if why == sourceOffline {
 		next.held = last.value
 	}
-	b.setLocked(tagID, next)
-	return append(rows, b.rowLocked(tagID, next, mark))
+	b.setLocked(tagID, &next)
+	return append(rows, b.rowLocked(tagID, &next, mark))
 }
 
 // resume takes up again, from a moment on, the value a tag had when its
@@ -355,7 +358,7 @@ func (b *baselines) resume(tagID int, cache valueCache, at time.Time) []historyR
 	if last.quality != bad || last.ended != sourceOffline || last.held == nil {
 		return nil
 	}
-	return []historyRow{b.storeLocked(tagID, last, reading{at: max(at.UnixMilli(), last.at+1), value: last.held, quality: uncertain, source: sourceHeld})}
+	return []historyRow{b.storeLocked(tagID, &last, reading{at: max(at.UnixMilli(), last.at+1), value: last.held, quality: uncertain, source: sourceHeld})}
 }
 
 // begin stores the value a tag has at the moment its history is switched on:
@@ -371,5 +374,5 @@ func (b *baselines) begin(tagID int, cache valueCache, held reading, now time.Ti
 	if last.known && held.at <= last.at {
 		held.at, held.source = max(now.UnixMilli(), last.at+1), sourceHeld
 	}
-	return []historyRow{b.storeLocked(tagID, last, held)}
+	return []historyRow{b.storeLocked(tagID, &last, held)}
 }

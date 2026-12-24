@@ -202,7 +202,7 @@ func (h *TagsHandler) Create(c *gin.Context) {
 		return
 	}
 
-	if err := checkStoring(req.HistorizeMode, req.HistorizeDeadband, req.HistorizeMinIntervalMs, req.HistorizeMaxIntervalS, req.TrendLine,
+	if err = checkStoring(req.HistorizeMode, req.HistorizeDeadband, req.HistorizeMinIntervalMs, req.HistorizeMaxIntervalS, req.TrendLine,
 		models.HistorizeOnChange, 0); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -257,7 +257,7 @@ func (h *TagsHandler) Create(c *gin.Context) {
 	}
 
 	var tag models.Tag
-	err = scanTag(h.db.QueryRow(
+	err = scanTag(h.db.QueryRowContext(c.Request.Context(),
 		`INSERT INTO tags AS t (gateway_id, code, alias, data_type, historize, historize_deadband, json_path, sort_order,
 		                   scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
 		                   scaling_clamp, eu_unit, eu_decimals, invert,
@@ -479,7 +479,7 @@ func (h *TagsHandler) Get(c *gin.Context) {
 	id := c.Param("id")
 
 	var tag models.Tag
-	err := scanTag(h.db.QueryRow(
+	err := scanTag(h.db.QueryRowContext(c.Request.Context(),
 		`SELECT `+tagColumns+`
 		 FROM tags t WHERE id = $1`,
 		id,
@@ -666,7 +666,7 @@ func (h *TagsHandler) Update(c *gin.Context) {
 		return
 	}
 
-	if err := checkStoring(req.HistorizeMode, req.HistorizeDeadband, req.HistorizeMinIntervalMs, req.HistorizeMaxIntervalS, req.TrendLine,
+	if err = checkStoring(req.HistorizeMode, req.HistorizeDeadband, req.HistorizeMinIntervalMs, req.HistorizeMaxIntervalS, req.TrendLine,
 		mode, least); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -803,7 +803,7 @@ func (h *TagsHandler) Update(c *gin.Context) {
 		` RETURNING ` + tagColumns
 
 	var tag models.Tag
-	err = scanTag(h.db.QueryRow(query, args...), &tag)
+	err = scanTag(h.db.QueryRowContext(c.Request.Context(), query, args...), &tag)
 
 	if err != nil {
 		if err == sql.ErrNoRows {

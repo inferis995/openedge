@@ -1868,6 +1868,8 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 // handleDataUpdate processes tag data updates from MQTT
 // Payload: TagPayload JSON; retained says the broker kept the message from
 // before: it is not news.
+//
+//nolint:gocyclo // one check per thing that can be wrong with a value
 func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *redis.Client) {
 	if redisClient == nil {
 		return

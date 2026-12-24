@@ -564,7 +564,7 @@ func (s *Store) walk(ctx context.Context, tag *Tag, bounds []int64, budget int64
 	}
 	for _, seg := range segs {
 		w.from = max(w.from, seg.from)
-		if err := s.read(ctx, tag, seg, &w.texts, func(g *group) error { w.add(g); return nil }); err != nil {
+		if err = s.read(ctx, tag, seg, &w.texts, func(g *group) error { w.add(g); return nil }); err != nil {
 			return nil, err
 		}
 	}
@@ -573,6 +573,6 @@ func (s *Store) walk(ctx context.Context, tag *Tag, bounds []int64, budget int64
 			return nil, err
 		}
 	}
-	w.walker.after(w.next)
+	w.after(w.next)
 	return w, nil
 }

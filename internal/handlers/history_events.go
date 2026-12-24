@@ -52,7 +52,7 @@ func (h *HistoryHandler) QueryEvents(c *gin.Context) {
 		return
 	}
 	a := asked{historyRequest: historyRequest{Start: c.Query("start"), End: c.Query("end")}, now: time.Now(), loc: loc}
-	if err := a.window(24 * time.Hour); err != nil {
+	if err = a.window(24 * time.Hour); err != nil {
 		badHistory(c, "period", err)
 		return
 	}
@@ -69,6 +69,7 @@ func (h *HistoryHandler) QueryEvents(c *gin.Context) {
 			return
 		}
 	}
+	//nolint:gosec // history.Visible is a constant; every value is an argument
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT e.time, e.status, COALESCE(e.message, ''), g.id, g.name
 		FROM system_events e

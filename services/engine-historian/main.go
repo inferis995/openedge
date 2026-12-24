@@ -634,17 +634,17 @@ type unsPayload struct {
 func tagInfoOf(t *uns.Tag) *TagInfo {
 	info := &TagInfo{ID: t.ID, OrganizationID: t.OrgID, Historize: t.Historize,
 		SiteID: t.SiteID, AreaID: t.AreaID, GatewayID: t.GatewayID, Path: t.Path(), Alias: t.Alias, Unit: t.Unit}
-	info.stored(t.Historizing, t.DataType, t.TrendLine, t.Labelled)
+	info.stored(t.Historizing, t.DataType, t.TrendLine, t.Labeled)
 	return info
 }
 
 // stored sets how the tag's readings are stored.
-func (t *TagInfo) stored(h models.Historizing, dataType, trendLine string, labelled bool) {
+func (t *TagInfo) stored(h models.Historizing, dataType, trendLine string, labeled bool) {
 	t.DataType, t.Mode, t.MinIntervalMs, t.MaxIntervalS = dataType, h.Mode, h.MinIntervalMs, h.MaxIntervalS
-	t.Linear = !labelled && history.LineOf(trendLine, dataType, nil) == history.Linear
+	t.Linear = !labeled && history.LineOf(trendLine, dataType, nil) == history.Linear
 	// States have no distance from one another: from 1 to 2 is a change
 	// whatever the deadband.
-	if dataType != "BOOL" && dataType != "STRING" && !labelled {
+	if dataType != "BOOL" && dataType != "STRING" && !labeled {
 		t.HistorizeDeadband = h.Deadband
 	}
 }
@@ -699,7 +699,9 @@ func (s *HistorianService) unsRows(m message) ([]historyRow, error) {
 // keep queues for the history the rows a value makes, if any. The message it
 // came with is acknowledged once they are safe.
 func (s *HistorianService) keep(tagInfo *TagInfo, p MQTTPayload, source string, arrived int64, tk *ticket) {
-	for _, r := range s.offer(tagInfo, p, source, arrived) {
+	rows := s.offer(tagInfo, p, source, arrived)
+	for i := range rows {
+		r := &rows[i]
 		stored := r.done
 		tk.hold()
 		r.done = func(err error) {
@@ -708,7 +710,7 @@ func (s *HistorianService) keep(tagInfo *TagInfo, p MQTTPayload, source string, 
 			}
 			tk.release()
 		}
-		s.history.add(&r)
+		s.history.add(r)
 	}
 }
 
