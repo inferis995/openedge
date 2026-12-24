@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
@@ -15,20 +17,55 @@ import (
 // The figures over a period, from the database: what the customers owe for
 // the services, what running by the bookings saved, the KPIs.
 
-// history reads a tag's samples over (from, to], led by the one held at from.
-func (st *Store) history(ctx context.Context, tag *int, from, to time.Time) ([]calc.Sample, error) {
-	if tag == nil || *tag <= 0 {
-		return nil, nil
+// maxSamples is the most samples of a tag read at once.
+var maxSamples = 500_000
+
+// stretches reads the tags' samples over (from, to] and gives them to fn,
+// each tag's led by the one held at the start. A period with more samples
+// than are read at once is given a stretch at a time, in order; what a tag
+// never had (or a tag not given) is empty.
+func (st *Store) stretches(ctx context.Context, tags []*int, from, to time.Time, fn func(samples [][]calc.Sample, from, to time.Time)) error {
+	samples := make([][]calc.Sample, len(tags))
+	for i, tag := range tags {
+		if tag == nil || *tag <= 0 {
+			continue
+		}
+		h, err := calc.History(ctx, st.DB, *tag, from.UnixMilli(), to.UnixMilli(), maxSamples)
+		if err != nil {
+			return err
+		}
+		if len(h) >= maxSamples {
+			half := from.Add(to.Sub(from) / 2).Truncate(time.Millisecond)
+			if half.Sub(from) < time.Second {
+				return fmt.Errorf("tag %d has more than %d samples in a second", *tag, maxSamples)
+			}
+			if err := st.stretches(ctx, tags, from, half, fn); err != nil {
+				return err
+			}
+			return st.stretches(ctx, tags, half, to, fn)
+		}
+		samples[i] = h
 	}
-	return calc.History(ctx, st.DB, *tag, from.UnixMilli(), to.UnixMilli(), 500_000)
+	fn(samples, from, to)
+	return nil
+}
+
+// elapsed is the part of [from, to) gone by now: a value held now is not
+// known to hold tomorrow. False when none is.
+func elapsed(from, to time.Time) (time.Time, bool) {
+	if now := time.Now(); now.Before(to) {
+		to = now
+	}
+	return to, to.After(from)
 }
 
 // price is the organization's price per kWh: the Energia pack's tariff at
-// the middle of the period when the pack is on and has one, else the
-// setting.
+// the middle of the period when the pack is on and has one in the settings'
+// currency, else the setting.
 func (st *Store) price(ctx context.Context, org int, s *Settings, from, to time.Time) (float64, string) {
 	if modules.Enabled(ctx, st.DB, org, modules.Energy) {
-		if p, ok := (&energy.Store{DB: st.DB}).ElectricityPriceAt(ctx, org, 0, from.Add(to.Sub(from)/2)); ok {
+		p, ok := (&energy.Store{DB: st.DB}).ElectricityPriceAt(ctx, org, 0, from.Add(to.Sub(from)/2))
+		if ok && strings.EqualFold(p.Currency, s.Currency) {
 			return p.EURPerKWh, "energy"
 		}
 	}
@@ -68,8 +105,16 @@ func (st *Store) ChargesOver(ctx context.Context, org int, from, to time.Time) (
 	}
 	rep := &ChargesReport{From: from, To: to, Currency: s.Currency, Services: services, ByCustomer: []Charge{}, ByBooking: []Charge{}, Sessions: []Session{}}
 	rep.PriceKWh, rep.PriceSource = st.price(ctx, org, &s, from, to)
+	to, begun := elapsed(from, to)
+	if !begun {
+		return rep, nil
+	}
+	threshold := map[int]float64{}
+	for i := range services {
+		threshold[services[i].ID] = services[i].RunThresholdKW
+	}
 	for i := range list {
-		sessions, err := st.sessions(ctx, org, &list[i], &s, from, to)
+		sessions, err := st.sessions(ctx, org, &list[i], &s, threshold, from, to)
 		if err != nil {
 			return nil, err
 		}
@@ -89,25 +134,10 @@ func (st *Store) ChargesOver(ctx context.Context, org int, from, to time.Time) (
 }
 
 // sessions is the use of one resource's services over [from, to), each
-// session attributed to its booking.
-func (st *Store) sessions(ctx context.Context, org int, r *Resource, s *Settings, from, to time.Time) ([]Session, error) {
-	var out []Session
-	for _, p := range r.Services {
-		run, err := st.history(ctx, p.RunTagID, from, to)
-		if err != nil {
-			return nil, err
-		}
-		power, err := st.history(ctx, p.PowerTagID, from, to)
-		if err != nil {
-			return nil, err
-		}
-		used := Sessions(run, power, from, to)
-		for i := range used {
-			used[i].Resource, used[i].Service = r.Code, p.Code
-		}
-		out = append(out, used...)
-	}
-	if len(out) == 0 {
+// service's power threshold by its id, every session (or piece of one)
+// attributed to its booking.
+func (st *Store) sessions(ctx context.Context, org int, r *Resource, s *Settings, threshold map[int]float64, from, to time.Time) ([]Session, error) {
+	if len(r.Services) == 0 {
 		return nil, nil
 	}
 	slack := s.Params(r).Lead
@@ -115,7 +145,27 @@ func (st *Store) sessions(ctx context.Context, org int, r *Resource, s *Settings
 	if err != nil {
 		return nil, err
 	}
-	return Attribute(out, list, slack), nil
+	by := shares(list, slack)
+	var out []Session
+	for _, p := range r.Services {
+		var used []Session
+		err := st.stretches(ctx, []*int{p.RunTagID, p.PowerTagID}, from, to, func(h [][]calc.Sample, from, to time.Time) {
+			run, power := h[0], h[1]
+			if p.RunTagID != nil && len(run) == 0 {
+				return // not known to run yet
+			}
+			used = append(used, attribute(Sessions(run, power, threshold[p.ServiceID], from, to), power, by)...)
+		})
+		if err != nil {
+			return nil, err
+		}
+		used = join(used)
+		for i := range used {
+			used[i].Resource, used[i].Service = r.Code, p.Code
+		}
+		out = append(out, used...)
+	}
+	return out, nil
 }
 
 // ResourceSavings is a resource's saving over a period.
@@ -254,7 +304,11 @@ func (st *Store) KPIsOver(ctx context.Context, org int, from, to time.Time) (*KP
 		FROM resource_bookings WHERE org_id = $1 AND from_at >= $2 AND from_at < $3`, org, from, to).Scan(&k.Bookings, &k.Cancelled, &k.People); err != nil {
 		return nil, err
 	}
-	if kwh, src, ok := st.energy(ctx, org, &s, from, to); ok {
+	kwh, src, err := st.energy(ctx, org, &s, from, to)
+	if err != nil {
+		return nil, err
+	}
+	if src != "" {
 		k.EnergyKWh, k.EnergySource = &kwh, src
 		if k.People > 0 {
 			v := r3(kwh / float64(k.People))
@@ -282,12 +336,12 @@ func (st *Store) KPIsOver(ctx context.Context, org int, from, to time.Time) (*KP
 		if r.AvailTagID == nil {
 			continue
 		}
-		hist, err := st.history(ctx, r.AvailTagID, from, to)
+		share, known, err := st.available(ctx, r, from, to)
 		if err != nil {
 			return nil, err
 		}
-		if avg, _, ok := calc.WindowAvg(hist, from.UnixMilli(), to.UnixMilli()); ok {
-			k.Availability[r.Code] = r2(100 * avg)
+		if known {
+			k.Availability[r.Code] = r2(100 * share)
 		}
 	}
 	k.UtilizationMean, k.AvailabilityMean = mean(k.Utilization), mean(k.Availability)
@@ -306,33 +360,64 @@ func mean(m map[string]float64) *float64 {
 	return &v
 }
 
-// energy is the organization's electricity over [from, to): the general
-// electricity meters of the Energia pack when it is on and has them (whole
-// days), else the configured energy counter tag.
-func (st *Store) energy(ctx context.Context, org int, s *Settings, from, to time.Time) (float64, string, bool) {
-	if modules.Enabled(ctx, st.DB, org, modules.Energy) {
-		if kwh, ok := st.metered(ctx, org, s.Location(), from, to); ok {
-			return kwh, "energy", true
-		}
+// available is the share of the time known of [from, to) a resource's
+// availability tag was on; false when none is known.
+func (st *Store) available(ctx context.Context, r *Resource, from, to time.Time) (float64, bool, error) {
+	to, begun := elapsed(from, to)
+	if !begun {
+		return 0, false, nil
 	}
-	if s.EnergyTagID != nil {
-		hist, err := st.history(ctx, s.EnergyTagID, from, to)
-		if err == nil {
-			if d, _, ok := calc.WindowCounterDelta(hist, from.UnixMilli(), to.UnixMilli(), 0); ok {
-				return r3(d), "counter", true
+	var on, known time.Duration
+	err := st.stretches(ctx, []*int{r.AvailTagID}, from, to, func(h [][]calc.Sample, from, to time.Time) {
+		calc.Segments(h[0], from.UnixMilli(), to.UnixMilli(), func(v float64, ms int64) {
+			d := time.Duration(ms) * time.Millisecond
+			if known += d; v > 0.5 {
+				on += d
 			}
+		})
+	})
+	if err != nil || known == 0 {
+		return 0, false, err
+	}
+	return on.Hours() / known.Hours(), true, nil
+}
+
+// energy is the organization's electricity over [from, to) and where it
+// comes from: the general electricity meters of the Energia pack when it is
+// on and has them (whole days), else the configured energy counter tag, else
+// "" (not known).
+func (st *Store) energy(ctx context.Context, org int, s *Settings, from, to time.Time) (float64, string, error) {
+	if modules.Enabled(ctx, st.DB, org, modules.Energy) {
+		if kwh, ok, err := st.metered(ctx, org, s.Location(), from, to); ok || err != nil {
+			return kwh, "energy", err
 		}
 	}
-	return 0, "", false
+	if s.EnergyTagID == nil {
+		return 0, "", nil
+	}
+	var sum, last float64
+	source := ""
+	err := st.stretches(ctx, []*int{s.EnergyTagID}, from, to, func(h [][]calc.Sample, _, _ time.Time) {
+		for _, x := range h[0] {
+			if x.Q != calc.Good {
+				continue
+			}
+			if source != "" {
+				sum += calc.CounterIncrement(last, x.V, 0)
+			}
+			last, source = x.V, "counter"
+		}
+	})
+	return r3(sum), source, err
 }
 
 // metered is the general electricity meters' energy over the days of
 // [from, to).
-func (st *Store) metered(ctx context.Context, org int, loc *time.Location, from, to time.Time) (float64, bool) {
+func (st *Store) metered(ctx context.Context, org int, loc *time.Location, from, to time.Time) (float64, bool, error) {
 	es := &energy.Store{DB: st.DB}
 	meters, err := es.ListMeters(ctx, org)
 	if err != nil {
-		return 0, false
+		return 0, false, err
 	}
 	p := energy.Period{From: from.In(loc).Format("2006-01-02"), To: to.In(loc).Format("2006-01-02")}
 	if p.To == p.From {
@@ -340,7 +425,7 @@ func (st *Store) metered(ctx context.Context, org int, loc *time.Location, from,
 	}
 	amounts, err := es.Amounts(ctx, org, p)
 	if err != nil {
-		return 0, false
+		return 0, false, err
 	}
 	total, found := 0.0, false
 	for i := range meters {
@@ -353,5 +438,5 @@ func (st *Store) metered(ctx context.Context, org int, loc *time.Location, from,
 			found = true
 		}
 	}
-	return r3(total), found
+	return r3(total), found, nil
 }

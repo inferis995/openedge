@@ -121,6 +121,7 @@ var resourceTables = []string{
 		name          TEXT NOT NULL DEFAULT '',
 		rate_per_hour DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (rate_per_hour >= 0),
 		price_kwh     DOUBLE PRECISION CHECK (price_kwh >= 0),
+		run_threshold_kw DOUBLE PRECISION NOT NULL DEFAULT 0.5 CHECK (run_threshold_kw >= 0),
 		created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		UNIQUE (org_id, code)
 	)`,
@@ -140,6 +141,7 @@ var resourceTables = []string{
 		power_kw         DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (power_kw >= 0),
 		fixed_start      TEXT NOT NULL DEFAULT '05:00',
 		fixed_end        TEXT NOT NULL DEFAULT '23:00',
+		fixed_days       INT[] NOT NULL DEFAULT '{0,1,2,3,4,5,6}',
 		avail_tag_id     INT REFERENCES tags(id) ON DELETE SET NULL,
 		mode             TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto','on','off')),
 		mode_until       TIMESTAMPTZ,
@@ -150,6 +152,9 @@ var resourceTables = []string{
 		created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		UNIQUE (org_id, code)
 	)`,
+	// One resource for each point commanded: two would switch it off under
+	// each other.
+	`CREATE UNIQUE INDEX IF NOT EXISTS idx_resources_command_tag ON resources (command_tag_id) WHERE command_tag_id IS NOT NULL`,
 	`CREATE TABLE IF NOT EXISTS resource_service_points (
 		resource_id  INT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
 		service_id   INT NOT NULL REFERENCES resource_services(id) ON DELETE CASCADE,

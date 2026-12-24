@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -102,7 +103,7 @@ func (h *ResourcesHandler) ListServices(c *gin.Context) { answer(c, h.Store.List
 
 // SaveService POST /api/resources/services, PUT /api/resources/services/:id.
 func (h *ResourcesHandler) SaveService(c *gin.Context) {
-	saveOne(c, h.Store.DB, &resources.Service{}, h.Store.SaveService, h.fail, "resources.service.save",
+	saveOne(c, h.Store.DB, &resources.Service{RunThresholdKW: resources.DefaultRunThresholdKW}, h.Store.SaveService, h.fail, "resources.service.save",
 		func(org int, s *resources.Service) map[string]interface{} {
 			return map[string]interface{}{"org_id": org, "service": s}
 		})
@@ -226,7 +227,15 @@ func (h *ResourcesHandler) Actions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	acts, err := h.Store.ListActions(c.Request.Context(), org, queryInt(c, "resource_id"), from, to)
+	id := 0
+	if v := c.Query("resource_id"); v != "" {
+		var err error
+		if id, err = strconv.Atoi(v); err != nil || id < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "resource_id is a resource's id"})
+			return
+		}
+	}
+	acts, err := h.Store.ListActions(c.Request.Context(), org, id, from, to)
 	if err != nil {
 		h.fail(c, err)
 		return

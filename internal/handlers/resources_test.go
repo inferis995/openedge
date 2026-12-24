@@ -36,6 +36,8 @@ func newResourcesFix(t *testing.T) *resourcesFix {
 	h := &ResourcesHandler{Store: &resources.Store{DB: f.db}, Kick: func() { f.kicks++ }}
 	f.r.Use(func(c *gin.Context) { c.Set(middleware.ContextKeyOrganizationID, 1) })
 	f.r.POST("/resources", h.SaveResource)
+	f.r.POST("/services", h.SaveService)
+	f.r.GET("/actions", h.Actions)
 	f.r.POST("/bookings", h.SaveBooking)
 	f.r.PUT("/bookings/:id", h.SaveBooking)
 	f.r.POST("/ingest", h.IngestBookings)
@@ -132,6 +134,14 @@ func TestResourceDefaultsAndPeriod(t *testing.T) {
 	f := newResourcesFix(t)
 	code, r := f.call(http.MethodPost, "/resources", `{"code":"s1"}`)
 	f.expect("only a code", code, r, "201 S1 true 1 0 write auto", "code", "enabled", "on_value", "off_value", "off_mode", "mode")
+	code, r = f.call(http.MethodPost, "/services", `{"code":"aria"}`)
+	f.expect("a service with only a code", code, r, "201 ARIA 0 <nil> 0.5", "code", "rate_per_hour", "price_kwh", "run_threshold_kw")
+	code, r = f.call(http.MethodPost, "/services", `{"code":"luce","run_threshold_kw":0}`)
+	f.expect("running at any power", code, r, "201 0", "run_threshold_kw")
+	for _, id := range []string{"x", "-1", "0", "1.5"} {
+		code, _ = f.call(http.MethodGet, "/actions?resource_id="+id, "")
+		f.expect("the commands of resource "+id, code, nil, "400")
+	}
 	code, _ = f.call(http.MethodPost, "/resources", `{"code":"s2","command_tag_id":21}`)
 	f.expect("another organization's tag", code, nil, "400")
 	code, _ = f.call(http.MethodGet, "/kpis?from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z", "")

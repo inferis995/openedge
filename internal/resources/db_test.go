@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/buildingstest"
+	"github.com/ralph/industrial-edge-middleware/internal/db"
 )
 
 // The store on a database: organization 1 has the tags 1 to 20 and site 1,
@@ -62,6 +64,20 @@ func (f *fix) resource(r *Resource) *Resource {
 	out, err := f.st.SaveResource(f.ctx, 1, 0, r)
 	f.must(err)
 	return out
+}
+
+// sent logs a command that went out, as the command loop does.
+func (f *fix) sent(r *Resource, on bool, at time.Time) {
+	f.t.Helper()
+	_, err := f.st.RecordAction(f.ctx, 1, r, on, "booking", nil, true, "", at)
+	f.must(err)
+}
+
+func (f *fix) state(id int) string {
+	f.t.Helper()
+	r, err := f.st.GetResource(f.ctx, 1, id)
+	f.must(err)
+	return r.State
 }
 
 // book imports CSV lines under the fields' own names.
@@ -122,14 +138,15 @@ func TestSettings(t *testing.T) {
 func TestServicesAndResources(t *testing.T) {
 	f := newFix(t)
 	price := 0.5
-	air := f.service(&Service{Code: "aria", Name: "Aria condizionata", RatePerHour: 25})
+	air := f.service(&Service{Code: "aria", Name: "Aria condizionata", RatePerHour: 25, RunThresholdKW: 0.15})
 	power := f.service(&Service{Code: "pwr", Name: "Corrente", PriceKWh: &price})
-	expect(t, "code", air.Code, "ARIA")
+	expect(t, "code, threshold", words(air.Code, air.RunThresholdKW), "ARIA 0.15")
 	_, err := f.st.SaveService(f.ctx, 1, 0, &Service{Code: "Aria"})
 	f.refused("the same code twice", err)
-	r := f.resource(&Resource{Code: "baia 3", Name: "Baia 3", Kind: "Banchina di carico", SiteID: intp(1), CommandTagID: intp(1), OnValue: 1, PowerKW: 20,
+	r := f.resource(&Resource{Code: "baia 3", Name: "Baia 3", Kind: "Banchina di carico", SiteID: intp(1), CommandTagID: intp(1), OnValue: 1, PowerKW: 20, FixedDays: []int{5, 1},
 		Services: []ServicePoint{{ServiceID: power.ID, PowerTagID: intp(3)}, {ServiceID: air.ID, RunTagID: intp(2)}}})
 	expect(t, "resource", words(r.Code, r.Kind, r.OffMode, r.FixedStart, r.Mode, len(r.Services), r.Services[0].Code, *r.Services[1].PowerTagID), "BAIA 3 Banchina di carico write 05:00 auto 2 ARIA 3")
+	expect(t, "its days", words(r.FixedDays), "[1 5]")
 	for _, c := range []struct {
 		what   string
 		change func(*Resource)
@@ -146,6 +163,8 @@ func TestServicesAndResources(t *testing.T) {
 		{"a service without tags", func(r *Resource) { r.Services = []ServicePoint{{ServiceID: air.ID}} }},
 		{"an unknown off mode", func(r *Resource) { r.OffMode = "boost" }},
 		{"a schedule that is not one", func(r *Resource) { r.FixedStart = "25:00" }},
+		{"an eighth day", func(r *Resource) { r.FixedDays = []int{1, 7} }},
+		{"a day twice", func(r *Resource) { r.FixedDays = []int{1, 1} }},
 	} {
 		bad := Resource{Code: "X"}
 		c.change(&bad)
@@ -162,7 +181,7 @@ func TestServicesAndResources(t *testing.T) {
 	f.must(err)
 	r, err = f.st.SaveResource(f.ctx, 1, r.ID, &Resource{Code: "BAIA 3", Services: []ServicePoint{{ServiceID: power.ID, PowerTagID: intp(3)}}})
 	f.must(err)
-	expect(t, "saved again", words(r.Mode, r.ModeBy, len(r.Services)), "off mario 1")
+	expect(t, "saved again", words(r.Mode, r.ModeBy, len(r.Services), r.FixedDays), "off mario 1 [0 1 2 3 4 5 6]")
 	f.must(f.st.DeleteService(f.ctx, 1, air.ID))
 	f.must(f.st.DeleteResource(f.ctx, 1, r.ID))
 	expect(t, "deleted", f.st.DeleteResource(f.ctx, 1, r.ID), ErrNotFound.Error())
@@ -267,14 +286,10 @@ func TestRenameTakesTheBookingsAlong(t *testing.T) {
 	f := newFix(t)
 	r := f.resource(&Resource{Code: "S1", CommandTagID: intp(1)})
 	f.book("A1;s1;;;" + f.t0(8, 0) + ";" + f.t0(9, 0) + ";;")
-	f.must(f.st.RecordAction(f.ctx, 1, r, true, "booking", nil, true, "", f.when(7, 30)))
+	f.sent(r, true, f.when(8, 0))
 	r, err := f.st.SaveResource(f.ctx, 1, r.ID, &Resource{Code: "Sala 1", CommandTagID: intp(1), Enabled: true})
 	f.must(err)
 	expect(t, "renamed", words(len(f.list("SALA 1")), len(f.list("S1")), r.State), "1 0 on")
-	// On another point its state is not known.
-	r, err = f.st.SaveResource(f.ctx, 1, r.ID, &Resource{Code: "Sala 1", CommandTagID: intp(2), Enabled: true})
-	f.must(err)
-	expect(t, "on another point", words(r.State == ""), "true")
 }
 
 func TestPlanAndSavings(t *testing.T) {
@@ -317,7 +332,7 @@ func TestPlanAndSavings(t *testing.T) {
 		on   bool
 		h, m int
 	}{{true, 7, 30}, {false, 9, 40}, {true, 14, 10}, {false, 15, 10}} {
-		f.must(f.st.RecordAction(f.ctx, 1, r, a.on, "booking", nil, true, "", f.when(a.h-24, a.m)))
+		f.sent(r, a.on, f.when(a.h-24, a.m))
 	}
 	saving("commanded", "commands 3.167 15.5 246.667 49.33 79.57")
 }
@@ -340,6 +355,9 @@ func TestChargesAndKPIs(t *testing.T) {
 	h(4, map[time.Time]float64{day: 1, at(12, 0): 0, at(18, 0): 1})
 	h(6, map[time.Time]float64{day: 0, at(12, 0): 4, at(14, 0): 0})
 	h(7, map[time.Time]float64{day: 100, at(12, 0): 160, at(23, 59): 200})
+	// Read a few samples at a time: the figures are the same.
+	defer func(n int) { maxSamples = n }(maxSamples)
+	maxSamples = 3
 	c, err := f.st.ChargesOver(f.ctx, 1, day, f.day)
 	f.must(err)
 	var got []string
@@ -360,9 +378,67 @@ func TestChargesAndKPIs(t *testing.T) {
 	f.must(err)
 	expect(t, "kpis", words(k.Bookings, k.Cancelled, k.People, *k.EnergyKWh, k.EnergySource, *k.KWhPerPerson, k.Availability["B1"], k.Utilization["B1"], *k.UtilizationMean),
 		"2 1 20 100 counter 5 75 30 30")
+	// A period not over yet stops at now: the service off since 20:30 does not
+	// run on to its end, nor is the resource available in the days to come.
+	h(2, map[time.Time]float64{f.day: 1})
+	now := time.Now()
+	c, err = f.st.ChargesOver(f.ctx, 1, f.day, f.day.Add(240*time.Hour))
+	f.must(err)
+	if ran := now.Sub(f.day).Hours(); len(c.Sessions) != 1 || c.Sessions[0].Hours < ran-0.01 || c.Sessions[0].Hours > ran+0.1 || !c.To.Equal(f.day.Add(240*time.Hour)) {
+		t.Errorf("running since midnight, %.3f hours: %+v to %v", ran, c.Sessions, c.To)
+	}
+	c, err = f.st.ChargesOver(f.ctx, 1, f.day.Add(48*time.Hour), f.day.Add(72*time.Hour))
+	f.must(err)
+	expect(t, "the day after tomorrow", words(len(c.Sessions), len(c.ByCustomer), c.Total), "0 0 0")
+	h(4, map[time.Time]float64{f.day.Add(-time.Minute): 0, f.day: 1})
+	k, err = f.st.KPIsOver(f.ctx, 1, f.day, f.day.Add(240*time.Hour))
+	f.must(err)
+	expect(t, "availability so far", k.Availability["B1"], "100")
+	k, err = f.st.KPIsOver(f.ctx, 1, f.day.Add(48*time.Hour), f.day.Add(72*time.Hour))
+	f.must(err)
+	expect(t, "availability of the future", len(k.Availability), "0")
 	rival, err := f.st.ChargesOver(f.ctx, 2, day, f.day)
 	f.must(err)
 	expect(t, "the rival's", words(rival.Total, len(rival.Services)), "0 0")
+}
+
+// The tariff of the Energia pack counts when it is in the currency of the
+// module's settings.
+func TestPriceInItsCurrency(t *testing.T) {
+	f := newFix(t)
+	db.MigrateEnergy(f.ctx, f.conn)
+	if _, err := f.conn.ExecContext(f.ctx, `UPDATE organization_modules SET enabled = true WHERE org_id = 1 AND module_key = 'energy'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.conn.ExecContext(f.ctx, `INSERT INTO energy_tariffs (org_id, name, carrier, currency, valid_from, prices)
+		VALUES (1, 'Luce', 'electricity', 'CHF', '2020-01-01', '{"": 0.3}')`); err != nil {
+		t.Fatal(err)
+	}
+	price := func() string {
+		c, err := f.st.ChargesOver(f.ctx, 1, f.day.Add(-24*time.Hour), f.day)
+		f.must(err)
+		return words(c.PriceKWh, c.PriceSource, c.Currency)
+	}
+	expect(t, "francs for euros", price(), "0.2 configured EUR")
+	s := DefaultSettings()
+	s.Currency = "chf"
+	f.must(f.st.PutSettings(f.ctx, 1, &s))
+	expect(t, "francs", price(), "0.3 energy CHF")
+}
+
+// A plan of another day still says what the resource should be doing now.
+func TestPlanOfAnotherDay(t *testing.T) {
+	f := newFix(t)
+	r := f.resource(&Resource{Code: "B1", CommandTagID: intp(1)})
+	f.book("A1;b1;;;"+f.t0(8, 0)+";"+f.t0(9, 0)+";;", "A2;b1;;;"+f.t0(14, 0)+";"+f.t0(15, 0)+";;")
+	s, err := f.st.GetSettings(f.ctx, 1)
+	f.must(err)
+	p, err := f.st.Plan(f.ctx, 1, r, &s, f.day.Add(48*time.Hour), f.day.Add(72*time.Hour), f.when(8, 30))
+	f.must(err)
+	if p.Next == nil {
+		t.Fatalf("%+v", p)
+	}
+	expect(t, "at 08:30", words(p.Desired, len(p.Windows), p.Next.Start.Equal(f.when(13, 30))), "on 0 true")
 }
 
 func TestOverrideAndActions(t *testing.T) {
@@ -387,13 +463,16 @@ func TestOverrideAndActions(t *testing.T) {
 	expect(t, "at its end", words(r.Mode, r.ModeUntil == nil), "auto true")
 	// The same failure at every round is one line, a new one another.
 	for i, detail := range []string{"no answer", "no answer", "no answer", "refused"} {
-		f.must(f.st.RecordAction(f.ctx, 1, r, true, "booking", nil, false, detail, f.when(8, i)))
+		fresh, err := f.st.RecordAction(f.ctx, 1, r, true, "booking", nil, false, detail, f.when(8, i))
+		f.must(err)
+		expect(t, fmt.Sprintf("failure %d is news", i), fresh, words(i == 0 || i == 3))
 	}
 	r, err = f.st.GetResource(f.ctx, 1, r.ID)
 	f.must(err)
 	expect(t, "state after failures", r.State == "", "true")
-	f.must(f.st.RecordAction(f.ctx, 1, r, true, "booking", nil, true, "", f.when(8, 5)))
-	f.must(f.st.RecordAction(f.ctx, 1, r, false, "booking", nil, false, "no answer", f.when(9, 0)))
+	f.sent(r, true, f.when(8, 5))
+	_, err = f.st.RecordAction(f.ctx, 1, r, false, "booking", nil, false, "no answer", f.when(9, 0))
+	f.must(err)
 	acts, err := f.st.ListActions(f.ctx, 1, r.ID, f.day, f.day.Add(24*time.Hour))
 	f.must(err)
 	var got []string
@@ -407,6 +486,100 @@ func TestOverrideAndActions(t *testing.T) {
 	orgs, err := f.st.Orgs(f.ctx)
 	f.must(err)
 	expect(t, "organizations to command", words(orgs), "[1]")
+}
+
+// A resource keeps being told what to do when what it is told changes: a
+// new value is sent, and the point it was switched on with is not left on.
+func TestTheCommandInForceFollowsItsResource(t *testing.T) {
+	f := newFix(t)
+	r := f.resource(&Resource{Code: "B1", CommandTagID: intp(1), OnValue: 21, OffValue: 16})
+	save := func(change func(*Resource)) error {
+		next, err := f.st.GetResource(f.ctx, 1, r.ID)
+		f.must(err)
+		change(next)
+		out, err := f.st.SaveResource(f.ctx, 1, r.ID, next)
+		if err == nil {
+			r = out
+		}
+		return err
+	}
+	f.sent(r, true, f.when(8, 0))
+	f.must(save(func(r *Resource) { r.Name, r.OffValue = "Baia", 15 }))
+	expect(t, "on, the off value changed", r.State, "on")
+	f.must(save(func(r *Resource) { r.OnValue = 22 }))
+	expect(t, "on, the on value changed: sent again", r.State == "", "true")
+	f.refused("another tag while the first is on", save(func(r *Resource) { r.CommandTagID = intp(2) }))
+	f.refused("no tag while the first is on", save(func(r *Resource) { r.CommandTagID = nil }))
+	f.refused("deleted while it is on", f.st.DeleteResource(f.ctx, 1, r.ID))
+	f.sent(r, true, f.when(8, 1))
+	f.refused("another tag while it is on", save(func(r *Resource) { r.CommandTagID = intp(2) }))
+	f.sent(r, false, f.when(9, 0))
+	f.must(save(func(r *Resource) { r.OnValue = 23 }))
+	expect(t, "off, the on value changed", r.State, "off")
+	f.must(save(func(r *Resource) { r.OffValue = 14 }))
+	expect(t, "off, the off value changed: sent again", r.State == "", "true")
+	f.sent(r, false, f.when(9, 1))
+	f.must(save(func(r *Resource) { r.OffMode = "release" }))
+	expect(t, "off, now by a release: sent again", r.State == "", "true")
+	f.sent(r, false, f.when(9, 2))
+	old := *r
+	f.must(save(func(r *Resource) { r.CommandTagID = intp(2) }))
+	expect(t, "another tag while it is off", r.State == "", "true")
+	// The command to the old tag was on its way.
+	f.sent(&old, true, f.when(9, 3))
+	expect(t, "a command to a tag it no longer has", f.state(r.ID) == "", "true")
+	// A resource whose commands are suspended is in the hands of who
+	// suspended them.
+	f.sent(r, true, f.when(9, 4))
+	f.must(save(func(r *Resource) { r.Enabled = false }))
+	f.must(save(func(r *Resource) { r.CommandTagID = intp(3) }))
+	f.must(f.st.DeleteResource(f.ctx, 1, r.ID))
+}
+
+// Off by hand holds the off value even where the bookings' off gives the
+// point back to its schedule, which could have it run.
+func TestForcedOffHoldsTheOffValue(t *testing.T) {
+	f := newFix(t)
+	r := f.resource(&Resource{Code: "B1", CommandTagID: intp(1), OffMode: "release"})
+	expect(t, "off for the bookings", r.Releases(), "true")
+	f.sent(r, false, f.when(8, 0))
+	until := time.Now().Add(time.Hour)
+	r, err := f.st.SetMode(f.ctx, 1, r.ID, ModeOff, &until, "mario")
+	f.must(err)
+	expect(t, "forced off after a release: sent again, written", words(r.State == "", r.Releases()), "true false")
+	f.sent(r, false, f.when(8, 1))
+	r, err = f.st.SetMode(f.ctx, 1, r.ID, ModeOff, &until, "luigi")
+	f.must(err)
+	expect(t, "forced off again", r.State, "off")
+	f.must(f.st.EndOverrides(f.ctx, until))
+	expect(t, "the override over: released", f.state(r.ID) == "", "true")
+	w := f.resource(&Resource{Code: "B2", CommandTagID: intp(2)})
+	f.sent(w, false, f.when(8, 0))
+	w, err = f.st.SetMode(f.ctx, 1, w.ID, ModeOff, nil, "mario")
+	f.must(err)
+	expect(t, "written either way", words(w.State, w.Releases()), "off false")
+}
+
+// Two resources on one point would switch it off under each other.
+func TestACommandTagIsOneResources(t *testing.T) {
+	f := newFix(t)
+	f.resource(&Resource{Code: "B1", CommandTagID: intp(1)})
+	_, err := f.st.SaveResource(f.ctx, 1, 0, &Resource{Code: "B2", CommandTagID: intp(1)})
+	f.refused("the tag of another resource", err)
+	expect(t, "it says whose", strings.Contains(fmt.Sprint(err), "B1"), "true")
+	f.resource(&Resource{Code: "B2"})
+	f.resource(&Resource{Code: "B3"})
+}
+
+func TestReleaseIsForBACnet(t *testing.T) {
+	f := newFix(t)
+	if _, err := f.conn.ExecContext(f.ctx, `UPDATE gateways SET driver_type = 'MODBUS_TCP' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.st.SaveResource(f.ctx, 1, 0, &Resource{Code: "B1", CommandTagID: intp(1), OffMode: "release"})
+	f.refused("a release on Modbus", err)
+	f.resource(&Resource{Code: "B1", CommandTagID: intp(1)})
+	f.resource(&Resource{Code: "B2", OffMode: "release"})
 }
 
 // answer serves one body to every request, and keeps the last one.

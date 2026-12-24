@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,7 +136,7 @@ func (s *Settings) validate() error {
 	if !finite(s.PriceKWh, 0, 1e5) {
 		return invalid("price_kwh must be 0 or more")
 	}
-	if s.Currency == "" {
+	if s.Currency = code(s.Currency); s.Currency == "" {
 		s.Currency = "EUR"
 	}
 	if len(s.Currency) > 8 {
@@ -258,10 +259,10 @@ func (st *Store) checkTags(ctx context.Context, org int, tags ...*int) error {
 	return nil
 }
 
-// duplicate says whether err is a unique constraint's.
-func duplicate(err error) bool {
+// duplicate says whether err is a unique constraint's ("" for any).
+func duplicate(err error, constraint string) bool {
 	var pe *pq.Error
-	return errors.As(err, &pe) && pe.Code == "23505"
+	return errors.As(err, &pe) && pe.Code == "23505" && (constraint == "" || pe.Constraint == constraint)
 }
 
 // affected is ErrNotFound when a change found no row.
@@ -279,7 +280,7 @@ func affected(res sql.Result, err error) error {
 
 // ListServices lists the organization's services.
 func (st *Store) ListServices(ctx context.Context, org int) ([]Service, error) {
-	rows, err := st.DB.QueryContext(ctx, `SELECT id, code, name, rate_per_hour, price_kwh FROM resource_services WHERE org_id = $1 ORDER BY code`, org)
+	rows, err := st.DB.QueryContext(ctx, `SELECT id, code, name, rate_per_hour, price_kwh, run_threshold_kw FROM resource_services WHERE org_id = $1 ORDER BY code`, org)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +299,7 @@ func (st *Store) ListServices(ctx context.Context, org int) ([]Service, error) {
 func scanService(sc interface{ Scan(...interface{}) error }) (Service, error) {
 	var s Service
 	var price sql.NullFloat64
-	if err := sc.Scan(&s.ID, &s.Code, &s.Name, &s.RatePerHour, &price); err != nil {
+	if err := sc.Scan(&s.ID, &s.Code, &s.Name, &s.RatePerHour, &price, &s.RunThresholdKW); err != nil {
 		return s, err
 	}
 	if price.Valid {
@@ -316,20 +317,23 @@ func (st *Store) SaveService(ctx context.Context, org, id int, s *Service) (*Ser
 	if !finite(s.RatePerHour, 0, 1e6) || s.PriceKWh != nil && !finite(*s.PriceKWh, 0, 1e5) {
 		return nil, invalid("rate_per_hour and price_kwh must be 0 or more")
 	}
-	const back = ` RETURNING id, code, name, rate_per_hour, price_kwh`
+	if !finite(s.RunThresholdKW, 0, 1e5) {
+		return nil, invalid("run_threshold_kw must be 0 or more")
+	}
+	const back = ` RETURNING id, code, name, rate_per_hour, price_kwh, run_threshold_kw`
 	var row *sql.Row
 	if id == 0 {
-		row = st.DB.QueryRowContext(ctx, `INSERT INTO resource_services (org_id, code, name, rate_per_hour, price_kwh) VALUES ($1, $2, $3, $4, $5)`+back,
-			org, s.Code, s.Name, s.RatePerHour, s.PriceKWh)
+		row = st.DB.QueryRowContext(ctx, `INSERT INTO resource_services (org_id, code, name, rate_per_hour, price_kwh, run_threshold_kw)
+			VALUES ($1, $2, $3, $4, $5, $6)`+back, org, s.Code, s.Name, s.RatePerHour, s.PriceKWh, s.RunThresholdKW)
 	} else {
-		row = st.DB.QueryRowContext(ctx, `UPDATE resource_services SET code = $3, name = $4, rate_per_hour = $5, price_kwh = $6
-			WHERE id = $1 AND org_id = $2`+back, id, org, s.Code, s.Name, s.RatePerHour, s.PriceKWh)
+		row = st.DB.QueryRowContext(ctx, `UPDATE resource_services SET code = $3, name = $4, rate_per_hour = $5, price_kwh = $6,
+			run_threshold_kw = $7 WHERE id = $1 AND org_id = $2`+back, id, org, s.Code, s.Name, s.RatePerHour, s.PriceKWh, s.RunThresholdKW)
 	}
 	out, err := scanService(row)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, ErrNotFound
-	case duplicate(err):
+	case duplicate(err, ""):
 		return nil, invalid("service %s exists already", s.Code)
 	case err != nil:
 		return nil, err
@@ -390,6 +394,9 @@ type Resource struct {
 	PowerKW    float64 `json:"power_kw"`
 	FixedStart string  `json:"fixed_start"`
 	FixedEnd   string  `json:"fixed_end"`
+	// FixedDays are the schedule's days, 0 Sunday to 6 Saturday (none given:
+	// every day).
+	FixedDays []int `json:"fixed_days"`
 	// AvailTagID is on while the resource can be used.
 	AvailTagID     *int           `json:"avail_tag_id"`
 	Services       []ServicePoint `json:"services"`
@@ -402,21 +409,27 @@ type Resource struct {
 }
 
 // Fixed is the resource's fixed schedule.
-func (r *Resource) Fixed() FixedSchedule { return FixedSchedule{Start: r.FixedStart, End: r.FixedEnd} }
+func (r *Resource) Fixed() FixedSchedule {
+	return FixedSchedule{Start: r.FixedStart, End: r.FixedEnd, Days: r.FixedDays}
+}
 
 const resourceCols = `id, org_id, code, name, kind, site_id, command_tag_id, on_value, off_value, off_mode, lead_min, lag_min,
-	power_kw, fixed_start, fixed_end, avail_tag_id, mode, mode_until, mode_by, state, state_changed_at, enabled`
+	power_kw, fixed_start, fixed_end, fixed_days, avail_tag_id, mode, mode_until, mode_by, state, state_changed_at, enabled`
 
 func scanResource(sc interface{ Scan(...interface{}) error }) (Resource, error) {
 	r := Resource{Services: []ServicePoint{}}
 	var site, command, avail sql.NullInt64
 	var lead, lag sql.NullFloat64
 	var until, changed sql.NullTime
+	var days pq.Int64Array
 	if err := sc.Scan(&r.ID, &r.OrgID, &r.Code, &r.Name, &r.Kind, &site, &command, &r.OnValue, &r.OffValue, &r.OffMode, &lead, &lag,
-		&r.PowerKW, &r.FixedStart, &r.FixedEnd, &avail, &r.Mode, &until, &r.ModeBy, &r.State, &changed, &r.Enabled); err != nil {
+		&r.PowerKW, &r.FixedStart, &r.FixedEnd, &days, &avail, &r.Mode, &until, &r.ModeBy, &r.State, &changed, &r.Enabled); err != nil {
 		return r, err
 	}
 	r.SiteID, r.CommandTagID, r.AvailTagID = intPtr(site), intPtr(command), intPtr(avail)
+	for _, d := range days {
+		r.FixedDays = append(r.FixedDays, int(d))
+	}
 	if lead.Valid {
 		r.LeadMin = &lead.Float64
 	}
@@ -526,7 +539,25 @@ func (r *Resource) validate() error {
 	if !r.Fixed().Valid() {
 		return invalid("fixed_start and fixed_end are HH:MM")
 	}
+	if err := r.days(); err != nil {
+		return err
+	}
 	return offered(r.Services)
+}
+
+// days checks the fixed schedule's days, every one when none is given.
+func (r *Resource) days() error {
+	if len(r.FixedDays) == 0 {
+		r.FixedDays = []int{0, 1, 2, 3, 4, 5, 6}
+	}
+	r.FixedDays = slices.Clone(r.FixedDays)
+	slices.Sort(r.FixedDays)
+	for i, d := range r.FixedDays {
+		if d < 0 || d > 6 || i > 0 && d == r.FixedDays[i-1] {
+			return invalid("fixed_days are days of the week, 0 (Sunday) to 6 (Saturday), each once")
+		}
+	}
+	return nil
 }
 
 // offered checks a resource's services.
@@ -547,6 +578,31 @@ func offered(services []ServicePoint) error {
 	return nil
 }
 
+// Releases says whether the resource is put off by giving its point back to
+// its own schedule. Not while it is forced off by hand: the schedule may have
+// it run.
+func (r *Resource) Releases() bool { return r.OffMode == "release" && r.Mode != ModeOff }
+
+// releasable checks that the command tag's point can be given back: only a
+// BACnet one has a schedule or a default to return to.
+func (st *Store) releasable(ctx context.Context, r *Resource) error {
+	if r.OffMode != "release" || nullInt(r.CommandTagID) == nil {
+		return nil
+	}
+	var driver string
+	if err := st.DB.QueryRowContext(ctx, `SELECT g.driver_type FROM tags t JOIN gateways g ON g.id = t.gateway_id WHERE t.id = $1`,
+		*r.CommandTagID).Scan(&driver); err != nil {
+		return err
+	}
+	if driver != BACnet {
+		return invalid("off_mode release is for BACnet command tags: with a %s one the off value is written (off_mode write)", driver)
+	}
+	return nil
+}
+
+// BACnet is the driver type of the gateways whose points can be released.
+const BACnet = "BACNET_IP"
+
 // refs checks that what the resource names is the organization's.
 func (st *Store) refs(ctx context.Context, org int, r *Resource) error {
 	tags := []*int{r.CommandTagID, r.AvailTagID}
@@ -556,6 +612,9 @@ func (st *Store) refs(ctx context.Context, org int, r *Resource) error {
 		ids = append(ids, int64(r.Services[i].ServiceID))
 	}
 	if err := st.checkTags(ctx, org, tags...); err != nil {
+		return err
+	}
+	if err := st.releasable(ctx, r); err != nil {
 		return err
 	}
 	var n int
@@ -576,8 +635,9 @@ func (st *Store) refs(ctx context.Context, org int, r *Resource) error {
 }
 
 // SaveResource creates (id 0) or replaces a resource. Its mode and state are
-// kept, but a new command tag has no state yet: it is commanded at the next
-// round. A new code takes its bookings along.
+// kept, unless what it was told last is not what it would be told now (another
+// command tag, another value): then it is commanded at the next round. A new
+// code takes its bookings along.
 func (st *Store) SaveResource(ctx context.Context, org, id int, r *Resource) (*Resource, error) {
 	if err := r.validate(); err != nil {
 		return nil, err
@@ -586,7 +646,7 @@ func (st *Store) SaveResource(ctx context.Context, org, id int, r *Resource) (*R
 		return nil, err
 	}
 	args := []interface{}{org, r.Code, r.Name, r.Kind, nullInt(r.SiteID), nullInt(r.CommandTagID), r.OnValue, r.OffValue, r.OffMode,
-		r.LeadMin, r.LagMin, r.PowerKW, r.FixedStart, r.FixedEnd, nullInt(r.AvailTagID), r.Enabled}
+		r.LeadMin, r.LagMin, r.PowerKW, r.FixedStart, r.FixedEnd, nullInt(r.AvailTagID), r.Enabled, pq.Array(r.FixedDays)}
 	err := st.inTx(ctx, func(tx *sql.Tx) error {
 		if err := lock(ctx, tx, org); err != nil {
 			return err
@@ -594,38 +654,43 @@ func (st *Store) SaveResource(ctx context.Context, org, id int, r *Resource) (*R
 		if id == 0 {
 			if err := tx.QueryRowContext(ctx, `
 				INSERT INTO resources (org_id, code, name, kind, site_id, command_tag_id, on_value, off_value, off_mode, lead_min, lag_min,
-					power_kw, fixed_start, fixed_end, avail_tag_id, enabled)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`, args...).Scan(&id); err != nil {
+					power_kw, fixed_start, fixed_end, avail_tag_id, enabled, fixed_days)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`, args...).Scan(&id); err != nil {
 				return err
 			}
-		} else if err := updateResource(ctx, tx, org, id, args); err != nil {
+		} else if err := updateResource(ctx, tx, org, id, r, args); err != nil {
 			return err
 		}
 		return servicePoints(ctx, tx, id, r.Services)
 	})
-	if duplicate(err) {
+	switch {
+	case duplicate(err, "idx_resources_command_tag"):
+		var other string
+		_ = st.DB.QueryRowContext(ctx, `SELECT code FROM resources WHERE command_tag_id = $1 AND org_id = $2`, nullInt(r.CommandTagID), org).Scan(&other)
+		return nil, invalid("resource %s has this command tag already: what one point switches is one resource", other)
+	case duplicate(err, ""):
 		return nil, invalid("resource %s exists already", r.Code)
-	}
-	if err != nil {
+	case err != nil:
 		return nil, err
 	}
 	return st.GetResource(ctx, org, id)
 }
 
-func updateResource(ctx context.Context, tx *sql.Tx, org, id int, args []interface{}) error {
-	var was string
-	err := tx.QueryRowContext(ctx, `SELECT code FROM resources WHERE id = $1 AND org_id = $2 FOR UPDATE`, id, org).Scan(&was)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
+func updateResource(ctx context.Context, tx *sql.Tx, org, id int, r *Resource, args []interface{}) error {
+	was, tag, on, err := inForce(ctx, tx, org, id)
 	if err != nil {
 		return err
+	}
+	if on && tag != nil && (r.CommandTagID == nil || *r.CommandTagID != *tag) {
+		return errOn(was, "before giving it another command tag")
 	}
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE resources SET code = $2, name = $3, kind = $4, site_id = $5, command_tag_id = $6, on_value = $7, off_value = $8,
 			off_mode = $9, lead_min = $10, lag_min = $11, power_kw = $12, fixed_start = $13, fixed_end = $14, avail_tag_id = $15,
-			enabled = $16, state = CASE WHEN command_tag_id IS DISTINCT FROM $6 THEN '' ELSE state END
-		WHERE org_id = $1 AND id = $17`, append(args, id)...); err != nil {
+			enabled = $16, fixed_days = $17,
+			state = CASE WHEN command_tag_id IS DISTINCT FROM $6 OR state = 'on' AND on_value <> $7
+				OR state = 'off' AND (off_value <> $8 OR off_mode <> $9) THEN '' ELSE state END
+		WHERE org_id = $1 AND id = $18`, append(args, id)...); err != nil {
 		return err
 	}
 	if now := args[1].(string); now != was {
@@ -647,9 +712,39 @@ func servicePoints(ctx context.Context, tx *sql.Tx, id int, points []ServicePoin
 	return nil
 }
 
-// DeleteResource deletes a resource; its bookings stay.
+// inForce locks a resource and answers its code, its command tag and whether
+// the module left it on: the last command that went out, while its commands
+// are not suspended (then it is in the hands of who suspended them).
+func inForce(ctx context.Context, tx *sql.Tx, org, id int) (string, *int, bool, error) {
+	var was string
+	var tag sql.NullInt64
+	var on bool
+	err := tx.QueryRowContext(ctx, `SELECT code, command_tag_id, enabled AND (state = 'on' OR state = '' AND COALESCE((SELECT a.action = 'on'
+			FROM resource_actions a WHERE a.resource_id = r.id AND a.ok ORDER BY a.at DESC, a.id DESC LIMIT 1), false))
+		FROM resources r WHERE id = $1 AND org_id = $2 FOR UPDATE`, id, org).Scan(&was, &tag, &on)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, false, ErrNotFound
+	}
+	return was, intPtr(tag), on, err
+}
+
+func errOn(resource, before string) error {
+	return invalid("%s is on: switch it off by hand %s, or suspend its commands and see to its point yourself", resource, before)
+}
+
+// DeleteResource deletes a resource that is not on; its bookings stay.
 func (st *Store) DeleteResource(ctx context.Context, org, id int) error {
-	return affected(st.DB.ExecContext(ctx, `DELETE FROM resources WHERE id = $1 AND org_id = $2`, id, org))
+	return st.inTx(ctx, func(tx *sql.Tx) error {
+		was, tag, on, err := inForce(ctx, tx, org, id)
+		if err != nil {
+			return err
+		}
+		if on && tag != nil {
+			return errOn(was, "before deleting it")
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM resources WHERE id = $1`, id)
+		return err
+	})
 }
 
 // Modes of a resource, and the states it is commanded to.
@@ -671,17 +766,24 @@ func (st *Store) SetMode(ctx context.Context, org, id int, mode string, until *t
 	if until != nil && !until.After(time.Now()) {
 		return nil, invalid("until is in the past")
 	}
-	if err := affected(st.DB.ExecContext(ctx, `UPDATE resources SET mode = $3, mode_until = $4, mode_by = $5 WHERE id = $1 AND org_id = $2`,
-		id, org, mode, until, by)); err != nil {
+	if err := affected(st.DB.ExecContext(ctx, `UPDATE resources SET `+heldOff("$3")+`, mode = $3, mode_until = $4, mode_by = $5
+		WHERE id = $1 AND org_id = $2`, id, org, mode, until, by)); err != nil {
 		return nil, err
 	}
 	return st.GetResource(ctx, org, id)
 }
 
+// heldOff has a resource that is off commanded again when it passes from the
+// bookings' off to one by hand, or back, and the two are not the same command
+// (Releases).
+func heldOff(mode string) string {
+	return `state = CASE WHEN state = 'off' AND off_mode = 'release' AND (mode = 'off') <> (` + mode + `::text = 'off') THEN '' ELSE state END`
+}
+
 // EndOverrides gives back to their bookings the resources whose override is
 // over.
 func (st *Store) EndOverrides(ctx context.Context, now time.Time) error {
-	_, err := st.DB.ExecContext(ctx, `UPDATE resources SET mode = 'auto', mode_until = NULL, mode_by = 'expired'
+	_, err := st.DB.ExecContext(ctx, `UPDATE resources SET `+heldOff("'auto'")+`, mode = 'auto', mode_until = NULL, mode_by = 'expired'
 		WHERE mode <> 'auto' AND mode_until <= $1`, now)
 	return err
 }
@@ -704,15 +806,18 @@ type Action struct {
 	At       time.Time `json:"at"`
 }
 
-// RecordAction logs a command and, when it was sent, the resource's state. A
-// command that fails again as it did, tried at every round, stays one line.
-func (st *Store) RecordAction(ctx context.Context, org int, r *Resource, on bool, reason string, booking *int64, ok bool, detail string, at time.Time) error {
+// RecordAction logs a command and, when it was sent, the resource's state,
+// unless the resource was changed meanwhile to be told something else. A
+// command that fails again as it did, tried at every round, stays one line;
+// fresh says it is a new one.
+func (st *Store) RecordAction(ctx context.Context, org int, r *Resource, on bool, reason string, booking *int64, ok bool, detail string,
+	at time.Time) (fresh bool, err error) {
 	action := ModeOff
 	if on {
 		action = ModeOn
 	}
 	detail = truncate(detail, 500)
-	return st.inTx(ctx, func(tx *sql.Tx) error {
+	err = st.inTx(ctx, func(tx *sql.Tx) error {
 		if !ok {
 			err := affected(tx.ExecContext(ctx, `UPDATE resource_actions SET attempts = attempts + 1, at = $4
 				WHERE id = (SELECT id FROM resource_actions WHERE resource_id = $1 AND org_id = $2 ORDER BY at DESC, id DESC LIMIT 1)
@@ -725,12 +830,16 @@ func (st *Store) RecordAction(ctx context.Context, org int, r *Resource, on bool
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, org, r.ID, action, reason, booking, ok, detail, at); err != nil {
 			return err
 		}
+		fresh = true
 		if !ok {
 			return nil
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE resources SET state = $3, state_changed_at = $4 WHERE id = $1 AND org_id = $2`, r.ID, org, action, at)
+		_, err := tx.ExecContext(ctx, `UPDATE resources SET state = $3, state_changed_at = $4 WHERE id = $1 AND org_id = $2
+			AND command_tag_id = $5 AND on_value = $6 AND off_value = $7 AND off_mode = $8 AND (mode = 'off') = $9`,
+			r.ID, org, action, at, nullInt(r.CommandTagID), r.OnValue, r.OffValue, r.OffMode, r.Mode == ModeOff)
 		return err
 	})
+	return fresh, err
 }
 
 func truncate(s string, n int) string {

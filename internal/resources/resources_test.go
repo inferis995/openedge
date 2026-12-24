@@ -170,6 +170,41 @@ func TestSavings(t *testing.T) {
 	}
 }
 
+// The clocks of some zones change at midnight: that day has no 00:00, and
+// the schedule's days still follow each other.
+func TestFixedScheduleWhereMidnightIsSkipped(t *testing.T) {
+	for zone, day := range map[string]string{"Atlantic/Azores": "2026-03-29", "America/Santiago": "2026-09-06", "America/Havana": "2026-03-08"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, _ := time.Parse("2006-01-02", day)
+		from := time.Date(d.Year(), d.Month(), d.Day()-2, 0, 0, 0, 0, loc)
+		to := time.Date(d.Year(), d.Month(), d.Day()+3, 0, 0, 0, 0, loc)
+		done := make(chan []Window, 1)
+		go func() { done <- FixedSchedule{Start: "08:00", End: "20:00"}.Windows(from, to, loc) }()
+		select {
+		case ws := <-done:
+			expect(t, zone, words(len(ws), Overlap(ws, from, to)), "5 60h0m0s")
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: it never ends", zone)
+		}
+	}
+}
+
+// A resource closed at the weekend is not open there: a night's hours belong
+// to the day they start on.
+func TestFixedScheduleDays(t *testing.T) {
+	// 2026-06-12 is a Friday.
+	from, to := at("2026-06-12 00:00"), at("2026-06-16 00:00")
+	office := FixedSchedule{Start: "08:00", End: "18:00", Days: []int{1, 2, 3, 4, 5}}
+	expect(t, "office", Overlap(office.Windows(from, to, rome), from, to), "20h0m0s")
+	night := FixedSchedule{Start: "22:00", End: "02:00", Days: []int{5}}
+	ws := night.Windows(from, to, rome)
+	expect(t, "Friday night", words(len(ws), ws[0].End.In(rome).Format("Mon 15:04")), "1 Sat 02:00")
+	expect(t, "every day", Overlap(FixedSchedule{Start: "08:00", End: "18:00"}.Windows(from, to, rome), from, to), "40h0m0s")
+}
+
 // read turns a CSV into bookings through a mapping and a format.
 func read(t *testing.T, csv string, m Mapping, f *Format) ([]*Change, []error) {
 	t.Helper()
@@ -298,33 +333,37 @@ func TestMerge(t *testing.T) {
 func TestUsageAndCharges(t *testing.T) {
 	t0 := at("2026-06-10 00:00")
 	ms := func(h float64) int64 { return t0.Add(time.Duration(h * float64(time.Hour))).UnixMilli() }
+	end := t0.Add(24 * time.Hour)
 	// Air at bay 1: 9:30–11:00 at 60 kW, 14:00–14:30 at 40 kW.
 	run := []calc.Sample{{Ts: ms(0), V: 0}, {Ts: ms(9.5), V: 1}, {Ts: ms(11), V: 0}, {Ts: ms(14), V: 1}, {Ts: ms(14.5), V: 0}}
 	power := []calc.Sample{{Ts: ms(0), V: 0}, {Ts: ms(9.5), V: 60}, {Ts: ms(11), V: 0}, {Ts: ms(14), V: 40}, {Ts: ms(14.5), V: 0}}
-	air := Sessions(run, power, t0, t0.Add(24*time.Hour))
+	air := Sessions(run, power, 0.5, t0, end)
 	if len(air) != 2 {
 		t.Fatalf("sessions %+v", air)
 	}
 	expect(t, "sessions", words(air[0].Hours, air[0].KWh, air[1].KWh), "1.5 90 20")
-	// Power without a running tag: on while above 0.5 kW.
-	plug := Sessions(nil, []calc.Sample{{Ts: ms(0), V: 0.1}, {Ts: ms(9.75), V: 30}, {Ts: ms(10.75), V: 0.2}}, t0, t0.Add(24*time.Hour))
+	// Power without a running tag: on while above the service's threshold.
+	plugged := []calc.Sample{{Ts: ms(0), V: 0.1}, {Ts: ms(9.75), V: 30}, {Ts: ms(10.75), V: 0.2}}
+	plug := Sessions(nil, plugged, 0.5, t0, end)
 	if len(plug) != 1 {
 		t.Fatalf("sessions %+v", plug)
 	}
 	expect(t, "session from the power", words(plug[0].Hours, plug[0].KWh), "1 30")
-	for i := range air {
-		air[i].Service = "AIR"
-	}
-	plug[0].Service = "PLUG"
+	expect(t, "a lamp of 200 W, threshold 0.15 kW", words(Sessions(nil, []calc.Sample{{Ts: ms(9), V: 0.2}, {Ts: ms(10), V: 0}}, 0.15, t0, end)[0].Hours), "1")
 	bookings := []Booking{booked(2, "2026-06-10 09:40", "2026-06-10 10:50"), booked(3, "2026-06-10 14:10", "2026-06-10 14:40"),
 		booked(4, "2026-06-10 13:30", "2026-06-10 14:30")}
 	bookings[0].Title, bookings[0].Customer = "Consegna 1", "Rossi"
 	bookings[1].Title, bookings[1].Customer = "Consegna 2", "Bianchi"
 	bookings[2].Cancelled = true // it would overlap most
-	sessions := Attribute(append(air, plug...), bookings, 30*time.Minute)
-	expect(t, "attributed", words(sessions[0].Booking, sessions[1].Booking, sessions[2].Customer), "Consegna 1 Consegna 2 Rossi")
+	air, plug = Attribute(air, power, bookings, 30*time.Minute), Attribute(plug, plugged, bookings, 30*time.Minute)
+	for i := range air {
+		air[i].Service = "AIR"
+	}
+	plug[0].Service = "PLUG"
+	sessions := append(air, plug...)
+	expect(t, "attributed", words(len(sessions), sessions[0].Booking, sessions[1].Booking, sessions[2].Customer), "3 Consegna 1 Consegna 2 Rossi")
 	// A session no booking overlaps.
-	night := Attribute([]Session{{Service: "AIR", Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour), Hours: 1, KWh: 1}}, bookings, 30*time.Minute)
+	night := Attribute([]Session{{Service: "AIR", Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour)}}, []calc.Sample{{Ts: ms(2), V: 1}}, bookings, 30*time.Minute)
 	expect(t, "at night, unattributed", words(night[0].Customer == "", night[0].BookingID), "true 0")
 	cheap := 0.1
 	byCustomer, byBooking := Charges(append(sessions, night...), []Service{{Code: "AIR", Name: "Aria", RatePerHour: 30},
@@ -339,6 +378,28 @@ func TestUsageAndCharges(t *testing.T) {
 	expect(t, "his plug", words(ro.Lines[1].Name, ro.Lines[1].Hours, ro.Lines[1].KWh, ro.Lines[1].EnergyCost, ro.Lines[1].Total), "Presa 1 30 3 23")
 	expect(t, "nobody's, last", words(byCustomer[2].Customer == "", byCustomer[2].Total), "true 30.25")
 	expect(t, "by booking, in time order", words(byBooking[0].Booking, byBooking[1].Booking), "Consegna 1 Consegna 2")
+}
+
+// A service that runs on across several bookings is cut at their edges: each
+// pays the time it had the resource, with a little before and after, the
+// hours nobody had it are nobody's.
+func TestASessionIsSharedAmongItsBookings(t *testing.T) {
+	t0 := at("2026-06-10 00:00")
+	ms := func(h float64) int64 { return t0.Add(time.Duration(h * float64(time.Hour))).UnixMilli() }
+	// On from 7 to 20: 10 kW until noon, 20 after.
+	power := []calc.Sample{{Ts: ms(7), V: 10}, {Ts: ms(12), V: 20}, {Ts: ms(20), V: 0}}
+	bookings := []Booking{booked(1, "2026-06-10 09:00", "2026-06-10 10:00"),
+		// Twenty minutes later, and it goes on past noon.
+		booked(2, "2026-06-10 10:20", "2026-06-10 13:00"),
+		// It overlaps the one before: that one was there first.
+		booked(3, "2026-06-10 12:30", "2026-06-10 14:00"),
+		booked(4, "2026-06-10 12:35", "2026-06-10 12:50")}
+	var got []string
+	for _, s := range Attribute(Sessions(nil, power, 0.5, t0, t0.Add(24*time.Hour)), power, bookings, 30*time.Minute) {
+		got = append(got, words(s.Start.In(rome).Format("15:04")+"-"+s.End.In(rome).Format("15:04"), s.BookingID, r3(s.Hours), r3(s.KWh)))
+	}
+	expect(t, "pieces", strings.Join(got, "; "), "07:00-08:30 0 1.5 15; 08:30-10:10 1 1.667 16.667; 10:10-13:00 2 2.833 38.333; "+
+		"13:00-14:30 3 1.5 30; 14:30-20:00 0 5.5 110")
 }
 
 // What the customers pay adds up: the lines to the bookings, the bookings

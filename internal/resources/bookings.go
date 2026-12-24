@@ -264,8 +264,9 @@ type Plan struct {
 	Bookings []Booking `json:"bookings"`
 	Windows  []Window  `json:"windows"`
 	Actions  []Action  `json:"actions"`
-	Desired  string    `json:"desired"`
-	Next     *Window   `json:"next,omitempty"`
+	// Desired and Next are of now, also when it is not in the period.
+	Desired string  `json:"desired"`
+	Next    *Window `json:"next,omitempty"`
 }
 
 // Plan is a resource's plan over [from, to): the windows that touch it, with
@@ -282,7 +283,16 @@ func (st *Store) Plan(ctx context.Context, org int, r *Resource, s *Settings, fr
 		return nil, err
 	}
 	ws := within(Windows(list, p), from, to)
-	return &Plan{Resource: *r, Bookings: calling(list, ws), Windows: ws, Actions: actions, Desired: Desired(r, ws, now), Next: Next(ws, now)}, nil
+	out := &Plan{Resource: *r, Bookings: calling(list, ws), Windows: ws, Actions: actions}
+	if now.Before(from) || !now.Before(to) {
+		// Now is not in the period: its windows are others.
+		if list, err = st.ListBookings(ctx, org, &BookingFilter{From: now.Add(-margin), To: now.Add(margin + 24*time.Hour), Resource: r.Code}); err != nil {
+			return nil, err
+		}
+		ws = Windows(list, p)
+	}
+	out.Desired, out.Next = Desired(r, ws, now), Next(ws, now)
+	return out, nil
 }
 
 // within is the windows that touch [from, to).

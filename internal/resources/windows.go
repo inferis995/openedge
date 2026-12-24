@@ -16,6 +16,7 @@
 package resources
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -217,11 +218,13 @@ func Intersect(a, b []Window) []Window {
 }
 
 // FixedSchedule is the timetable a resource would keep without its
-// bookings: every day from Start to End, local time ("05:00", "23:00"; an
-// End before the Start runs past midnight).
+// bookings: from Start to End, local time ("05:00", "23:00"; an End before
+// the Start runs past midnight), on its Days (0 Sunday to 6 Saturday; none:
+// every day).
 type FixedSchedule struct {
 	Start string `json:"start"`
 	End   string `json:"end"`
+	Days  []int  `json:"days"`
 }
 
 func clock(s string) (int, int, bool) {
@@ -248,20 +251,26 @@ func (s FixedSchedule) Windows(from, to time.Time, loc *time.Location) []Window 
 	if !ok1 || !ok2 || loc == nil {
 		return nil
 	}
-	lf := from.In(loc).AddDate(0, 0, -1)
+	lf := from.In(loc)
 	var out []Window
-	for d := time.Date(lf.Year(), lf.Month(), lf.Day(), 0, 0, 0, 0, loc); d.Before(to); d = time.Date(d.Year(), d.Month(), d.Day()+1, 0, 0, 0, 0, loc) {
+	// The days are counted at noon UTC: some zones have no midnight on the
+	// day their clocks change.
+	for d := time.Date(lf.Year(), lf.Month(), lf.Day()-1, 12, 0, 0, 0, time.UTC); ; d = d.AddDate(0, 0, 1) {
 		a := time.Date(d.Year(), d.Month(), d.Day(), sh, sm, 0, 0, loc)
+		if !a.Before(to) {
+			return out
+		}
+		if len(s.Days) > 0 && !slices.Contains(s.Days, int(d.Weekday())) {
+			continue
+		}
 		ed := d.Day()
 		if eh*60+em <= sh*60+sm {
 			ed++
 		}
-		b := time.Date(d.Year(), d.Month(), ed, eh, em, 0, 0, loc)
-		if b.After(from) && a.Before(to) {
+		if b := time.Date(d.Year(), d.Month(), ed, eh, em, 0, 0, loc); b.After(from) {
 			out = append(out, Window{Start: a, End: b})
 		}
 	}
-	return out
 }
 
 // Savings compares a resource run by its bookings with its fixed schedule

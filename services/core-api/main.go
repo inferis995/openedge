@@ -2356,6 +2356,9 @@ type writeTarget struct {
 	GatewayID int
 	Code      string
 	DataType  string
+	// QuietFailure leaves the audit of a write that fails to the caller (one
+	// that tries again at every round).
+	QuietFailure bool
 }
 
 // sendWrite checks a write the way every other path does (the gateway takes
@@ -2364,6 +2367,11 @@ type writeTarget struct {
 // caller issued it, so a write that sat in a queue upstream expires like any
 // other.
 func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value interface{}, issuedAt int64, via string, orgID int, topic string) error {
+	auditFailure := func(details map[string]interface{}) {
+		if !tag.QuietFailure {
+			audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: details})
+		}
+	}
 	// Convert the engineering-unit value the caller sent into what the device
 	// expects, exactly as the web UI, recipes and i3X do. This path used to
 	// skip it, so "50" for a tag scaled 0..27648 → 0..100 reached the register
@@ -2378,8 +2386,8 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
 		err := errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
-		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": err.Error()}})
+		auditFailure(map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": err.Error()})
 		return err
 	}
 	deviceValue, scaleErr := handlers.ToDeviceValue(context.Background(), db, tag.ID, value)
@@ -2390,8 +2398,8 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
 	if ierr := handlers.CheckInterlocks(context.Background(), tag.ID, value, fmt.Sprintf("%s:org-%d", via, orgID)); ierr != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, ierr)
-		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": ierr.Error()}})
+		auditFailure(map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": ierr.Error()})
 		return ierr
 	}
 
@@ -2422,7 +2430,7 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if err := mqttClient.Publish(driverTopic, string(cmdPayload)); err != nil {
 		log.Printf("[WRITE CMD] Failed to publish to driver: %v", err)
 		details["error"] = err.Error()
-		audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: false, Details: details})
+		auditFailure(details)
 		return err
 	}
 	audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: true, Details: details})

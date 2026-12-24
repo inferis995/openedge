@@ -23,6 +23,10 @@ func TestResourcesAreCommandedForTheirBookings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := b.db.ExecContext(ctx, `CREATE TABLE audit_logs (id BIGSERIAL PRIMARY KEY, user_id INT, username TEXT, action TEXT,
+		ip_address TEXT, user_agent TEXT, details JSONB, success BOOLEAN, org_id INT, created_at TIMESTAMPTZ DEFAULT NOW())`); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	for _, org := range []int{1, 2} {
 		if _, err := b.store.SaveBooking(ctx, org, resources.Record{resources.FExternalID: "B", resources.FResource: map[int]string{1: "R1", 2: "R21"}[org],
@@ -54,5 +58,11 @@ func TestResourcesAreCommandedForTheirBookings(t *testing.T) {
 	}
 	if got := log(2); got != "" {
 		t.Errorf("commands of an organization with the module off: %s", got)
+	}
+	// A failure that repeats at every round is in the audit log once.
+	var failures int
+	if err := b.db.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs WHERE action = 'tag.write' AND NOT success
+		AND details->>'error' = 'no broker'`).Scan(&failures); err != nil || failures != 2 {
+		t.Errorf("%d failures in the audit log, want 2 (%v)", failures, err)
 	}
 }

@@ -21,7 +21,13 @@ type Service struct {
 	RatePerHour float64 `json:"rate_per_hour"`
 	// PriceKWh is charged for its energy; nil: the organization's price.
 	PriceKWh *float64 `json:"price_kwh"`
+	// RunThresholdKW is the power above which it counts as running at a
+	// resource that has no running tag for it.
+	RunThresholdKW float64 `json:"run_threshold_kw"`
 }
+
+// DefaultRunThresholdKW is a service's threshold unless it is given one.
+const DefaultRunThresholdKW = 0.5
 
 // Session is a stretch of time a service ran at a resource.
 type Session struct {
@@ -36,18 +42,14 @@ type Session struct {
 	Customer  string    `json:"customer,omitempty"`
 }
 
-// RunThresholdKW is the power above which a service without a running tag
-// counts as running.
-const RunThresholdKW = 0.5
-
 // Sessions finds when a service ran over [from, to): from its running tag
-// (on above 0.5, sample and hold), or from its power above RunThresholdKW
-// when it has none. The energy of a session is the integral of its power
-// (kW → kWh); without a power tag a session has hours only.
-func Sessions(run, power []calc.Sample, from, to time.Time) []Session {
+// (on above 0.5, sample and hold), or from its power above threshold when it
+// has none. The energy of a session is the integral of its power (kW → kWh);
+// without a power tag a session has hours only.
+func Sessions(run, power []calc.Sample, threshold float64, from, to time.Time) []Session {
 	src, thr := run, 0.5
 	if len(src) == 0 {
-		src, thr = power, RunThresholdKW
+		src, thr = power, threshold
 	}
 	f, t := from.UnixMilli(), to.UnixMilli()
 	var out []Session
@@ -68,21 +70,22 @@ func Sessions(run, power []calc.Sample, from, to time.Time) []Session {
 		case on && start < 0:
 			start = at
 		case !on && start >= 0:
-			out = append(out, session(start, at, power))
+			out = append(out, session(time.UnixMilli(start), time.UnixMilli(at), power))
 			start = -1
 		}
 	}
 	if start >= 0 {
-		out = append(out, session(start, t, power))
+		out = append(out, session(time.UnixMilli(start), time.UnixMilli(t), power))
 	}
 	return out
 }
 
-func session(a, b int64, power []calc.Sample) Session {
-	s := Session{Start: time.UnixMilli(a).UTC(), End: time.UnixMilli(b).UTC()}
+func session(from, to time.Time, power []calc.Sample) Session {
+	s := Session{Start: from.UTC(), End: to.UTC()}
 	// Exact here: the bills round once, at the end.
-	s.Hours = float64(b-a) / 3_600_000
+	s.Hours = to.Sub(from).Hours()
 	if len(power) > 0 {
+		a, b := from.UnixMilli(), to.UnixMilli()
 		if kwh, _, ok := calc.WindowIntegral(slice(power, a, b), a, b); ok {
 			s.KWh = kwh
 		}
@@ -100,35 +103,109 @@ func slice(s []calc.Sample, a, b int64) []calc.Sample {
 	return s[i:j]
 }
 
-// Attribute charges each session to the booking of its resource it overlaps
-// most, within slack before and after (a service is often switched on a
-// little before the booking and off a little after). A session no booking
-// overlaps stays unattributed. The bookings are one resource's.
-func Attribute(sessions []Session, bookings []Booking, slack time.Duration) []Session {
-	out := make([]Session, len(sessions))
+// share is a stretch of time in which a booking pays for the services.
+type share struct {
+	from, to time.Time
+	booking  *Booking
+}
+
+// shares says who pays when, from one resource's bookings: each from its
+// start to its end (of bookings that overlap, the one that started first),
+// and up to slack before and after (a service is often switched on a little
+// before the booking and off a little after). A gap shorter than both slacks
+// is split halfway. In time order, without overlaps.
+func shares(bookings []Booking, slack time.Duration) []share {
+	var list []*Booking
+	for i := range bookings {
+		if b := &bookings[i]; !b.Cancelled && b.To.After(b.From) {
+			list = append(list, b)
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].From.Before(list[j].From) })
+	var out []share
+	for _, b := range list {
+		from := b.From
+		if n := len(out); n > 0 && out[n-1].to.After(from) {
+			from = out[n-1].to
+		}
+		if b.To.After(from) {
+			out = append(out, share{from: from, to: b.To, booking: b})
+		}
+	}
+	for i := range out {
+		if i == 0 {
+			out[i].from = out[i].from.Add(-slack)
+		}
+		if i == len(out)-1 {
+			out[i].to = out[i].to.Add(slack)
+			break
+		}
+		if gap := out[i+1].from.Sub(out[i].to); gap > 0 {
+			near := min(slack, gap/2)
+			out[i].to, out[i+1].from = out[i].to.Add(near), out[i+1].from.Add(-near)
+		}
+	}
+	return out
+}
+
+// Attribute cuts one service's sessions at the edges of its resource's
+// bookings and charges each piece to the booking that had the resource
+// (shares); what nobody had stays unattributed. The energy of each piece is
+// its own part of the power series.
+func Attribute(sessions []Session, power []calc.Sample, bookings []Booking, slack time.Duration) []Session {
+	return attribute(sessions, power, shares(bookings, slack))
+}
+
+func attribute(sessions []Session, power []calc.Sample, by []share) []Session {
+	var out []Session
+	add := func(s *Session, from, to time.Time, b *Booking) {
+		if !to.After(from) {
+			return
+		}
+		p := session(from, to, power)
+		p.Resource, p.Service = s.Resource, s.Service
+		if b != nil {
+			p.BookingID, p.Booking, p.Customer = b.ID, b.Label(), b.Customer
+		}
+		out = append(out, p)
+	}
 	for i := range sessions {
-		s := sessions[i]
-		best, bestD := -1, time.Duration(0)
-		for j := range bookings {
-			if bookings[j].Cancelled {
-				continue
+		s := &sessions[i]
+		at := s.Start
+		next := sort.Search(len(by), func(j int) bool { return by[j].to.After(at) })
+		for _, h := range by[next:] {
+			if !h.from.Before(s.End) {
+				break
 			}
-			a, b := bookings[j].From.Add(-slack), bookings[j].To.Add(slack)
-			if s.Start.After(a) {
-				a = s.Start
+			if h.from.After(at) {
+				add(s, at, h.from, nil)
+				at = h.from
 			}
-			if s.End.Before(b) {
-				b = s.End
+			end := h.to
+			if end.After(s.End) {
+				end = s.End
 			}
-			if d := b.Sub(a); d > bestD {
-				best, bestD = j, d
-			}
+			add(s, at, end, h.booking)
+			at = end
 		}
-		if best >= 0 {
-			b := &bookings[best]
-			s.BookingID, s.Booking, s.Customer = b.ID, b.Label(), b.Customer
+		add(s, at, s.End, nil)
+	}
+	return out
+}
+
+// join puts back together the pieces of a session read a stretch of time at
+// a time: one that starts when the one before ends, of the same booking.
+func join(pieces []Session) []Session {
+	var out []Session
+	for i := range pieces {
+		p := &pieces[i]
+		if n := len(out); n > 0 && out[n-1].End.Equal(p.Start) && out[n-1].BookingID == p.BookingID {
+			out[n-1].End = p.End
+			out[n-1].Hours += p.Hours
+			out[n-1].KWh += p.KWh
+			continue
 		}
-		out[i] = s
+		out = append(out, *p)
 	}
 	return out
 }
