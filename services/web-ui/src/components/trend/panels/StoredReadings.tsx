@@ -10,6 +10,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import { usePhone } from '@/hooks/usePhone';
 import { copyText } from '@/lib/copyText';
 import { toTabs } from '@/lib/historyAnalysis';
+import { historyError } from '@/lib/historyErrors';
 import { formatClock, formatDay, formatDuration, formatInstant, formatNumber, formatValue, MISSING, stateName, withUnit } from '@/lib/historyFormat';
 import { describeRows, needsMs, type ReadingsPage } from '@/lib/readingsPage';
 import { cn } from '@/lib/utils';
@@ -34,7 +35,7 @@ export function StoredReadings({ pens, period, tz, order, onInstant }: Props) {
     const phone = usePhone();
     const q = useStoredReadings(pens.map((p) => p.id), period, tz, order);
     const { data, error } = q;
-    if (error) return <ErrorState title={t('historyTools.readings.failed')} error={error} onRetry={() => void q.refetch()} />;
+    if (error) return <ErrorState title={t('historyTools.readings.failed')} error={historyError(error, t)} onRetry={() => void q.refetch()} />;
     if (!data) return <PageSkeleton rows={8} />;
 
     const one = data.tags.length === 1;

@@ -402,6 +402,13 @@
       "open": "Scegli i tag",
       "change": "Cambia tag",
       "remove": "Togli {{name}}"
+    },
+    "error": {
+      "read_failed": "Il server non è riuscito a leggere lo storico. Riprova tra poco; se succede ancora, scegli un periodo più corto o meno tag.",
+      "too_much": "In questo periodo ci sono troppe letture per calcolarle in una volta. Scegli un periodo più corto.",
+      "too_many_intervals": "Gli intervalli sono troppi per questo periodo. Sceglili più lunghi, o accorcia il periodo.",
+      "tags_not_found": "Alcuni tag non esistono più, o non li puoi vedere. Toglili dall'elenco.",
+      "busy": "Il server sta già preparando altri dati. Riprova tra qualche istante."
     }
   },
   "historyStorage": {

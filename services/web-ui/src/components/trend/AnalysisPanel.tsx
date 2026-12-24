@@ -11,6 +11,7 @@ import { StatesView } from '@/components/trend/panels/StatesView';
 import { StatsView } from '@/components/trend/panels/StatsView';
 import { useAnalysis } from '@/components/trend/panels/useAnalysis';
 import { MAX_ANALYSED } from '@/lib/historyAnalysis';
+import { historyError } from '@/lib/historyErrors';
 import { cn } from '@/lib/utils';
 
 export type AnalysisView = 'stats' | 'distribution' | 'states' | 'limits' | 'compare';
@@ -60,7 +61,7 @@ export function AnalysisPanel({ pens, period, tz, view, onViewChange, xy, onXyCh
                 {isFetching && data && <Loader2 size={16} className="shrink-0 animate-spin text-muted-foreground" aria-label={t('common.loading')} />}
             </div>
             {pens.length > MAX_ANALYSED && <p className="text-sm text-status-warning">{t('historyTools.analysis.first_only', { n: MAX_ANALYSED })}</p>}
-            {error && <ErrorState title={t('historyTools.analysis.failed')} error={error} onRetry={() => void refetch()} />}
+            {error && <ErrorState title={t('historyTools.analysis.failed')} error={historyError(error, t)} onRetry={() => void refetch()} />}
             {isPending && !error && <PageSkeleton rows={Math.min(6, pens.length)} />}
             {shared && !error && (
                 <div className={cn('transition-opacity', isPlaceholderData && 'opacity-60')} aria-busy={isPlaceholderData}>

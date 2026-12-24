@@ -8,6 +8,7 @@ import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { copyText } from '@/lib/copyText';
 import { toTabs } from '@/lib/historyAnalysis';
+import { historyError } from '@/lib/historyErrors';
 import { formatDay, formatFunction, formatInstant, formatNumber, integralUnit, MISSING } from '@/lib/historyFormat';
 import { cn } from '@/lib/utils';
 import { Pager } from './Pager';
@@ -42,7 +43,7 @@ export function IntervalValues({ pens, period, tz, order, interval, functions, o
     const q = useIntervalValues(pens.map((p) => p.id), period, tz, interval, functions);
     const [at, setAt] = useState({ of: '', page: 0 });
     const { data, error } = q;
-    if (error) return <ErrorState title={t('historyTools.readings.values_failed')} error={error} onRetry={() => void q.refetch()} />;
+    if (error) return <ErrorState title={t('historyTools.readings.values_failed')} error={historyError(error, t)} onRetry={() => void q.refetch()} />;
     if (!data) return <PageSkeleton rows={8} />;
 
     const tags = data.series;

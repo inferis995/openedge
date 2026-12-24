@@ -402,6 +402,13 @@
       "open": "Choose the tags",
       "change": "Change tags",
       "remove": "Remove {{name}}"
+    },
+    "error": {
+      "read_failed": "The server could not read the history. Try again shortly; if it happens again, choose a shorter period or fewer tags.",
+      "too_much": "There are too many readings in this period to work them out at once. Choose a shorter period.",
+      "too_many_intervals": "There are too many intervals in this period. Choose longer ones, or a shorter period.",
+      "tags_not_found": "Some tags no longer exist, or you may not see them. Remove them from the list.",
+      "busy": "The server is already preparing other data. Try again in a moment."
     }
   },
   "historyStorage": {

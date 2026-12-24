@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { historyApi, type HistoryFunction } from '@/api/history';
 import { MAX_ANALYSED } from '@/lib/historyAnalysis';
+import { retryHistory } from '@/lib/historyErrors';
 import { newestPage, oldestPage, type ReadingsPage } from '@/lib/readingsPage';
 import { useSettledPeriod } from './useAnalysis';
 
@@ -51,7 +52,7 @@ export function useStoredReadings(ids: number[], period: Period, tz: string, ord
         enabled: asked.length > 0 && p.to > p.from,
         placeholderData: keepPreviousData,
         staleTime: 60_000,
-        retry: 1,
+        retry: retryHistory,
     });
 
     const next = query.isPlaceholderData ? undefined : query.data?.next;
@@ -76,7 +77,7 @@ export function useIntervalValues(ids: number[], period: Period, tz: string, int
         enabled: asked.length > 0 && functions.length > 0 && p.to > p.from,
         placeholderData: keepPreviousData,
         staleTime: 60_000,
-        retry: 1,
+        retry: retryHistory,
     });
     return { ...query, period: p };
 }

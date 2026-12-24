@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { useCanExport } from '@/hooks/useCanExport';
 import { formatApiError } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
+import { historyError } from '@/lib/historyErrors';
 import {
     buildExport, estimateRows, exportProblem, loadChoice, MAX_ROWS, periodBounds, saveChoice, usefulIntervals, waysToFit,
     type ExportChoice, type ExportProblem,
@@ -311,7 +312,7 @@ function Problem({ problem, choice, bounds, tags, names, tz, onChange, onShorter
             break;
         default:
             title = t('historyTools.export.failed');
-            text = formatApiError(problem.error).message;
+            text = formatApiError(historyError(problem.error, t)).message;
             actions.push(action(t('common.retry'), onRetry));
     }
     return (

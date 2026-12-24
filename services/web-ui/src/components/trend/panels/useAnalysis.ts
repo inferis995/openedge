@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { historyApi, type HistoryLimit } from '@/api/history';
 import { MAX_ANALYSED } from '@/lib/historyAnalysis';
+import { retryHistory } from '@/lib/historyErrors';
 
 interface Period { from: number; to: number }
 
@@ -40,7 +41,7 @@ export function useAnalysis(ids: number[], period: Period, tz: string, limits: R
         enabled: asked.length > 0 && p.to > p.from,
         placeholderData: keepPreviousData,
         staleTime: 60_000,
-        retry: 1,
+        retry: retryHistory,
     });
     return { ...query, period: p };
 }

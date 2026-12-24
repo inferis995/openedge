@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { useCanExport } from '@/hooks/useCanExport';
+import { historyError } from '@/lib/historyErrors';
 import { MAX_SHOWN, trendAddress } from '@/lib/historyView';
 import type { TrendPeriod } from '@/lib/trendPeriod';
 import { cn } from '@/lib/utils';
@@ -99,7 +100,7 @@ function Chosen({ tags, onIds, onChange, period, span, tz }: Props & { tags: Lis
 function Brief({ ids, span, tz, onInstant }: { ids: number[]; span: Props['span']; tz: string; onInstant: (ms: number) => void }) {
     const { t } = useTranslation();
     const { data, error, isPlaceholderData, refetch } = useAnalysis(ids, span, tz, {});
-    if (error) return <ErrorState title={t('historyTools.analysis.failed')} error={error} onRetry={() => void refetch()} className="py-6" />;
+    if (error) return <ErrorState title={t('historyTools.analysis.failed')} error={historyError(error, t)} onRetry={() => void refetch()} className="py-6" />;
     if (!data) return <PageSkeleton rows={Math.min(3, ids.length)} />;
     const report = { ...data, tags: ids.flatMap((id) => data.tags.find((a) => a.id === id) ?? []) };
     return (
