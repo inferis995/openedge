@@ -123,9 +123,9 @@ func (w *historyWriter) start() {
 
 // add queues a row. A full queue makes the caller wait: the broker then
 // holds the messages, which is better than dropping them.
-func (w *historyWriter) add(r historyRow) {
+func (w *historyWriter) add(r *historyRow) {
 	r.at = r.at.Truncate(time.Millisecond) // what a payload's timestamp has, and the spool keeps
-	w.in <- r
+	w.in <- *r
 }
 
 // close writes what is queued, to the database or to the spool, and stops.
@@ -381,14 +381,14 @@ func (w *historyWriter) insertGood(ctx context.Context, rows []*historyRow, why 
 		if err != nil {
 			return err
 		}
+		if len(kept) == 0 {
+			return nil
+		}
 		if len(kept) < len(rows) {
-			if len(kept) == 0 {
-				return nil
+			if err = w.insert(ctx, kept); refused(err) {
+				err = w.insertGood(ctx, kept, err)
 			}
-			if err = w.insert(ctx, kept); !refused(err) {
-				return err
-			}
-			rows, why = kept, err
+			return err
 		}
 	}
 	for _, half := range [][]*historyRow{rows[:len(rows)/2], rows[len(rows)/2:]} {

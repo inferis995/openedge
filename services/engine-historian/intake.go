@@ -91,7 +91,7 @@ func (s *HistorianService) subscribe(c *mqtt.Client) {
 func (s *HistorianService) park(m message, t *ticket) {
 	t.park.Do(func() {
 		t.hold()
-		s.history.add(historyRow{msg: &m, done: func(error) { t.release() }})
+		s.history.add(&historyRow{msg: &m, done: func(error) { t.release() }})
 	})
 }
 

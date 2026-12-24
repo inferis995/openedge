@@ -131,7 +131,7 @@ func TestHistoryWriter(t *testing.T) {
 		if i == 7 {
 			r.value, r.source = sql.NullFloat64{}, "offline"
 		}
-		w.add(r)
+		w.add(&r)
 	}
 	w.close()
 	var n, nulls int
@@ -158,7 +158,7 @@ func TestHistoryWriterBadRow(t *testing.T) {
 		if i == 42 {
 			tag = 999 // no such tag
 		}
-		w.add(historyRow{at: now.Add(time.Duration(i) * time.Millisecond), tagID: tag, source: "mqtt",
+		w.add(&historyRow{at: now.Add(time.Duration(i) * time.Millisecond), tagID: tag, source: "mqtt",
 			value: sql.NullFloat64{Float64: 1, Valid: true}, done: func(err error) {
 				if err == nil {
 					atomic.AddInt64(&saved, 1)
@@ -172,5 +172,35 @@ func TestHistoryWriterBadRow(t *testing.T) {
 	_ = db.QueryRowContext(context.Background(), `SELECT count(*) FROM tag_history`).Scan(&n)
 	if n != 99 || saved != 99 || failed != 1 {
 		t.Errorf("stored %d, saved %d, failed %d", n, saved, failed)
+	}
+}
+
+// The one value left of a batch, once those of deleted tags are out, is
+// refused for a reason of its own.
+func TestHistoryWriterTwoReasonsToRefuse(t *testing.T) {
+	db := testSchema(t)
+	for _, q := range []string{
+		`ALTER TABLE tag_history ADD CONSTRAINT fk FOREIGN KEY (tag_id) REFERENCES tags(id)`,
+		`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'not this one'; END $$`,
+		`CREATE TRIGGER refuse AFTER INSERT ON tag_history FOR EACH ROW WHEN (NEW.value > 1000) EXECUTE FUNCTION refuse()`,
+	} {
+		if _, err := db.ExecContext(context.Background(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := newHistoryWriter(db)
+	w.maxDelay = 50 * time.Millisecond
+	w.start()
+	var failed atomic.Int64
+	refusal := func(err error) {
+		if err != nil {
+			failed.Add(1)
+		}
+	}
+	w.add(&historyRow{at: time.Now(), tagID: 999, source: "mqtt", value: sql.NullFloat64{Float64: 1, Valid: true}, done: refusal})
+	w.add(&historyRow{at: time.Now(), tagID: 1, source: "mqtt", value: sql.NullFloat64{Float64: 5000, Valid: true}, done: refusal})
+	w.close()
+	if n := failed.Load(); n != 2 || w.health.rejected.Load() != 2 {
+		t.Errorf("%d values refused of 2, %d counted", n, w.health.rejected.Load())
 	}
 }

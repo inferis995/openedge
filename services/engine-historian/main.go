@@ -497,7 +497,7 @@ func (s *HistorianService) handleHealthMessage(d mqtt.Delivery) {
 			s.park(m, t)
 		}
 		for _, r := range rows {
-			s.history.add(r)
+			s.history.add(&r)
 		}
 		t.release()
 	}) {
@@ -740,7 +740,7 @@ func (s *HistorianService) keep(tagInfo *TagInfo, v interface{}, ts int64, q int
 		stored(err)
 		tk.release()
 	}
-	s.history.add(r)
+	s.history.add(&r)
 }
 
 // row decides whether a value goes into the history, against the tag's last
@@ -971,7 +971,7 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 		t.hold()
 		if !s.later(func() {
 			for _, r := range s.offlineMarkers(s.deadTags(topicInfo), m.At) {
-				s.history.add(r)
+				s.history.add(&r)
 			}
 			t.release()
 		}) {
@@ -1092,11 +1092,11 @@ func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), device
 func (s *HistorianService) sparkplugRows(m message) ([]historyRow, error) {
 	topicInfo, err := sparkplug.ParseTopic(m.Topic)
 	if err != nil {
-		return nil, nil
+		return nil, nil //nolint:nilerr // not a value, now or later
 	}
 	payload, err := sparkplug.DecodePayloadProtobuf(m.Payload)
 	if err != nil {
-		return nil, nil
+		return nil, nil //nolint:nilerr // the same
 	}
 	var rows []historyRow
 	for i := range payload.Metrics {
