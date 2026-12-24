@@ -13,6 +13,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -67,6 +68,7 @@ func testDB(t *testing.T) *sql.DB {
 			t.Fatalf("%s: %v", q, qerr)
 		}
 	}
+	historytest.Extend(t, d)
 	db.MigrateReports(ctx, d)
 	db.MigrateEnergy(ctx, d)
 	return d
@@ -140,7 +142,8 @@ func checkMeterTenancy(t *testing.T, st *Store, mainID int) {
 }
 
 // checkDay computes a Monday, 2025-06-09, in Rome: the main counter grows
-// 10 kWh an hour, the line 4, the HVAC draws 3 kW; readings at hh:30.
+// 10 kWh an hour, the line 4, the HVAC draws 3 kW; readings at hh:30, so that
+// every edge of the day and of its bands falls between two of them.
 func checkDay(t *testing.T, d *sql.DB, st *Store, rome *time.Location) *Node {
 	ctx := context.Background()
 	day := "2025-06-09"
@@ -152,7 +155,8 @@ func checkDay(t *testing.T, d *sql.DB, st *Store, rome *time.Location) *Node {
 	}
 	ins(1, start.Add(-30*time.Minute), 1000)
 	ins(2, start.Add(-30*time.Minute), 500)
-	for h := 0; h < 24; h++ {
+	ins(3, start.Add(-30*time.Minute), 3)
+	for h := 0; h < 25; h++ {
 		at := start.Add(time.Duration(h)*time.Hour + 30*time.Minute)
 		ins(1, at, 1000+10*float64(h+1))
 		ins(2, at, 500+4*float64(h+1))
@@ -162,8 +166,8 @@ func checkDay(t *testing.T, d *sql.DB, st *Store, rome *time.Location) *Node {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Days != 1 || res.Rows != 12 {
-		t.Errorf("computed %+v, want 1 day, 4 meters × 3 bands (the virtual one, without data, too)", res)
+	if res.Days != 1 || res.Rows != 9 || res.Meters != 4 {
+		t.Errorf("computed %+v, want 1 day of 4 meters, 3 × 3 bands (nothing is known of the virtual one)", res)
 	}
 	period := Period{From: day, To: "2025-06-10"}
 	b, err := st.Balance(ctx, 1, 0, period)
@@ -186,6 +190,8 @@ func checkDay(t *testing.T, d *sql.DB, st *Store, rome *time.Location) *Node {
 	near(t, "main F3", g.Amount.ByBand["F3"], 80, 1e-9)
 	near(t, "main cost", g.Amount.Cost, 110*0.21+50*0.16+80*0.11, 1e-9)
 	near(t, "unmetered: 240 − 96 − 72", g.Unmetered.Quantity, 72, 1e-9)
+	near(t, "main covered", *g.Amount.Part, 1, 1e-9)
+	near(t, "electricity covered (the virtual meter gave nothing)", *b.Totals.Part, 0.5, 1e-9)
 	near(t, "cost centers", b.CostCenters["Produzione"][Electricity].Quantity+b.CostCenters["Generale"][Electricity].Quantity, 240, 1e-9)
 	// The HVAC has no cost center: its share goes to Generale's; what is
 	// unassigned is only the virtual meter's (nothing).
@@ -216,6 +222,7 @@ func checkCO2(t *testing.T, st *Store) {
 		t.Fatalf("inventory rows %+v", inv.Rows)
 	}
 	near(t, "scope 2 location (240 kWh × 0.235)", inv.Scope2Location, 240*0.235/1000, 1e-9)
+	near(t, "inventory covered", *inv.Part, 0.5, 1e-9)
 	csv, err := CO2CSV(inv)
 	if err != nil || !strings.Contains(string(csv), "electricity") {
 		t.Errorf("csv: %v %s", err, csv)
@@ -242,12 +249,17 @@ func checkMonthlyReport(t *testing.T, d *sql.DB, rome *time.Location, g *Node) {
 		t.Fatal(err)
 	}
 	cost := doc.Blocks[0].Tables[0]
-	if got := strings.Join(cost.Columns, "|"); got != "Centro di costo|kWh F1|kWh F2|kWh F3|kWh totale|€ F1|€ F2|€ F3|€ totale" {
+	if got := strings.Join(cost.Columns, "|"); got != "Centro di costo|kWh F1|kWh F2|kWh F3|kWh totale|€ F1|€ F2|€ F3|€ totale|Dati %" {
 		t.Errorf("columns %s", got)
 	}
 	last := cost.Rows[len(cost.Rows)-1]
 	if last[0].Text != "Totale" || *last[4].Num != 240 || RoundCents(*last[8].Num) != RoundCents(g.Amount.Cost) {
 		t.Errorf("total row %s %v %v", last[0].Text, *last[4].Num, *last[8].Num)
+	}
+	// A day in thirty of the main meter with the two under it, of these two,
+	// and nothing of the virtual one: 120 hours of 4320.
+	if note := doc.Blocks[0].Tiles[0].Note; last[9].Text != "2,7 %" || note != "dati per il 2,7 % del tempo" || len(cost.Notes) != 4 {
+		t.Errorf("covered %q, tile %q, notes %q", last[9].Text, note, cost.Notes)
 	}
 	if _, err = reports.RenderPDF(doc); err != nil {
 		t.Error(err)
@@ -275,11 +287,12 @@ func TestPeakJob(t *testing.T) {
 	}
 	q0 := time.Now().UTC().Truncate(Quarter).Add(-Quarter) // a whole quarter in the past
 	now := q0.Add(4 * time.Minute)
-	for _, s := range []Sample{{q0.Add(-time.Minute), 0}, {q0.Add(2 * time.Minute), 900}} {
-		if _, ierr := d.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, value) VALUES ($1, 3, $2)`, s.T, s.V); ierr != nil {
-			err = ierr
-			t.Fatal(err)
-		}
+	if _, err = d.ExecContext(ctx, `UPDATE tags SET trend_line = 'step' WHERE id = 3`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = d.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, value) VALUES ($1, 3, 0), ($2, 3, 900)`,
+		q0.Add(-time.Minute), q0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
 	}
 	svc := NewService(d)
 	svc.Now = func() time.Time { return now }

@@ -171,22 +171,24 @@ type Amount struct {
 	Cost   float64            `json:"cost"`
 	ByBand map[string]float64 `json:"by_band,omitempty"`      // quantity per band
 	Costs  map[string]float64 `json:"cost_by_band,omitempty"` // cost per band
-	// Samples is how many days with readings the amount is made of; 0 means
+	// Days is how many days with readings the amount is made of; 0 means
 	// the meter's tag recorded nothing (shown as missing, not as zero).
 	Days int `json:"days"`
+	Coverage
 }
 
 // Plus adds o to a.
 func (a *Amount) Plus(o *Amount) Amount {
-	out := Amount{Conversion: a.Add(o.Conversion), Cost: a.Cost + o.Cost, Days: a.Days + o.Days}
+	out := Amount{Conversion: a.Add(o.Conversion), Cost: a.Cost + o.Cost, Days: a.Days + o.Days, Coverage: a.with(&o.Coverage)}
 	out.ByBand = addMaps(a.ByBand, o.ByBand, 1)
 	out.Costs = addMaps(a.Costs, o.Costs, 1)
 	return out
 }
 
-// Minus subtracts o from a.
+// Minus subtracts o from a. What is not known of either is missing from the
+// difference.
 func (a *Amount) Minus(o *Amount) Amount {
-	out := Amount{Conversion: a.Sub(o.Conversion), Cost: a.Cost - o.Cost, Days: a.Days}
+	out := Amount{Conversion: a.Sub(o.Conversion), Cost: a.Cost - o.Cost, Days: a.Days, Coverage: a.with(&o.Coverage)}
 	out.ByBand = addMaps(a.ByBand, o.ByBand, -1)
 	out.Costs = addMaps(a.Costs, o.Costs, -1)
 	return out
@@ -213,7 +215,8 @@ type Node struct {
 	Amount   Amount  `json:"amount"`
 	Children []*Node `json:"children,omitempty"`
 	// Unmetered is the parent's reading minus its children's: losses, loads
-	// without a sub-meter ("non misurato"). Only on a meter with children.
+	// without a sub-meter ("non misurato"). Only on a meter with children
+	// that has a reading of its own.
 	Unmetered    *Amount  `json:"unmetered,omitempty"`
 	UnmeteredPct *float64 `json:"unmetered_pct,omitempty"`
 }
@@ -247,6 +250,9 @@ func Tree(meters []Meter, amounts map[int]Amount) []*Node {
 		for _, c := range n.Children {
 			fill(c)
 			sum = sum.Plus(&c.Amount)
+		}
+		if n.Amount.Days == 0 {
+			return
 		}
 		un := n.Amount.Minus(&sum)
 		un.Days = n.Amount.Days

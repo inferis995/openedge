@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"os"
+	"strconv"
 	"sync"
 	"time"
-
-	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
@@ -52,6 +52,13 @@ type Service struct {
 	// minutes); PeakEvery how often the quarter-hour forecast runs (10 s).
 	DailyEvery time.Duration
 	PeakEvery  time.Duration
+	// LateDays is how far back a reading that arrives late still changes the
+	// stored days (35, OPENEDGE_ENERGY_LATE_DAYS), while the readings are
+	// kept; LateEvery how often such readings are looked for (an hour).
+	LateDays  int
+	LateEvery time.Duration
+
+	seen map[int]*seenHistory // by organization
 
 	mu        sync.Mutex
 	published map[string]string // topic → digest of the last summary
@@ -62,7 +69,13 @@ type Service struct {
 // NewService builds the service on a database.
 func NewService(db *sql.DB) *Service {
 	agg := NewAggregator(db)
-	return &Service{DB: db, Store: agg.Store, Aggregator: agg, DailyEvery: 15 * time.Minute, PeakEvery: 10 * time.Second}
+	s := &Service{DB: db, Store: agg.Store, Aggregator: agg, DailyEvery: 15 * time.Minute, PeakEvery: 10 * time.Second,
+		LateDays: 35, LateEvery: time.Hour, seen: map[int]*seenHistory{}}
+	if n, err := strconv.Atoi(os.Getenv("OPENEDGE_ENERGY_LATE_DAYS")); err == nil && n >= 0 {
+		s.LateDays = min(n, MaxBackfillDays)
+	}
+	agg.Store.Now = s.now
+	return s
 }
 
 func (s *Service) now() time.Time {
@@ -126,8 +139,8 @@ func (s *Service) Start(ctx context.Context) {
 	}
 }
 
-// RunDaily computes yesterday and today (so far) of every organization:
-// yesterday again because its last readings may have come late.
+// RunDaily computes yesterday and today (so far) of every organization, and
+// the days before that late readings have changed.
 func (s *Service) RunDaily(ctx context.Context) {
 	orgs, err := s.orgs(ctx)
 	if err != nil {
@@ -135,18 +148,24 @@ func (s *Service) RunDaily(ctx context.Context) {
 		return
 	}
 	for _, org := range orgs {
-		oc, err := s.Aggregator.load(ctx, org)
-		if err != nil {
-			log.Printf("[ENERGY] daily org %d: %v", org, err)
-			continue
-		}
-		today := s.now().In(oc.zone(0))
-		from := today.AddDate(0, 0, -1).Format("2006-01-02")
-		if _, err := s.Aggregator.Compute(ctx, org, from, today.Format("2006-01-02")); err != nil {
+		if err := s.daily(ctx, org); err != nil {
 			log.Printf("[ENERGY] daily org %d: %v", org, err)
 		}
 	}
 	s.publishSummaries(ctx, orgs)
+}
+
+func (s *Service) daily(ctx context.Context, org int) error {
+	oc, err := s.Aggregator.load(ctx, org)
+	if err != nil {
+		return err
+	}
+	today := s.now().In(oc.zones.of(0))
+	yesterday := today.AddDate(0, 0, -1).Format("2006-01-02")
+	if _, err := s.Aggregator.Compute(ctx, org, yesterday, today.Format("2006-01-02")); err != nil {
+		return err
+	}
+	return s.late(ctx, org, oc, yesterday)
 }
 
 // ---- peak demand ------------------------------------------------------------
@@ -188,55 +207,6 @@ func (s *Service) peakMeters(ctx context.Context, org int) ([]peakMeter, error) 
 	return out, nil
 }
 
-// samples reads a tag's readings from since to until, and the last one
-// before since.
-func (s *Service) samples(ctx context.Context, tag int, since, until time.Time) (*Sample, []Sample, error) {
-	var before *Sample
-	var bt time.Time
-	var bv float64
-	if qerr := s.DB.QueryRowContext(ctx, `SELECT time, value FROM tag_history WHERE tag_id = $1 AND time < $2
-		AND time >= $2 - INTERVAL '1 hour' AND value IS NOT NULL ORDER BY time DESC LIMIT 1`, tag, since).Scan(&bt, &bv); qerr == nil {
-		before = &Sample{T: bt, V: bv}
-	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT time, value FROM tag_history WHERE tag_id = $1 AND time >= $2 AND time <= $3
-		AND value IS NOT NULL ORDER BY time`, tag, since, until)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []Sample
-	for rows.Next() {
-		var x Sample
-		if rows.Scan(&x.T, &x.V) == nil {
-			out = append(out, x)
-		}
-	}
-	return before, out, rows.Err()
-}
-
-func (s *Service) forecast(ctx context.Context, pm *peakMeter, at time.Time) (QuarterForecast, error) {
-	q0 := QuarterStart(at)
-	before, smp, err := s.samples(ctx, pm.tag, q0, at)
-	if err != nil {
-		return QuarterForecast{}, err
-	}
-	var f QuarterForecast
-	if pm.counter {
-		f = ForecastFromCounter(at, before, smp)
-		f.EnergyKWh *= pm.Multiplier
-		f.CurrentKW *= pm.Multiplier
-		f.AverageKW *= pm.Multiplier
-		f.ForecastKW *= pm.Multiplier
-	} else {
-		f = ForecastFromPower(at, before, smp)
-		f.EnergyKWh *= pm.Multiplier
-		f.CurrentKW *= pm.Multiplier
-		f.AverageKW *= pm.Multiplier
-		f.ForecastKW *= pm.Multiplier
-	}
-	return f, nil
-}
-
 type peakState struct {
 	quarter time.Time
 	maxF    float64
@@ -266,9 +236,11 @@ func (s *Service) savePeakState(ctx context.Context, org, meter int, st *peakSta
 	return err
 }
 
-func peakMessage(m *peakMeter, f *QuarterForecast) string {
+// peakMessage names the quarter hour in the meter's own time.
+func (s *Service) peakMessage(ctx context.Context, org int, m *peakMeter, q0 time.Time, kw float64) string {
+	from := q0.In(s.Store.SiteZone(ctx, org, m.SiteID))
 	return fmt.Sprintf("Potenza media prevista nel quarto d'ora %s–%s: %.0f kW, soglia %.0f kW (contatore %s)",
-		f.Start.Format("15:04"), f.End.Format("15:04"), f.ForecastKW, m.threshold, m.Name)
+		from.Format("15:04"), from.Add(Quarter).Format("15:04"), kw, m.threshold, m.Name)
 }
 
 // RunPeak runs one pass of the peak forecast over every organization.
@@ -312,7 +284,7 @@ func (s *Service) peakMeter(ctx context.Context, org int, pm *peakMeter, setting
 	if st == nil {
 		st = &peakState{quarter: q0}
 	}
-	f, err := s.forecast(ctx, pm, now)
+	f, err := s.forecast(ctx, org, pm, now)
 	if err != nil {
 		return err
 	}
@@ -332,7 +304,7 @@ func (s *Service) peakMeter(ctx context.Context, org int, pm *peakMeter, setting
 			if pm.ContractedKW != nil && f.ForecastKW >= *pm.ContractedKW {
 				sev = "critical"
 			}
-			id, err := s.Alarms.Open(ctx, org, pm.tag, sev, peakMessage(pm, &f), f.ForecastKW, now)
+			id, err := s.Alarms.Open(ctx, org, pm.tag, sev, s.peakMessage(ctx, org, pm, q0, f.ForecastKW), f.ForecastKW, now)
 			if err != nil {
 				return err
 			}
@@ -340,7 +312,7 @@ func (s *Service) peakMeter(ctx context.Context, org int, pm *peakMeter, setting
 		}
 	case PeakClear:
 		if st.alarm != nil && s.Alarms.Clear != nil {
-			if err := s.Alarms.Clear(ctx, org, pm.tag, *st.alarm, "warning", peakMessage(pm, &f), f.ForecastKW, now); err != nil {
+			if err := s.Alarms.Clear(ctx, org, pm.tag, *st.alarm, "warning", s.peakMessage(ctx, org, pm, q0, f.ForecastKW), f.ForecastKW, now); err != nil {
 				return err
 			}
 		}
@@ -349,29 +321,23 @@ func (s *Service) peakMeter(ctx context.Context, org int, pm *peakMeter, setting
 	return s.savePeakState(ctx, org, pm.ID, st)
 }
 
-// closeQuarter records a finished quarter's average power and clears its
-// alarm.
+// closeQuarter records a finished quarter's average power, with those before
+// it as they are known by now, and clears its alarm.
 func (s *Service) closeQuarter(ctx context.Context, org int, pm *peakMeter, st *peakState) error {
-	end := st.quarter.Add(Quarter)
-	f, err := s.forecast(ctx, pm, end.Add(-time.Millisecond))
-	if err != nil {
+	now := s.now()
+	from := now.Add(-recordFor)
+	if st.quarter.Before(from) {
+		from = later(st.quarter, now.Add(-recordAtMost))
+	}
+	averages, err := s.recordQuarters(ctx, org, pm, from, now, st)
+	if err != nil || st.alarm == nil || s.Alarms.Clear == nil {
 		return err
 	}
-	avg := f.ForecastKW // at the very end the forecast is the average
-	if f.HasData {
-		th := pm.threshold
-		if _, err := s.DB.ExecContext(ctx, `INSERT INTO energy_peaks (meter_id, org_id, quarter_start, average_kw, max_forecast_kw,
-			threshold_kw, exceeded, alarm_event_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-			ON CONFLICT (meter_id, quarter_start) DO UPDATE SET average_kw = EXCLUDED.average_kw,
-				max_forecast_kw = EXCLUDED.max_forecast_kw, exceeded = EXCLUDED.exceeded, alarm_event_id = EXCLUDED.alarm_event_id`,
-			pm.ID, org, st.quarter, round3(avg), round3(math.Max(st.maxF, avg)), th, avg >= th, st.alarm); err != nil {
-			return err
-		}
+	avg, ok := averages[st.quarter]
+	if !ok {
+		avg = st.maxF
 	}
-	if st.alarm != nil && s.Alarms.Clear != nil {
-		return s.Alarms.Clear(ctx, org, pm.tag, *st.alarm, "warning", peakMessage(pm, &f), avg, end)
-	}
-	return nil
+	return s.Alarms.Clear(ctx, org, pm.tag, *st.alarm, "warning", s.peakMessage(ctx, org, pm, st.quarter, avg), avg, st.quarter.Add(Quarter))
 }
 
 func round3(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -388,7 +354,7 @@ func (s *Service) CurrentForecasts(ctx context.Context, org int) ([]map[string]i
 	out := []map[string]interface{}{}
 	for i := range pms {
 		pm := &pms[i]
-		f, err := s.forecast(ctx, pm, now)
+		f, err := s.forecast(ctx, org, pm, now)
 		if err != nil {
 			return nil, err
 		}
@@ -433,6 +399,10 @@ type SummaryCarrier struct {
 	Unit     string  `json:"unit"`
 	KWh      float64 `json:"kwh"`
 	Cost     float64 `json:"cost"`
+	// Coverage is the part, 0 to 1, of the day so far that the meters know.
+	Coverage *float64 `json:"coverage"`
+
+	known Coverage
 }
 
 // SiteEnergyTopic is a site's energy summary topic.
@@ -463,7 +433,7 @@ func (s *Service) Summaries(ctx context.Context, org int, now time.Time) (map[st
 	if err != nil {
 		return nil, err
 	}
-	today, err := s.recentDays(ctx, org, ms, now)
+	today, err := s.lastDays(ctx, org, ms, now)
 	if err != nil {
 		return nil, err
 	}
@@ -534,40 +504,25 @@ type dayKey struct {
 	day   string
 }
 
-// dayAmt is a meter's day in energy_daily.
-type dayAmt struct {
-	q, kwh, cost, co2 float64
-}
-
-// recentDays reads the meters' energy_daily of yesterday and today (UTC
+// lastDays reads the meters' energy_daily of yesterday and today (UTC
 // dates around now: the site's today is among them in every zone).
-func (s *Service) recentDays(ctx context.Context, org int, ms []Meter, now time.Time) (map[dayKey]dayAmt, error) {
-	ids := make([]int, 0, len(ms))
-	for i := range ms {
-		ids = append(ids, ms[i].ID)
-	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT d.meter_id, to_char(d.day, 'YYYY-MM-DD'), SUM(d.quantity), SUM(d.kwh), SUM(d.cost), SUM(d.co2_location_kg)
-		FROM energy_daily d WHERE d.org_id = $1 AND d.meter_id = ANY($2) AND d.day >= $3::date - 1 GROUP BY d.meter_id, d.day`,
-		org, pq.Array(ids), now.UTC().Format("2006-01-02"))
+func (s *Service) lastDays(ctx context.Context, org int, ms []Meter, now time.Time) (map[dayKey]*dayOf, error) {
+	today := now.UTC()
+	days, err := s.Store.meterDays(ctx, org, ms, Period{From: today.AddDate(0, 0, -1).Format("2006-01-02"), To: today.AddDate(0, 0, 2).Format("2006-01-02")})
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	out := map[dayKey]dayAmt{}
-	for rows.Next() {
-		var k dayKey
-		var a dayAmt
-		if rows.Scan(&k.meter, &k.day, &a.q, &a.kwh, &a.cost, &a.co2) == nil {
-			out[k] = a
-		}
+	out := map[dayKey]*dayOf{}
+	for i := range days {
+		out[dayKey{days[i].meter, days[i].day}] = &days[i]
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // summaryBuilder adds meters to the summaries of their topics.
 type summaryBuilder struct {
 	out       map[string]Summary
-	today     map[dayKey]dayAmt
+	today     map[dayKey]*dayOf
 	forecasts map[int]QuarterForecast
 	oc        *orgContext
 	now       time.Time
@@ -579,19 +534,27 @@ func (b *summaryBuilder) add(topic string, base *Summary, m *Meter) {
 		sm = *base
 		sm.Today = map[string]SummaryCarrier{}
 	}
-	sm.Day = b.now.In(b.oc.zone(m.SiteID)).Format("2006-01-02")
+	sm.Day = b.now.In(b.oc.zones.of(m.SiteID)).Format("2006-01-02")
 	a := b.today[dayKey{m.ID, sm.Day}]
+	if a == nil {
+		a = &dayOf{}
+	}
 	c := sm.Today[m.Carrier]
 	if cr, ok := CarrierByKey(m.Carrier); ok {
 		c.Unit = cr.Unit
 	}
-	c.Quantity += a.q
-	c.KWh += a.kwh
+	c.Quantity += a.Quantity
+	c.KWh += a.KWh
 	c.Cost += a.cost
+	c.known = c.known.with(&a.Coverage)
+	if c.Coverage = c.known.Part; c.Coverage != nil {
+		part := math.Round(*c.Coverage*100) / 100
+		c.Coverage = &part
+	}
 	sm.Today[m.Carrier] = c
 	if f, _ := b.oc.factors.For(m.Carrier, b.now.Year()); f.Scope > 0 {
-		sm.KWh += a.kwh
-		sm.CO2Kg += a.co2
+		sm.KWh += a.KWh
+		sm.CO2Kg += a.CO2Location
 	}
 	sm.Cost += a.cost
 	if q, ok := b.forecasts[m.ID]; ok && q.HasData && q.Start.Equal(QuarterStart(b.now)) {
