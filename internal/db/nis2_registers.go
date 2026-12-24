@@ -20,7 +20,7 @@ import (
 //     not deleted (trigger): the next change is a new version;
 //   - nis2_suppliers with their reviews and OT assets;
 //   - nis2_training: the training log;
-//   - nis2_services with their sites: activities and services categorised;
+//   - nis2_services with their sites: activities and services with their category;
 //   - nis2_register_files: receipts, documents, certificates, each owned by
 //     one row;
 //   - nis2_register_alerts: the reminders already sent.
