@@ -147,7 +147,7 @@ const BackupStatusCard = ({ overview: o, unreachable, onChanged }: Props) => {
                     <Fact label={t('backup.last_test')}>
                         {test
                             ? <>
-                                <StatusBadge tone={jobTone[test.status] ?? 'neutral'}>{t(`backup.result.${test.status}`)}</StatusBadge>
+                                <StatusBadge tone={jobTone[test.status] ?? 'neutral'}>{t(`backup.result_test.${test.status}`)}</StatusBadge>
                                 <p className="text-xs text-muted-foreground">
                                     {when(test.started_at)}
                                     {test.status === 'ok' && test.report && <> · {t('backup.test_took', { time: howLong(test.report.seconds) })}</>}

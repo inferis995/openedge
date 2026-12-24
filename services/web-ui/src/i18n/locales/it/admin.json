@@ -328,7 +328,13 @@
     "err_s3_retention": "La conservazione remota deve essere tra 0 e 3650 giorni",
     "s3_test": "Prova la connessione",
     "s3_ok": "Funziona: file di prova scritto, riletto ed eliminato.",
-    "s3_ok_no_delete": "Funziona: file di prova scritto e riletto. La chiave non può eliminare: è più sicuro, ma le copie vecchie vanno eliminate con una regola del bucket."
+    "s3_ok_no_delete": "Funziona: file di prova scritto e riletto. La chiave non può eliminare: è più sicuro, ma le copie vecchie vanno eliminate con una regola del bucket.",
+    "result_test": {
+      "ok": "riuscita",
+      "warning": "riuscita, da controllare",
+      "failed": "non riuscita",
+      "skipped": "non eseguita"
+    }
   },
   "notificationsSettings": {
     "sev_low": "Bassa (tutto)",

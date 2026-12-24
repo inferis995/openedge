@@ -328,7 +328,13 @@
     "err_s3_retention": "Off-site retention must be between 0 and 3650 days",
     "s3_test": "Test the connection",
     "s3_ok": "It works: test file written, read back and deleted.",
-    "s3_ok_no_delete": "It works: test file written and read back. The key cannot delete: that is safer, but old copies must be removed by a rule of the bucket."
+    "s3_ok_no_delete": "It works: test file written and read back. The key cannot delete: that is safer, but old copies must be removed by a rule of the bucket.",
+    "result_test": {
+      "ok": "passed",
+      "warning": "passed, to be checked",
+      "failed": "failed",
+      "skipped": "not run"
+    }
   },
   "notificationsSettings": {
     "sev_low": "Low (everything)",

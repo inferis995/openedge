@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/i18n';
 import { backupApi, type BackupJob, type BackupOverview } from '@/api/backup';
 import { systemApi, type GlobalSettings } from '@/api/system';
+import { useConfirmStore } from '@/lib/confirm';
 import BackupPanel from './BackupPanel';
 
 vi.mock('@/api/system', () => ({ systemApi: { updateSettings: vi.fn() } }));
@@ -55,6 +56,27 @@ describe('backup section', () => {
         expect((await screen.findByRole('progressbar')).getAttribute('aria-valuenow')).toBe('42');
         expect(screen.getByRole('button', { name: /fai un backup ora|back up now/i })).toHaveProperty('disabled', true);
     });
+
+    it('offers to reload the page only when the server has started again', async () => {
+        const running = job({ id: 7, kind: 'restore', status: 'running', phase: 'swap', percent: 0 });
+        const done = job({ id: 3, kind: 'restore' });
+        const answers: (BackupOverview | Error)[] = [
+            overview({ job: running }), overview({ job: { ...running, status: 'ok' }, last_restore: done }), new Error('502'),
+        ];
+        vi.mocked(backupApi.overview).mockImplementation(async () => {
+            const next = answers.shift() ?? overview({ last_restore: done });
+            if (next instanceof Error) throw next;
+            return next;
+        });
+        const asked = vi.fn();
+        const stop = useConfirmStore.subscribe((s) => { if (s.request) asked(answers.length, s.request.title); });
+        show();
+        await waitFor(() => expect(asked).toHaveBeenCalled(), { timeout: 12_000 });
+        stop();
+        expect(asked.mock.calls[0][0]).toBe(0);
+        expect(asked.mock.calls[0][1]).toMatch(/ripristino completato|restore completed/i);
+        expect(vi.mocked(backupApi.overview).mock.calls.length).toBeGreaterThanOrEqual(4);
+    }, 15_000);
 
     it('asks the private key of an encrypted backup, and does not upload twice when it is wrong', async () => {
         vi.mocked(backupApi.upload).mockResolvedValue('u1');

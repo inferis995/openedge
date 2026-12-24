@@ -12,6 +12,9 @@ import BackupStatusCard from '@/components/system/BackupStatusCard';
 import { confirmAction } from '@/lib/confirm';
 import { isRunning } from '@/lib/backup';
 
+/** A restore this server process carried out. */
+const isRestored = (j?: BackupJob | null) => j?.kind === 'restore' && (j.status === 'ok' || j.status === 'warning');
+
 interface Props {
     settings: GlobalSettings | null;
     onSaved: () => void;
@@ -19,6 +22,8 @@ interface Props {
 
 const POLL_RUNNING = 2_000;
 const POLL_IDLE = 30_000;
+/** How long the server is given to start again after a restore. */
+const RESTART_WAIT = 30_000;
 
 /** Not this account's page: asking again changes nothing. */
 const isRefused = (e: unknown) => axios.isAxiosError(e) && (e.response?.status === 401 || e.response?.status === 403);
@@ -34,7 +39,8 @@ const BackupPanel = ({ settings, onSaved }: Props) => {
         // Also when it cannot be read: a restore restarts the server.
         refetchInterval: (q) => {
             if (isRefused(q.state.error)) return false;
-            return isRunning(q.state.data?.job) || q.state.status === 'error' ? POLL_RUNNING : POLL_IDLE;
+            const job = q.state.data?.job;
+            return isRunning(job) || isRestored(job) || q.state.status === 'error' ? POLL_RUNNING : POLL_IDLE;
         },
     });
     const o = status.data;
@@ -42,6 +48,7 @@ const BackupPanel = ({ settings, onSaved }: Props) => {
     // Say how the operation the page was following ended. After a restore the
     // server has started again and remembers it only as the last of its kind.
     const following = useRef<BackupJob | null>(null);
+    const restoredAt = useRef(0);
     useEffect(() => {
         if (!o) return;
         if (isRunning(o.job)) {
@@ -53,7 +60,14 @@ const BackupPanel = ({ settings, onSaved }: Props) => {
         const last = { restore: o.last_restore, test: o.last_test, scheduled: o.last_backup, manual: o.last_backup }[was.kind];
         const ended = o.job?.id === was.id && o.job.kind === was.kind ? o.job : last;
         if (!ended || isRunning(ended)) return;
+        if (isRestored(o.job)) {
+            // Still the process that did it, about to start again: a page
+            // reloaded now would find nobody.
+            restoredAt.current ||= Date.now();
+            if (Date.now() - restoredAt.current < RESTART_WAIT) return;
+        }
         following.current = null;
+        restoredAt.current = 0;
         if (Date.parse(ended.started_at) < Date.parse(was.started_at) - 1000) return; // an older one: this left no trace
         void queries.invalidateQueries({ queryKey: ['backup'] });
         const text = t(`backup.ended.${ended.kind === 'scheduled' ? 'manual' : ended.kind}_${ended.status}`, { defaultValue: t(`backup.result.${ended.status}`) });
