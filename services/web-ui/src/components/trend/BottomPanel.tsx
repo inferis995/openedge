@@ -64,7 +64,7 @@ export function BottomPanel({ tab, onTab, measure, onMeasure, onLook, table, ana
                 </div>
             )}
             <div role="tabpanel" aria-label={t(shown === 'pens' ? 'trendPage.tab_pens' : shown === 'analysis' ? 'trendPage.tab_analysis' : shown === 'readings' ? 'trendPage.tab_readings' : 'trendPage.tab_events')}
-                className="min-h-0 flex-1 overflow-auto">
+                className={cn('min-h-0 flex-1 overflow-auto', (shown === 'analysis' || shown === 'readings') && 'p-3')}>
                 {shown === 'pens' && !phone && <PenTable {...table} />}
                 {shown === 'pens' && phone && (
                     <>

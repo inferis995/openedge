@@ -4,6 +4,7 @@ import type { HistoryAnalysis } from '@/api/history';
 import { saveBlob } from '@/lib/download';
 import { serverNow } from '@/lib/serverClock';
 import { formatInstant, formatWindow, zoneOf } from '@/lib/trendFormat';
+import { toWall } from '@/lib/trendPeriod';
 import type { ChartSpec } from './chart/scene';
 import type { Stage } from './chart/stage';
 import type { Mark } from './chart/types';
@@ -27,8 +28,9 @@ export function usePicture({ spec, stage, marks, stats, title, paths }: {
     return {
         save: async () => {
             try {
-                const day = new Date(stage.window.to).toISOString().slice(0, 16).replace(/[:T]/g, '-');
-                saveBlob(await toBlob(draw()), `${title.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-${day}.png`);
+                const { year, month, day, hour, minute } = toWall(stage.window.to, tz);
+                const until = [year, month, day, hour, minute].map(n => String(n).padStart(2, '0')).join('-');
+                saveBlob(await toBlob(draw()), `${title.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-${until}.png`);
             } catch { failed(); }
         },
         print: () => { try { printPicture(draw(), title); } catch { failed(); } },

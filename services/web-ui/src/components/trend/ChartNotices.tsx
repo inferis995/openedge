@@ -61,6 +61,7 @@ export function ChartNotices({ orgId, ids, answer, error, loading, fetching, off
     const text = near
         ? t(near.which === 'last' ? (there.value ? 'trendPage.unread_held' : 'trendPage.unread_last') : 'trendPage.unread_first', { time: formatInstant(near.at, tz, i18n.language) })
         : t('trendPage.unread_never');
+    const go = (className: string) => near && <button type="button" className={className} onClick={() => onGo(near.at)}>{t('trendPage.go_to_reading')}</button>;
     return (
         <>
             {loading && (
@@ -77,12 +78,14 @@ export function ChartNotices({ orgId, ids, answer, error, loading, fetching, off
                     </AlertDescription>
                 </Alert>
             )}
-            {!error && offline && (
-                <p className="absolute right-3 top-1 z-10 rounded-md border border-status-warning/35 bg-card px-2 py-1 text-xs text-status-warning" role="status">{t('trendPage.live_lost')}</p>
-            )}
-            {unread && (
-                <div className={there.value ? 'absolute inset-x-3 bottom-14 z-10 flex justify-center' : 'pointer-events-none absolute inset-0 flex items-center justify-center p-4'}>
-                    <div className="pointer-events-auto flex max-w-xl flex-wrap items-center justify-center gap-3 rounded-lg border bg-popover px-4 py-2 text-sm text-popover-foreground" role="status">
+            {/* Beside the name of the first lane, where there is no curve. */}
+            <div className="pointer-events-none absolute right-2 top-0.5 z-10 flex max-w-[70%] flex-col items-end gap-1 text-xs *:pointer-events-auto *:rounded-md *:border *:bg-card *:px-2 *:py-0.5">
+                {!error && offline && <p className="border-status-warning/35 text-status-warning" role="status">{t('trendPage.live_lost')}</p>}
+                {unread && there.value && <p role="status">{text}{go('ml-2 font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11')}</p>}
+            </div>
+            {unread && !there.value && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+                    <div className="pointer-events-auto flex max-w-3xl flex-wrap items-center justify-center gap-3 rounded-lg border bg-popover px-4 py-2 text-sm text-popover-foreground" role="status">
                         {text}
                         {near && <Button size="sm" variant="outline" onClick={() => onGo(near.at)}>{t('trendPage.go_to_reading')}</Button>}
                     </div>

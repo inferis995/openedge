@@ -57,7 +57,7 @@ export function HistoryChart({ tagId, name, period: given, height = 220, forecas
     const tz = data.tz ?? zone ?? 'UTC';
     const spec = useMemo<ChartSpec>(() => ({
         pens: namedPens([newPen(tagId, 0)], data.tags, NO_TAGS), layout: 'unit', scales: {}, highlighted: null, tz, lang, theme, plain: true,
-        words: { yes: t('trendPage.state_yes'), no: t('trendPage.state_no'), none: t('trendPage.no_data') },
+        words: { yes: t('trendPage.state_yes'), no: t('trendPage.state_no'), none: t('trendPage.no_data'), doubtful: t('trendPage.doubtful') },
     }), [tagId, data.tags, tz, lang, theme, t]);
     const go = (at: number) => setFound(around(at, at));
     const shown = answer ? formatWindow(answer.start, answer.end, tz, lang) : '';

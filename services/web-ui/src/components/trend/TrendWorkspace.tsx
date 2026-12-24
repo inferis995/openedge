@@ -115,7 +115,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     }), [view.pens, data.tags, listed.byId, rules, allLimits, lang]);
     const spec = useMemo<ChartSpec>(() => ({
         pens, layout: view.layout, scales: view.scales, highlighted: ids.includes(highlighted ?? 0) ? highlighted : null, tz, lang, theme,
-        words: { yes: t('trendPage.state_yes'), no: t('trendPage.state_no'), none: t('trendPage.no_data') },
+        words: { yes: t('trendPage.state_yes'), no: t('trendPage.state_no'), none: t('trendPage.no_data'), doubtful: t('trendPage.doubtful') },
     }), [pens, view.layout, view.scales, highlighted, ids, tz, lang, theme, t]);
 
     const names = useCallback((id: number) => pens.find(p => p.id === id)?.label ?? `#${id}`, [pens]);
@@ -196,7 +196,6 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const visible = pens.filter(p => !p.hidden);
     const label = t('trendPage.chart_label', { period: formatWindow(period.from, period.to, tz, lang), pens: visible.map(p => p.label).join(', ') });
     const today = (() => { const w = toWall(serverNow(), tz); return `${w.year}-${String(w.month).padStart(2, '0')}-${String(w.day).padStart(2, '0')}`; })();
-    const foreign = tz !== Intl.DateTimeFormat().resolvedOptions().timeZone;
     const options = (
         <ViewOptions view={view} dispatch={dispatch} today={today} forecast={forecasting} allLimits={allLimits} onAllLimits={on => dispatch({ type: 'layer', layer: 'limits', on })}
             forecastNote={forecasts.settled ? (forecasts.found ? t('trendPage.forecast_hint') : t('trendPage.forecast_none')) : undefined} />
@@ -230,13 +229,12 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
             !phone && { id: 'help', label: t('trendPage.help'), icon: HelpCircle, onSelect: () => setHelp(true) },
         ]} />
     );
-    const zoneNote = foreign && <span className="text-xs text-muted-foreground">{t('trendPage.zone_note', { zone: tz })}</span>;
     const table: PenTableProps = {
-        stage, spec, tags: data.tags, paths, stats: stats.stats, statsError: !!stats.error, otherStats: otherStats.stats, measure, between: between.stats, scales: box.scene,
+        stage, spec, tags: data.tags, paths, stats: stats.stats, statsError: !!(stats.error ?? data.error), otherStats: otherStats.stats, measure, between: between.stats, scales: box.scene,
         onPen: changePen, onScale: (key, mode) => dispatch({ type: 'scale', key, mode }), onRemove: id => dispatch({ type: 'remove', ids: [id] }),
         onMove: (id, to) => dispatch({ type: 'move', id, to }), onHighlight: setHighlighted,
     };
-    const needed = view.tab === 'pens' ? 84 + (view.compare === 'off' ? 41 : 48) * Math.min(5, pens.length) + (measure.a !== null || measure.b !== null ? 41 : 0) : 300;
+    const needed = view.tab === 'pens' ? 84 + (view.compare === 'off' ? 41 : 48) * Math.min(5, pens.length) + (measure.a !== null || measure.b !== null ? 41 : 0) : 330;
     const panelHeight = Math.min(panel === AS_NEEDED ? needed : panel, Math.max(0, (full ? window.innerHeight : room) - 330));
 
     return (
@@ -280,7 +278,6 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                         {liveSwitch}
                         {hands}
                         <span className="ml-auto" />
-                        {zoneNote}
                         <Button variant="outline" aria-pressed={wide ? picker : undefined} onClick={showTags}><Tags size={16} />{t('trendPage.tags')}</Button>
                         <Popover>
                             <PopoverTrigger asChild><Button variant="outline"><SlidersHorizontal size={16} />{t('trendPage.options')}</Button></PopoverTrigger>
@@ -310,7 +307,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                                     {!visible.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t('trendPage.all_hidden')}</p>}
                                 </TrendChart>
                             </div>
-                            {phone && <div className="flex flex-col items-center border-t py-0.5">{hands}{zoneNote}</div>}
+                            {phone && <div className="flex justify-center border-t py-0.5">{hands}</div>}
                             {!phone && <Divider height={panelHeight} max={Math.max(0, room - 330)} onHeight={setPanel} />}
                             <div className="flex flex-col overflow-hidden" style={phone ? undefined : { height: panelHeight }}>
                                 <BottomPanel tab={view.tab} onTab={tab => dispatch({ type: 'tab', tab })} measure={measure} onMeasure={setMeasure} onLook={look} table={table} phone={phone} tz={tz}

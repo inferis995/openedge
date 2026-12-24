@@ -27,7 +27,7 @@ export interface ChartSpec {
     highlighted: number | null;
     tz: string;
     lang: string;
-    words: Words & { none: string };
+    words: Words & { none: string; doubtful: string };
     theme: ChartTheme;
     /** Without the names over the lanes: a chart of one tag, whose name is already beside it. */
     plain?: boolean;

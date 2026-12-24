@@ -6,8 +6,12 @@ import { penText } from './chart/reading';
 import type { ChartPen, SceneScale } from './chart/scene';
 import type { PenTableProps } from './PenTable';
 
-/** The ends of a scale are on parts of its step: they may need a figure more than its numbers. */
-const scaleDecimals = (r: SceneScale) => (Number(r.min.toFixed(r.ticks.decimals)) === r.min && Number(r.max.toFixed(r.ticks.decimals)) === r.max ? r.ticks.decimals : r.ticks.decimals + 1);
+/** The ends of a scale are on parts of its step, or typed: they may need more figures than its numbers. */
+function scaleDecimals({ min, max, ticks }: SceneScale): number {
+    let d = ticks.decimals;
+    while (d < ticks.decimals + 3 && (Number(min.toFixed(d)) !== min || Number(max.toFixed(d)) !== max)) d++;
+    return d;
+}
 
 /** What is written about a pen, in the table on a desk and on the cards of a phone. */
 export function penFigures(p: PenTableProps, pen: ChartPen) {
