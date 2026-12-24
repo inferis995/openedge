@@ -303,8 +303,10 @@ services:
       # it receive only that organization's commands: not as the administrator.
       # Set to platform to go back to the manager's own login.
       DRIVER_MQTT_CREDENTIALS: ${DRIVER_MQTT_CREDENTIALS:-organization}
-      # Passed on to the drivers, which read secrets core-api stored encrypted
-      # (an OPC UA gateway's client key).
+      # The drivers' database login: a role of their own (.env.example).
+      DRIVER_DB_CREDENTIALS: ${DRIVER_DB_CREDENTIALS:-own}
+      # Passed on to the drivers that read secrets core-api stored encrypted
+      # (an OPC UA gateway's client key, the keys of wireless meters).
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       MQTT_USERNAME: ${MQTT_ADMIN_USER:-core-api}
       MQTT_PASSWORD: ${MQTT_ADMIN_PASSWORD}

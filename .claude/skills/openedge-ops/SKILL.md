@@ -482,6 +482,14 @@ organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), ch
 comandi dei gateway di quell'organizzazione e non può inviarne. `platform` torna al login
 dell'amministratore. Gli edge usano sempre il loro login locale.
 
+**Permessi dei driver**: ogni driver entra nel database con un ruolo suo
+(`<database>_openedge_driver`, creato da `driver-manager` con una password ricavata da quella del server:
+niente da configurare), che non vede utenti, password né token; gira senza root, senza privilegi Linux e
+con il disco in sola lettura. Se nel log di `driver-manager` compare "the drivers use the server's own
+database login", il ruolo del server non può creare ruoli: dargli `CREATEROLE` (o
+`DRIVER_DB_CREDENTIALS=platform`). Per un driver scritto da altri: può scrivere solo in
+`/var/lib/openedge/spool` e in `/tmp`.
+
 **OPC UA sicuro** (`connection_config` del gateway, o UI → Gateway → Sicurezza):
 - `security_mode`: `None` · `Sign` · `SignAndEncrypt` · `Auto` (il più sicuro offerto dal server)
 - `security_policy`: `Basic256Sha256` (consigliato), `Aes128_Sha256_RsaOaep`, `Aes256_Sha256_RsaPss`, … o `Auto`

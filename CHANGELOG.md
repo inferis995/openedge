@@ -32,6 +32,14 @@ How this file is kept (docs/development/RELEASES.md):
   back unchanged keeps the stored value. A configuration copied into a new
   gateway needs its passwords typed again (`400` names the fields).
 
+- **A driver can do only what a driver does.** It signs in to the database with
+  a role of its own, made by itself at the first start, which sees no users,
+  passwords or tokens; the encryption key goes only to the two drivers that
+  read an encrypted secret; and its container runs without root, without Linux
+  capabilities and with a read-only disk, its queue aside. `DRIVER_DB_CREDENTIALS`
+  goes back to the server's login
+  ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#che-cosa-può-fare-un-driver)).
+
 - **The web pages have a Content Security Policy** and the usual protective
   headers: scripts only from OpenEdge itself. Imported HTML widgets keep
   working, in a frame of their own without access to the session. The

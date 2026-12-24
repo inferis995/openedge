@@ -339,6 +339,12 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 		if server := t.serverOf(db); server != "" {
 			grantServer(ctx, m, server)
 		}
+		var database string
+		if err := conn.QueryRowContext(ctx, `SELECT current_database()`).Scan(&database); err == nil {
+			if err = grantDrivers(ctx, conn, DriverRole(database)); err != nil {
+				log.Printf("[DB] the rights of the drivers: %v", err)
+			}
+		}
 	}
 	stopWatch()
 

@@ -157,7 +157,8 @@ salvataggio, il ripristino e la sua prova; per nient'altro. A ogni
 avvio dà a `openedge_app` i permessi sulle tabelle su cui non ne ha ancora:
 tutte la prima volta, quelle nuove dopo un aggiornamento. Sulle tabelle in sola
 aggiunta (`audit_logs`, firme, registrazioni HACCP, ancore) non dà `UPDATE`. I
-driver ricevono solo `openedge_app`.
+driver hanno un ruolo loro, con meno permessi ancora
+([DEPLOYMENT.md](../deploy/DEPLOYMENT.md#che-cosa-può-fare-un-driver)).
 
 Se manca, o se non riesce a entrare, il server prova con il proprio ruolo. Il
 proprietario può avere già eseguito le migrazioni di questa versione da un

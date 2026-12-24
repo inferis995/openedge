@@ -359,6 +359,8 @@ services:
       # it receive only that organization's commands: not as the administrator.
       # Set to platform to go back to the manager's own login.
       DRIVER_MQTT_CREDENTIALS: ${DRIVER_MQTT_CREDENTIALS:-organization}
+      # The drivers' database login: a role of their own (.env.example).
+      DRIVER_DB_CREDENTIALS: ${DRIVER_DB_CREDENTIALS:-own}
       # Every driver is a Sparkplug B edge node: false turns it off (.env.example).
       SPARKPLUG_ENABLED: ${SPARKPLUG_ENABLED:-true}
       # For drivers on the host network (BACnet): see .env.example.
@@ -366,8 +368,8 @@ services:
       HOST_NET_DB_PORT: ${HOST_NET_DB_PORT:-5432}
       HOST_NET_MQTT_HOST: ${HOST_NET_MQTT_HOST:-127.0.0.1}
       HOST_NET_MQTT_PORT: ${HOST_NET_MQTT_PORT:-18830}
-      # Passed on to the drivers, which read secrets core-api stored encrypted
-      # (an OPC UA gateway's client key).
+      # Passed on to the drivers that read secrets core-api stored encrypted
+      # (an OPC UA gateway's client key, the keys of wireless meters).
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       MQTT_USERNAME: ${MQTT_ADMIN_USER:-core-api}
       MQTT_PASSWORD: ${MQTT_ADMIN_PASSWORD:-}

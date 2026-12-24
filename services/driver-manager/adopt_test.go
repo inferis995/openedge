@@ -11,10 +11,12 @@ import (
 const testImage = "openedge-driver-mqtt:latest"
 
 func runningDriver(env ...string) *container.InspectResponse {
+	host := &container.HostConfig{NetworkMode: "net-1"}
+	unprivileged(host)
 	return &container.InspectResponse{
 		ContainerJSONBase: &container.ContainerJSONBase{
 			State:      &container.State{Running: true},
-			HostConfig: &container.HostConfig{NetworkMode: "net-1"},
+			HostConfig: host,
 		},
 		Config: &container.Config{Image: testImage, Env: env},
 		NetworkSettings: &container.NetworkSettings{
@@ -56,6 +58,21 @@ func TestAdoptMismatch(t *testing.T) {
 		c := runningDriver(append(want, "DB_MAX_OPEN_CONNS=5")...)
 		if why := adoptMismatch(c, testImage, "net-1", want); !strings.Contains(why, "DB_MAX_OPEN_CONNS") {
 			t.Fatalf("want DB_MAX_OPEN_CONNS named, got %q", why)
+		}
+	})
+
+	t.Run("the key of the secrets, no longer given, is taken away", func(t *testing.T) {
+		c := runningDriver(append(want, "ENCRYPTION_KEY=secret")...)
+		if why := adoptMismatch(c, testImage, "net-1", want); !strings.Contains(why, "ENCRYPTION_KEY") {
+			t.Fatalf("want ENCRYPTION_KEY named, got %q", why)
+		}
+	})
+
+	t.Run("a container with privileges is recreated", func(t *testing.T) {
+		c := runningDriver(want...)
+		c.HostConfig = &container.HostConfig{NetworkMode: "net-1"}
+		if why := adoptMismatch(c, testImage, "net-1", want); !strings.Contains(why, "privileges") {
+			t.Fatalf("a container of before was adopted: %q", why)
 		}
 	})
 

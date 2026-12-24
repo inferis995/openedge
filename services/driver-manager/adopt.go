@@ -11,7 +11,7 @@ import (
 // optionalDriverEnv are variables the manager sets on a driver only when it is
 // configured to. A container that has one the manager would no longer set is
 // out of date just like one missing a variable.
-var optionalDriverEnv = []string{"DB_MAX_OPEN_CONNS", "SPOOL_MAX_BYTES"}
+var optionalDriverEnv = []string{"DB_MAX_OPEN_CONNS", "SPOOL_MAX_BYTES", "ENCRYPTION_KEY"}
 
 // adoptMismatch says why a driver container found on startup cannot be kept
 // as it is, or "" when it can.
@@ -39,6 +39,9 @@ func adoptMismatch(c *container.InspectResponse, image, networkID string, want [
 	}
 	if networkID != "" && !onNetwork(c, networkID) {
 		return "not on the manager's network"
+	}
+	if !isUnprivileged(c.HostConfig) {
+		return "more privileges than a driver needs"
 	}
 	if keys := envDrift(c.Config.Env, want); len(keys) > 0 {
 		return "environment changed: " + strings.Join(keys, ", ")

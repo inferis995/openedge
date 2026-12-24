@@ -204,6 +204,31 @@ allarmi e comandi riprendono da soli, senza riavvii.
   propria configurazione con il database una volta al minuto e si aggiorna da
   solo.
 
+## Che cosa può fare un driver
+
+Un driver parla con apparecchi che OpenEdge non controlla. Se un apparecchio
+compromesso ne sfruttasse un difetto, dal driver si raggiungerebbe solo quello
+che il driver usa:
+
+| | che cosa riceve |
+|---|---|
+| Database | un ruolo suo, `<database>_openedge_driver`: legge gateway, tag e soglie, scrive allarmi, scansioni e registro delle attività. Non vede utenti, password, token né le altre tabelle; delle impostazioni vede solo quelle dei driver |
+| `ENCRYPTION_KEY` | solo i driver OPC UA e wireless M-Bus, che leggono un segreto salvato cifrato |
+| Broker | il login dell'organizzazione del gateway (`DRIVER_MQTT_CREDENTIALS`) |
+| Server | nessun privilegio Linux (`cap_drop: ALL`, `no-new-privileges`), utente non root, disco in sola lettura tranne la sua coda, al massimo 512 processi |
+
+Il ruolo lo crea `driver-manager` al primo avvio, con una password ricavata da
+quella del server: non c'è niente da configurare, e cambiando la password del
+database cambia anche questa. I permessi sulle tabelle nuove arrivano con gli
+aggiornamenti, e dopo un ripristino si ridanno da soli.
+
+Se il ruolo del server non può creare ruoli (un PostgreSQL gestito da altri), i
+driver usano il login del server e il log di `driver-manager` lo dice: dare
+`CREATEROLE` a quel ruolo, oppure `DRIVER_DB_CREDENTIALS=platform` se va bene
+così. Un driver vede la configurazione di connessione di tutti i gateway del
+database, non solo del suo: su un server condiviso tra più aziende è il limite
+da conoscere.
+
 ## Schema del database e migrazioni
 
 Ogni modifica allo schema viene applicata all'avvio da core-api
