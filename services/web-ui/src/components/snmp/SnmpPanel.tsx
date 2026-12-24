@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BellRing, Download, Network, RefreshCw, Search } from 'lucide-react';
+import { BellRing, Download, Network, RefreshCw, Search } from '@/components/icons';
 
 import { snmpApi, snmpTrapLabel, SNMP_PRESETS, SnmpObject } from '@/api/snmp';
 import { Button } from '@/components/ui/button';
@@ -77,16 +77,16 @@ export function SnmpPanel({ gatewayId, gatewayName, open, onClose }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <div className="text-muted-foreground min-w-0">
             {!discovery && t('snmp.panel.never_walked')}
-            {scanning && <span className="flex items-center gap-2"><RefreshCw size={14} className="animate-spin" /> {t('snmp.panel.walking')}</span>}
+            {scanning && <span className="flex items-center gap-2"><RefreshCw size={16} className="animate-spin" /> {t('snmp.panel.walking')}</span>}
             {discovery?.status === 'done' && t('snmp.panel.walk_done', { objects: discovery.objects })}
             {discovery?.status === 'error' && <span className="text-destructive">{t('snmp.panel.walk_error', { error: discovery.error ?? '' })}</span>}
             {discovery?.sys_descr && <div className="text-xs truncate">{discovery.sys_name ? `${discovery.sys_name} — ` : ''}{discovery.sys_descr}</div>}
           </div>
           <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={() => { void refetch(); void traps.refetch(); }} disabled={isFetching}><RefreshCw size={14} /></Button>
+            <Button variant="ghost" size="sm" onClick={() => { void refetch(); void traps.refetch(); }} disabled={isFetching}><RefreshCw size={16} /></Button>
             {isAdmin() && (
               <Button size="sm" onClick={() => walk.mutate()} disabled={walk.isPending || scanning}>
-                <Search size={14} /> {t('snmp.panel.walk')}
+                <Search size={16} /> {t('snmp.panel.walk')}
               </Button>
             )}
           </div>
@@ -95,7 +95,7 @@ export function SnmpPanel({ gatewayId, gatewayName, open, onClose }: Props) {
         <Tabs defaultValue="objects">
           <TabsList>
             <TabsTrigger value="objects">{t('snmp.panel.tab_objects')}</TabsTrigger>
-            <TabsTrigger value="traps"><BellRing size={12} className="mr-1" /> {t('snmp.panel.tab_traps', { n: traps.data?.length ?? 0 })}</TabsTrigger>
+            <TabsTrigger value="traps"><BellRing size={16} className="mr-1" /> {t('snmp.panel.tab_traps', { n: traps.data?.length ?? 0 })}</TabsTrigger>
           </TabsList>
           <TabsContent value="objects" className="space-y-3">
             {objects.length === 0 && <p className="text-sm text-muted-foreground py-6 text-center">{t('snmp.panel.no_objects')}</p>}
@@ -106,7 +106,7 @@ export function SnmpPanel({ gatewayId, gatewayName, open, onClose }: Props) {
                   {isAdmin() && p !== 'custom' && (
                     <Button size="sm" variant="outline" className="h-7" disabled={importTags.isPending}
                       onClick={() => importTags.mutate({ presets: [p] })}>
-                      <Download size={12} /> {t('snmp.panel.import_preset')}
+                      <Download size={16} /> {t('snmp.panel.import_preset')}
                     </Button>
                   )}
                 </div>
@@ -122,7 +122,7 @@ export function SnmpPanel({ gatewayId, gatewayName, open, onClose }: Props) {
                   <tbody>
                     {(byPreset.get(p) ?? []).map((o) => (
                       <tr key={o.oid} className="border-t">
-                        <td className="p-1">{o.alias}{o.suggested && <Badge variant="outline" className="ml-1 text-[9px]">{t('snmp.panel.suggested')}</Badge>}</td>
+                        <td className="p-1">{o.alias}{o.suggested && <Badge variant="outline" className="ml-1 text-xs">{t('snmp.panel.suggested')}</Badge>}</td>
                         <td className="p-1 font-mono break-all">{o.value} {o.unit && o.data_type !== 'STRING' ? <span className="text-muted-foreground">({o.unit})</span> : null}</td>
                         <td className="p-1 font-mono text-muted-foreground break-all">{o.code}</td>
                         <td className="p-1 text-right whitespace-nowrap">
@@ -160,7 +160,7 @@ export function SnmpPanel({ gatewayId, gatewayName, open, onClose }: Props) {
                       <td className="p-1 whitespace-nowrap">{new Date(tr.received_at).toLocaleString()}</td>
                       <td className="p-1">
                         <span className="font-medium">{snmpTrapLabel(tr)}</span>
-                        {tr.inform && <Badge variant="outline" className="ml-1 text-[9px]">inform</Badge>}
+                        {tr.inform && <Badge variant="outline" className="ml-1 text-xs">inform</Badge>}
                         <div className="text-muted-foreground font-mono break-all">
                           {tr.varbinds.map((v) => `${v.name || v.oid}=${v.value}`).join(' · ')}
                         </div>

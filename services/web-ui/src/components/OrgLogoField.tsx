@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { ImagePlus, Trash2 } from '@/components/icons';
 import { isAxiosError } from 'axios';
 import { Button } from '@/components/ui/button';
 import { organizationsApi } from '@/api/organizations';
@@ -44,16 +44,16 @@ export function OrgLogoField({ orgId }: { orgId: number }) {
                 <div className="flex h-20 w-full shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/40 p-2 sm:w-40">
                     {logo
                         ? <img src={logo} alt="" className="max-h-full max-w-full object-contain" />
-                        : <span className="text-[11px] text-muted-foreground">{t('organizationsPage.logo_none')}</span>}
+                        : <span className="text-xs text-muted-foreground">{t('organizationsPage.logo_none')}</span>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
-                        <ImagePlus className="w-4 h-4 mr-1" /> {logo ? t('organizationsPage.logo_change') : t('organizationsPage.logo_upload')}
+                        <ImagePlus className="size-4 mr-1" /> {logo ? t('organizationsPage.logo_change') : t('organizationsPage.logo_upload')}
                     </Button>
                     {logo && (
                         <Button type="button" size="sm" variant="ghost" disabled={busy} className="text-destructive"
                             onClick={() => void run(() => organizationsApi.deleteLogo(orgId), t('organizationsPage.logo_removed'))}>
-                            <Trash2 className="w-4 h-4 mr-1" /> {t('organizationsPage.logo_remove')}
+                            <Trash2 className="size-4 mr-1" /> {t('organizationsPage.logo_remove')}
                         </Button>
                     )}
                 </div>

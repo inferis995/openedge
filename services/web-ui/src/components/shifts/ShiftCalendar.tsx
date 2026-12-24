@@ -72,7 +72,7 @@ export default function ShiftCalendar({ shifts, onSelect }: { shifts: Shift[]; o
                 {/* Hour labels */}
                 <div className="relative h-72">
                     {HOURS.map((h) => (
-                        <span key={h} className="absolute right-1 -translate-y-1/2 text-[10px] text-muted-foreground tabular-nums"
+                        <span key={h} className="absolute right-1 -translate-y-1/2 text-xs text-muted-foreground tabular-nums"
                             style={{ top: `${(h / 24) * 100}%` }}>
                             {String(h).padStart(2, '0')}
                         </span>
@@ -90,7 +90,7 @@ export default function ShiftCalendar({ shifts, onSelect }: { shifts: Shift[]; o
                                 type="button"
                                 onClick={() => onSelect?.(b.shift)}
                                 title={`${b.shift.name} ${b.shift.start_time}–${b.shift.end_time}`}
-                                className={cn('absolute inset-x-0.5 rounded border text-white text-[10px] leading-tight px-1 overflow-hidden text-left hover:brightness-110', b.color,
+                                className={cn('absolute inset-x-0.5 rounded border text-white text-xs leading-tight px-1 overflow-hidden text-left hover:brightness-110', b.color,
                                     b.continues && 'border-t-0 rounded-t-none')}
                                 style={{ top: `${(b.from / 1440) * 100}%`, height: `${((b.to - b.from) / 1440) * 100}%` }}
                             >

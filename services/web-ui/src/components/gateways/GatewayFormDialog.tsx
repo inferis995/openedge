@@ -544,7 +544,7 @@ export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultA
                                 ))}
                             </SelectContent>
                         </Select>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             {t('gatewaysPage.who_polls_hint')}
                         </p>
                     </div>
@@ -765,7 +765,7 @@ export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultA
                         <div className="space-y-3 border rounded-md p-3 bg-muted/30">
                             <div>
                                 <p className="text-sm font-semibold">{t('gatewaysPage.broker_title')}</p>
-                                <p className="text-[11px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">
                                     {t('gatewaysPage.broker_hint_before')}<strong>{t('gatewaysPage.broker_hint_strong')}</strong>{t('gatewaysPage.broker_hint_after')}
                                 </p>
                             </div>

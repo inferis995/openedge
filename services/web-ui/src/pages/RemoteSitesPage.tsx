@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { RadioTower, RefreshCw } from 'lucide-react';
+import { RadioTower, RefreshCw } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -48,7 +48,7 @@ export default function RemoteSitesPage() {
                 description={t('utility.sites.subtitle')}
                 actions={<>
                 <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-                    <RefreshCw className={cn('h-4 w-4 mr-1', isFetching && 'animate-spin')} />{t('utility.refresh')}
+                    <RefreshCw className={cn('size-4 mr-1', isFetching && 'animate-spin')} />{t('utility.refresh')}
                 </Button>
                 </>}
             />
@@ -93,7 +93,7 @@ export default function RemoteSitesPage() {
                             <TableBody>
                                 {site.gateways.map(g => (
                                     <TableRow key={g.id}>
-                                        <TableCell className="font-medium">{g.name}<div className="text-[11px] text-muted-foreground">{g.driver_type}</div></TableCell>
+                                        <TableCell className="font-medium">{g.name}<div className="text-xs text-muted-foreground">{g.driver_type}</div></TableCell>
                                         <TableCell>{status(g.status)}</TableCell>
                                         <TableCell className="text-xs">{when(g.last_contact, i18n.language)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{g.quality.good} / {g.quality.uncertain} / {g.quality.bad}

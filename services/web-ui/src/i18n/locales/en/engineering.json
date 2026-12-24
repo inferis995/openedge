@@ -27,7 +27,7 @@
             "saved": "Template {{key}} saved"
         },
         "default_gateway": "Default gateway",
-        "any_gateway": "— none —",
+        "any_gateway": "None",
         "bacnet_gateway": "BACnet gateway",
         "target_gateway": "Target gateway",
         "instances": "Instances",

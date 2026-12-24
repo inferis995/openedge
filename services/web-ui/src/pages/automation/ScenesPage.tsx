@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Clapperboard, Pencil, Play, Plus, Square, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Clapperboard, Pencil, Play, Plus, Square, Trash2, X } from '@/components/icons';
 
 import { automationApi, type ProgramValue, type Scene, type SceneStep, type ValueType } from '@/api/automation';
 import { Button } from '@/components/ui/button';
@@ -73,13 +73,13 @@ function SceneEditor({ scene, open, onOpenChange }: { scene?: Scene | null; open
                                 <span className="text-xs text-muted-foreground">s</span>
                             </div>
                             <div className="flex">
-                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === 0} aria-label={t('auto.up')} onClick={() => move(i, -1)}><ArrowUp size={14} /></Button>
-                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === steps.length - 1} aria-label={t('auto.down')} onClick={() => move(i, 1)}><ArrowDown size={14} /></Button>
-                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => setSteps(steps.filter((_, j) => j !== i))}><X size={14} /></Button>
+                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === 0} aria-label={t('auto.up')} onClick={() => move(i, -1)}><ArrowUp size={16} /></Button>
+                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === steps.length - 1} aria-label={t('auto.down')} onClick={() => move(i, 1)}><ArrowDown size={16} /></Button>
+                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => setSteps(steps.filter((_, j) => j !== i))}><X size={16} /></Button>
                             </div>
                         </div>
                     ))}
-                    <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => setSteps([...steps, { tag_id: 0, value: 0 }])}><Plus size={14} />{t('auto.add_step')}</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => setSteps([...steps, { tag_id: 0, value: 0 }])}><Plus size={16} />{t('auto.add_step')}</Button>
                     <label className="flex items-center gap-2 text-sm"><Switch checked={restore} onCheckedChange={setRestore} />{t('auto.restore')}</label>
                     <p className="text-xs text-muted-foreground -mt-2">{t('auto.restore_hint')}</p>
                 </div>
@@ -113,12 +113,12 @@ function SceneCard({ s, isAdmin, onEdit }: { s: Scene; isAdmin: boolean; onEdit:
                     {s.active && <StatusBadge tone="good">{t('auto.active')}</StatusBadge>}
                     {s.restore_on_deactivate && <StatusBadge tone="info" dot={false}>{t('auto.restores')}</StatusBadge>}
                     <span className="ml-auto flex gap-1">
-                        <Button size="sm" className="gap-1" disabled={activate.isPending} onClick={() => activate.mutate()}><Play size={14} />{t('auto.activate')}</Button>
-                        <Button size="sm" variant="outline" className="gap-1" disabled={deactivate.isPending || !s.active} onClick={() => deactivate.mutate()}><Square size={14} />{t('auto.deactivate')}</Button>
-                        {isAdmin && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.edit')} onClick={onEdit}><Pencil size={14} /></Button>}
+                        <Button size="sm" className="gap-1" disabled={activate.isPending} onClick={() => activate.mutate()}><Play size={16} />{t('auto.activate')}</Button>
+                        <Button size="sm" variant="outline" className="gap-1" disabled={deactivate.isPending || !s.active} onClick={() => deactivate.mutate()}><Square size={16} />{t('auto.deactivate')}</Button>
+                        {isAdmin && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.edit')} onClick={onEdit}><Pencil size={16} /></Button>}
                         {isAdmin && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.delete')} onClick={async () => {
                             if (await confirmAction({ title: t('auto.delete_scene', { name: s.name }), destructive: true })) del.mutate();
-                        }}><Trash2 size={14} /></Button>}
+                        }}><Trash2 size={16} /></Button>}
                     </span>
                 </CardTitle>
             </CardHeader>
@@ -150,7 +150,7 @@ export default function ScenesPage() {
         <div className="space-y-4">
             <PageHeader title={t('auto.scenes_title')} icon={Clapperboard} description={t('auto.scenes_hint')}
                 breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: t('auto.scenes_title') }]}
-                actions={isAdmin && <Button className="gap-1" onClick={() => setEditing(null)}><Plus size={14} />{t('auto.new_scene')}</Button>} />
+                actions={isAdmin && <Button className="gap-1" onClick={() => setEditing(null)}><Plus size={16} />{t('auto.new_scene')}</Button>} />
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} skeleton="cards">
                 {rows.length === 0 ? <EmptyState icon={Clapperboard} title={t('auto.no_scenes')} description={t('auto.no_scenes_hint')} /> : (
                     <div className="grid gap-3 lg:grid-cols-2">

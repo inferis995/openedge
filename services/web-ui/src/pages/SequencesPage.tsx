@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ListOrdered, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
+import { ListOrdered, Pencil, Play, Plus, Square, Trash2 } from '@/components/icons';
 
 import {
     formatDuration, OnRestart, OnTimeout, parseDuration, SequenceRequest, sequencesApi, SequenceView, Step, StepWrite,
@@ -22,7 +22,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { NativeSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { NotSafetyBanner, WritesEditor } from '@/components/sequences/common';
 import { formatTime, RUN_TONE, SEVERITIES } from '@/lib/sequences';
 
@@ -65,7 +65,7 @@ function StepEditor({ step, index, onChange, onRemove }: { step: StepDraft; inde
             <div className="flex items-center gap-2">
                 <span className="text-sm font-medium text-muted-foreground">{t('sequences.seq.step', { n: index + 1 })}</span>
                 <Input className="flex-1" placeholder={t('sequences.common.name')} value={step.name} onChange={(e) => set('name', e.target.value)} />
-                <Button type="button" variant="ghost" size="icon" aria-label={t('sequences.common.remove')} onClick={onRemove}><Trash2 size={14} /></Button>
+                <Button type="button" variant="ghost" size="icon" aria-label={t('sequences.common.remove')} onClick={onRemove}><Trash2 size={16} /></Button>
             </div>
             <label className="flex items-center gap-2 text-sm">
                 <Switch checked={!!step.confirm} onCheckedChange={(v) => set('confirm', v)} />{t('sequences.seq.confirm')}
@@ -86,7 +86,7 @@ function StepEditor({ step, index, onChange, onRemove }: { step: StepDraft; inde
                     <div className="grid gap-1"><Label>{t('sequences.seq.timeout')}</Label>
                         <Input value={step.timeoutText} placeholder={t('sequences.seq.duration_hint')} onChange={(e) => set('timeoutText', e.target.value)} /></div>
                     <div className="grid gap-1"><Label>{t('sequences.seq.on_timeout')}</Label>
-                        <NativeSelect value={step.on_timeout ?? 'hold'} onChange={(e) => set('on_timeout', e.target.value as OnTimeout)}>
+                        <NativeSelect className="w-full" value={step.on_timeout ?? 'hold'} onChange={(e) => set('on_timeout', e.target.value as OnTimeout)}>
                             {(['hold', 'abort', 'continue'] as const).map((o) => <option key={o} value={o}>{t(`sequences.seq.on_timeout_${o}`)}</option>)}
                         </NativeSelect></div>
                 </div>
@@ -190,18 +190,18 @@ const SequencesPage = () => {
                                     <TableCell className="text-right">
                                         <div className="flex justify-end gap-1">
                                             {canOperate && s.enabled && (s.active_runs.length === 0 || s.allow_concurrent) && (
-                                                <Button size="sm" onClick={() => start.mutate(s)} disabled={start.isPending}><Play size={14} className="mr-1" />{t('sequences.seq.start')}</Button>
+                                                <Button size="sm" onClick={() => start.mutate(s)} disabled={start.isPending}><Play size={16} className="mr-1" />{t('sequences.seq.start')}</Button>
                                             )}
                                             {canOperate && s.active_runs.length > 0 && (
                                                 <Button size="sm" variant="destructive" disabled={abort.isPending} onClick={async () => {
                                                     if (await confirmAction({ title: t('sequences.seq.abort_confirm', { name: s.name }), destructive: true })) abort.mutate(s);
-                                                }}><Square size={14} className="mr-1" />{t('sequences.seq.abort')}</Button>
+                                                }}><Square size={16} className="mr-1" />{t('sequences.seq.abort')}</Button>
                                             )}
                                             {isAdmin && <Button size="sm" variant="ghost" aria-label={t('sequences.common.edit')}
-                                                onClick={() => { setEditing(s); setDraft(toDraft(s)); setOpen(true); }}><Pencil size={14} /></Button>}
+                                                onClick={() => { setEditing(s); setDraft(toDraft(s)); setOpen(true); }}><Pencil size={16} /></Button>}
                                             {isAdmin && <Button size="sm" variant="ghost" aria-label={t('sequences.common.delete')} onClick={async () => {
                                                 if (await confirmAction({ title: t('sequences.common.confirm_delete', { name: s.name }), destructive: true })) remove.mutate(s);
-                                            }}><Trash2 size={14} /></Button>}
+                                            }}><Trash2 size={16} /></Button>}
                                         </div>
                                     </TableCell>
                                 </TableRow>
@@ -238,11 +238,11 @@ const SequencesPage = () => {
                             <div className="grid gap-1"><Label>{t('sequences.common.name')}</Label>
                                 <Input value={draft.name} onChange={(e) => set('name', e.target.value)} /></div>
                             <div className="grid gap-1"><Label>{t('sequences.common.severity')}</Label>
-                                <NativeSelect value={draft.severity} onChange={(e) => set('severity', e.target.value)}>
+                                <NativeSelect className="w-full" value={draft.severity} onChange={(e) => set('severity', e.target.value)}>
                                     {SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
                                 </NativeSelect></div>
                             <div className="grid gap-1"><Label>{t('sequences.seq.on_restart')}</Label>
-                                <NativeSelect value={draft.on_restart} onChange={(e) => set('on_restart', e.target.value as OnRestart)}>
+                                <NativeSelect className="w-full" value={draft.on_restart} onChange={(e) => set('on_restart', e.target.value as OnRestart)}>
                                     {(['hold', 'resume', 'abort'] as const).map((o) => <option key={o} value={o}>{t(`sequences.seq.on_restart_${o}`)}</option>)}
                                 </NativeSelect></div>
                         </div>

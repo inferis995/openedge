@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from '@/components/icons';
 import { toast } from 'sonner';
 import { qualityApi, MANUAL_SOURCES, SEVERITIES, type NcSource, type NonConformity, type Severity } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PersonSelect } from './common';
 import { useQualityRole } from './hooks';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /** Defaults a caller gives the form: the machine and order at the panel. */
 export interface NcDefaults {
@@ -85,9 +86,9 @@ export function NcForm({ defaults = {}, onClose, compact }: { defaults?: NcDefau
                     </div>
                     <div className="grid gap-1">
                         <Label htmlFor="nc-source">{t('qnc.source_field')}</Label>
-                        <select id="nc-source" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={source} onChange={(e) => setSource(e.target.value as NcSource)}>
+                        <NativeSelect id="nc-source" value={source} onChange={(e) => setSource(e.target.value as NcSource)}>
                             {MANUAL_SOURCES.map((s) => <option key={s} value={s}>{t(`qnc.source.${s}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <div className="grid gap-1">
                         <Label>{t('qnc.severity_field')}</Label>
@@ -140,9 +141,9 @@ export function NcForm({ defaults = {}, onClose, compact }: { defaults?: NcDefau
                                 <div key={d.id} className={`flex items-center justify-between gap-2 rounded-md border p-2 ${defects[d.id] ? 'border-primary bg-primary/5' : ''}`}>
                                     <span className="min-w-0 text-sm"><span className="font-mono text-xs">{d.code}</span> {d.name}</span>
                                     <span className="flex shrink-0 items-center gap-1">
-                                        <Button type="button" size="icon" variant="outline" className="h-9 w-9" aria-label={t('qnc.less', { code: d.code })} onClick={() => bump(d.id, -1)}><Minus className="h-4 w-4" aria-hidden /></Button>
+                                        <Button type="button" size="icon" variant="outline" className="h-9 w-9" aria-label={t('qnc.less', { code: d.code })} onClick={() => bump(d.id, -1)}><Minus className="size-4" aria-hidden /></Button>
                                         <span className="w-8 text-center tabular-nums" aria-live="polite">{defects[d.id] ?? 0}</span>
-                                        <Button type="button" size="icon" variant="outline" className="h-9 w-9" aria-label={t('qnc.more', { code: d.code })} onClick={() => bump(d.id, 1)}><Plus className="h-4 w-4" aria-hidden /></Button>
+                                        <Button type="button" size="icon" variant="outline" className="h-9 w-9" aria-label={t('qnc.more', { code: d.code })} onClick={() => bump(d.id, 1)}><Plus className="size-4" aria-hidden /></Button>
                                     </span>
                                 </div>
                             ))}

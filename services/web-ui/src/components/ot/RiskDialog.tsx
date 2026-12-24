@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BadgeCheck, ListPlus, Plus, Trash2, Undo2, X } from 'lucide-react';
+import { BadgeCheck, ListPlus, Plus, Trash2, Undo2, X } from '@/components/icons';
 import { riskApi, type Countermeasure, type Risk, type RiskInput, type Scales, type Threat } from '@/api/otIdsRisk';
 import { otApi } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { bandTone, level4, preview } from '@/lib/otIdsRisk';
-
-const sel = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * A risk of a zone or a conduit: the threat it comes from, likelihood and
@@ -90,16 +89,16 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                 </DialogHeader>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1"><Label htmlFor="rk-where">{t('otrisk.where')}</Label>
-                        <select id="rk-where" className={sel} value={where} disabled={ro} onChange={(e) => setWhere(e.target.value)}>
+                        <NativeSelect id="rk-where" className="w-full" value={where} disabled={ro} onChange={(e) => setWhere(e.target.value)}>
                             <option value="">—</option>
                             <optgroup label={t('otrisk.zones')}>{(options.data?.zones ?? []).map((z) => <option key={z.id} value={`z${z.id}`}>{z.name}</option>)}</optgroup>
                             <optgroup label={t('otrisk.conduits')}>{(conduits.data ?? []).map((c) => <option key={c.id} value={`c${c.id}`}>{c.name} ({c.zone_a_name} ↔ {c.zone_b_name})</option>)}</optgroup>
-                        </select></div>
+                        </NativeSelect></div>
                     <div className="space-y-1"><Label htmlFor="rk-threat">{t('otrisk.threat')}</Label>
-                        <select id="rk-threat" className={sel} value={threat} disabled={ro} onChange={(e) => pickThreat(e.target.value)}>
+                        <NativeSelect id="rk-threat" className="w-full" value={threat} disabled={ro} onChange={(e) => pickThreat(e.target.value)}>
                             <option value="">{t('otrisk.no_threat')}</option>
                             {threats.map((x) => <option key={x.key} value={x.key}>{x.key} — {name(x.name)}</option>)}
-                        </select>
+                        </NativeSelect>
                         {th && <p className="text-xs text-muted-foreground">{t('otrisk.attacker', { sl: th.attacker_sl })} · {th.frs.join(', ')}</p>}</div>
                     <div className="space-y-1 sm:col-span-2"><Label htmlFor="rk-title">{t('otrisk.title_label')}</Label>
                         <Input id="rk-title" value={title} disabled={ro} onChange={(e) => setTitle(e.target.value)} /></div>
@@ -111,9 +110,9 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
 
                 <div className="grid gap-3 sm:grid-cols-3">
                     <div className="space-y-1"><Label htmlFor="rk-l">{t('otrisk.likelihood')}</Label>
-                        <select id="rk-l" className={sel} value={likelihood} disabled={ro} onChange={(e) => setLikelihood(Number(e.target.value))}>
+                        <NativeSelect id="rk-l" className="w-full" value={likelihood} disabled={ro} onChange={(e) => setLikelihood(Number(e.target.value))}>
                             {scales.likelihood.map((l) => <option key={l.level} value={l.level}>{l.level} — {name(l.name)}</option>)}
-                        </select>
+                        </NativeSelect>
                         <p className="text-xs text-muted-foreground">{name(scales.likelihood[likelihood - 1]?.description ?? { it: '', en: '' })}</p>
                         {r && r.suggested_likelihood !== likelihood && (
                             <p className="text-xs text-amber-700 dark:text-amber-400">{t('otrisk.suggested_l', { l: r.suggested_likelihood })}
@@ -122,11 +121,11 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                     </div>
                     {scales.impacts.map((c) => (
                         <div key={c.key} className="space-y-1"><Label htmlFor={`rk-i-${c.key}`}>{name(c.name)}</Label>
-                            <select id={`rk-i-${c.key}`} className={sel} value={impacts[c.key] ?? 0} disabled={ro}
+                            <NativeSelect id={`rk-i-${c.key}`} className="w-full" value={impacts[c.key] ?? 0} disabled={ro}
                                 onChange={(e) => setImpacts((m) => { const n = { ...m }; const v = Number(e.target.value); if (v) n[c.key] = v; else delete n[c.key]; return n; })}>
                                 <option value={0}>—</option>
                                 {c.levels.map((l) => <option key={l.level} value={l.level} title={name(l.description)}>{l.level} — {name(l.name)}</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                     ))}
                 </div>
 
@@ -137,26 +136,26 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                         <div key={c.id ?? i} className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
                             <span className="rounded bg-muted px-1.5 text-xs">{t(`otrisk.cmkind.${c.kind}`)}</span>
                             <span className="min-w-40 flex-1">{c.label}{c.reason && <span className="block text-xs text-muted-foreground">{c.reason}</span>}</span>
-                            <select aria-label={t('otrisk.reduces')} className="h-8 rounded-md border border-input bg-background px-1 text-xs" value={c.reduces} disabled={ro}
+                            <NativeSelect aria-label={t('otrisk.reduces')} value={c.reduces} disabled={ro}
                                 onChange={(e) => setCms((l) => l.map((x, j) => (j === i ? { ...x, reduces: e.target.value as Countermeasure['reduces'] } : x)))}>
-                                <option value="likelihood">{t('otrisk.reduces_l')}</option><option value="impact">{t('otrisk.reduces_i')}</option></select>
-                            <select aria-label={t('otrisk.levels')} className="h-8 rounded-md border border-input bg-background px-1 text-xs" value={c.levels} disabled={ro}
+                                <option value="likelihood">{t('otrisk.reduces_l')}</option><option value="impact">{t('otrisk.reduces_i')}</option></NativeSelect>
+                            <NativeSelect aria-label={t('otrisk.levels')} value={c.levels} disabled={ro}
                                 onChange={(e) => setCms((l) => l.map((x, j) => (j === i ? { ...x, levels: Number(e.target.value) } : x)))}>
-                                <option value={1}>−1</option><option value={2}>−2</option></select>
+                                <option value={1}>−1</option><option value={2}>−2</option></NativeSelect>
                             {c.effective !== undefined && <StatusBadge tone={c.effective ? 'good' : 'neutral'}>{c.effective ? t('otrisk.in_effect', { n: c.credit }) : t('otrisk.not_in_effect')}</StatusBadge>}
                             {!ro && <Button size="icon" variant="ghost" aria-label={t('common.delete')} onClick={() => setCms((l) => l.filter((_, j) => j !== i))}><X className="size-4" /></Button>}
                         </div>
                     ))}
                     {!ro && (
                         <div className="flex flex-wrap gap-2">
-                            <select aria-label={t('otrisk.link_cm')} className="h-9 max-w-md flex-1 rounded-md border border-input bg-background px-2 text-sm" value=""
+                            <NativeSelect aria-label={t('otrisk.link_cm')} className="max-w-md flex-1" value=""
                                 onChange={(e) => {
                                     const o = (opts.data ?? [])[Number(e.target.value)];
                                     if (o) addCm({ kind: o.kind, ref: o.ref, label: o.kind === 'ids' ? t('otrisk.ids_label', { zone: o.label }) : o.label, reduces: 'likelihood', levels: 1 });
                                 }}>
                                 <option value="">{t('otrisk.link_cm')}</option>
                                 {(opts.data ?? []).map((o, i) => <option key={`${o.kind}${o.ref}`} value={i}>{t(`otrisk.cmkind.${o.kind}`)}: {o.label} {o.detail ? `(${o.detail})` : ''} · {o.status}</option>)}
-                            </select>
+                            </NativeSelect>
                             <Input className="h-9 w-64" placeholder={t('otrisk.manual_cm')} aria-label={t('otrisk.manual_cm')} value={newCm} onChange={(e) => setNewCm(e.target.value)} />
                             <Button size="sm" variant="outline" disabled={!newCm.trim()} onClick={() => { addCm({ kind: 'manual', label: newCm.trim(), reduces: 'likelihood', levels: 1 }); setNewCm(''); }}>
                                 <Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
@@ -179,11 +178,11 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
 
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1"><Label htmlFor="rk-tr">{t('otrisk.treatment')}</Label>
-                        <select id="rk-tr" className={sel} value={treatment} disabled={ro} onChange={(e) => setTreatment(e.target.value as Risk['treatment'])}>
-                            <option value="">—</option>{['reduce', 'accept', 'transfer', 'avoid'].map((x) => <option key={x} value={x}>{t(`otrisk.tr.${x}`)}</option>)}</select></div>
+                        <NativeSelect id="rk-tr" className="w-full" value={treatment} disabled={ro} onChange={(e) => setTreatment(e.target.value as Risk['treatment'])}>
+                            <option value="">—</option>{['reduce', 'accept', 'transfer', 'avoid'].map((x) => <option key={x} value={x}>{t(`otrisk.tr.${x}`)}</option>)}</NativeSelect></div>
                     <div className="space-y-1"><Label htmlFor="rk-ow">{t('otrisk.owner')}</Label>
-                        <select id="rk-ow" className={sel} value={owner} disabled={ro} onChange={(e) => setOwner(Number(e.target.value))}>
-                            <option value={0}>—</option>{(options.data?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+                        <NativeSelect id="rk-ow" className="w-full" value={owner} disabled={ro} onChange={(e) => setOwner(Number(e.target.value))}>
+                            <option value={0}>—</option>{(options.data?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</NativeSelect></div>
                 </div>
 
                 {risk && (

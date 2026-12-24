@@ -2,7 +2,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
     Bell, Building2, ChevronRight, Factory, Globe, LogOut, MapPin, Menu, Monitor, Moon, Search, Settings, Sun, User, X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useMqttStore } from '@/stores/useMqttStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -21,6 +21,7 @@ import {
     DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { NativeSelect } from '@/components/ui/native-select';
 
 interface HeaderProps {
     /** Opens the navigation drawer. Only rendered under md, where the sidebar
@@ -40,7 +41,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
     const location = useLocation();
     const { t } = useTranslation();
 
-    const { isMqttConnected, connectMqtt } = useMqttStore();
+    const { isMqttConnected, isMqttConnecting, connectMqtt } = useMqttStore();
     const { isOrgScoped, isGlobalAdmin } = useAuthStore();
     const { nav, settings } = useNavigation();
     const unacked = useUnackedAlarmCount();
@@ -76,18 +77,25 @@ const Header = ({ onMenuClick }: HeaderProps) => {
         connectMqtt();
     }, [connectMqtt]);
 
+    // Connecting is not a fault: the red box is only for a link that is lost.
+    const live = isMqttConnected
+        ? { label: t('nav.mqtt_connected'), hint: t('nav.mqtt_connected_hint'), lamp: 'bg-signal-good', lost: false }
+        : isMqttConnecting
+            ? { label: t('nav.mqtt_connecting'), hint: t('nav.mqtt_connecting'), lamp: 'bg-signal-neutral', lost: false }
+            : { label: t('nav.mqtt_disconnected'), hint: t('nav.mqtt_disconnected_hint'), lamp: 'bg-signal-critical', lost: true };
+
     const breadcrumbs = breadcrumbsFor(location.pathname, nav, settings);
 
     return (
-        <header className="h-16 shrink-0 border-b bg-background px-3 md:px-6 flex items-center justify-between gap-2">
+        <header className="h-14 shrink-0 border-b bg-card px-3 md:px-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 md:gap-4 min-w-0">
                 <button
                     type="button"
                     onClick={onMenuClick}
                     aria-label={t('nav.open_menu')}
-                    className="md:hidden -ml-1 p-2 rounded-md text-muted-foreground hover:text-foreground shrink-0"
+                    className="md:hidden -ml-2 grid size-11 place-items-center rounded-md text-muted-foreground hover:text-foreground shrink-0"
                 >
-                    <Menu size={22} />
+                    <Menu size={20} />
                 </button>
 
                 {/* Breadcrumbs. On a phone only the last one — where you are — fits. */}
@@ -97,7 +105,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                             const last = index === breadcrumbs.length - 1;
                             return (
                                 <li key={`${index}-${crumb.path}`} className={cn("items-center gap-1.5 min-w-0", last ? "flex" : "hidden lg:flex")}>
-                                    {index > 0 && <ChevronRight size={14} aria-hidden className="hidden lg:block shrink-0" />}
+                                    {index > 0 && <ChevronRight size={16} aria-hidden className="hidden shrink-0 lg:block" />}
                                     {last ? (
                                         <span aria-current="page" className="truncate font-semibold text-foreground">{t(crumb.key)}</span>
                                     ) : (
@@ -111,31 +119,31 @@ const Header = ({ onMenuClick }: HeaderProps) => {
 
                 {/* Site / area context, when a page narrowed to one. */}
                 {(site || area || (isOrgScoped() && org)) && (
-                    <div className="hidden xl:flex h-8 items-center rounded-full border bg-card pl-3 pr-1.5 text-sm" title={t('nav.context')}>
+                    <div className="hidden xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground" title={t('nav.context')}>
                         {isOrgScoped() && org && (
-                            <span className="flex items-center gap-1"><Building2 size={13} className="text-muted-foreground" aria-hidden />{org.name}</span>
+                            <span className="flex items-center gap-1.5"><Building2 size={16} aria-hidden />{org.name}</span>
                         )}
                         {site && (
-                            <span className="flex items-center gap-1">
+                            <span className="flex items-center gap-1.5">
                                 {isOrgScoped() && org && <span className="mx-1 text-muted-foreground/50">/</span>}
-                                <Factory size={13} className="text-muted-foreground" aria-hidden />{site.name}
+                                <Factory size={16} aria-hidden />{site.name}
                             </span>
                         )}
                         {area && (
-                            <span className="flex items-center gap-1">
+                            <span className="flex items-center gap-1.5">
                                 <span className="mx-1 text-muted-foreground/50">/</span>
-                                <MapPin size={13} className="text-muted-foreground" aria-hidden />{area.name}
+                                <MapPin size={16} aria-hidden />{area.name}
                             </span>
                         )}
                         {(site || area) && (
                             <button
                                 type="button"
                                 onClick={() => { setSelectedSiteId(null); setSelectedAreaId(null); }}
-                                className="ml-2 grid size-6 place-items-center rounded-full hover:bg-muted text-muted-foreground hover:text-foreground"
+                                className="ml-2 grid size-7 place-items-center rounded-md hover:bg-accent text-muted-foreground hover:text-foreground"
                                 aria-label={t('nav.clear_context')}
                                 title={t('nav.clear_context')}
                             >
-                                <X size={14} />
+                                <X size={16} />
                             </button>
                         )}
                     </div>
@@ -149,20 +157,20 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                     onClick={openQuickSearch}
                     aria-label={t('shell.search.open')}
                     aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
-                    className="flex h-9 items-center gap-2 rounded-md border bg-card px-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-muted md:w-56 lg:w-64"
+                    className="flex h-9 items-center gap-2 rounded-md border border-input/60 bg-muted px-2.5 text-sm text-muted-foreground hover:border-input hover:text-foreground max-md:size-11 max-md:justify-center max-md:border-transparent max-md:bg-transparent md:w-52 lg:w-60"
                 >
                     <Search size={16} aria-hidden className="shrink-0" />
                     <span className="hidden md:inline truncate">{t('shell.search.button')}</span>
-                    <kbd className="ml-auto hidden md:inline rounded border px-1.5 text-[10px] leading-5">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+                    <kbd className="ml-auto hidden font-sans text-xs md:inline">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
                 </button>
 
                 {/* Org switcher (global admin only): the selected org scopes every page. */}
                 {isGlobalAdmin() && orgs.length > 0 && (
                     <label className="relative hidden sm:flex items-center">
                         <span className="sr-only">{t('nav.select_org')}</span>
-                        <Globe size={14} aria-hidden className="pointer-events-none absolute left-2.5 text-muted-foreground" />
-                        <select
-                            className="h-9 max-w-[200px] rounded-md border bg-card pl-7 pr-2 text-sm"
+                        <Globe size={16} aria-hidden className="pointer-events-none absolute left-2.5 text-muted-foreground" />
+                        <NativeSelect
+                            className="max-w-[200px] border-input/60 pl-8"
                             value={selectedOrgId ?? ''}
                             onChange={(e) => {
                                 const v = e.target.value ? parseInt(e.target.value) : null;
@@ -174,21 +182,21 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                         >
                             <option value="">{t('nav.all_orgs')}</option>
                             {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                        </select>
+                        </NativeSelect>
                     </label>
                 )}
 
                 {/* Live connection. Connected is the normal state: quiet. */}
                 <div
                     role="status"
-                    title={isMqttConnected ? t('nav.mqtt_connected_hint') : t('nav.mqtt_disconnected_hint')}
+                    title={live.hint}
                     className={cn(
-                        "flex h-9 items-center gap-2 rounded-md border px-2.5 text-xs font-medium",
-                        isMqttConnected ? "bg-card text-muted-foreground" : "border-status-critical/40 bg-status-critical/10 text-status-critical"
+                        "flex h-9 items-center gap-2 rounded-md px-2.5 text-xs font-medium",
+                        live.lost ? "border border-status-critical/40 bg-status-critical/10 text-status-critical" : "text-muted-foreground"
                     )}>
-                    <span aria-hidden className={cn("size-2 rounded-full shrink-0", isMqttConnected ? "bg-status-good" : "bg-status-critical animate-pulse")} />
-                    <span className="hidden xl:inline">{isMqttConnected ? t('nav.mqtt_connected') : t('nav.mqtt_disconnected')}</span>
-                    <span className="sr-only xl:hidden">{isMqttConnected ? t('nav.mqtt_connected') : t('nav.mqtt_disconnected')}</span>
+                    <span aria-hidden className={cn("size-2 shrink-0 rounded-full", live.lamp)} />
+                    <span className="hidden xl:inline">{live.label}</span>
+                    <span className="sr-only xl:hidden">{live.label}</span>
                 </div>
 
                 {/* Alarms waiting for someone. */}
@@ -196,11 +204,11 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                     to="/alarms"
                     aria-label={unacked ? `${t('nav.alarms')}: ${t('shell.unacked', { count: unacked })}` : t('nav.alarms')}
                     title={unacked ? t('shell.unacked', { count: unacked }) : t('shell.no_unacked')}
-                    className="relative grid size-9 place-items-center rounded-md border bg-card text-muted-foreground hover:text-foreground hover:bg-muted"
+                    className="relative grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11"
                 >
-                    <Bell size={18} aria-hidden />
+                    <Bell size={20} aria-hidden />
                     {!!unacked && (
-                        <span aria-hidden className="absolute -right-1.5 -top-1.5 min-w-5 rounded-full bg-red-700 px-1 text-center text-[10px] font-semibold leading-5 text-white">
+                        <span aria-hidden className="absolute -right-1 -top-1 min-w-5 rounded-sm bg-destructive px-1 text-center text-xs font-semibold leading-[1.125rem] text-white max-md:right-0 max-md:top-0">
                             {unacked > 99 ? '99+' : unacked}
                         </span>
                     )}
@@ -230,7 +238,7 @@ function UserMenu() {
                     type="button"
                     data-testid="user-menu"
                     aria-label={t('shell.user_menu', { name: user?.username ?? '' })}
-                    className="grid size-9 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground hover:opacity-90"
+                    className="grid size-9 place-items-center rounded-full border border-input bg-muted text-sm font-semibold text-foreground hover:bg-accent"
                 >
                     {initial}
                 </button>

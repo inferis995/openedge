@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Calculator, Code2, GitBranch, Pencil, Plus, Trash2, Wand2 } from 'lucide-react';
+import { Calculator, Code2, GitBranch, Pencil, Plus, Trash2, Wand2 } from '@/components/icons';
 
 import { calcApi, CalculatedTag, CalcRequest, CalcTrigger, formatMs, parseDuration } from '@/api/calc';
 import { areasApi } from '@/api/areas';
@@ -251,8 +251,8 @@ const CalculatedTagsPage = () => {
                         </div>
                         <Tabs value={exprTab} onValueChange={(v) => setExprTab(v as 'builder' | 'expression')}>
                             <TabsList>
-                                <TabsTrigger value="builder" className="gap-1.5" data-testid="builder-tab"><Wand2 size={14} aria-hidden /> {t('exprBuilder.tab_builder')}</TabsTrigger>
-                                <TabsTrigger value="expression" className="gap-1.5"><Code2 size={14} aria-hidden /> {t('exprBuilder.tab_expression')}</TabsTrigger>
+                                <TabsTrigger value="builder" className="gap-1.5" data-testid="builder-tab"><Wand2 size={16} aria-hidden /> {t('exprBuilder.tab_builder')}</TabsTrigger>
+                                <TabsTrigger value="expression" className="gap-1.5"><Code2 size={16} aria-hidden /> {t('exprBuilder.tab_expression')}</TabsTrigger>
                             </TabsList>
                             <TabsContent value="builder" className="pt-2">
                                 <CalcBuilder test={test} excludeTagId={editing?.tag_id} onApply={(r) => {

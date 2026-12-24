@@ -28,7 +28,7 @@ export function TelecontrolConfigSection({ driver, value, onChange }: Props) {
     <div className="flex items-center justify-between rounded-md border p-3" key={k}>
       <div>
         <Label>{label}</Label>
-        <p className="text-[11px] text-muted-foreground">{hint}</p>
+        <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
       <Switch checked={value[k] === true} onCheckedChange={(v) => set(k, v)} />
     </div>

@@ -42,15 +42,15 @@ const MainLayout = ({ children }: MainLayoutProps) => {
                 <UpdateNotificationBanner />
                 {/* On a phone the bottom bar covers the last 56px (and the
                     home indicator): the page scrolls clear of it. */}
-                <main id="main-content" tabIndex={-1} className="outline-none flex-1 overflow-auto p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5rem+env(safe-area-inset-bottom))] md:p-6 md:scroll-pb-0">
-                    <div className="mx-auto max-w-7xl animate-in fade-in duration-500">
+                <main id="main-content" tabIndex={-1} className="outline-none flex-1 overflow-auto px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 md:py-5 md:scroll-pb-0">
+                    <div className="mx-auto max-w-[104rem]">
                         {children}
                     </div>
                 </main>
             </div>
             <BottomNav onMenuClick={() => setNavOpen(true)} />
             {/* Toasts: one place, one style, in the theme of the page. */}
-            <Toaster position="top-right" richColors closeButton theme={theme} />
+            <Toaster position="top-right" closeButton theme={theme} className="oe-toaster" />
             <QuickSearch />
             <ConfirmHost />
             <SignatureDialog />

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { Plus, ShieldAlert, Trash2 } from '@/components/icons';
 import { incidentsApi, type Settings, type Taxonomy } from '@/api/incidents';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,8 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { OrgPicker } from '@/components/assessment/common';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { showApiError } from '@/lib/api-error-handler';
-
-const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * Impostazioni › Moduli › Incidenti NIS2: the organization's identity as
@@ -102,10 +101,10 @@ export default function IncidentSettingsPage() {
                             {input('legal_name', t('nis2.set.legal_name'), { placeholder: form.org_name })}
                             <div className="space-y-1">
                                 <Label htmlFor="set-entity">{t('nis2.set.entity_type')}</Label>
-                                <select id="set-entity" className={SELECT} value={form.entity_type} onChange={(e) => set('entity_type', e.target.value as Settings['entity_type'])}>
+                                <NativeSelect id="set-entity" className="w-full" value={form.entity_type} onChange={(e) => set('entity_type', e.target.value as Settings['entity_type'])}>
                                     <option value="">—</option>
                                     {['essential', 'important', 'not_in_scope'].map((v) => <option key={v} value={v}>{t(`nis2.set.entity_${v}`)}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             {input('sector', t('nis2.set.sector'), { placeholder: t('nis2.set.sector_placeholder') })}
                             {input('subsector', t('nis2.set.subsector'))}
@@ -116,9 +115,9 @@ export default function IncidentSettingsPage() {
                             {input('contact_phone', t('nis2.set.contact_phone'), { type: 'tel' })}
                             <div className="space-y-1">
                                 <Label htmlFor="set-lang">{t('nis2.set.language')}</Label>
-                                <select id="set-lang" className={SELECT} value={form.language} onChange={(e) => set('language', e.target.value as 'it' | 'en')}>
+                                <NativeSelect id="set-lang" className="w-full" value={form.language} onChange={(e) => set('language', e.target.value as 'it' | 'en')}>
                                     <option value="it">Italiano</option><option value="en">English</option>
-                                </select>
+                                </NativeSelect>
                             </div>
                         </fieldset>
                         <fieldset disabled={!manager} className="space-y-3 rounded-md border p-4">
@@ -173,11 +172,11 @@ export default function IncidentSettingsPage() {
                 {(team.data ?? []).length === 0 && <p className="text-sm text-status-warning">{t('nis2.set.team_empty')}</p>}
                 {manager && (
                     <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (newMember) setMember.mutate({ uid: newMember, officer: true, contact: true }); }}>
-                        <select aria-label={t('nis2.set.member')} className="h-9 min-w-64 rounded-md border border-input bg-background px-2 text-sm" value={newMember}
+                        <NativeSelect aria-label={t('nis2.set.member')} className="min-w-64" value={newMember}
                             onChange={(e) => setNewMember(Number(e.target.value))}>
                             <option value={0}>{t('nis2.set.pick_member')}</option>
                             {(people.data ?? []).filter((p) => !inTeam.has(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                        </select>
+                        </NativeSelect>
                         <Button type="submit" disabled={!newMember}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
                     </form>
                 )}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Lock } from 'lucide-react';
+import { Lock } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -98,7 +98,7 @@ export function OrgModulesField({ orgId }: { orgId: number }) {
                 <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                     {core.map((m) => (
                         <div key={m.key} className="flex min-w-0 items-start gap-2.5 rounded-md border bg-muted/30 px-3 py-2">
-                            <Lock className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-label={t('modulesPage.locked')} />
+                            <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label={t('modulesPage.locked')} />
                             <div className="min-w-0">
                                 <p className="truncate text-sm font-medium">{localName(m.name, lang)}</p>
                                 <p className="line-clamp-2 text-xs text-muted-foreground">{localName(m.description, lang)}</p>

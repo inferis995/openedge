@@ -114,7 +114,7 @@ import { isAssessmentOnly } from '@/hooks/useNavigation';
 import { organizationsApi } from '@/api/organizations';
 import { useSparkplugListener } from '@/hooks/useSparkplugListener';
 import { useOrgTheme } from '@/hooks/useOrgTheme';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/icons';
 import i18n from '@/i18n';
 
 /** The home page: the dashboard, or the assessments for an assessor whose

@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, ChevronRight, Wrench } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Wrench } from '@/components/icons';
 import { cmmsApi } from '@/api/buildings';
 import { PriorityBadge, StatusBadge } from '@/components/buildings/common';
 import WorkOrderDetail from '@/components/buildings/WorkOrderDetail';
@@ -53,7 +53,7 @@ export default function MobileWorkOrdersPage() {
                         <div className="truncate text-xs text-muted-foreground">{w.number}{w.asset && ` · ${w.asset}`}</div>
                         <div className="mt-1 flex flex-wrap gap-1"><PriorityBadge priority={w.priority} /><StatusBadge status={w.status} /></div>
                     </div>
-                    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                    <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
             ))}
         </div>

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Building2, MapPin, Gauge, Loader2 } from 'lucide-react';
+import { Building2, MapPin, Gauge, Loader2 } from '@/components/icons';
 
 import { oeeApi, OEEHierarchyNode } from '@/api/dashboard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,14 +17,14 @@ const oeeBand = (v: number) => {
 
 const ICONS = {
     site:    <Building2 size={16} />,
-    area:    <MapPin size={14} />,
-    profile: <Gauge size={12} />,
+    area:    <MapPin size={16} />,
+    profile: <Gauge size={16} />,
 };
 
 const HierarchyNode = ({ node, level = 0 }: { node: OEEHierarchyNode; level?: number }) => {
     const band = oeeBand(node.snapshot.oee);
     const sizeClass =
-        node.node_type === 'site'    ? 'text-xl font-bold'   :
+        node.node_type === 'site'    ? 'text-xl font-semibold'   :
         node.node_type === 'area'    ? 'text-base font-semibold' :
                                        'text-sm';
     return (
@@ -36,7 +36,7 @@ const HierarchyNode = ({ node, level = 0 }: { node: OEEHierarchyNode; level?: nu
                 <span className={band.color}>{ICONS[node.node_type]}</span>
                 <span className={`flex-1 truncate ${sizeClass}`}>{node.name}</span>
                 <div className="flex items-center gap-3 font-mono text-xs">
-                    <span className={`text-base font-bold ${band.color}`}>
+                    <span className={`text-base font-semibold ${band.color}`}>
                         {node.snapshot.oee.toFixed(1)}%
                     </span>
                     <div className="hidden sm:flex items-center gap-2 text-muted-foreground">

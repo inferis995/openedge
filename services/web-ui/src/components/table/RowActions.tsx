@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
-import type { LucideIcon } from 'lucide-react';
-import { MoreHorizontal } from 'lucide-react';
+import type { IconType } from '@/components/icons';
+import { MoreHorizontal } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 export interface RowAction {
     id: string;
     label: string;
-    icon?: LucideIcon;
+    icon?: IconType;
     onSelect: () => void;
     destructive?: boolean;
     disabled?: boolean;
@@ -34,7 +34,7 @@ export function RowActions({ actions, label, className }: { actions: RowAction[]
         <div className={cn('flex items-center justify-end gap-1', className)} onClick={(e) => e.stopPropagation()}>
             {visible.map((a) => (
                 <Button key={a.id} variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" onClick={a.onSelect} disabled={a.disabled}>
-                    {a.icon && <a.icon className="size-3.5" aria-hidden />}
+                    {a.icon && <a.icon className="size-4" aria-hidden />}
                     {a.label}
                 </Button>
             ))}

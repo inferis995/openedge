@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, AlertCircle, Wrench, Activity, Gauge } from 'lucide-react';
+import { Loader2, AlertCircle, Wrench, Activity, Gauge } from '@/components/icons';
 
 import { oeeApi } from '@/api/dashboard';
 import i18n from '@/i18n';
@@ -102,15 +102,15 @@ export const OEELossPareto = ({ profileId, profileName }: Props) => {
                 <Card>
                     <CardHeader className="pb-2">
                         <CardTitle className="text-xs text-muted-foreground flex items-center gap-2">
-                            <Activity size={12} /> MTBF
+                            <Activity size={16} /> MTBF
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="text-3xl font-bold tracking-tight">
+                        <div className="text-3xl font-semibold">
                             {reliab && reliab.mtbf_hours > 0 ? reliab.mtbf_hours.toFixed(1) : '—'}
                             <span className="text-base text-muted-foreground ml-1">h</span>
                         </div>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             {t('oee.mtbf_desc')}
                         </p>
                     </CardContent>
@@ -118,14 +118,14 @@ export const OEELossPareto = ({ profileId, profileName }: Props) => {
                 <Card>
                     <CardHeader className="pb-2">
                         <CardTitle className="text-xs text-muted-foreground flex items-center gap-2">
-                            <Wrench size={12} /> MTTR
+                            <Wrench size={16} /> MTTR
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="text-3xl font-bold tracking-tight">
+                        <div className="text-3xl font-semibold">
                             {reliab && reliab.mttr_minutes > 0 ? formatMinutes(reliab.mttr_minutes) : '—'}
                         </div>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             {t('oee.mttr_desc')}
                         </p>
                     </CardContent>
@@ -133,14 +133,14 @@ export const OEELossPareto = ({ profileId, profileName }: Props) => {
                 <Card>
                     <CardHeader className="pb-2">
                         <CardTitle className="text-xs text-muted-foreground flex items-center gap-2">
-                            <AlertCircle size={12} /> {t('oee.breakdowns')}
+                            <AlertCircle size={16} /> {t('oee.breakdowns')}
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="text-3xl font-bold tracking-tight">
+                        <div className="text-3xl font-semibold">
                             {reliab?.breakdown_count ?? 0}
                         </div>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             {t('oee.breakdowns_desc')}
                         </p>
                     </CardContent>
@@ -151,7 +151,7 @@ export const OEELossPareto = ({ profileId, profileName }: Props) => {
             <Card>
                 <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
                     <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                        <Gauge size={14} /> {t('oee.pareto_title')}
+                        <Gauge size={16} /> {t('oee.pareto_title')}
                     </CardTitle>
                     {lossData && lossData.total_minutes > 0 && (
                         <Badge variant="outline" className="text-xs">
@@ -177,12 +177,12 @@ export const OEELossPareto = ({ profileId, profileName }: Props) => {
                                 <div key={c.category_id} className="space-y-1">
                                     <div className="flex items-center justify-between text-xs">
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <Badge className={`text-[10px] ${pillarBadge(c.pillar)} border-none`}>
+                                            <Badge className={`text-xs ${pillarBadge(c.pillar)} border-none`}>
                                                 {t(`oee.pillar_${c.pillar}`, { defaultValue: c.pillar })}
                                             </Badge>
                                             <span className="font-medium truncate">{c.display_label}</span>
                                         </div>
-                                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-mono whitespace-nowrap">
+                                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono whitespace-nowrap">
                                             <span>{t('oee.events', { count: c.events_count })}</span>
                                             <span>·</span>
                                             <span className="text-foreground font-semibold">{formatMinutes(c.total_minutes)}</span>

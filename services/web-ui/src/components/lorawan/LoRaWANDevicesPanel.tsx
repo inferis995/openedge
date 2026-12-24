@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Radio, Download, Send, RefreshCw, CheckCircle2, Signal, Clock, ChevronDown } from 'lucide-react';
+import { Radio, Download, Send, RefreshCw, CheckCircle2, Signal, Clock, ChevronDown } from '@/components/icons';
 import { formatDistanceToNow } from 'date-fns';
 import { it, enUS } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
@@ -188,7 +188,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                         className="w-full px-4 py-3 hover:bg-muted/30 text-left transition-colors"
                         onClick={() => setExpanded(p => ({ ...p, [dev.device_id]: !isExpanded }))}>
                         <div className="flex items-center gap-3">
-                          <ChevronDown size={14} className={`shrink-0 transition-transform text-muted-foreground ${isExpanded ? '' : '-rotate-90'}`} />
+                          <ChevronDown size={16} className={`shrink-0 transition-transform text-muted-foreground ${isExpanded ? '' : '-rotate-90'}`} />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="font-mono text-sm font-semibold truncate">{dev.device_id}</span>
@@ -210,15 +210,15 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             {alreadyImported > 0 && (
-                              <Badge variant="secondary" className="text-[10px]">
+                              <Badge variant="secondary" className="text-xs">
                                 <CheckCircle2 size={9} className="mr-1 text-emerald-500" />
                                 {t('lorawan.imported_count', { count: alreadyImported })}
                               </Badge>
                             )}
                             {selectedCount > 0 && (
-                              <Badge className="text-[10px] bg-violet-600">{t('lorawan.selected_count', { count: selectedCount })}</Badge>
+                              <Badge className="text-xs bg-violet-600">{t('lorawan.selected_count', { count: selectedCount })}</Badge>
                             )}
-                            <Badge variant="outline" className="text-[10px]">
+                            <Badge variant="outline" className="text-xs">
                               {t('lorawan.fields_count', { count: Object.keys(dev.available_fields).length })}
                             </Badge>
                           </div>
@@ -250,7 +250,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                                     checked={fs.selected}
                                     disabled={alreadyTag}
                                     onChange={e => toggleField(dev.device_id, field, e.target.checked)}
-                                    className="w-4 h-4 accent-violet-600"
+                                    className="size-4 accent-violet-600"
                                   />
                                   <div className="min-w-0">
                                     <div className="text-xs font-mono text-muted-foreground">{dev.device_id}/{field}</div>
@@ -297,7 +297,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                               size="sm"
                               className="h-9 sm:h-7 text-xs gap-1"
                               onClick={() => setDownlinkDevice(dev)}>
-                              <Send size={11} />
+                              <Send size={16} />
                               {t('lorawan.send_downlink')}
                             </Button>
                           </div>
@@ -312,14 +312,14 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
 
           {importResult && (
             <div className="mx-6 mb-2 p-2 rounded bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-              <CheckCircle2 size={14} />
+              <CheckCircle2 size={16} />
               {importResult}
             </div>
           )}
 
           <DialogFooter className="bottom-0 mx-0 mb-0 mt-0 px-6 py-4 border-t gap-2">
             <Button variant="ghost" size="sm" onClick={() => refetch()} className="gap-1 mr-auto">
-              <RefreshCw size={13} />
+              <RefreshCw size={16} />
               {t('lorawan.refresh')}
             </Button>
             <Button variant="outline" onClick={onClose}>{t('common.close')}</Button>
@@ -327,7 +327,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
               onClick={() => { setImportResult(null); importMutation.mutate(); }}
               disabled={totalSelected === 0 || importMutation.isPending}
               className="gap-1 bg-violet-600 hover:bg-violet-700 text-white">
-              {importMutation.isPending ? <RefreshCw size={13} className="animate-spin" /> : <Download size={13} />}
+              {importMutation.isPending ? <RefreshCw size={16} className="animate-spin" /> : <Download size={16} />}
               {totalSelected > 0 ? t('lorawan.import_n', { count: totalSelected }) : t('lorawan.import_selected')}
             </Button>
           </DialogFooter>
@@ -352,7 +352,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                 placeholder={t('lorawan.payload_placeholder')}
                 className="font-mono text-sm"
               />
-              <p className="text-[10px] text-muted-foreground">{t('lorawan.payload_help')} <code>0101</code> = {t('lorawan.payload_help_bytes', { count: 2 })}</p>
+              <p className="text-xs text-muted-foreground">{t('lorawan.payload_help')} <code>0101</code> = {t('lorawan.payload_help_bytes', { count: 2 })}</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
@@ -383,7 +383,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
               disabled={!dlPayload.trim() || downlinkMutation.isPending}
               onClick={() => downlinkMutation.mutate()}
               className="gap-1 bg-violet-600 hover:bg-violet-700 text-white">
-              {downlinkMutation.isPending ? <RefreshCw size={13} className="animate-spin" /> : <Send size={13} />}
+              {downlinkMutation.isPending ? <RefreshCw size={16} className="animate-spin" /> : <Send size={16} />}
               {t('lorawan.send')}
             </Button>
           </DialogFooter>

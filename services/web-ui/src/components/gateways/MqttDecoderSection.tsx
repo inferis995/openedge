@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { FlaskConical, Loader2 } from 'lucide-react';
+import { FlaskConical, Loader2 } from '@/components/icons';
 import { decodersApi, type DecoderTestResult, type PayloadEncoding } from '@/api/decoders';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -90,7 +90,7 @@ export default function MqttDecoderSection({ value, onChange }: {
         <div className="space-y-3 border rounded-md p-3 bg-muted/30">
             <div>
                 <p className="text-sm font-semibold">{t('decoder.title')}</p>
-                <p className="text-[11px] text-muted-foreground">{t('decoder.hint')}</p>
+                <p className="text-xs text-muted-foreground">{t('decoder.hint')}</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -128,7 +128,7 @@ export default function MqttDecoderSection({ value, onChange }: {
                     <Textarea className="font-mono text-xs min-h-[220px]" spellCheck={false}
                         value={value.decoder_script}
                         onChange={(e) => onChange({ ...value, decoder_script: e.target.value })} />
-                    <p className="text-[11px] text-muted-foreground">{t('decoder.script_hint')}</p>
+                    <p className="text-xs text-muted-foreground">{t('decoder.script_hint')}</p>
                 </div>
             )}
 
@@ -140,7 +140,7 @@ export default function MqttDecoderSection({ value, onChange }: {
                             const n = parseFloat(e.target.value);
                             onChange({ ...value, stale_after_minutes: Number.isFinite(n) && n >= 0 ? n : 0 });
                         }} />
-                    <p className="text-[11px] text-muted-foreground">{t('decoder.stale_after_hint')}</p>
+                    <p className="text-xs text-muted-foreground">{t('decoder.stale_after_hint')}</p>
                 </div>
             )}
 
@@ -150,14 +150,14 @@ export default function MqttDecoderSection({ value, onChange }: {
                         onCheckedChange={(c) => onChange({ ...value, alarms_on_history: c === true })} />
                     <div className="grid gap-0.5">
                         <Label htmlFor="alarms-on-history" className="text-xs">{t('decoder.alarms_on_history')}</Label>
-                        <p className="text-[11px] text-muted-foreground">{t('decoder.alarms_on_history_hint')}</p>
+                        <p className="text-xs text-muted-foreground">{t('decoder.alarms_on_history_hint')}</p>
                     </div>
                 </div>
             )}
 
             {mode !== 'none' && (
                 <div className="space-y-2 border-t pt-3">
-                    <p className="text-xs font-semibold flex items-center gap-1.5"><FlaskConical size={14} /> {t('decoder.test_title')}</p>
+                    <p className="text-xs font-semibold flex items-center gap-1.5"><FlaskConical size={16} /> {t('decoder.test_title')}</p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <Input className="sm:col-span-2 text-xs" placeholder={t('decoder.test_topic')} value={topic} onChange={(e) => setTopic(e.target.value)} />
                         <Select value={encoding} onValueChange={(v) => setEncoding(v as PayloadEncoding)}>
@@ -172,7 +172,7 @@ export default function MqttDecoderSection({ value, onChange }: {
                     <Textarea className="font-mono text-xs min-h-[80px]" spellCheck={false}
                         placeholder={t('decoder.test_payload')} value={payload} onChange={(e) => setPayload(e.target.value)} />
                     <Button type="button" size="sm" className="gap-1" disabled={testing || !payload.trim()} onClick={runTest}>
-                        {testing ? <Loader2 size={14} className="animate-spin" /> : <FlaskConical size={14} />} {t('decoder.test_run')}
+                        {testing ? <Loader2 size={16} className="animate-spin" /> : <FlaskConical size={16} />} {t('decoder.test_run')}
                     </Button>
                     {result?.error && <p role="alert" className="text-xs text-destructive break-words">{result.error}</p>}
                     {result && !result.error && rows.length === 0 && <p className="text-xs text-muted-foreground">{t('decoder.test_empty')}</p>}
@@ -194,9 +194,9 @@ export default function MqttDecoderSection({ value, onChange }: {
                         </div>
                     )}
                     {result?.logs && result.logs.length > 0 && (
-                        <pre className="text-[11px] bg-muted rounded p-2 overflow-auto max-h-32">{result.logs.join('\n')}</pre>
+                        <pre className="text-xs bg-muted rounded p-2 overflow-auto max-h-32">{result.logs.join('\n')}</pre>
                     )}
-                    <p className="text-[11px] text-muted-foreground">{t('decoder.tag_hint')}</p>
+                    <p className="text-xs text-muted-foreground">{t('decoder.tag_hint')}</p>
                 </div>
             )}
         </div>

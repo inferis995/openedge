@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,13 +18,14 @@ import { reportsApi } from '@/api/reports';
 import {
     energyApi, type Baseline, type EnergySettings, type EnPI, type Factor, type Tariff, type Variable,
 } from '@/api/energy';
-import { apiError, fmt, selectClass } from '@/lib/energyFormat';
+import { apiError, fmt } from '@/lib/energyFormat';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;
 const numOrNull = (s: string): number | null => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
@@ -58,7 +59,7 @@ function TariffsTab({ admin }: { admin: boolean }) {
                 {admin && (
                     <div className="p-3 border-b">
                         <Button size="sm" className="gap-1" onClick={() => setEdit({ name: '', site_id: null, carrier: 'electricity', calendar: 'it-arera-f123', valid_from: '', valid_to: '', prices: {}, fixed_per_unit: 0, currency: 'EUR' })}>
-                            <Plus size={14} /> {t('energy.settings.tariff')}
+                            <Plus size={16} /> {t('energy.settings.tariff')}
                         </Button>
                     </div>
                 )}
@@ -89,12 +90,12 @@ function TariffsTab({ admin }: { admin: boolean }) {
                                 <TableCell className="text-right whitespace-nowrap">
                                     {admin && (
                                         <>
-                                            <Button variant="ghost" size="icon" className="size-7" onClick={() => setEdit({ ...x })}><Pencil size={14} /></Button>
+                                            <Button variant="ghost" size="icon" className="size-7" onClick={() => setEdit({ ...x })}><Pencil size={16} /></Button>
                                             <Button variant="ghost" size="icon" className="size-7" onClick={async () => {
                                                 if (!(await confirmAction({ title: `${t('common.delete')} ${x.name}?`, destructive: true }))) return;
                                                 await energyApi.deleteTariff(x.id as number);
                                                 void qc.invalidateQueries({ queryKey: ['energy-tariffs'] });
-                                            }}><Trash2 size={14} /></Button>
+                                            }}><Trash2 size={16} /></Button>
                                         </>
                                     )}
                                 </TableCell>
@@ -113,18 +114,18 @@ function TariffsTab({ admin }: { admin: boolean }) {
                         <div className="grid gap-3 md:grid-cols-2">
                             <div className="grid gap-1 md:col-span-2"><Label>{t('energy.meters.name')}</Label><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
                             <div className="grid gap-1"><Label>{t('energy.carrier')}</Label>
-                                <select className={selectClass} value={edit.carrier} onChange={(e) => setEdit({ ...edit, carrier: e.target.value as Tariff['carrier'] })}>
+                                <NativeSelect value={edit.carrier} onChange={(e) => setEdit({ ...edit, carrier: e.target.value as Tariff['carrier'] })}>
                                     {CARRIERS.map((c) => <option key={c} value={c}>{t(`energy.carriers.${c}`)}</option>)}
-                                </select></div>
+                                </NativeSelect></div>
                             <div className="grid gap-1"><Label>{t('energy.site')}</Label>
-                                <select className={selectClass} value={edit.site_id ?? ''} onChange={(e) => setEdit({ ...edit, site_id: numOrNull(e.target.value) })}>
+                                <NativeSelect value={edit.site_id ?? ''} onChange={(e) => setEdit({ ...edit, site_id: numOrNull(e.target.value) })}>
                                     <option value="">{t('energy.settings.all_sites')}</option>
                                     {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                </select></div>
+                                </NativeSelect></div>
                             <div className="grid gap-1 md:col-span-2"><Label>{t('energy.settings.calendar')}</Label>
-                                <select className={selectClass} value={edit.calendar} onChange={(e) => setEdit({ ...edit, calendar: e.target.value })}>
+                                <NativeSelect value={edit.calendar} onChange={(e) => setEdit({ ...edit, calendar: e.target.value })}>
                                     {calendars.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                                </select></div>
+                                </NativeSelect></div>
                             <div className="grid gap-1"><Label>{t('energy.settings.valid_from')}</Label><Input type="date" value={edit.valid_from} onChange={(e) => setEdit({ ...edit, valid_from: e.target.value })} /></div>
                             <div className="grid gap-1"><Label>{t('energy.settings.valid_to')}</Label><Input type="date" value={edit.valid_to} onChange={(e) => setEdit({ ...edit, valid_to: e.target.value })} /></div>
                             <div className="md:col-span-2 grid gap-1">
@@ -209,7 +210,7 @@ function FactorsTab({ admin }: { admin: boolean }) {
                                             {f.org_id && (
                                                 <Button variant="ghost" size="icon" className="size-7" title={t('energy.settings.reset')}
                                                     onClick={async () => { await energyApi.deleteFactor(f.id as number); void qc.invalidateQueries({ queryKey: ['energy-factors'] }); }}>
-                                                    <RotateCcw size={14} />
+                                                    <RotateCcw size={16} />
                                                 </Button>
                                             )}
                                         </>
@@ -233,9 +234,9 @@ function FactorsTab({ admin }: { admin: boolean }) {
                             {field('co2_location_kg', t('energy.settings.co2_location'))}
                             {field('co2_market_kg', t('energy.settings.co2_market'))}
                             <div className="grid gap-1"><Label>{t('energy.settings.scope')}</Label>
-                                <select className={selectClass} value={edit.scope} onChange={(e) => setEdit({ ...edit, scope: Number(e.target.value) })}>
+                                <NativeSelect value={edit.scope} onChange={(e) => setEdit({ ...edit, scope: Number(e.target.value) })}>
                                     {[0, 1, 2].map((s) => <option key={s} value={s}>{s}</option>)}
-                                </select></div>
+                                </NativeSelect></div>
                             <div className="grid gap-1 md:col-span-2"><Label>{t('energy.settings.source')}</Label>
                                 <Textarea rows={3} value={edit.source} onChange={(e) => setEdit({ ...edit, source: e.target.value })} /></div>
                         </div>
@@ -282,7 +283,7 @@ function VariablesTab({ admin }: { admin: boolean }) {
                 {admin && (
                     <div className="p-3 border-b">
                         <Button size="sm" className="gap-1" onClick={() => setEdit({ name: '', unit: '', source: 'manual', tag_id: null, aggregate: 'delta', base_temp: null })}>
-                            <Plus size={14} /> {t('energy.settings.variable')}
+                            <Plus size={16} /> {t('energy.settings.variable')}
                         </Button>
                     </div>
                 )}
@@ -307,12 +308,12 @@ function VariablesTab({ admin }: { admin: boolean }) {
                                     {admin && (
                                         <>
                                             {v.source === 'manual' && <Button variant="ghost" size="sm" onClick={() => setValues({ id: v.id as number, text: `${today()} ` })}>{t('energy.settings.values')}</Button>}
-                                            <Button variant="ghost" size="icon" className="size-7" onClick={() => setEdit({ ...v })}><Pencil size={14} /></Button>
+                                            <Button variant="ghost" size="icon" className="size-7" onClick={() => setEdit({ ...v })}><Pencil size={16} /></Button>
                                             <Button variant="ghost" size="icon" className="size-7" onClick={async () => {
                                                 if (!(await confirmAction({ title: `${t('common.delete')} ${v.name}?`, destructive: true }))) return;
                                                 await energyApi.deleteVariable(v.id as number);
                                                 void qc.invalidateQueries({ queryKey: ['energy-variables'] });
-                                            }}><Trash2 size={14} /></Button>
+                                            }}><Trash2 size={16} /></Button>
                                         </>
                                     )}
                                 </TableCell>
@@ -329,21 +330,21 @@ function VariablesTab({ admin }: { admin: boolean }) {
                             <div className="grid gap-1"><Label>{t('energy.meters.name')}</Label><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
                             <div className="grid gap-1"><Label>{t('energy.settings.unit')}</Label><Input value={edit.unit} onChange={(e) => setEdit({ ...edit, unit: e.target.value })} /></div>
                             <div className="grid gap-1"><Label>{t('energy.settings.source_kind')}</Label>
-                                <select className={selectClass} value={edit.source} onChange={(e) => setEdit({ ...edit, source: e.target.value as Variable['source'] })}>
+                                <NativeSelect value={edit.source} onChange={(e) => setEdit({ ...edit, source: e.target.value as Variable['source'] })}>
                                     {(['manual', 'tag', 'hdd', 'cdd'] as const).map((s) => <option key={s} value={s}>{t(`energy.settings.sources.${s}`)}</option>)}
-                                </select></div>
+                                </NativeSelect></div>
                             {edit.source !== 'manual' && (
                                 <div className="grid gap-1"><Label>{t('energy.meters.tag')}</Label>
-                                    <select className={selectClass} value={edit.tag_id ?? ''} onChange={(e) => setEdit({ ...edit, tag_id: numOrNull(e.target.value) })}>
+                                    <NativeSelect value={edit.tag_id ?? ''} onChange={(e) => setEdit({ ...edit, tag_id: numOrNull(e.target.value) })}>
                                         <option value="">{t('energy.meters.no_tag')}</option>
                                         {tags.map((x) => <option key={x.id} value={x.id}>{x.alias ?? x.code} (#{x.id})</option>)}
-                                    </select></div>
+                                    </NativeSelect></div>
                             )}
                             {edit.source === 'tag' && (
                                 <div className="grid gap-1"><Label>{t('energy.settings.aggregate')}</Label>
-                                    <select className={selectClass} value={edit.aggregate} onChange={(e) => setEdit({ ...edit, aggregate: e.target.value })}>
+                                    <NativeSelect value={edit.aggregate} onChange={(e) => setEdit({ ...edit, aggregate: e.target.value })}>
                                         {['delta', 'integral', 'avg', 'sum', 'max', 'min', 'last'].map((a) => <option key={a} value={a}>{a}</option>)}
-                                    </select></div>
+                                    </NativeSelect></div>
                             )}
                             {(edit.source === 'hdd' || edit.source === 'cdd') && (
                                 <div className="grid gap-1"><Label>{t('energy.settings.base_temp')}</Label>
@@ -415,7 +416,7 @@ function EnPITab({ admin }: { admin: boolean }) {
         <div className="space-y-4">
             <Card>
                 <CardContent className="p-0">
-                    {admin && <div className="p-3 border-b"><Button size="sm" className="gap-1" onClick={() => setEnpi({ name: '', description: '', meter_ids: [], variable_id: null, unit: '', baseline_id: null })}><Plus size={14} /> {t('energy.settings.enpi')}</Button></div>}
+                    {admin && <div className="p-3 border-b"><Button size="sm" className="gap-1" onClick={() => setEnpi({ name: '', description: '', meter_ids: [], variable_id: null, unit: '', baseline_id: null })}><Plus size={16} /> {t('energy.settings.enpi')}</Button></div>}
                     <Table>
                         <TableHeader><TableRow>
                             <TableHead>{t('energy.settings.enpi')}</TableHead><TableHead>{t('energy.settings.enpi_meters')}</TableHead>
@@ -430,11 +431,11 @@ function EnPITab({ admin }: { admin: boolean }) {
                                     <TableCell>{baselines.find((b) => b.id === e.baseline_id)?.name ?? '—'}</TableCell>
                                     <TableCell className="text-right whitespace-nowrap">{admin && (
                                         <>
-                                            <Button variant="ghost" size="icon" className="size-7" onClick={() => setEnpi({ ...e })}><Pencil size={14} /></Button>
+                                            <Button variant="ghost" size="icon" className="size-7" onClick={() => setEnpi({ ...e })}><Pencil size={16} /></Button>
                                             <Button variant="ghost" size="icon" className="size-7" aria-label={t('common.delete')} onClick={async () => {
                                                 if (!(await confirmAction({ title: `${t('common.delete')} ${e.name}?`, destructive: true }))) return;
                                                 try { await energyApi.deleteEnPI(e.id as number); refresh(); } catch (err) { toast.error(apiError(err)); }
-                                            }}><Trash2 size={14} /></Button>
+                                            }}><Trash2 size={16} /></Button>
                                         </>
                                     )}</TableCell>
                                 </TableRow>
@@ -445,7 +446,7 @@ function EnPITab({ admin }: { admin: boolean }) {
             </Card>
             <Card>
                 <CardContent className="p-0">
-                    {admin && <div className="p-3 border-b"><Button size="sm" className="gap-1" onClick={() => setBl({ name: '', meter_ids: [], variable_ids: [], train_from: '', train_to: '', report_from: '' })}><Plus size={14} /> {t('energy.baseline')}</Button></div>}
+                    {admin && <div className="p-3 border-b"><Button size="sm" className="gap-1" onClick={() => setBl({ name: '', meter_ids: [], variable_ids: [], train_from: '', train_to: '', report_from: '' })}><Plus size={16} /> {t('energy.baseline')}</Button></div>}
                     <Table>
                         <TableHeader><TableRow>
                             <TableHead>{t('energy.baseline')}</TableHead><TableHead>{t('energy.settings.train_from')}</TableHead>
@@ -462,11 +463,11 @@ function EnPITab({ admin }: { admin: boolean }) {
                                     <TableCell className={b.accepted ? 'text-status-good' : 'text-status-warning'}>{b.accepted ? t('energy.settings.accepted') : t('energy.settings.rejected')}</TableCell>
                                     <TableCell className="text-right whitespace-nowrap">{admin && (
                                         <>
-                                            <Button variant="ghost" size="icon" className="size-7" title={t('energy.settings.refit')} onClick={() => setBl({ ...b })}><Pencil size={14} /></Button>
+                                            <Button variant="ghost" size="icon" className="size-7" title={t('energy.settings.refit')} onClick={() => setBl({ ...b })}><Pencil size={16} /></Button>
                                             <Button variant="ghost" size="icon" className="size-7" aria-label={t('common.delete')} onClick={async () => {
                                                 if (!(await confirmAction({ title: `${t('common.delete')} ${b.name}?`, destructive: true }))) return;
                                                 try { await energyApi.deleteBaseline(b.id as number); refresh(); } catch (err) { toast.error(apiError(err)); }
-                                            }}><Trash2 size={14} /></Button>
+                                            }}><Trash2 size={16} /></Button>
                                         </>
                                     )}</TableCell>
                                 </TableRow>
@@ -483,16 +484,16 @@ function EnPITab({ admin }: { admin: boolean }) {
                             <div className="grid gap-1"><Label>{t('energy.meters.name')}</Label><Input value={enpi.name} onChange={(e) => setEnpi({ ...enpi, name: e.target.value })} /></div>
                             <div className="grid gap-1"><Label>{t('energy.settings.enpi_meters')}</Label>{meterChecks(enpi.meter_ids, (ids) => setEnpi({ ...enpi, meter_ids: ids }))}</div>
                             <div className="grid gap-1"><Label>{t('energy.settings.enpi_variable')}</Label>
-                                <select className={selectClass} value={enpi.variable_id ?? ''} onChange={(e) => setEnpi({ ...enpi, variable_id: numOrNull(e.target.value) })}>
+                                <NativeSelect value={enpi.variable_id ?? ''} onChange={(e) => setEnpi({ ...enpi, variable_id: numOrNull(e.target.value) })}>
                                     <option value="">{t('energy.settings.none')}</option>
                                     {vars.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                                </select></div>
+                                </NativeSelect></div>
                             <div className="grid gap-1"><Label>{t('energy.settings.unit')}</Label><Input value={enpi.unit} placeholder="kWh/pz" onChange={(e) => setEnpi({ ...enpi, unit: e.target.value })} /></div>
                             <div className="grid gap-1"><Label>{t('energy.baseline')}</Label>
-                                <select className={selectClass} value={enpi.baseline_id ?? ''} onChange={(e) => setEnpi({ ...enpi, baseline_id: numOrNull(e.target.value) })}>
+                                <NativeSelect value={enpi.baseline_id ?? ''} onChange={(e) => setEnpi({ ...enpi, baseline_id: numOrNull(e.target.value) })}>
                                     <option value="">{t('energy.settings.none')}</option>
                                     {baselines.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                                </select></div>
+                                </NativeSelect></div>
                         </div>
                         <DialogFooter><Button variant="outline" onClick={() => setEnpi(null)}>{t('common.cancel')}</Button><Button onClick={() => void saveEnPI()}>{t('common.save')}</Button></DialogFooter>
                     </DialogContent>
@@ -581,9 +582,9 @@ function GeneralForm({ admin, initial }: { admin: boolean; initial: EnergySettin
                     onSave={() => void save()} onReset={() => setS(initial)} /> : undefined}>
                 <div className="divide-y">
                     <SettingsField id="en-calendar" label={t('energy.settings.default_calendar')} help={t('settingsUx.energy.calendar_help')}>
-                        <select id="en-calendar" className={selectClass + ' max-w-sm'} disabled={!admin} value={s.calendar} onChange={(e) => setS({ ...s, calendar: e.target.value })}>
+                        <NativeSelect id="en-calendar" className={'max-w-sm'} disabled={!admin} value={s.calendar} onChange={(e) => setS({ ...s, calendar: e.target.value })}>
                             {calendars.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                        </select>
+                        </NativeSelect>
                     </SettingsField>
                     {num('hdd_base', t('energy.settings.hdd_base'), t('settingsUx.energy.hdd_help'))}
                     {num('cdd_base', t('energy.settings.cdd_base'), t('settingsUx.energy.cdd_help'))}
@@ -610,7 +611,7 @@ function GeneralForm({ admin, initial }: { admin: boolean; initial: EnergySettin
                                     toast.success(t('energy.settings.backfill_done', { days: r.days, rows: r.rows }));
                                     void qc.invalidateQueries();
                                 } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
-                            }}><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> {t('energy.settings.backfill')}</Button>
+                            }}><RefreshCw size={16} className={busy ? 'animate-spin' : ''} /> {t('energy.settings.backfill')}</Button>
                         </div>
                     </CardContent>
                 </Card>

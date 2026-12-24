@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
     Cpu as CpuIcon, ListTree, Pencil, Plus, RefreshCw, Rocket, ScanSearch, Tags as TagsIcon, Trash2, Wifi,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useGateways } from '@/hooks/useGateways';
 import { useAreas } from '@/hooks/useAreas';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -328,7 +328,7 @@ const GatewaysPage = () => {
                                                         disabled={!isAdmin() || togglingId === gw.id || isUpdating}
                                                         aria-label={t('coreTables.gw.toggle_enabled', { name: gw.name })}
                                                     />
-                                                    {togglingId === gw.id && <RefreshCw size={14} className="animate-spin text-muted-foreground" aria-hidden />}
+                                                    {togglingId === gw.id && <RefreshCw size={16} className="animate-spin text-muted-foreground" aria-hidden />}
                                                 </div>
                                             </TableCell>
                                         )}

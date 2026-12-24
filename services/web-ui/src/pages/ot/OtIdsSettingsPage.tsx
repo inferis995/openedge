@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Copy, KeyRound, Plus, Radar, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, Plus, Radar, Trash2 } from '@/components/icons';
 import { idsApi, type IdsSettings, type Sensor } from '@/api/otIdsRisk';
 import { otApi } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
@@ -18,8 +18,7 @@ import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { healthTone } from '@/lib/otIdsRisk';
-
-const sel = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 const SEVERITIES = ['info', 'warning', 'high', 'critical', 'none'] as const;
 
 /**
@@ -71,15 +70,15 @@ export default function OtIdsSettingsPage() {
                         <div className="space-y-1"><Label htmlFor="sn-name">{t('otids.set.name')}</Label>
                             <Input id="sn-name" className="w-56" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('otids.set.name_ph')} /></div>
                         <div className="space-y-1"><Label htmlFor="sn-area">{t('otids.set.area')}</Label>
-                            <select id="sn-area" className={sel} value={area} onChange={(e) => setArea(Number(e.target.value))}>
+                            <NativeSelect id="sn-area" value={area} onChange={(e) => setArea(Number(e.target.value))}>
                                 <option value={0}>{t('otids.set.area_first')}</option>
                                 {(options.data?.areas ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                         <div className="space-y-1"><Label htmlFor="sn-zone">{t('otids.set.zone')}</Label>
-                            <select id="sn-zone" className={sel} value={zone} onChange={(e) => setZone(Number(e.target.value))}>
+                            <NativeSelect id="sn-zone" value={zone} onChange={(e) => setZone(Number(e.target.value))}>
                                 <option value={0}>—</option>
                                 {(options.data?.zones ?? []).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                         <Button type="submit" size="sm" disabled={!name.trim() || create.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('otids.add_sensor')}</Button>
                     </form>
                 )}
@@ -105,7 +104,7 @@ export default function OtIdsSettingsPage() {
                                         <Button size="sm" variant="outline" onClick={() => void (async () => {
                                             if (!(await confirmAction({ title: t('otids.set.rotate_q'), description: t('otids.set.rotate_help') }))) return;
                                             try { setToken(await idsApi.rotateToken(org, s.id)); refresh(); } catch (e) { showApiError(e, t('otids.set.save_failed')); }
-                                        })()}><KeyRound className="mr-1 size-3.5" aria-hidden />{t('otids.set.rotate')}</Button>
+                                        })()}><KeyRound className="mr-1 size-4" aria-hidden />{t('otids.set.rotate')}</Button>
                                         <Button size="sm" variant="ghost" onClick={() => {
                                             const v = window.prompt(t('otids.set.cert_prompt'), s.cert_sha256);
                                             if (v !== null) upd(s.id, { cert_sha256: v });
@@ -148,12 +147,12 @@ export default function OtIdsSettingsPage() {
                         <Field id="sh" label={t('otids.set.scan_hosts')} help={t('otids.set.scan_hosts_help')}>
                             <Input id="sh" type="number" min={3} value={form.scan_hosts} disabled={!writer} onChange={(e) => setForm({ ...form, scan_hosts: Number(e.target.value) })} /></Field>
                         <Field id="al" label={t('otids.set.alarm_min')} help={t('otids.set.alarm_min_help')}>
-                            <select id="al" className={sel} value={form.alarm_min_severity} disabled={!writer} onChange={(e) => setForm({ ...form, alarm_min_severity: e.target.value as IdsSettings['alarm_min_severity'] })}>
-                                {SEVERITIES.map((s) => <option key={s} value={s}>{t(`otids.sev.${s}`)}</option>)}</select></Field>
+                            <NativeSelect id="al" value={form.alarm_min_severity} disabled={!writer} onChange={(e) => setForm({ ...form, alarm_min_severity: e.target.value as IdsSettings['alarm_min_severity'] })}>
+                                {SEVERITIES.map((s) => <option key={s} value={s}>{t(`otids.sev.${s}`)}</option>)}</NativeSelect></Field>
                         <Field id="in" label={t('otids.set.incident_min')} help={form.incidents_available ? t('otids.set.incident_min_help') : t('otids.set.incident_none')}>
-                            <select id="in" className={sel} value={form.incident_min_severity} disabled={!writer || !form.incidents_available}
+                            <NativeSelect id="in" value={form.incident_min_severity} disabled={!writer || !form.incidents_available}
                                 onChange={(e) => setForm({ ...form, incident_min_severity: e.target.value as IdsSettings['incident_min_severity'] })}>
-                                {SEVERITIES.map((s) => <option key={s} value={s}>{t(`otids.sev.${s}`)}</option>)}</select></Field>
+                                {SEVERITIES.map((s) => <option key={s} value={s}>{t(`otids.sev.${s}`)}</option>)}</NativeSelect></Field>
                         <Field id="om" label={t('otids.set.offline_minutes')} help={t('otids.set.offline_minutes_help')}>
                             <Input id="om" type="number" min={2} value={form.offline_minutes} disabled={!writer} onChange={(e) => setForm({ ...form, offline_minutes: Number(e.target.value) })} /></Field>
                         <Field id="rd" label={t('otids.set.retention')} help={t('otids.set.retention_help')}>

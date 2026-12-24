@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PenLine, ShieldCheck } from 'lucide-react';
+import { PenLine, ShieldCheck } from '@/components/icons';
 
 import { useSignatureStore } from '@/lib/signature';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * The electronic signature dialog (21 CFR Part 11 §11.50, §11.200): the
@@ -61,10 +62,10 @@ function SignatureForm() {
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="sig-meaning">{t('compliance.sign.meaning')}</Label>
-                        <select id="sig-meaning" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={meaning}
+                        <NativeSelect id="sig-meaning" className="w-full" value={meaning}
                             onChange={(e) => setMeaning(e.target.value)}>
                             {request.meanings.map((m) => <option key={m} value={m}>{t(`compliance.meaning.${m}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="sig-password">{t('compliance.sign.password')}</Label>
@@ -84,12 +85,12 @@ function SignatureForm() {
                     </div>
                     {request.error && <p className="text-sm text-status-critical" role="alert">{request.error}</p>}
                     <p className="flex gap-2 text-xs text-muted-foreground">
-                        <ShieldCheck size={14} className="mt-0.5 shrink-0" />
+                        <ShieldCheck size={16} className="mt-0.5 shrink-0" />
                         {t('compliance.sign.statement', { name: printed, meaning: meaning ? t(`compliance.meaning.${meaning}`) : '' })}
                     </p>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => settle(null)}>{t('common.cancel')}</Button>
-                        <Button type="submit" disabled={!ready} className="gap-2"><PenLine size={14} /> {t('compliance.sign.submit')}</Button>
+                        <Button type="submit" disabled={!ready} className="gap-2"><PenLine size={16} /> {t('compliance.sign.submit')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

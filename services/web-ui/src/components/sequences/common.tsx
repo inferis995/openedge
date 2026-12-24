@@ -1,6 +1,6 @@
 // Shared pieces of the interlocks and sequences pages (docs/modules/SEQUENCES.md).
 import { useTranslation } from 'react-i18next';
-import { ShieldAlert, Trash2 } from 'lucide-react';
+import { ShieldAlert, Trash2 } from '@/components/icons';
 
 import type { StepWrite } from '@/api/sequences';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,7 @@ export function WritesEditor({ value, onChange, addLabel }: { value: StepWrite[]
                         onChange={(e) => set(i, { value: Number(e.target.value) })} />
                     <Button type="button" variant="ghost" size="icon" aria-label={t('sequences.common.remove')}
                         onClick={() => onChange(value.filter((_, j) => j !== i))}>
-                        <Trash2 size={14} />
+                        <Trash2 size={16} />
                     </Button>
                 </div>
             ))}

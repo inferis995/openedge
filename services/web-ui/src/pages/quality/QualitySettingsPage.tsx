@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ClipboardX, Plus, Trash2 } from 'lucide-react';
+import { ClipboardX, Plus, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { qualityApi, SEVERITIES, SIX_M, type Defect, type QualitySettings, type Severity, type SixM } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { useQualityRole } from '@/components/quality/hooks';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { NativeSelect } from '@/components/ui/native-select';
 
 function Toggle({ id, label, hint, checked, onChange, disabled }: { id: string; label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
     return (
@@ -59,9 +60,9 @@ function SettingsFields({ initial, admin }: { initial: QualitySettings; admin: b
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="grid gap-1"><Label htmlFor="q-sev">{t('qnc.settings.auto_severity')}</Label>
-                            <select id="q-sev" disabled={!admin} className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={s.auto_severity} onChange={(e) => setS({ ...s, auto_severity: e.target.value as Severity })}>
+                            <NativeSelect id="q-sev" disabled={!admin} value={s.auto_severity} onChange={(e) => setS({ ...s, auto_severity: e.target.value as Severity })}>
                                 {SEVERITIES.map((x) => <option key={x} value={x}>{t(`qnc.severity.${x}`)}</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                         {SEVERITIES.map((x) => (
                             <div key={x} className="grid gap-1"><Label htmlFor={`q-due-${x}`}>{t('qnc.settings.due_days', { severity: t(`qnc.severity.${x}`) })}</Label>
                                 <Input id={`q-due-${x}`} type="number" min={0} max={365} disabled={!admin} value={s.due_days[x] ?? 0}
@@ -97,7 +98,6 @@ function DefectCatalog({ manager }: { manager: boolean }) {
     });
     const seed = useMutation({ mutationFn: qualityApi.seedDefects, onSuccess: (r) => { toast.success(t('qnc.settings.seeded', { count: r.added })); refresh(); } });
     const del = useMutation({ mutationFn: qualityApi.deleteDefect, onSuccess: (r) => { if (r.deactivated) toast.info(t('qnc.settings.deactivated')); refresh(); } });
-    const sel = 'h-10 rounded-md border border-input bg-background px-2 text-sm';
     return (
         <Section title={t('qnc.settings.catalog')} description={t('qnc.settings.catalog_help')}
             actions={manager ? <Button size="sm" variant="outline" disabled={seed.isPending} onClick={() => seed.mutate()}>{t('qnc.settings.seed')}</Button> : undefined}>
@@ -114,19 +114,19 @@ function DefectCatalog({ manager }: { manager: boolean }) {
                                     <TableCell className="text-right">{manager && (
                                         <Button size="icon" variant="ghost" aria-label={t('qnc.settings.delete_defect', { code: d.code })}
                                             onClick={async () => { if (await confirmAction({ title: t('qnc.settings.delete_defect', { code: d.code }), destructive: true })) del.mutate(d.id); }}>
-                                            <Trash2 className="h-4 w-4" aria-hidden /></Button>)}</TableCell>
+                                            <Trash2 className="size-4" aria-hidden /></Button>)}</TableCell>
                                 </TableRow>
                             ))}
                             {manager && (
                                 <TableRow>
                                     <TableCell><Input aria-label={t('qnc.settings.code')} className="w-24" value={draft.code ?? ''} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} /></TableCell>
                                     <TableCell><Input aria-label={t('qnc.settings.name')} value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></TableCell>
-                                    <TableCell><select aria-label={t('qnc.settings.category')} className={sel} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value as SixM })}>
-                                        {SIX_M.map((m) => <option key={m} value={m}>{t(`qnc.six_m.${m}`)}</option>)}</select></TableCell>
-                                    <TableCell><select aria-label={t('qnc.severity_field')} className={sel} value={draft.severity} onChange={(e) => setDraft({ ...draft, severity: e.target.value as Severity })}>
-                                        {SEVERITIES.map((m) => <option key={m} value={m}>{t(`qnc.severity.${m}`)}</option>)}</select></TableCell>
+                                    <TableCell><NativeSelect aria-label={t('qnc.settings.category')} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value as SixM })}>
+                                        {SIX_M.map((m) => <option key={m} value={m}>{t(`qnc.six_m.${m}`)}</option>)}</NativeSelect></TableCell>
+                                    <TableCell><NativeSelect aria-label={t('qnc.severity_field')} value={draft.severity} onChange={(e) => setDraft({ ...draft, severity: e.target.value as Severity })}>
+                                        {SEVERITIES.map((m) => <option key={m} value={m}>{t(`qnc.severity.${m}`)}</option>)}</NativeSelect></TableCell>
                                     <TableCell className="text-right"><Button size="sm" className="gap-1" disabled={!draft.code || !draft.name || save.isPending} onClick={() => save.mutate(draft)}>
-                                        <Plus className="h-4 w-4" aria-hidden />{t('qnc.add')}</Button></TableCell>
+                                        <Plus className="size-4" aria-hidden />{t('qnc.add')}</Button></TableCell>
                                 </TableRow>
                             )}
                         </TableBody>
@@ -151,7 +151,7 @@ function Managers({ admin }: { admin: boolean }) {
             <ul className="space-y-1">
                 {(q.data ?? []).map((m) => (
                     <li key={m.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">{m.name} <span className="text-muted-foreground">({m.username})</span>
-                        {admin && <Button size="icon" variant="ghost" aria-label={t('qnc.settings.remove_manager', { name: m.name })} onClick={() => del.mutate(m.id)}><Trash2 className="h-4 w-4" aria-hidden /></Button>}</li>
+                        {admin && <Button size="icon" variant="ghost" aria-label={t('qnc.settings.remove_manager', { name: m.name })} onClick={() => del.mutate(m.id)}><Trash2 className="size-4" aria-hidden /></Button>}</li>
                 ))}
                 {(q.data ?? []).length === 0 && <li className="text-sm text-muted-foreground">{t('qnc.settings.no_managers')}</li>}
             </ul>

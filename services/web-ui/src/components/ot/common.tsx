@@ -4,13 +4,15 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download, Layers } from 'lucide-react';
+import { Download, Layers } from '@/components/icons';
 import { otApi, type Zone } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { showApiError } from '@/lib/api-error-handler';
-import { confidenceTone, download, exposureTone, severityTone } from '@/lib/otAssets';
+import { PriorityLabel } from '@/components/ui/priority-mark';
+import { confidenceTone, download, exposureTone } from '@/lib/otAssets';
+import { severityPriority } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
 export function SourceBadges({ sources, className }: { sources: string[]; className?: string }) {
@@ -18,7 +20,7 @@ export function SourceBadges({ sources, className }: { sources: string[]; classN
     return (
         <span className={cn('flex flex-wrap gap-1', className)}>
             {sources.map((s) => (
-                <span key={s} className="rounded border px-1.5 py-0.5 text-[11px] text-muted-foreground" title={t(`ota.source_help.${s}`, { defaultValue: '' })}>
+                <span key={s} className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground" title={t(`ota.source_help.${s}`, { defaultValue: '' })}>
                     {t(`ota.source.${s}`, { defaultValue: s })}
                 </span>
             ))}
@@ -39,9 +41,9 @@ export function ExposureBadge({ value }: { value: number }) {
 export function SeverityBadge({ severity, score }: { severity: string; score: number | null }) {
     const { t, i18n } = useTranslation();
     return (
-        <StatusBadge tone={severityTone(severity)}>
+        <PriorityLabel level={severityPriority(severity)}>
             {t(`ota.severity.${severity}`)}{score != null ? ` ${new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(score)}` : ''}
-        </StatusBadge>
+        </PriorityLabel>
     );
 }
 

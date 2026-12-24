@@ -2,8 +2,10 @@
 // countdowns tick, the deadline badge, the status and severity badges, the
 // strip of the reporting stages.
 import { useTranslation } from 'react-i18next';
-import { Clock } from 'lucide-react';
+import { Clock } from '@/components/icons';
 import type { Deadline, IncidentStatus, Severity } from '@/api/incidents';
+import { PriorityLabel } from '@/components/ui/priority-mark';
+import { severityPriority } from '@/lib/status';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { deadlineTone, formatCountdown, liveState, remainingSeconds } from '@/lib/incidents';
 import type { StatusTone } from '@/lib/status';
@@ -38,11 +40,9 @@ export function IncidentStatusBadge({ status }: { status: IncidentStatus }) {
     return <StatusBadge tone={STATUS_TONE[status]}>{t(`nis2.status.${status}`)}</StatusBadge>;
 }
 
-const SEV_TONE: Record<Severity, StatusTone> = { low: 'info', medium: 'warning', high: 'critical', critical: 'critical' };
-
 export function SeverityBadge({ severity }: { severity: Severity }) {
     const { t } = useTranslation();
-    return <StatusBadge tone={SEV_TONE[severity]} dot={severity !== 'low'}>{t(`nis2.severity.${severity}`)}</StatusBadge>;
+    return <PriorityLabel level={severityPriority(severity)}>{t(`nis2.severity.${severity}`)}</PriorityLabel>;
 }
 
 export function SignificanceBadge({ significant }: { significant: boolean | null }) {

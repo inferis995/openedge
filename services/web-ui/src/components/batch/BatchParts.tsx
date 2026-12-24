@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, CircleDashed, Clock, Download, Gauge, Hand, Loader2, PenLine, TimerReset, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, CircleDashed, Clock, Download, Gauge, Hand, Loader2, PenLine, TimerReset, TriangleAlert } from '@/components/icons';
 
 import { batchApi, type Batch, type BatchCommand, type BatchState, type PhaseRun } from '@/api/batch';
 import { STATE_CARD, STATE_TONE, COMMAND_STYLE, groupPhases, orderedCommands, stagesOf, timerProgress, fmtSeconds } from '@/lib/batch';
@@ -164,7 +164,7 @@ export function ProcedureView({ batch, onConfirm, onlyUnit, compact }: {
     return (
         <div className="space-y-4">
             {groups.map((up) => (
-                <section key={up.key} className="rounded-xl border bg-card p-3 sm:p-4" aria-label={up.name}>
+                <section key={up.key} className="rounded-lg border bg-card p-3 sm:p-4" aria-label={up.name}>
                     <h3 className="mb-3 flex flex-wrap items-baseline gap-2 font-semibold">
                         {up.name}
                         <span className="text-sm font-normal text-muted-foreground">{t('batch.unit')}: {batch.unit_names[up.key] ?? up.unit ?? '—'}</span>

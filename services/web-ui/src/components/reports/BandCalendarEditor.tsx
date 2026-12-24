@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Braces, CalendarDays, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Braces, CalendarDays, Plus, Trash2, X } from '@/components/icons';
 import type { Calendar } from '@/api/reports';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,8 +11,7 @@ import {
     DAYS, HOURS, bandColor, calendarWithGrid, gridCompatible, gridFromCalendar, hoursByBand, parseHoliday, type BandGrid,
 } from '@/lib/bandCalendar';
 import { cn } from '@/lib/utils';
-
-const selectClass = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 /** The Italian national holidays (Easter Monday is the movable one). */
 const IT_HOLIDAYS = ['01-01', '01-06', '04-25', '05-01', '06-02', '08-15', '11-01', '12-08', '12-25', '12-26'];
 
@@ -143,7 +142,7 @@ export default function BandCalendarEditor({ value, onChange }: { value: Calenda
             <section className="space-y-2">
                 <div className="flex items-center justify-between">
                     <h4 className="text-sm font-semibold">{t('vx.cal.bands')}</h4>
-                    <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={openAdvanced}><Braces size={14} /> {t('vx.advanced')}</Button>
+                    <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={openAdvanced}><Braces size={16} /> {t('vx.advanced')}</Button>
                 </div>
                 <div className="space-y-2">
                     {value.bands.map((b, i) => (
@@ -154,20 +153,20 @@ export default function BandCalendarEditor({ value, onChange }: { value: Calenda
                             <Input className="min-w-40 flex-1" value={b.name ?? ''} placeholder={t('vx.cal.name_placeholder')} aria-label={t('vx.cal.name')}
                                 onChange={(e) => setBand(i, { name: e.target.value })} />
                             <span className="w-14 text-right text-xs tabular-nums text-muted-foreground">{t('vx.cal.hours_week', { n: hours[b.key] ?? 0 })}</span>
-                            <Button type="button" variant="ghost" size="icon" aria-label={t('common.delete')} disabled={value.bands.length <= 1} onClick={() => removeBand(i)}><Trash2 size={14} /></Button>
+                            <Button type="button" variant="ghost" size="icon" aria-label={t('common.delete')} disabled={value.bands.length <= 1} onClick={() => removeBand(i)}><Trash2 size={16} /></Button>
                         </div>
                     ))}
-                    <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addBand} disabled={value.bands.length >= 12}><Plus size={14} /> {t('vx.cal.add_band')}</Button>
+                    <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addBand} disabled={value.bands.length >= 12}><Plus size={16} /> {t('vx.cal.add_band')}</Button>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="grid gap-1">
                         <Label htmlFor="cal-default">{t('vx.cal.default_band')}</Label>
-                        <select id="cal-default" className={selectClass} value={value.default_band} onChange={(e) => {
+                        <NativeSelect id="cal-default" value={value.default_band} onChange={(e) => {
                             // Changing the default keeps the week as it is drawn.
                             onChange(calendarWithGrid({ ...value, default_band: e.target.value }, grid));
                         }}>
                             {value.bands.map((b) => <option key={b.key} value={b.key}>{b.key}{b.name ? ` – ${b.name}` : ''}</option>)}
-                        </select>
+                        </NativeSelect>
                         <p className="text-xs text-muted-foreground">{t('vx.cal.default_hint')}</p>
                     </div>
                 </div>
@@ -203,7 +202,7 @@ export default function BandCalendarEditor({ value, onChange }: { value: Calenda
                     <div className="inline-grid min-w-full select-none gap-px" style={{ gridTemplateColumns: '3.25rem repeat(24, minmax(1.4rem, 1fr))', touchAction: compatible ? 'none' : 'auto' }}
                         onPointerMove={move} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} data-testid="band-grid">
                         <span />
-                        {HOURS.map((h) => <span key={h} className="text-center text-[10px] tabular-nums text-muted-foreground">{h}</span>)}
+                        {HOURS.map((h) => <span key={h} className="text-center text-xs tabular-nums text-muted-foreground">{h}</span>)}
                         {grid.map((row, d) => (
                             <div key={d} className="contents">
                                 <span className="pr-1 text-xs font-medium capitalize leading-7">{names[d]}</span>
@@ -211,7 +210,7 @@ export default function BandCalendarEditor({ value, onChange }: { value: Calenda
                                     <button key={h} type="button" data-day={d} data-hour={h} disabled={!compatible}
                                         aria-label={`${names[d]} ${String(h).padStart(2, '0')}:00–${String(h + 1).padStart(2, '0')}:00: ${band}`}
                                         title={`${names[d]} ${h}:00–${h + 1}:00 · ${band}`}
-                                        className="h-7 rounded-[3px] text-[9px] font-semibold text-white/90 focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed"
+                                        className="h-7 rounded-[3px] text-xs font-semibold text-white/90 focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed"
                                         style={{ background: bandColor(value, band) }}
                                         onPointerDown={(e) => { e.preventDefault(); start(d, h); }}
                                         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(d, h); stop(); } }}>
@@ -226,23 +225,23 @@ export default function BandCalendarEditor({ value, onChange }: { value: Calenda
 
             {/* Holidays */}
             <section className="space-y-2">
-                <h4 className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={14} /> {t('vx.cal.holidays')}</h4>
+                <h4 className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} /> {t('vx.cal.holidays')}</h4>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="grid gap-1">
                         <Label htmlFor="cal-holiday-band">{t('vx.cal.holiday_band')}</Label>
-                        <select id="cal-holiday-band" className={selectClass} value={value.holiday_band ?? ''}
+                        <NativeSelect id="cal-holiday-band" value={value.holiday_band ?? ''}
                             onChange={(e) => onChange({ ...value, holiday_band: e.target.value || undefined })}>
                             <option value="">{t('vx.cal.holiday_as_day')}</option>
                             {value.bands.map((b) => <option key={b.key} value={b.key}>{t('vx.cal.holiday_all_day', { band: b.key })}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     {!value.holiday_band && (
                         <div className="grid gap-1">
                             <Label htmlFor="cal-holiday-as">{t('vx.cal.holiday_as')}</Label>
-                            <select id="cal-holiday-as" className={selectClass} value={value.holiday_as || 7}
+                            <NativeSelect id="cal-holiday-as" value={value.holiday_as || 7}
                                 onChange={(e) => onChange({ ...value, holiday_as: Number(e.target.value) })}>
                                 {DAYS.map((d) => <option key={d} value={d} className="capitalize">{names[d - 1]}</option>)}
-                            </select>
+                            </NativeSelect>
                         </div>
                     )}
                 </div>
@@ -251,7 +250,7 @@ export default function BandCalendarEditor({ value, onChange }: { value: Calenda
                         <span key={kind + v} className="inline-flex items-center gap-1 rounded-full border bg-muted px-2 py-0.5 text-xs tabular-nums">
                             {kind === 'fixed' ? t('vx.cal.every_year', { date: v.split('-').reverse().join('/') }) : v.split('-').reverse().join('/')}
                             <button type="button" aria-label={t('common.delete')} className="rounded-full p-0.5 hover:bg-background"
-                                onClick={() => setHolidays({ [kind]: (kind === 'fixed' ? fixed : dates).filter((x) => x !== v) })}><X size={12} /></button>
+                                onClick={() => setHolidays({ [kind]: (kind === 'fixed' ? fixed : dates).filter((x) => x !== v) })}><X size={16} /></button>
                         </span>
                     ))}
                     {fixed.length + dates.length === 0 && <span className="text-xs text-muted-foreground">{t('vx.cal.no_holidays')}</span>}

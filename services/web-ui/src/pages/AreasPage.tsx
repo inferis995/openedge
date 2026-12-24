@@ -31,12 +31,12 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { MapPin, Plus, Trash2, ChevronRight, Factory } from 'lucide-react';
+import { MapPin, Plus, Trash2, ChevronRight, Factory } from '@/components/icons';
 import { useNavigate } from 'react-router-dom';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
-import { MapPin as MapPinIcon } from 'lucide-react';
+import { MapPin as MapPinIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { Textarea } from '@/components/ui/textarea';
 import { PageHeader } from '@/components/ui/page-header';
@@ -237,7 +237,7 @@ const AreasPage = () => {
                                             {boundaryError && (
                                                 <p className="text-xs text-destructive">{t('areas.boundary_invalid')}</p>
                                             )}
-                                            <p className="text-[11px] text-muted-foreground">{t('areas.boundary_hint')}</p>
+                                            <p className="text-xs text-muted-foreground">{t('areas.boundary_hint')}</p>
                                         </div>
                                     )}
                                 </div>
@@ -282,7 +282,7 @@ const AreasPage = () => {
                                             {boundaryError && (
                                                 <p className="text-xs text-destructive">{t('areas.boundary_invalid')}</p>
                                             )}
-                                            <p className="text-[11px] text-muted-foreground">{t('areas.boundary_hint')}</p>
+                                            <p className="text-xs text-muted-foreground">{t('areas.boundary_hint')}</p>
                                         </div>
                                     )}
                                 </div>
@@ -296,7 +296,7 @@ const AreasPage = () => {
                 </>}
             />
 
-            <div className="clip-chamfer border bg-card">
+            <div className="rounded-lg border bg-card">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -337,7 +337,7 @@ const AreasPage = () => {
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex items-center gap-2 text-muted-foreground text-xs">
-                                                <Factory size={12} />
+                                                <Factory size={16} />
                                                 {siteName}
                                             </div>
                                         </TableCell>

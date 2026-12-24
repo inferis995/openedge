@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Server, Wifi, WifiOff, ShieldCheck, ShieldAlert, Search } from 'lucide-react';
+import { Server, Wifi, WifiOff, ShieldCheck, ShieldAlert, Search } from '@/components/icons';
 import { infrastructureApi, GatewayInfraEntry, InfrastructureResponse } from '@/api/infrastructure';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type ViewMode = 'table' | 'tree';
 type FilterStatus = 'all' | 'online' | 'offline';
@@ -80,25 +81,25 @@ const InfrastructurePage = () => {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <Card>
                         <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold">{data.summary.total}</div>
+                            <div className="text-3xl font-semibold">{data.summary.total}</div>
                             <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.stat_total')}</div>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-status-good">{data.summary.online}</div>
+                            <div className="text-3xl font-semibold text-status-good">{data.summary.online}</div>
                             <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.online')}</div>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-status-critical">{data.summary.offline}</div>
+                            <div className="text-3xl font-semibold text-status-critical">{data.summary.offline}</div>
                             <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.offline')}</div>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-status-warning">{data.summary.tls_missing}</div>
+                            <div className="text-3xl font-semibold text-status-warning">{data.summary.tls_missing}</div>
                             <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.stat_tls_missing')}</div>
                         </CardContent>
                     </Card>
@@ -110,7 +111,7 @@ const InfrastructurePage = () => {
                 <CardHeader>
                     <div className="flex flex-wrap gap-3 items-center">
                         <div className="relative flex-1 min-w-48">
-                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                            <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
                             <Input
                                 placeholder={t('infrastructurePage.search_placeholder')}
                                 value={search}
@@ -118,8 +119,8 @@ const InfrastructurePage = () => {
                                 className="pl-8"
                             />
                         </div>
-                        <select
-                            className="border rounded-md px-3 py-2 text-sm bg-background"
+                        <NativeSelect
+                            
                             value={driverFilter}
                             onChange={e => setDriverFilter(e.target.value)}
                         >
@@ -127,16 +128,16 @@ const InfrastructurePage = () => {
                             {driverTypes.map(d => (
                                 <option key={d} value={d}>{d}</option>
                             ))}
-                        </select>
-                        <select
-                            className="border rounded-md px-3 py-2 text-sm bg-background"
+                        </NativeSelect>
+                        <NativeSelect
+                            
                             value={statusFilter}
                             onChange={e => setStatusFilter(e.target.value as FilterStatus)}
                         >
                             <option value="all">{t('infrastructurePage.all_status')}</option>
                             <option value="online">{t('infrastructurePage.online')}</option>
                             <option value="offline">{t('infrastructurePage.offline')}</option>
-                        </select>
+                        </NativeSelect>
                         <div className="flex border rounded-md overflow-hidden">
                             <button
                                 className={cn('px-3 py-2 text-sm', viewMode === 'table' ? 'bg-primary text-primary-foreground' : 'bg-background')}
@@ -195,14 +196,14 @@ const InfrastructurePage = () => {
                                             </td>
                                             <td className="p-3">
                                                 {g.tls_enabled
-                                                    ? <ShieldCheck className="h-4 w-4 text-status-good" />
-                                                    : <ShieldAlert className="h-4 w-4 text-status-critical" />
+                                                    ? <ShieldCheck className="size-4 text-status-good" />
+                                                    : <ShieldAlert className="size-4 text-status-critical" />
                                                 }
                                             </td>
                                             <td className="p-3">
                                                 {g.mqtt_auth
-                                                    ? <ShieldCheck className="h-4 w-4 text-status-good" />
-                                                    : <ShieldAlert className="h-4 w-4 text-status-critical" />
+                                                    ? <ShieldCheck className="size-4 text-status-good" />
+                                                    : <ShieldAlert className="size-4 text-status-critical" />
                                                 }
                                             </td>
                                             <td className="p-3 text-xs text-muted-foreground">
@@ -229,7 +230,7 @@ const InfrastructurePage = () => {
                             {groupedByOrg.map(([orgName, gateways]) => (
                                 <div key={orgName}>
                                     <div className="px-4 py-2 bg-muted/30 font-semibold text-sm flex items-center gap-2">
-                                        <Server className="h-4 w-4" />
+                                        <Server className="size-4" />
                                         {orgName}
                                         <Badge variant="outline" className="ml-auto">{t('infrastructurePage.gateway_count', { count: gateways.length })}</Badge>
                                     </div>

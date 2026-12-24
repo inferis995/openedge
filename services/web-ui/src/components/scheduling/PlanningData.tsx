@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CalendarOff, Factory, Plus, Save, Trash2 } from 'lucide-react';
+import { CalendarOff, Factory, Plus, Save, Trash2 } from '@/components/icons';
 
 import { schedulingApi, type MachineRow, type MatrixEntry } from '@/api/scheduling';
 import { shiftsApi } from '@/api/shifts';
@@ -13,7 +13,8 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryState } from '@/components/ui/page-state';
-import { NativeSelect, Field } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { fromLocalInput, toLocalInput } from '@/lib/mesFormat';
@@ -43,7 +44,7 @@ function MachineEditor({ m, canEdit, shifts }: { m: MachineRow; canEdit: boolean
                 <Switch checked={d.active} disabled={!canEdit} onCheckedChange={(v) => setD({ ...d, active: v })} aria-label={t('sched.res.active')} />
             </TableCell>
             <TableCell className="min-w-56">
-                <NativeSelect value={d.calendar} disabled={!canEdit} aria-label={t('sched.res.calendar')}
+                <NativeSelect className="w-full" value={d.calendar} disabled={!canEdit} aria-label={t('sched.res.calendar')}
                     onChange={(e) => setD({ ...d, calendar: e.target.value as MachineRow['calendar'] })}>
                     <option value="shifts">{t('sched.res.cal_shifts')}</option>
                     <option value="24x7">{t('sched.res.cal_247')}</option>
@@ -56,7 +57,7 @@ function MachineEditor({ m, canEdit, shifts }: { m: MachineRow; canEdit: boolean
                                 {s.name}
                             </button>
                         ))}
-                        <span className="self-center text-[11px] text-muted-foreground">{d.shift_ids.length === 0 ? t('sched.res.all_shifts') : ''}</span>
+                        <span className="self-center text-xs text-muted-foreground">{d.shift_ids.length === 0 ? t('sched.res.all_shifts') : ''}</span>
                     </div>
                 )}
             </TableCell>
@@ -146,7 +147,7 @@ export function MatrixTab({ canEdit }: { canEdit: boolean }) {
                             {rows.map((r, i) => (
                                 <TableRow key={i}>
                                     <TableCell className="min-w-44">
-                                        <NativeSelect value={r.asset_id ?? ''} disabled={!canEdit} aria-label={t('sched.col_machine')}
+                                        <NativeSelect className="w-full" value={r.asset_id ?? ''} disabled={!canEdit} aria-label={t('sched.col_machine')}
                                             onChange={(e) => set(i, { asset_id: e.target.value ? Number(e.target.value) : null })}>
                                             <option value="">{t('sched.matrix.any_machine')}</option>
                                             {(machines.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -203,7 +204,7 @@ export function BlocksTab({ canEdit }: { canEdit: boolean }) {
             {canEdit && (
                 <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-6" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
                     <Field label={t('sched.col_machine')}>
-                        <NativeSelect value={form.asset_id} onChange={(e) => setForm({ ...form, asset_id: e.target.value ? Number(e.target.value) : '' })}>
+                        <NativeSelect className="w-full" value={form.asset_id} onChange={(e) => setForm({ ...form, asset_id: e.target.value ? Number(e.target.value) : '' })}>
                             <option value="">{t('sched.blocks.all_machines')}</option>
                             {(machines.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                         </NativeSelect>
@@ -212,7 +213,7 @@ export function BlocksTab({ canEdit }: { canEdit: boolean }) {
                     <Field label={t('sched.blocks.to')}><Input type="datetime-local" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} required /></Field>
                     <Field label={t('sched.blocks.title')}><Input value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
                     <Field label={t('sched.blocks.kind')}>
-                        <NativeSelect value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'maintenance' | 'other' })}>
+                        <NativeSelect className="w-full" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'maintenance' | 'other' })}>
                             <option value="maintenance">{t('sched.blocks.kind_maintenance')}</option>
                             <option value="other">{t('sched.blocks.kind_other')}</option>
                         </NativeSelect>

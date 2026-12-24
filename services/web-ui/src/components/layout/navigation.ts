@@ -12,7 +12,7 @@
 //    Energia, …), look back (Report). Configuration is not in it.
 //  - settingsSections: everything that configures the product, in one
 //    Impostazioni area with its own menu (/settings/…).
-import type { LucideIcon } from 'lucide-react';
+import type { IconType } from '@/components/icons';
 import { laborNavItems, qualityLaborSettingsItems, qualitySection } from './navQualityLabor';
 import { batchNavItems } from './navigation.batch';
 import { sequencesNavItems } from './navigation.sequences';
@@ -34,13 +34,13 @@ import {
     Thermometer, AirVent, Plane, PlaneTakeoff, Receipt, Hammer, Boxes, Package,
     ClipboardPen, Link2, PenLine, Archive, FileCheck, KeyRound, UserPlus, LayoutGrid,
     HardDrive, Database, Key, ScrollText, Webhook, Share2, Lock, Stethoscope, Settings2, Code2, ListPlus, PackageSearch,
-} from 'lucide-react';
+} from '@/components/icons';
 
 export interface NavItem {
     /** i18n key of the label. */
     key: string;
     path: string;
-    icon: LucideIcon;
+    icon: IconType;
     /** i18n key of a one-line explanation, shown in the quick search and as the page's description. */
     hint?: string;
     /** Shows the count of unacknowledged alarms next to the entry. */
@@ -51,7 +51,7 @@ export interface NavSection {
     /** i18n key of the heading, under nav.section.* */
     key: string;
     /** The section's icon, shown when the sidebar is folded to a rail. */
-    icon?: LucideIcon;
+    icon?: IconType;
     items: NavItem[];
 }
 
@@ -79,7 +79,7 @@ export interface SettingsItem extends NavItem {
 }
 
 export interface SettingsSection extends NavSection {
-    icon: LucideIcon;
+    icon: IconType;
     items: SettingsItem[];
 }
 

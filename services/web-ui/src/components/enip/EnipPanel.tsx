@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Cpu, Download, RefreshCw, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, Cpu, Download, RefreshCw, Upload } from '@/components/icons';
 
 import { enipApi, enipTypeLabel, EnipTag } from '@/api/enip';
 import { Button } from '@/components/ui/button';
@@ -71,7 +71,7 @@ export function EnipPanel({ gatewayId, gatewayName, open, onClose }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <div className="text-muted-foreground">
             {!discovery && t('enip.panel.never_uploaded')}
-            {uploading && <span className="flex items-center gap-2"><RefreshCw size={14} className="animate-spin" /> {t('enip.panel.uploading')}</span>}
+            {uploading && <span className="flex items-center gap-2"><RefreshCw size={16} className="animate-spin" /> {t('enip.panel.uploading')}</span>}
             {discovery?.status === 'done' && t('enip.panel.upload_done', { tags: discovery.tags })}
             {discovery?.status === 'error' && <span className="text-destructive">{t('enip.panel.upload_error', { error: discovery.error ?? '' })}</span>}
             {discovery?.product_name && (
@@ -80,10 +80,10 @@ export function EnipPanel({ gatewayId, gatewayName, open, onClose }: Props) {
             {discovery?.status === 'done' && discovery.error && <div className="text-xs text-amber-600">{discovery.error}</div>}
           </div>
           <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={14} /></Button>
+            <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={16} /></Button>
             {isAdmin() && (
               <Button size="sm" onClick={() => upload.mutate()} disabled={upload.isPending || uploading}>
-                <Upload size={14} /> {t('enip.panel.upload')}
+                <Upload size={16} /> {t('enip.panel.upload')}
               </Button>
             )}
           </div>
@@ -126,7 +126,7 @@ function TagRow({ tag, open, onToggle, canImport, importing, onImportTag, onImpo
     <div className="p-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <button type="button" onClick={onToggle} className="flex items-center gap-1 font-medium font-mono">
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           {tag.name}
         </button>
         <Badge variant="outline">{enipTypeLabel(tag)}</Badge>
@@ -134,7 +134,7 @@ function TagRow({ tag, open, onToggle, canImport, importing, onImportTag, onImpo
         <div className="flex-1" />
         {canImport && tag.leaves.length > 0 && (
           <Button size="sm" variant="outline" className="h-7" onClick={onImportTag} disabled={importing}>
-            <Download size={12} /> {tag.leaves.length > 1 ? t('enip.panel.import_members') : t('enip.panel.make_tag')}
+            <Download size={16} /> {tag.leaves.length > 1 ? t('enip.panel.import_members') : t('enip.panel.make_tag')}
           </Button>
         )}
       </div>

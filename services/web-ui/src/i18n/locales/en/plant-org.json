@@ -12,10 +12,7 @@
     "username": "Username",
     "password": "Password",
     "sign_in": "Sign in",
-    "forgot": "Forgot your password?",
-    "sso_divider": "or enterprise SSO",
-    "work_email": "Work email",
-    "work_email_placeholder": "you@company.com"
+    "forgot": "Forgot your password?"
   },
   "acceptInvite": {
     "missing_token": "Invalid invite link: the token is missing.",

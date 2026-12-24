@@ -7,6 +7,7 @@ import type { AssessmentStatus, ZoneScore } from '@/api/assessment';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { chartBase, useChartTheme } from '@/hooks/useChartTheme';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /** The organization picker of an assessor assigned to several. */
 export function OrgPicker({ className }: { className?: string }) {
@@ -16,10 +17,10 @@ export function OrgPicker({ className }: { className?: string }) {
     return (
         <label className={className}>
             <span className="sr-only">{t('asm.org_pick')}</span>
-            <select aria-label={t('asm.org_pick')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={org ?? ''}
+            <NativeSelect aria-label={t('asm.org_pick')} value={org ?? ''}
                 onChange={(e) => setOrg(Number(e.target.value))}>
                 {orgs.map((o) => <option key={o.id} value={o.id}>{o.name || `#${o.id}`}</option>)}
-            </select>
+            </NativeSelect>
         </label>
     );
 }

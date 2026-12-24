@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
-import { ListTree, PauseCircle, Plus, Trash2 } from 'lucide-react';
+import { ListTree, PauseCircle, Plus, Trash2 } from '@/components/icons';
 
 import { mesApi, type DowntimeEvent, type Reason } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -25,7 +25,8 @@ import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/compone
 import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
 import { useCustomList } from '@/components/custom-fields/useCustomList';
 import { confirmAction } from '@/lib/confirm';
-import { Field, Figure, MachineSelect, NativeSelect, TagSelect } from '@/components/mes/common';
+import { Field, Figure, MachineSelect, TagSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import ReasonTreeEditor from '@/components/mes/ReasonTreeEditor';
 import { fmtTime } from '@/lib/mesFormat';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
@@ -163,13 +164,13 @@ function ParetoTab() {
         <div className="space-y-4 pt-3">
             <div className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-3">
                 <Field label={t('mes.downtime.group_by')}>
-                    <NativeSelect value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
+                    <NativeSelect className="w-full" value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
                         {['reason', 'machine', 'shift', 'category', 'loss'].map((g) => <option key={g} value={g}>{t(`mes.downtime.by.${g}`)}</option>)}
                     </NativeSelect>
                 </Field>
                 <Field label={t('mes.machine')}><MachineSelect value={machine} onChange={setMachine} allowAll /></Field>
                 <Field label={t('vx.period')}>
-                    <NativeSelect value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                    <NativeSelect className="w-full" value={days} onChange={(e) => setDays(Number(e.target.value))}>
                         {[1, 7, 30, 90].map((d) => <option key={d} value={d}>{t('mes.last_days', { count: d })}</option>)}
                     </NativeSelect>
                 </Field>
@@ -261,19 +262,19 @@ function ReasonsTab() {
                             <Field label={t('mes.downtime.name')}><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={t('vx.reasons.name_placeholder')} /></Field>
                             <Field label={t('mes.downtime.code')}><Input value={edit.code ?? ''} onChange={(e) => setEdit({ ...edit, code: e.target.value })} placeholder="BRK.MEC" /></Field>
                             <Field label={t('mes.downtime.parent')}>
-                                <NativeSelect value={edit.parent_id ?? ''} onChange={(e) => setEdit({ ...edit, parent_id: e.target.value ? Number(e.target.value) : undefined })}>
+                                <NativeSelect className="w-full" value={edit.parent_id ?? ''} onChange={(e) => setEdit({ ...edit, parent_id: e.target.value ? Number(e.target.value) : undefined })}>
                                     <option value="">{t('vx.reasons.root')}</option>
                                     {rows.filter((r) => r.id !== edit.id).map((r) => <option key={r.id} value={r.id}>{'  '.repeat(r.depth)}{r.name} ({r.code})</option>)}
                                 </NativeSelect>
                             </Field>
                             <Field label={t('mes.downtime.category')}>
-                                <NativeSelect value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value as Reason['category'] })}>
+                                <NativeSelect className="w-full" value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value as Reason['category'] })}>
                                     <option value="unplanned">{t('mes.category.unplanned')}</option>
                                     <option value="planned">{t('mes.category.planned')}</option>
                                 </NativeSelect>
                             </Field>
                             <Field label={t('mes.downtime.oee_loss')}>
-                                <NativeSelect value={edit.oee_loss ?? ''} onChange={(e) => setEdit({ ...edit, oee_loss: e.target.value })}>
+                                <NativeSelect className="w-full" value={edit.oee_loss ?? ''} onChange={(e) => setEdit({ ...edit, oee_loss: e.target.value })}>
                                     <option value="">—</option>
                                     {(data?.oee_losses ?? []).map((l) => <option key={l} value={l}>{t(`mes.loss.${l}`)}</option>)}
                                 </NativeSelect>
@@ -316,7 +317,7 @@ function DetectorsTab() {
             <div className="grid items-end gap-3 rounded-lg border bg-card p-3 sm:grid-cols-5">
                 <Field label={t('mes.machine')}><MachineSelect value={asset} onChange={setAsset} /></Field>
                 <Field label={t('mes.downtime.source')}>
-                    <NativeSelect value={source} onChange={(e) => setSource(e.target.value as 'state' | 'run_tag')}>
+                    <NativeSelect className="w-full" value={source} onChange={(e) => setSource(e.target.value as 'state' | 'run_tag')}>
                         <option value="state">{t('mes.downtime.source_state')}</option>
                         <option value="run_tag">{t('mes.downtime.source_run_tag')}</option>
                     </NativeSelect>
@@ -343,7 +344,7 @@ function DetectorsTab() {
                                         <TableCell className="font-medium">{d.asset_name}</TableCell>
                                         <TableCell>{d.source === 'state' ? t('mes.downtime.source_state') : `${t('mes.downtime.source_run_tag')} #${d.run_tag_id}`}</TableCell>
                                         <TableCell className="text-right tabular-nums">{d.min_seconds}</TableCell>
-                                        <TableCell className="text-right"><Button size="icon" variant="ghost" onClick={() => del.mutate(d.id)} aria-label={t('common.delete')}><Trash2 size={14} /></Button></TableCell>
+                                        <TableCell className="text-right"><Button size="icon" variant="ghost" onClick={() => del.mutate(d.id)} aria-label={t('common.delete')}><Trash2 size={16} /></Button></TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

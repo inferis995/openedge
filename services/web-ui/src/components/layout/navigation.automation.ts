@@ -1,6 +1,6 @@
 // The menu entries of building automation (docs/modules/AUTOMATION.md), in the
 // Edifici/BMS section; the module catalog hides them when the module is off.
-import { CalendarClock, CalendarDays, Clapperboard, ScrollText } from 'lucide-react';
+import { CalendarClock, CalendarDays, Clapperboard, ScrollText } from '@/components/icons';
 
 import type { NavItem } from './navigation';
 

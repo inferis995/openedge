@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
     Bell, Plus, Pencil, Trash2, Loader2, AlertCircle, CheckCircle2, Power, PowerOff,
-} from 'lucide-react';
+} from '@/components/icons';
 
 import { oeeApi, OEEAlertRule, OEEAlertRuleRequest, OEEProfile } from '@/api/dashboard';
 import { Button } from '@/components/ui/button';
@@ -86,7 +86,7 @@ export const OEEAlertRules = ({ profiles }: Props) => {
                     </p>
                 </div>
                 <Button onClick={() => { setEditing(null); setEditorOpen(true); }} size="sm">
-                    <Plus size={14} className="mr-1" /> {t('oee.new_rule')}
+                    <Plus size={16} className="mr-1" /> {t('oee.new_rule')}
                 </Button>
             </div>
 
@@ -156,12 +156,12 @@ const RuleRow = ({
             <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold">{r.name}</span>
-                    <Badge className={`text-[10px] ${SEVERITY_BADGE[r.severity]} border-none`}>{t(`oee.severity_${r.severity}`, { defaultValue: r.severity })}</Badge>
+                    <Badge className={`text-xs ${SEVERITY_BADGE[r.severity]} border-none`}>{t(`oee.severity_${r.severity}`, { defaultValue: r.severity })}</Badge>
                     {violating && (
-                        <Badge variant="outline" className="text-[10px] border-status-critical/40 text-status-critical">{t('oee.violating')}</Badge>
+                        <Badge variant="outline" className="text-xs border-status-critical/40 text-status-critical">{t('oee.violating')}</Badge>
                     )}
                     {!r.enabled && (
-                        <Badge variant="outline" className="text-[10px]">{t('oee.disabled')}</Badge>
+                        <Badge variant="outline" className="text-xs">{t('oee.disabled')}</Badge>
                     )}
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -169,18 +169,18 @@ const RuleRow = ({
                     {' '}{t('oee.rule_for_minutes', { count: r.sustained_minutes })}
                 </p>
                 {r.last_notified_at && (
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                         {t('oee.last_notified', { when: new Date(r.last_notified_at).toLocaleString(i18nInst.language) })}
                     </p>
                 )}
             </div>
             <div className="flex items-center gap-1">
                 <Button variant="ghost" size="icon" onClick={onToggle} title={r.enabled ? t('oee.disable') : t('oee.enable')}>
-                    {r.enabled ? <Power size={14} /> : <PowerOff size={14} />}
+                    {r.enabled ? <Power size={16} /> : <PowerOff size={16} />}
                 </Button>
-                <Button variant="ghost" size="icon" onClick={onEdit}><Pencil size={14} /></Button>
+                <Button variant="ghost" size="icon" onClick={onEdit}><Pencil size={16} /></Button>
                 <Button variant="ghost" size="icon" onClick={onDelete} className="text-status-critical hover:text-red-600">
-                    <Trash2 size={14} />
+                    <Trash2 size={16} />
                 </Button>
             </div>
         </div>
@@ -346,7 +346,7 @@ const AlertRuleEditor = ({
                                 value={sustained}
                                 onChange={(e) => setSustained(parseInt(e.target.value) || 60)}
                             />
-                            <p className="text-[10px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                                 {t('oee.min_duration_hint')}
                             </p>
                         </div>
@@ -372,7 +372,7 @@ const AlertRuleEditor = ({
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
                     <Button onClick={handleSave} disabled={saving}>
-                        {saving && <Loader2 size={14} className="mr-1 animate-spin" />}
+                        {saving && <Loader2 size={16} className="mr-1 animate-spin" />}
                         {t('common.save')}
                     </Button>
                 </DialogFooter>

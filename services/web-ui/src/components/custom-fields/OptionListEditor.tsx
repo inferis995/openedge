@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ClipboardPaste, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardPaste, Plus, Trash2 } from '@/components/icons';
 import type { CustomOption } from '@/api/customFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,7 +56,7 @@ export function OptionListEditor({ options, onChange, lockedValues }: {
                         <div className="min-w-0">
                             <Input value={o.label} placeholder={t('customFields.options.label_ph')} aria-label={t('customFields.options.label')}
                                 onChange={(e) => set(i, { label: e.target.value, value: o.value && (lockedValues?.has(o.value) || o.value !== slugify(o.label)) ? o.value : slugify(e.target.value) })} />
-                            <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={t('customFields.options.value_help')}>
+                            <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground" title={t('customFields.options.value_help')}>
                                 {o.value || '—'}{lockedValues?.has(o.value) ? ` · ${t('customFields.options.in_use')}` : ''}
                             </p>
                         </div>

@@ -69,7 +69,7 @@ export function MbusConfigSection({ value, onChange }: Props) {
           <Input id="mbus-timeout" type="number" value={str('timeout_ms')} placeholder="1000" onChange={(e) => num('timeout_ms', e.target.value)} />
         </div>
       </div>
-      <p className="text-[11px] text-muted-foreground">{t('mbus.config.scan_rate_hint')}</p>
+      <p className="text-xs text-muted-foreground">{t('mbus.config.scan_rate_hint')}</p>
     </div>
   );
 }

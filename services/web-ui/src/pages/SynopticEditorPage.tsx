@@ -6,7 +6,7 @@ import {
     AlignStartVertical, AlignCenterVertical, AlignEndVertical,
     AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter,
     Maximize2, LayoutTemplate, List as ListIcon, Upload, X, Pin, PinOff,
-} from 'lucide-react';
+} from '@/components/icons';
 import { synopticsApi, Synoptic, SynopticWidget } from '@/api/synoptics';
 import { tagsApi } from '@/api/tags';
 import { alarmsApi } from '@/api/alarms';
@@ -33,6 +33,7 @@ import { SynopticWidgetView, LiveValue } from '@/components/synoptics/SynopticWi
 import { WIDGET_CATALOG } from '@/components/synoptics/widgetCatalog';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // Symbols that show a running/stopped state, like the pump and the motor.
 const BINARY_SYMBOLS: string[] = ['fan', 'conveyor', 'mixer', 'compressor', 'heater'];
@@ -85,8 +86,8 @@ function TagCombobox({
                 value={filter}
                 onChange={e => setFilter(e.target.value)}
             />
-            <select
-                className="h-10 sm:h-8 text-xs w-full rounded-md border border-input bg-background px-2 font-normal"
+            <NativeSelect
+                className="sm:h-8 w-full font-normal"
                 value={value}
                 onChange={e => onChange(e.target.value)}
             >
@@ -105,7 +106,7 @@ function TagCombobox({
                         <option key={t.id} value={String(t.id)}>{labelOf(t)}</option>
                     ))
                 ))}
-            </select>
+            </NativeSelect>
             {filter.trim() !== '' && total === 0 && (
                 <span className="text-xs text-muted-foreground">{tr('synopticEditor.no_tag_found')}</span>
             )}
@@ -938,7 +939,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                             <span aria-hidden>›</span>
                             <span className="truncate">{synoptic.name}</span>
                         </nav>
-                        <h1 className="text-2xl font-semibold tracking-tight truncate">{synoptic.name}</h1>
+                        <h1 className="text-2xl font-semibold truncate">{synoptic.name}</h1>
                         <p className="hidden sm:block text-xs text-muted-foreground">{isEdit ? tr('synopticEditor.mode_edit') : tr('synopticEditor.mode_view')}</p>
                     </div>
                 </div>
@@ -946,17 +947,17 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                     {isEdit ? (
                         <>
                             <Button variant="outline" size="sm" className="gap-1" onClick={() => navigate(`/synoptics/${synoptic.id}`)}>
-                                <Monitor size={15} /> {tr('synopticEditor.preview')}
+                                <Monitor size={16} /> {tr('synopticEditor.preview')}
                             </Button>
                             {saveStatus === 'ok' && (
-                                <span role="status" className="flex items-center gap-1 text-xs text-status-good"><Check size={14} aria-hidden /> {tr('common.saved')}</span>
+                                <span role="status" className="flex items-center gap-1 text-xs text-status-good"><Check size={16} aria-hidden /> {tr('common.saved')}</span>
                             )}
                             {saveStatus === 'error' && (
-                                <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle size={14} /> {tr('synopticEditor.save_failed')}</span>
+                                <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle size={16} /> {tr('synopticEditor.save_failed')}</span>
                             )}
                             {conflictMsg && (
                                 <div role="alert" className="flex items-center gap-2 text-xs text-status-warning border border-status-warning/40 bg-status-warning/10 rounded px-2 py-1 max-w-md">
-                                    <AlertTriangle size={14} className="shrink-0" />
+                                    <AlertTriangle size={16} className="shrink-0" />
                                     <span className="leading-snug">{conflictMsg}</span>
                                     <button
                                         className="underline shrink-0 font-medium"
@@ -965,7 +966,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 </div>
                             )}
                             <Button size="sm" className="gap-1" onClick={handleSave} disabled={isSaving}>
-                                {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {tr('common.save')}
+                                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} {tr('common.save')}
                             </Button>
                         </>
                     ) : (
@@ -982,13 +983,13 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                             <Button variant="outline" size="sm"
                                 className="sm:hidden gap-1"
                                 onClick={() => setMobileList(v => !v)}>
-                                {mobileList ? <LayoutTemplate size={14} /> : <ListIcon size={14} />}
+                                {mobileList ? <LayoutTemplate size={16} /> : <ListIcon size={16} />}
                                 {mobileList ? tr('synopticEditor.show_diagram') : tr('synopticEditor.show_values')}
                             </Button>
                             <Button variant="outline" size="icon" className="h-10 sm:h-8 w-10 sm:w-8"
                                 title={tr(isPinned ? 'synopticEditor.unpin' : 'synopticEditor.pin')}
                                 onClick={() => togglePin(synoptic.id)}>
-                                {isPinned ? <PinOff size={14} className="text-primary" /> : <Pin size={14} />}
+                                {isPinned ? <PinOff size={16} className="text-primary" /> : <Pin size={16} />}
                             </Button>
                             <Button variant="outline" size="icon" className="h-10 sm:h-8 w-10 sm:w-8"
                                 title={tr('synopticEditor.fullscreen')}
@@ -999,11 +1000,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         document.exitFullscreen().catch(() => {});
                                     }
                                 }}>
-                                <Maximize2 size={14} />
+                                <Maximize2 size={16} />
                             </Button>
                             {isAdmin() && (
                                 <Button variant="outline" size="sm" className="gap-1" onClick={() => navigate(`/synoptics/${synoptic.id}/edit`)}>
-                                    <Pencil size={15} /> {tr('common.edit')}
+                                    <Pencil size={16} /> {tr('common.edit')}
                                 </Button>
                             )}
                         </>
@@ -1028,7 +1029,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="w-9 sm:w-7 h-9 sm:h-7 flex items-center justify-center pointer-events-none">
                                         <SynopticWidgetView preview widget={{ id: 'preview', type: c.type, x: 0, y: 0, w: 28, h: 28, config: { min: 0, max: 100 } }} />
                                     </div>
-                                    <span className="text-[10px]">{tr(c.label)}</span>
+                                    <span className="text-xs">{tr(c.label)}</span>
                                 </button>
                             ))}
                         </div>
@@ -1195,12 +1196,12 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <p className="text-xs text-muted-foreground font-semibold">{tr('synopticEditor.align')}</p>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1">
                                         {[
-                                            { icon: <AlignLeft size={13}/>, title: tr('synopticEditor.align_left'), align: (ws: SynopticWidget[]) => { const min = Math.min(...ws.map(w => w.x)); return ws.map(w => ({ ...w, x: min })); } },
-                                            { icon: <AlignCenterHorizontal size={13}/>, title: tr('synopticEditor.align_center_h'), align: (ws: SynopticWidget[]) => { const cx = (Math.min(...ws.map(w => w.x)) + Math.max(...ws.map(w => w.x + w.w))) / 2; return ws.map(w => ({ ...w, x: Math.round(cx - w.w / 2) })); } },
-                                            { icon: <AlignRight size={13}/>, title: tr('synopticEditor.align_right'), align: (ws: SynopticWidget[]) => { const max = Math.max(...ws.map(w => w.x + w.w)); return ws.map(w => ({ ...w, x: max - w.w })); } },
-                                            { icon: <AlignStartVertical size={13}/>, title: tr('synopticEditor.align_top'), align: (ws: SynopticWidget[]) => { const min = Math.min(...ws.map(w => w.y)); return ws.map(w => ({ ...w, y: min })); } },
-                                            { icon: <AlignCenterVertical size={13}/>, title: tr('synopticEditor.align_center_v'), align: (ws: SynopticWidget[]) => { const cy = (Math.min(...ws.map(w => w.y)) + Math.max(...ws.map(w => w.y + w.h))) / 2; return ws.map(w => ({ ...w, y: Math.round(cy - w.h / 2) })); } },
-                                            { icon: <AlignEndVertical size={13}/>, title: tr('synopticEditor.align_bottom'), align: (ws: SynopticWidget[]) => { const max = Math.max(...ws.map(w => w.y + w.h)); return ws.map(w => ({ ...w, y: max - w.h })); } },
+                                            { icon: <AlignLeft size={16}/>, title: tr('synopticEditor.align_left'), align: (ws: SynopticWidget[]) => { const min = Math.min(...ws.map(w => w.x)); return ws.map(w => ({ ...w, x: min })); } },
+                                            { icon: <AlignCenterHorizontal size={16}/>, title: tr('synopticEditor.align_center_h'), align: (ws: SynopticWidget[]) => { const cx = (Math.min(...ws.map(w => w.x)) + Math.max(...ws.map(w => w.x + w.w))) / 2; return ws.map(w => ({ ...w, x: Math.round(cx - w.w / 2) })); } },
+                                            { icon: <AlignRight size={16}/>, title: tr('synopticEditor.align_right'), align: (ws: SynopticWidget[]) => { const max = Math.max(...ws.map(w => w.x + w.w)); return ws.map(w => ({ ...w, x: max - w.w })); } },
+                                            { icon: <AlignStartVertical size={16}/>, title: tr('synopticEditor.align_top'), align: (ws: SynopticWidget[]) => { const min = Math.min(...ws.map(w => w.y)); return ws.map(w => ({ ...w, y: min })); } },
+                                            { icon: <AlignCenterVertical size={16}/>, title: tr('synopticEditor.align_center_v'), align: (ws: SynopticWidget[]) => { const cy = (Math.min(...ws.map(w => w.y)) + Math.max(...ws.map(w => w.y + w.h))) / 2; return ws.map(w => ({ ...w, y: Math.round(cy - w.h / 2) })); } },
+                                            { icon: <AlignEndVertical size={16}/>, title: tr('synopticEditor.align_bottom'), align: (ws: SynopticWidget[]) => { const max = Math.max(...ws.map(w => w.y + w.h)); return ws.map(w => ({ ...w, y: max - w.h })); } },
                                         ].map(({ icon, title, align }) => (
                                             <Button key={title} variant="outline" size="icon" className="h-9 sm:h-7 w-full" title={title}
                                                 onClick={() => {
@@ -1218,7 +1219,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 mt-1">
                                         {[
-                                            { icon: <AlignHorizontalDistributeCenter size={13}/>, title: tr('synopticEditor.distribute_h'), distribute: (ws: SynopticWidget[]) => {
+                                            { icon: <AlignHorizontalDistributeCenter size={16}/>, title: tr('synopticEditor.distribute_h'), distribute: (ws: SynopticWidget[]) => {
                                                 const sorted = [...ws].sort((a, b) => a.x - b.x);
                                                 const minX = sorted[0].x; const maxX = sorted[sorted.length-1].x + sorted[sorted.length-1].w;
                                                 const totalW = sorted.reduce((s, w) => s + w.w, 0);
@@ -1226,7 +1227,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                 let cur = minX;
                                                 return sorted.map(w => { const r = { ...w, x: Math.round(cur) }; cur += w.w + gap; return r; });
                                             }},
-                                            { icon: <AlignVerticalDistributeCenter size={13}/>, title: tr('synopticEditor.distribute_v'), distribute: (ws: SynopticWidget[]) => {
+                                            { icon: <AlignVerticalDistributeCenter size={16}/>, title: tr('synopticEditor.distribute_v'), distribute: (ws: SynopticWidget[]) => {
                                                 const sorted = [...ws].sort((a, b) => a.y - b.y);
                                                 const minY = sorted[0].y; const maxY = sorted[sorted.length-1].y + sorted[sorted.length-1].h;
                                                 const totalH = sorted.reduce((s, w) => s + w.h, 0);
@@ -1254,7 +1255,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 </div>
                                 <Button variant="destructive" size="sm" className="w-full gap-1"
                                     onClick={() => removeWidgets(selectedIds)}>
-                                    <Trash2 size={13} /> {tr('synopticEditor.delete_selected')}
+                                    <Trash2 size={16} /> {tr('synopticEditor.delete_selected')}
                                 </Button>
                             </div>
                         ) : !selected ? (
@@ -1295,7 +1296,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                     return next;
                                                 });
                                                 setSelectedIds([copy.id]);
-                                            }}><Copy size={13} /></Button>
+                                            }}><Copy size={16} /></Button>
                                         <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7"
                                             title={selected.locked ? tr('synopticEditor.unlock') : tr('synopticEditor.lock')}
                                             onClick={() => {
@@ -1304,9 +1305,9 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                     return next;
                                                 });
                                             }}>
-                                            {selected.locked ? <Unlock size={13} /> : <Lock size={13} />}
+                                            {selected.locked ? <Unlock size={16} /> : <Lock size={16} />}
                                         </Button>
-                                        <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 text-destructive" title={tr('common.delete')} onClick={() => removeWidget(selected.id)}><Trash2 size={15} /></Button>
+                                        <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 text-destructive" title={tr('common.delete')} onClick={() => removeWidget(selected.id)}><Trash2 size={16} /></Button>
                                     </div>
                                 </div>
 
@@ -1326,7 +1327,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="grid gap-2 rounded-md border border-border p-2">
                                         <Label className="text-xs">{tr('synopticEditor.html_source')}</Label>
                                         <label className="inline-flex items-center justify-center gap-2 h-10 sm:h-8 px-3 rounded-md border border-border text-xs cursor-pointer hover:bg-muted">
-                                            <Upload size={13} />
+                                            <Upload size={16} />
                                             {tr('synopticEditor.html_import')}
                                             <input
                                                 type="file"
@@ -1354,11 +1355,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             />
                                         </label>
                                         {selected.config?.htmlSource ? (
-                                            <span className="text-[11px] text-muted-foreground tabular-nums">
+                                            <span className="text-xs text-muted-foreground tabular-nums">
                                                 {tr('synopticEditor.html_loaded', { kb: Math.round(String(selected.config.htmlSource).length / 1024) })}
                                             </span>
                                         ) : (
-                                            <span className="text-[11px] text-muted-foreground">{tr('synopticEditor.html_empty')}</span>
+                                            <span className="text-xs text-muted-foreground">{tr('synopticEditor.html_empty')}</span>
                                         )}
                                         <Label className="text-xs pt-1">{tr('synopticEditor.html_props')}</Label>
                                         <div className="grid gap-2">
@@ -1376,7 +1377,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                                 ...(selected.config?.tsProp === b.prop ? { tsProp: '' } : {}),
                                                             })}
                                                         >
-                                                            <X size={12} />
+                                                            <X size={16} />
                                                         </button>
                                                     </div>
                                                     <TagCombobox
@@ -1398,10 +1399,10 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                         areaId={synoptic?.area_id ?? null}
                                                     />
                                                     {selected.config?.tsProp === b.prop && (
-                                                        <span className="text-[10px] text-muted-foreground">⏱ {tr('synopticEditor.html_ts')}</span>
+                                                        <span className="text-xs text-muted-foreground">⏱ {tr('synopticEditor.html_ts')}</span>
                                                     )}
                                                     {b.tagId != null && selected.config?.tsProp !== b.prop && (
-                                                        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                                             <input
                                                                 type="checkbox"
                                                                 checked={(b as HtmlBinding).writable === true}
@@ -1430,7 +1431,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                 (e.target as HTMLInputElement).value = '';
                                             }}
                                         />
-                                        <span className="text-[10px] text-muted-foreground">{tr('synopticEditor.html_ts_hint')}</span>
+                                        <span className="text-xs text-muted-foreground">{tr('synopticEditor.html_ts_hint')}</span>
                                     </div>
                                 )}
 
@@ -1585,7 +1586,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                     patchConfig(selected.id, { colorBands: bands });
                                                 }}>+ {tr('common.add')}</Button>
                                         </div>
-                                        <p className="text-[10px] text-muted-foreground">{tr('synopticEditor.red_reserved')}</p>
+                                        <p className="text-xs text-muted-foreground">{tr('synopticEditor.red_reserved')}</p>
                                         {((selected.config?.colorBands as Array<{above:number;color:string}>) ?? []).map((band, i) => (
                                             <div key={i} className="flex items-center gap-1">
                                                 <input type="color" value={band.color} className="h-9 sm:h-6 w-8 rounded cursor-pointer border"
@@ -1594,7 +1595,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                         bands[i] = { ...bands[i], color: e.target.value };
                                                         patchConfig(selected.id, { colorBands: bands });
                                                     }} />
-                                                <span className="text-[10px] text-muted-foreground">≥</span>
+                                                <span className="text-xs text-muted-foreground">≥</span>
                                                 <Input type="number" className="h-9 sm:h-6 text-xs flex-1" value={band.above}
                                                     onChange={e => {
                                                         const bands = [...((selected.config?.colorBands as Array<{above:number;color:string}>) ?? [])];
@@ -1755,7 +1756,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.position_tag')}</Label>
                                             <TagCombobox tags={tags} value={selected.config?.tagPosition != null ? String(selected.config.tagPosition) : 'none'} onChange={v => patchConfig(selected.id, { tagPosition: v === 'none' ? undefined : Number(v) })} />
-                                            <span className="text-[10px] text-muted-foreground">{tr('synopticEditor.position_hint')}</span>
+                                            <span className="text-xs text-muted-foreground">{tr('synopticEditor.position_hint')}</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <input type="checkbox" id="show-pos-hvac" checked={!!selected.config?.showPosition} onChange={e => patchConfig(selected.id, { showPosition: e.target.checked })} />
@@ -1925,7 +1926,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                     reader.onload = (ev) => { patchConfig(selected.id, { imageUrl: ev.target?.result as string }); };
                                                     reader.readAsDataURL(file);
                                                 }} />
-                                            {selected.config?.imageUrl && <span className="text-[10px] text-emerald-400">✓ {tr('synopticEditor.image_loaded')}</span>}
+                                            {selected.config?.imageUrl && <span className="text-xs text-emerald-400">✓ {tr('synopticEditor.image_loaded')}</span>}
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.image_url')}</Label>

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Building2, CalendarDays, ChevronDown, ChevronRight, Download, LayoutTemplate, RefreshCw, Search } from 'lucide-react';
+import { Building2, CalendarDays, ChevronDown, ChevronRight, Download, LayoutTemplate, RefreshCw, Search } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
@@ -71,7 +71,7 @@ export function BacnetDiscoveryPanel({ gatewayId, gatewayName, open, onClose }: 
           <div className="text-muted-foreground">
             {!discovery && t('bacnet.panel.never_scanned')}
             {discovery && scanning && (
-              <span className="flex items-center gap-2"><RefreshCw size={14} className="animate-spin" /> {t('bacnet.panel.scanning')}</span>
+              <span className="flex items-center gap-2"><RefreshCw size={16} className="animate-spin" /> {t('bacnet.panel.scanning')}</span>
             )}
             {discovery?.status === 'done' && t('bacnet.panel.scan_done', { devices: discovery.devices, objects: discovery.objects })}
             {discovery?.status === 'error' && (
@@ -80,11 +80,11 @@ export function BacnetDiscoveryPanel({ gatewayId, gatewayName, open, onClose }: 
           </div>
           <div className="flex gap-2">
             <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isLoading}>
-              <RefreshCw size={14} />
+              <RefreshCw size={16} />
             </Button>
             {isAdmin() && (
               <Button size="sm" onClick={() => scan.mutate()} disabled={scan.isPending || scanning}>
-                <Search size={14} /> {t('bacnet.panel.scan')}
+                <Search size={16} /> {t('bacnet.panel.scan')}
               </Button>
             )}
           </div>
@@ -276,20 +276,20 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
               <>
                 <Button size="sm" variant="outline" disabled={picked.length === 0 || importSelected.isPending}
                   onClick={() => importSelected.mutate(picked)}>
-                  <Download size={14} /> {t('bacnet.panel.import_selected', { count: picked.length })}
+                  <Download size={16} /> {t('bacnet.panel.import_selected', { count: picked.length })}
                 </Button>
                 <Button size="sm" variant="outline" disabled={importing || device.object_count === 0} onClick={onImportAll}>
-                  <Download size={14} /> {t('bacnet.panel.import_all')}
+                  <Download size={16} /> {t('bacnet.panel.import_all')}
                 </Button>
                 {moduleOn('schedules') && (
                   <Button size="sm" variant="outline" onClick={() => setSchedulesOpen(true)}>
-                    <CalendarDays size={14} /> {t('bacnet.panel.schedules')}
+                    <CalendarDays size={16} /> {t('bacnet.panel.schedules')}
                   </Button>
                 )}
                 {moduleOn('equipment') && (
                   <Button size="sm" variant="outline" disabled={device.imported === 0} title={device.imported === 0 ? t('bacnet.panel.synoptic_needs_tags') : undefined}
                     onClick={() => setEquipmentOpen(true)}>
-                    <LayoutTemplate size={14} /> {t('bacnet.panel.create_synoptic')}
+                    <LayoutTemplate size={16} /> {t('bacnet.panel.create_synoptic')}
                   </Button>
                 )}
               </>

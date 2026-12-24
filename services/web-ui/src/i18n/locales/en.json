@@ -31,7 +31,9 @@
     "select_area": "Pick the area",
     "refresh": "Refresh",
     "hide": "Hide",
-    "show": "Show"
+    "show": "Show",
+    "clear_search": "Clear the search",
+    "optional": "optional"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -90,8 +92,9 @@
     "open_menu": "Open menu",
     "context": "Context:",
     "clear_context": "Clear context filter",
-    "mqtt_connected": "MQTT connected",
-    "mqtt_disconnected": "MQTT disconnected",
+    "mqtt_connected": "Live",
+    "mqtt_disconnected": "Values stopped",
+    "mqtt_connecting": "Connecting to live values…",
     "mqtt_connected_hint": "Live values are reaching the browser",
     "mqtt_disconnected_hint": "Live values are not arriving: check the network or the MQTT broker",
     "search_placeholder": "Search a page…",

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plug, Trash2, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { Plug, Trash2, AlertTriangle, ShieldCheck } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 import { oauthApi, OAuthAuthorization, describeScope } from '@/api/oauth';
@@ -96,7 +96,7 @@ const ConnectedAppsPage = () => {
                                     <TableCell>
                                         <div className="flex justify-end">
                                             <Button variant="ghost" size="icon" onClick={() => setToRevoke(a)} aria-label={t('connectedApps.revoke_action')}>
-                                                <Trash2 size={15} className="text-destructive" />
+                                                <Trash2 size={16} className="text-destructive" />
                                             </Button>
                                         </div>
                                     </TableCell>

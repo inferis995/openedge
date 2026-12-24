@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
     AlertTriangle, CheckCircle2, FileSpreadsheet, FileText, Loader2, Upload,
-} from 'lucide-react';
+} from '@/components/icons';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -161,8 +161,8 @@ export default function TagImportDialog({ open, onOpenChange, gatewayId, driverT
 
                 <Tabs defaultValue="file">
                     <TabsList>
-                        <TabsTrigger value="file" className="gap-2"><FileSpreadsheet size={14} /> {t('tagImport.tab_file')}</TabsTrigger>
-                        <TabsTrigger value="text" className="gap-2"><FileText size={14} /> {t('tagImport.tab_text')}</TabsTrigger>
+                        <TabsTrigger value="file" className="gap-2"><FileSpreadsheet size={16} /> {t('tagImport.tab_file')}</TabsTrigger>
+                        <TabsTrigger value="text" className="gap-2"><FileText size={16} /> {t('tagImport.tab_text')}</TabsTrigger>
                     </TabsList>
 
                     <TabsContent value="file" className="space-y-4 pt-2">
@@ -211,10 +211,10 @@ export default function TagImportDialog({ open, onOpenChange, gatewayId, driverT
                                     </p>
                                     <div className="flex flex-wrap gap-2">
                                         <Button size="sm" variant="outline" className="gap-2" onClick={() => void download('xlsx')}>
-                                            <FileSpreadsheet size={14} /> {t('tagImport.template_xlsx')}
+                                            <FileSpreadsheet size={16} /> {t('tagImport.template_xlsx')}
                                         </Button>
                                         <Button size="sm" variant="ghost" className="gap-2" onClick={() => void download('csv')}>
-                                            <FileText size={14} /> {t('tagImport.template_csv')}
+                                            <FileText size={16} /> {t('tagImport.template_csv')}
                                         </Button>
                                     </div>
                                 </div>
@@ -240,7 +240,7 @@ export default function TagImportDialog({ open, onOpenChange, gatewayId, driverT
                                     )}>
                                         <ul className="space-y-1">
                                             {sheetProblems.map((p, i) => (
-                                                <li key={i} className="flex gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0" /> {problemText(p)}</li>
+                                                <li key={i} className="flex gap-2"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> {problemText(p)}</li>
                                             ))}
                                         </ul>
                                     </div>
@@ -285,7 +285,7 @@ export default function TagImportDialog({ open, onOpenChange, gatewayId, driverT
                                 <DialogFooter className="gap-2">
                                     <Button variant="outline" onClick={reset} disabled={busy}>{t('tagImport.other_file')}</Button>
                                     <Button onClick={() => void apply()} disabled={!canApply || busy} className="gap-2">
-                                        {busy && <Loader2 size={14} className="animate-spin" />}
+                                        {busy && <Loader2 size={16} className="animate-spin" />}
                                         {t('tagImport.apply', { count: toWrite })}
                                     </Button>
                                 </DialogFooter>
@@ -355,7 +355,7 @@ function PreviewRow({ row, problemText }: { row: TagSheetRow; problemText: (p: T
             <TableCell className="font-mono text-xs">{row.data_type || '—'}</TableCell>
             <TableCell className={cn('text-sm font-medium', style[row.action])}>
                 <span className="inline-flex items-center gap-1">
-                    {row.action === 'invalid' ? <AlertTriangle size={13} /> : row.action !== 'unchanged' && <CheckCircle2 size={13} />}
+                    {row.action === 'invalid' ? <AlertTriangle size={16} /> : row.action !== 'unchanged' && <CheckCircle2 size={16} />}
                     {t(`tagImport.action.${row.action}`)}
                 </span>
             </TableCell>

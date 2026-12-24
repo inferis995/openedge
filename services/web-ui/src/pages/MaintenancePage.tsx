@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Wrench, Plus, Pencil, Trash2, AlertCircle } from 'lucide-react';
+import { Wrench, Plus, Pencil, Trash2, AlertCircle } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 import { maintenanceApi, MaintenanceWindow, CreateMaintenanceDto } from '@/api/maintenance';

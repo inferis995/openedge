@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, MoveVertical, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, MoveVertical, Pencil, Plus, Trash2 } from '@/components/icons';
 import type { Reason } from '@/api/mes';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -90,10 +90,10 @@ export default function ReasonTreeEditor({ reasons, canEdit, busy, onMove, onEdi
                                         <Button size="icon" variant="ghost" aria-label={t('vx.reasons.move', { name: r.name })} disabled={busy}><MoveVertical size={16} /></Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'up')}><ArrowUp size={14} /> {t('vx.reasons.up')}</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'down')}><ArrowDown size={14} /> {t('vx.reasons.down')}</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'indent')}><ArrowRight size={14} /> {t('vx.reasons.indent')}</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'outdent')} disabled={r.depth === 0}><ArrowLeft size={14} /> {t('vx.reasons.outdent')}</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'up')}><ArrowUp size={16} /> {t('vx.reasons.up')}</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'down')}><ArrowDown size={16} /> {t('vx.reasons.down')}</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'indent')}><ArrowRight size={16} /> {t('vx.reasons.indent')}</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'outdent')} disabled={r.depth === 0}><ArrowLeft size={16} /> {t('vx.reasons.outdent')}</DropdownMenuItem>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
                                 <Button size="icon" variant="ghost" onClick={() => onAddChild(r)} aria-label={t('vx.reasons.add_child', { name: r.name })}><Plus size={16} /></Button>

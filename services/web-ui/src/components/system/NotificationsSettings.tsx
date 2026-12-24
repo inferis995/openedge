@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Mail, MessageCircle, Send, AlertTriangle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Mail, MessageCircle, Send, AlertTriangle } from '@/components/icons';
 import { toast } from 'sonner';
 
 import { systemApi, NotificationSettings as NS, NotificationTestResult } from '@/api/system';
@@ -12,6 +12,7 @@ import { SettingsCard } from '@/components/settings/SettingsCard';
 import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
 import { showApiError } from '@/lib/api-error-handler';
 import { Trans, useTranslation } from 'react-i18next';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // One panel per channel + one for the shared filters. The component
 // owns its own state and save/test logic so SystemPage doesn't grow
@@ -263,14 +264,14 @@ const NotificationsSettings = ({ initial, onSaved }: Props) => {
             <SettingsCard title={t('notificationsSettings.rules')} description={t('notificationsSettings.desc')}>
                 <div className="divide-y">
                     <SettingsField id="ns-severity" label={t('notificationsSettings.min_severity')} help={t('notificationsSettings.min_severity_hint')}>
-                        <select
+                        <NativeSelect
                             id="ns-severity"
                             value={minSeverity}
                             onChange={(e) => setMinSeverity(e.target.value)}
-                            className="flex h-10 w-full max-w-xs rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            className="w-full max-w-xs"
                         >
                             {SEVERITIES.map((s) => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </SettingsField>
                     <SettingsField id="ns-rate" label={t('notificationsSettings.rate')} help={t('notificationsSettings.rate_hint')}>
                         <Input id="ns-rate" type="number" min={1} max={1000} className="max-w-[10rem]"
@@ -408,7 +409,7 @@ const NotificationsSettings = ({ initial, onSaved }: Props) => {
             </SettingsCard>
 
             {/* Follows the page while there is something to save. */}
-            <div className={dirty ? "sticky bottom-0 z-10 rounded-lg border bg-card/95 px-4 py-3 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80" : "rounded-lg border bg-card px-4 py-3"}>
+            <div className={dirty ? "sticky bottom-0 z-10 rounded-lg border bg-card/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80" : "rounded-lg border bg-card px-4 py-3"}>
                 <SaveBar dirty={dirty} saving={saving} valid={valid} onSave={() => void handleSave()} onReset={reset} />
             </div>
         </div>
@@ -428,7 +429,7 @@ function Field({ id, label, help, error, children }: { id: string; label: string
 
 function FieldError({ children }: { children?: ReactNode }) {
     if (!children) return null;
-    return <p className="flex items-center gap-1 text-xs text-destructive" role="alert"><AlertCircle size={12} aria-hidden />{children}</p>;
+    return <p className="flex items-center gap-1 text-xs text-destructive" role="alert"><AlertCircle size={16} aria-hidden />{children}</p>;
 }
 
 /** One channel: its switch in the header, its fields only when it is on. */
@@ -454,7 +455,7 @@ function ChannelSection({ icon, title, enabled, onToggle, children }: {
 
 function SlackLogo() {
     return (
-        <svg className="h-4 w-4" viewBox="0 0 122.8 122.8" fill="none" aria-hidden>
+        <svg className="size-4" viewBox="0 0 122.8 122.8" fill="none" aria-hidden>
             <path d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9z" fill="#E01E5A"/>
             <path d="M32.3 77.6c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z" fill="#E01E5A"/>
             <path d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2z" fill="#36C5F0"/>
@@ -469,7 +470,7 @@ function SlackLogo() {
 
 function TeamsLogo() {
     return (
-        <svg className="h-4 w-4" viewBox="0 0 23 23" aria-hidden>
+        <svg className="size-4" viewBox="0 0 23 23" aria-hidden>
             <path fill="#5059C9" d="M13 7.5h5v5.5a4 4 0 0 1-4 4h-1v-9.5z"/>
             <path fill="#7B83EB" d="M15 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/>
             <path fill="#4B53BC" d="M15.5 7.5h-5v5.57A4.5 4.5 0 0 0 15 17.5h.5V7.5z"/>

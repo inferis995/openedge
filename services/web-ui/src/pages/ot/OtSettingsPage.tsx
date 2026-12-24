@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Boxes, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Boxes, Play, Plus, RefreshCw, Trash2 } from '@/components/icons';
 import { otApi } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,7 @@ import { OrgPicker } from '@/components/assessment/common';
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * Impostazioni › Moduli › Inventario OT: the drivers' identify step per
@@ -65,13 +66,13 @@ export default function OtSettingsPage() {
                                 <TableCell className="text-xs">{g.driver_type}{!g.supported && <div className="text-muted-foreground">{t('ota.set.unsupported')}</div>}</TableCell>
                                 <TableCell><Switch aria-label={t('ota.set.on')} checked={g.enabled} disabled={!writer || !g.supported}
                                     onCheckedChange={(on) => setId.mutate({ gw: g.gateway_id, on, hours: g.interval_hours })} /></TableCell>
-                                <TableCell><select aria-label={t('ota.set.every')} disabled={!writer || !g.enabled} className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                                <TableCell><NativeSelect aria-label={t('ota.set.every')} disabled={!writer || !g.enabled} 
                                     value={g.interval_hours} onChange={(e) => setId.mutate({ gw: g.gateway_id, on: g.enabled, hours: Number(e.target.value) })}>
                                     {[1, 6, 24, 168, 720].map((h) => <option key={h} value={h}>{t(`ota.set.hours_${h}`)}</option>)}
-                                </select></TableCell>
+                                </NativeSelect></TableCell>
                                 <TableCell className="text-xs">{fmt(g.last_read_at)}{g.devices_read > 0 && ` · ${t('ota.set.devices', { count: g.devices_read })}`}
                                     {g.last_error && <div className="text-amber-700 dark:text-amber-400">{g.last_error}</div>}</TableCell>
-                                <TableCell>{writer && g.enabled && <Button size="sm" variant="outline" onClick={() => run.mutate(g.gateway_id)}><Play className="mr-1 size-3.5" aria-hidden />{t('ota.set.run')}</Button>}</TableCell>
+                                <TableCell>{writer && g.enabled && <Button size="sm" variant="outline" onClick={() => run.mutate(g.gateway_id)}><Play className="mr-1 size-4" aria-hidden />{t('ota.set.run')}</Button>}</TableCell>
                             </TableRow>
                         ))}</TableBody>
                     </Table></div>
@@ -97,7 +98,7 @@ export default function OtSettingsPage() {
                                 onCheckedChange={(on) => void otApi.updateFeed(org, f.id, { enabled: on }).then(refresh).catch((e) => showApiError(e, t('ota.set.save_failed')))} /></TableCell>
                             <TableCell className="text-xs">{fmt(f.last_fetch_at)}<div className="text-muted-foreground">{f.last_status}</div></TableCell>
                             <TableCell className="whitespace-nowrap">{writer && <>
-                                <Button size="sm" variant="outline" onClick={() => fetchFeed.mutate(f.id)} disabled={fetchFeed.isPending}><RefreshCw className="mr-1 size-3.5" aria-hidden />{t('ota.set.fetch')}</Button>
+                                <Button size="sm" variant="outline" onClick={() => fetchFeed.mutate(f.id)} disabled={fetchFeed.isPending}><RefreshCw className="mr-1 size-4" aria-hidden />{t('ota.set.fetch')}</Button>
                                 <Button size="icon" variant="ghost" aria-label={t('common.delete')} onClick={() => void (async () => {
                                     if (!(await confirmAction({ title: t('ota.set.feed_delete_q'), destructive: true }))) return;
                                     await otApi.removeFeed(org, f.id);

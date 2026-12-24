@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download, Flame, History, Plus } from 'lucide-react';
+import { Download, Flame, History, Plus } from '@/components/icons';
 import { riskApi, type HeatCell, type Risk, type Scales } from '@/api/otIdsRisk';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -116,18 +116,18 @@ function Grid({ cells, scales, title }: { cells: HeatCell[][]; scales: Scales; t
         <figure className="space-y-1">
             <figcaption className="text-sm font-medium">{title}</figcaption>
             <div className="flex">
-                <div className="mr-1 flex w-4 items-center justify-center text-[11px] text-muted-foreground [writing-mode:vertical-rl] rotate-180">{t('otrisk.likelihood')}</div>
+                <div className="mr-1 flex w-4 items-center justify-center text-xs text-muted-foreground [writing-mode:vertical-rl] rotate-180">{t('otrisk.likelihood')}</div>
                 <div role="table" aria-label={title} className="grid grid-cols-5 gap-1">
                     {cells.flat().map((c) => (
                         <div role="cell" key={`${c.likelihood}-${c.impact}`} title={`P${c.likelihood} × I${c.impact} = ${c.score}${c.risks.length ? ': ' + c.risks.join(', ') : ''}`}
                             className={cn('flex size-14 flex-col items-center justify-center rounded text-xs sm:size-16', HEAT_CLASS[level4(scales, c.score)])}>
                             <span className="text-base font-semibold tabular-nums">{c.count || ''}</span>
-                            <span className="text-[10px] opacity-70">{c.likelihood}×{c.impact}</span>
+                            <span className="text-xs opacity-70">{c.likelihood}×{c.impact}</span>
                         </div>
                     ))}
                 </div>
             </div>
-            <div className="pl-5 text-center text-[11px] text-muted-foreground">{t('otrisk.impact')}</div>
+            <div className="pl-5 text-center text-xs text-muted-foreground">{t('otrisk.impact')}</div>
         </figure>
     );
 }

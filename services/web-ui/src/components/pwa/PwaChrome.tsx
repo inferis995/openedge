@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { WifiOff } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { OPEN_URL_EVENT, usePwaStore } from '@/pwa/register';
@@ -39,15 +39,14 @@ export default function PwaChrome() {
                 // The data on screen is the last that arrived: say so, rather
                 // than let a frozen value pass for a live one.
                 <div role="status" aria-live="polite"
-                    className="fixed inset-x-0 top-0 z-[70] flex items-center justify-center gap-2 bg-amber-600 px-3 pt-[env(safe-area-inset-top)] text-sm font-medium text-white min-h-9">
+                    className="fixed inset-x-0 top-0 z-[70] flex items-center justify-center gap-2 bg-signal-warning px-3 pt-[env(safe-area-inset-top)] text-sm font-medium text-black min-h-9">
                     <WifiOff className="size-4 shrink-0" aria-hidden />
                     <span>{t('mobile.offline')}</span>
                 </div>
             )}
             {updateReady && (
                 <div role="alertdialog" aria-labelledby="pwa-update-title"
-                    className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[70] mx-auto flex max-w-md items-center gap-3 rounded-lg border bg-card p-3 shadow-lg md:bottom-4">
-                    <RefreshCw className="size-5 shrink-0 text-primary" aria-hidden />
+                    className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[70] mx-auto flex max-w-md items-center gap-3 rounded-lg border border-input bg-card py-3 pl-4 pr-3 shadow-lg md:bottom-4">
                     <p id="pwa-update-title" className="flex-1 text-sm">{t('mobile.update_ready')}</p>
                     <Button size="sm" className="min-h-11 md:min-h-9" onClick={applyUpdate}>{t('mobile.reload')}</Button>
                 </div>

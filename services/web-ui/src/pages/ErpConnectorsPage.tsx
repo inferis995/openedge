@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeftRight, Plus, Pencil, Trash2, Play, Upload, Download } from 'lucide-react';
+import { ArrowLeftRight, Plus, Pencil, Trash2, Play, Upload, Download } from '@/components/icons';
 
 import { mesApi, type Connector, type ConnectorKind } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -16,7 +16,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { confirmAction } from '@/lib/confirm';
-import { Field, NativeSelect } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { fmtTime } from '@/lib/mesFormat';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
@@ -100,7 +101,7 @@ const ErpConnectorsPage = () => {
                 e.target.value = '';
             }} />
             {list.length === 0 ? <EmptyState icon={ArrowLeftRight} className="rounded-lg border bg-card" title={t('mes.erp.empty')} description={t('mes.erp.empty_hint')}
-                action={isAdmin() ? <Button size="sm" className="gap-2" onClick={() => setEdit({ kind: 'csv', enabled: true, interval_s: 0, config: { delimiter: ';', confirm_on: 'closed' }, mapping: { orders: {}, confirmations: {} } })}><Plus size={14} /> {t('mes.erp.new')}</Button> : undefined} /> : (
+                action={isAdmin() ? <Button size="sm" className="gap-2" onClick={() => setEdit({ kind: 'csv', enabled: true, interval_s: 0, config: { delimiter: ';', confirm_on: 'closed' }, mapping: { orders: {}, confirmations: {} } })}><Plus size={16} /> {t('mes.erp.new')}</Button> : undefined} /> : (
                 <div className="overflow-x-auto rounded-md border">
                     <Table>
                         <TableHeader>
@@ -127,13 +128,13 @@ const ErpConnectorsPage = () => {
                                     <TableCell className="whitespace-nowrap text-right">
                                         {isAdmin() && (
                                             <>
-                                                <Button size="icon" variant="ghost" title={t('mes.erp.run_now')} onClick={() => run.mutate(c.id)}><Play size={14} /></Button>
-                                                <Button size="icon" variant="ghost" title={t('mes.erp.import_csv')} onClick={() => { setImportTo(c.id); fileRef.current?.click(); }}><Upload size={14} /></Button>
-                                                <Button size="icon" variant="ghost" title={t('mes.erp.export_csv')} onClick={() => exportCSV(c, true)}><Download size={14} /></Button>
-                                                <Button size="icon" variant="ghost" title={t('common.edit')} onClick={() => setEdit({ ...c, secret: undefined })}><Pencil size={14} /></Button>
+                                                <Button size="icon" variant="ghost" title={t('mes.erp.run_now')} onClick={() => run.mutate(c.id)}><Play size={16} /></Button>
+                                                <Button size="icon" variant="ghost" title={t('mes.erp.import_csv')} onClick={() => { setImportTo(c.id); fileRef.current?.click(); }}><Upload size={16} /></Button>
+                                                <Button size="icon" variant="ghost" title={t('mes.erp.export_csv')} onClick={() => exportCSV(c, true)}><Download size={16} /></Button>
+                                                <Button size="icon" variant="ghost" title={t('common.edit')} onClick={() => setEdit({ ...c, secret: undefined })}><Pencil size={16} /></Button>
                                                 <Button size="icon" variant="ghost" title={t('common.delete')} onClick={async () => {
                                                     if (await confirmAction({ title: t('mes.erp.delete_confirm', { name: c.name }), destructive: true })) del.mutate(c.id);
-                                                }}><Trash2 size={14} /></Button>
+                                                }}><Trash2 size={16} /></Button>
                                             </>
                                         )}
                                     </TableCell>
@@ -170,7 +171,7 @@ const ErpConnectorsPage = () => {
                             <div className="grid gap-3 sm:grid-cols-3">
                                 <Field label={t('mes.erp.name')}><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
                                 <Field label={t('mes.erp.kind')}>
-                                    <NativeSelect value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as ConnectorKind, config: { ...cfg, preset: undefined } })}>
+                                    <NativeSelect className="w-full" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as ConnectorKind, config: { ...cfg, preset: undefined } })}>
                                         <option value="csv">CSV</option>
                                         <option value="rest">REST (JSON)</option>
                                         <option value="sap">SAP S/4HANA (OData)</option>
@@ -183,7 +184,7 @@ const ErpConnectorsPage = () => {
                             {!edit.id && (edit.kind === 'rest' || edit.kind === 'csv') && (
                                 <div className="space-y-2 rounded-md border p-3">
                                     <Field label={t('mes.erp.preset')}>
-                                        <NativeSelect value={cfg.preset ?? ''} onChange={(e) => {
+                                        <NativeSelect className="w-full" value={cfg.preset ?? ''} onChange={(e) => {
                                             const p = presets.find((x) => x.id === e.target.value);
                                             setEdit({ ...edit, kind: p?.kind ?? edit.kind, preset_params: {}, config: { ...cfg, preset: p?.id } });
                                         }}>
@@ -209,7 +210,7 @@ const ErpConnectorsPage = () => {
                                     <Field label={t('mes.erp.items_path')}><Input value={cfg.items_path ?? ''} onChange={(e) => setCfg({ items_path: e.target.value })} placeholder="d.results" /></Field>
                                     <Field label={t('mes.erp.push_url')}><Input value={cfg.push_url ?? ''} onChange={(e) => setCfg({ push_url: e.target.value })} /></Field>
                                     <Field label={t('mes.erp.paging')}>
-                                        <NativeSelect value={cfg.paging?.mode ?? 'none'} onChange={(e) => setCfg({ paging: e.target.value === 'none' ? undefined : { ...(cfg.paging ?? {}), mode: e.target.value as 'next_link' | 'offset' | 'page' } })}>
+                                        <NativeSelect className="w-full" value={cfg.paging?.mode ?? 'none'} onChange={(e) => setCfg({ paging: e.target.value === 'none' ? undefined : { ...(cfg.paging ?? {}), mode: e.target.value as 'next_link' | 'offset' | 'page' } })}>
                                             <option value="none">{t('mes.erp.paging_none')}</option>
                                             <option value="next_link">next link (@odata.nextLink, links[rel=next])</option>
                                             <option value="offset">offset / limit</option>
@@ -217,7 +218,7 @@ const ErpConnectorsPage = () => {
                                         </NativeSelect>
                                     </Field>
                                     <Field label={t('mes.erp.auth')}>
-                                        <NativeSelect value={cfg.auth || 'token'} onChange={(e) => setCfg({ auth: e.target.value as 'token' | 'basic' | 'oauth2' | 'none' })}>
+                                        <NativeSelect className="w-full" value={cfg.auth || 'token'} onChange={(e) => setCfg({ auth: e.target.value as 'token' | 'basic' | 'oauth2' | 'none' })}>
                                             <option value="token">{t('mes.erp.auth_token')}</option>
                                             <option value="basic">Basic</option>
                                             <option value="oauth2">OAuth2 (client credentials)</option>
@@ -247,7 +248,7 @@ const ErpConnectorsPage = () => {
                             {edit.kind === 'csv' && (
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <Field label={t('mes.erp.delimiter')}>
-                                        <NativeSelect value={cfg.delimiter ?? ';'} onChange={(e) => setCfg({ delimiter: e.target.value })}>
+                                        <NativeSelect className="w-full" value={cfg.delimiter ?? ';'} onChange={(e) => setCfg({ delimiter: e.target.value })}>
                                             <option value=";">;</option><option value=",">,</option><option value="tab">tab</option><option value="|">|</option>
                                         </NativeSelect>
                                     </Field>
@@ -266,7 +267,7 @@ const ErpConnectorsPage = () => {
                             {edit.kind === 'dynamics' && (
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <Field label={t('mes.erp.dyn_variant')}>
-                                        <NativeSelect value={dyn.variant ?? 'business_central'} onChange={(e) => setDyn({ variant: e.target.value as 'business_central' | 'finance_operations' })}>
+                                        <NativeSelect className="w-full" value={dyn.variant ?? 'business_central'} onChange={(e) => setDyn({ variant: e.target.value as 'business_central' | 'finance_operations' })}>
                                             <option value="business_central">Business Central</option>
                                             <option value="finance_operations">Finance and Operations (Supply Chain)</option>
                                         </NativeSelect>
@@ -300,14 +301,14 @@ const ErpConnectorsPage = () => {
                                     <Field label={t('mes.erp.odoo_login')}><Input value={odoo.login ?? ''} onChange={(e) => setOdoo({ login: e.target.value })} /></Field>
                                     {secretField(t('mes.erp.odoo_key'))}
                                     <Field label={t('mes.erp.odoo_dates')}>
-                                        <NativeSelect value={odoo.date_fields ?? 'auto'} onChange={(e) => setOdoo({ date_fields: e.target.value as 'auto' | 'v16' | 'v17' })}>
+                                        <NativeSelect className="w-full" value={odoo.date_fields ?? 'auto'} onChange={(e) => setOdoo({ date_fields: e.target.value as 'auto' | 'v16' | 'v17' })}>
                                             <option value="auto">{t('mes.erp.odoo_dates_auto')}</option>
                                             <option value="v16">Odoo 16 (date_planned_start)</option>
                                             <option value="v17">Odoo 17+ (date_start)</option>
                                         </NativeSelect>
                                     </Field>
                                     <Field label={t('mes.erp.odoo_confirm')}>
-                                        <NativeSelect value={odoo.confirm_method ?? 'write'} onChange={(e) => setOdoo({ confirm_method: e.target.value as 'write' | 'create' })}>
+                                        <NativeSelect className="w-full" value={odoo.confirm_method ?? 'write'} onChange={(e) => setOdoo({ confirm_method: e.target.value as 'write' | 'create' })}>
                                             <option value="write">write (qty_producing)</option>
                                             <option value="create">create</option>
                                         </NativeSelect>
@@ -330,7 +331,7 @@ const ErpConnectorsPage = () => {
                             <div className="grid gap-3 sm:grid-cols-3">
                                 <Field label={t('mes.erp.date_layout')}><Input value={cfg.date_layout ?? ''} onChange={(e) => setCfg({ date_layout: e.target.value })} placeholder="2006-01-02 15:04" /></Field>
                                 <Field label={t('mes.erp.confirm_on')}>
-                                    <NativeSelect value={cfg.confirm_on ?? 'closed'} onChange={(e) => setCfg({ confirm_on: e.target.value as 'closed' | 'completed' })}>
+                                    <NativeSelect className="w-full" value={cfg.confirm_on ?? 'closed'} onChange={(e) => setCfg({ confirm_on: e.target.value as 'closed' | 'completed' })}>
                                         <option value="closed">{t('mes.status.closed')}</option>
                                         <option value="completed">{t('mes.status.completed')}</option>
                                     </NativeSelect>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Braces, RotateCcw } from 'lucide-react';
+import { Braces, RotateCcw } from '@/components/icons';
 import type { FddRule, FddRuleInstance } from '@/api/buildings';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,8 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { effectiveParams, paramOverrides, persistenceParts } from '@/lib/fddParams';
-
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 export interface FddRuleSettings { enabled: boolean; severity: string; for_s: number; params: Record<string, number> }
 
@@ -68,18 +67,18 @@ export default function FddRuleDialog({ rule, def, canEdit, saving, onSave, onCl
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="grid content-start gap-1">
                             <Label htmlFor="fdd-sev">{t('bld.fdd.severity')}</Label>
-                            <select id="fdd-sev" className={selectClass} value={severity} onChange={(e) => setSeverity(e.target.value)}>
+                            <NativeSelect id="fdd-sev" className="w-full" value={severity} onChange={(e) => setSeverity(e.target.value)}>
                                 {['info', 'warning', 'critical'].map((s) => <option key={s} value={s}>{t(`bld.severity.${s}`, { defaultValue: s })}</option>)}
-                            </select>
+                            </NativeSelect>
                         </div>
                         <div className="grid content-start gap-1">
                             <Label htmlFor="fdd-for">{t('vx.fdd.persistence')}</Label>
                             <div className="grid grid-cols-[1fr_6rem] gap-2">
                                 <Input id="fdd-for" inputMode="decimal" value={forValue} onChange={(e) => setForValue(e.target.value)} />
-                                <select className={selectClass} value={forUnit} aria-label={t('vx.fdd.time_unit')} onChange={(e) => setForUnit(e.target.value as 's' | 'min')}>
+                                <NativeSelect className="w-full" value={forUnit} aria-label={t('vx.fdd.time_unit')} onChange={(e) => setForUnit(e.target.value as 's' | 'min')}>
                                     <option value="s">{t('vx.fdd.seconds')}</option>
                                     <option value="min">{t('vx.fdd.minutes')}</option>
-                                </select>
+                                </NativeSelect>
                             </div>
                             <p className="text-xs text-muted-foreground">{t('vx.fdd.persistence_hint', { def: def ? persistenceParts(def.for_s).value : '—', unit: def ? t(persistenceParts(def.for_s).unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds') : '' })}</p>
                         </div>
@@ -93,7 +92,7 @@ export default function FddRuleDialog({ rule, def, canEdit, saving, onSave, onCl
                                     if (!advanced) setJson(JSON.stringify(paramOverrides(defs, values), null, 2));
                                     setJsonError('');
                                     setAdvanced(!advanced);
-                                }}><Braces size={14} /> {advanced ? t('vx.show_form') : t('vx.advanced')}</Button>
+                                }}><Braces size={16} /> {advanced ? t('vx.show_form') : t('vx.advanced')}</Button>
                             )}
                         </div>
                         {defs.length === 0 && <p className="text-sm text-muted-foreground">{t('vx.fdd.no_params')}</p>}
@@ -117,7 +116,7 @@ export default function FddRuleDialog({ rule, def, canEdit, saving, onSave, onCl
                                         <span className="text-xs text-muted-foreground">{t('vx.fdd.default', { value: fmt(d.default), unit: d.unit })}</span>
                                         {changed && canEdit && (
                                             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t('vx.fdd.reset', { name: en ? d.en : d.it })}
-                                                onClick={() => setValues({ ...values, [d.key]: String(d.default) })}><RotateCcw size={14} /></Button>
+                                                onClick={() => setValues({ ...values, [d.key]: String(d.default) })}><RotateCcw size={16} /></Button>
                                         )}
                                     </div>
                                 </div>

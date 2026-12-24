@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
     Plus, Trash2, Pencil, Monitor, LayoutTemplate, Factory, MapPin, Pin, PinOff,
     ChevronRight, ChevronDown, FolderOpen, Folder,
-} from 'lucide-react';
+} from '@/components/icons';
 import { synopticsApi, Synoptic } from '@/api/synoptics';
 import { sitesApi } from '@/api/sites';
 import { areasApi } from '@/api/areas';
@@ -55,12 +55,12 @@ function TreeRow({ label, depth, active, count, icon, expandable, isExpanded, on
         >
             {expandable ? (
                 <button onClick={(e) => { e.stopPropagation(); onToggle?.(); }} className="p-0.5 -ml-1 text-muted-foreground hover:text-foreground">
-                    {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 </button>
             ) : <span className="w-3.5" />}
             {icon}
             <span className="truncate flex-1">{label}</span>
-            {count > 0 && <span className="text-[10px] text-muted-foreground tabular-nums">{count}</span>}
+            {count > 0 && <span className="text-xs text-muted-foreground tabular-nums">{count}</span>}
         </div>
     );
 }
@@ -230,7 +230,7 @@ const SynopticsPage = () => {
                 <Card className="h-fit">
                     <CardContent className="p-2">
                         <TreeRow label={t('synopticsPage.all')} depth={0} active={scope.kind === 'all'}
-                            count={items.length} icon={<LayoutTemplate size={15} className="text-muted-foreground" />}
+                            count={items.length} icon={<LayoutTemplate size={16} className="text-muted-foreground" />}
                             onClick={() => setScope({ kind: 'all' })} />
 
                         {sites.map(site => {
@@ -242,7 +242,7 @@ const SynopticsPage = () => {
                                     <TreeRow label={site.name} depth={0}
                                         active={scope.kind === 'site' && scope.siteId === site.id}
                                         count={countFor({ kind: 'site', siteId: site.id })}
-                                        icon={<Factory size={15} className="text-muted-foreground" />}
+                                        icon={<Factory size={16} className="text-muted-foreground" />}
                                         expandable={siteAreas.length > 0} isExpanded={isExp}
                                         onToggle={() => toggle(key)}
                                         onClick={() => setScope({ kind: 'site', siteId: site.id })} />
@@ -250,7 +250,7 @@ const SynopticsPage = () => {
                                         <TreeRow key={area.id} label={area.name} depth={1}
                                             active={scope.kind === 'area' && scope.areaId === area.id}
                                             count={countFor({ kind: 'area', siteId: site.id, areaId: area.id })}
-                                            icon={<MapPin size={14} className="text-muted-foreground" />}
+                                            icon={<MapPin size={16} className="text-muted-foreground" />}
                                             onClick={() => setScope({ kind: 'area', siteId: site.id, areaId: area.id })} />
                                     ))}
                                 </div>
@@ -259,7 +259,7 @@ const SynopticsPage = () => {
 
                         <TreeRow label={t('synopticsPage.general')} depth={0} active={scope.kind === 'general'}
                             count={countFor({ kind: 'general' })}
-                            icon={<Folder size={15} className="text-muted-foreground" />}
+                            icon={<Folder size={16} className="text-muted-foreground" />}
                             onClick={() => setScope({ kind: 'general' })} />
                     </CardContent>
                 </Card>
@@ -272,7 +272,7 @@ const SynopticsPage = () => {
                         <span>· {t('synopticsPage.page_count', { count: visibleItems.length })}</span>
                         {isAdmin() && (
                             <Button variant="ghost" size="sm" className="ml-auto h-9 sm:h-7 gap-1 text-xs" onClick={openCreate}>
-                                <Plus size={14} /> {t('synopticsPage.add_here')}
+                                <Plus size={16} /> {t('synopticsPage.add_here')}
                             </Button>
                         )}
                     </div>

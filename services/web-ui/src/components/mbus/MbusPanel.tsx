@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Download, Gauge, RefreshCw, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Gauge, RefreshCw, Search } from '@/components/icons';
 
 import { mbusApi, recordLabel, MbusMeter } from '@/api/mbus';
 import { Button } from '@/components/ui/button';
@@ -66,15 +66,15 @@ export function MbusPanel({ gatewayId, gatewayName, open, onClose }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <div className="text-muted-foreground">
             {!discovery && t('mbus.panel.never_scanned')}
-            {scanning && <span className="flex items-center gap-2"><RefreshCw size={14} className="animate-spin" /> {t('mbus.panel.scanning')}</span>}
+            {scanning && <span className="flex items-center gap-2"><RefreshCw size={16} className="animate-spin" /> {t('mbus.panel.scanning')}</span>}
             {discovery?.status === 'done' && t('mbus.panel.scan_done', { meters: discovery.meters })}
             {discovery?.status === 'error' && <span className="text-destructive">{t('mbus.panel.scan_error', { error: discovery.error ?? '' })}</span>}
           </div>
           <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={14} /></Button>
+            <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={16} /></Button>
             {isAdmin() && (
               <Button size="sm" onClick={() => scan.mutate()} disabled={scan.isPending || scanning}>
-                <Search size={14} /> {t('mbus.panel.scan')}
+                <Search size={16} /> {t('mbus.panel.scan')}
               </Button>
             )}
           </div>
@@ -117,7 +117,7 @@ function MeterRow({ meter: m, open, onToggle, canImport, importing, onImportMete
     <div className="p-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <button type="button" onClick={onToggle} className="flex items-center gap-1 font-medium">
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           {m.secondary || m.address}
         </button>
         <span className="text-muted-foreground">{m.manufacturer} · {m.medium_name}</span>
@@ -127,7 +127,7 @@ function MeterRow({ meter: m, open, onToggle, canImport, importing, onImportMete
         <div className="flex-1" />
         {canImport && (
           <Button size="sm" variant="outline" className="h-7" onClick={onImportMeter} disabled={importing}>
-            <Download size={12} /> {t('mbus.panel.import_meter')}
+            <Download size={16} /> {t('mbus.panel.import_meter')}
           </Button>
         )}
       </div>

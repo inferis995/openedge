@@ -1,23 +1,19 @@
 import { useTranslation } from 'react-i18next';
+import { PriorityLabel } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { severityTone } from '@/lib/status';
-import { cn } from '@/lib/utils';
+import { severityPriority } from '@/lib/status';
 
 /**
- * An alarm's severity, the same everywhere (alarms, dashboard, trend):
- * ISA-101 priorities — critical solid red, high red, medium amber, low blue,
- * info grey — in the status tokens (--status-*). One word, capitalised, in the user's language.
+ * An alarm's severity, the same everywhere (alarms, dashboard, trend): the
+ * priority mark and its word, in the user's language. `active={false}` for an
+ * alarm that is over: the mark stays, its colour goes.
  */
-export function SeverityBadge({ severity, className }: { severity?: string | null; className?: string }) {
+export function SeverityBadge({ severity, active = true, className }: { severity?: string | null; active?: boolean; className?: string }) {
     const { t } = useTranslation();
     const s = (severity || '').toLowerCase();
     const label = t(`alarmsPage.severity_${s}`, { defaultValue: severity || '—' });
     const text = label.charAt(0).toUpperCase() + label.slice(1);
-    if (s === 'critical') {
-        // The one solid badge: a critical alarm reads from across the room.
-        return <span className={cn('inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-status-critical px-2 py-0.5 text-xs font-semibold text-white', className)}>{text}</span>;
-    }
-    return <StatusBadge tone={severityTone(s)} dot={false} className={className}>{text}</StatusBadge>;
+    return <PriorityLabel level={severityPriority(s)} active={active} className={className}>{text}</PriorityLabel>;
 }
 
 /** An alarm event's state: active (needs someone), acknowledged, cleared. */

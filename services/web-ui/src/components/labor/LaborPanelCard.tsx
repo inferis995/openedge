@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlarmClock, LogIn, LogOut, Users } from 'lucide-react';
+import { AlarmClock, LogIn, LogOut, Users } from '@/components/icons';
 import { laborApi } from '@/api/labor';
 import { mesOperationsApi } from '@/api/mesOperations';
 import { mesApi } from '@/api/mes';
@@ -60,23 +60,23 @@ export default function LaborPanelCard({ asset }: { asset: number }) {
     };
     const warn = me.data?.open.map((e) => shiftEndsIn(e, 15, now)).find((m) => m !== null && m !== undefined);
     return (
-        <section className="space-y-3 rounded-xl border-2 bg-card p-4" aria-labelledby="panel-labor">
+        <section className="space-y-3 rounded-lg border-2 bg-card p-4" aria-labelledby="panel-labor">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 id="panel-labor" className="flex items-center gap-2 text-lg font-semibold"><Users className="h-5 w-5" aria-hidden />{t('lab.panel.title', { count: list.length })}</h2>
+                    <h2 id="panel-labor" className="flex items-center gap-2 text-lg font-semibold"><Users className="size-5" aria-hidden />{t('lab.panel.title', { count: list.length })}</h2>
                     <p className="text-sm text-muted-foreground">{target ? t('lab.panel.on', { what: label }) : t('lab.panel.nothing_running')}</p>
                 </div>
                 {mine ? (
                     <Button size="lg" variant="outline" className="h-14 gap-2 text-lg" disabled={busy} onClick={() => clock.mutate({ action: 'out', entry_id: mine.entry_id, source: 'panel' })}>
-                        <LogOut className="h-5 w-5" aria-hidden />{t('lab.panel.clock_me_out')}</Button>
+                        <LogOut className="size-5" aria-hidden />{t('lab.panel.clock_me_out')}</Button>
                 ) : (
                     <Button size="lg" className="h-14 gap-2 text-lg" disabled={busy || !target} onClick={() => target && clock.mutate({ action: 'in', source: 'panel', ...target })}>
-                        <LogIn className="h-5 w-5" aria-hidden />{t('lab.panel.clock_me_in')}</Button>
+                        <LogIn className="size-5" aria-hidden />{t('lab.panel.clock_me_in')}</Button>
                 )}
             </div>
             {warn !== undefined && warn !== null && (
                 <p className="flex items-center gap-2 rounded-md bg-status-warning/10 p-2 text-sm font-medium text-status-warning" role="status">
-                    <AlarmClock className="h-4 w-4" aria-hidden />{t('lab.shift_ends_in', { count: warn })}</p>
+                    <AlarmClock className="size-4" aria-hidden />{t('lab.shift_ends_in', { count: warn })}</p>
             )}
             {list.length > 0 && (
                 <ul className="flex flex-wrap gap-2">

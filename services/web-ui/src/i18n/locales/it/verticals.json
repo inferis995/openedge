@@ -113,7 +113,7 @@
             "outdent": "Porta fuori dal gruppo",
             "add_child": "Aggiungi una sotto-voce a {{name}}",
             "moved": "Albero delle causali aggiornato",
-            "root": "— nessuna (voce principale) —",
+            "root": "Nessuna (voce principale)",
             "name_placeholder": "es. Guasto meccanico",
             "color": "Colore",
             "active_hint": "Attiva: l'operatore può sceglierla",

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, CheckCircle2, Circle, CircleDashed, Hourglass, ListChecks } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Circle, CircleDashed, Hourglass, ListChecks } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { showApiError } from '@/lib/api-error-handler';
 import { setupProgress, type SetupStep } from '@/hooks/useForecastSetup';
@@ -53,7 +53,7 @@ export function SetupGuide({ steps, onTab }: { steps: SetupStep[]; onTab: (tab: 
                             <div className="shrink-0 pl-8 sm:pl-0">
                                 {s.action.to ? (
                                     <Button asChild variant="outline" size="sm" className="gap-1.5">
-                                        <Link to={s.action.to}>{s.action.label}<ArrowRight className="size-3.5" /></Link>
+                                        <Link to={s.action.to}>{s.action.label}<ArrowRight className="size-4" /></Link>
                                     </Button>
                                 ) : (
                                     <Button variant={s.state === 'todo' ? 'default' : 'outline'} size="sm" className="gap-1.5" disabled={busy === s.key}
@@ -62,7 +62,7 @@ export function SetupGuide({ steps, onTab }: { steps: SetupStep[]; onTab: (tab: 
                                             setBusy(s.key);
                                             try { await s.action?.run?.(); } catch (e) { showApiError(e, t('forecast.failed')); } finally { setBusy(null); }
                                         }}>
-                                        {s.action.label}{s.action.tab && <ArrowRight className="size-3.5" />}
+                                        {s.action.label}{s.action.tab && <ArrowRight className="size-4" />}
                                     </Button>
                                 )}
                             </div>

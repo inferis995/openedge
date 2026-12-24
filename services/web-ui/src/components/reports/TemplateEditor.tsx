@@ -3,7 +3,7 @@ import { ReportCustomParams } from '@/components/custom-fields/ReportCustomParam
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Eye, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, Plus, Trash2 } from '@/components/icons';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,7 +17,8 @@ import type { Site } from '@/types';
 import type { TagWithHierarchy } from '@/types/trend';
 import { showApiError } from '@/lib/api-error-handler';
 import TagMultiPicker from './TagMultiPicker';
-import { AGGREGATES, selectClass } from './shared';
+import { AGGREGATES } from './shared';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const SECTION_TYPES: SectionType[] = ['table', 'chart', 'kpi', 'alarms', 'text', ...MES_SECTIONS, 'custom_records'];
 
@@ -131,34 +132,34 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                 </div>
                 <div className="grid gap-1">
                     <Label>{t('scheduledReports.editor.site')}</Label>
-                    <select className={selectClass} value={def.header.site_id ?? 0}
+                    <NativeSelect value={def.header.site_id ?? 0}
                         onChange={(e) => setDef({ header: { ...def.header, site_id: Number(e.target.value) || undefined } })}>
                         <option value={0}>{t('scheduledReports.editor.no_site')}</option>
                         {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
+                    </NativeSelect>
                 </div>
                 <div className="grid gap-1">
                     <Label>{t('scheduledReports.editor.language')}</Label>
-                    <select className={selectClass} value={def.language ?? 'it'} onChange={(e) => setDef({ language: e.target.value as 'it' | 'en' })}>
+                    <NativeSelect value={def.language ?? 'it'} onChange={(e) => setDef({ language: e.target.value as 'it' | 'en' })}>
                         <option value="it">Italiano</option>
                         <option value="en">English</option>
-                    </select>
+                    </NativeSelect>
                 </div>
                 <div className="grid gap-1">
                     <Label>{t('scheduledReports.editor.orientation')}</Label>
-                    <select className={selectClass} value={def.orientation ?? 'portrait'}
+                    <NativeSelect value={def.orientation ?? 'portrait'}
                         onChange={(e) => setDef({ orientation: e.target.value as 'portrait' | 'landscape' })}>
                         <option value="portrait">{t('scheduledReports.editor.portrait')}</option>
                         <option value="landscape">{t('scheduledReports.editor.landscape')}</option>
-                    </select>
+                    </NativeSelect>
                 </div>
                 <div className="grid gap-1 md:col-span-2">
                     <Label>{t('scheduledReports.editor.calendar')}</Label>
-                    <select className={selectClass} value={def.calendar ?? ''} onChange={(e) => setDef({ calendar: e.target.value || undefined })}>
+                    <NativeSelect value={def.calendar ?? ''} onChange={(e) => setDef({ calendar: e.target.value || undefined })}>
                         <option value="">{t('scheduledReports.editor.no_calendar')}</option>
                         {Object.entries(presets).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}
                         {calendars.map((c) => <option key={c.id} value={`calendar:${c.id}`}>{c.name}</option>)}
-                    </select>
+                    </NativeSelect>
                     <p className="text-xs text-muted-foreground">{t('scheduledReports.editor.calendar_hint')}</p>
                 </div>
                 <label className="flex items-center gap-2 text-sm">
@@ -179,10 +180,10 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                             <span className="text-xs font-semibold uppercase text-muted-foreground w-24">{t(`scheduledReports.section.${s.type}`)}</span>
                             <Input className="h-8 flex-1" value={s.title ?? ''} placeholder={t('scheduledReports.editor.section_title')}
                                 onChange={(e) => setSection(i, { title: e.target.value })} />
-                            <Button variant="ghost" size="icon" className="size-7" disabled={i === 0} onClick={() => move(i, -1)} title={t('scheduledReports.editor.up')}><ArrowUp size={14} /></Button>
-                            <Button variant="ghost" size="icon" className="size-7" disabled={i === def.sections.length - 1} onClick={() => move(i, 1)} title={t('scheduledReports.editor.down')}><ArrowDown size={14} /></Button>
+                            <Button variant="ghost" size="icon" className="size-7" disabled={i === 0} onClick={() => move(i, -1)} title={t('scheduledReports.editor.up')}><ArrowUp size={16} /></Button>
+                            <Button variant="ghost" size="icon" className="size-7" disabled={i === def.sections.length - 1} onClick={() => move(i, 1)} title={t('scheduledReports.editor.down')}><ArrowDown size={16} /></Button>
                             <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')}
-                                onClick={() => setDef({ sections: def.sections.filter((_, j) => j !== i) })}><Trash2 size={14} /></Button>
+                                onClick={() => setDef({ sections: def.sections.filter((_, j) => j !== i) })}><Trash2 size={16} /></Button>
                         </div>
 
                         {(MES_SECTIONS as string[]).includes(s.type) && (
@@ -218,18 +219,18 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
 
                         {s.type === 'chart' && (
                             <div className="flex flex-wrap items-center gap-3 text-sm">
-                                <select className={selectClass} value={s.chart} onChange={(e) => setSection(i, { chart: e.target.value as 'line' | 'bar' })}>
+                                <NativeSelect value={s.chart} onChange={(e) => setSection(i, { chart: e.target.value as 'line' | 'bar' })}>
                                     <option value="line">{t('scheduledReports.editor.line')}</option>
                                     <option value="bar">{t('scheduledReports.editor.bar')}</option>
-                                </select>
-                                <select className={selectClass} value={s.aggregate} onChange={(e) => setSection(i, { aggregate: e.target.value as Aggregate })}>
+                                </NativeSelect>
+                                <NativeSelect value={s.aggregate} onChange={(e) => setSection(i, { aggregate: e.target.value as Aggregate })}>
                                     {AGGREGATES.map((a) => <option key={a} value={a}>{t(`scheduledReports.agg.${a}`)}</option>)}
-                                </select>
-                                <select className={selectClass} value={s.interval} onChange={(e) => setSection(i, { interval: e.target.value as 'auto' | 'hour' | 'day' })}>
+                                </NativeSelect>
+                                <NativeSelect value={s.interval} onChange={(e) => setSection(i, { interval: e.target.value as 'auto' | 'hour' | 'day' })}>
                                     <option value="auto">{t('scheduledReports.editor.interval_auto')}</option>
                                     <option value="hour">{t('scheduledReports.editor.interval_hour')}</option>
                                     <option value="day">{t('scheduledReports.editor.interval_day')}</option>
-                                </select>
+                                </NativeSelect>
                                 {s.chart === 'bar' && (
                                     <label className="flex items-center gap-2">
                                         <Switch checked={!!s.stacked} onCheckedChange={(v) => setSection(i, { stacked: v })} />
@@ -248,30 +249,30 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                         <div key={k} className="grid grid-cols-2 md:grid-cols-6 gap-2 items-center">
                                             <Input className="h-8 md:col-span-2" placeholder={t('scheduledReports.editor.tile_label')} value={tile.label}
                                                 onChange={(e) => setTile({ label: e.target.value })} />
-                                            <select className={selectClass} value={tile.tag_id} onChange={(e) => setTile({ tag_id: Number(e.target.value) })}>
+                                            <NativeSelect value={tile.tag_id} onChange={(e) => setTile({ tag_id: Number(e.target.value) })}>
                                                 <option value={0}>{t('scheduledReports.editor.pick_tag')}</option>
                                                 {tags.map((x) => <option key={x.id} value={x.id}>{x.alias || x.code}</option>)}
-                                            </select>
-                                            <select className={selectClass} value={tile.aggregate} onChange={(e) => setTile({ aggregate: e.target.value as Aggregate })}>
+                                            </NativeSelect>
+                                            <NativeSelect value={tile.aggregate} onChange={(e) => setTile({ aggregate: e.target.value as Aggregate })}>
                                                 {AGGREGATES.map((a) => <option key={a} value={a}>{t(`scheduledReports.agg.${a}`)}</option>)}
-                                            </select>
-                                            <select className={selectClass} value={tile.band ?? ''} disabled={bands.length === 0}
+                                            </NativeSelect>
+                                            <NativeSelect value={tile.band ?? ''} disabled={bands.length === 0}
                                                 onChange={(e) => setTile({ band: e.target.value || undefined })}>
                                                 <option value="">{t('scheduledReports.editor.whole_period')}</option>
                                                 {bands.map((b) => <option key={b} value={b}>{b}</option>)}
-                                            </select>
+                                            </NativeSelect>
                                             <div className="flex gap-1">
                                                 <Input className="h-8" placeholder={t('scheduledReports.editor.unit')} value={tile.unit ?? ''}
                                                     onChange={(e) => setTile({ unit: e.target.value })} />
                                                 <Button variant="ghost" size="icon" className="size-8" title={t('common.delete')}
-                                                    onClick={() => setSection(i, { tiles: (s.tiles ?? []).filter((_, j) => j !== k) })}><Trash2 size={14} /></Button>
+                                                    onClick={() => setSection(i, { tiles: (s.tiles ?? []).filter((_, j) => j !== k) })}><Trash2 size={16} /></Button>
                                             </div>
                                         </div>
                                     );
                                 })}
                                 <Button variant="outline" size="sm" className="gap-1"
                                     onClick={() => setSection(i, { tiles: [...(s.tiles ?? []), { label: '', tag_id: 0, aggregate: 'avg' }] })}>
-                                    <Plus size={14} /> {t('scheduledReports.editor.add_tile')}
+                                    <Plus size={16} /> {t('scheduledReports.editor.add_tile')}
                                 </Button>
                             </div>
                         )}
@@ -321,7 +322,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                 <div className="flex flex-wrap gap-2">
                     {sectionTypes.map((ty) => (
                         <Button key={ty} variant="outline" size="sm" className="gap-1" onClick={() => setDef({ sections: [...def.sections, newSection(ty)] })}>
-                            <Plus size={14} /> {t(`scheduledReports.section.${ty}`)}
+                            <Plus size={16} /> {t(`scheduledReports.section.${ty}`)}
                         </Button>
                     ))}
                 </div>
@@ -330,10 +331,10 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 <span className="text-xs text-muted-foreground">{t('scheduledReports.editor.preview_hint')}</span>
                 <Button variant="outline" size="sm" className="gap-1" disabled={previewing !== null} onClick={() => void preview('pdf')}>
-                    <Eye size={14} /> {previewing === 'pdf' ? t('reportsPage.preparing') : t('scheduledReports.preview_pdf')}
+                    <Eye size={16} /> {previewing === 'pdf' ? t('reportsPage.preparing') : t('scheduledReports.preview_pdf')}
                 </Button>
                 <Button variant="outline" size="sm" className="gap-1" disabled={previewing !== null} onClick={() => void preview('xlsx')}>
-                    <Eye size={14} /> {previewing === 'xlsx' ? t('reportsPage.preparing') : t('scheduledReports.preview_xlsx')}
+                    <Eye size={16} /> {previewing === 'xlsx' ? t('reportsPage.preparing') : t('scheduledReports.preview_xlsx')}
                 </Button>
             </div>
         </div>

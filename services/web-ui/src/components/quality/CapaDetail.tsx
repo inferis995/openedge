@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, Circle, FileDown, Plus } from 'lucide-react';
+import { CheckCircle2, Circle, FileDown, Plus } from '@/components/icons';
 import { toast } from 'sonner';
 import { qualityApi, type ActionKind, type Capa, type CapaAction, type CapaInput, type CapaTransition } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
@@ -49,7 +49,7 @@ function ActionRow({ capa, a, canEdit, me }: { capa: Capa; a: CapaAction; canEdi
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                     <div className="flex items-center gap-2 text-sm font-medium">
-                        {a.status === 'done' ? <CheckCircle2 className="h-4 w-4 text-status-good" aria-hidden /> : <Circle className="h-4 w-4 text-muted-foreground" aria-hidden />}
+                        {a.status === 'done' ? <CheckCircle2 className="size-4 text-status-good" aria-hidden /> : <Circle className="size-4 text-muted-foreground" aria-hidden />}
                         {a.description}
                     </div>
                     <div className="text-xs text-muted-foreground">
@@ -93,7 +93,7 @@ function NewAction({ capa, kind }: { capa: Capa; kind: ActionKind }) {
                 value={desc} onChange={(e) => setDesc(e.target.value)} />
             <PersonSelect value={owner} onChange={setOwner} />
             <Input type="date" aria-label={t('qnc.due')} value={due} onChange={(e) => setDue(e.target.value)} />
-            <Button type="submit" size="sm" className="h-10 gap-1" disabled={!desc.trim() || add.isPending}><Plus className="h-4 w-4" aria-hidden />{t('qnc.add')}</Button>
+            <Button type="submit" size="sm" className="h-10 gap-1" disabled={!desc.trim() || add.isPending}><Plus className="size-4" aria-hidden />{t('qnc.add')}</Button>
         </form>
     );
 }
@@ -153,7 +153,7 @@ export default function CapaDetail({ id }: { id: number }) {
                     <div className="flex flex-wrap gap-1"><CapaStatusBadge status={c.status} />{c.overdue && <ToneBadge tone="critical">{t('qnc.overdue')}</ToneBadge>}</div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" className="gap-1" disabled={pdf.isPending} onClick={() => pdf.mutate()}><FileDown className="h-4 w-4" aria-hidden />{t('qnc.capa.pdf')}</Button>
+                    <Button size="sm" variant="outline" className="gap-1" disabled={pdf.isPending} onClick={() => pdf.mutate()}><FileDown className="size-4" aria-hidden />{t('qnc.capa.pdf')}</Button>
                     {next && (next !== 'close' || role.manager) && (role.manager || c.owner_id === role.userId) && (
                         <Button size="sm" disabled={move.isPending || dirty} title={dirty ? t('qnc.capa.save_first') : undefined} onClick={runNext}>{t(`qnc.capa.next.${next}`)}</Button>
                     )}
@@ -172,7 +172,7 @@ export default function CapaDetail({ id }: { id: number }) {
                 <p className="rounded-md bg-status-info/10 p-2 text-sm">{t('qnc.capa.check_on', { date: new Date(c.effectiveness_due_at).toLocaleDateString() })}</p>
             )}
             {dirty && canEdit && (
-                <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-md border bg-background/95 p-2 shadow-sm">
+                <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-md border bg-background/95 p-2 ">
                     <span className="text-sm">{t('qnc.unsaved')}</span>
                     <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setDraft({})}>{t('common.cancel')}</Button>
                         <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>{t('qnc.save')}</Button></div>

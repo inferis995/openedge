@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ScrollText } from 'lucide-react';
+import { ScrollText } from '@/components/icons';
 
 import { automationApi } from '@/api/automation';
 import { Card, CardContent } from '@/components/ui/card';

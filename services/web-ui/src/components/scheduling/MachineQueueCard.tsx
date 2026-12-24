@@ -2,7 +2,7 @@
 // this machine from now on (module scheduling).
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock } from '@/components/icons';
 
 import { schedulingApi } from '@/api/scheduling';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -16,7 +16,7 @@ export function MachineQueueCard({ asset }: { asset: number }) {
     // "Late" as of the last reading.
     const now = q.dataUpdatedAt;
     return (
-        <section className="rounded-xl border bg-card p-4" aria-labelledby="queue-title">
+        <section className="rounded-lg border bg-card p-4" aria-labelledby="queue-title">
             <h2 id="queue-title" className="mb-3 flex items-center gap-2 text-lg font-semibold"><CalendarClock className="size-5" />{t('sched.queue.title')}</h2>
             <ol className="divide-y">
                 {list.map((x) => {

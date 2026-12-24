@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { useTable, tableFeatures, columnSizingFeature, columnVisibilityFeature, flexRender, type ColumnDef } from '@tanstack/react-table';
 import { Button } from '@/components/ui/button';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
-import { Download, X, GripVertical } from 'lucide-react';
+import { Download, X, GripVertical } from '@/components/icons';
 import { TrendDataPoint, TagWithHierarchy, TAG_COLORS } from '@/types/trend';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -152,7 +152,7 @@ export const TrendDataTable: React.FC<TrendDataTableProps> = ({
                             style={{ backgroundColor: TAG_COLORS[index % TAG_COLORS.length] }}
                         />
                         <span className="text-xs font-medium">{key}</span>
-                        <span className="text-[10px] text-muted-foreground">({tag.data_type})</span>
+                        <span className="text-xs text-muted-foreground">({tag.data_type})</span>
                     </div>
                 ),
                 accessorFn: (row) => row[key],
@@ -187,7 +187,7 @@ export const TrendDataTable: React.FC<TrendDataTableProps> = ({
 
                         return (
                             <span
-                                className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${isTrue
+                                className={`text-xs font-mono font-semibold px-2 py-0.5 rounded ${isTrue
                                     ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
                                     : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                                     }`}

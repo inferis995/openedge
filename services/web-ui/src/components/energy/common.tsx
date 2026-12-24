@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { monthPeriod, type Period } from '@/api/energy';
 import type { Site } from '@/types';
-import { selectClass } from '@/lib/energyFormat';
+import { NativeSelect } from '@/components/ui/native-select';
 
 export function Tile({ label, value, unit, hint, help }: { label: string; value: string; unit?: string; hint?: string; help?: ReactNode }) {
     return <KpiTile label={label} value={value} unit={unit} period={hint} help={help} className="p-4" />;
@@ -35,10 +35,10 @@ export function PeriodPicker({ period, onPeriod, sites, siteId, onSite }: {
             {sites && onSite && (
                 <label className="grid gap-1 text-xs text-muted-foreground">
                     {t('energy.site')}
-                    <select className={selectClass} value={siteId ?? 0} onChange={(e) => onSite(Number(e.target.value))}>
+                    <NativeSelect value={siteId ?? 0} onChange={(e) => onSite(Number(e.target.value))}>
                         <option value={0}>{t('energy.all_sites')}</option>
                         {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
+                    </NativeSelect>
                 </label>
             )}
         </div>

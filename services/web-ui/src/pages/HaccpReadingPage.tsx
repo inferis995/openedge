@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Check, ChevronRight, Thermometer } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, Thermometer } from '@/components/icons';
 
 import { haccpApi, type PointStatus } from '@/api/compliance';
 import { showApiError } from '@/lib/api-error-handler';

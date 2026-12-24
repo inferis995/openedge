@@ -2,7 +2,7 @@ import { useDeferredValue, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BarChart3, ClipboardX, Plus, Wrench } from 'lucide-react';
+import { BarChart3, ClipboardX, Plus, Wrench } from '@/components/icons';
 import { qualityApi, ALL_SOURCES, SEVERITIES } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -25,6 +25,7 @@ import { money } from '@/lib/qualityNc';
 import { fmtNum } from '@/lib/mesFormat';
 import { daysAgoIso } from '@/lib/verticals';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const ACTIVE = 'open,investigating,disposition,approved';
 
@@ -60,15 +61,14 @@ export default function NonConformitiesPage() {
     const k = kpis.data;
     const lang = i18n.language;
     const show = (id: number | null) => setParams(id ? { nc: String(id) } : {});
-    const sel = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
     return (
         <div className="space-y-4">
             <PageHeader title={t('qnc.title')} icon={ClipboardX} description={t('qnc.help')}
                 secondaryActions={<>
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/quality/capa"><Wrench className="h-4 w-4" aria-hidden />CAPA</Link></Button>
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/quality/dashboard"><BarChart3 className="h-4 w-4" aria-hidden />{t('qnc.nav.dashboard')}</Link></Button>
+                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/quality/capa"><Wrench className="size-4" aria-hidden />CAPA</Link></Button>
+                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/quality/dashboard"><BarChart3 className="size-4" aria-hidden />{t('qnc.nav.dashboard')}</Link></Button>
                 </>}
-                actions={<Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 h-4 w-4" aria-hidden />{t('qnc.new')}</Button>} />
+                actions={<Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('qnc.new')}</Button>} />
             <KpiGrid>
                 <KpiTile label={t('qnc.kpi.open')} value={String(k?.open_now ?? '—')} period={t('qnc.now')} />
                 <KpiTile label={t('qnc.kpi.overdue')} value={String(k?.overdue_now ?? '—')} tone={k?.overdue_now ? 'critical' : undefined} period={t('qnc.now')} help={t('qnc.kpi.overdue_help')} />
@@ -82,14 +82,14 @@ export default function NonConformitiesPage() {
                     <label className="flex min-h-9 items-center gap-2 text-sm"><Switch checked={onlyActive} onCheckedChange={setOnlyActive} />{t('qnc.only_active')}</label>
                     <label className="flex min-h-9 items-center gap-2 text-sm"><Switch checked={mine} onCheckedChange={setMine} />{t('qnc.mine')}</label>
                     <label className="flex min-h-9 items-center gap-2 text-sm"><Switch checked={overdue} onCheckedChange={setOverdue} />{t('qnc.overdue')}</label>
-                    <select aria-label={t('qnc.source_field')} className={sel} value={source} onChange={(e) => setSource(e.target.value)}>
+                    <NativeSelect aria-label={t('qnc.source_field')} value={source} onChange={(e) => setSource(e.target.value)}>
                         <option value="">{t('qnc.all_sources')}</option>
                         {ALL_SOURCES.map((s) => <option key={s} value={s}>{t(`qnc.source.${s}`)}</option>)}
-                    </select>
-                    <select aria-label={t('qnc.severity_field')} className={sel} value={severity} onChange={(e) => setSeverity(e.target.value)}>
+                    </NativeSelect>
+                    <NativeSelect aria-label={t('qnc.severity_field')} value={severity} onChange={(e) => setSeverity(e.target.value)}>
                         <option value="">{t('qnc.all_severities')}</option>
                         {SEVERITIES.map((s) => <option key={s} value={s}>{t(`qnc.severity.${s}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                     <CustomFilterMenu list={custom} />
                 </>}
                 actions={<ColumnVisibilityMenu {...cols} />} />
@@ -98,7 +98,7 @@ export default function NonConformitiesPage() {
                 {rows.length === 0 ? (
                     <EmptyState icon={ClipboardX} title={search ? t('qnc.no_match') : onlyActive ? t('qnc.none_active') : t('qnc.empty')}
                         description={search ? undefined : t('qnc.empty_hint')}
-                        action={!search ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 h-4 w-4" aria-hidden />{t('qnc.new')}</Button> : undefined} />
+                        action={!search ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('qnc.new')}</Button> : undefined} />
                 ) : (
                     <>
                         <div className="overflow-x-auto rounded-md border">

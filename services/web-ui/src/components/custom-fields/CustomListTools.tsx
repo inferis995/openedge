@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ArrowUpDown, Filter, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Filter, X } from '@/components/icons';
 import type { CustomFieldDef } from '@/api/customFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,9 +9,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { TableHead } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { fieldLabel, formatValue, optionLabel } from '@/lib/customFields';
-import { selectClass } from '@/lib/mesFormat';
 import { CustomFieldInput } from './CustomFieldInput';
 import type { CustomFilter, useCustomList } from './useCustomList';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type ListState = ReturnType<typeof useCustomList>;
 
@@ -41,9 +41,9 @@ export function CustomFilterMenu({ list }: { list: ListState }) {
             <PopoverContent align="end" className="w-80 space-y-3">
                 <div className="grid gap-1.5">
                     <Label htmlFor="cf-filter-field">{t('customFields.filter.field')}</Label>
-                    <select id="cf-filter-field" className={selectClass} value={d.key} onChange={(e) => setKey(e.target.value)}>
+                    <NativeSelect id="cf-filter-field" className="w-full" value={d.key} onChange={(e) => setKey(e.target.value)}>
                         {fields.map((f) => <option key={f.key} value={f.key}>{fieldLabel(f, list.lang)}</option>)}
-                    </select>
+                    </NativeSelect>
                 </div>
                 <FilterEditor d={d} get={get} set={(op, v) => list.setFilter(d.key, op, v)} lang={list.lang} />
                 <div className="flex justify-between gap-2 border-t pt-3">
@@ -172,7 +172,7 @@ export function CustomSortHead({ d, list, className, children }: { d: CustomFiel
             <button type="button" onClick={() => list.toggleSort(d.key)} className="inline-flex items-center gap-1 hover:text-foreground"
                 title={t('customFields.sort_by', { what: fieldLabel(d, list.lang) })}>
                 {label}{d.unit ? <span className="text-muted-foreground"> ({d.unit})</span> : null}
-                <Icon className={cn('size-3.5', active ? 'text-foreground' : 'text-muted-foreground/60')} aria-hidden />
+                <Icon className={cn('size-4', active ? 'text-foreground' : 'text-muted-foreground/60')} aria-hidden />
             </button>
         </TableHead>
     );

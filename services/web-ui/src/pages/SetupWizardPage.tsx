@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import {
     ArrowLeft, Building2, CheckCircle2, Cpu, Factory, FileSpreadsheet, LayoutTemplate, Loader2, MapPin, PartyPopper,
     Plus, Rocket, ScanSearch, Tags, XCircle,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -242,12 +242,12 @@ export default function SetupWizardPage() {
 
     const nextButton = (label: string, onClick: () => void, enabled: boolean) => (
         <Button onClick={onClick} disabled={!enabled || busy} className="gap-2" data-testid="wizard-next">
-            {busy && <Loader2 size={14} className="animate-spin" aria-hidden />} {label}
+            {busy && <Loader2 size={16} className="animate-spin" aria-hidden />} {label}
         </Button>
     );
     const backButton = idx > 0 && step !== 'done' && (
         <Button variant="ghost" onClick={back} disabled={busy} className="gap-2">
-            <ArrowLeft size={14} aria-hidden /> {t('common.back')}
+            <ArrowLeft size={16} aria-hidden /> {t('common.back')}
         </Button>
     );
 
@@ -264,7 +264,7 @@ export default function SetupWizardPage() {
                         i === idx && 'border-primary bg-primary/5 font-semibold',
                         i > idx && 'text-muted-foreground',
                     )}>
-                        {i < idx ? <CheckCircle2 size={14} aria-hidden /> : <span className="tabular-nums">{i + 1}</span>}
+                        {i < idx ? <CheckCircle2 size={16} aria-hidden /> : <span className="tabular-nums">{i + 1}</span>}
                         <span className="truncate">{t(`plantWizard.step_${s}`)}</span>
                     </li>
                 ))}
@@ -279,7 +279,7 @@ export default function SetupWizardPage() {
                     <CardContent className="space-y-4">
                         {!orgScoped && (
                             <div className="space-y-2">
-                                <Label className="flex items-center gap-1.5"><Building2 size={14} aria-hidden /> {t('common.organization')}</Label>
+                                <Label className="flex items-center gap-1.5"><Building2 size={16} aria-hidden /> {t('common.organization')}</Label>
                                 {orgs.length > 0 && (
                                     <Select value={orgId ? String(orgId) : NEW} onValueChange={(v) => { setOrgId(v === NEW ? null : Number(v)); setSitePick(NEW); }}>
                                         <SelectTrigger aria-label={t('common.organization')}><SelectValue /></SelectTrigger>
@@ -407,7 +407,7 @@ export default function SetupWizardPage() {
                             <div className="flex flex-wrap gap-2">
                                 {info?.test && (
                                     <Button variant="outline" onClick={() => void saveAndTest()} disabled={!gatewayReady || busy} className="gap-2">
-                                        {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
+                                        {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
                                         {gateway && savedSig === sig ? t('setup.retest') : t('setup.connect')}
                                     </Button>
                                 )}

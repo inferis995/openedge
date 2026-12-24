@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download, PenLine, Plus, Save, UserCheck } from 'lucide-react';
+import { Download, PenLine, Plus, Save, UserCheck } from '@/components/icons';
 
 import { complianceApi, type AccountPolicy, type ActionSetting, type AccessReview } from '@/api/compliance';
 import { useAuthStore } from '@/stores/useAuthStore';

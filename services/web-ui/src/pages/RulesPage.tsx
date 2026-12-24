@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Code2, History, Pencil, Plus, Search, Trash2, Wand2, Workflow, X } from 'lucide-react';
+import { Code2, History, Pencil, Plus, Search, Trash2, Wand2, Workflow, X } from '@/components/icons';
 
 import {
     ActionType, ActionWhen, formatMs, parseDuration, Rule, RuleAction, RuleRequest, rulesApi, RuleStateName,
@@ -64,7 +64,7 @@ function TagPicker({ value, onChange }: { value?: number; onChange: (id: number)
             </PopoverTrigger>
             <PopoverContent className="w-[360px] p-2" align="start">
                 <div className="relative mb-2">
-                    <Search size={14} className="absolute left-2 top-3 text-muted-foreground" />
+                    <Search size={16} className="absolute left-2 top-3 text-muted-foreground" />
                     <Input autoFocus className="pl-7" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('calcPage.search_tag')} />
                 </div>
                 <div className="max-h-64 overflow-y-auto">
@@ -308,8 +308,8 @@ const RulesPage = () => {
                         </div>
                         <Tabs value={condTab} onValueChange={(v) => setCondTab(v as 'builder' | 'expression')}>
                             <TabsList>
-                                <TabsTrigger value="builder" className="gap-1.5" data-testid="builder-tab"><Wand2 size={14} aria-hidden /> {t('exprBuilder.tab_builder')}</TabsTrigger>
-                                <TabsTrigger value="expression" className="gap-1.5"><Code2 size={14} aria-hidden /> {t('exprBuilder.tab_expression')}</TabsTrigger>
+                                <TabsTrigger value="builder" className="gap-1.5" data-testid="builder-tab"><Wand2 size={16} aria-hidden /> {t('exprBuilder.tab_builder')}</TabsTrigger>
+                                <TabsTrigger value="expression" className="gap-1.5"><Code2 size={16} aria-hidden /> {t('exprBuilder.tab_expression')}</TabsTrigger>
                             </TabsList>
                             <TabsContent value="builder" className="pt-2">
                                 <RuleBuilder test={testCond} onApply={(r) => {
@@ -347,7 +347,7 @@ const RulesPage = () => {
                                 <Label>{t('rulesPage.actions')}</Label>
                                 <Button type="button" variant="outline" size="sm" className="gap-1"
                                     onClick={() => set('actions', [...draft.actions, { type: 'alarm', severity: draft.severity }])}>
-                                    <Plus size={14} /> {t('rulesPage.add_action')}
+                                    <Plus size={16} /> {t('rulesPage.add_action')}
                                 </Button>
                             </div>
                             {draft.actions.length === 0 && <p className="text-xs text-muted-foreground">{t('rulesPage.no_actions')}</p>}

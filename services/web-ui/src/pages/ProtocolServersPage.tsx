@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, Save, ShieldAlert, Trash2, Wand2 } from 'lucide-react';
+import { RefreshCw, Save, ShieldAlert, Trash2, Wand2 } from '@/components/icons';
 import {
     BACNET_TYPES, COMMANDABLE, duplicates, pointProblem, protocolServersApi,
     type BACnetType, type ExposedPoint, type ProtocolServerSettings, type RequestLog,
@@ -19,7 +19,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { MachineSelect, NativeSelect } from '@/components/mes/common';
+import { MachineSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * Impostazioni › Integrazioni › Server BACnet e OPC UA: OpenEdge as a device
@@ -33,7 +34,7 @@ export default function ProtocolServersPage() {
         <>
             <SettingsPageHeader title={t('protocolServers.title')} description={t('protocolServers.description')} />
             <Alert className="mb-4">
-                <ShieldAlert className="h-4 w-4" />
+                <ShieldAlert className="size-4" />
                 <AlertDescription>{t('protocolServers.security_note')}</AlertDescription>
             </Alert>
             <Tabs defaultValue="status">
@@ -243,7 +244,7 @@ function SettingsForm({ stored, readOnly }: { stored: ProtocolServerSettings; re
             </Card>
             {!readOnly && (
                 <div className="lg:col-span-2">
-                    <Button onClick={() => void save()}><Save className="mr-2 h-4 w-4" />{t('protocolServers.save')}</Button>
+                    <Button onClick={() => void save()}><Save className="mr-2 size-4" />{t('protocolServers.save')}</Button>
                     {s.updated_by && <span className="ml-3 text-xs text-muted-foreground">{t('protocolServers.settings.updated', { by: s.updated_by })}</span>}
                 </div>
             )}
@@ -316,9 +317,9 @@ function PointsEditor({ stored, readOnly, refetch }: { stored: ExposedPoint[]; r
                 <div className="flex flex-wrap items-end gap-2">
                     <div className="w-64"><Label htmlFor="ps-machine">{t('protocolServers.points.from_machine')}</Label>
                         <MachineSelect id="ps-machine" value={machine} onChange={setMachine} allowAll /></div>
-                    <Button variant="outline" onClick={() => void generate()}><Wand2 className="mr-2 h-4 w-4" />{t('protocolServers.points.generate')}</Button>
-                    <Button onClick={() => void save()} disabled={!rows.length}><Save className="mr-2 h-4 w-4" />{t('protocolServers.save')}</Button>
-                    <Button variant="ghost" onClick={refetch}><RefreshCw className="h-4 w-4" /></Button>
+                    <Button variant="outline" onClick={() => void generate()}><Wand2 className="mr-2 size-4" />{t('protocolServers.points.generate')}</Button>
+                    <Button onClick={() => void save()} disabled={!rows.length}><Save className="mr-2 size-4" />{t('protocolServers.save')}</Button>
+                    <Button variant="ghost" onClick={refetch}><RefreshCw className="size-4" /></Button>
                 </div>
             )}
             <p className="text-xs text-muted-foreground">{t('protocolServers.points.hint')}</p>
@@ -381,7 +382,7 @@ function PointsEditor({ stored, readOnly, refetch }: { stored: ExposedPoint[]; r
                                     </TableCell>
                                     <TableCell>{!readOnly && (
                                         <Button variant="ghost" size="icon" aria-label={t('protocolServers.points.remove')} onClick={() => void remove(r.tag_id)}>
-                                            <Trash2 className="h-4 w-4" />
+                                            <Trash2 className="size-4" />
                                         </Button>
                                     )}</TableCell>
                                 </TableRow>
@@ -443,7 +444,7 @@ function UsersTab() {
                                 <TableCell>{u.username}</TableCell>
                                 <TableCell>{u.can_write ? <Badge variant="warning">{t('protocolServers.users.can_write')}</Badge> : <Badge variant="muted">{t('protocolServers.users.read_only')}</Badge>}</TableCell>
                                 <TableCell className="text-right">
-                                    <Button variant="ghost" size="icon" aria-label={t('protocolServers.users.delete')} onClick={() => void remove(u.id, u.username)}><Trash2 className="h-4 w-4" /></Button>
+                                    <Button variant="ghost" size="icon" aria-label={t('protocolServers.users.delete')} onClick={() => void remove(u.id, u.username)}><Trash2 className="size-4" /></Button>
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -505,7 +506,7 @@ function CertificatesTab() {
                                     <TableCell className="space-x-1 text-right">
                                         {c.status !== 'trusted' && <Button size="sm" variant="outline" onClick={() => void act(() => protocolServersApi.decideCertificate(c.thumbprint, 'trusted'))}>{t('protocolServers.certs.trust')}</Button>}
                                         {c.status !== 'rejected' && <Button size="sm" variant="outline" onClick={() => void act(() => protocolServersApi.decideCertificate(c.thumbprint, 'rejected'))}>{t('protocolServers.certs.reject')}</Button>}
-                                        <Button size="icon" variant="ghost" aria-label={t('protocolServers.certs.forget')} onClick={() => void act(() => protocolServersApi.forgetCertificate(c.thumbprint))}><Trash2 className="h-4 w-4" /></Button>
+                                        <Button size="icon" variant="ghost" aria-label={t('protocolServers.certs.forget')} onClick={() => void act(() => protocolServersApi.forgetCertificate(c.thumbprint))}><Trash2 className="size-4" /></Button>
                                     </TableCell>
                                 </TableRow>
                             ))}

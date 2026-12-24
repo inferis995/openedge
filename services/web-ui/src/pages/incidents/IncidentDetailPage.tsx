@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { AlertTriangle, CheckCircle2, ClipboardCopy, Download, FileJson, FileText, Plus, Send, ShieldAlert, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardCopy, Download, FileJson, FileText, Plus, Send, ShieldAlert, Trash2, Upload } from '@/components/icons';
 import {
     incidentsApi, type Action, type Answer, type Asset, type Draft, type IOC, type Impact, type Incident, type IncidentInput,
     type IncidentStatus, type Meta, type Phase, type Severity, type Stage,
@@ -27,10 +27,10 @@ import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { showApiError } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
 import { draftText, formatCountdown, fromLocalInput, remainingSeconds, stageNow, suggest, toLocalInput } from '@/lib/incidents';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const STATUSES: IncidentStatus[] = ['open', 'investigating', 'contained', 'recovered', 'closed', 'dismissed'];
 const SEVERITIES: Severity[] = ['low', 'medium', 'high', 'critical'];
-const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm disabled:opacity-70';
 
 /**
  * One incident: what to send now and by when, the reporting deadlines, the
@@ -86,10 +86,10 @@ export default function IncidentDetailPage() {
                         actions={manager ? (
                             <label className="flex items-center gap-2 text-sm">
                                 <span className="text-muted-foreground">{t('nis2.status_label')}</span>
-                                <select aria-label={t('nis2.status_label')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={x.status}
+                                <NativeSelect aria-label={t('nis2.status_label')} value={x.status}
                                     onChange={(e) => setStatusNote({ to: e.target.value as IncidentStatus })}>
                                     {STATUSES.map((s) => <option key={s} value={s}>{t(`nis2.status.${s}`)}</option>)}
-                                </select>
+                                </NativeSelect>
                             </label>
                         ) : undefined}>
                         <div className="flex flex-wrap items-center gap-2">
@@ -176,7 +176,7 @@ function SendNowPanel({ org, x, stage, now, manager, meta, onSent }: {
     const rem = d ? remainingSeconds(d.due_at, now) : null;
     const fmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'full', timeStyle: 'short', timeZone: x.timezone || undefined });
     return (
-        <section aria-labelledby="nis2-send-now" className="rounded-lg border-2 border-primary/40 bg-card p-4 shadow-sm">
+        <section aria-labelledby="nis2-send-now" className="rounded-lg border-2 border-primary/40 bg-card p-4 ">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h2 id="nis2-send-now" className="text-lg font-semibold">{t('nis2.send_now')}: {t(`nis2.stage.${stage}`)}</h2>
@@ -283,9 +283,9 @@ function SubmitDialog({ org, x, stage, lang, open, onOpenChange, incomplete, onD
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="nis2-sub-ch">{t('nis2.channel')}</Label>
-                        <select id="nis2-sub-ch" className={SELECT} value={channel} onChange={(e) => setChannel(e.target.value)}>
+                        <NativeSelect id="nis2-sub-ch" className="w-full" value={channel} onChange={(e) => setChannel(e.target.value)}>
                             {['acn_portal', 'pec', 'email', 'phone', 'other'].map((c) => <option key={c} value={c}>{t(`nis2.channels.${c}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="nis2-sub-note">{t('nis2.note')}</Label>
@@ -351,34 +351,34 @@ function DetailsTab({ org, x, meta, manager, onSave, saving }: {
                     <Textarea id="d-desc" rows={4} value={f.description} onChange={(e) => set('description', e.target.value)} />
                 </Field>
                 <Field id="d-sev" label={t('nis2.severity_label')}>
-                    <select id="d-sev" className={SELECT} value={f.severity} onChange={(e) => set('severity', e.target.value as Severity)}>
+                    <NativeSelect id="d-sev" className="w-full" value={f.severity} onChange={(e) => set('severity', e.target.value as Severity)}>
                         {SEVERITIES.map((s) => <option key={s} value={s}>{t(`nis2.severity.${s}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                 </Field>
                 <Field id="d-handler" label={t('nis2.f.handler')}>
-                    <select id="d-handler" className={SELECT} value={f.handler} onChange={(e) => set('handler', Number(e.target.value))}>
+                    <NativeSelect id="d-handler" className="w-full" value={f.handler} onChange={(e) => set('handler', Number(e.target.value))}>
                         <option value={0}>—</option>
                         {(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                         {!people.data && x.handler_user_id && <option value={x.handler_user_id}>{x.handler}</option>}
-                    </select>
+                    </NativeSelect>
                 </Field>
                 <Field id="d-cat" label={t('nis2.f.category')} help={meta.taxonomy.note[lang]}>
-                    <select id="d-cat" className={SELECT} value={f.category} onChange={(e) => setF((s) => ({ ...s, category: e.target.value, subcategory: '' }))}>
+                    <NativeSelect id="d-cat" className="w-full" value={f.category} onChange={(e) => setF((s) => ({ ...s, category: e.target.value, subcategory: '' }))}>
                         <option value="">{t('nis2.f.category_unknown')}</option>
                         {meta.taxonomy.categories.map((c) => <option key={c.key} value={c.key}>{c.name[lang]}</option>)}
-                    </select>
+                    </NativeSelect>
                 </Field>
                 <Field id="d-sub" label={t('nis2.f.subcategory')}>
-                    <select id="d-sub" className={SELECT} value={f.subcategory} onChange={(e) => set('subcategory', e.target.value)} disabled={ro || !cat}>
+                    <NativeSelect id="d-sub" className="w-full" value={f.subcategory} onChange={(e) => set('subcategory', e.target.value)} disabled={ro || !cat}>
                         <option value="">—</option>
                         {(cat?.types ?? []).map((ty) => <option key={ty.key} value={ty.key}>{ty.name[lang]}</option>)}
-                    </select>
+                    </NativeSelect>
                 </Field>
                 <Field id="d-root" label={t('nis2.f.root_cause')}>
-                    <select id="d-root" className={SELECT} value={f.root_cause} onChange={(e) => set('root_cause', e.target.value)}>
+                    <NativeSelect id="d-root" className="w-full" value={f.root_cause} onChange={(e) => set('root_cause', e.target.value)}>
                         <option value="">{t('nis2.f.root_unknown')}</option>
                         {meta.taxonomy.root_causes.map((r) => <option key={r.key} value={r.key}>{r.name[lang]}</option>)}
-                    </select>
+                    </NativeSelect>
                 </Field>
                 <div className="hidden md:block" />
                 <Field id="d-occ" label={t('nis2.occurred_at')}><Input id="d-occ" type="datetime-local" value={f.occurred} onChange={(e) => set('occurred', e.target.value)} /></Field>
@@ -399,33 +399,33 @@ function DetailsTab({ org, x, meta, manager, onSave, saving }: {
                 <Field id="i-dur" label={t('nis2.i.duration')}><Input id="i-dur" type="number" min={0} value={f.impact.duration_minutes ?? ''} onChange={(e) => setImpact('duration_minutes', num(e.target.value))} /></Field>
                 <Field id="i-fin" label={t('nis2.i.financial')}><Input id="i-fin" type="number" min={0} value={f.impact.financial_eur ?? ''} onChange={(e) => setImpact('financial_eur', num(e.target.value))} /></Field>
                 <Field id="i-geo" label={t('nis2.i.geo')}>
-                    <select id="i-geo" className={SELECT} value={f.impact.geographic_spread ?? ''} onChange={(e) => setImpact('geographic_spread', e.target.value as Impact['geographic_spread'])}>
+                    <NativeSelect id="i-geo" className="w-full" value={f.impact.geographic_spread ?? ''} onChange={(e) => setImpact('geographic_spread', e.target.value as Impact['geographic_spread'])}>
                         <option value="">—</option>
                         {['local', 'regional', 'national', 'cross_border'].map((g) => <option key={g} value={g}>{t(`nis2.i.geo_${g}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                 </Field>
                 <Field id="i-mal" label={t('nis2.i.malicious')}>
-                    <select id="i-mal" className={SELECT} value={f.impact.malicious ?? ''} onChange={(e) => setImpact('malicious', e.target.value as Impact['malicious'])}>
+                    <NativeSelect id="i-mal" className="w-full" value={f.impact.malicious ?? ''} onChange={(e) => setImpact('malicious', e.target.value as Impact['malicious'])}>
                         <option value="">—</option>
                         {(['yes', 'no', 'unknown'] as const).map((v) => <option key={v} value={v}>{t(`nis2.answer.${v}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                 </Field>
                 <Field id="i-cb" label={t('nis2.i.cross_border')}>
-                    <select id="i-cb" className={SELECT} value={f.impact.cross_border === undefined ? '' : String(f.impact.cross_border)}
+                    <NativeSelect id="i-cb" className="w-full" value={f.impact.cross_border === undefined ? '' : String(f.impact.cross_border)}
                         onChange={(e) => setImpact('cross_border', e.target.value === '' ? undefined : e.target.value === 'true')}>
                         <option value="">—</option>
                         <option value="false">{t('common.no')}</option>
                         <option value="true">{t('common.yes')}</option>
-                    </select>
+                    </NativeSelect>
                 </Field>
                 {f.impact.cross_border && (
                     <Field id="i-states" label={t('nis2.i.states')} className="md:col-span-2"><Input id="i-states" value={f.states} onChange={(e) => set('states', e.target.value)} placeholder="DE, FR" /></Field>
                 )}
                 <Field id="i-safety" label={t('nis2.i.safety')}>
-                    <select id="i-safety" className={SELECT} value={f.impact.safety ?? ''} onChange={(e) => setImpact('safety', e.target.value as Impact['safety'])}>
+                    <NativeSelect id="i-safety" className="w-full" value={f.impact.safety ?? ''} onChange={(e) => setImpact('safety', e.target.value as Impact['safety'])}>
                         <option value="">—</option>
                         {['none', 'potential', 'actual'].map((v) => <option key={v} value={v}>{t(`nis2.i.safety_${v}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                 </Field>
                 <Field id="i-notes" label={t('nis2.i.notes')} className="md:col-span-3">
                     <Textarea id="i-notes" rows={2} value={f.impact.notes ?? ''} onChange={(e) => setImpact('notes', e.target.value)} />
@@ -438,18 +438,18 @@ function DetailsTab({ org, x, meta, manager, onSave, saving }: {
                 <RowsEditor label={t('nis2.a.assets')} help={t('nis2.a.assets_help')} rows={f.assets} ro={ro}
                     onChange={(rows) => set('assets', rows)} blank={{ kind: 'asset', label: '' }}
                     render={(a, upd) => (<>
-                        <select aria-label={t('nis2.a.kind')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={a.kind}
+                        <NativeSelect aria-label={t('nis2.a.kind')} value={a.kind}
                             onChange={(e) => upd({ ...a, kind: e.target.value as Asset['kind'] })}>
                             {['asset', 'system', 'service', 'site'].map((k) => <option key={k} value={k}>{t(`nis2.a.kind_${k}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                         <Input aria-label={t('nis2.a.label')} value={a.label} onChange={(e) => upd({ ...a, label: e.target.value })} className="flex-1" />
                     </>)} />
                 <RowsEditor label={t('nis2.iocs')} help={t('nis2.iocs_help')} rows={f.iocs} ro={ro} onChange={(rows) => set('iocs', rows)} blank={{ type: 'ip', value: '' }}
                     render={(i, upd) => (<>
-                        <select aria-label={t('nis2.ioc_type')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={i.type}
+                        <NativeSelect aria-label={t('nis2.ioc_type')} value={i.type}
                             onChange={(e) => upd({ ...i, type: e.target.value })}>
                             {meta.ioc_types.map((k) => <option key={k} value={k}>{k}</option>)}
-                        </select>
+                        </NativeSelect>
                         <Input aria-label={t('nis2.ioc_value')} value={i.value} onChange={(e) => upd({ ...i, value: e.target.value })} className="flex-1 font-mono" />
                         <Input aria-label={t('nis2.note')} value={i.note ?? ''} onChange={(e) => upd({ ...i, note: e.target.value })} className="w-48" placeholder={t('nis2.note')} />
                     </>)} />
@@ -560,9 +560,9 @@ function TimelineTab({ org, x, meta }: { org: number; x: Incident; meta: Meta })
     return (
         <div className="space-y-4">
             <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) add.mutate(); }}>
-                <select aria-label={t('nis2.kind')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}>
+                <NativeSelect aria-label={t('nis2.kind')} value={kind} onChange={(e) => setKind(e.target.value)}>
                     {meta.event_kinds.map((k) => <option key={k} value={k}>{t(`nis2.kinds.${k}`)}</option>)}
-                </select>
+                </NativeSelect>
                 <Input aria-label={t('nis2.when')} type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="w-52" />
                 <Input aria-label={t('nis2.what_happened')} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('nis2.what_happened')} className="min-w-64 flex-1" />
                 <Button type="submit" disabled={!text.trim() || add.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
@@ -601,9 +601,9 @@ function ActionsTab({ org, x, manager, me }: { org: number; x: Incident; manager
             <p className="text-sm text-muted-foreground">{t('nis2.act.help')}</p>
             {manager && (
                 <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (title.trim()) save.mutate({ body: { phase, title } }); }}>
-                    <select aria-label={t('nis2.act.phase')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={phase} onChange={(e) => setPhase(e.target.value as Phase)}>
+                    <NativeSelect aria-label={t('nis2.act.phase')} value={phase} onChange={(e) => setPhase(e.target.value as Phase)}>
                         {(['containment', 'eradication', 'recovery', 'lessons'] as Phase[]).map((p) => <option key={p} value={p}>{t(`nis2.act.phases.${p}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                     <Input aria-label={t('nis2.act.title')} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('nis2.act.placeholder')} className="min-w-64 flex-1" />
                     <Button type="submit" disabled={!title.trim() || save.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
                 </form>
@@ -622,11 +622,11 @@ function ActionsTab({ org, x, manager, me }: { org: number; x: Incident; manager
                                     <TableCell className="min-w-64 text-sm">{a.title}</TableCell>
                                     <TableCell className="text-sm">
                                         {manager ? (
-                                            <select aria-label={t('nis2.act.owner')} className="h-8 max-w-48 rounded-md border border-input bg-background px-2 text-sm" value={a.owner_id ?? 0}
+                                            <NativeSelect aria-label={t('nis2.act.owner')} className="max-w-48" value={a.owner_id ?? 0}
                                                 onChange={(e) => save.mutate({ aid: a.id, body: { owner_id: Number(e.target.value) } })}>
                                                 <option value={0}>—</option>
                                                 {(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                                            </select>
+                                            </NativeSelect>
                                         ) : (a.owner || '—')}
                                     </TableCell>
                                     <TableCell>
@@ -635,10 +635,10 @@ function ActionsTab({ org, x, manager, me }: { org: number; x: Incident; manager
                                         {a.overdue && <StatusBadge tone="critical" className="mt-1">{t('nis2.act.late')}</StatusBadge>}
                                     </TableCell>
                                     <TableCell>
-                                        <select aria-label={t('nis2.act.status')} disabled={!manager && a.owner_id !== me} className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                                        <NativeSelect aria-label={t('nis2.act.status')} disabled={!manager && a.owner_id !== me} 
                                             value={a.status} onChange={(e) => save.mutate({ aid: a.id, body: { status: e.target.value as Action['status'] } })}>
                                             {(['open', 'in_progress', 'done', 'cancelled'] as const).map((s) => <option key={s} value={s}>{t(`nis2.act.statuses.${s}`)}</option>)}
-                                        </select>
+                                        </NativeSelect>
                                     </TableCell>
                                 </TableRow>
                             ))}</TableBody>

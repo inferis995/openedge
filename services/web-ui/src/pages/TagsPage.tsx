@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import {
     ArrowDown, ArrowUp, Bell, Database, Download, FileSpreadsheet, History, Pencil, Plus, Settings2, Tags as TagsIcon,
     Trash2, Upload, WifiOff, X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useTags } from '@/hooks/useTags';
 import { tagsApi } from '@/api/tags';
 import { alarmsApi } from '@/api/alarms';
@@ -493,7 +493,7 @@ const TagsPage = () => {
                 })}
                 {filtersActive && (
                     <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={clearFilters}>
-                        <X size={14} aria-hidden /> {tr('tagsPage.clear_filters')}
+                        <X size={16} aria-hidden /> {tr('tagsPage.clear_filters')}
                     </Button>
                 )}
             </div>
@@ -562,8 +562,8 @@ const TagsPage = () => {
                                                         aria-label={tr('coreTables.tags.select_one', { name })} />
                                                     {selected && (
                                                         <div className="flex flex-col">
-                                                            <Button variant="ghost" size="icon" className="h-4 w-5 p-0" onClick={() => void handleMoveSingle(tag.id, 'up')} aria-label={tr('tagsPage.move_up')} title={tr('tagsPage.move_up')}><ArrowUp size={12} /></Button>
-                                                            <Button variant="ghost" size="icon" className="h-4 w-5 p-0" onClick={() => void handleMoveSingle(tag.id, 'down')} aria-label={tr('tagsPage.move_down')} title={tr('tagsPage.move_down')}><ArrowDown size={12} /></Button>
+                                                            <Button variant="ghost" size="icon" className="h-4 w-5 p-0" onClick={() => void handleMoveSingle(tag.id, 'up')} aria-label={tr('tagsPage.move_up')} title={tr('tagsPage.move_up')}><ArrowUp size={16} /></Button>
+                                                            <Button variant="ghost" size="icon" className="h-4 w-5 p-0" onClick={() => void handleMoveSingle(tag.id, 'down')} aria-label={tr('tagsPage.move_down')} title={tr('tagsPage.move_down')}><ArrowDown size={16} /></Button>
                                                         </div>
                                                     )}
                                                 </div>
@@ -582,7 +582,7 @@ const TagsPage = () => {
                                                         <span className="inline-flex shrink-0 items-center" title={(tag.historize_deadband ?? tag.deadband_value) != null
                                                             ? tr('tagsPage.history_on', { deadband: tag.historize_deadband ?? tag.deadband_value })
                                                             : tr('tagsPage.history_on_plain')}>
-                                                            <Database size={11} className="ml-0.5" aria-label={tr('tagsPage.history_on_plain')} />
+                                                            <Database size={16} className="ml-0.5" aria-label={tr('tagsPage.history_on_plain')} />
                                                         </span>
                                                     )}
                                                 </div>
@@ -598,7 +598,7 @@ const TagsPage = () => {
                                         {show('alarms') && (
                                             <TableCell className="hidden text-sm xl:table-cell">
                                                 {alarmDefsCount[tag.id]
-                                                    ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Bell size={13} aria-hidden />{tr('tagsPage.alarm_rules', { count: alarmDefsCount[tag.id] })}</span>
+                                                    ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Bell size={16} aria-hidden />{tr('tagsPage.alarm_rules', { count: alarmDefsCount[tag.id] })}</span>
                                                     : <span className="text-muted-foreground/60">—</span>}
                                             </TableCell>
                                         )}
@@ -644,7 +644,7 @@ const TagsPage = () => {
                                         <ValueText tag={tag} currentValue={cv} className="text-xl" />
                                         <div className="text-xs text-muted-foreground">
                                             {cv?.timestamp ? <span title={absoluteTime(cv.timestamp)}>{timeAgo(cv.timestamp, i18n.language)}</span> : tr('tagsPage.state_never')}
-                                            {alarmDefsCount[tag.id] ? <> · <Bell size={11} className="inline -mt-0.5" aria-hidden /> {alarmDefsCount[tag.id]}</> : null}
+                                            {alarmDefsCount[tag.id] ? <> · <Bell size={16} className="inline -mt-0.5" aria-hidden /> {alarmDefsCount[tag.id]}</> : null}
                                         </div>
                                     </div>
                                     <RowActions label={name} actions={rowActions(tag)} />

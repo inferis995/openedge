@@ -92,11 +92,11 @@ export function SnmpConfigSection({ value, onChange }: Props) {
         {field('trap_port', t('snmp.config.trap_port'), '1162', 'number')}
         {!v3 && field('trap_community', t('snmp.config.trap_community'), t('snmp.config.write_community_ph'))}
       </div>
-      <p className="text-[11px] text-muted-foreground">{t('snmp.config.trap_hint')}</p>
+      <p className="text-xs text-muted-foreground">{t('snmp.config.trap_hint')}</p>
       <div className="flex items-center justify-between rounded-md border p-3">
         <div>
           <Label>{t('snmp.config.writes')}</Label>
-          <p className="text-[11px] text-muted-foreground">{t('snmp.config.writes_hint')}</p>
+          <p className="text-xs text-muted-foreground">{t('snmp.config.writes_hint')}</p>
         </div>
         <Switch checked={value.writes_enabled === true} onCheckedChange={(v) => set('writes_enabled', v)} />
       </div>

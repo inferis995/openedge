@@ -13,7 +13,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Calendar, Clock, ChevronDown, SkipForward, Loader2 } from 'lucide-react';
+import { Calendar, Clock, ChevronDown, SkipForward, Loader2 } from '@/components/icons';
 import { TimePreset, TimeRange } from '@/types/trend';
 import { historyApi } from '@/api/history';
 import { toast } from 'sonner';
@@ -146,7 +146,7 @@ export const TimePicker: React.FC<TimePickerProps> = ({
                         key={preset.value}
                         onClick={() => handlePresetClick(preset.value)}
                         className={`px-2.5 py-1 text-xs font-medium rounded transition-all ${value.preset === preset.value
-                            ? 'bg-background text-primary shadow-xs'
+                            ? 'bg-background text-primary '
                             : 'text-muted-foreground hover:text-foreground'
                             }`}
                     >
@@ -169,7 +169,7 @@ export const TimePicker: React.FC<TimePickerProps> = ({
                         <SelectItem key={preset.value} value={preset.value}>
                             <div>
                                 <div className="font-medium">{t(preset.labelKey)}</div>
-                                <div className="text-[10px] text-muted-foreground">{t(preset.descriptionKey)}</div>
+                                <div className="text-xs text-muted-foreground">{t(preset.descriptionKey)}</div>
                             </div>
                         </SelectItem>
                     ))}
@@ -253,7 +253,7 @@ export const TimePicker: React.FC<TimePickerProps> = ({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="h-9 sm:h-6 text-[10px]"
+                                className="h-9 sm:h-6 text-xs"
                                 onClick={() => {
                                     const now = new Date();
                                     const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
@@ -268,7 +268,7 @@ export const TimePicker: React.FC<TimePickerProps> = ({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="h-9 sm:h-6 text-[10px]"
+                                className="h-9 sm:h-6 text-xs"
                                 onClick={() => {
                                     const now = new Date();
                                     const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
@@ -283,7 +283,7 @@ export const TimePicker: React.FC<TimePickerProps> = ({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="h-9 sm:h-6 text-[10px]"
+                                className="h-9 sm:h-6 text-xs"
                                 onClick={() => {
                                     const now = new Date();
                                     const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -298,7 +298,7 @@ export const TimePicker: React.FC<TimePickerProps> = ({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="h-9 sm:h-6 text-[10px]"
+                                className="h-9 sm:h-6 text-xs"
                                 onClick={() => {
                                     const now = new Date();
                                     const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ClipboardCheck, FileDown, PenLine } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, FileDown, PenLine } from '@/components/icons';
 
 import { complianceApi } from '@/api/compliance';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';

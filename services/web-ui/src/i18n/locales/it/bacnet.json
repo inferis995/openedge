@@ -105,7 +105,7 @@
         "template": "Tipo di impianto",
         "name": "Nome del sinottico",
         "hint": "Ogni ruolo è proposto dal nome del punto, dall'unità e dal tipo: controlla e correggi prima di creare.",
-        "none": "— nessuno —",
+        "none": "Nessuno",
         "create": "Crea sinottico ({{count}} punti)"
     }
 }

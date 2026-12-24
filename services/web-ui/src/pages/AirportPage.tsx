@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { DoorOpen, PlaneLanding, PlaneTakeoff, Plane, Receipt } from 'lucide-react';
+import { DoorOpen, PlaneLanding, PlaneTakeoff, Plane, Receipt } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -19,6 +19,7 @@ import { lastDays, num } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PageHeader } from '@/components/ui/page-header';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // The airport's board: the day's KPIs, the flights from the AODB, the AGL
 // and BHS systems, then where the plan comes from (the AODB connectors).
@@ -37,8 +38,8 @@ function FlightRow({ f }: { f: Flight }) {
         <TableRow className={cancelled ? 'opacity-60' : ''}>
             <TableCell>
                 {f.direction === 'A'
-                    ? <PlaneLanding className="h-4 w-4" aria-label={t('vx.airport.arrival')} />
-                    : <PlaneTakeoff className="h-4 w-4" aria-label={t('vx.airport.departure')} />}
+                    ? <PlaneLanding className="size-4" aria-label={t('vx.airport.arrival')} />
+                    : <PlaneTakeoff className="size-4" aria-label={t('vx.airport.departure')} />}
             </TableCell>
             <TableCell className={`font-medium ${cancelled ? 'line-through' : ''}`}>{f.flight}</TableCell>
             <TableCell>{f.airline}</TableCell>
@@ -82,8 +83,8 @@ export default function AirportPage() {
                 icon={Plane}
                 description={t('vx.airport.help')}
                 actions={<div className="flex flex-wrap gap-2">
-                    <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/airport/gates"><DoorOpen className="h-4 w-4" />{t('bld.air.gates')}</Link></Button>
-                    <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/airport/chargeback"><Receipt className="h-4 w-4" />{t('bld.air.chargeback')}</Link></Button>
+                    <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/airport/gates"><DoorOpen className="size-4" />{t('bld.air.gates')}</Link></Button>
+                    <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/airport/chargeback"><Receipt className="size-4" />{t('bld.air.chargeback')}</Link></Button>
                 </div>}
             />
             <KpiGrid className="xl:grid-cols-5">
@@ -96,12 +97,12 @@ export default function AirportPage() {
 
             <Section title={t('bld.air.board')} description={t('vx.airport.board_help')}>
                 <DataTableToolbar search={search} onSearch={setSearch} searchPlaceholder={t('vx.airport.search')}
-                    filters={<select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={dir} aria-label={t('vx.airport.direction')}
+                    filters={<NativeSelect value={dir} aria-label={t('vx.airport.direction')}
                         onChange={(e) => setDir(e.target.value as '' | 'A' | 'D')}>
                         <option value="">{t('vx.airport.all_flights')}</option>
                         <option value="A">{t('vx.airport.arrivals')}</option>
                         <option value="D">{t('vx.airport.departures')}</option>
-                    </select>} />
+                    </NativeSelect>} />
                 <QueryState isLoading={flights.isLoading} error={flights.error} onRetry={() => void flights.refetch()} errorTitle={t('vx.airport.load_failed')}>
                     {(flights.data ?? []).length === 0 ? (
                         <EmptyState icon={Plane} title={t('vx.airport.no_flights')} description={isAdmin ? t('vx.airport.no_flights_hint') : t('vx.airport.no_flights_user')} className="rounded-lg border" />

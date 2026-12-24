@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, ChevronDown, ChevronUp, Loader2, PlayCircle } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronUp, Loader2, PlayCircle } from '@/components/icons';
 import { toast } from 'sonner';
 
 import { systemApi, GlobalSettings } from '@/api/system';
@@ -14,6 +14,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import type { StatusTone } from '@/lib/status';
 import { Trans, useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // Byte sizes the way somebody reading a confirmation reads them. Exact figures
 // live in the audit log.
@@ -186,7 +187,7 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
         }
     };
 
-    const err = (m?: string) => m ? <p className="mt-1 flex items-center gap-1 text-xs text-destructive" role="alert"><AlertCircle size={12} aria-hidden />{m}</p> : null;
+    const err = (m?: string) => m ? <p className="mt-1 flex items-center gap-1 text-xs text-destructive" role="alert"><AlertCircle size={16} aria-hidden />{m}</p> : null;
 
     return (
         <div className="space-y-6">
@@ -204,11 +205,11 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
                         <>
                             <SettingsField id="bk-preset" label={t('backup.schedule')} help={preset === 'custom' ? t('settingsUx.backup.cron_help') : `Cron: ${preset}`}>
                                 <div className="space-y-2">
-                                    <select id="bk-preset" value={preset}
+                                    <NativeSelect id="bk-preset" value={preset}
                                         onChange={e => setPreset(e.target.value)}
-                                        className="flex h-10 w-full max-w-sm rounded-md border border-input bg-background px-3 py-2 text-sm">
+                                        className="w-full max-w-sm">
                                         {SCHEDULES.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
-                                    </select>
+                                    </NativeSelect>
                                     {preset === 'custom' && (
                                         <Input value={customCron} onChange={e => setCustomCron(e.target.value)} aria-label={t('backup.sched_custom')}
                                             placeholder="0 3 * * *" className="max-w-sm font-mono text-xs" aria-invalid={!!errCron} />
@@ -283,7 +284,7 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
                 <button type="button" onClick={toggleAudit} aria-expanded={showAudit}
                     className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
                     <span>{t('backup.audit')}</span>
-                    {showAudit ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    {showAudit ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
                 {showAudit && (
                     <div className="max-h-64 overflow-y-auto border-t">

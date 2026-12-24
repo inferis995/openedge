@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CalendarClock, CalendarRange, CheckCircle2, Crosshair, GanttChart, Play, Plus, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CalendarRange, CheckCircle2, Crosshair, GanttChart, Play, Plus, RefreshCw, Send, Trash2 } from '@/components/icons';
 import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
 
@@ -20,7 +20,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { Field, NativeSelect } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Gantt, GanttLegend, type GanttMode } from '@/components/scheduling/Gantt';
 import { OpDetails } from '@/components/scheduling/OpDetails';
 import { BlocksTab, MatrixTab, ResourcesTab } from '@/components/scheduling/PlanningData';
@@ -230,7 +231,7 @@ const SchedulingPage = () => {
                         <div className="flex flex-wrap items-end gap-3">
                             <div className="w-72">
                                 <Field label={t('sched.plan')}>
-                                    <NativeSelect value={planId ?? ''} onChange={(e) => selectPlan(Number(e.target.value))}>
+                                    <NativeSelect className="w-full" value={planId ?? ''} onChange={(e) => selectPlan(Number(e.target.value))}>
                                         {planList.map((p) => <option key={p.id} value={p.id}>{p.name} · {t(`sched.status.${p.status}`)}</option>)}
                                     </NativeSelect>
                                 </Field>
@@ -380,14 +381,14 @@ function NewPlanDialog({ open, onClose, onCreate, pending, defaults, basedOn }: 
                 }}>
                     <Field label={t('sched.name')}><Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder={t('sched.name_ph')} /></Field>
                     <Field label={t('sched.rule_label')}>
-                        <NativeSelect value={rule} onChange={(e) => setRule(e.target.value as Rule | '')}>
+                        <NativeSelect className="w-full" value={rule} onChange={(e) => setRule(e.target.value as Rule | '')}>
                             <option value="">{t('sched.default_of', { v: t(`sched.rule.${defaults?.default_rule ?? 'edd'}`) })}</option>
                             {(['edd', 'priority', 'setup'] as Rule[]).map((r) => <option key={r} value={r}>{t(`sched.rule.${r}`)}</option>)}
                         </NativeSelect>
                     </Field>
                     <p className="text-xs text-muted-foreground">{t(`sched.rule_help.${rule || defaults?.default_rule || 'edd'}`)}</p>
                     <Field label={t('sched.direction_label')}>
-                        <NativeSelect value={direction} onChange={(e) => setDirection(e.target.value as Direction | '')}>
+                        <NativeSelect className="w-full" value={direction} onChange={(e) => setDirection(e.target.value as Direction | '')}>
                             <option value="">{t('sched.default_of', { v: t(`sched.direction.${defaults?.default_direction ?? 'forward'}`) })}</option>
                             {(['forward', 'backward'] as Direction[]).map((d) => <option key={d} value={d}>{t(`sched.direction.${d}`)}</option>)}
                         </NativeSelect>

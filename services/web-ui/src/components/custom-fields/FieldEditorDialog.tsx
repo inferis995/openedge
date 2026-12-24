@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { History } from 'lucide-react';
+import { History } from '@/components/icons';
 import {
     customFieldsApi, FIELD_TYPES, type CustomEntityInfo, type CustomFieldDef, type CustomFieldInput as FieldBody, type CustomFieldType,
     type CustomRole,
@@ -14,11 +14,11 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { showApiError } from '@/lib/api-error-handler';
 import { checkValue, keyFromLabel, MEMBER_WRITES, type ClientError } from '@/lib/customFields';
-import { selectClass } from '@/lib/mesFormat';
 import { cn } from '@/lib/utils';
 import { CustomFieldInput } from './CustomFieldInput';
 import { CustomFieldsForm } from './CustomFieldsForm';
 import { OptionListEditor } from './OptionListEditor';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type Draft = FieldBody & { id?: number; version?: number };
 
@@ -161,10 +161,10 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
                             </div>
                             <div className="grid gap-1.5">
                                 <Label htmlFor="cfe-type">{t('customFields.settings.type')}</Label>
-                                <select id="cfe-type" className={selectClass} value={d.type} disabled={editing && usage > 0}
+                                <NativeSelect id="cfe-type" className="w-full" value={d.type} disabled={editing && usage > 0}
                                     onChange={(e) => set({ type: e.target.value as CustomFieldType, default: undefined, min: null, max: null })}>
                                     {FIELD_TYPES.map((ty) => <option key={ty} value={ty}>{t(`customFields.type.${ty}`)}</option>)}
-                                </select>
+                                </NativeSelect>
                                 <p className="text-xs text-muted-foreground">{editing && usage > 0 ? t('customFields.settings.type_fixed', { n: usage }) : t(`customFields.type_help.${d.type}`)}</p>
                             </div>
                         </div>
@@ -177,10 +177,10 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
                                 </div>
                                 <div className="grid gap-1.5">
                                     <Label htmlFor="cfe-dec">{t('customFields.settings.decimals')}</Label>
-                                    <select id="cfe-dec" className={selectClass} value={d.decimals ?? ''} onChange={(e) => set({ decimals: e.target.value === '' ? null : Number(e.target.value) })}>
+                                    <NativeSelect id="cfe-dec" className="w-full" value={d.decimals ?? ''} onChange={(e) => set({ decimals: e.target.value === '' ? null : Number(e.target.value) })}>
                                         <option value="">{t('customFields.settings.decimals_any')}</option>
                                         {[0, 1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
-                                    </select>
+                                    </NativeSelect>
                                 </div>
                             </div>
                         )}
@@ -216,11 +216,11 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
                         {d.type === 'link' && (
                             <div className="grid gap-1.5">
                                 <Label htmlFor="cfe-link">{t('customFields.settings.link_entity')}</Label>
-                                <select id="cfe-link" className={selectClass} value={d.link_entity ?? ''} disabled={editing && usage > 0}
+                                <NativeSelect id="cfe-link" className="w-full" value={d.link_entity ?? ''} disabled={editing && usage > 0}
                                     onChange={(e) => set({ link_entity: e.target.value as Draft['link_entity'] })}>
                                     <option value="">{t('customFields.choose')}</option>
                                     {linkTargets.map((e) => <option key={e.key} value={e.key}>{lang.startsWith('en') ? e.name.en : e.name.it}</option>)}
-                                </select>
+                                </NativeSelect>
                                 {err('link_entity')}
                             </div>
                         )}
@@ -267,23 +267,23 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
                             <div className="grid gap-3 sm:grid-cols-2">
                                 <div className="grid gap-1.5">
                                     <Label htmlFor="cfe-visible">{t('customFields.settings.visible')}</Label>
-                                    <select id="cfe-visible" className={selectClass} value={d.visible_roles.length === 1 && d.visible_roles[0] === 'admin' ? 'admin' : 'all'}
+                                    <NativeSelect id="cfe-visible" className="w-full" value={d.visible_roles.length === 1 && d.visible_roles[0] === 'admin' ? 'admin' : 'all'}
                                         onChange={(e) => set(e.target.value === 'admin'
                                             ? { visible_roles: ['admin'], editable_roles: [] }
                                             : { visible_roles: [] })}>
                                         <option value="all">{t('customFields.settings.visible_all')}</option>
                                         <option value="admin">{t('customFields.settings.visible_admin')}</option>
-                                    </select>
+                                    </NativeSelect>
                                 </div>
                                 <div className="grid gap-1.5">
                                     <Label htmlFor="cfe-editable">{t('customFields.settings.editable')}</Label>
-                                    <select id="cfe-editable" className={selectClass} disabled={d.visible_roles.includes('admin') && !d.visible_roles.includes('user')}
+                                    <NativeSelect id="cfe-editable" className="w-full" disabled={d.visible_roles.includes('admin') && !d.visible_roles.includes('user')}
                                         value={d.editable_roles.length === 0 ? 'default' : d.editable_roles.includes('user') ? 'user' : 'admin'}
                                         onChange={(e) => set({ editable_roles: e.target.value === 'default' ? [] : e.target.value === 'user' ? ['admin', 'user'] : ['admin'] })}>
                                         <option value="default">{operatorsDefault ? t('customFields.settings.editable_default_members') : t('customFields.settings.editable_default_admins')}</option>
                                         <option value="admin">{t('customFields.settings.editable_admin')}</option>
                                         <option value="user">{t('customFields.settings.editable_user')}</option>
-                                    </select>
+                                    </NativeSelect>
                                 </div>
                             </div>
                             {entity.states.length > 0 && (
@@ -328,11 +328,11 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
                     <aside className="space-y-3 rounded-lg border bg-muted/30 p-4 lg:sticky lg:top-0 lg:self-start" aria-label={t('customFields.settings.preview')}>
                         <div className="flex items-center justify-between gap-2">
                             <h3 className="text-sm font-semibold">{t('customFields.settings.preview')}</h3>
-                            <select aria-label={t('customFields.settings.preview_as')} className="h-8 rounded-md border bg-background px-2 text-xs" value={previewRole}
+                            <NativeSelect aria-label={t('customFields.settings.preview_as')} value={previewRole}
                                 onChange={(e) => setPreviewRole(e.target.value as CustomRole)}>
                                 <option value="admin">{t('customFields.settings.as_admin')}</option>
                                 <option value="user">{t('customFields.settings.as_user')}</option>
-                            </select>
+                            </NativeSelect>
                         </div>
                         <p className="text-xs text-muted-foreground">{t('customFields.settings.preview_help')}</p>
                         <div className="rounded-md border bg-background p-3" data-testid="field-preview">

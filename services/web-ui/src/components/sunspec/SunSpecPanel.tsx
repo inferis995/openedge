@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download, Search } from 'lucide-react';
+import { Download, Search } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -50,7 +50,7 @@ export function SunSpecPanel({ gatewayId, gatewayName, open, onClose }: Props) {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {dev && dev.manufacturer && <Badge variant="outline">{dev.manufacturer} {dev.model} · {dev.serial}</Badge>}
           {data?.discovery && <Badge variant="outline">{data.discovery.status}{data.discovery.error ? `: ${data.discovery.error}` : ''}</Badge>}
-          {isAdmin && <Button size="sm" onClick={() => discover.mutate()} disabled={discover.isPending}><Search className="h-3.5 w-3.5 mr-1" />{t('sunspec.discover')}</Button>}
+          {isAdmin && <Button size="sm" onClick={() => discover.mutate()} disabled={discover.isPending}><Search className="size-4 mr-1" />{t('sunspec.discover')}</Button>}
           {message && <span className="text-muted-foreground">{message}</span>}
         </div>
         {(data?.models ?? []).length === 0 && <div className="text-sm text-muted-foreground">{t('sunspec.none')}</div>}
@@ -58,10 +58,10 @@ export function SunSpecPanel({ gatewayId, gatewayName, open, onClose }: Props) {
           <div key={m.address} className="rounded-md border p-3 space-y-2">
             <div className="flex items-center gap-2 text-sm font-medium">
               {t('sunspec.model', { id: m.id })} {m.name && <span className="text-muted-foreground font-normal">{m.name}</span>}
-              <span className="text-[11px] text-muted-foreground font-normal">@{m.address} · L {m.length}</span>
+              <span className="text-xs text-muted-foreground font-normal">@{m.address} · L {m.length}</span>
               {isAdmin && m.known && m.id !== 1 && (
                 <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" onClick={() => importModel.mutate(m.id)}>
-                  <Download className="h-3.5 w-3.5 mr-1" />{t('sunspec.import')}
+                  <Download className="size-4 mr-1" />{t('sunspec.import')}
                 </Button>
               )}
             </div>

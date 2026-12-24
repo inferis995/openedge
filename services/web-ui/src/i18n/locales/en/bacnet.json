@@ -105,7 +105,7 @@
         "template": "Equipment type",
         "name": "Synoptic name",
         "hint": "Each role is proposed from the point's name, unit and kind: check and correct before creating.",
-        "none": "— none —",
+        "none": "None",
         "create": "Create synoptic ({{count}} points)"
     }
 }

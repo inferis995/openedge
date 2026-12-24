@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Eye, KeyRound, Pause, PenLine, Play, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { Copy, Eye, KeyRound, Pause, PenLine, Play, Plus, RotateCw, Trash2 } from '@/components/icons';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -122,7 +122,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                     />
                 </div>
                 <Button className="gap-2" onClick={() => create.mutate()} disabled={!description.trim() || create.isPending}>
-                    <Plus size={14} /> {t('mqttClients.create')}
+                    <Plus size={16} /> {t('mqttClients.create')}
                 </Button>
             </div>
 
@@ -139,7 +139,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                             <span className="w-28 shrink-0 text-xs text-muted-foreground">{label}</span>
                             <code className="flex-1 font-mono text-xs break-all">{value}</code>
                             <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={t('mqttClients.copy')} onClick={() => copy(value)}>
-                                <Copy size={13} />
+                                <Copy size={16} />
                             </Button>
                         </div>
                     ))}
@@ -167,11 +167,11 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                 <TableCell className="font-mono text-xs">{c.username}</TableCell>
                                 <TableCell className="text-xs text-muted-foreground">{new Date(c.created_at).toLocaleDateString(i18n.language)}</TableCell>
                                 <TableCell>
-                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${!c.on_broker ? 'bg-status-critical/10 text-status-critical' : c.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
+                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ${!c.on_broker ? 'bg-status-critical/10 text-status-critical' : c.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
                                         {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
                                     </span>
                                     {c.can_write && (
-                                        <span className="ml-1 inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-status-warning/10 text-status-warning">
+                                        <span className="ml-1 inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-status-warning/10 text-status-warning">
                                             {t('mqttClients.can_write')}
                                         </span>
                                     )}
@@ -193,7 +193,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                             })) reveal.mutate(c.id);
                                         }}
                                     >
-                                        <Eye size={14} />
+                                        <Eye size={16} />
                                     </Button>
                                     <Button
                                         variant="ghost"
@@ -203,7 +203,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                         title={t('mqttClients.rotate')}
                                         onClick={() => { setRotateTarget({ id: c.id, description: c.description }); setRotateMode('generate'); setRotatePw(''); }}
                                     >
-                                        <RotateCw size={14} />
+                                        <RotateCw size={16} />
                                     </Button>
                                     <Button
                                         variant="ghost"
@@ -214,7 +214,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                         disabled={toggle.isPending}
                                         onClick={() => toggle.mutate({ id: c.id, enabled: !c.enabled })}
                                     >
-                                        {c.enabled ? <Pause size={14} /> : <Play size={14} />}
+                                        {c.enabled ? <Pause size={16} /> : <Play size={16} />}
                                     </Button>
                                     <Button
                                         variant="ghost"
@@ -231,7 +231,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                             })) writeGrant.mutate({ id: c.id, canWrite: !c.can_write });
                                         }}
                                     >
-                                        <PenLine size={14} />
+                                        <PenLine size={16} />
                                     </Button>
                                     <Button
                                         variant="ghost"
@@ -247,7 +247,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                             })) remove.mutate(c.id);
                                         }}
                                     >
-                                        <Trash2 size={14} />
+                                        <Trash2 size={16} />
                                     </Button>
                                     </div>
                                 </TableCell>

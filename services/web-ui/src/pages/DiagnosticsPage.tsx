@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Activity, CheckCircle, Cpu, Database, HardDrive, MemoryStick, Network as NetIcon, ServerCog, XCircle } from 'lucide-react';
+import { Activity, CheckCircle, Cpu, Database, HardDrive, MemoryStick, Network as NetIcon, ServerCog, XCircle } from '@/components/icons';
 
 import { diagnosticsApi, DiskInfo, NetworkIfInfo, ServiceHealth } from '@/api/diagnostics';
 import { healthApi, SystemHealth } from '@/api/health';
@@ -64,7 +64,7 @@ const Card = ({ icon, title, children }: { icon: React.ReactNode; title: string;
 );
 
 const StatusIcon = ({ ok }: { ok: boolean }) =>
-    ok ? <CheckCircle size={14} className="text-status-good" /> : <XCircle size={14} className="text-status-critical" />;
+    ok ? <CheckCircle size={16} className="text-status-good" /> : <XCircle size={16} className="text-status-critical" />;
 
 const SystemHealthSection = ({ health }: { health: SystemHealth }) => {
     const { t } = useTranslation();
@@ -74,7 +74,7 @@ const SystemHealthSection = ({ health }: { health: SystemHealth }) => {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div className="rounded-md border bg-card p-3 flex flex-col gap-1">
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Database size={12} /> {t('diagnosticsPage.db')}
+                    <Database size={16} /> {t('diagnosticsPage.db')}
                 </div>
                 <div className="flex items-center gap-1">
                     <StatusIcon ok={health.db.ok} />
@@ -85,7 +85,7 @@ const SystemHealthSection = ({ health }: { health: SystemHealth }) => {
 
             <div className="rounded-md border bg-card p-3 flex flex-col gap-1">
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Database size={12} /> Redis
+                    <Database size={16} /> Redis
                 </div>
                 {health.redis ? (
                     <>
@@ -102,7 +102,7 @@ const SystemHealthSection = ({ health }: { health: SystemHealth }) => {
 
             <div className="rounded-md border bg-card p-3 flex flex-col gap-1">
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <MemoryStick size={12} /> {t('diagnosticsPage.memory')}
+                    <MemoryStick size={16} /> {t('diagnosticsPage.memory')}
                 </div>
                 <span className="text-sm font-medium">{health.memory.alloc_mb.toFixed(1)} MB</span>
                 <span className="text-xs text-muted-foreground">{t('diagnosticsPage.gc_runs', { n: health.memory.num_gc })}</span>
@@ -110,7 +110,7 @@ const SystemHealthSection = ({ health }: { health: SystemHealth }) => {
 
             <div className="rounded-md border bg-card p-3 flex flex-col gap-1">
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Activity size={12} /> {t('diagnosticsPage.goroutines')}
+                    <Activity size={16} /> {t('diagnosticsPage.goroutines')}
                 </div>
                 <span className="text-sm font-medium">{health.goroutines}</span>
                 <span className="text-xs text-muted-foreground">{t('diagnosticsPage.active')}</span>
@@ -118,7 +118,7 @@ const SystemHealthSection = ({ health }: { health: SystemHealth }) => {
 
             <div className="rounded-md border bg-card p-3 flex flex-col gap-1">
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <ServerCog size={12} /> {t('diagnosticsPage.uptime')}
+                    <ServerCog size={16} /> {t('diagnosticsPage.uptime')}
                 </div>
                 <span className="text-sm font-medium">{formatDuration(health.uptime_seconds)}</span>
                 <span className="text-xs text-muted-foreground">{t('diagnosticsPage.api_process')}</span>

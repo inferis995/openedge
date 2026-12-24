@@ -31,7 +31,9 @@
     "select_area": "Scegli l'area",
     "refresh": "Aggiorna",
     "hide": "Nascondi",
-    "show": "Mostra"
+    "show": "Mostra",
+    "clear_search": "Svuota la ricerca",
+    "optional": "facoltativo"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -90,8 +92,9 @@
     "open_menu": "Apri il menu",
     "context": "Contesto:",
     "clear_context": "Togli il filtro di contesto",
-    "mqtt_connected": "MQTT connesso",
-    "mqtt_disconnected": "MQTT non connesso",
+    "mqtt_connected": "In tempo reale",
+    "mqtt_disconnected": "Valori fermi",
+    "mqtt_connecting": "Connessione ai valori…",
     "mqtt_connected_hint": "I valori in tempo reale arrivano al browser",
     "mqtt_disconnected_hint": "I valori in tempo reale non arrivano: controlla la rete o il broker MQTT",
     "search_placeholder": "Cerca una pagina…",

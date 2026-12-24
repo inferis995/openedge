@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { FileUp } from 'lucide-react';
+import { FileUp } from '@/components/icons';
 import { otApi, type AdvisoryImport, type ApplyStats, type Preview, type ZeekStats } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { NativeSelect } from '@/components/ui/native-select';
 
 function FilePick({ id, accept, multiple, onFiles, label }: { id: string; accept: string; multiple?: boolean; onFiles: (f: File[]) => void; label: string }) {
     return (
@@ -79,12 +80,12 @@ export function CsvImportDialog({ org, onClose }: { org: number; onClose: () => 
                                     <TableRow>{preview.headers.map((h, i) => (
                                         <TableHead key={i} className="min-w-36 align-top">
                                             <div className="py-1 text-xs font-semibold">{h || `#${i + 1}`}</div>
-                                            <select aria-label={t('ota.import.map_column', { column: h || i + 1 })}
-                                                className="mb-1 h-8 w-full rounded-md border border-input bg-background px-1 text-xs"
+                                            <NativeSelect aria-label={t('ota.import.map_column', { column: h || i + 1 })}
+                                                className="mb-1 w-full"
                                                 value={mapping[String(i)] ?? ''} onChange={(e) => setMapping((m) => ({ ...m, [String(i)]: e.target.value }))}>
                                                 <option value="">{t('ota.import.skip')}</option>
                                                 {preview.targets.map((x) => <option key={x.key} value={x.key}>{en ? x.en : x.it}</option>)}
-                                            </select>
+                                            </NativeSelect>
                                         </TableHead>
                                     ))}</TableRow>
                                 </TableHeader>

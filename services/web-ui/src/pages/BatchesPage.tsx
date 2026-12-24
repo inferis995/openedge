@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, FileDown, FlaskConical, Link2, MessageSquarePlus, Package, Plus, Search, ShieldCheck, ShieldX } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileDown, FlaskConical, Link2, MessageSquarePlus, Package, Plus, Search, ShieldCheck, ShieldX } from '@/components/icons';
 
 import { batchApi, type Batch, type BatchState, type PhaseRun, type Version } from '@/api/batch';
 import { mesApi } from '@/api/mes';
@@ -20,7 +20,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
-import { Field, NativeSelect, Progress } from '@/components/mes/common';
+import { Field, Progress } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { BatchStateBadge, CommandBar, ConfirmDialog, ProcedureView } from '@/components/batch/BatchParts';
 import { cn } from '@/lib/utils';
 
@@ -57,7 +58,7 @@ function BatchList() {
                 <div className="inline-flex rounded-lg bg-muted p-1" role="tablist">
                     {FILTERS.map((f) => (
                         <button key={f.key} type="button" role="tab" aria-selected={filter === f.key}
-                            className={cn('rounded-md px-3 py-1.5 text-sm', filter === f.key ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground')}
+                            className={cn('rounded-md px-3 py-1.5 text-sm', filter === f.key ? 'bg-background font-medium ' : 'text-muted-foreground')}
                             onClick={() => setFilter(f.key)}>{t(`batch.filter.${f.key}`)}</button>
                     ))}
                 </div>
@@ -160,7 +161,7 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
                 </DialogHeader>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={t('batch.recipe')}>
-                        <NativeSelect value={rid} onChange={(e) => { setRid(e.target.value ? Number(e.target.value) : ''); setUnits({}); setParams({}); }} aria-label={t('batch.recipe')}>
+                        <NativeSelect className="w-full" value={rid} onChange={(e) => { setRid(e.target.value ? Number(e.target.value) : ''); setUnits({}); setParams({}); }} aria-label={t('batch.recipe')}>
                             <option value="">{t('batch.pick_recipe')}</option>
                             {approved.map((r) => <option key={r.id} value={r.id}>{r.code} — {r.name} (v{r.approved?.version})</option>)}
                         </NativeSelect>
@@ -172,7 +173,7 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
                         <Input inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} placeholder={version ? String(version.batch_size) : ''} />
                     </Field>
                     <Field label={t('batch.order')}>
-                        <NativeSelect value={order} onChange={(e) => setOrder(e.target.value ? Number(e.target.value) : '')} aria-label={t('batch.order')}>
+                        <NativeSelect className="w-full" value={order} onChange={(e) => setOrder(e.target.value ? Number(e.target.value) : '')} aria-label={t('batch.order')}>
                             <option value="">{t('batch.order_new')}</option>
                             {orders.map((o) => <option key={o.id} value={o.id}>{o.code} · {o.item}</option>)}
                         </NativeSelect>
@@ -205,7 +206,7 @@ function UnitsAndFormula({ version, classes, units, setUnits, params, setParams 
                     return (
                         <div key={up.key} className="grid items-center gap-2 sm:grid-cols-[1fr_1fr]">
                             <span className="text-sm">{up.name} <span className="text-muted-foreground">({cl?.name ?? '?'})</span></span>
-                            <NativeSelect value={units[up.key] ?? (list.length === 1 ? list[0].asset_id : '')} aria-label={up.name}
+                            <NativeSelect className="w-full" value={units[up.key] ?? (list.length === 1 ? list[0].asset_id : '')} aria-label={up.name}
                                 onChange={(e) => setUnits({ ...units, [up.key]: Number(e.target.value) })}>
                                 {list.length !== 1 && <option value="">{t('batch.pick_unit')}</option>}
                                 {list.map((u) => <option key={u.asset_id} value={u.asset_id}>{u.asset_name}{u.busy ? ` — ${t('batch.busy', { code: u.busy })}` : ''}</option>)}
@@ -332,7 +333,7 @@ function Summary({ b }: { b: Batch }) {
                 <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{t('batch.ended')}</div><div className="text-sm">{fmtTime(b.ended_at)}</div></div>
                 <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{t('batch.record')}</div>
                     <div className="text-sm">{b.released_at ? <span className="text-status-good">{t('batch.released_by', { who: b.released_by })}</span> : t('batch.events', { count: b.ebr_seq })}</div>
-                    <div className="truncate font-mono text-[10px] text-muted-foreground" title={b.ebr_hash}>{b.ebr_hash.slice(0, 16)}…</div></div>
+                    <div className="truncate font-mono text-xs text-muted-foreground" title={b.ebr_hash}>{b.ebr_hash.slice(0, 16)}…</div></div>
             </div>
         </div>
     );
@@ -495,12 +496,12 @@ function DeviationsTab({ b }: { b: Batch }) {
                     <DialogHeader><DialogTitle>{t('batch.add_deviation')}</DialogTitle></DialogHeader>
                     <div className="grid gap-3">
                         <Field label={t('batch.severity_label')}>
-                            <NativeSelect value={sev} onChange={(e) => setSev(e.target.value)}>
+                            <NativeSelect className="w-full" value={sev} onChange={(e) => setSev(e.target.value)}>
                                 {['minor', 'major', 'critical'].map((s) => <option key={s} value={s}>{t(`batch.severity.${s}`)}</option>)}
                             </NativeSelect>
                         </Field>
                         <Field label={t('batch.phase')}>
-                            <NativeSelect value={phase} onChange={(e) => setPhase(e.target.value)}>
+                            <NativeSelect className="w-full" value={phase} onChange={(e) => setPhase(e.target.value)}>
                                 <option value="">—</option>
                                 {(b.phases ?? []).map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
                             </NativeSelect>
@@ -550,7 +551,7 @@ function RecordTab({ b }: { b: Batch }) {
                                 <span className="min-w-0">
                                     <span className="font-medium">{t(`batch.event.${e.kind}`, e.kind)}</span>{e.phase_key && <span className="text-muted-foreground"> · {e.phase_key}</span>}
                                     <span className="block truncate text-xs text-muted-foreground" title={JSON.stringify(e.data)}>{eventText(e.data)}</span>
-                                    <span className="block truncate font-mono text-[10px] text-muted-foreground" title={e.hash}>{e.hash}</span>
+                                    <span className="block truncate font-mono text-xs text-muted-foreground" title={e.hash}>{e.hash}</span>
                                 </span>
                             </li>
                         ))}

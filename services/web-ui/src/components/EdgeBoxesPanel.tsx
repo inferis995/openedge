@@ -9,7 +9,7 @@ import {
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { AlertTriangle, Check, Pencil, Server, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Pencil, Server, Trash2, X } from '@/components/icons';
 import { edgeAgentsApi, EdgeAgent, EdgeAgentScope } from '@/api/edgeAgents';
 import { showApiSuccess, showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
@@ -93,7 +93,7 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
 
             {data.unpolled_gateways > 0 && (
                 <div className="flex items-start gap-2 rounded-lg border border-status-warning/50 bg-status-warning/10 p-3 text-xs">
-                    <AlertTriangle size={14} className="mt-0.5 text-status-warning" />
+                    <AlertTriangle size={16} className="mt-0.5 text-status-warning" />
                     <span>
                         <strong>{t('edgeBoxes.unpolled', { count: data.unpolled_gateways })}</strong>{' '}
                         {t('edgeBoxes.unpolled_hint')}
@@ -131,11 +131,11 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
                                                 />
                                                 <Button size="icon" variant="ghost" aria-label={t('edgeBoxes.save_name')}
                                                     onClick={() => update.mutate({ id: a.id, name: draftName })}>
-                                                    <Check size={14} />
+                                                    <Check size={16} />
                                                 </Button>
                                                 <Button size="icon" variant="ghost" aria-label={t('common.cancel')}
                                                     onClick={() => setEditing(null)}>
-                                                    <X size={14} />
+                                                    <X size={16} />
                                                 </Button>
                                             </div>
                                         ) : (
@@ -143,12 +143,12 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
                                                 <span className="font-medium">{a.name}</span>
                                                 <Button size="icon" variant="ghost" aria-label={t('edgeBoxes.rename')}
                                                     onClick={() => { setEditing(a.id); setDraftName(a.name); }}>
-                                                    <Pencil size={12} />
+                                                    <Pencil size={16} />
                                                 </Button>
                                             </div>
                                         )}
                                         {a.agent_version && (
-                                            <span className="text-[11px] text-muted-foreground">v{a.agent_version}</span>
+                                            <span className="text-xs text-muted-foreground">v{a.agent_version}</span>
                                         )}
                                     </TableCell>
                                     <TableCell>
@@ -182,7 +182,7 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
                                                     remove.mutate(a.id);
                                                 }
                                             }}>
-                                            <Trash2 size={14} className="text-destructive" />
+                                            <Trash2 size={16} className="text-destructive" />
                                         </Button>
                                     </TableCell>
                                 </TableRow>
@@ -191,7 +191,7 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
                     </Table>
                 </div>
             )}
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
                 {t('edgeBoxes.scope_all_hint')}
             </p>
         </div>

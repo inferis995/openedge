@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { WOPriority, WOStatus } from '@/api/buildings';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { KpiTile } from '@/components/verticals/kit';
-import { severityTone, type StatusTone } from '@/lib/status';
+import { PriorityLabel, type PriorityLevel } from '@/components/ui/priority-mark';
+import { severityPriority, type StatusTone } from '@/lib/status';
 
 export function Tile({ label, value, unit, tone, help, period }: {
     label: string; value: string; unit?: string; tone?: 'bad' | 'good'; help?: ReactNode; period?: ReactNode;
@@ -15,18 +16,18 @@ export function Tile({ label, value, unit, tone, help, period }: {
 
 export function SeverityBadge({ severity }: { severity: string }) {
     const { t } = useTranslation();
-    return <ToneBadge tone={severityTone(severity)}>{t(`bld.severity.${severity}`, { defaultValue: severity })}</ToneBadge>;
+    return <PriorityLabel level={severityPriority(severity)}>{t(`bld.severity.${severity}`, { defaultValue: severity })}</PriorityLabel>;
 }
 
-const PRIORITY_TONE: Record<WOPriority, StatusTone> = { urgent: 'critical', high: 'warning', medium: 'info', low: 'neutral' };
+const PRIORITY_LEVEL: Record<WOPriority, PriorityLevel> = { urgent: 1, high: 2, medium: 3, low: 4 };
 
 export function PriorityBadge({ priority }: { priority: WOPriority }) {
     const { t } = useTranslation();
-    return <ToneBadge tone={PRIORITY_TONE[priority]} pulse={priority === 'urgent'}>{t(`bld.cmms.priority.${priority}`)}</ToneBadge>;
+    return <PriorityLabel level={PRIORITY_LEVEL[priority]}>{t(`bld.cmms.priority.${priority}`)}</PriorityLabel>;
 }
 
 const STATUS_TONE: Record<WOStatus, StatusTone> = {
-    open: 'warning', assigned: 'info', in_progress: 'good', on_hold: 'warning', completed: 'info', closed: 'neutral', cancelled: 'neutral',
+    open: 'warning', assigned: 'info', in_progress: 'good', on_hold: 'warning', completed: 'neutral', closed: 'neutral', cancelled: 'neutral',
 };
 
 export function StatusBadge({ status }: { status: WOStatus }) {

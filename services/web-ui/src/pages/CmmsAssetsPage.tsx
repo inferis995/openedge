@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, SlidersHorizontal, Wrench } from 'lucide-react';
+import { Plus, SlidersHorizontal, Wrench } from '@/components/icons';
 import { toast } from 'sonner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -26,6 +26,7 @@ import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/compone
 import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
 import { useCustomForm } from '@/components/custom-fields/useCustomForm';
 import { useCustomList } from '@/components/custom-fields/useCustomList';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // The asset registry (linked to the machines, the HVAC units and the
 // gates), its maintenance plans with where each stands, and its
@@ -131,13 +132,13 @@ export default function CmmsAssetsPage() {
                             <div className="md:col-span-2"><Label>{t('bld.name')}</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
                             <div><Label>{t('bld.cmms.machine')}</Label><MachineSelect value={machine ? Number(machine) : ''} onChange={v => setMachine(v === '' ? '' : String(v))} /></div>
                             <div><Label>{t('bld.cmms.hvac_unit')}</Label>
-                                <select className="h-9 w-full rounded-md border bg-background px-2" value={unit} onChange={e => setUnit(e.target.value)}>
+                                <NativeSelect className="w-full" value={unit} onChange={e => setUnit(e.target.value)}>
                                     <option value="">—</option>
                                     {(units.data ?? []).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                                </select></div>
+                                </NativeSelect></div>
                             <div className="flex gap-2">
                                 <div className="flex-1"><Label>{t('bld.cmms.run_hours_tag')}</Label><TagSelect value={runTag ? Number(runTag) : ''} onChange={v => setRunTag(v === '' ? '' : String(v))} /></div>
-                                <Button onClick={() => { if (cf.validate()) addAsset.mutate(); }} disabled={!code || !name} aria-label={t('vx.cmms.add_asset')}><Plus className="h-4 w-4" /></Button>
+                                <Button onClick={() => { if (cf.validate()) addAsset.mutate(); }} disabled={!code || !name} aria-label={t('vx.cmms.add_asset')}><Plus className="size-4" /></Button>
                             </div>
                         </div>
                         {cf.has && <CustomFieldsForm {...cf.formProps} idPrefix="asset-cf" />}
@@ -153,24 +154,24 @@ export default function CmmsAssetsPage() {
                         <div className="grid grid-cols-2 md:grid-cols-6 gap-2 items-end text-sm">
                             <div>
                                 <Label>{t('bld.cmms.asset')}</Label>
-                                <select className="w-full rounded-md border bg-background p-2" value={plan.asset_id ?? ''} onChange={e => setPlan({ ...plan, asset_id: Number(e.target.value) })}>
+                                <NativeSelect className="w-full" value={plan.asset_id ?? ''} onChange={e => setPlan({ ...plan, asset_id: Number(e.target.value) })}>
                                     <option value="">—</option>
                                     {(assets.data ?? []).map(a => <option key={a.id} value={a.id}>{a.code}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="md:col-span-2"><Label>{t('bld.cmms.title_field')}</Label><Input value={plan.title ?? ''} onChange={e => setPlan({ ...plan, title: e.target.value })} /></div>
                             <div>
                                 <Label>{t('bld.cmms.plan_kind')}</Label>
-                                <select className="w-full rounded-md border bg-background p-2" value={plan.kind} onChange={e => setPlan({ ...plan, kind: e.target.value as CmmsPlan['kind'] })}>
+                                <NativeSelect className="w-full" value={plan.kind} onChange={e => setPlan({ ...plan, kind: e.target.value as CmmsPlan['kind'] })}>
                                     {(['calendar', 'run_hours', 'cycles'] as const).map(k => <option key={k} value={k}>{t(`bld.cmms.kind.${k}`)}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div>
                                 <Label>{plan.kind === 'calendar' ? t('bld.cmms.every_days') : t('bld.cmms.every_value')}</Label>
                                 <Input type="number" value={(plan.kind === 'calendar' ? plan.interval_days : plan.interval_value) ?? ''}
                                     onChange={e => setPlan(plan.kind === 'calendar' ? { ...plan, interval_days: Number(e.target.value) } : { ...plan, interval_value: Number(e.target.value) })} />
                             </div>
-                            <Button onClick={() => addPlan.mutate()} disabled={!plan.asset_id || !plan.title} aria-label={t('vx.cmms.add_plan')}><Plus className="h-4 w-4" /></Button>
+                            <Button onClick={() => addPlan.mutate()} disabled={!plan.asset_id || !plan.title} aria-label={t('vx.cmms.add_plan')}><Plus className="size-4" /></Button>
                         </div>
                     )}
                     <Table>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3 } from '@/components/icons';
 import { qualityApi, type ParetoBar } from '@/api/qualityNc';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
@@ -14,6 +14,7 @@ import { money } from '@/lib/qualityNc';
 import { fmtNum } from '@/lib/mesFormat';
 import { daysAgoIso } from '@/lib/verticals';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const GROUPS = ['defect', 'machine', 'article', 'supplier', 'source', 'category'] as const;
 const METRICS = ['count', 'qty', 'cost'] as const;
@@ -54,13 +55,12 @@ export default function QualityDashboardPage() {
     const rate = (r: number | null | undefined) => (r == null ? '—' : fmtNum(r, 0));
     const bars = pareto.data?.bars ?? [];
     const months = k?.copq_by_month ?? [];
-    const sel = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
     return (
         <div className="space-y-5">
             <PageHeader title={t('qnc.dash.title')} icon={BarChart3} description={t('qnc.dash.help')}
-                actions={<select aria-label={t('qnc.dash.period')} className={sel} value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                actions={<NativeSelect aria-label={t('qnc.dash.period')} value={days} onChange={(e) => setDays(Number(e.target.value))}>
                     {[30, 90, 180, 365].map((d) => <option key={d} value={d}>{t('qnc.last_days', { count: d })}</option>)}
-                </select>} />
+                </NativeSelect>} />
             <QueryState isLoading={kpis.isLoading} error={kpis.error} onRetry={() => void kpis.refetch()} skeleton="cards">
                 <KpiGrid>
                     <KpiTile label={t('qnc.kpi.opened')} value={String(k?.opened ?? '—')} period={period} />
@@ -73,12 +73,12 @@ export default function QualityDashboardPage() {
             </QueryState>
             <Section title={t('qnc.dash.pareto')} description={t('qnc.dash.pareto_help')}
                 actions={<div className="flex flex-wrap gap-2">
-                    <select aria-label={t('qnc.dash.group_by')} className={sel} value={group} onChange={(e) => setGroup(e.target.value as (typeof GROUPS)[number])}>
+                    <NativeSelect aria-label={t('qnc.dash.group_by')} value={group} onChange={(e) => setGroup(e.target.value as (typeof GROUPS)[number])}>
                         {GROUPS.map((g) => <option key={g} value={g}>{t(`qnc.dash.by.${g}`)}</option>)}
-                    </select>
-                    <select aria-label={t('qnc.dash.metric')} className={sel} value={metric} onChange={(e) => setMetric(e.target.value as (typeof METRICS)[number])}>
+                    </NativeSelect>
+                    <NativeSelect aria-label={t('qnc.dash.metric')} value={metric} onChange={(e) => setMetric(e.target.value as (typeof METRICS)[number])}>
                         {METRICS.map((m) => <option key={m} value={m}>{t(`qnc.dash.metric_name.${m}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                 </div>}>
                 {bars.length === 0 ? <EmptyState icon={BarChart3} title={t('qnc.dash.no_data')} className="rounded-md border" /> : (
                     <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">

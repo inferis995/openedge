@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Plus, ShieldCheck, Trash2, UserCheck } from 'lucide-react';
+import { BookOpen, Plus, ShieldCheck, Trash2, UserCheck } from '@/components/icons';
 import { assessmentApi, type Question } from '@/api/assessment';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,7 @@ import { tx } from '@/lib/assessment';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * Impostazioni › Moduli › Assessment: who runs the organization's
@@ -101,10 +102,10 @@ export default function AssessmentSettingsPage() {
                 {isAdmin && (
                     <div className="flex flex-wrap items-end gap-2">
                         <div className="grid gap-1"><Label htmlFor="asm-assign">{t('asm.set.assign')}</Label>
-                            <select id="asm-assign" className="h-9 min-w-64 rounded-md border border-input bg-background px-2 text-sm" value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')}>
+                            <NativeSelect id="asm-assign" className="min-w-64" value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')}>
                                 <option value="">—</option>
                                 {candidates.map((u) => <option key={u.id} value={u.id}>{u.full_name || u.username} ({u.username}{u.role === 'assessor' ? ` · ${t('asm.set.role_assessor')}` : ''})</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                         <Button size="sm" disabled={!pick || assign.isPending} onClick={() => pick && assign.mutate(pick)}><Plus className="mr-1 size-4" aria-hidden />{t('asm.set.assign_btn')}</Button>
                     </div>
                 )}
@@ -132,14 +133,14 @@ export default function AssessmentSettingsPage() {
                 {writer && (
                     <form className="grid gap-3 rounded-md border p-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); saveCustom.mutate(); }}>
                         <div className="grid gap-1"><Label htmlFor="cq-fw">{t('asm.frameworks')}</Label>
-                            <select id="cq-fw" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={cq.framework} onChange={(e) => setCq({ ...cq, framework: e.target.value })}>
+                            <NativeSelect id="cq-fw" value={cq.framework} onChange={(e) => setCq({ ...cq, framework: e.target.value })}>
                                 {(fws.data ?? []).map((f) => <option key={f.key} value={f.key}>{tx(f.name, lang)}</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                         <div className="grid grid-cols-2 gap-2">
                             <div className="grid gap-1"><Label htmlFor="cq-id">ID</Label><Input id="cq-id" value={cq.id} onChange={(e) => setCq({ ...cq, id: e.target.value })} /></div>
                             <div className="grid gap-1"><Label htmlFor="cq-w">{t('asm.set.weight')}</Label>
-                                <select id="cq-w" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={cq.weight} onChange={(e) => setCq({ ...cq, weight: Number(e.target.value) })}>
-                                    {[1, 2, 3, 4, 5].map((w) => <option key={w} value={w}>{w}</option>)}</select></div>
+                                <NativeSelect id="cq-w" value={cq.weight} onChange={(e) => setCq({ ...cq, weight: Number(e.target.value) })}>
+                                    {[1, 2, 3, 4, 5].map((w) => <option key={w} value={w}>{w}</option>)}</NativeSelect></div>
                         </div>
                         <div className="grid gap-1 md:col-span-2"><Label htmlFor="cq-t">{t('asm.question')}</Label><Textarea id="cq-t" rows={2} value={cq.text} onChange={(e) => setCq({ ...cq, text: e.target.value })} /></div>
                         <div className="grid gap-1"><Label htmlFor="cq-g">{t('asm.iv.guidance')}</Label><Textarea id="cq-g" rows={2} value={cq.guidance} onChange={(e) => setCq({ ...cq, guidance: e.target.value })} /></div>

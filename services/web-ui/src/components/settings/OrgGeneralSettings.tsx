@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Building2 } from 'lucide-react';
+import { Building2 } from '@/components/icons';
 import { Input } from '@/components/ui/input';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';

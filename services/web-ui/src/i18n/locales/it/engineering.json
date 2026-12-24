@@ -27,7 +27,7 @@
             "saved": "Modello {{key}} salvato"
         },
         "default_gateway": "Gateway predefinito",
-        "any_gateway": "— nessuno —",
+        "any_gateway": "Nessuno",
         "bacnet_gateway": "Gateway BACnet",
         "target_gateway": "Gateway di destinazione",
         "instances": "Istanze",

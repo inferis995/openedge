@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Boxes, Check, FileUp, Lock, Paperclip, Pencil, Trash2, Unlock, X } from 'lucide-react';
+import { Boxes, Check, FileUp, Lock, Paperclip, Pencil, Trash2, Unlock, X } from '@/components/icons';
 import { otApi, type AssetInput, type MatchStatus, type OtAsset, type VulnMatch } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,7 @@ import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { download, ROLES } from '@/lib/otAssets';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const IDENTITY = ['name', 'vendor', 'model', 'product_family', 'order_number', 'firmware_version', 'hardware_version', 'serial', 'cpe', 'ip', 'mac',
     'hostname', 'role', 'line'] as const;
@@ -123,8 +124,8 @@ export default function OtAssetDetailPage() {
                                     <span>→ <b>{p.value}</b></span>
                                     <span className="text-xs text-muted-foreground">({t(`ota.source.${p.source}`, { defaultValue: p.source })}, {fmt(p.at)})</span>
                                     {writer && <>
-                                        <Button size="sm" variant="outline" onClick={() => resolve.mutate({ field: f, source: p.source, action: 'accept' })}><Check className="mr-1 size-3.5" aria-hidden />{t('ota.accept')}</Button>
-                                        <Button size="sm" variant="ghost" onClick={() => resolve.mutate({ field: f, source: p.source, action: 'dismiss' })}><X className="mr-1 size-3.5" aria-hidden />{t('ota.ignore')}</Button>
+                                        <Button size="sm" variant="outline" onClick={() => resolve.mutate({ field: f, source: p.source, action: 'accept' })}><Check className="mr-1 size-4" aria-hidden />{t('ota.accept')}</Button>
+                                        <Button size="sm" variant="ghost" onClick={() => resolve.mutate({ field: f, source: p.source, action: 'dismiss' })}><X className="mr-1 size-4" aria-hidden />{t('ota.ignore')}</Button>
                                     </>}
                                 </li>
                             )))}</ul>
@@ -155,10 +156,10 @@ export default function OtAssetDetailPage() {
                                             </dt>
                                             <dd className="text-sm">
                                                 {editing ? (f === 'role' ? (
-                                                    <select aria-label={fieldLabel(f)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" value={String(val('role') ?? '')}
+                                                    <NativeSelect aria-label={fieldLabel(f)} className="w-full" value={String(val('role') ?? '')}
                                                         onChange={(e) => setDraft((d) => ({ ...d, role: e.target.value }))}>
                                                         {ROLES.map((r) => <option key={r} value={r}>{t(`ota.role.${r}`)}</option>)}
-                                                    </select>
+                                                    </NativeSelect>
                                                 ) : (
                                                     <Input aria-label={fieldLabel(f)} className="h-8" value={String(val(f) ?? '')} onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))} />
                                                 )) : <span className={f === 'ip' || f === 'mac' ? 'font-mono text-xs' : ''}>{f === 'role' ? t(`ota.role.${a.role}`) : String(a[f] || '—')}</span>}
@@ -177,44 +178,44 @@ export default function OtAssetDetailPage() {
                             <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                                 <div><dt className="text-xs text-muted-foreground">{fieldLabel('zone')}</dt><dd className="text-sm">
                                     {editing ? (
-                                        <select aria-label={fieldLabel('zone')} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" value={String(val('zone_id') ?? 0)}
+                                        <NativeSelect aria-label={fieldLabel('zone')} className="w-full" value={String(val('zone_id') ?? 0)}
                                             onChange={(e) => setDraft((d) => ({ ...d, zone_id: Number(e.target.value) }))}>
                                             <option value={0}>—</option>
                                             {(opts.data?.zones ?? []).map((z) => <option key={z.id} value={z.id}>{z.name} · SL {z.parent}</option>)}
-                                        </select>) : (a.zone_name || '—')}</dd></div>
+                                        </NativeSelect>) : (a.zone_name || '—')}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{fieldLabel('criticality')}</dt><dd className="text-sm">
                                     {editing ? (
-                                        <select aria-label={fieldLabel('criticality')} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" value={Number(val('criticality'))}
+                                        <NativeSelect aria-label={fieldLabel('criticality')} className="w-full" value={Number(val('criticality'))}
                                             onChange={(e) => setDraft((d) => ({ ...d, criticality: Number(e.target.value) }))}>
                                             {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} · {t(`ota.crit.${n}`)}</option>)}
-                                        </select>) : `${a.criticality} · ${t(`ota.crit.${a.criticality}`)}`}</dd></div>
+                                        </NativeSelect>) : `${a.criticality} · ${t(`ota.crit.${a.criticality}`)}`}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{fieldLabel('lifecycle')}</dt><dd className="text-sm">
                                     {editing ? (
-                                        <select aria-label={fieldLabel('lifecycle')} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" value={String(val('lifecycle'))}
+                                        <NativeSelect aria-label={fieldLabel('lifecycle')} className="w-full" value={String(val('lifecycle'))}
                                             onChange={(e) => setDraft((d) => ({ ...d, lifecycle: e.target.value as OtAsset['lifecycle'] }))}>
                                             {['in_service', 'spare', 'decommissioned'].map((l) => <option key={l} value={l}>{t(`ota.lifecycle.${l}`)}</option>)}
-                                        </select>) : t(`ota.lifecycle.${a.lifecycle}`)}</dd></div>
+                                        </NativeSelect>) : t(`ota.lifecycle.${a.lifecycle}`)}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{fieldLabel('end_of_support')}</dt><dd className="text-sm">
                                     {editing ? <Input type="date" aria-label={fieldLabel('end_of_support')} className="h-8" value={String(val('end_of_support') ?? '')}
                                         onChange={(e) => setDraft((d) => ({ ...d, end_of_support: e.target.value }))} /> : (a.end_of_support ?? '—')}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t('ota.place')}</dt><dd className="text-sm">
                                     {editing ? (
                                         <div className="flex gap-2">
-                                            <select aria-label={t('common.site')} className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" value={Number(val('site_id') ?? 0)}
+                                            <NativeSelect aria-label={t('common.site')} className="min-w-0 flex-1" value={Number(val('site_id') ?? 0)}
                                                 onChange={(e) => setDraft((d) => ({ ...d, site_id: Number(e.target.value) || 0 }))}>
                                                 <option value={0}>—</option>{(opts.data?.sites ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                            </select>
-                                            <select aria-label={t('common.area')} className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" value={Number(val('area_id') ?? 0)}
+                                            </NativeSelect>
+                                            <NativeSelect aria-label={t('common.area')} className="min-w-0 flex-1" value={Number(val('area_id') ?? 0)}
                                                 onChange={(e) => setDraft((d) => ({ ...d, area_id: Number(e.target.value) || 0 }))}>
                                                 <option value={0}>—</option>{(opts.data?.areas ?? []).filter((x) => !val('site_id') || x.parent === val('site_id')).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                            </select>
+                                            </NativeSelect>
                                         </div>) : ([a.site_name, a.area_name, a.line].filter(Boolean).join(' › ') || '—')}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{fieldLabel('owner')}</dt><dd className="text-sm">
                                     {editing ? (
-                                        <select aria-label={fieldLabel('owner')} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" value={Number(val('owner_id') ?? 0)}
+                                        <NativeSelect aria-label={fieldLabel('owner')} className="w-full" value={Number(val('owner_id') ?? 0)}
                                             onChange={(e) => setDraft((d) => ({ ...d, owner_id: Number(e.target.value) }))}>
                                             <option value={0}>—</option>{(opts.data?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                                        </select>) : (a.owner_name || '—')}</dd></div>
+                                        </NativeSelect>) : (a.owner_name || '—')}</dd></div>
                             </dl>
                             <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('ota.links')}</h3>
                             <p className="mb-2 text-xs text-muted-foreground">{t('ota.links_help')}</p>
@@ -223,10 +224,10 @@ export default function OtAssetDetailPage() {
                                     ['machine_id', 'machines', a.machine_name, '']] as const).map(([k, list, name, to]) => (
                                     <div key={k}><dt className="text-xs text-muted-foreground">{fieldLabel(k)}</dt><dd className="text-sm">
                                         {editing ? (
-                                            <select aria-label={fieldLabel(k)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" value={Number(val(k) ?? 0)}
+                                            <NativeSelect aria-label={fieldLabel(k)} className="w-full" value={Number(val(k) ?? 0)}
                                                 onChange={(e) => setDraft((d) => ({ ...d, [k]: Number(e.target.value) }))}>
                                                 <option value={0}>—</option>{(opts.data?.[list] ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                                            </select>) : name ? (to ? <Link className="hover:underline" to={to}>{name}</Link> : name) : '—'}</dd></div>
+                                            </NativeSelect>) : name ? (to ? <Link className="hover:underline" to={to}>{name}</Link> : name) : '—'}</dd></div>
                                 ))}
                             </dl>
                             <div className="mt-3"><Label htmlFor="ota-notes" className="text-xs text-muted-foreground">{fieldLabel('notes')}</Label>
@@ -245,7 +246,7 @@ export default function OtAssetDetailPage() {
                                         <TableCell className="min-w-40"><div className="font-mono text-xs">{m.cve || m.tracking_id}</div><div className="text-xs text-muted-foreground">{m.title}</div></TableCell>
                                         <TableCell><div className="flex flex-wrap gap-1"><SeverityBadge severity={m.severity} score={m.score} />{m.kev && <KevBadge />}</div></TableCell>
                                         <TableCell className="text-xs">{m.tracking_id}<div className="text-muted-foreground">{m.product_name}</div></TableCell>
-                                        <TableCell><ConfidenceBadge value={m.confidence} /><div className="mt-1 text-[11px] text-muted-foreground">{m.reasons.map((r) => t(`ota.reason.${r.code}`, { defaultValue: r.code })).join(' · ')}</div></TableCell>
+                                        <TableCell><ConfidenceBadge value={m.confidence} /><div className="mt-1 text-xs text-muted-foreground">{m.reasons.map((r) => t(`ota.reason.${r.code}`, { defaultValue: r.code })).join(' · ')}</div></TableCell>
                                         <TableCell className="text-xs">{t(`ota.vuln.st.${m.status}`)}{m.action_id ? <div><Link className="hover:underline" to="/assessments/actions">{t('ota.vuln.has_action')}</Link></div> : null}</TableCell>
                                         <TableCell className="max-w-72 text-xs">{m.remediations.map((r, i) => <div key={i}>{r.details}</div>)}</TableCell>
                                         <TableCell className="whitespace-nowrap">{writer && <div className="flex gap-1">
@@ -282,7 +283,7 @@ export default function OtAssetDetailPage() {
                     <div className="grid gap-4 xl:grid-cols-2">
                         <Section title={t('ota.files')} actions={writer ? (
                             <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-muted">
-                                <FileUp className="size-3.5" aria-hidden />{t('ota.add_file')}
+                                <FileUp className="size-4" aria-hidden />{t('ota.add_file')}
                                 <input type="file" className="sr-only" accept="image/*,.pdf,.txt,.csv,.xlsx,.docx,.zip" capture="environment"
                                     onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
                             </label>) : undefined}>
@@ -295,7 +296,7 @@ export default function OtAssetDetailPage() {
                                             <button type="button" className="min-w-0 truncate text-left hover:underline" title={f.filename}
                                                 onClick={() => void otApi.fileBlob(org, id, f.id).then((b) => download(b, f.filename))}>{f.filename}</button>
                                             {writer && <button type="button" aria-label={t('common.delete')} className="ml-auto text-muted-foreground hover:text-destructive"
-                                                onClick={() => void otApi.removeFile(org, id, f.id).then(refresh)}><Trash2 className="size-3.5" /></button>}
+                                                onClick={() => void otApi.removeFile(org, id, f.id).then(refresh)}><Trash2 className="size-4" /></button>}
                                         </div>
                                     </div>
                                 ))}</div>

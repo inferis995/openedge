@@ -396,7 +396,7 @@ export default function HtmlWidget({
 
     if (!srcDoc) {
         return (
-            <div className="w-full h-full flex items-center justify-center rounded-md border border-dashed border-slate-600 text-[11px] text-slate-400 px-3 text-center">
+            <div className="w-full h-full flex items-center justify-center rounded-md border border-dashed border-slate-600 text-xs text-slate-400 px-3 text-center">
                 {title ?? 'HTML'}
             </div>
         );

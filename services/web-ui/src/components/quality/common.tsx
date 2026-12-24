@@ -2,14 +2,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Camera, FileText, Paperclip, Trash2 } from 'lucide-react';
+import { Camera, FileText, Paperclip, Trash2 } from '@/components/icons';
 import { qualityApi, type Attachment, type Capa, type NcStatus, type Severity } from '@/api/qualityNc';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
-import { NC_TONE, SEVERITY_TONE } from '@/lib/qualityNc';
+import { PriorityLabel } from '@/components/ui/priority-mark';
+import { NC_TONE } from '@/lib/qualityNc';
+import { severityPriority } from '@/lib/status';
 import { showApiError } from '@/lib/api-error-handler';
 import { usePeople } from './hooks';
 import type { StatusTone } from '@/lib/status';
+import { NativeSelect } from '@/components/ui/native-select';
 
 export function NcStatusBadge({ status }: { status: NcStatus }) {
     const { t } = useTranslation();
@@ -18,7 +21,7 @@ export function NcStatusBadge({ status }: { status: NcStatus }) {
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
     const { t } = useTranslation();
-    return <ToneBadge tone={SEVERITY_TONE[severity]} pulse={severity === 'critical'}>{t(`qnc.severity.${severity}`)}</ToneBadge>;
+    return <PriorityLabel level={severityPriority(severity)}>{t(`qnc.severity.${severity}`)}</PriorityLabel>;
 }
 
 const CAPA_TONE: Record<Capa['status'], StatusTone> = {
@@ -34,11 +37,11 @@ export function PersonSelect({ value, onChange, id, allowNone = true }: { value:
     const { t } = useTranslation();
     const people = usePeople();
     return (
-        <select id={id} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={value}
+        <NativeSelect id={id} className="w-full" value={value}
             onChange={(e) => onChange(e.target.value ? Number(e.target.value) : '')}>
             {allowNone && <option value="">{t('qnc.nobody')}</option>}
             {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </NativeSelect>
     );
 }
 
@@ -94,7 +97,7 @@ export function Attachments({ path, list, queryKey, canRemove }: { path: string;
                         {canRemove?.(a) && (
                             <button type="button" className="absolute right-1 top-1 rounded bg-background/90 p-1 text-status-critical shadow"
                                 aria-label={t('qnc.remove_attachment', { name: a.filename })} onClick={() => remove.mutate(a.id)}>
-                                <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                                <Trash2 className="size-4" aria-hidden />
                             </button>
                         )}
                     </div>
@@ -105,7 +108,7 @@ export function Attachments({ path, list, queryKey, canRemove }: { path: string;
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) add.mutate(f); e.target.value = ''; }} />
             <div className="flex gap-2">
                 <Button type="button" variant="outline" size="sm" className="gap-1" disabled={add.isPending} onClick={() => file.current?.click()}>
-                    <Camera className="h-4 w-4" aria-hidden />{t('qnc.add_photo')}
+                    <Camera className="size-4" aria-hidden />{t('qnc.add_photo')}
                 </Button>
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Paperclip className="h-3 w-3" aria-hidden />{t('qnc.attach_hint')}</span>
             </div>

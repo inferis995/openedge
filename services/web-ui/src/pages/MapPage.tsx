@@ -20,10 +20,11 @@ import type { Tag, Gateway, Area } from '@/types';
 import { gatewaysApi } from '@/api/gateways';
 import { areasApi } from '@/api/areas';
 import { parseCoords, formatCoord, searchPlace, type PlaceResult } from '@/lib/coords';
-import { Battery, History, Loader2, MapPin, Search } from 'lucide-react';
+import { Battery, History, Loader2, MapPin, Search } from '@/components/icons';
 import TagHistoryChart from '@/components/TagHistoryChart';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageSkeleton } from '@/components/ui/page-state';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // Basemap Esri in versione raster: le tile PNG si vedono ovunque
 // (mobile incluso). Chiara col tema chiaro, scura col tema scuro.
@@ -509,8 +510,8 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
 
                 {/* Filtro area/impianto: restringe pin, poligoni e conteggio */}
-                <select
-                    className="h-10 rounded-md border bg-background px-3 text-sm sm:w-48"
+                <NativeSelect
+                    className="sm:w-48"
                     value={areaFilter ?? ''}
                     onChange={(e) => {
                         const v = e.target.value ? parseInt(e.target.value) : null;
@@ -529,11 +530,11 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                 >
                     <option value="">{t('map.all_areas')}</option>
                     {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
+                </NativeSelect>
 
                 {/* Vai al gateway: ricerca e volo sul pin, come nel Trend */}
-                <select
-                    className="h-10 min-w-0 rounded-md border bg-background px-3 text-sm sm:w-64"
+                <NativeSelect
+                    className="min-w-0 sm:w-64"
                     value={selectedGwId ?? ''}
                     aria-label={t('map.pick_gateway')}
                     onChange={(e) => {
@@ -553,7 +554,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                             {gw.name}{gw.connection_status === 'online' ? '' : ` — ${t('map.legend_offline').toLowerCase()}`}
                         </option>
                     ))}
-                </select>
+                </NativeSelect>
 
                 {/* Ricerca luogo (Nominatim) */}
                 <div className="relative col-span-2 w-full sm:ml-auto sm:w-72">
@@ -565,7 +566,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                         onChange={(e) => setPlaceQuery(e.target.value)}
                     />
                     {searchingPlaces && (
-                        <Loader2 size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground" />
+                        <Loader2 size={16} className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground" />
                     )}
                     {places.length > 0 && (
                         <ul className="absolute z-20 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md max-h-60 overflow-y-auto">
@@ -592,7 +593,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                 </>}
             />
 
-            <div className="rounded-xl border bg-card overflow-hidden relative">
+            <div className="rounded-lg border bg-card overflow-hidden relative">
                 <MapGL
                     ref={mapRef}
                     initialViewState={initialView}
@@ -769,7 +770,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
 
                 {/* Legend, on the map: what the colours mean and how many of each.
                     Out of the way while a popup is open (on a phone it covered it). */}
-                {!selectedGw && !openTag && <div className="pointer-events-none absolute top-3 left-3 z-10 max-w-[calc(100%-4.5rem)] flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur">
+                {!selectedGw && !openTag && <div className="pointer-events-none absolute top-3 left-3 z-10 max-w-[calc(100%-4.5rem)] flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card/90 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur">
                     {([
                         ['online', t('map.legend_online')],
                         ['offline', t('map.legend_offline')],
@@ -820,7 +821,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
 
             {/* Editing posizione gateway: solo admin */}
             {canEdit && editGw && (
-                <div className="rounded-xl border bg-card p-4 space-y-3">
+                <div className="rounded-lg border bg-card p-4 space-y-3">
                     <div className="flex items-center gap-2">
                         <MapPin size={16} className="text-muted-foreground" />
                         <strong className="text-sm">{editGw.name}</strong>
@@ -865,7 +866,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                             </button>
                         </div>
                     </div>
-                    <p className="text-[11px] text-muted-foreground">{t('map.coords_hint')}</p>
+                    <p className="text-xs text-muted-foreground">{t('map.coords_hint')}</p>
                 </div>
             )}
 
@@ -873,8 +874,8 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
             {canEdit && placingForId === null && (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground px-1">
                     <span>{t('map.place_pick')}:</span>
-                    <select
-                        className="h-8 px-2 rounded-md border bg-background text-xs"
+                    <NativeSelect
+                        
                         value=""
                         onChange={(e) => {
                             if (e.target.value) setPlacingForId(parseInt(e.target.value));
@@ -884,7 +885,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                         {gateways.map((gw) => (
                             <option key={gw.id} value={gw.id}>{gw.name}</option>
                         ))}
-                    </select>
+                    </NativeSelect>
                 </div>
             )}
 
@@ -996,7 +997,7 @@ function GatewayPopup({ gateway, tagsById, tagLive, onClose, onOpenTrend, onOpen
                                 {t('map.confirm_here')}
                             </button>
                             <button type="button" className="inline-flex h-8 items-center gap-1 px-3 rounded-md border text-xs hover:bg-muted" onClick={onPlace}>
-                                <MapPin size={12} /> {t('map.move')}
+                                <MapPin size={16} /> {t('map.move')}
                             </button>
                         </div>
                     )}
@@ -1004,7 +1005,7 @@ function GatewayPopup({ gateway, tagsById, tagLive, onClose, onOpenTrend, onOpen
             )}
             {battery !== null && (
                 <div className="flex items-center gap-1.5 text-xs">
-                    <Battery size={13} className="text-muted-foreground" />
+                    <Battery size={16} className="text-muted-foreground" />
                     {t('map.battery')}: {battery}%
                 </div>
             )}
@@ -1050,7 +1051,7 @@ function GatewayPopup({ gateway, tagsById, tagLive, onClose, onOpenTrend, onOpen
                         className="inline-flex h-8 items-center gap-1 px-3 rounded-md border text-xs hover:bg-muted"
                         onClick={() => { onPlace(); onClose(); }}
                     >
-                        <MapPin size={12} className="inline mr-1 -mt-0.5" />
+                        <MapPin size={16} className="inline mr-1 -mt-0.5" />
                         {t('map.place')}
                     </button>
                 )}
@@ -1103,11 +1104,11 @@ function TagDetailPopup({ tag, live, onClose, onOpenTrend }: TagDetailProps) {
                     title={t('map.quality', { q: live.quality })}
                 />
             </div>
-            <div className="text-[11px] text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
                 {agoText}
             </div>
             {live.quality !== 0 && (
-                <div className="text-[11px] text-red-500">{t('map.offline_no_new_data')}</div>
+                <div className="text-xs text-red-500">{t('map.offline_no_new_data')}</div>
             )}
             <div className="flex gap-2 pt-1">
                 <button
@@ -1122,7 +1123,7 @@ function TagDetailPopup({ tag, live, onClose, onOpenTrend }: TagDetailProps) {
                     className="inline-flex h-8 items-center gap-1 px-3 rounded-md border text-xs hover:bg-muted"
                     onClick={() => setShowHistory((v) => !v)}
                 >
-                    <History size={12} className="inline mr-1 -mt-0.5" />
+                    <History size={16} className="inline mr-1 -mt-0.5" />
                     {t('map.history')}
                 </button>
                 <button
@@ -1184,7 +1185,7 @@ function GatewayListDialog({ gateway, tagsById, tagLive, onClose, onOpenTrend }:
                                 </span>
                                 <button
                                     type="button"
-                                    className="px-2 py-0.5 rounded border border-border text-[10px] hover:bg-muted"
+                                    className="px-2 py-0.5 rounded border border-border text-xs hover:bg-muted"
                                     onClick={() => { onOpenTrend(gateway.id, tg.id); onClose(); }}
                                 >
                                     {t('map.open_trend')}

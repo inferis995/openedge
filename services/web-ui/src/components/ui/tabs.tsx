@@ -15,8 +15,8 @@ const TabsList = React.forwardRef<
       // Tab strips are wider than a phone — the last tab was cut off with no
       // sign it existed. Scroll the strip rather than the page, and keep the
       // triggers from being squeezed to nothing.
-      "inline-flex h-auto min-h-9 max-w-full items-center justify-start sm:justify-center",
-      "overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground",
+      "flex h-auto w-full max-w-full items-stretch justify-start gap-1",
+      "overflow-x-auto border-b border-border text-muted-foreground [scrollbar-width:none]",
       "*:shrink-0",
       className
     )}
@@ -32,7 +32,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-2.5 sm:py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+      "-mb-px inline-flex items-center justify-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm font-medium transition-colors hover:text-foreground focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-50 max-sm:min-h-11 data-[state=active]:border-primary data-[state=active]:text-foreground",
       className
     )}
     {...props}
@@ -47,7 +47,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "mt-2 ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      "mt-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       className
     )}
     {...props}

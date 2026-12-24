@@ -2,7 +2,7 @@
 // OT pack, docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md): kept here so that
 // navigation.ts changes by one line each. The module catalog's nav_paths
 // hide them when the organization switched a module off.
-import { RadioTower, ShieldAlert, SlidersHorizontal } from 'lucide-react';
+import { RadioTower, ShieldAlert, SlidersHorizontal } from '@/components/icons';
 import type { NavItem, SettingsItem } from './navigation';
 
 /** Sicurezza OT: the incidents and their reporting deadlines. */

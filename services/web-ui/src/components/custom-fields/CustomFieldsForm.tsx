@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Lock } from 'lucide-react';
+import { Lock } from '@/components/icons';
 import type { CustomFieldDef, CustomRole, CustomValues, FieldError } from '@/api/customFields';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';

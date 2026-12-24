@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Pencil, SlidersHorizontal } from 'lucide-react';
+import { Pencil, SlidersHorizontal } from '@/components/icons';
 import { customFieldsApi, type CustomEntity } from '@/api/customFields';
 import { Button } from '@/components/ui/button';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
@@ -86,7 +86,7 @@ export function CustomFieldsCard({ entity, id, title, className, onSaved, compac
             <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
                 <h2 id={`cf-card-${entity}-${id}`} className="font-semibold">{title ?? t('customFields.card_title')}</h2>
                 {editable && !editing && (
-                    <Button variant="outline" size="sm" className="gap-1" onClick={startEdit}><Pencil className="size-3.5" aria-hidden /> {t('common.edit')}</Button>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={startEdit}><Pencil className="size-4" aria-hidden /> {t('common.edit')}</Button>
                 )}
             </header>
             <div className="p-4">

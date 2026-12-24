@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ClipboardList, FileInput, Plus, Search, Trash2 } from 'lucide-react';
+import { ClipboardList, FileInput, Plus, Search, Trash2 } from '@/components/icons';
 import { Link } from 'react-router-dom';
 
 import { mesApi, type OrderAction, type OrderInput, type ProductionOrder } from '@/api/mes';
@@ -17,7 +17,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { confirmAction } from '@/lib/confirm';
-import { Field, Figure, MachineSelect, NativeSelect, Progress, StatusBadge, TagSelect } from '@/components/mes/common';
+import { Field, Figure, MachineSelect, Progress, StatusBadge, TagSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { fmtNum, fmtTime, fromLocalInput, pct } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
 import { OrderOperations } from '@/components/mes/OrderOperations';

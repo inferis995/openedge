@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, Send, Settings2, Trash2, X, Zap } from 'lucide-react';
+import { Pencil, Plus, Send, Settings2, Trash2, X, Zap } from '@/components/icons';
 
 import { specialSystemsApi, type Camera, type Command, type Point, type SpecialSystem, type StateRule } from '@/api/specialSystems';
 import { Button } from '@/components/ui/button';
@@ -46,10 +46,10 @@ function RulesEditor({ rules, onChange }: { rules: StateRule[]; onChange: (r: St
                         <SelectContent>{POINT_STATES.map((s) => <SelectItem key={s} value={s}>{t(`ss.state_${s}`)}</SelectItem>)}</SelectContent>
                     </Select>
                     <Input aria-label={t('ss.text')} placeholder={t('ss.text')} value={r.text ?? ''} onChange={(e) => set(i, { text: e.target.value })} />
-                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => onChange(rules.filter((_, j) => j !== i))}><X size={14} /></Button>
+                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => onChange(rules.filter((_, j) => j !== i))}><X size={16} /></Button>
                 </div>
             ))}
-            <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => onChange([...rules, { match: '', state: 'alarm' }])}><Plus size={14} />{t('ss.add_rule')}</Button>
+            <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => onChange([...rules, { match: '', state: 'alarm' }])}><Plus size={16} />{t('ss.add_rule')}</Button>
         </div>
     );
 }
@@ -109,10 +109,10 @@ function SystemEditor({ initial, onClose }: { initial: SpecialSystem; onClose: (
                                 <Input aria-label={t('ss.cmd_value')} value={JSON.stringify(c.value ?? 1)} onChange={(e) => {
                                     try { setCmd(i, { value: JSON.parse(e.target.value) }); } catch { /* typing */ }
                                 }} />
-                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => set({ commands: s.commands.filter((_, j) => j !== i) })}><X size={14} /></Button>
+                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => set({ commands: s.commands.filter((_, j) => j !== i) })}><X size={16} /></Button>
                             </div>
                         ))}
-                        <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => set({ commands: [...s.commands, { key: '', label: '', tag_id: 0, value: 1 }] })}><Plus size={14} />{t('ss.add_command')}</Button>
+                        <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => set({ commands: [...s.commands, { key: '', label: '', tag_id: 0, value: 1 }] })}><Plus size={16} />{t('ss.add_command')}</Button>
                     </div>
                 </div>
                 <DialogFooter>
@@ -191,11 +191,11 @@ function SystemDetail({ id, isAdmin, cameras, onEdit }: { id: number; isAdmin: b
                     {s.name} <span className="text-xs text-muted-foreground font-normal">{t(`ss.kind.${s.kind}`)}{s.ingest_key && ` · ${t('ss.ingest_key')}: ${s.ingest_key}`}</span>
                     {s.commands_enabled && <StatusBadge tone="warning">{t('ss.commands_on')}</StatusBadge>}
                     {isAdmin && <span className="ml-auto flex gap-1">
-                        <Button size="sm" variant="outline" className="gap-1" onClick={() => setPoint({ system_id: id, kind: 'zone', code: '', name: '', location: '', tag_id: null, state_map: [], camera_id: null })}><Plus size={14} />{t('ss.new_point')}</Button>
-                        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.edit')} onClick={() => onEdit(s)}><Pencil size={14} /></Button>
+                        <Button size="sm" variant="outline" className="gap-1" onClick={() => setPoint({ system_id: id, kind: 'zone', code: '', name: '', location: '', tag_id: null, state_map: [], camera_id: null })}><Plus size={16} />{t('ss.new_point')}</Button>
+                        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.edit')} onClick={() => onEdit(s)}><Pencil size={16} /></Button>
                         <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.delete')} onClick={async () => {
                             if (await confirmAction({ title: t('ss.delete_system', { name: s.name }), destructive: true })) del.mutate();
-                        }}><Trash2 size={14} /></Button>
+                        }}><Trash2 size={16} /></Button>
                     </span>}
                 </CardTitle>
             </CardHeader>
@@ -214,10 +214,10 @@ function SystemDetail({ id, isAdmin, cameras, onEdit }: { id: number; isAdmin: b
                                 <TableCell><StatusBadge tone={stateTone(p.state)}>{t(`ss.state_${p.state ?? 'unknown'}`)}</StatusBadge></TableCell>
                                 <TableCell className="font-mono text-xs">{p.last_value}</TableCell>
                                 <TableCell className="text-right">{isAdmin && <>
-                                    <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setPoint(p)}><Pencil size={12} /></Button>
+                                    <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setPoint(p)}><Pencil size={16} /></Button>
                                     <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.delete')} onClick={async () => {
                                         if (p.id && await confirmAction({ title: t('ss.delete_point', { name: p.name }), destructive: true })) delPoint.mutate(p.id);
-                                    }}><Trash2 size={12} /></Button></>}</TableCell>
+                                    }}><Trash2 size={16} /></Button></>}</TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
@@ -228,7 +228,7 @@ function SystemDetail({ id, isAdmin, cameras, onEdit }: { id: number; isAdmin: b
                         {s.commands.map((c) => (
                             <Button key={c.key} size="sm" variant="destructive" className="gap-1" disabled={command.isPending} onClick={async () => {
                                 if (await confirmAction({ title: t('ss.confirm_command', { label: c.label || c.key, name: s.name }), description: t('ss.command_warning'), destructive: true })) command.mutate(c.key);
-                            }}><Zap size={12} />{c.label || c.key}</Button>
+                            }}><Zap size={16} />{c.label || c.key}</Button>
                         ))}
                     </div>
                 )}
@@ -238,7 +238,7 @@ function SystemDetail({ id, isAdmin, cameras, onEdit }: { id: number; isAdmin: b
                         <Textarea id={`doc-${id}`} rows={3} className="font-mono text-xs" placeholder='{"zone": "Z1", "state": "ALARM"}' value={doc} onChange={(e) => setDoc(e.target.value)} />
                         <Button size="sm" variant="outline" className="w-fit gap-1" disabled={!doc.trim() || push.isPending} onClick={() => {
                             try { JSON.parse(doc); push.mutate(); } catch { showApiError(new Error(t('ss.bad_json'))); }
-                        }}><Send size={12} />{t('ss.push')}</Button>
+                        }}><Send size={16} />{t('ss.push')}</Button>
                     </div>
                 )}
             </CardContent>
@@ -256,7 +256,7 @@ function CamerasCard({ cameras, isAdmin, site }: { cameras: Camera[]; isAdmin: b
     return (
         <Card>
             <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2">{t('ss.cameras')}
-                {isAdmin && <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setC({ site_id: site, name: '', snapshot_url: '', stream_url: '', vms_url: '', notes: '' })}><Plus size={14} />{t('ss.new_camera')}</Button>}
+                {isAdmin && <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setC({ site_id: site, name: '', snapshot_url: '', stream_url: '', vms_url: '', notes: '' })}><Plus size={16} />{t('ss.new_camera')}</Button>}
             </CardTitle></CardHeader>
             <CardContent>
                 <p className="text-xs text-muted-foreground mb-2">{t('ss.cameras_hint')}</p>
@@ -267,8 +267,8 @@ function CamerasCard({ cameras, isAdmin, site }: { cameras: Camera[]; isAdmin: b
                                 <TableCell className="text-sm">{cam.name}</TableCell>
                                 <TableCell className="text-xs break-all">{cam.vms_url || cam.snapshot_url}</TableCell>
                                 <TableCell className="text-right">{isAdmin && <>
-                                    <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setC(cam)}><Pencil size={12} /></Button>
-                                    <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.delete')} onClick={() => cam.id && del.mutate(cam.id)}><Trash2 size={12} /></Button></>}</TableCell>
+                                    <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setC(cam)}><Pencil size={16} /></Button>
+                                    <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.delete')} onClick={() => cam.id && del.mutate(cam.id)}><Trash2 size={16} /></Button></>}</TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
@@ -310,7 +310,7 @@ export default function SpecialSystemsConfigPage() {
             <PageHeader title={t('ss.config_title')} icon={Settings2} description={t('ss.config_hint')}
                 breadcrumbs={[{ label: t('ss.title'), to: '/special-systems' }, { label: t('ss.config_title') }]}
                 actions={<div className="flex gap-2"><SiteSelect value={site} onChange={setSite} allowAll />
-                    {isAdmin && <Button className="gap-1" onClick={() => setEditing(emptySystem(site))}><Plus size={14} />{t('ss.new_system')}</Button>}</div>} />
+                    {isAdmin && <Button className="gap-1" onClick={() => setEditing(emptySystem(site))}><Plus size={16} />{t('ss.new_system')}</Button>}</div>} />
             <p className="text-xs text-muted-foreground">{t('ss.disclaimer')}</p>
             <QueryState isLoading={systems.isLoading} error={systems.error} onRetry={() => void systems.refetch()} skeleton="cards">
                 <div className="grid gap-3">

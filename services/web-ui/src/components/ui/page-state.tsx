@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AlertTriangle, RotateCw } from 'lucide-react';
+import { AlertTriangle, RotateCw } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -25,9 +25,7 @@ export function ErrorState({ title, error, onRetry, className }: ErrorStateProps
     const detail = error ? formatApiError(error).message : '';
     return (
         <div role="alert" className={cn('flex flex-col items-center justify-center gap-3 rounded-lg border border-status-critical/30 bg-status-critical/5 px-4 py-10 text-center', className)}>
-            <div className="flex size-12 items-center justify-center rounded-full bg-status-critical/10 text-status-critical">
-                <AlertTriangle className="size-6" aria-hidden />
-            </div>
+            <AlertTriangle className="size-8 text-status-critical" aria-hidden />
             <div className="max-w-md space-y-1">
                 <p className="font-semibold">{title ?? t('shell.state.error_title')}</p>
                 {detail && <p className="break-words text-sm text-muted-foreground">{detail}</p>}

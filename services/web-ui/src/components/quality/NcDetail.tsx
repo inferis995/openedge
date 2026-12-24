@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Boxes, ClipboardCheck, History, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Boxes, ClipboardCheck, History, Plus, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { qualityApi, DECISIONS, type Decision, type DispositionLine, type NcAction, type NonConformity } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import { fmtNum, fmtTime } from '@/lib/mesFormat';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { Attachments, NcStatusBadge, PersonSelect, SeverityBadge } from './common';
 import { useQualityRole } from './hooks';
+import { NativeSelect } from '@/components/ui/native-select';
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
     return (
@@ -90,28 +91,28 @@ function DispositionEditor({ nc, onDone }: { nc: NonConformity; onDone: () => vo
         <div className="space-y-3">
             {lines.map((l, i) => (
                 <div key={i} className="grid grid-cols-2 gap-2 rounded-md border p-2 sm:grid-cols-[1.4fr_0.8fr_0.8fr_1.5fr_auto]">
-                    <select aria-label={t('qnc.decision')} className="h-10 rounded-md border border-input bg-background px-2 text-sm" value={l.decision}
+                    <NativeSelect aria-label={t('qnc.decision')} value={l.decision}
                         onChange={(e) => set(i, { decision: e.target.value as Decision })}>
                         {DECISIONS.map((d) => <option key={d} value={d}>{t(`qnc.decision_name.${d}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                     <Input aria-label={t('qnc.qty')} inputMode="decimal" value={String(l.qty)} onChange={(e) => set(i, { qty: Number(e.target.value.replace(',', '.')) || 0 })} />
                     <Input aria-label={t('qnc.cost')} inputMode="decimal" value={l.cost ? String(l.cost) : ''} placeholder={l.decision === 'scrap' || l.decision === 'return_to_supplier' ? money(l.qty * nc.unit_cost, 'EUR', i18n.language) : t('qnc.cost')}
                         onChange={(e) => set(i, { cost: Number(e.target.value.replace(',', '.')) || 0 })} />
                     <Input aria-label={t('qnc.note')} value={l.notes ?? ''} placeholder={t('qnc.note')} onChange={(e) => set(i, { notes: e.target.value })} />
                     <Button type="button" variant="ghost" size="icon" aria-label={t('qnc.remove_line')} disabled={lines.length === 1}
-                        onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+                        onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 className="size-4" aria-hidden /></Button>
                 </div>
             ))}
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setLines((ls) => [...ls, { decision: 'use_as_is', qty: Math.max(0, check.missing), cost: 0 }])}>
-                    <Plus className="h-4 w-4" aria-hidden />{t('qnc.add_line')}
+                    <Plus className="size-4" aria-hidden />{t('qnc.add_line')}
                 </Button>
                 <span className={`text-sm ${check.ok ? 'text-muted-foreground' : 'font-medium text-status-critical'}`} role="status">
                     {nc.qty_affected > 0 ? t('qnc.lines_total', { sum: fmtNum(check.sum, 2), qty: fmtNum(nc.qty_affected, 2) }) : t('qnc.lines_free')}
                 </span>
             </div>
             {preview && (
-                <p className="flex items-center gap-2 rounded-md bg-muted/50 p-2 text-sm"><Boxes className="h-4 w-4" aria-hidden />
+                <p className="flex items-center gap-2 rounded-md bg-muted/50 p-2 text-sm"><Boxes className="size-4" aria-hidden />
                     {t('qnc.lot_preview', { lot: nc.lot_code, status: t(`customFields.state.${preview.status}`, { defaultValue: preview.status }) })}</p>
             )}
             <Textarea rows={2} aria-label={t('qnc.note')} placeholder={t('qnc.note')} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -196,7 +197,7 @@ export default function NcDetail({ id, compact }: { id: number; compact?: boolea
             </section>
 
             <section className="space-y-2 rounded-lg border p-3" aria-labelledby="nc-disp">
-                <h4 id="nc-disp" className="flex items-center gap-2 text-sm font-semibold"><ClipboardCheck className="h-4 w-4" aria-hidden />{t('qnc.disposition')}</h4>
+                <h4 id="nc-disp" className="flex items-center gap-2 text-sm font-semibold"><ClipboardCheck className="size-4" aria-hidden />{t('qnc.disposition')}</h4>
                 {disposing ? <DispositionEditor nc={nc} onDone={() => setDisposing(false)} /> : (nc.dispositions ?? []).length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t('qnc.no_disposition')}</p>
                 ) : (
@@ -210,7 +211,7 @@ export default function NcDetail({ id, compact }: { id: number; compact?: boolea
                 )}
                 {nc.approved_at && <p className="text-xs text-muted-foreground">{t('qnc.approved_by', { who: nc.approved_by, at: fmtTime(nc.approved_at) })}{nc.approval_signature_id ? ` · ${t('qnc.signed')}` : ''}</p>}
                 {nc.lot_effect && (
-                    <p className="flex items-start gap-2 text-sm"><Boxes className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    <p className="flex items-start gap-2 text-sm"><Boxes className="mt-0.5 size-4 shrink-0" aria-hidden />
                         {t('qnc.lot_effect', { lot: nc.lot_effect.lot_code, before: fmtNum(nc.lot_effect.qty_before, 2), after: fmtNum(nc.lot_effect.qty_after, 2),
                             status: t(`customFields.state.${nc.lot_effect.status_after}`, { defaultValue: nc.lot_effect.status_after }) })}
                         {nc.lot_effect.held && ` ${t('qnc.lot_held')}`}</p>
@@ -239,7 +240,7 @@ export default function NcDetail({ id, compact }: { id: number; compact?: boolea
             <CustomFieldsCard key={`${nc.id}-${nc.status}`} entity="nonconformity" id={nc.id} compact title={t('qnc.custom_fields')} />
 
             <section className="space-y-2" aria-labelledby="nc-hist">
-                <h4 id="nc-hist" className="flex items-center gap-2 text-sm font-semibold"><History className="h-4 w-4" aria-hidden />{t('qnc.history')}</h4>
+                <h4 id="nc-hist" className="flex items-center gap-2 text-sm font-semibold"><History className="size-4" aria-hidden />{t('qnc.history')}</h4>
                 <ol className="space-y-1 border-l pl-3">
                     {(nc.events ?? []).map((e, i) => (
                         <li key={i} className="text-sm">
@@ -252,7 +253,7 @@ export default function NcDetail({ id, compact }: { id: number; compact?: boolea
                 </ol>
             </section>
             {nc.overdue && (
-                <p className="flex items-center gap-2 text-sm text-status-critical"><AlertTriangle className="h-4 w-4" aria-hidden />{t('qnc.overdue_hint')}</p>
+                <p className="flex items-center gap-2 text-sm text-status-critical"><AlertTriangle className="size-4" aria-hidden />{t('qnc.overdue_hint')}</p>
             )}
             {acting && <ActDialog action={acting} nc={nc} onClose={() => setActing(null)} />}
         </div>

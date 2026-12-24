@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, LogOut } from 'lucide-react';
+import { KeyRound, LogOut } from '@/components/icons';
 import { profileApi } from '@/api/profile';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { Button } from '@/components/ui/button';
@@ -49,10 +49,10 @@ export default function ForcedPasswordChange() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-background p-4">
-            <form onSubmit={submit} className="w-full max-w-md rounded-xl border bg-card p-6 space-y-5">
+            <form onSubmit={submit} className="w-full max-w-md rounded-lg border bg-card p-6 space-y-5">
                 <div className="flex items-start gap-3">
                     <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 shrink-0">
-                        <KeyRound className="h-5 w-5" />
+                        <KeyRound className="size-5" />
                     </div>
                     <div>
                         <h1 className="text-lg font-semibold">{t('forcedPassword.title')}</h1>
@@ -83,7 +83,7 @@ export default function ForcedPasswordChange() {
 
                 <div className="flex items-center justify-between gap-3">
                     <Button type="button" variant="ghost" onClick={logout} disabled={busy}>
-                        <LogOut className="h-4 w-4 mr-2" /> {t('forcedPassword.logout')}
+                        <LogOut className="size-4 mr-2" /> {t('forcedPassword.logout')}
                     </Button>
                     <Button type="submit" disabled={busy || !token}>
                         {busy ? t('profilePage.updating') : t('forcedPassword.submit')}

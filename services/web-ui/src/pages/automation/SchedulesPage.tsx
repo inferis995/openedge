@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { CalendarClock, Hand, Pencil, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { CalendarClock, Hand, Pencil, Play, Plus, RotateCcw, Trash2 } from '@/components/icons';
 
 import { automationApi, type ProgramValue, type Schedule } from '@/api/automation';
 import { Button } from '@/components/ui/button';
@@ -46,7 +46,7 @@ function WeekGrid({ s }: { s: Schedule }) {
     const weeks = weekBlocks(s);
     return (
         <div className="grid gap-1" role="img" aria-label={t('auto.week')}>
-            <div className="ml-12 flex text-[10px] text-muted-foreground">
+            <div className="ml-12 flex text-xs text-muted-foreground">
                 {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => <span key={h} style={{ width: `${100 / 8}%` }}>{String(h).padStart(2, '0')}</span>)}
             </div>
             {weeks.map((blocks, d) => (
@@ -54,7 +54,7 @@ function WeekGrid({ s }: { s: Schedule }) {
                     <span className="w-10 text-xs text-muted-foreground">{t(`auto.day_${WEEKDAYS[d]}`)}</span>
                     <div className="relative h-6 flex-1 overflow-hidden rounded border bg-muted/30">
                         {blocks.map((b, i) => (
-                            <div key={i} className={`absolute top-0 bottom-0 border-r border-background/60 text-[10px] leading-6 px-1 truncate ${valueClass(b.value, s)}`}
+                            <div key={i} className={`absolute top-0 bottom-0 border-r border-background/60 text-xs leading-6 px-1 truncate ${valueClass(b.value, s)}`}
                                 style={{ left: `${(100 * b.from) / 1440}%`, width: `${(100 * (b.to - b.from)) / 1440}%` }}
                                 title={`${Math.floor(b.from / 60)}:${String(Math.round(b.from % 60)).padStart(2, '0')} → ${fmt(b.value)}`}>
                                 {fmt(b.value)}
@@ -156,18 +156,18 @@ function ScheduleDetail({ id }: { id: number }) {
                         breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: s.name }]}
                         secondaryActions={isAdmin && (
                             <>
-                                <Button variant="outline" size="sm" className="gap-1" onClick={() => setEditing(true)}><Pencil size={14} />{t('common.edit')}</Button>
+                                <Button variant="outline" size="sm" className="gap-1" onClick={() => setEditing(true)}><Pencil size={16} />{t('common.edit')}</Button>
                                 <Button variant="outline" size="sm" className="gap-1" onClick={async () => {
                                     if (await confirmAction({ title: t('auto.delete_schedule', { name: s.name }), destructive: true })) del.mutate();
-                                }}><Trash2 size={14} />{t('common.delete')}</Button>
+                                }}><Trash2 size={16} />{t('common.delete')}</Button>
                             </>
                         )}
                         actions={
                             <div className="flex gap-2">
-                                <Button variant="outline" className="gap-1" onClick={() => apply.mutate()} disabled={apply.isPending || !s.now.in_force}><Play size={14} />{t('auto.apply_now')}</Button>
+                                <Button variant="outline" className="gap-1" onClick={() => apply.mutate()} disabled={apply.isPending || !s.now.in_force}><Play size={16} />{t('auto.apply_now')}</Button>
                                 {s.override
-                                    ? <Button className="gap-1" onClick={() => cancel.mutate()} disabled={cancel.isPending}><RotateCcw size={14} />{t('auto.override_cancel')}</Button>
-                                    : <Button className="gap-1" onClick={() => setOverriding(true)}><Hand size={14} />{t('auto.override')}</Button>}
+                                    ? <Button className="gap-1" onClick={() => cancel.mutate()} disabled={cancel.isPending}><RotateCcw size={16} />{t('auto.override_cancel')}</Button>
+                                    : <Button className="gap-1" onClick={() => setOverriding(true)}><Hand size={16} />{t('auto.override')}</Button>}
                             </div>
                         }>
                         <div className="flex flex-wrap gap-2 text-sm">
@@ -258,7 +258,7 @@ export default function SchedulesPage() {
     return (
         <div className="space-y-4">
             <PageHeader title={t('auto.schedules_title')} icon={CalendarClock} description={t('auto.schedules_hint')}
-                actions={isAdmin && <Button className="gap-1" onClick={() => setCreating(true)}><Plus size={14} />{t('auto.new_schedule')}</Button>} />
+                actions={isAdmin && <Button className="gap-1" onClick={() => setCreating(true)}><Plus size={16} />{t('auto.new_schedule')}</Button>} />
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} skeleton="cards">
                 {rows.length === 0 ? <EmptyState icon={CalendarClock} title={t('auto.no_schedules')} description={t('auto.no_schedules_hint')} /> : (
                     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
-import { Activity, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Activity, Plus, Pencil, Trash2 } from '@/components/icons';
 
 import { mesApi, type Characteristic, type ChartKind } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -17,7 +17,8 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { confirmAction } from '@/lib/confirm';
-import { Field, Figure, MachineSelect, NativeSelect, TagSelect } from '@/components/mes/common';
+import { Field, Figure, MachineSelect, TagSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { fmtTime, fromLocalInput, toLocalInput } from '@/lib/mesFormat';
 import { SampleForm } from '@/components/mes/SampleForm';
 import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
@@ -92,13 +93,13 @@ const SPCPage = () => {
                             <Field label={t('mes.spc.name')}><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
                             <Field label={t('mes.machine')}><MachineSelect value={edit.asset_id ?? ''} onChange={(v) => setEdit({ ...edit, asset_id: v || undefined })} /></Field>
                             <Field label={t('mes.spc.chart_kind')}>
-                                <NativeSelect value={edit.chart} onChange={(e) => setEdit({ ...edit, chart: e.target.value as ChartKind })}>
+                                <NativeSelect className="w-full" value={edit.chart} onChange={(e) => setEdit({ ...edit, chart: e.target.value as ChartKind })}>
                                     {CHARTS.map((c) => <option key={c} value={c}>{t(`mes.spc.chart.${c}`)}</option>)}
                                 </NativeSelect>
                             </Field>
                             <Field label={t('mes.spc.subgroup_size')}><Input type="number" min={1} max={25} value={edit.subgroup_size ?? 5} onChange={(e) => setEdit({ ...edit, subgroup_size: Number(e.target.value) })} /></Field>
                             <Field label={t('mes.spc.sampling')}>
-                                <NativeSelect value={edit.sampling} onChange={(e) => setEdit({ ...edit, sampling: e.target.value as 'manual' | 'auto' })}>
+                                <NativeSelect className="w-full" value={edit.sampling} onChange={(e) => setEdit({ ...edit, sampling: e.target.value as 'manual' | 'auto' })}>
                                     <option value="manual">{t('mes.spc.sampling_manual')}</option>
                                     <option value="auto">{t('mes.spc.sampling_auto')}</option>
                                 </NativeSelect>
@@ -110,13 +111,13 @@ const SPCPage = () => {
                             <Field label="USL"><Input type="number" value={edit.usl ?? ''} onChange={(e) => setEdit({ ...edit, usl: e.target.value === '' ? undefined : Number(e.target.value) })} /></Field>
                             <Field label={t('mes.spc.unit')}><Input value={edit.unit ?? ''} onChange={(e) => setEdit({ ...edit, unit: e.target.value })} /></Field>
                             <Field label={t('mes.spc.rule_set')}>
-                                <NativeSelect value={edit.rule_set ?? 'nelson'} onChange={(e) => setEdit({ ...edit, rule_set: e.target.value as 'nelson' | 'western_electric' })}>
+                                <NativeSelect className="w-full" value={edit.rule_set ?? 'nelson'} onChange={(e) => setEdit({ ...edit, rule_set: e.target.value as 'nelson' | 'western_electric' })}>
                                     <option value="nelson">Nelson (1–8)</option>
                                     <option value="western_electric">Western Electric</option>
                                 </NativeSelect>
                             </Field>
                             <Field label={t('mes.spc.severity')}>
-                                <NativeSelect value={edit.alarm_severity} onChange={(e) => setEdit({ ...edit, alarm_severity: e.target.value as Characteristic['alarm_severity'] })}>
+                                <NativeSelect className="w-full" value={edit.alarm_severity} onChange={(e) => setEdit({ ...edit, alarm_severity: e.target.value as Characteristic['alarm_severity'] })}>
                                     {['info', 'warning', 'critical'].map((s) => <option key={s} value={s}>{t(`bld.severity.${s}`, { defaultValue: s })}</option>)}
                                 </NativeSelect>
                             </Field>

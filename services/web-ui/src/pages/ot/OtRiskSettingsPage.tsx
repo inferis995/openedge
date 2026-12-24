@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Flame, Plus, Trash2 } from 'lucide-react';
+import { Flame, Plus, Trash2 } from '@/components/icons';
 import { riskApi, type Scales, type Text, type Threat } from '@/api/otIdsRisk';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

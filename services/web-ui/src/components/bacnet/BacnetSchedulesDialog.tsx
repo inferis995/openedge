@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { CalendarDays, Plus, RefreshCw, Save, X } from 'lucide-react';
+import { CalendarDays, Plus, RefreshCw, Save, X } from '@/components/icons';
 
 interface Props {
   gatewayId: number;
@@ -60,7 +60,7 @@ export function BacnetSchedulesDialog({ gatewayId, device, deviceName, open, onC
         <div className="flex items-center justify-between gap-2 text-sm">
           <span className="text-muted-foreground">{t('bacnet.schedules.hint')}</span>
           <Button size="sm" variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
-            <RefreshCw size={14} /> {t('bacnet.schedules.read')}
+            <RefreshCw size={16} /> {t('bacnet.schedules.read')}
           </Button>
         </div>
         {message && <div className="text-sm rounded-md border p-2 bg-muted/40">{message}</div>}
@@ -108,7 +108,7 @@ function ScheduleCard({ item, saving, onSave }: { item: BacnetSchedule; saving: 
           <>
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
             <Button size="sm" disabled={saving} onClick={() => { onSave(draft); setDraft(null); }}>
-              <Save size={14} /> {t('bacnet.schedules.save')}
+              <Save size={16} /> {t('bacnet.schedules.save')}
             </Button>
           </>
         )}
@@ -137,7 +137,7 @@ function ScheduleCard({ item, saving, onSave }: { item: BacnetSchedule; saving: 
                 onChange={(v) => { const e = [...(doc.exceptions ?? [])]; e[i] = { ...ex, values: v }; edit({ ...doc, exceptions: e }); }} />
               <button type="button" className="ml-auto p-1 text-muted-foreground hover:text-destructive" aria-label={t('common.delete')}
                 onClick={() => edit({ ...doc, exceptions: (doc.exceptions ?? []).filter((_, j) => j !== i) })}>
-                <X size={12} />
+                <X size={16} />
               </button>
             </div>
           ))}
@@ -195,7 +195,7 @@ function TimeValues({ values, boolean, onChange }: { values: ScheduleTimeValue[]
       <Input className="h-6 w-20 text-xs" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
       <Input className="h-6 w-20 text-xs" placeholder={t('bacnet.schedules.value_ph')} value={value} onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
-      <button type="button" className="p-1 text-muted-foreground hover:text-foreground" aria-label={t('bacnet.schedules.add')} onClick={add}><Plus size={12} /></button>
+      <button type="button" className="p-1 text-muted-foreground hover:text-foreground" aria-label={t('bacnet.schedules.add')} onClick={add}><Plus size={16} /></button>
     </>
   );
 }
@@ -206,7 +206,7 @@ function AddDate({ label, onAdd }: { label: string; onAdd: (date: string) => voi
     <span className="inline-flex items-center gap-1 text-xs">
       <Input className="h-6 w-36 text-xs" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={!date} onClick={() => { onAdd(date); setDate(''); }}>
-        <Plus size={12} /> {label}
+        <Plus size={16} /> {label}
       </Button>
     </span>
   );

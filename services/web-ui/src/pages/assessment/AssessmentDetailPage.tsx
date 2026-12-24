@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
 import {
     ClipboardList, Copy, Download, FileText, Fingerprint, ListChecks, Lock, MessageSquareText, Paperclip, Play, RotateCcw, Send, ShieldCheck, Trash2,
-} from 'lucide-react';
+} from '@/components/icons';
 import { assessmentApi, type Assessment, type GapRow, type Horizon } from '@/api/assessment';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -203,7 +203,7 @@ function EvidenceTab({ org, a }: { org: number; a: Assessment }) {
                                 <TableCell><button type="button" className="text-left hover:underline" onClick={() => void download(() => assessmentApi.evidenceBlob(org, a.id, e.id), e.filename, t('asm.download_failed'))}>{e.filename}</button></TableCell>
                                 <TableCell className="font-mono text-xs">{e.question_id || '—'}</TableCell>
                                 <TableCell className="text-right tabular-nums">{Math.max(1, Math.round(e.size / 1024))}</TableCell>
-                                <TableCell className="hidden font-mono text-[11px] text-muted-foreground md:table-cell" title={e.sha256}>{e.sha256.slice(0, 16)}…</TableCell>
+                                <TableCell className="hidden font-mono text-xs text-muted-foreground md:table-cell" title={e.sha256}>{e.sha256.slice(0, 16)}…</TableCell>
                                 <TableCell className="text-xs">{e.uploaded_by}<div className="text-muted-foreground">{new Date(e.uploaded_at).toLocaleString(i18n.language)}</div></TableCell>
                                 <TableCell>{a.can_write && <Button variant="ghost" size="icon" aria-label={t('asm.evidence_delete')}
                                     onClick={async () => { if (await confirmAction({ title: t('asm.evidence_delete_confirm', { name: e.filename }), destructive: true })) del.mutate(e.id); }}>
@@ -294,7 +294,7 @@ export default function AssessmentDetailPage() {
                             <span className="font-mono">{x.number}</span><StatusPill status={x.status} />
                             {x.previous_number && <Link className="hover:underline" to={`/assessments/${x.previous_id}`}>{t('asm.reassessment_of', { number: x.previous_number })}</Link>}
                             {x.frameworks.some((f) => f.latest && f.latest !== f.version) && <StatusBadge tone="info">{t('asm.catalog_newer')}</StatusBadge>}
-                            {x.snapshot_hash && <span className="inline-flex items-center gap-1" title={x.snapshot_hash}><Fingerprint className="size-3.5" aria-hidden />{x.snapshot_hash.slice(0, 12)}…</span>}
+                            {x.snapshot_hash && <span className="inline-flex items-center gap-1" title={x.snapshot_hash}><Fingerprint className="size-4" aria-hidden />{x.snapshot_hash.slice(0, 12)}…</span>}
                             {x.approval && <span>{x.approval.kind === 'signature' ? t('asm.signed_by', { name: x.approval.name }) : t('asm.approved_by', { name: x.approval.name })}</span>}
                             {!x.can_write && x.status !== 'frozen' && <StatusBadge tone="neutral">{t('asm.read_only')}</StatusBadge>}
                         </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Anchor as AnchorIcon, Download, Link2, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Anchor as AnchorIcon, Download, Link2, Search, ShieldAlert, ShieldCheck } from '@/components/icons';
 
 import { complianceApi, type AuditEntry, type AuditFilter, type VerifyResult } from '@/api/compliance';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -16,7 +16,8 @@ import { InfoTip } from '@/components/verticals/kit';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Field, NativeSelect } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { PageHeader } from '@/components/ui/page-header';
 
 const short = (h: string) => (h ? `${h.slice(0, 10)}…` : '—');
@@ -114,7 +115,7 @@ const AuditTrailPage = () => {
                 <Field label={t('compliance.from')}><Input type="date" value={draft.from ?? ''} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></Field>
                 <Field label={t('compliance.to')}><Input type="date" value={draft.to ?? ''} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></Field>
                 <Field label={t('compliance.audit.outcome')}>
-                    <NativeSelect value={draft.success ?? ''} onChange={(e) => setDraft({ ...draft, success: e.target.value })}>
+                    <NativeSelect className="w-full" value={draft.success ?? ''} onChange={(e) => setDraft({ ...draft, success: e.target.value })}>
                         <option value="">{t('compliance.all')}</option>
                         <option value="true">{t('compliance.audit.succeeded')}</option>
                         <option value="false">{t('compliance.audit.failed')}</option>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Calculator, Download, Eye, FileText, Lock, RefreshCw, Trash2, Undo2 } from 'lucide-react';
+import { Calculator, Download, Eye, FileText, Lock, RefreshCw, Trash2, Undo2 } from '@/components/icons';
 
 import { tenantBillingApi, type Cycle, type Statement } from '@/api/tenantBilling';
 import { Button } from '@/components/ui/button';
@@ -160,7 +160,7 @@ export default function TenantBillingPage() {
     return (
         <div className="space-y-4">
             <PageHeader title={t('tb.title')} icon={FileText} description={t('tb.hint')}
-                actions={<Button variant="outline" className="gap-1" onClick={() => void csv()}><Download size={14} />{t('tb.csv')}</Button>} />
+                actions={<Button variant="outline" className="gap-1" onClick={() => void csv()}><Download size={16} />{t('tb.csv')}</Button>} />
             <p className="text-xs text-muted-foreground">{t('tb.not_einvoice')}</p>
             <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-base">{t('tb.period_title')}</CardTitle></CardHeader>
@@ -176,8 +176,8 @@ export default function TenantBillingPage() {
                         if (cycle !== 'custom' && e.target.value) setTo(periodOf(cycle, e.target.value).to);
                     }} /></div>
                     <div className="grid gap-1"><Label htmlFor="tb-to">{t('tb.to')}</Label><Input id="tb-to" type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-                    <Button variant="outline" className="gap-1" disabled={!site || !from || !to || doPreview.isPending} onClick={() => doPreview.mutate()}><Eye size={14} />{t('tb.preview')}</Button>
-                    {isAdmin && <Button className="gap-1" disabled={!site || !from || !to || generate.isPending} onClick={() => generate.mutate()}><Calculator size={14} />{t('tb.generate')}</Button>}
+                    <Button variant="outline" className="gap-1" disabled={!site || !from || !to || doPreview.isPending} onClick={() => doPreview.mutate()}><Eye size={16} />{t('tb.preview')}</Button>
+                    {isAdmin && <Button className="gap-1" disabled={!site || !from || !to || generate.isPending} onClick={() => generate.mutate()}><Calculator size={16} />{t('tb.generate')}</Button>}
                 </CardContent>
             </Card>
             {preview && (
@@ -228,21 +228,21 @@ export default function TenantBillingPage() {
                                             <TableCell className="text-xs">{s.period_from} – {s.period_to}</TableCell>
                                             <TableCell className="text-right tabular-nums">{money(s.totals.total, s.currency, lang)}</TableCell>
                                             <TableCell className="text-right whitespace-nowrap">
-                                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('tb.details')} onClick={() => setViewing(s)}><Eye size={12} /></Button>
-                                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('tb.pdf')} onClick={() => void pdf(s)}><Download size={12} /></Button>
+                                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('tb.details')} onClick={() => setViewing(s)}><Eye size={16} /></Button>
+                                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('tb.pdf')} onClick={() => void pdf(s)}><Download size={16} /></Button>
                                                 {isAdmin && s.status === 'draft' && <>
-                                                    {s.kind === 'statement' && <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('tb.recompute')} onClick={() => act.mutate({ kind: 'recompute', id: s.id })}><RefreshCw size={12} /></Button>}
+                                                    {s.kind === 'statement' && <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('tb.recompute')} onClick={() => act.mutate({ kind: 'recompute', id: s.id })}><RefreshCw size={16} /></Button>}
                                                     <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('tb.issue')} onClick={async () => {
                                                         if (await confirmAction({ title: t('tb.confirm_issue', { name: s.tenant_name }), description: t('tb.issue_warning') })) act.mutate({ kind: 'issue', id: s.id });
-                                                    }}><Lock size={12} /></Button>
+                                                    }}><Lock size={16} /></Button>
                                                     <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.delete')} onClick={async () => {
                                                         if (await confirmAction({ title: t('tb.confirm_delete_draft'), destructive: true })) act.mutate({ kind: 'delete', id: s.id });
-                                                    }}><Trash2 size={12} /></Button>
+                                                    }}><Trash2 size={16} /></Button>
                                                 </>}
                                                 {isAdmin && s.status === 'issued' && s.kind === 'statement' && (
                                                     <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('tb.correct')} title={t('tb.correct')} onClick={async () => {
                                                         if (await confirmAction({ title: t('tb.confirm_correct', { number: s.number }), description: t('tb.correct_hint') })) act.mutate({ kind: 'correct', id: s.id });
-                                                    }}><Undo2 size={12} /></Button>
+                                                    }}><Undo2 size={16} /></Button>
                                                 )}
                                             </TableCell>
                                         </TableRow>

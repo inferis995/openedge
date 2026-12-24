@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertCircle, CheckCircle2, Download, HelpCircle, PauseCircle, RefreshCw, Search } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, HelpCircle, PauseCircle, RefreshCw, Search } from '@/components/icons';
 import { inventoryApi, InventoryDevice, InventoryResponse } from '@/api/inventory';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +21,7 @@ function HealthBadge({ device }: { device: InventoryDevice }) {
     if (!device.enabled) {
         return (
             <Badge variant="outline" className="gap-1 text-muted-foreground">
-                <PauseCircle size={12} /> {t('inventoryPage.health_disabled')}
+                <PauseCircle size={16} /> {t('inventoryPage.health_disabled')}
             </Badge>
         );
     }
@@ -29,25 +29,25 @@ function HealthBadge({ device }: { device: InventoryDevice }) {
         case 'online':
             return (
                 <Badge variant="outline" className="gap-1 border-emerald-500/40 text-emerald-600">
-                    <CheckCircle2 size={12} /> {t('inventoryPage.health_online')}
+                    <CheckCircle2 size={16} /> {t('inventoryPage.health_online')}
                 </Badge>
             );
         case 'offline':
             return (
                 <Badge variant="outline" className="gap-1 border-red-500/40 text-red-600">
-                    <AlertCircle size={12} /> {t('inventoryPage.health_offline')}
+                    <AlertCircle size={16} /> {t('inventoryPage.health_offline')}
                 </Badge>
             );
         case 'error':
             return (
                 <Badge variant="outline" className="gap-1 border-red-500/40 text-red-600">
-                    <AlertCircle size={12} /> {t('inventoryPage.health_error')}
+                    <AlertCircle size={16} /> {t('inventoryPage.health_error')}
                 </Badge>
             );
         default:
             return (
                 <Badge variant="outline" className="gap-1 text-muted-foreground">
-                    <HelpCircle size={12} /> {t('inventoryPage.health_unknown')}
+                    <HelpCircle size={16} /> {t('inventoryPage.health_unknown')}
                 </Badge>
             );
     }
@@ -162,7 +162,7 @@ export function InventoryPage() {
             <Card>
                 <CardHeader className="pb-3">
                     <div className="relative max-w-sm">
-                        <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                        <Search size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
