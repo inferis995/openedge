@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -73,6 +74,35 @@ type Domain struct {
 	Description Text   `json:"description,omitempty" yaml:"description,omitempty"`
 }
 
+// Measure is a numbered measure of a baseline (ACN: "GV.OC-04") inside a
+// domain. A catalog that lists measures has one question per requirement of
+// each, and the report counts the requirements met.
+type Measure struct {
+	Key  string `json:"key" yaml:"key"`
+	Name Text   `json:"name" yaml:"name"`
+}
+
+// EvidenceLink names the page of OpenEdge where the evidence of a
+// requirement can be found. Module is the module the page belongs to (empty:
+// always there); the interview shows the link only while the organization has
+// that module on. The key is not checked here: a catalog may name a module
+// this build does not have yet, and its link then stays hidden.
+type EvidenceLink struct {
+	Module string `json:"module,omitempty" yaml:"module,omitempty"`
+	Page   string `json:"page" yaml:"page"`
+	Label  Text   `json:"label" yaml:"label"`
+}
+
+// Entity types of D.Lgs. 138/2024 (art. 6) a question can apply to: the
+// values of nis2_settings.entity_type that are in scope.
+const (
+	EntityImportant = "important"
+	EntityEssential = "essential"
+)
+
+// ValidEntity reports an entity type in scope.
+func ValidEntity(t string) bool { return t == EntityImportant || t == EntityEssential }
+
 // Answer types.
 const (
 	// AnswerYNP: yes, partial, no or not applicable, with an optional
@@ -113,6 +143,15 @@ type Question struct {
 	// Uncertain marks a question whose references could not all be
 	// checked (see Refs).
 	Uncertain bool `json:"uncertain,omitempty" yaml:"uncertain,omitempty"`
+	// Measure is the measure this requirement belongs to, in a catalog that
+	// lists measures.
+	Measure string `json:"measure,omitempty" yaml:"measure,omitempty"`
+	// AppliesTo lists the entity types the requirement applies to. When a
+	// catalog uses it, every question has it, and an assessment copies only
+	// the questions of its entity type. Empty: applies to everybody.
+	AppliesTo []string `json:"applies_to,omitempty" yaml:"applies_to,omitempty"`
+	// OpenEdgeEvidence: where in the product the evidence is.
+	OpenEdgeEvidence []EvidenceLink `json:"openedge_evidence,omitempty" yaml:"openedge_evidence,omitempty"`
 	// Custom: an organization's own question.
 	Custom bool `json:"custom,omitempty" yaml:"-"`
 }
@@ -128,10 +167,74 @@ type Framework struct {
 	// assessment.
 	ZoneScoped bool `json:"zone_scoped" yaml:"zone_scoped"`
 	// Disclaimer and limits shown with the catalog and in the reports.
-	Notes     Text       `json:"notes" yaml:"notes"`
+	Notes Text `json:"notes" yaml:"notes"`
+	// ScoreNote says what the catalog's score does not measure; shown next
+	// to the score. (omitzero here and below: a catalog without the field is
+	// serialized as before, so its hash in a frozen snapshot does not move.)
+	ScoreNote Text `json:"score_note,omitzero" yaml:"score_note,omitempty"`
+	// TextNote says what the question texts are, when they are quoted from
+	// an act ("unofficial translation").
+	TextNote  Text       `json:"text_note,omitzero" yaml:"text_note,omitempty"`
 	Sources   []Source   `json:"sources" yaml:"sources"`
 	Domains   []Domain   `json:"domains" yaml:"domains"`
+	Measures  []Measure  `json:"measures,omitempty" yaml:"measures,omitempty"`
 	Questions []Question `json:"questions" yaml:"questions"`
+	// EntityType is set on an assessment's copy of a catalog whose questions
+	// depend on it: the type the questions were chosen for.
+	EntityType string `json:"entity_type,omitempty" yaml:"-"`
+}
+
+// EntityScoped reports a catalog whose questions depend on the entity type.
+func (f *Framework) EntityScoped() bool {
+	for i := range f.Questions {
+		if len(f.Questions[i].AppliesTo) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// ForEntity is a copy of the framework with only the questions that apply
+// to an entity type, and only the domains and measures they need. A question
+// that names no type (an organization's own) is kept.
+func (f *Framework) ForEntity(entity string) *Framework {
+	c := f.Clone()
+	c.EntityType = entity
+	c.Questions = nil
+	domains, measures := map[string]bool{}, map[string]bool{}
+	for i := range f.Questions {
+		q := &f.Questions[i]
+		if len(q.AppliesTo) > 0 && !slices.Contains(q.AppliesTo, entity) {
+			continue
+		}
+		c.Questions = append(c.Questions, *q)
+		domains[q.Domain], measures[q.Measure] = true, true
+	}
+	c.Domains = slices.DeleteFunc(c.Domains, func(d Domain) bool { return !domains[d.Key] })
+	c.Measures = slices.DeleteFunc(c.Measures, func(m Measure) bool { return !measures[m.Key] })
+	return c
+}
+
+// MeasureName returns a measure's name ("" when the catalog has none).
+func (f *Framework) MeasureName(key, lang string) string {
+	for i := range f.Measures {
+		if f.Measures[i].Key == key {
+			return f.Measures[i].Name.In(lang)
+		}
+	}
+	return ""
+}
+
+// ScoreNoteNow is the framework's score note, or the one shipped today for
+// an assessment made with a version that had none.
+func (f *Framework) ScoreNoteNow() Text {
+	if f.ScoreNote != (Text{}) {
+		return f.ScoreNote
+	}
+	if cur, ok := Get(f.Key); ok {
+		return cur.ScoreNote
+	}
+	return Text{}
 }
 
 // Question returns a question by id.
@@ -167,12 +270,26 @@ type Summary struct {
 	Questions   int      `json:"questions"`
 	Uncertain   int      `json:"uncertain"`
 	BySL        [5]int   `json:"by_sl,omitempty"`
+	ScoreNote   Text     `json:"score_note,omitzero"`
+	Measures    int      `json:"measures,omitempty"`
+	// ByEntity counts the questions of each entity type, for a catalog
+	// whose questions depend on it; EntityType is the one chosen, on an
+	// assessment's copy.
+	ByEntity   map[string]int `json:"by_entity,omitempty"`
+	EntityType string         `json:"entity_type,omitempty"`
 }
 
 // Summarize describes a framework.
 func (f *Framework) Summarize() Summary {
 	s := Summary{Key: f.Key, Version: f.Version, Name: f.Name, Description: f.Description, ZoneScoped: f.ZoneScoped,
-		Notes: f.Notes, Sources: f.Sources, Domains: f.Domains, Questions: len(f.Questions)}
+		Notes: f.Notes, Sources: f.Sources, Domains: f.Domains, Questions: len(f.Questions),
+		ScoreNote: f.ScoreNoteNow(), Measures: len(f.Measures), EntityType: f.EntityType}
+	if f.EntityType == "" && f.EntityScoped() {
+		s.ByEntity = map[string]int{}
+		for _, t := range []string{EntityImportant, EntityEssential} {
+			s.ByEntity[t] = len(f.ForEntity(t).Questions)
+		}
+	}
 	for i := range f.Questions {
 		if f.Questions[i].Uncertain {
 			s.Uncertain++
@@ -291,8 +408,21 @@ func (f *Framework) Validate() error {
 	if len(f.Questions) == 0 {
 		return fmt.Errorf("no question")
 	}
+	for _, t := range []Text{f.ScoreNote, f.TextNote} {
+		if (t.It == "") != (t.En == "") {
+			return fmt.Errorf("score_note and text_note in both languages, or not at all")
+		}
+	}
+	measures := map[string]bool{}
+	for _, m := range f.Measures {
+		if m.Key == "" || measures[m.Key] || m.Name.It == "" || m.Name.En == "" {
+			return fmt.Errorf("measure %q: a key once, a name in both languages", m.Key)
+		}
+		measures[m.Key] = true
+	}
 	ids := map[string]bool{}
-	used := map[string]bool{}
+	used, usedMeasures := map[string]bool{}, map[string]bool{}
+	entityScoped := f.EntityScoped()
 	for i := range f.Questions {
 		q := &f.Questions[i]
 		if err := q.validate(domains, sources, f.ZoneScoped); err != nil {
@@ -301,8 +431,21 @@ func (f *Framework) Validate() error {
 		if ids[q.ID] {
 			return fmt.Errorf("question %q defined twice", q.ID)
 		}
+		// A question without applies_to in a catalog that uses it is a
+		// forgotten field: it would be asked to everybody.
+		if entityScoped && len(q.AppliesTo) == 0 {
+			return fmt.Errorf("question %q: applies_to missing, the catalog's other questions have it", q.ID)
+		}
+		if (q.Measure != "") != (len(measures) > 0) || q.Measure != "" && !measures[q.Measure] {
+			return fmt.Errorf("question %q: measure %q is not one of the catalog's", q.ID, q.Measure)
+		}
 		ids[q.ID] = true
-		used[q.Domain] = true
+		used[q.Domain], usedMeasures[q.Measure] = true, true
+	}
+	for m := range measures {
+		if !usedMeasures[m] {
+			return fmt.Errorf("measure %q has no question", m)
+		}
 	}
 	for i := range f.Questions {
 		for _, r := range f.Questions[i].Replaces {
@@ -358,6 +501,18 @@ func (q *Question) validate(domains, sources map[string]bool, zoneScoped bool) e
 			q.Uncertain = true
 		}
 	}
+	seen := map[string]bool{}
+	for _, t := range q.AppliesTo {
+		if !ValidEntity(t) || seen[t] {
+			return fmt.Errorf("applies_to %q: important, essential, each once", t)
+		}
+		seen[t] = true
+	}
+	for _, e := range q.OpenEdgeEvidence {
+		if !strings.HasPrefix(e.Page, "/") || e.Label.It == "" || e.Label.En == "" || (e.Module != "" && !keyRe.MatchString(e.Module)) {
+			return fmt.Errorf("openedge_evidence %q: a page (/…), a label in both languages, a module key or none", e.Page)
+		}
+	}
 	return nil
 }
 
@@ -385,6 +540,7 @@ func (f *Framework) Clone() *Framework {
 	c.Domains = append([]Domain(nil), f.Domains...)
 	c.Questions = append([]Question(nil), f.Questions...)
 	c.Sources = append([]Source(nil), f.Sources...)
+	c.Measures = append([]Measure(nil), f.Measures...)
 	return &c
 }
 
@@ -421,6 +577,9 @@ func (f *Framework) AddCustom(qs []Question) {
 //nolint:gocyclo // one check per rule of the catalog
 func ValidateCustom(f *Framework, q *Question) error {
 	q.Custom = true
+	// Fields of the shipped catalogs only: an organization's question is
+	// asked to it whatever its entity type.
+	q.Measure, q.AppliesTo, q.OpenEdgeEvidence = "", nil, nil
 	if q.Answer == "" {
 		q.Answer = AnswerYNP
 	}

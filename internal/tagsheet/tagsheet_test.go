@@ -107,7 +107,11 @@ func TestAnUnknownColumnAloneDoesNotBlock(t *testing.T) {
 func TestAWrittenSheetReadsBackTheSame(t *testing.T) {
 	tags := Examples("it", "S7")
 	tags = append(tags, Tag{Alias: "Nome; con, separatori \"e virgolette\"", Address: "DB2.DBX0.1",
-		DataType: "BOOL", Invert: true, JSONPath: "a.b"})
+		DataType: "BOOL", Mode: "change", TrendLine: "auto", Invert: true, JSONPath: "a.b"})
+	hour, never := 3600, 0
+	tags = append(tags,
+		Tag{Alias: "a", Address: "MD0", DataType: "REAL", Mode: "interval", MinIntervalMs: 500, MaxIntervalS: &hour, TrendLine: "step"},
+		Tag{Alias: "b", Address: "MD4", DataType: "REAL", Mode: "all", MaxIntervalS: &never, TrendLine: "linear"})
 	for _, lang := range []string{"it", "en"} {
 		for name, write := range map[string]func(string, []Tag) ([]byte, error){"csv": WriteCSV, "xlsx": WriteXLSX} {
 			data, err := write(lang, tags)
@@ -149,8 +153,44 @@ func TestNumbersInEitherNotation(t *testing.T) {
 	}
 }
 
+func TestHowReadingsAreStoredIsChecked(t *testing.T) {
+	s := Parse([]byte("Name;Address;Type;What to store;Shortest interval (s);Longest interval (s);Trend line\n" +
+		"A;MD0;REAL;tutte;;;a gradini\n" + // line 2: words of the other language
+		"B;MD4;REAL;sometimes;-1;nan;wavy\n" + // line 3
+		"C;MD8;REAL;interval;;;\n" + // line 4: without its interval
+		"D;MD12;REAL;interval;0;99999999;\n" + // line 5
+		"E;MD16;REAL;;;;\n")) // line 6: nothing said
+	for line, want := range map[int][]string{
+		2: nil,
+		3: {"bad_choice:historize_mode", "interval_range:min_interval", "bad_number:max_interval", "bad_choice:trend_line"},
+		4: {"required:min_interval"},
+		5: {"required:min_interval", "interval_range:max_interval"},
+		6: nil,
+	} {
+		var got []string
+		for _, p := range s.RowProblems(line) {
+			got = append(got, p.Code+":"+string(p.Field))
+		}
+		if !sameSet(got, want) {
+			t.Errorf("line %d: %v, want %v", line, got, want)
+		}
+	}
+	if a, e := s.Rows[0], s.Rows[4]; *a.Mode != "all" || *a.TrendLine != "step" || a.MaxIntervalS.Set || e.Mode != nil || e.TrendLine != nil || e.MinIntervalMs != nil {
+		t.Errorf("%+v %+v", a, e)
+	}
+}
+
 func back(r *Row) Tag {
-	t := Tag{Alias: r.Alias, Address: r.Address, DataType: r.DataType}
+	t := Tag{Alias: r.Alias, Address: r.Address, DataType: r.DataType, MaxIntervalS: r.MaxIntervalS.Value}
+	if r.Mode != nil {
+		t.Mode = *r.Mode
+	}
+	if r.MinIntervalMs != nil {
+		t.MinIntervalMs = *r.MinIntervalMs
+	}
+	if r.TrendLine != nil {
+		t.TrendLine = *r.TrendLine
+	}
 	if r.Historize != nil {
 		t.Historize = *r.Historize
 	}

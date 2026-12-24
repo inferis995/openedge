@@ -59,7 +59,7 @@ export default function IncidentsPage() {
     const nextDue = openRows.flatMap((r) => (r.next_deadline?.due_at ? [r.next_deadline] : []))
         .sort((a, b) => Date.parse(a.due_at ?? '') - Date.parse(b.due_at ?? ''))[0];
     const st = settings.data;
-    const identityMissing = st && (!st.acn_code || !st.entity_type || !st.contact_email);
+    const identityMissing = st && (!st.acn_code || !st.entity_type || !st.contact_email || !st.csirt_name);
     const fmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
 
     return (

@@ -1,0 +1,43 @@
+# See host.yml for how these tests are written. A file of its own because it
+# replays a week: one evaluation every five minutes is enough.
+rule_files: [../alert.rules.yml]
+evaluation_interval: 5m
+
+tests:
+  # 10 rows a minute for a week and an hour, then nothing.
+  - name: the historian stores nothing in an hour that is usually busy
+    interval: 5m
+    input_series:
+      - series: 'openedge_historian_rows_written_total{job="historian"}'
+        values: '0+50x2028 101400x40'
+      - series: 'openedge_gateways_offline{job="openedge-api"}'
+        values: '1x2070'
+      - series: 'openedge_gateways_enabled{job="openedge-api"}'
+        values: '3x2070'
+      - series: 'openedge_pg_replication_is_standby{server="postgres:5432"}'
+        values: '0x2070'
+    promql_expr_test:
+      - expr: sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog", alertname!="GatewaysOffline"})
+        eval_time: 10140m
+        exp_samples: []
+      - expr: sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog", alertname!="GatewaysOffline"})
+        eval_time: 10260m
+        exp_samples: [{labels: '{alertname="HistorianSilent"}', value: 1}]
+
+  - name: the same silence on a standby, which writes nothing
+    interval: 5m
+    input_series:
+      - series: 'openedge_historian_rows_written_total{job="historian"}'
+        values: '0+50x2028 101400x40'
+      - series: 'openedge_gateways_offline{job="openedge-api"}'
+        values: '0x2070'
+      - series: 'openedge_gateways_enabled{job="openedge-api"}'
+        values: '3x2070'
+      - series: 'openedge_pg_replication_is_standby{server="postgres:5432"}'
+        values: '1x2070'
+      - series: 'openedge_pg_replication_receiving{server="postgres:5432"}'
+        values: '1x2070'
+    promql_expr_test:
+      - expr: sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 10260m
+        exp_samples: []

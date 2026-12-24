@@ -286,13 +286,14 @@ func waitForAPI(timeout time.Duration) error {
 	var lastErr error
 
 	for time.Now().Before(deadline) {
-		resp, err := client.Get(apiBase() + "/health")
+		// Not /health: it answers while the migrations are still running.
+		resp, err := client.Get(apiBase() + "/ready")
 		if err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode < 500 {
 				return nil
 			}
-			lastErr = fmt.Errorf("health returned %d", resp.StatusCode)
+			lastErr = fmt.Errorf("/ready returned %d", resp.StatusCode)
 		} else {
 			lastErr = err
 		}

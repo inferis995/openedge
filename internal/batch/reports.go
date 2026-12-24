@@ -271,10 +271,19 @@ func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 			ds = ds[:300] + "…"
 		}
 		ev.Rows = append(ev.Rows, []reports.Cell{txt(fmt.Sprint(e.Seq)), txt(e.At.In(loc).Format("2006-01-02 15:04:05.000")), txt(e.Kind),
-			txt(e.PhaseKey), txt(e.By), txt(ds), txt(e.Hash[:16] + "…")})
+			txt(e.PhaseKey), txt(e.By), txt(ds), txt(shortHash(e.Hash))})
 	}
 	blk.Tables = append(blk.Tables, ev)
 	return blk, nil
+}
+
+// shortHash is the beginning of a record's hash, whole when it is short (an
+// imported record).
+func shortHash(h string) string {
+	if len(h) <= 16 {
+		return h
+	}
+	return h[:16] + "…"
 }
 
 // renderList is the batches created or ended in the period.

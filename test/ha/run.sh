@@ -90,7 +90,7 @@ PIDS+=($!)
 env "${COMMON[@]}" DB_PORT=5442 PORT=18084 OPENEDGE_NODE_NAME=server-b OPENEDGE_HA_PEER_DSN="$PEER_B" \
 	"$WORK/core-api" > "$WORK/core-b.log" 2>&1 &
 PIDS+=($!)
-for _ in $(seq 60); do curl -sf http://127.0.0.1:18083/health > /dev/null && curl -sf http://127.0.0.1:18084/health > /dev/null && break; sleep 1; done
+for _ in $(seq 60); do curl -sf http://127.0.0.1:18083/ready > /dev/null && curl -sf http://127.0.0.1:18084/ready > /dev/null && break; sleep 1; done
 check "server A answers /health/ha as the active one" "200 active server-a" "$(code http://127.0.0.1:18083/health/ha) $(json '["role"]') $(json '["node"]')"
 check "server B answers as the standby (503: no traffic to it)" "503 standby" "$(code http://127.0.0.1:18084/health/ha) $(json '["role"]')"
 

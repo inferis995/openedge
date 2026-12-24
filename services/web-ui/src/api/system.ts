@@ -1,28 +1,5 @@
 import api from './client';
 
-export interface BackupCatalogEntry {
-    id: number;
-    filename: string;
-    size_bytes: number;
-    sha256: string;
-    encrypted: boolean;
-    schema_version: string;
-    storage: string;
-    s3_key?: string;
-    created_at: string;
-    deleted_at?: string;
-}
-
-export interface BackupAuditEntry {
-    id: number;
-    action: string;
-    filename: string;
-    user_email: string;
-    ip_addr: string;
-    details: string;
-    created_at: string;
-}
-
 export interface GlobalSettings {
     publish_mode: string;
     /** "true"/"false": the connectors, webhooks and forwards may not reach private networks. */
@@ -69,12 +46,17 @@ export interface GlobalSettings {
     backup_schedule?: string;
     backup_retention_days?: string;
     backup_age_recipient?: string;
+    backup_test_schedule?: string;
     backup_s3_enabled?: string;
     backup_s3_bucket?: string;
     backup_s3_endpoint?: string;
     backup_s3_region?: string;
     backup_s3_access_key?: string;
+    /** Always empty: the server never gives it back. */
     backup_s3_secret_key?: string;
+    backup_s3_prefix?: string;
+    backup_s3_addressing?: string;
+    backup_s3_retention_days?: string;
     kpi_target_alarms_per_day?: string;
     kpi_target_open_critical?: string;
     kpi_target_bad_quality_1h?: string;
@@ -186,37 +168,23 @@ export interface NotificationTestResult {
     errors: string[];
 }
 
+/** How a notification channel is doing (its queue, the last 24 hours). */
+export interface NotificationChannelStatus {
+    channel: string;
+    enabled: boolean;
+    pending: number;
+    oldest_pending_at: string | null;
+    last_sent_at: string | null;
+    last_error: string;
+    last_error_at: string | null;
+    sent_24h: number;
+    failed_24h: number;
+}
+
 export interface PublishMetrics {
     published: number;
     skipped: number;
     saved_percent: number;
-}
-
-export interface BackupSettings {
-    enabled: boolean;
-    interval: string;
-    backup_type: 'full';
-    retention: number;
-    next_run: string;
-    last_run: string;
-    last_status: string;
-}
-
-export interface BackupFileInfo {
-    filename: string;
-    size: number;
-    created_at: string;
-    type: 'full';
-}
-
-export interface ServiceStatus {
-    name: string;
-    status: string; // "healthy", "error"
-}
-
-export interface PostRestoreResponse {
-    message: string;
-    steps: ServiceStatus[];
 }
 
 export interface RepublishRetainedResult {
@@ -274,6 +242,11 @@ export const systemApi = {
         return response.data;
     },
 
+    getNotificationStatus: async (): Promise<NotificationChannelStatus[]> => {
+        const response = await api.get('/system/notifications/status');
+        return response.data.channels ?? [];
+    },
+
     // Salva i target KPI come passthrough flat — il backend valida solo
     // che le chiavi inizino con kpi_target_ e fa upsert in global_settings.
     updateKPITargets: async (targets: Record<string, string>): Promise<void> => {
@@ -304,75 +277,6 @@ export const systemApi = {
                 'Content-Type': 'multipart/form-data',
             },
         });
-    },
-
-    // Backup download (full backup always)
-    exportBackup: async (): Promise<Blob> => {
-        const response = await api.get('/system/backup', { responseType: 'blob' });
-        return response.data;
-    },
-
-    restoreBackup: async (file: File): Promise<void> => {
-        const formData = new FormData();
-        formData.append('file', file);
-        await api.post('/system/restore', formData, {
-            headers: {
-                'Content-Type': 'multipart/form-data',
-            },
-        });
-    },
-
-    // Automatic backup settings
-    getBackupSettings: async (): Promise<BackupSettings> => {
-        const response = await api.get('/system/backup/settings');
-        return response.data;
-    },
-
-    updateBackupSettings: async (settings: BackupSettings): Promise<void> => {
-        await api.put('/system/backup/settings', settings);
-    },
-
-    // Takes a backup immediately, running the same code the scheduler runs.
-    // The only way to find out whether the unattended backup works without
-    // waiting for the small hours and reading the status afterwards.
-    runBackupNow: async (): Promise<{ status: string; filename: string; size_bytes: number }> => {
-        const response = await api.post('/system/backup/run');
-        return response.data;
-    },
-
-    // List available backups
-    listBackups: async (): Promise<BackupFileInfo[]> => {
-        const response = await api.get('/system/backup/list');
-        return response.data ?? [];
-    },
-
-    // Download a specific backup file
-    downloadBackup: async (filename: string): Promise<Blob> => {
-        const response = await api.get(`/system/backup/files/${filename}`, { responseType: 'blob' });
-        return response.data;
-    },
-
-    // Delete a specific backup file
-    deleteBackup: async (filename: string): Promise<void> => {
-        await api.delete(`/system/backup/files/${filename}`);
-    },
-
-    // Post-restore service restart
-    postRestoreRestart: async (): Promise<PostRestoreResponse> => {
-        const response = await api.post('/system/restore/restart');
-        return response.data;
-    },
-
-    // Backup catalog (rich list with sha256, size, storage info)
-    getBackupCatalog: async (): Promise<BackupCatalogEntry[]> => {
-        const response = await api.get('/system/backup/catalog');
-        return response.data ?? [];
-    },
-
-    // Audit log for all backup-related operations
-    getBackupAudit: async (): Promise<BackupAuditEntry[]> => {
-        const response = await api.get('/system/backup/audit');
-        return response.data ?? [];
     },
 };
 

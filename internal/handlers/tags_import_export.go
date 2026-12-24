@@ -18,7 +18,9 @@ import (
 type TagImportRequest struct {
 	GatewayID int    `json:"gateway_id" binding:"required"`
 	Content   string `json:"content" binding:"required"`
-	Historize bool   `json:"historize"` // Optional, defaults to false
+	// Historize switches on the history of every tag of the text. Without it
+	// a new tag has none, and an existing one keeps what it has.
+	Historize bool `json:"historize"`
 
 	// HistorizeDeadband is optional and defaults to the column default, 0.
 	//
@@ -237,7 +239,7 @@ func (h *TagsHandler) ImportTags(c *gin.Context) {
 			result.Created++
 		case nil:
 			if _, execErr := tx.ExecContext(ctx, `
-				UPDATE tags SET alias = $1, data_type = $2, historize = $3 WHERE id = $4
+				UPDATE tags SET alias = $1, data_type = $2, historize = COALESCE(historize, false) OR $3 WHERE id = $4
 			`, item.parsed.Alias, item.parsed.DataType, req.Historize, existingID); execErr != nil {
 				c.JSON(http.StatusConflict, gin.H{
 					"error":  fmt.Sprintf("Line %d: failed to update: %s", item.num, execErr.Error()),
@@ -324,6 +326,10 @@ func (h *TagsHandler) ExportTags(c *gin.Context) {
 		paddedAlias := fmt.Sprintf("%-30s", alias)
 		line := fmt.Sprintf("      %s: %s AT %s;", paddedAlias, dataType, code)
 		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the tags"})
+		return
 	}
 
 	content := strings.Join(lines, "\n")

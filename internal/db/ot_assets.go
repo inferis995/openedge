@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -34,7 +33,7 @@ import (
 // remediation_actions (the Assessment module's) gains the source
 // "vulnerability" and the match an action comes from. Every table carries
 // org_id and every query filters on it. Idempotent.
-func MigrateOTAssets(ctx context.Context, db *sql.DB) {
+func MigrateOTAssets(ctx context.Context, db Execer) {
 	for _, q := range otAssetTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: OT assets migration: %v", err)

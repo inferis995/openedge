@@ -169,6 +169,8 @@
             "unreadable_file": "file illeggibile",
             "bad_instance": "istanza BACnet non valida",
             "bad_object_type": "tipo di oggetto BACnet sconosciuto",
+            "bad_choice": "valore non fra le scelte possibili",
+            "interval_range": "intervallo fuori dai limiti",
             "bad_number": "numero non valido",
             "unknown_state_text": "riferimento a testi di stato inesistente",
             "no_address": "il punto non ha indirizzo (oeCode, bacnetCur)",

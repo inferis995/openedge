@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -95,6 +97,10 @@ func (h *MQTTExternalClientsHandler) List(c *gin.Context) {
 		}
 		m.OnBroker = onBroker[m.Username]
 		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list MQTT logins"})
+		return
 	}
 	c.JSON(http.StatusOK, out)
 }
@@ -424,11 +430,12 @@ func (h *MQTTExternalClientsHandler) auditReveal(c *gin.Context, orgID int, user
 		_ = h.db.QueryRowContext(c.Request.Context(),
 			`SELECT username FROM users WHERE id = $1`, *uid).Scan(&actor)
 	}
-	_, _ = h.db.ExecContext(c.Request.Context(),
-		`INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
-		 VALUES ($1, $2, 'mqtt.password.reveal', $3, $4, $5, TRUE)`,
-		uid, actor, c.ClientIP(), c.Request.UserAgent(),
-		fmt.Sprintf(`{"org_id":%d,"mqtt_username":%q}`, orgID, username))
+	details, _ := json.Marshal(map[string]interface{}{"org_id": orgID, "mqtt_username": username})
+	r := record.Record{Username: actor, Action: "mqtt.password.reveal", IP: c.ClientIP(), UserAgent: c.Request.UserAgent(), Details: details, Success: true}
+	if uid != nil {
+		r.UserID = *uid
+	}
+	record.Write(h.db, r)
 }
 
 // RevealGlobal is the global-admin variant of Reveal: the login id is global,

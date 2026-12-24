@@ -33,9 +33,9 @@ type Attachment struct {
 // handling. Every address gets the same message; each is a separate RCPT,
 // and the To header lists them all.
 func SendMail(ctx context.Context, db *sql.DB, to []string, subject, body string, attachments []Attachment) error {
-	cfg, ok := loadSMTPCfg(db)
-	if !ok {
-		return ErrSMTPNotConfigured
+	cfg, err := readSMTPCfg(db)
+	if err != nil {
+		return err
 	}
 	if len(to) == 0 {
 		return nil

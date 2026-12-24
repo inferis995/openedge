@@ -139,7 +139,7 @@ const UpdateNotificationBanner = () => {
                                 <p className="break-all rounded-md bg-muted p-2 font-mono text-xs">{status.sha256}</p>
                             </div>
                         )}
-                        {status.status === 'pending' && (
+                        {(status.status === 'pending' || status.status === 'failed' || status.status === 'rolled_back') && (
                             <div className="flex justify-end gap-2 pt-2 border-t">
                                 <Button variant="outline" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
                                 <Button onClick={handleApprove} disabled={approving}>

@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 )
 
@@ -56,9 +57,18 @@ func newTagDirectory(db *sql.DB) *tagDirectory {
 // byNode finds a tag from a Sparkplug metric: the group is the slugged
 // organization and site, the edge node the slugged area and gateway.
 func (d *tagDirectory) byNode(alias, group, node string) (*TagInfo, error) {
-	key := "s\x00" + group + "\x00" + node
 	want := strings.ToLower(strings.TrimSpace(alias))
-	find := func(g *gatewayTags) (TagInfo, bool) { info, ok := g.byLower[want]; return info, ok }
+	return d.ofNode(group, node, want, func(g *gatewayTags) (TagInfo, bool) { info, ok := g.byLower[want]; return info, ok })
+}
+
+// knowsNode says whether an edge node is a gateway of the platform, with tags.
+func (d *tagDirectory) knowsNode(group, node string) bool {
+	_, err := d.ofNode(group, node, "", func(g *gatewayTags) (TagInfo, bool) { return TagInfo{}, len(g.byID) > 0 })
+	return err == nil
+}
+
+func (d *tagDirectory) ofNode(group, node, want string, find func(*gatewayTags) (TagInfo, bool)) (*TagInfo, error) {
+	key := "s\x00" + group + "\x00" + node
 	return d.lookup(key, want, find, func(ctx context.Context) ([]int, error) {
 		slug := naming.SQL("%s")
 		return d.gatewayIDs(ctx, fmt.Sprintf(`
@@ -96,6 +106,14 @@ func (d *tagDirectory) gatewayIDs(ctx context.Context, query string, args ...int
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// invalidate has every gateway's tags read again, each when one of its
+// messages arrives.
+func (d *tagDirectory) invalidate() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.byKey = map[string]*gatewayTags{}
 }
 
 func (d *tagDirectory) lookup(key, alias string, find func(*gatewayTags) (TagInfo, bool), gateways func(context.Context) ([]int, error)) (*TagInfo, error) {
@@ -170,8 +188,10 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (tagM
 		return m, nil
 	}
 	rows, err := d.db.QueryContext(ctx, `
-		SELECT t.id, s.org_id, t.alias, t.historize, t.historize_deadband, s.id, a.id, gw.id,
-		       COALESCE(t.eu_unit, '')
+		SELECT t.id, s.org_id, t.alias, t.historize, s.id, a.id, gw.id, COALESCE(t.eu_unit, ''),
+		       COALESCE(t.data_type, ''), COALESCE(t.historize_mode, ''), COALESCE(t.historize_deadband, 0),
+		       COALESCE(t.historize_min_interval_ms, 0), COALESCE(t.historize_max_interval_s, -1),
+		       COALESCE(t.trend_line, 'auto'), COALESCE(t.value_labels, '{}'::jsonb) NOT IN ('{}'::jsonb, 'null'::jsonb)
 		FROM tags t JOIN gateways gw ON gw.id = t.gateway_id JOIN areas a ON a.id = gw.area_id
 		JOIN sites s ON s.id = a.site_id
 		WHERE t.gateway_id = ANY($1) ORDER BY t.id`, pq.Array(ids))
@@ -181,12 +201,15 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (tagM
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var info TagInfo
-		var alias string
-		if err := rows.Scan(&info.ID, &info.OrganizationID, &alias, &info.Historize, &info.HistorizeDeadband,
-			&info.SiteID, &info.AreaID, &info.GatewayID, &info.Unit); err != nil {
+		var alias, dataType, line string
+		var h models.Historizing
+		var labelled bool
+		if err := rows.Scan(&info.ID, &info.OrganizationID, &alias, &info.Historize, &info.SiteID, &info.AreaID, &info.GatewayID, &info.Unit,
+			&dataType, &h.Mode, &h.Deadband, &h.MinIntervalMs, &h.MaxIntervalS, &line, &labelled); err != nil {
 			return tagMaps{}, err
 		}
 		info.Alias = alias
+		info.stored(h, dataType, line, labelled)
 		m.byID[info.ID] = info
 		// The first by id wins, as the query it replaces did.
 		if k := naming.Slug(alias); bySlug[k] == (TagInfo{}) {

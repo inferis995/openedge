@@ -63,6 +63,35 @@ eseguito una sola volta alla creazione del database. Va messo dove il codice
 che legge l'impostazione può riapplicarlo: per la conservazione è
 `db.EnsureRetentionPolicies`, chiamato a ogni avvio di core-api.
 
+## Scrivere una migrazione
+
+`runAutoMigrations()` riceve un `Execer` (`internal/db/migrator.go`), non il
+pool: tutte le istruzioni passano da una connessione dedicata, con un lock
+consultivo (una sola istanza migra alla volta), senza `statement_timeout` e con
+un `lock_timeout` breve seguito da nuovi tentativi. Conseguenze pratiche:
+
+- **Un'istruzione fallita è registrata da sola**, in `schema_migrations` e in
+  `/ready`: loggare l'errore va bene, fermarsi con un `return` no, perché
+  toglie di mezzo tutto ciò che viene dopo.
+- Se l'applicazione funziona anche senza quell'istruzione, passarla con
+  `optional(db, "perché")`: diventa un avviso e non blocca la versione.
+- Ciò che deve riuscire tutto insieme (una colonna e il suo riempimento, una
+  tabella e i suoi dati iniziali) va in un'unica istruzione, o in `inTx`. Il
+  riempimento che si ripete a ogni avvio non è una migrazione.
+- `CREATE INDEX` su una tabella grande viene spostato da solo in background e
+  costruito senza bloccare chi scrive: scriverlo normalmente, con
+  `IF NOT EXISTS`.
+- Un lavoro lungo sui dati (minuti) non va nelle migrazioni: `inBackground`,
+  a lotti e riprendibile, come la sigillatura del log di audit
+  (`internal/db/audit_seal.go`).
+- `CREATE TABLE/INDEX IF NOT EXISTS` e `ADD COLUMN IF NOT EXISTS` di oggetti già
+  presenti non vengono nemmeno inviati: chiederebbero comunque il blocco della
+  tabella.
+
+`test/upgrade/run.sh` (job CI `upgrade`) aggiorna il database della versione
+precedente mentre un'altra sessione tiene i blocchi di un `pg_dump`, e fallisce
+se anche una sola istruzione non riesce.
+
 ## Prima di aggiungere un file qui
 
 Chiedersi cosa succede su una macchina già in funzione. Se la risposta è

@@ -53,6 +53,8 @@ export interface ComplianceCheck {
     name: string;
     state: 'pass' | 'fail' | 'not_assessed';
     detail: string;
+    /** La pagina che mostra ciò che il dettaglio racconta, quando ce n'è una. */
+    link?: string;
 }
 
 export const securityApi = {

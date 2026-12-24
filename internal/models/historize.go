@@ -1,5 +1,11 @@
 package models
 
+import (
+	"encoding/json"
+	"errors"
+	"math"
+)
+
 // How a tag's readings are stored (tags.historize_mode).
 const (
 	// HistorizeOnChange stores a reading that differs from the last one
@@ -24,10 +30,64 @@ const (
 	MaxHistorizeMaxIntervalS  = 31_536_000
 )
 
+// Historizing is how one tag's readings are stored.
+type Historizing struct {
+	Mode          string  // HistorizeOnChange when empty
+	Deadband      float64 // in the tag's unit
+	MinIntervalMs int     // never more often than this; 0: no limit
+	MaxIntervalS  int     // at least this often while readings arrive; 0: on change only, below 0: the installation's setting
+}
+
 // ValidHistorizeMode reports a known mode.
 func ValidHistorizeMode(s string) bool {
 	return s == HistorizeOnChange || s == HistorizeAll || s == HistorizeInterval
 }
 
-// ValidTrendLine reports a known way to draw a trend (tags.trend_line).
-func ValidTrendLine(s string) bool { return s == "auto" || s == "linear" || s == "step" }
+// How a trend is drawn between two readings (tags.trend_line).
+const (
+	TrendLineAuto   = "auto" // by the type of the value
+	TrendLineLinear = "linear"
+	TrendLineStep   = "step"
+)
+
+// ValidTrendLine reports a known way to draw a trend.
+func ValidTrendLine(s string) bool {
+	return s == TrendLineAuto || s == TrendLineLinear || s == TrendLineStep
+}
+
+// OptionalInt is a number in a request that may be left out (Set is false),
+// or given as null.
+type OptionalInt struct {
+	Set   bool
+	Value *int
+}
+
+// UnmarshalJSON is only called for what is in the request.
+func (o *OptionalInt) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	return json.Unmarshal(b, &o.Value)
+}
+
+// MarshalJSON writes null for what was left out.
+func (o OptionalInt) MarshalJSON() ([]byte, error) { return json.Marshal(o.Value) }
+
+// CheckHistorizing refuses the storage settings the database would refuse,
+// saying why; nil is a setting that was not given.
+func CheckHistorizing(mode *string, deadband *float64, minIntervalMs, maxIntervalS *int, trendLine *string) error {
+	switch {
+	case mode != nil && !ValidHistorizeMode(*mode):
+		return errors.New("the storage mode must be change, all or interval")
+	case deadband != nil && (*deadband < 0 || math.IsNaN(*deadband) || math.IsInf(*deadband, 0)):
+		return errors.New("the deadband must be 0 or more")
+	case minIntervalMs != nil && (*minIntervalMs < 0 || *minIntervalMs > MaxHistorizeMinIntervalMs):
+		return errors.New("the shortest interval must be between 0 and 86400000 ms (a day)")
+	case maxIntervalS != nil && (*maxIntervalS < 0 || *maxIntervalS > MaxHistorizeMaxIntervalS):
+		return errors.New("the longest interval must be null, or between 0 and 31536000 s (a year)")
+	case trendLine != nil && !ValidTrendLine(*trendLine):
+		return errors.New("trend_line must be auto, linear or step")
+	}
+	return nil
+}
+
+// ErrIntervalWithoutLength is for a tag stored at an interval that has none.
+var ErrIntervalWithoutLength = errors.New("storing at an interval needs the interval: the shortest time between two readings")

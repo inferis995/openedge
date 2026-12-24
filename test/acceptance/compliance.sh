@@ -83,6 +83,7 @@ check "the signature: printed name, meaning, UTC and local time, MFA, the recipe
 import json; s = json.load(open('$WORK/last.json'))[0]
 print(s['printed_name'], s['meaning'], s['mfa'], s['signed_at'].endswith('Z') and len(s['local_time']) > 10, len(s['record_hash']) == 64)")"
 SIG_ID=$(json '[0]["id"]')
+audited "org_id = 2 AND action = 'recipe.load' AND details->>'signature_id' = '$SIG_ID'"
 check "audited: esign.sign and the load naming its signature" "1 1" \
 	"$(psqlq "SELECT count(*) FROM audit_logs WHERE org_id = 2 AND action = 'esign.sign' AND details->>'signature_id' = '$SIG_ID'") $(psqlq "SELECT count(*) FROM audit_logs WHERE org_id = 2 AND action = 'recipe.load' AND details->>'signature_id' = '$SIG_ID'")"
 check "the signature is current (the recipe unchanged since)" True \
