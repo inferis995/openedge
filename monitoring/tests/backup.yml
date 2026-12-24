@@ -90,3 +90,39 @@ tests:
         exp_samples:
           - {labels: '{alertname="BackupDisabled"}', value: 1}
           - {labels: '{alertname="NoBackups"}', value: 1}
+
+  - name: the off-site copy stops working
+    interval: 5m
+    input_series:
+      - series: 'openedge_backup_offsite_missing{job="openedge-api"}'
+        values: '0x12 1x12 0x12 1x120'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 8h
+        exp_samples: []
+      - expr: *firing
+        eval_time: 10h
+        exp_samples: [{labels: '{alertname="BackupNotCopied"}', value: 1}]
+
+  - name: the monthly restore test, on time, overdue, switched off and never made
+    interval: 5m
+    input_series:
+      - series: 'openedge_backup_restore_test_interval_seconds{job="openedge-api", instance="on"}'
+        values: '2678400x13800'
+      - series: 'openedge_backup_restore_test_last_success_timestamp_seconds{job="openedge-api", instance="on"}'
+        values: '300x13800'
+      - series: 'openedge_backup_restore_test_interval_seconds{job="openedge-api", instance="off"}'
+        values: '0x13800'
+      - series: 'openedge_backup_restore_test_last_success_timestamp_seconds{job="openedge-api", instance="off"}'
+        values: '300x13800'
+      - series: 'openedge_backup_restore_test_interval_seconds{job="openedge-api", instance="new"}'
+        values: '2678400x13800'
+      - series: 'openedge_backup_restore_test_last_success_timestamp_seconds{job="openedge-api", instance="new"}'
+        values: '0x13800'
+    promql_expr_test:
+      - expr: sum by (alertname, instance) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 1080h
+        exp_samples: []
+      - expr: sum by (alertname, instance) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 1140h
+        exp_samples: [{labels: '{alertname="RestoreTestOverdue", instance="on"}', value: 1}]

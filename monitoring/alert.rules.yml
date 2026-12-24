@@ -302,6 +302,30 @@ groups:
           description: "{{ $labels.job }} restarted {{ $value }} times in 30 minutes. Its log says why."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#servicerestarting"
 
+      # While it is so core-api shows data and takes no changes; it tries again
+      # by itself. Not a standby, nor an upgrade that takes its time.
+      - alert: SchemaIncomplete
+        expr: openedge_schema_ready == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The upgrade of the database is not complete"
+          description: "Changes are refused until it is. Settings → Diagnostics says which statements failed and why."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#schemaincomplete"
+
+      # The second half sees the first one after a start, as for the historian.
+      - alert: AuditRecordsNotStored
+        expr: |
+          increase(openedge_audit_write_failures_total[1h]) > 0
+          or (openedge_audit_write_failures_total > 0 unless openedge_audit_write_failures_total offset 1h)
+        labels:
+          severity: critical
+        annotations:
+          summary: "The audit trail is missing records"
+          description: "{{ $value | humanize }} records were not stored in the last hour. They are complete in core-api's log: save it before it is rotated away."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#auditrecordsnotstored"
+
   # ── Historian ───────────────────────────────────────────────────────────────
   # The service that stores the plant's values. If it stops, nothing else looks
   # wrong: the hole is found weeks later, by whoever opens a trend.
@@ -480,7 +504,7 @@ groups:
           severity: warning
         annotations:
           summary: "The last backup failed"
-          description: "The backup, or its copy off this server, did not work: the reason is in Settings → Backup. The previous backups are still there."
+          description: "The backup did not work: the reason is in Settings → Backup. The previous backups are still there."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#backupfailed"
 
       # One and a half times the longest wait in the configured schedule; 36
@@ -508,6 +532,32 @@ groups:
           summary: "No backup has ever been made"
           description: "A day after the start there is still no backup. Start one from Settings → Backup and read its result."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#nobackups"
+
+      # The local backup is good: only its copy is missing. It is tried again.
+      - alert: BackupNotCopied
+        expr: openedge_backup_offsite_missing > 0
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The off-site copy of the backups is not working"
+          description: "{{ $value }} backups of the last week are only on this server: if its disk breaks, they are lost with it."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#backupnotcopied"
+
+      # Also when the test is skipped because the disk has no room for it.
+      - alert: RestoreTestOverdue
+        expr: |
+          openedge_backup_restore_test_interval_seconds > 0
+          and openedge_backup_restore_test_last_success_timestamp_seconds > 0
+          and time() - openedge_backup_restore_test_last_success_timestamp_seconds
+            > 1.5 * openedge_backup_restore_test_interval_seconds
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No backup has been restored in a test for too long"
+          description: "The automatic restore test has not succeeded since its last time, over one and a half times its interval ago. A backup that nobody has restored may not be one."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#restoretestoverdue"
 
   # ── TLS certificate (cloud: Traefik) ────────────────────────────────────────
   # Traefik renews 30 days ahead, so 14 days left means that renewal is failing.
