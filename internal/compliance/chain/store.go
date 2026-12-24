@@ -66,15 +66,18 @@ func ReadHead(ctx context.Context, q interface {
 
 // Result is a verification of one chain.
 type Result struct {
-	Org              int       `json:"org_id"`
-	OK               bool      `json:"ok"`
-	Checked          int64     `json:"checked"`
-	HeadSeq          int64     `json:"head_seq"`
-	HeadHash         string    `json:"head_hash"`
-	PurgedThroughSeq int64     `json:"purged_through_seq"`
-	Unsealed         int64     `json:"unsealed"`
-	Broken           *Break    `json:"broken,omitempty"`
-	VerifiedAt       time.Time `json:"verified_at"`
+	Org              int    `json:"org_id"`
+	OK               bool   `json:"ok"`
+	Checked          int64  `json:"checked"`
+	HeadSeq          int64  `json:"head_seq"`
+	HeadHash         string `json:"head_hash"`
+	PurgedThroughSeq int64  `json:"purged_through_seq"`
+	Unsealed         int64  `json:"unsealed"`
+	// Sealing: an upgrade is still adding the records of before the chain to
+	// it (internal/db/audit_seal.go); Unsealed is how many are to come.
+	Sealing    bool      `json:"sealing,omitempty"`
+	Broken     *Break    `json:"broken,omitempty"`
+	VerifiedAt time.Time `json:"verified_at"`
 	// Anchors are the stored anchors checked against the chain.
 	Anchors []AnchorCheck `json:"anchors,omitempty"`
 }
@@ -99,7 +102,7 @@ func VerifyOrg(ctx context.Context, db *sql.DB, org int, trigger string) (*Resul
 	after := head.PurgedThroughSeq
 	for {
 		rows, qerr := db.QueryContext(ctx, `SELECT `+recordColumns+` FROM audit_logs
-			WHERE COALESCE(org_id, 0) = $1 AND chain_seq > $2 ORDER BY chain_seq LIMIT `+strconv.Itoa(batch), org, after)
+			WHERE COALESCE(org_id, 0) = $1 AND chain_seq > $2 AND chain_seq <= $3 ORDER BY chain_seq LIMIT `+strconv.Itoa(batch), org, after, head.Seq)
 		if qerr != nil {
 			return nil, qerr
 		}
@@ -128,7 +131,10 @@ func VerifyOrg(ctx context.Context, db *sql.DB, org int, trigger string) (*Resul
 	w.Finish(head.Seq, head.Hash)
 	res.Checked, res.Broken = w.Checked, w.Broken
 	_ = db.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs WHERE COALESCE(org_id, 0) = $1 AND hash IS NULL`, org).Scan(&res.Unsealed)
-	if res.Broken == nil && res.Unsealed > 0 {
+	if res.Unsealed > 0 {
+		res.Sealing = Sealing(ctx, db)
+	}
+	if res.Broken == nil && res.Unsealed > 0 && !res.Sealing {
 		res.Broken = &Break{Kind: "unsealed", Found: strconv.FormatInt(res.Unsealed, 10)}
 	}
 	if res.Broken == nil {
@@ -154,6 +160,14 @@ func VerifyOrg(ctx context.Context, db *sql.DB, org int, trigger string) (*Resul
 	_, _ = db.ExecContext(ctx, `INSERT INTO audit_verifications (chain_org, ok, checked, head_seq, first_broken_seq, first_broken_id, reason, trigger)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, org, res.OK, res.Checked, res.HeadSeq, bseq, bid, reason, trigger)
 	return res, nil
+}
+
+// Sealing reports whether an upgrade is still sealing the records written
+// before the chain. Until it is done the newest records have no place in it.
+func Sealing(ctx context.Context, db *sql.DB) bool {
+	var going bool
+	err := db.QueryRowContext(ctx, `SELECT NOT done FROM audit_seal_state`).Scan(&going)
+	return err == nil && going
 }
 
 // LastVerification is the latest recorded verification of a chain.
@@ -444,7 +458,7 @@ func List(ctx context.Context, db *sql.DB, org int, f *Filter) ([]Entry, error) 
 	rows, err := db.QueryContext(ctx, `SELECT id, COALESCE(chain_seq, 0), COALESCE(org_id, 0),
 		(created_at AT TIME ZONE current_setting('TimeZone')), user_id, COALESCE(username, ''), action, COALESCE(ip_address, ''),
 		COALESCE(success, false), pre_existing, details, COALESCE(prev_hash, ''), COALESCE(hash, '')
-		FROM audit_logs WHERE `+strings.Join(where, " AND ")+` ORDER BY chain_seq DESC NULLS LAST, id DESC LIMIT `+strconv.Itoa(limit), args...)
+		FROM audit_logs WHERE `+strings.Join(where, " AND ")+` ORDER BY chain_seq DESC NULLS FIRST, id DESC LIMIT `+strconv.Itoa(limit), args...)
 	if err != nil {
 		return nil, err
 	}
