@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -178,7 +179,11 @@ func TestACorruptLineIsSkippedNotFatal(t *testing.T) {
 		t.Fatalf("Add: %v", addErr)
 	}
 
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	segments, _ := filepath.Glob(filepath.Join(path+".d", "*.seg"))
+	if len(segments) != 1 {
+		t.Fatalf("segments: %v", segments)
+	}
+	f, err := os.OpenFile(segments[0], os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		t.Fatalf("apertura per sporcare il file: %v", err)
 	}
@@ -207,6 +212,38 @@ func TestACorruptLineIsSkippedNotFatal(t *testing.T) {
 	}
 	if _, _, corrupt := s2.Stats(); corrupt != 1 {
 		t.Errorf("righe corrotte contate: %d, attesa 1", corrupt)
+	}
+}
+
+// An upgrade in the middle of an outage: the single file of the version before
+// is replayed first, then what this version adds.
+func TestTheSpoolFileOfAnEarlierVersionIsReplayed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "spool.jsonl")
+	old := `{"t":"uns/a","q":1,"r":true,"p":"{\"ts\":1}"}` + "\n" + `{"t":"uns/b","q":1,"r":false,"p":"2"}` + "\n"
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewSpool(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add(SpooledMessage{Topic: "uns/c", Payload: "\xff\x00binary"}); err != nil {
+		t.Fatal(err)
+	}
+	var got []SpooledMessage
+	if err := s.Drain(func(m SpooledMessage) error { got = append(got, m); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	want := []SpooledMessage{
+		{Topic: "uns/a", QoS: 1, Retained: true, Payload: `{"ts":1}`},
+		{Topic: "uns/b", QoS: 1, Payload: "2"},
+		{Topic: "uns/c", Payload: "\xff\x00binary"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("replayed %+v, want %+v", got, want)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("the old file is still there: the next start would replay it again")
 	}
 }
 

@@ -148,10 +148,14 @@ func ApplyHistorianRetention(ctx context.Context, db *sql.DB) (int, error) {
 // applyRetention makes TimescaleDB's policies match. atStartup leaves a
 // rollup's longer policy alone: an upgrade is not a request to delete.
 func applyRetention(db *sql.DB, days int, atStartup bool) {
-	EnsureRetentionPolicies(db, days)
-
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	// First: what the rollups are recomputed from must not go before they stop
+	// being recomputed.
+	applyRefreshWindows(ctx, db, days)
+
+	EnsureRetentionPolicies(db, days)
+
 	for _, r := range rollupRetention {
 		if !isContinuousAggregate(ctx, db, r.view) {
 			continue
@@ -242,4 +246,107 @@ func isContinuousAggregate(ctx context.Context, db *sql.DB, view string) bool {
 		return false
 	}
 	return exists
+}
+
+// ── How far back the rollups are kept up to date ─────────────────────────────
+//
+// Charts over more than a few hours read the rollups. Their refresh policies
+// looked back 2 hours (1 minute), a day (1 hour) and 7 days (1 day), so values
+// that arrived later than that, from an edge box that was cut off for a night
+// or from a spool replayed after an outage, were in tag_history and in no
+// chart.
+//
+// The window is not the cost: TimescaleDB records which stretches of time were
+// written to and recomputes those only, so a wide window costs a lookup until
+// something late arrives. (The historian helps by not committing late rows
+// with live ones: a transaction counts as one stretch, oldest to newest.)
+
+// lateDays is how late a value may arrive and still reach the charts.
+const lateDays = 30
+
+var rollupRefresh = []struct {
+	view string
+	// least is the shortest window TimescaleDB takes for the view: two buckets
+	// beyond the policy's end_offset.
+	least time.Duration
+}{
+	{"tag_history_1m", 2 * time.Hour},
+	{"tag_history_1h", 24 * time.Hour},
+	{"tag_history_1d", 72 * time.Hour},
+}
+
+// applyRefreshWindows widens the refresh policies to lateDays, within what is
+// left of the raw samples. That limit is not a matter of speed: refreshed over
+// a stretch whose samples were deleted, a rollup loses it too, and the 1-hour
+// and 1-day ones are kept precisely because they outlive the samples.
+func applyRefreshWindows(ctx context.Context, db *sql.DB, retentionDays int) {
+	for _, r := range rollupRefresh {
+		if !isContinuousAggregate(ctx, db, r.view) {
+			continue
+		}
+		if err := setRefreshWindow(ctx, db, r.view, retentionDays, r.least); err != nil {
+			log.Printf("[RETENTION] refresh policy of %s left as it is: %v", r.view, err)
+		}
+	}
+}
+
+func setRefreshWindow(ctx context.Context, db *sql.DB, view string, retentionDays int, least time.Duration) error {
+	var (
+		job  int
+		have sql.NullFloat64 // seconds; NULL: from the beginning
+		mat  string
+	)
+	err := db.QueryRowContext(ctx, `
+		SELECT j.job_id, EXTRACT(EPOCH FROM (j.config->>'start_offset')::interval),
+		       format('%I.%I', ca.materialization_hypertable_schema, ca.materialization_hypertable_name)
+		FROM timescaledb_information.continuous_aggregates ca
+		JOIN timescaledb_information.jobs j ON j.proc_name = 'policy_refresh_continuous_aggregate'
+		 AND j.hypertable_name IN (ca.view_name, ca.materialization_hypertable_name)
+		WHERE ca.view_name = $1 ORDER BY j.job_id LIMIT 1`, view).Scan(&job, &have, &mat)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil // somebody removed the policy: theirs to refresh
+	}
+	if err != nil {
+		return err
+	}
+
+	limit, limited := time.Duration(0), false
+	if retentionDays > 0 {
+		limit, limited = time.Duration(retentionDays-1)*24*time.Hour, true
+	}
+	// Buckets older than the oldest sample: samples were deleted, and the
+	// policy may allow for less than it does now (a window just made longer).
+	// It is looked at again at the next start.
+	var rawAge sql.NullFloat64
+	if err := db.QueryRowContext(ctx, `
+		SELECT EXTRACT(EPOCH FROM now() - raw.oldest)
+		FROM (SELECT min(range_start) AS oldest FROM timescaledb_information.chunks
+		      WHERE hypertable_name = 'tag_history') raw
+		WHERE raw.oldest > (SELECT min(bucket) FROM `+mat+`)`).Scan(&rawAge); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if age := time.Duration(rawAge.Float64 * float64(time.Second)); rawAge.Valid && (!limited || age < limit) {
+		limit, limited = age, true
+	}
+
+	want := time.Duration(lateDays) * 24 * time.Hour
+	if have.Valid {
+		want = max(want, time.Duration(have.Float64*float64(time.Second)))
+	}
+	if limited {
+		want = min(want, limit)
+	} else if !have.Valid {
+		return nil // everything, and everything is there
+	}
+	want = max(want, least).Truncate(time.Minute)
+	if have.Valid && math.Abs(have.Float64-want.Seconds()) < 60 {
+		return nil
+	}
+	if _, err := db.ExecContext(ctx, `
+		SELECT alter_job(job_id, config => jsonb_set(config, '{start_offset}', to_jsonb(make_interval(mins => $2::int)::text)))
+		FROM timescaledb_information.jobs WHERE job_id = $1`, job, int(want.Minutes())); err != nil {
+		return err
+	}
+	log.Printf("[RETENTION] %s: values up to %.0f hours late reach the charts", view, want.Hours())
+	return nil
 }

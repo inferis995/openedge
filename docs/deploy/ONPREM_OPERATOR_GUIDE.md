@@ -181,6 +181,7 @@ Per un PC touchscreen fisso su cui l'operatore non deve mai vedere il desktop.
 |---|---|
 | La UI mostra "Services starting up..." per più di 2 minuti | `sudo journalctl -u openedge -f` (Linux) o i log dei container (Windows). Di solito Postgres si sta inizializzando. |
 | I tag risultano "stale" (non aggiornati) | Pagina Diagnostica → verificare che il container driver-manager sia attivo. Poi controllare il topic di salute MQTT del gateway in Monitor MQTT. |
+| I valori live si muovono ma i grafici storici sono fermi | `docker compose exec engine-historian wget -qO- http://127.0.0.1:9464/health` dice che cosa manca (broker o database). I valori intanto sono sul disco e vengono scritti quando il database torna. |
 | Il caricamento di una ricetta risulta "fallito" | La pubblicazione MQTT verso il gateway non è riuscita. Verificare che il broker sia attivo (Diagnostica) e che il container del driver del gateway sia in esecuzione. |
 | Gli allarmi non arrivano per e-mail | Impostazioni → Notifiche → "Invia una prova". L'errore per canale dice esattamente cosa non va (autenticazione, host, destinatario). |
 | Il container di backup è fermo | Controllare `docker compose ps`: probabilmente le credenziali del DB in `.env` non coincidono con quelle con cui è stato inizializzato Postgres. |

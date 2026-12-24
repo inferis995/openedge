@@ -1,12 +1,16 @@
 package mqtt
 
 import (
-	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
-	"sync"
+	"sync/atomic"
+	"unicode/utf8"
+
+	"github.com/ralph/industrial-edge-middleware/internal/spool"
 )
 
 // Spool is the disk buffer that keeps samples alive while the broker is not.
@@ -32,10 +36,9 @@ import (
 //
 // # FORMAT
 //
-// A text file, one JSON record per line. No index, no database: write order is
-// replay order, and that is all this needs. A line that cannot be parsed — a
-// write truncated by a crash — is skipped and counted, without stopping the
-// rest.
+// One JSON record per line in the segments of internal/spool, which has the
+// rules on size, order and crashes. A line that cannot be parsed is skipped
+// and counted, without stopping the rest.
 //
 // # DURABILITY, STATED RATHER THAN IMPLIED
 //
@@ -45,47 +48,55 @@ import (
 // clean reboot. It does NOT survive a sudden power loss — there the last
 // seconds go. That is the right trade for telemetry, and it belongs in writing.
 type Spool struct {
-	mu       sync.Mutex
-	path     string
-	maxBytes int64
-	size     int64
-
-	// dropped counts records discarded because the spool was full. It is not a
-	// statistic: it is the size of the hole that will remain in the history,
-	// and whoever reads the logs must be able to see it rather than discover it
-	// from a chart.
-	dropped uint64
-	// corrupt counts unreadable lines skipped during replay.
-	corrupt uint64
+	disk *spool.Spool
+	// refused counts records larger than the spool, corrupt the unreadable
+	// lines skipped during replay.
+	refused, corrupt atomic.Uint64
 }
 
 // SpooledMessage is one message waiting to go out.
 type SpooledMessage struct {
+	Topic    string
+	QoS      byte
+	Retained bool
+	Payload  string
+}
+
+// spooledLine is a SpooledMessage on disk. A payload that is not text goes in
+// Binary: JSON would replace the bytes it cannot represent.
+type spooledLine struct {
 	Topic    string `json:"t"`
 	QoS      byte   `json:"q"`
 	Retained bool   `json:"r"`
-	Payload  string `json:"p"`
+	Payload  string `json:"p,omitempty"`
+	Binary   []byte `json:"b,omitempty"`
 }
 
 // DefaultSpoolMaxBytes is the ceiling past which the oldest records are
-// dropped. 64 MB is roughly a day of samples for a mid-sized gateway, and is
-// small against any disk a container runs on.
-const DefaultSpoolMaxBytes int64 = 64 << 20
+// dropped: about 350,000 samples, which is an hour of a gateway that sends a
+// hundred values a second.
+const DefaultSpoolMaxBytes = spool.DefaultMaxBytes
 
-// NewSpool opens (or creates) the spool. An existing file is kept: that is the
+// NewSpool opens (or creates) the spool. What is there is kept: that is the
 // normal case on restart after an outage, and exactly what this is for.
+//
+// path is the name the spool had when it was a single file; the segments are
+// in path + ".d", and a file left by an earlier version is replayed first.
 func NewSpool(path string, maxBytes int64) (*Spool, error) {
-	if maxBytes <= 0 {
-		maxBytes = DefaultSpoolMaxBytes
+	dir := path + ".d"
+	if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			return nil, fmt.Errorf("creating the spool directory: %w", err)
+		}
+		if err := os.Rename(path, filepath.Join(dir, "0000000000000000.seg")); err != nil {
+			return nil, fmt.Errorf("taking over the spool of an earlier version: %w", err)
+		}
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("creating spool directory: %w", err)
+	d, err := spool.Open(dir, spool.Options{MaxBytes: maxBytes})
+	if err != nil {
+		return nil, err
 	}
-	s := &Spool{path: path, maxBytes: maxBytes}
-	if fi, statErr := os.Stat(path); statErr == nil {
-		s.size = fi.Size()
-	}
-	return s, nil
+	return &Spool{disk: d}, nil
 }
 
 // Add queues a message on disk.
@@ -95,172 +106,97 @@ func NewSpool(path string, maxBytes int64) (*Spool, error) {
 // first thing anyone needs is the state of the plant NOW; the lost stretch of
 // history is recorded in the counter, so the gap is declared instead of silent.
 func (s *Spool) Add(m SpooledMessage) error {
-	line, err := json.Marshal(m)
+	l := spooledLine{Topic: m.Topic, QoS: m.QoS, Retained: m.Retained, Payload: m.Payload}
+	if !utf8.ValidString(m.Payload) {
+		l.Payload, l.Binary = "", []byte(m.Payload)
+	}
+	line, err := json.Marshal(l)
 	if err != nil {
 		return fmt.Errorf("encoding spooled message: %w", err)
 	}
-	line = append(line, '\n')
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	// A single record larger than the whole spool will never fit: dropping it
-	// now beats emptying the file for nothing and then refusing it anyway.
-	if int64(len(line)) > s.maxBytes {
-		s.dropped++
-		return fmt.Errorf("message of %d bytes exceeds the whole spool cap of %d", len(line), s.maxBytes)
-	}
-
-	if s.size+int64(len(line)) > s.maxBytes {
-		if trimErr := s.dropOldestLocked(int64(len(line))); trimErr != nil {
-			return trimErr
+	before := s.disk.Stats().DroppedFull
+	if err := s.disk.Append(line); err != nil {
+		if errors.Is(err, spool.ErrTooLarge) {
+			s.refused.Add(1)
 		}
+		return err
 	}
-
-	f, err := os.OpenFile(s.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return fmt.Errorf("opening spool: %w", err)
-	}
-
-	n, writeErr := f.Write(line)
-	s.size += int64(n)
-	closeErr := f.Close()
-
-	if writeErr != nil {
-		return fmt.Errorf("writing to spool: %w", writeErr)
-	}
-	if closeErr != nil {
-		return fmt.Errorf("closing spool after write: %w", closeErr)
+	if before == 0 && s.disk.Stats().DroppedFull > 0 {
+		log.Printf("[MQTT] store-and-forward: the spool is full (%d MB): the oldest samples are being dropped, and will be missing from the history. SPOOL_MAX_BYTES sets the limit",
+			s.disk.MaxBytes()>>20)
 	}
 	return nil
 }
 
-// dropOldestLocked rewrites the file without its oldest records, freeing at
-// least `need` bytes. It costs a rewrite, but only happens when the spool is
-// full — that is, when the link has been down a long time, and disk throughput
-// is not the contended resource.
-func (s *Spool) dropOldestLocked(need int64) error {
-	data, err := os.ReadFile(s.path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			s.size = 0
-			return nil
-		}
-		return fmt.Errorf("reading spool to trim it: %w", err)
-	}
-
-	target := s.maxBytes - need
-	cut := 0
-	for int64(len(data)-cut) > target {
-		i := indexByte(data[cut:], '\n')
-		if i < 0 {
-			cut = len(data) // no newline left: the file is one line, drop it
-			break
-		}
-		cut += i + 1
-		s.dropped++
-	}
-
-	if err := os.WriteFile(s.path, data[cut:], 0o644); err != nil {
-		return fmt.Errorf("rewriting trimmed spool: %w", err)
-	}
-	s.size = int64(len(data) - cut)
-	return nil
-}
-
-func indexByte(b []byte, c byte) int {
-	for i := range b {
-		if b[i] == c {
-			return i
-		}
-	}
-	return -1
-}
-
-// Drain resends the messages in the order they were written.
+// Drain resends the messages in the order they were written, one at a time.
 //
 // send is called for every record. On the first error the replay stops and
 // EVERYTHING not yet sent stays on disk: that is the difference between a
 // buffer and a hole. Stopping also keeps a broker that has only just come back
 // from being hammered into falling over again.
 //
-// The file is rewritten with the remainder only after send has succeeded, so a
-// crash mid-replay produces duplicates, not losses. For a time series a point
-// written twice with the same timestamp is harmless; a missing point is not.
+// A record leaves the disk only after send has succeeded, so a crash
+// mid-replay produces duplicates, not losses: the historian does not write a
+// sample it already has, and a missing point nobody can write again.
 func (s *Spool) Drain(send func(SpooledMessage) error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	for {
+		more, err := s.drainWindow(100, func(msgs []SpooledMessage) (int, error) {
+			for i, m := range msgs {
+				if err := send(m); err != nil {
+					return i, err
+				}
+			}
+			return len(msgs), nil
+		})
+		if err != nil || !more {
+			return err
+		}
+	}
+}
 
-	f, err := os.Open(s.path)
+// drainWindow hands the oldest n messages to send, which returns how many of
+// them, from the first, have arrived: those leave the disk. more is false once
+// the spool is empty. New messages can be added meanwhile.
+func (s *Spool) drainWindow(n int, send func([]SpooledMessage) (int, error)) (more bool, err error) {
+	b, err := s.disk.Peek(n)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return fmt.Errorf("opening spool to drain it: %w", err)
+		return false, err
 	}
-
-	var pending [][]byte
-	var sendErr error
-
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		line := append([]byte(nil), sc.Bytes()...)
-		if len(line) == 0 {
+	if len(b.Records) == 0 {
+		return false, nil
+	}
+	msgs := make([]SpooledMessage, 0, len(b.Records))
+	at := make([]int, 0, len(b.Records)) // where in the batch each message was
+	for i, line := range b.Records {
+		var l spooledLine
+		if json.Unmarshal(line, &l) != nil {
+			s.corrupt.Add(1)
 			continue
 		}
-		if sendErr != nil {
-			pending = append(pending, line)
-			continue
+		m := SpooledMessage{Topic: l.Topic, QoS: l.QoS, Retained: l.Retained, Payload: l.Payload}
+		if l.Binary != nil {
+			m.Payload = string(l.Binary)
 		}
-		var m SpooledMessage
-		if unmarshalErr := json.Unmarshal(line, &m); unmarshalErr != nil {
-			s.corrupt++
-			continue
-		}
-		if sErr := send(m); sErr != nil {
-			sendErr = sErr
-			pending = append(pending, line)
-		}
+		msgs, at = append(msgs, m), append(at, i)
 	}
-	scanErr := sc.Err()
-	if closeErr := f.Close(); closeErr != nil && scanErr == nil {
-		scanErr = closeErr
+	sent, err := 0, error(nil)
+	if len(msgs) > 0 {
+		sent, err = send(msgs)
 	}
-
-	if rewriteErr := s.rewriteLocked(pending); rewriteErr != nil {
-		return rewriteErr
+	if sent >= len(msgs) {
+		s.disk.Commit(b, len(b.Records))
+		return true, err
 	}
-	if sendErr != nil {
-		return sendErr
-	}
-	return scanErr
+	s.disk.Commit(b, at[sent])
+	return true, err
 }
 
-func (s *Spool) rewriteLocked(lines [][]byte) error {
-	if len(lines) == 0 {
-		if err := os.Remove(s.path); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("removing drained spool: %w", err)
-		}
-		s.size = 0
-		return nil
-	}
-	var buf []byte
-	for _, l := range lines {
-		buf = append(buf, l...)
-		buf = append(buf, '\n')
-	}
-	if err := os.WriteFile(s.path, buf, 0o644); err != nil {
-		return fmt.Errorf("rewriting spool after drain: %w", err)
-	}
-	s.size = int64(len(buf))
-	return nil
-}
+// Empty says whether nothing is waiting.
+func (s *Spool) Empty() bool { return s.disk.Empty() }
 
 // Stats reports the spool state: bytes waiting, records dropped for a full
 // spool, unreadable lines skipped.
 func (s *Spool) Stats() (pendingBytes int64, dropped, corrupt uint64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.size, s.dropped, s.corrupt
+	st := s.disk.Stats()
+	return st.Bytes, uint64(max(0, st.DroppedFull)) + s.refused.Load(), s.corrupt.Load()
 }
