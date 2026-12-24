@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/gopcua/opcua"
 	"github.com/gopcua/opcua/id"
 	"github.com/gopcua/opcua/ua"
+	"github.com/gopcua/opcua/uacp"
 )
 
 // Config holds the OPC UA client configuration
@@ -40,6 +42,16 @@ type Config struct {
 	// sees and refuses a different one later). See CheckServerCertificate.
 	ServerThumbprint string
 	TrustServer      func(thumbprint string) error
+	// Dialer opens the TCP connections; nil is an ordinary one.
+	Dialer *net.Dialer
+}
+
+// dialOptions are the options every connection of the client is made with.
+func (c *Config) dialOptions() []opcua.Option {
+	if c.Dialer == nil {
+		return nil
+	}
+	return []opcua.Option{opcua.Dialer(&uacp.Dialer{Dialer: c.Dialer, ClientACK: uacp.DefaultClientACK})}
 }
 
 // NodeInfo represents a browsed OPC UA node
@@ -112,7 +124,7 @@ func (c *Client) Connect() error {
 
 	// The endpoint decides the security: its policy, mode and server
 	// certificate, and the PolicyID the user token must carry.
-	endpoints, err := opcua.GetEndpoints(ctx, c.config.Endpoint)
+	endpoints, err := opcua.GetEndpoints(ctx, c.config.Endpoint, c.config.dialOptions()...)
 	if err != nil {
 		return fmt.Errorf("reading the endpoints of %s: %w", c.config.Endpoint, err)
 	}
@@ -130,7 +142,7 @@ func (c *Client) Connect() error {
 		return err
 	}
 
-	client, err := opcua.NewClient(c.config.Endpoint, opts...)
+	client, err := opcua.NewClient(c.config.Endpoint, append(c.config.dialOptions(), opts...)...)
 	if err != nil {
 		return fmt.Errorf("failed to create OPC UA client: %w", err)
 	}

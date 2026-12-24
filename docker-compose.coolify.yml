@@ -138,6 +138,8 @@ services:
       # A server organizations share: connectors and webhooks may not reach
       # the private networks behind it (internal/netguard).
       OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-true}
+      # Exceptions: a plant reached through a VPN, e.g. 10.8.0.0/24.
+      OPENEDGE_OUTBOUND_ALLOW: ${OPENEDGE_OUTBOUND_ALLOW:-}
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
       PUBLIC_HOST: ${PUBLIC_HOST}
       # Tag forecasting (docs/modules/FORECASTING.md): on with the statistical engine;

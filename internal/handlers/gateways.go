@@ -1103,6 +1103,7 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 		conn.Identity, conn.ApplicationURI = identity, uri
 	}
 	conn.TrustServer = opcuaclient.TrustOnFirstUse(h.db, id)
+	conn.Dialer = netguard.Default.Dialer(5 * time.Second)
 	client := opcuaclient.NewClient(conn)
 
 	if err := client.Connect(); err != nil {
