@@ -63,8 +63,8 @@ controllo, qualunque sia l'origine: la scrittura dalle schermate e dall'API
 (`POST /api/tags/{id}/write`, quindi anche CLI e MCP), i3X, il caricamento di
 una ricetta e lo scarico di un batch, e il percorso di core-api usato dalle
 regole, dalle sequenze, dagli scatti, dal `_set` dello Unified Namespace,
-dalle scritture MQTT, Sparkplug, dall'aeroporto, dai programmi orari e dagli
-scenari. Il controllo sta accanto alla scalatura in ciascuno di questi punti;
+dalle scritture MQTT, Sparkplug, dalle risorse prenotate, dai programmi orari
+e dagli scenari. Il controllo sta accanto alla scalatura in ciascuno di questi punti;
 un test (`internal/sequences/wiring_test.go`) fallisce se un file che
 pubblica una scrittura con un valore non lo chiama.
 

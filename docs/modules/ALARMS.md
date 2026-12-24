@@ -58,8 +58,8 @@ Le sovrapposizioni appartengono al **punto di allarme** — una definizione, o
 l'allarme di un tag di un certo tipo quando nessuna definizione lo descrive
 (quello di una regola, di un dispositivo BACnet, di una caratteristica SPC,
 tipo `spc`, [MES.md](MES.md#spc); di un guasto HVAC, tipo `fdd`,
-[BUILDINGS.md](BUILDINGS.md); di un circuito AGL o di una linea BHS, tipi
-`agl` e `bhs`, [AIRPORT.md](AIRPORT.md)) — non a una singola occorrenza: un
+[BUILDINGS.md](BUILDINGS.md); di un sistema speciale, tipi `special_<tipo>`,
+[SPECIAL_SYSTEMS.md](SPECIAL_SYSTEMS.md)) — non a una singola occorrenza: un
 punto accantonato resta accantonato quando rientra e scatta di nuovo. Fuori
 servizio prevale su accantonato, che prevale su soppresso. Mentre è nascosta
 un'occorrenza mantiene il suo stato di base (mostrato di nuovo quando la

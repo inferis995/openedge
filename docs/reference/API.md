@@ -89,10 +89,10 @@ DELETE /api/organizations/:id/webhooks/:webhook_id
 
 **Dove può puntare un webhook** (la politica in uscita che segue ogni
 connessione configurata dall'utente: webhook, connettori ERP (REST, SAP,
-Dynamics 365, Odoo), il pull
-dell'AODB, Slack/Teams, InfluxDB; `internal/netguard`): mai questo server
-(loopback), indirizzi link-local o i servizi di metadati cloud
-(`169.254.169.254`, `fd00:ec2::254`), indirizzi multicast o non specificati;
+Dynamics 365, Odoo), connettori delle prenotazioni, Slack/Teams, InfluxDB;
+`internal/netguard`): mai questo server (loopback), indirizzi link-local o i
+servizi di metadati cloud (`169.254.169.254`, `fd00:ec2::254`), indirizzi
+multicast o non specificati;
 reti private solo finché `outbound_block_private` è false (il default on-prem;
 i file compose SaaS impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`, vince
 l'impostazione globale). L'URL viene controllato al salvataggio (400) e ogni

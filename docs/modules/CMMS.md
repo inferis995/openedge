@@ -22,10 +22,11 @@ gli indicatori di affidabilità. Spegnere `maintenance` spegne anche `cmms`.
 Un cespite ha un codice (unico nell'organizzazione), un nome, tipo,
 ubicazione, costruttore, modello, matricola, data di installazione,
 criticità (1–5), ed è **collegato** a ciò che la piattaforma ne conosce: una
-macchina (`machine_id`), un'unità HVAC dell'FDD (`equipment_id`), un gate
-aeroportuale (`gate_id`). Le sue **ore di funzionamento** e i suoi **cicli**
-provengono da tag (spesso tag calcolati: l'integrale di uno stato di marcia,
-un contatore di avviamenti — [CALCULATED_TAGS.md](CALCULATED_TAGS.md)).
+macchina (`machine_id`), un'unità HVAC dell'FDD (`equipment_id`), una risorsa
+prenotata (`resource_id`, [RESOURCES.md](RESOURCES.md)). Le sue **ore di
+funzionamento** e i suoi **cicli** provengono da tag (spesso tag calcolati:
+l'integrale di uno stato di marcia, un contatore di avviamenti —
+[CALCULATED_TAGS.md](CALCULATED_TAGS.md)).
 
 Cespiti e ordini di lavoro portano i campi personalizzati
 dell'organizzazione (il numero di contratto di un fornitore, una causa di
