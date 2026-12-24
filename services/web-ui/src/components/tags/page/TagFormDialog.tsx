@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Database } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,7 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TagAlarmsTab } from '@/components/tags/TagAlarmsTab';
 import { TagForecastTab } from '@/components/tags/TagForecastTab';
+import { TagFormStorage } from '@/components/storage/TagFormStorage';
 import { confirmAction } from '@/lib/confirm';
+import { NEW_TAG_STORAGE, storageOfTag, storageReady, tagFields } from '@/lib/storageSettings';
 import i18n from '@/i18n';
 import type { CreateTagDto, Tag } from '@/types';
 
@@ -21,8 +22,7 @@ const EMPTY_TAG_FORM: Partial<CreateTagDto> = {
     code: '',
     alias: '',
     data_type: 'REAL',
-    historize: false,
-    deadband_value: 0.1,
+    ...tagFields(NEW_TAG_STORAGE),
     json_path: '',
     scaling_enabled: false,
     scaling_raw_min: 4,
@@ -68,8 +68,7 @@ export function TagFormDialog({
         code: editing.code,
         alias: editing.alias,
         data_type: editing.data_type,
-        historize: editing.historize,
-        deadband_value: editing.historize_deadband || 0.1,
+        ...tagFields(storageOfTag(editing)),
         json_path: editing.json_path || '',
         scaling_enabled: editing.scaling_enabled ?? false,
         scaling_raw_min: editing.scaling_raw_min ?? 4,
@@ -80,7 +79,7 @@ export function TagFormDialog({
         eu_unit: editing.eu_unit ?? '',
         eu_decimals: editing.eu_decimals ?? 2,
         invert: editing.invert ?? false,
-    } : (prefill ?? { ...EMPTY_TAG_FORM }));
+    } : { ...EMPTY_TAG_FORM, ...prefill });
 
     // Modbus builder state
     const [modbusType, setModbusType] = useState<string>('holding');
@@ -147,23 +146,7 @@ export function TagFormDialog({
 
             onOpenChange(false);
             // Reset form
-            setFormData({
-                code: '',
-                alias: '',
-                data_type: 'REAL',
-                historize: false,
-                deadband_value: 0.1,
-                json_path: '',
-                scaling_enabled: false,
-                scaling_raw_min: 4,
-                scaling_raw_max: 20,
-                scaling_eu_min: 0,
-                scaling_eu_max: 100,
-                scaling_clamp: true,
-                eu_unit: '',
-                eu_decimals: 2,
-                invert: false,
-            });
+            setFormData({ ...EMPTY_TAG_FORM });
         } catch (error) {
             console.error('Failed to save tag', error);
         }
@@ -388,31 +371,31 @@ export function TagFormDialog({
                                     <p className="text-xs text-muted-foreground">{tr('tagsPage.code_modbus_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'MQTT' && (
-                                    <p className="text-xs text-emerald-600">{tr('tagsPage.code_mqtt_help')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr('tagsPage.code_mqtt_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'BACNET_IP' && (
-                                    <p className="text-xs text-sky-600">{tr('tagsPage.code_bacnet_help')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr('tagsPage.code_bacnet_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'KNX_IP' && (
-                                    <p className="text-xs text-emerald-600">{tr('knx.code_help')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr('knx.code_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'SNMP' && (
-                                    <p className="text-xs text-sky-600">{tr('snmp.code_help')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr('snmp.code_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'ETHERNET_IP' && (
-                                    <p className="text-xs text-orange-600">{tr('enip.code_help')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr('enip.code_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'WMBUS' && (
-                                    <p className="text-xs text-teal-600">{tr('wmbus.code_help')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr('wmbus.code_help')}</p>
                                 )}
                                 {(selectedGatewayDriverType === 'IEC_104' || selectedGatewayDriverType === 'DNP3') && (
-                                    <p className="text-xs text-sky-600">{tr(selectedGatewayDriverType === 'DNP3' ? 'telecontrol.code_help_dnp3' : 'telecontrol.code_help_iec')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr(selectedGatewayDriverType === 'DNP3' ? 'telecontrol.code_help_dnp3' : 'telecontrol.code_help_iec')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'MBUS' && (
-                                    <p className="text-xs text-amber-600">{tr('mbus.code_help')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr('mbus.code_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'LORAWAN' && (
-                                    <p className="text-xs text-violet-600">{tr('tagsPage.lorawan_help_format')} <code>device_id/field</code> — {tr('tagsPage.eg')} <code>sensor-01/temperature</code>. {tr('tagsPage.lorawan_help_special')} rssi, snr, f_port. {tr('tagsPage.lorawan_help_wildcard')} <code>*/temperature</code></p>
+                                    <p className="text-xs text-muted-foreground">{tr('tagsPage.lorawan_help_format')} <code>device_id/field</code> — {tr('tagsPage.eg')} <code>sensor-01/temperature</code>. {tr('tagsPage.lorawan_help_special')} rssi, snr, f_port. {tr('tagsPage.lorawan_help_wildcard')} <code>*/temperature</code></p>
                                 )}
                             </div>
                             <div className="grid gap-2">
@@ -448,32 +431,8 @@ export function TagFormDialog({
                             </Select>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 border-t pt-4">
-                            <div className="space-y-4">
-                                <div className="flex items-center space-x-2">
-                                    <Switch
-                                        id="historize"
-                                        checked={formData.historize}
-                                        onCheckedChange={(checked) => handleInputChange('historize', checked)}
-                                    />
-                                    <Label htmlFor="historize" className="flex items-center gap-2">
-                                        <Database size={16} /> {tr('tagsPage.historize')}
-                                    </Label>
-                                </div>
-
-                                {formData.historize && (
-                                    <div className="grid gap-2 pl-6 border-l-2">
-                                        <Label htmlFor="deadband">{tr('tagsPage.deadband')}</Label>
-                                        <Input
-                                            id="deadband"
-                                            type="number"
-                                            step="0.01"
-                                            value={formData.deadband_value}
-                                            onChange={(e) => handleInputChange('deadband_value', parseFloat(e.target.value))}
-                                        />
-                                    </div>
-                                )}
-                            </div>
+                        <div className="grid gap-6 border-t pt-4">
+                            <TagFormStorage tagId={updatingTagId} value={formData} onChange={(c) => setFormData((prev) => ({ ...prev, ...c }))} />
 
                             {/* JSON path — MQTT only */}
                             {selectedGatewayDriverType === 'MQTT' && (
@@ -496,7 +455,7 @@ export function TagFormDialog({
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button onClick={handleSaveWithValidation}>{updatingTagId ? tr('tagsPage.update_submit') : tr('tagsPage.create_title')}</Button>
+                        <Button onClick={handleSaveWithValidation} disabled={!storageReady(formData)}>{updatingTagId ? tr('tagsPage.update_submit') : tr('tagsPage.create_title')}</Button>
                     </DialogFooter>
                 </TabsContent>
 
@@ -650,9 +609,9 @@ export function TagFormDialog({
                                                 const mid = rawMin + (rawMax - rawMin) / 2;
                                                 return (
                                                     <div className="space-y-1 text-xs">
-                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {rawMin}</span><span className="text-emerald-400">→ {convert(rawMin).toFixed(dec)} {unit}</span></div>
-                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {mid.toFixed(1)}</span><span className="text-emerald-400">→ {convert(mid).toFixed(dec)} {unit}</span></div>
-                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {rawMax}</span><span className="text-emerald-400">→ {convert(rawMax).toFixed(dec)} {unit}</span></div>
+                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {rawMin}</span><span>→ {convert(rawMin).toFixed(dec)} {unit}</span></div>
+                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {mid.toFixed(1)}</span><span>→ {convert(mid).toFixed(dec)} {unit}</span></div>
+                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {rawMax}</span><span>→ {convert(rawMax).toFixed(dec)} {unit}</span></div>
                                                     </div>
                                                 );
                                             })()}

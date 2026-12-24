@@ -23,6 +23,7 @@ import { confirmAction } from '@/lib/confirm';
 import { saveBlob } from '@/lib/download';
 import { showApiError } from '@/lib/api-error-handler';
 import { DRIVERS } from '@/lib/gatewayDrivers';
+import { DEFAULT_MAX_INTERVAL_S, storageOfTag, storageWords } from '@/lib/storageSettings';
 import i18n from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -37,6 +38,7 @@ import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/c
 import { RowActions, type RowAction } from '@/components/table/RowActions';
 import TagHistoryChart from '@/components/TagHistoryChart';
 import TagImportDialog from '@/components/tags/TagImportDialog';
+import { useTagStorage } from '@/components/storage/useStorage';
 import { TagFormDialog } from '@/components/tags/page/TagFormDialog';
 import { OpcUaBrowseDialog } from '@/components/tags/page/OpcUaBrowseDialog';
 import { TagWriteDialog, type WriteTarget } from '@/components/tags/page/TagWriteDialog';
@@ -55,6 +57,7 @@ function SortIcon({ field, current, dir }: { field: string; current: string | nu
 const TagsPage = () => {
     const { t: tr } = useTranslation();
     const queryClient = useQueryClient();
+    const { data: storage } = useTagStorage(null);
     const [searchParams] = useSearchParams();
     const gatewayIdParam = searchParams.get('gateway_id');
     const [selectedGatewayId, setSelectedGatewayId] = useState<string>(gatewayIdParam || 'all');
@@ -579,10 +582,8 @@ const TagsPage = () => {
                                                     <span aria-hidden>·</span>
                                                     <span className="shrink-0">{tag.data_type}</span>
                                                     {tag.historize && (
-                                                        <span className="inline-flex shrink-0 items-center" title={(tag.historize_deadband ?? tag.deadband_value) != null
-                                                            ? tr('tagsPage.history_on', { deadband: tag.historize_deadband ?? tag.deadband_value })
-                                                            : tr('tagsPage.history_on_plain')}>
-                                                            <Database size={16} className="ml-0.5" aria-label={tr('tagsPage.history_on_plain')} />
+                                                        <span className="inline-flex shrink-0 items-center" title={storageWords(storageOfTag(tag), { data_type: tag.data_type, unit: tag.eu_unit ?? '' }, storage?.default_max_interval_s ?? DEFAULT_MAX_INTERVAL_S, i18n.language, tr)}>
+                                                            <Database size={16} className="ml-0.5" aria-label={tr('historyStorage.fields.store')} />
                                                         </span>
                                                     )}
                                                 </div>
@@ -644,7 +645,7 @@ const TagsPage = () => {
                                         <ValueText tag={tag} currentValue={cv} className="text-xl" />
                                         <div className="text-xs text-muted-foreground">
                                             {cv?.timestamp ? <span title={absoluteTime(cv.timestamp)}>{timeAgo(cv.timestamp, i18n.language)}</span> : tr('tagsPage.state_never')}
-                                            {alarmDefsCount[tag.id] ? <> · <Bell size={16} className="inline -mt-0.5" aria-hidden /> {alarmDefsCount[tag.id]}</> : null}
+                                            {alarmDefsCount[tag.id] ? <>, <Bell size={16} className="inline -mt-0.5" aria-hidden /> {alarmDefsCount[tag.id]}</> : null}
                                         </div>
                                     </div>
                                     <RowActions label={name} actions={rowActions(tag)} />
