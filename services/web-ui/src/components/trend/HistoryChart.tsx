@@ -79,7 +79,7 @@ export function HistoryChart({ tagId, name, period: given, height = 220, forecas
             </div>
             <div ref={ref} style={{ height: banded ? Math.min(height, BAND_HEIGHT) : height }} className="flex flex-col">
                 <TrendChart className="flex-1" stage={stage} spec={spec} label={t('trendPage.chart_label', { period: shown, pens: name })}>
-                    <ChartNotices orgId={orgId ?? 0} ids={ids} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
+                    <ChartNotices orgId={orgId ?? 0} stage={stage} ids={ids} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
                         offline={live && !data.connected} tz={tz} onRetry={data.refetch} onGo={go} />
                 </TrendChart>
             </div>

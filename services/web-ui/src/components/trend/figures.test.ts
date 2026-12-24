@@ -7,8 +7,8 @@ import type { ChartPen, Scene } from './chart/scene';
 import { Stage } from './chart/stage';
 import type { Mark } from './chart/types';
 import { grouped } from './chart/marks';
-import { measured, penFigures } from './penFigures';
-import { nearest, whatIsThere } from './readingsThere';
+import { drawnScale, measured, penFigures, scaleText } from './penFigures';
+import { cameLive, nearest, whatIsThere } from './readingsThere';
 import type { PenTableProps } from './PenTable';
 
 const H = 3600e3, T0 = Date.UTC(2026, 11, 24);
@@ -45,6 +45,18 @@ describe('what is there', () => {
         expect(nearest(span, [], { from: 0, to: 50 })).toBeNull();
         expect(nearest(undefined, [1], { from: 0, to: 50 })).toBeNull();
     });
+    it('changes when something comes live, not for what was held from before', () => {
+        const stage = new Stage();
+        const one = { id: 1, name: 'T', code: '', path: '', data_type: 'REAL', unit: '', decimals: 1, historize: true, line: 'linear', mode: 'raw', source: 'raw', times: [], columns: { value: [] }, quality: [], known_until: T0 + H, before: { time: T0 - H, value: 3, quality: 0 } } as unknown as HistorySeries;
+        stage.show(new Map([[1, traceOf(one, { start: T0, end: T0 + H })]]), true, T0 + H);
+        stage.look({ from: T0, to: T0 + H });
+        expect(cameLive(stage, [1])).toBe(false);
+        stage.lost(T0 + H / 4);
+        expect(cameLive(stage, [1])).toBe(false);
+        stage.receive(new Map([[1, { value: 4, timestamp: T0 + H / 2, quality: 192 }]]));
+        expect(cameLive(stage, [1])).toBe(true);
+        expect(cameLive(stage, [2])).toBe(false);
+    });
 });
 
 describe('marks', () => {
@@ -68,7 +80,7 @@ describe('the figures of a pen', () => {
         times: [T0, T0 + 4 * H], columns: { value: [20, 28] }, quality: [0, 0], known_until: T0 + 4 * H,
     }, { start: T0, end: T0 + 5 * H })]]);
     const props = (o: Partial<PenTableProps>) => ({
-        stage, spec: { lang: 'it', layout: 'unit', words: { on: 'acceso', off: 'spento' } }, measure: { a: null, b: null }, between: undefined, stats: undefined,
+        stage, spec: { lang: 'it', layout: 'unit', pens: [pen()], words: { on: 'acceso', off: 'spento' } }, measure: { a: null, b: null }, between: undefined, stats: undefined,
         statsError: false, scales: () => null, ...o,
     }) as unknown as PenTableProps;
 
@@ -87,5 +99,13 @@ describe('the figures of a pen', () => {
         expect(penFigures(props({ statsError: true }), pen()).window.average).toBe('–');
         const stats = new Map([[1, { min: 1, average: 2.25, max: 3 }]]) as unknown as PenTableProps['stats'];
         expect(penFigures(props({ stats }), pen()).window).toEqual({ min: '1,0', average: '2,3', max: '3,0' });
+    });
+    it('have the scale it is drawn on, and say when it is of others too', () => {
+        const other = (o: Partial<ChartPen>) => penFigures(props({ spec: { ...props({}).spec, pens: [pen(), { ...pen(), id: 2, ...o }] } }), pen()).shares;
+        expect([other({}), other({ hidden: true }), other({ own: true }), other({ tag: { ...pen().tag, unit: 'bar' } })]).toEqual([true, false, false, false]);
+        const scene = { lanes: [{ ranges: [{ pens: [1], min: 58.45, max: 60, ticks: { at: [59, 60], decimals: 1 } }] }] } as unknown as Scene;
+        expect(scaleText(drawnScale(scene, 1), 'it')).toBe('58,45 – 60,00');
+        expect(scaleText(drawnScale(scene, 2), 'it')).toBe('–');
+        expect(scaleText(drawnScale(null, 1), 'it')).toBe('–');
     });
 });

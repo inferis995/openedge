@@ -7,8 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils';
 import { NONE } from '@/lib/trendFormat';
 import type { PenView, ScaleMode } from '@/lib/trendView';
-import { LiveValue } from './LiveValue';
-import { measured, penFigures } from './penFigures';
+import { LiveScale, LiveValue } from './LiveValue';
+import { drawnScale, measured, penFigures } from './penFigures';
 import { PenSettings } from './PenSettings';
 import { PenStroke } from './chart/PenStroke';
 import { colorOf, type ChartPen, type ChartSpec, type Scene } from './chart/scene';
@@ -121,14 +121,14 @@ function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: Ch
             <TableCell className={figure}><Pair a={f.window.average} b={f.other?.average} /></TableCell>
             <TableCell className={figure}><Pair a={f.window.max} b={f.other?.max} /></TableCell>
             {measuring && <MeasureCells pen={pen} both={both} {...p} />}
-            <TableCell className="hidden whitespace-nowrap py-1 text-right text-muted-foreground xl:table-cell">{f.scale}</TableCell>
+            <TableCell className="hidden whitespace-nowrap py-1 text-right text-muted-foreground xl:table-cell"><LiveScale pen={pen} stage={p.stage} scales={p.scales} lang={spec.lang} /></TableCell>
             <TableCell className="py-1">
                 <span className="flex justify-end">
                     {/* A finger does not drag a row: it scrolls. */}
                     <IconButton icon={ArrowUp} size="sm" className="hidden size-11 pointer-coarse:inline-flex" disabled={index === 0} label={t('trendPage.move_up', { name: pen.label })} onClick={() => p.onMove(pen.id, index - 1)} />
                     <IconButton icon={ArrowDown} size="sm" className="hidden size-11 pointer-coarse:inline-flex" disabled={index === spec.pens.length - 1} label={t('trendPage.move_down', { name: pen.label })} onClick={() => p.onMove(pen.id, index + 1)} />
                     <PenSettings pen={pen} pens={spec.pens} series={spec.theme.series} tagLine={pen.line ? undefined : p.tags.get(pen.id)?.line} scale={spec.scales[f.key]} range={f.own}
-                        shown={f.range ? [f.range.min, f.range.max] : null} sharesScale={(f.range?.pens.length ?? 0) > 1}
+                        shown={() => drawnScale(p.scales(), pen.id)} sharesScale={f.shares}
                         onChange={c => p.onPen(pen.id, c)} onScale={m => p.onScale(f.key, m)} />
                     <IconButton icon={Trash2} size="sm" className="pointer-coarse:size-11" label={t('trendPage.remove_pen', { name: pen.label })} onClick={() => p.onRemove(pen.id)} />
                 </span>

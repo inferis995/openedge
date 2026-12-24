@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Trash2 } from '@/components/icons';
 import { IconButton } from '@/components/ui/icon-button';
@@ -5,8 +6,8 @@ import { cn } from '@/lib/utils';
 import { PenStroke } from './chart/PenStroke';
 import { colorOf, type ChartPen } from './chart/scene';
 import { useStage } from './chart/useStage';
-import { LiveValue } from './LiveValue';
-import { measured, penFigures } from './penFigures';
+import { LiveScale, LiveValue } from './LiveValue';
+import { drawnScale, measured, penFigures } from './penFigures';
 import { PenSettings } from './PenSettings';
 import type { PenTableProps } from './PenTable';
 
@@ -38,7 +39,7 @@ function PenCard({ pen, index, ...p }: PenTableProps & { pen: ChartPen; index: n
                     <Figure name={t('trendPage.col_min')} value={f.window.min} other={f.other?.min} />
                     <Figure name={t('trendPage.col_average')} value={f.window.average} other={f.other?.average} />
                     <Figure name={t('trendPage.col_max')} value={f.window.max} other={f.other?.max} />
-                    <Figure name={t('trendPage.col_scale')} value={f.scale} />
+                    <Figure name={t('trendPage.col_scale')} value={<LiveScale pen={pen} stage={p.stage} scales={p.scales} lang={spec.lang} />} />
                 </dl>
             )}
             {(p.measure.a !== null || p.measure.b !== null) && <Measured {...p} pen={pen} />}
@@ -48,7 +49,7 @@ function PenCard({ pen, index, ...p }: PenTableProps & { pen: ChartPen; index: n
                 <IconButton icon={ArrowUp} className="ml-auto size-11" disabled={index === 0} label={t('trendPage.move_up', { name: pen.label })} onClick={() => p.onMove(pen.id, index - 1)} />
                 <IconButton icon={ArrowDown} className="size-11" disabled={index === spec.pens.length - 1} label={t('trendPage.move_down', { name: pen.label })} onClick={() => p.onMove(pen.id, index + 1)} />
                 <PenSettings pen={pen} pens={spec.pens} series={spec.theme.series} tagLine={pen.line ? undefined : p.tags.get(pen.id)?.line} scale={spec.scales[f.key]} range={f.own}
-                    shown={f.range ? [f.range.min, f.range.max] : null} sharesScale={(f.range?.pens.length ?? 0) > 1}
+                    shown={() => drawnScale(p.scales(), pen.id)} sharesScale={f.shares}
                     onChange={c => p.onPen(pen.id, c)} onScale={m => p.onScale(f.key, m)} />
                 <IconButton icon={Trash2} className="size-11" label={t('trendPage.remove_pen', { name: pen.label })} onClick={() => p.onRemove(pen.id)} />
             </div>
@@ -71,7 +72,7 @@ function Measured({ pen, ...p }: PenTableProps & { pen: ChartPen }) {
     );
 }
 
-function Figure({ name, value, other }: { name: string; value: string; other?: string }) {
+function Figure({ name, value, other }: { name: string; value: ReactNode; other?: string }) {
     return (
         <div className="flex gap-1.5">
             <dt className="text-muted-foreground">{name}</dt>

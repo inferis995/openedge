@@ -14,7 +14,7 @@ export function ScaleEditor({ mode, range, shown, decimals, unit, onChange }: {
     /** The tag's own range, when it has one. */
     range: [number, number] | null;
     /** What the axis shows, to begin from. */
-    shown: [number, number] | null;
+    shown: () => { min: number; max: number } | undefined;
     decimals: number;
     unit: string;
     onChange: (m: ScaleMode | null) => void;
@@ -23,8 +23,8 @@ export function ScaleEditor({ mode, range, shown, decimals, unit, onChange }: {
     const id = useId();
     const kind: Kind = mode === undefined ? 'auto' : typeof mode === 'string' ? mode : 'fixed';
     const text = (v: number) => String(v).replace('.', formatValue(0.5, 1, i18n.language)[1]);
-    const [lo, setLo] = useState(() => text(typeof mode === 'object' ? mode.min : shown?.[0] ?? 0));
-    const [hi, setHi] = useState(() => text(typeof mode === 'object' ? mode.max : shown?.[1] ?? 100));
+    const [lo, setLo] = useState(() => text(typeof mode === 'object' ? mode.min : shown()?.min ?? 0));
+    const [hi, setHi] = useState(() => text(typeof mode === 'object' ? mode.max : shown()?.max ?? 100));
     const wrong = (a: string, b: string) => {
         const x = parseNumber(a), y = parseNumber(b);
         return x === null || y === null ? t('trendPage.scale_not_number') : x >= y ? t('trendPage.scale_order') : null;

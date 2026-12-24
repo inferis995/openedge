@@ -22,7 +22,8 @@ export function PenSettings({ pen, pens, series, tagLine, scale, range, shown, s
     tagLine: Line | undefined;
     scale: ScaleMode | undefined;
     range: [number, number] | null;
-    shown: [number, number] | null;
+    /** The scale it is drawn on. */
+    shown: () => { min: number; max: number } | undefined;
     /** Other pens are on the same scale. */
     sharesScale: boolean;
     onChange: (c: Partial<Omit<PenView, 'id'>>) => void;

@@ -309,7 +309,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                             <div ref={chartBox} className={cn('flex min-h-0 flex-col', phone ? 'h-[58dvh] min-h-80' : 'flex-1')}>
                                 <TrendChart className="flex-1" stage={stage} spec={spec} label={label} marks={marks} markRows={markRows} onMark={goMark} measure={measure} onMeasure={setMeasure}
                                     hand={hand} until={until} onLook={look} onBack={() => dispatch({ type: 'back' })} onStep={step} onZoom={zoom} onNote={newNote} onScene={onScene}>
-                                    <ChartNotices orgId={orgId} ids={visible.map(p => p.id)} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
+                                    <ChartNotices orgId={orgId} stage={stage} ids={visible.map(p => p.id)} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
                                         offline={view.live && !data.connected} tz={tz} onRetry={data.refetch} onGo={go} />
                                     {!visible.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t('trendPage.all_hidden')}</p>}
                                 </TrendChart>

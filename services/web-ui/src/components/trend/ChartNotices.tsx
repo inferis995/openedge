@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { HistoryAnswer } from '@/api/history';
@@ -7,11 +7,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/page-state';
 import { formatInstant } from '@/lib/trendFormat';
-import { nearest, useSpan, whatIsThere } from './readingsThere';
+import type { Stage } from './chart/stage';
+import { useStage } from './chart/useStage';
+import { cameLive, nearest, useSpan, whatIsThere } from './readingsThere';
 
 /** What the chart has to say instead of a curve, or over it. */
-export function ChartNotices({ orgId, ids, answer, error, loading, fetching, offline, tz, onRetry, onGo }: {
+export function ChartNotices({ orgId, stage, ids, answer, error, loading, fetching, offline, tz, onRetry, onGo }: {
     orgId: number;
+    stage: Stage;
     /** The pens on screen. */
     ids: number[];
     answer: HistoryAnswer | undefined;
@@ -53,18 +56,26 @@ export function ChartNotices({ orgId, ids, answer, error, loading, fetching, off
             {/* Beside the name of the first lane, where there is no curve. */}
             <div className="pointer-events-none absolute right-2 top-0.5 z-10 flex max-w-[70%] flex-col items-end gap-1 text-xs *:pointer-events-auto *:rounded-md *:border *:bg-card *:px-2 *:py-0.5">
                 {!error && offline && <p className="border-status-warning/35 text-status-warning" role="status">{t('trendPage.live_lost')}</p>}
-                {unread && there.value && <p role="status">{text}{go('ml-2 font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11')}</p>}
+                {unread && there.value && <Until stage={stage} ids={ids}><p role="status">{text}{go('ml-2 font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11')}</p></Until>}
             </div>
             {unread && !there.value && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
-                    <div className="pointer-events-auto flex max-w-3xl flex-wrap items-center justify-center gap-3 rounded-lg border bg-popover px-4 py-2 text-sm text-popover-foreground" role="status">
-                        {text}
-                        {near && <Button size="sm" variant="outline" onClick={() => onGo(near.at)}>{t('trendPage.go_to_reading')}</Button>}
+                <Until stage={stage} ids={ids}>
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+                        <div className="pointer-events-auto flex max-w-3xl flex-wrap items-center justify-center gap-3 rounded-lg border bg-popover px-4 py-2 text-sm text-popover-foreground" role="status">
+                            {text}
+                            {near && <Button size="sm" variant="outline" onClick={() => onGo(near.at)}>{t('trendPage.go_to_reading')}</Button>}
+                        </div>
                     </div>
-                </div>
+                </Until>
             )}
         </>
     );
+}
+
+/** There was nothing to read, until something comes live. */
+function Until({ stage, ids, children }: { stage: Stage; ids: number[]; children: ReactNode }) {
+    useStage(stage, false, 1000);
+    return cameLive(stage, ids) ? null : children;
 }
 
 /** Pens whose tags are not stored: what is seen of them, and where to change it. */

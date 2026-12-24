@@ -3,14 +3,18 @@ import { isState, valueAt } from '@/lib/trendData';
 import { formatValue, NONE } from '@/lib/trendFormat';
 import { scaleKey } from '@/lib/trendLanes';
 import { penText } from './chart/reading';
-import type { ChartPen, SceneScale } from './chart/scene';
+import type { ChartPen, Scene, SceneScale } from './chart/scene';
 import type { PenTableProps } from './PenTable';
 
-/** The ends of a scale are on parts of its step, or typed: they may need more figures than its numbers. */
-function scaleDecimals({ min, max, ticks }: SceneScale): number {
-    let d = ticks.decimals;
-    while (d < ticks.decimals + 3 && (Number(min.toFixed(d)) !== min || Number(max.toFixed(d)) !== max)) d++;
-    return d;
+/** The scale a pen was last drawn on. */
+export const drawnScale = (scene: Scene | null, id: number): SceneScale | undefined => scene?.lanes.flatMap(l => l.ranges).find(r => r.pens.includes(id));
+
+/** Its ends are on parts of its step, or typed: they may need more figures than its numbers. */
+export function scaleText(s: SceneScale | undefined, lang: string): string {
+    if (!s?.ticks.at.length) return NONE;
+    let d = s.ticks.decimals;
+    while (d < s.ticks.decimals + 3 && (Number(s.min.toFixed(d)) !== s.min || Number(s.max.toFixed(d)) !== s.max)) d++;
+    return `${formatValue(s.min, d, lang)} – ${formatValue(s.max, d, lang)}`;
 }
 
 /** What is written about a pen, in the table on a desk and on the cards of a phone. */
@@ -20,12 +24,12 @@ export function penFigures(p: PenTableProps, pen: ChartPen) {
     const s = stats?.get(pen.id), o = p.otherStats?.get(pen.id);
     const number = (v: number | null | undefined) => (state ? NONE : v === undefined && !stats ? (p.statsError ? NONE : '…') : formatValue(v, d, lang));
     const all = (x: HistoryAnalysis | undefined) => ({ min: number(x?.min), average: number(x?.average), max: number(x?.max) });
-    const range = p.scales()?.lanes.flatMap(l => l.ranges).find(r => r.pens.includes(pen.id));
     const own: [number, number] | null = pen.tag.range_min !== undefined && pen.tag.range_max !== undefined ? [pen.tag.range_min, pen.tag.range_max] : null;
+    const keyOf = (x: ChartPen) => scaleKey({ id: x.id, unit: x.tag.unit, own: x.own }, spec.layout), key = keyOf(pen);
     return {
-        state, own, range, key: scaleKey({ id: pen.id, unit: pen.tag.unit, own: pen.own }, spec.layout),
-        window: all(s), other: o && all(o),
-        scale: range?.ticks.at.length ? `${formatValue(range.min, scaleDecimals(range), lang)} – ${formatValue(range.max, scaleDecimals(range), lang)}` : NONE,
+        state, own, key, window: all(s), other: o && all(o),
+        /** Another pen is on the same scale. */
+        shares: spec.pens.some(x => x.id !== pen.id && !x.hidden && !isState(x.tag) && keyOf(x) === key),
     };
 }
 
