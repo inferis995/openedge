@@ -67,12 +67,25 @@ func (e *Event) wants(name string) bool {
 	return false
 }
 
+// named is the channels the event asks for by their queue's name: all of them
+// when it names none.
+func (e *Event) named() []string {
+	if len(e.Channels) == 0 {
+		return []string{"email", "telegram", "slack", "teams", "pagerduty", "push"}
+	}
+	out := make([]string, len(e.Channels))
+	for i, c := range e.Channels {
+		out[i] = strings.ToLower(c)
+	}
+	return out
+}
+
 // Channel is anything that can deliver a notification. Implementations
 // (email, telegram, …) live in their own files so each one is
 // independent and skippable when its config is incomplete.
 type Channel interface {
-	Name() string                       // for logs ("email", "telegram", …)
-	Enabled() bool                      // operator switch
+	Name() string  // for logs ("email", "telegram", …)
+	Enabled() bool // operator switch
 	Send(ctx context.Context, e *Event) error
 }
 
@@ -89,6 +102,11 @@ type Dispatcher struct {
 	minSeverity     int // 0=low … 3=critical
 	notifyOnCleared bool
 	rateLimit       *rateLimiter
+	// unread: the settings have not been read since the start, so which
+	// channels there are is not known. Meanwhile events wait in early, and
+	// what an earlier run queued stays where it is.
+	unread bool
+	early  []Event
 
 	// MaintenanceCheck è opzionale: quando settata e ritorna true il
 	// Dispatch silenzia le notifiche (gli allarmi restano in DB però).
@@ -114,6 +132,7 @@ func NewDispatcher(db *sql.DB) *Dispatcher {
 		db:              db,
 		refreshInterval: 60 * time.Second,
 		rateLimit:       newRateLimiter(60, time.Minute), // default 60/min per organization
+		unread:          true,
 	}
 	d.reload()
 	bg.Loop(context.Background(), "notification settings", func(context.Context) { d.refreshLoop() })
@@ -125,6 +144,9 @@ func NewDispatcher(db *sql.DB) *Dispatcher {
 // it according to the operator's filtering rules. It returns once the event
 // is stored; the channels' workers send it.
 func (d *Dispatcher) Dispatch(e Event) {
+	if d.tooEarly(&e) {
+		return
+	}
 	d.mu.RLock()
 	channels := append([]Channel(nil), d.channels...)
 	minSev := d.minSeverity
@@ -168,6 +190,29 @@ func (d *Dispatcher) Dispatch(e Event) {
 	d.enqueue(&e, names, 0)
 }
 
+// tooEarly keeps an event for when the settings have been read.
+func (d *Dispatcher) tooEarly(e *Event) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.unread {
+		return false
+	}
+	if len(d.early) < memoryQueue {
+		d.early = append(d.early, *e)
+	} else {
+		log.Printf("[NOTIF] settings not read yet and too many events waiting: alarm %d (%s) dropped", e.AlarmID, e.Severity)
+	}
+	return true
+}
+
+func (d *Dispatcher) settingsUnread() bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.unread
+}
+
+var errUnread = errors.New("the notification settings could not be read yet")
+
 // channel is the configured channel with this name, nil when there is none.
 func (d *Dispatcher) channel(name string) Channel {
 	if name == mailName {
@@ -193,6 +238,11 @@ func (d *Dispatcher) Escalate(ctx context.Context, e *Event) error {
 	d.mu.RUnlock()
 	if d.MaintenanceCheck != nil && d.MaintenanceCheck(e.OrgID) {
 		return fmt.Errorf("maintenance window active: not sent")
+	}
+	if d.settingsUnread() {
+		again := *e
+		d.enqueue(&again, e.named(), 1)
+		return fmt.Errorf("%w (will be tried again)", errUnread)
 	}
 	var errs []string
 	var to []Channel
@@ -286,6 +336,9 @@ func sendAll(ctx context.Context, to []Channel, e *Event) []error {
 // synthetic event to every enabled channel. Used by the admin UI
 // "Send test" button.
 func (d *Dispatcher) TestSend(ctx context.Context) []error {
+	if d.settingsUnread() {
+		return []error{errUnread}
+	}
 	e := Event{
 		AlarmID:     0,
 		TagAlias:    "test.alarm",
@@ -318,12 +371,17 @@ func (d *Dispatcher) TestSend(ctx context.Context) []error {
 }
 
 func (d *Dispatcher) refreshLoop() {
-	t := time.NewTicker(d.refreshInterval)
-	defer t.Stop()
-	for range t.C {
+	for {
+		wait := d.refreshInterval
+		if d.settingsUnread() {
+			wait = min(wait, unreadRetry)
+		}
+		time.Sleep(wait)
 		d.reload()
 	}
 }
+
+const unreadRetry = 3 * time.Second
 
 // reload rebuilds the channel list + filters from global_settings.
 // Conservative: if a setting fails to parse, we keep the previous value
@@ -333,12 +391,7 @@ func (d *Dispatcher) reload() {
 	cfg, err := loadSettings(d.db)
 	if err != nil {
 		log.Printf("[NOTIF] reading the settings (keeping the current ones): %v", err)
-		d.mu.RLock()
-		first := d.channels == nil
-		d.mu.RUnlock()
-		if !first {
-			return
-		}
+		return
 	}
 	d.mu.RLock()
 	pushSvc := d.push
@@ -365,7 +418,13 @@ func (d *Dispatcher) reload() {
 	d.minSeverity = severityRank(cfg["notif_min_severity"])
 	d.notifyOnCleared = strings.EqualFold(cfg["notif_on_cleared"], "true")
 	d.rateLimit.setMax(rateMax)
+	d.unread = false
+	early := d.early
+	d.early = nil
 	d.mu.Unlock()
+	for i := range early {
+		d.Dispatch(early[i])
+	}
 }
 
 // severityRank turns the severity string into a comparable int so the

@@ -240,7 +240,7 @@ Un valore è sempre in almeno un posto che sopravvive a un riavvio:
 | Si ferma | Dove aspettano i valori | Limite | Oltre il limite |
 |---|---|---|---|
 | il broker, o la rete verso il broker | sul disco del driver: un volume per gateway, `openedge-spool-<id gateway>`, eliminato con il gateway | `SPOOL_MAX_BYTES`, 64 MB: circa 600.000 valori per driver | si scartano i più vecchi, con una riga nel log del driver |
-| engine-historian (aggiornamento, crash) | nella coda del broker: ogni messaggio è confermato solo quando il suo valore è salvato | `max_queued_messages` in `mosquitto/config/mosquitto.conf`, 200.000 valori: tre minuti a 1.000 valori/s | il broker scarta |
+| engine-historian (aggiornamento, crash) | nella coda del broker: ogni messaggio è confermato solo quando il suo valore è salvato | `max_queued_messages` in `mosquitto/config/mosquitto.conf`, 50.000 valori: 50 secondi a 1.000 valori/s, 8 minuti a 100 (un aggiornamento la ferma per 4 secondi) | il broker scarta |
 | PostgreSQL (riavvio, disco pieno, ripristino) | sul disco dell'historian: volume `historian-spool` | `HISTORIAN_SPOOL_MAX_BYTES`, 2 GB (circa 14 ore a 1.000 valori/s), e `HISTORIAN_SPOOL_MAX_DAYS`, 7 | si scartano i più vecchi: log e `openedge_historian_rows_dropped_total` |
 
 Quando il pezzo torna, i valori arretrati vengono scritti in ordine e con il

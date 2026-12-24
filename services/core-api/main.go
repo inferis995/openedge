@@ -192,10 +192,6 @@ func main() {
 		}
 	})
 
-	// Comm_loss from the database clock (survives driver restarts): open and
-	// close silence events every 5 minutes.
-	alarms.StartCommLossSweep(database, 5*time.Minute, make(chan struct{}))
-
 	// Load Redis configuration (needed before MQTT for health tracking)
 	redisHost := getEnv("REDIS_HOST", "localhost")
 	redisPort := getEnvInt("REDIS_PORT", 6379)
@@ -285,6 +281,10 @@ func main() {
 			rereadValues()
 		})
 	})
+
+	// Comm_loss across driver restarts: silences opened and closed every 5
+	// minutes.
+	startCommLossSweep(database, mqttClient)
 
 	// The retained part of the namespace (metadata, cleared topics)
 	// follows the configuration.
@@ -388,8 +388,9 @@ func main() {
 		dynsecClient = mqtt.NewDynsecClient(mqttClient)
 		slog.Info("Mosquitto Dynamic Security client ready")
 		// Every organization's broker roles follow its sites and gateways, and
-		// are rebuilt once at start-up — so roles made by an older, wider ACL
-		// builder are corrected on the first restart. See MQTTRoleReconciler.
+		// what the broker has is checked at every connection — so roles made
+		// by an older, wider ACL builder are corrected on the first restart.
+		// See MQTTRoleReconciler.
 		reconciler := handlers.NewMQTTRoleReconciler(database, dynsecClient)
 		bg.Loop(context.Background(), "mqtt roles", func(ctx context.Context) { reconciler.Run(ctx, time.Minute) })
 		// A broker just reached may have lost its logins, or be another one.
@@ -479,7 +480,7 @@ func main() {
 	router.GET("/.well-known/openid-configuration", oauthHandler.Metadata)
 
 	oauth := router.Group("/oauth")
-	oauth.Use(middleware.GlobalRateLimit())
+	oauth.Use(middleware.GlobalRateLimit(), middleware.MaxBody(1<<20))
 	{
 		// Registration is open by specification. The login limiter caps how
 		// fast a stranger can fill the table.
@@ -503,7 +504,7 @@ func main() {
 		// Auth endpoints (public)
 		auth := api.Group("/auth")
 		{
-			auth.POST("/login", middleware.LoginRateLimit(), authHandler.Login)
+			auth.POST("/login", middleware.LoginRateLimit(), middleware.MaxBody(1<<20), authHandler.Login)
 		}
 		// Which applications the signed-in user has granted access to, and how
 		// to take it back. A consent screen that can be answered but never
@@ -1384,7 +1385,7 @@ func main() {
 		registerAssessment(router, database, reportService) // NIS2 / IEC 62443 assessments, Sicurezza OT pack (docs/modules/ASSESSMENT.md)
 		// NIS2 incidents and the SIEM export, Sicurezza OT pack (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md).
 		registerNIS2(router, database, reportService, haNode)
-	registerNIS2Registers(router, database, reportService, haNode)
+		registerNIS2Registers(router, database, reportService, haNode)
 		// OT asset inventory, vulnerabilities, zones and conduits (docs/modules/OT_ASSETS.md).
 		registerOTAssets(router, database, mqttClient, reportService)
 		registerOTIDSRisk(router, database, reportService) // passive IDS and risk assessment (docs/modules/OT_IDS.md, docs/modules/OT_RISK.md)
@@ -1857,7 +1858,7 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 
 // handleDataUpdate processes tag data updates from MQTT
 // Payload: TagPayload JSON
-func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
+func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *redis.Client) {
 	if redisClient == nil {
 		return
 	}
@@ -1917,7 +1918,7 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 	// A sample older than the current value (a batch of past readings, a late
 	// message) is history only: it must not replace what the screens show.
 	// When it arrived, and the time it carries: the remote sites view.
-	arrivals.Observe(update.TagID, update.Timestamp)
+	noteArrival(&update, retained)
 	key := fmt.Sprintf("realtime:%d", update.TagID)
 	if olderThanStored(redisClient, key, update.Timestamp) {
 		return

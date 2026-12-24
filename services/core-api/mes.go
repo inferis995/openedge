@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -193,7 +194,7 @@ func listMachines(db *sql.DB) gin.HandlerFunc {
 
 // mesOnValue hands a namespace value to the runtime when its organization
 // has anything the runtime follows.
-func mesOnValue(topic string, payload []byte) {
+func mesOnValue(topic string, payload []byte, retained bool) {
 	rt := mesRuntime.Load()
 	if rt == nil {
 		return
@@ -206,7 +207,47 @@ func mesOnValue(topic string, payload []byte) {
 	if json.Unmarshal(payload, &p) != nil || p.TagID <= 0 {
 		return
 	}
+	if mesReadings.again(&p, retained) {
+		return
+	}
 	rt.OnValue(p.TagID, p.Value, p.Quality, p.Timestamp)
+}
+
+// readings tells a reading from a repetition of it. The broker sends the kept
+// value of every topic again at each connection, and whenever the live values
+// are read again; it may deliver a message twice, too. To the screens it is
+// the same value; in a sample of a control chart it is one measurement more.
+type readings struct {
+	mu   sync.Mutex
+	last map[int]reading
+}
+
+type reading struct {
+	at      int64
+	value   interface{}
+	quality int
+}
+
+var mesReadings readings
+
+// again answers whether this reading was already handed on, and remembers it.
+func (r *readings) again(p *models.TagPayload, retained bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	was, known := r.last[p.TagID]
+	if known && p.Timestamp > 0 {
+		if retained && p.Timestamp <= was.at {
+			return true
+		}
+		if p.Timestamp == was.at && p.Quality == was.quality && fmt.Sprint(p.Value) == fmt.Sprint(was.value) {
+			return true
+		}
+	}
+	if r.last == nil {
+		r.last = map[int]reading{}
+	}
+	r.last[p.TagID] = reading{p.Timestamp, p.Value, p.Quality}
+	return false
 }
 
 // followMachineStates feeds the machines' states (…/_state, kept by

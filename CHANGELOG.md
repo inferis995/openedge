@@ -166,6 +166,19 @@ How this file is kept (docs/development/RELEASES.md):
 - **HA: a server whose database is down or full gives up the virtual
   address.**
 
+- **Photos and files over 1 MB are accepted** in incidents, assessments, work
+  orders, synoptics, tag sheets and the asset inventory. The web server in
+  front refused them with error 413, whatever limit the page showed.
+
+- **MQTT logins and permissions are checked against what the broker has** at
+  every connection. A broker brought back with older files gets the current
+  passwords and permissions within a minute, and a restart of core-api no
+  longer disconnects everybody to set them again.
+
+- **A tag that stops sending raises its "communication lost" alarm** also when
+  it stops while core-api is off or restarting, and not when it is the server
+  that was away.
+
 - **Web interface.** The map draws its areas and lines again. The energy
   settings no longer show the name of a string instead of its text. After an
   update the browser no longer remembers a missing file for a year.
@@ -235,9 +248,10 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **With your own `mosquitto.conf`**, copy the queue and autosave settings of
   the new one: with the old ones values can still be lost. The broker holds up
-  to 200,000 values for the historian (it was 1,000), so give it
+  to 50,000 values for the historian (it was 1,000), and as many for every
+  other client with a persistent session, so give it
   `MOSQUITTO_MEM_LIMIT=512m`; the historian's own buffer takes up to 2 GB of
-  disk. A client's persistent MQTT session is forgotten after 14 days of
+  disk. A client's persistent MQTT session is forgotten after a day of
   absence.
 
 - **`monitoring/alertmanager.yml` is no longer read.** Channels are set in
@@ -363,7 +377,7 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **Alerts of the monitoring stack by email, Slack, Teams, Telegram, PagerDuty
   or webhook**, set in `.env`, with a heartbeat to an outside service that
-  tells you when the whole server is down. 50 rules, each with its test and a
+  tells you when the whole server is down. 51 rules, each with its test and a
   guide of what to do ([docs/deploy/MONITORING.md](docs/deploy/MONITORING.md));
   `make monitoring-test-alert` says which channels received a test.
 

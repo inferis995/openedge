@@ -234,6 +234,18 @@ groups:
           description: "{{ $value | humanize }} messages dropped in 10 minutes: a client does not keep up, or is away and its queue is full. If it is the historian, those values are lost."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#mqttmessagesdropped"
 
+      # What the broker holds: the last value of every topic (1 KB a tag) and the
+      # queues of the clients that are away, 30 MB each when full.
+      - alert: MQTTBrokerMemoryHigh
+        expr: broker_heap_current > 200e6
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The MQTT broker is using a lot of memory"
+          description: "{{ $value | humanize1024 }}B in use. At MOSQUITTO_MEM_LIMIT the kernel stops the broker, for everybody. Usually clients with a persistent session that are away: their values wait here."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#mqttbrokermemoryhigh"
+
       # Distinct from MQTTBrokerDown: the broker can be perfectly healthy while
       # this service is refused — wrong credentials after a rotation, or an ACL
       # that no longer matches.

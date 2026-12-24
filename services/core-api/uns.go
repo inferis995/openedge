@@ -47,14 +47,36 @@ func handleUNSMessage(topic string, payload []byte, retained bool, live, command
 	switch a.Kind {
 	case topics.KindValue:
 		live.offer(topic, func() {
-			handleDataUpdate(topic, payload, redisClient)
+			// Once, for everything that uses the value.
+			if !valueOfItsTag(topic, payload) {
+				rejectedLive.Add(1)
+				return
+			}
+			handleDataUpdate(topic, payload, retained, redisClient)
 			machineEventsNow().onValue(topic, payload)
-			mesOnValue(topic, payload)
+			mesOnValue(topic, payload, retained)
 			soeObserve(payload, retained)
 		})
 	case topics.KindSet:
 		commands.run("", func() { handleUNSSet(&a, topic, payload, retained, db, mqttClient) })
 	}
+}
+
+// valueOfItsTag answers whether a value names the tag that lives on its
+// topic. The payload is the publisher's word, the topic is what the broker
+// let it publish on: a value that does not agree is nobody's reading.
+func valueOfItsTag(topic string, payload []byte) bool {
+	var v struct {
+		TagID int `json:"tag_id"`
+	}
+	if json.Unmarshal(payload, &v) != nil || v.TagID <= 0 {
+		return false
+	}
+	if owners == nil {
+		return true
+	}
+	_, ok := owners.Check(v.TagID, topic)
+	return ok
 }
 
 // handleUNSSet carries out a write request: …/{measure}/_set.

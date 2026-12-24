@@ -359,9 +359,11 @@ function DetailsTab({ org, x, meta, manager, onSave, saving }: {
             affected: { services: f.services, description: f.affectedDesc }, impact,
             assets: f.assets.filter((a) => a.label.trim()), iocs: f.iocs.filter((i) => i.value.trim()), handler_user_id: f.handler,
         };
-        // The fields hold minutes: a time nobody touched keeps its seconds.
-        if (!sameTime('detected')) body.detected_at = fromLocalInput(f.detected);
-        if (!sameTime('aware') && !clockLocked) body.aware_at = fromLocalInput(f.aware);
+        // The fields hold minutes: a time nobody touched keeps its seconds, and
+        // two that show the same minute are the same time.
+        const together = f.aware === f.detected;
+        if (!sameTime('detected')) body.detected_at = together && sameTime('aware') ? x.aware_at : fromLocalInput(f.detected);
+        if (!sameTime('aware') && !clockLocked) body.aware_at = together && sameTime('detected') ? x.detected_at : fromLocalInput(f.aware);
         if (f.occurred) body.occurred_at = fromLocalInput(f.occurred);
         if (f.resolved) body.resolved_at = fromLocalInput(f.resolved);
         onSave(body);

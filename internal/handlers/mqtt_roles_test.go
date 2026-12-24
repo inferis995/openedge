@@ -59,12 +59,13 @@ func schemaDB(t *testing.T, stmts ...string) *sql.DB {
 type fakeDynsec struct {
 	mu      sync.Mutex
 	clients map[string]*fakeLogin
-	roles   map[string]bool
-	changes int // commands that change something: each disconnects the client
+	roles   map[string]string // name → description
+	changes int               // commands that change something: each disconnects the client
 }
 
 type fakeLogin struct {
 	password string
+	text     string
 	disabled bool
 	roles    map[string]bool
 }
@@ -73,7 +74,7 @@ func (f *fakeDynsec) wipe() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.clients = map[string]*fakeLogin{"core-api": {roles: map[string]bool{"admin": true}}}
-	f.roles = map[string]bool{"admin": true}
+	f.roles = map[string]string{"admin": ""}
 }
 
 func startFakeDynsec(t *testing.T, b *mqtttest.Broker) *fakeDynsec {
@@ -122,32 +123,37 @@ func (f *fakeDynsec) do(cmd map[string]interface{}) (map[string]interface{}, str
 			for r := range l.roles {
 				roles = append(roles, map[string]string{"rolename": r})
 			}
-			list = append(list, map[string]interface{}{"username": u, "disabled": l.disabled, "roles": roles})
+			list = append(list, map[string]interface{}{"username": u, "textdescription": l.text, "disabled": l.disabled, "roles": roles})
 		}
 		return map[string]interface{}{"clients": list}, ""
 	case "listRoles":
-		var list []string
-		for r := range f.roles {
+		var list []interface{}
+		for r, text := range f.roles {
+			if cmd["verbose"] == true {
+				list = append(list, map[string]interface{}{"rolename": r, "textdescription": text, "acls": []string{}})
+				continue
+			}
 			list = append(list, r)
 		}
 		return map[string]interface{}{"roles": list}, ""
 	case "createRole":
-		if f.roles[role] {
+		if _, there := f.roles[role]; there {
 			return nil, "Role already exists"
 		}
-		f.roles[role] = true
+		f.roles[role] = str("textdescription")
 		return nil, ""
 	case "modifyRole":
-		if !f.roles[role] {
+		if _, there := f.roles[role]; !there {
 			return nil, "Role does not exist"
 		}
+		f.roles[role] = str("textdescription")
 		f.changes++
 		return nil, ""
 	case "createClient":
 		if c != nil {
 			return nil, "Client already exists"
 		}
-		c = &fakeLogin{password: str("password"), roles: map[string]bool{}}
+		c = &fakeLogin{password: str("password"), text: str("textdescription"), roles: map[string]bool{}}
 		for _, r := range cmd["roles"].([]interface{}) {
 			c.roles[r.(map[string]interface{})["rolename"].(string)] = true
 		}
@@ -161,6 +167,8 @@ func (f *fakeDynsec) do(cmd map[string]interface{}) (map[string]interface{}, str
 	switch name {
 	case "setClientPassword":
 		c.password = str("password")
+	case "modifyClient":
+		c.text = str("textdescription")
 	case "addClientRole":
 		if c.roles[role] {
 			return nil, "Internal error"
@@ -281,6 +289,30 @@ func TestMQTTLoginsFollowTheDatabase(t *testing.T) {
 	r.Once(ctx)
 	if broker.changes != quiet {
 		t.Errorf("%d changes on a broker that was right already", broker.changes-quiet)
+	}
+
+	// core-api restarts, or the broker does with the same file: nothing to do.
+	again := NewMQTTRoleReconciler(db, mqtt.NewDynsecClient(core))
+	again.Once(ctx)
+	if broker.changes != quiet {
+		t.Errorf("%d changes after a restart that changed nothing", broker.changes-quiet)
+	}
+
+	// It comes back with an older file: a password from before it was changed,
+	// a role with the grants of then.
+	broker.mu.Lock()
+	broker.clients["org-1"].password, broker.clients["org-1"].text = "leaked", "OpenEdge of the leaked one"
+	broker.roles["org-1-role"] = "OpenEdge of the old grants"
+	right := broker.roles["org-1-ui-role"]
+	broker.mu.Unlock()
+	r.fresh = true // as a connection leaves it
+	r.Once(ctx)
+	check("after an older file", want)
+	if broker.roles["org-1-role"] == "OpenEdge of the old grants" || broker.roles["org-1-ui-role"] != right {
+		t.Errorf("roles after an older file: %v", broker.roles)
+	}
+	if n := broker.changes - quiet; n != 3 {
+		t.Errorf("%d changes to put one password and one role right, not 3", n)
 	}
 
 	// The volume is lost.

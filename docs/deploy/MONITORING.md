@@ -249,6 +249,19 @@ Un client non tiene il passo, o è scollegato e la sua coda è piena. Se anche
 attivi è lo storico: partire da lì. Altrimenti è un client esterno lento: gli
 accessi sono in Impostazioni → Sicurezza.
 
+#### MQTTBrokerMemoryHigh
+
+Il broker tiene in memoria l'ultimo valore di ogni topic (1 KB a tag) e, per
+ogni client scollegato che ha una sessione persistente, i messaggi che lo
+aspettano: fino a 50.000, circa 30 MB. Se la memoria arriva a
+`MOSQUITTO_MEM_LIMIT` il kernel ferma il broker, e con lui valori, allarmi e
+comandi di tutte le organizzazioni. Quante sono le sessioni in attesa lo dice
+`broker_clients_disconnected` in Prometheus. Di solito è un sistema esterno
+(SCADA, MES, data logger) spento, o che si collega ogni volta con un client id
+nuovo e lascia dietro di sé una sessione: farlo ripartire, oppure impostarlo
+con `clean session`. Le sessioni di chi non torna spariscono dopo un giorno. Se
+servono tutte, alzare `MOSQUITTO_MEM_LIMIT` in `.env`.
+
 #### CoreAPIDisconnectedFromBroker
 
 Se il broker è attivo, sta rifiutando core-api: il log di
