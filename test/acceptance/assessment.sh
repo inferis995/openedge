@@ -40,10 +40,10 @@ check "the catalog: the Sicurezza OT pack with its assessment module" "ot_securi
 	"$(api GET /modules/catalog > /dev/null; python3 -c "
 import json; m = {x['key']: x for x in json.load(open('$WORK/last.json'))['modules']}
 print(m['assessment']['pack'], m['assessment']['api_prefixes'])")"
-check "three catalogs, versioned, with what they mark uncertain" "iec62443_3_3:100 nis2:39 quickcheck:30 True" \
+check "four catalogs, versioned, with what they mark uncertain" "acn_base:116 iec62443_3_3:100 nis2:39 quickcheck:30 True" \
 	"$(api GET /assessments/frameworks > /dev/null; python3 -c "
 import json; d = json.load(open('$WORK/last.json'))
-print(' '.join(f\"{f['key']}:{f['questions']}\" for f in d), all(f['version'] for f in d) and d[1]['uncertain'] > 0)")"
+print(' '.join(f\"{f['key']}:{f['questions']}\" for f in d), all(f['version'] for f in d) and d[2]['uncertain'] > 0)")"
 
 # ── The consultant: assessor role, no organization of its own ──────────
 check "a user with the assessor role and no organization" 201 \

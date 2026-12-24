@@ -746,7 +746,10 @@ CLI: `openedge nc …`, `openedge capa …`, `openedge labor …`. MCP:
 
 Modulo `assessment` del pacchetto Sicurezza OT e NIS2 (`ot_security`).
 Cataloghi versionati: `nis2` (art. 20/21/23, D.Lgs. 138/2024; i riferimenti
-non verificati sono marcati incerti), `iec62443_3_3` (SR/RE per zona fino allo
+non verificati sono marcati incerti), `acn_base` (misure di sicurezza di base
+ACN, determinazione 379907/2025: una domanda per requisito con il testo
+dell'allegato, 87 per un soggetto importante e 116 per uno essenziale; il
+punteggio di `nis2` non le misura), `iec62443_3_3` (SR/RE per zona fino allo
 SL-T), `quickcheck` (30 domande per il primo incontro). Il ruolo `assessor`
 lavora nelle organizzazioni a cui è assegnato, solo sulle rotte degli
 assessment.
@@ -755,6 +758,8 @@ assessment.
 # I cataloghi; un assessment con due zone; le risposte da un CSV
 openedge assessment frameworks
 openedge assessment create --title "NIS2 Nola" --frameworks nis2,iec62443_3_3 --zone "Cella robot:2" --zone "Rete di controllo:3"
+# Misure di base ACN: il tipo di soggetto è quello del profilo NIS2 se --entity manca
+openedge assessment create --title "Misure di base ACN" --frameworks acn_base --entity essential   # o important
 openedge assessment answer 12 -f risposte.csv      # framework;question_id;zone;value;maturity;notes
 # Punteggi, SL-A per FR e zona, carenze per rischio, piano di rientro
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/assessments/12/score"
@@ -772,8 +777,9 @@ richieste MCP). Il congelamento scrive un'istantanea il cui hash è nella
 catena dell'audit trail. Rivalutazione con le risposte riportate e il
 confronto (`/delta`). Le carenze diventano azioni di rientro (responsabile,
 scadenza, stato). MCP: `list_assessment_frameworks`, `list_assessments`,
-`create_assessment`, `answer_assessment_questions` (zone per nome),
-`get_assessment_score`, `list_assessment_gaps`, `export_assessment_report`
+`create_assessment` (`entity_type` `important`|`essential` per `acn_base`),
+`answer_assessment_questions` (zone per nome), `get_assessment_score` (per
+`acn_base` guarda `requirements`: soddisfatti sul totale), `list_assessment_gaps`, `export_assessment_report`
 (pdf/xlsx nell'archivio con link, json, csv), `create_remediation_actions`,
 `list_remediation_actions`. Non è un parere legale né una certificazione.
 
@@ -1230,7 +1236,9 @@ GET /api/audit/actions
 ```
 GET /api/security/overview     # punteggio, NIS2 passed/total, eventi 24h
 GET /api/security/events       # feed eventi di sicurezza (?limit=50)
-GET /api/security/compliance   # checklist NIS2 a 12 punti
+GET /api/security/compliance   # 12 controlli: rischio, incidenti, fornitori e vulnerabilità
+                               # restano not_assessed, ma dicono che cosa risulta nei
+                               # moduli dell'organizzazione, con `link` alla pagina
 
 GET /api/infrastructure        # tutti i gateway: IP, porta, TLS, stato online
 GET /api/db/stats              # dimensione DB, righe historian, dimensioni tabelle

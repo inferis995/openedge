@@ -45,8 +45,8 @@ sources:
     title: "ACN — determinazioni sulle specifiche di base (n. 164179/2025; n. 379907/2025)"
     url: "https://www.acn.gov.it/portale/nis"
     note:
-      it: "Misure di base per soggetti importanti (allegato 1) ed essenziali (allegato 2), organizzate secondo il Framework nazionale; incidenti significativi di base (allegati 3 e 4). Requisiti puntuali non riprodotti: da verificare sugli allegati vigenti."
-      en: "Baseline measures for important (annex 1) and essential (annex 2) entities, organized by the National Framework; baseline significant incidents (annexes 3 and 4). Individual requirements not reproduced: verify on the annexes in force."
+      it: "Misure di base per soggetti importanti (allegato 1) ed essenziali (allegato 2), organizzate secondo il Framework nazionale; incidenti significativi di base (allegati 3 e 4). I requisiti degli allegati 1 e 2, uno per uno, sono nel catalogo «acn_base»; gli allegati 3 e 4 sono da verificare."
+      en: "Baseline measures for important (annex 1) and essential (annex 2) entities, organized by the National Framework; baseline significant incidents (annexes 3 and 4). The requirements of annexes 1 and 2, one by one, are in the catalog «acn_base»; annexes 3 and 4 are to verify."
     uncertain: true
   - key: fncs
     title: "Framework Nazionale per la Cybersecurity e la Data Protection (ed. 2025) / NIST CSF 2.0 (NIST CSWP 29)"
