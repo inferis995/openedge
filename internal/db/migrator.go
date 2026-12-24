@@ -235,6 +235,7 @@ func (r *migrationRun) withRetry(ctx context.Context, do func() error) error {
 			if r.lockWait >= lockBudget {
 				log.Printf("[DB] migrations waited %s for locks; the statements still blocked are left for the next attempt",
 					r.lockWait.Round(time.Second))
+				_, _ = r.conn.ExecContext(ctx, fmt.Sprintf(`SET lock_timeout = %d`, min(lockTimeout, 300*time.Millisecond).Milliseconds()))
 			}
 		case raced < 3 && isCreationRace(err):
 			raced++
