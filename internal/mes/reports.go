@@ -615,7 +615,7 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionPa
 	}
 	yes := doc.Word("sì", "yes")
 	no := doc.Word("no", "no")
-	t := reports.Table{Columns: []string{doc.Word("Macchina", "Machine"), doc.Word("Tipo", "Type"), doc.Word("Protocollo", "Protocol"),
+	t := reports.Table{Wrap: true, Columns: []string{doc.Word("Macchina", "Machine"), doc.Word("Tipo", "Type"), doc.Word("Protocollo", "Protocol"),
 		"Tag", doc.Word("Interconnessa", "Connected"), doc.Word("Primo dato", "First value"), doc.Word("Ultimo dato", "Last value"),
 		doc.Word("Valori", "Values"), doc.Word("Ordini da ERP", "Orders from ERP"), doc.Word("Ultimo ordine", "Last order"),
 		doc.Word("Consuntivi a ERP", "Confirmations to ERP"), doc.Word("Ultimo consuntivo", "Last confirmation"),

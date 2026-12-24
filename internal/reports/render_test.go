@@ -345,8 +345,9 @@ func TestHeadingsAreNotCut(t *testing.T) {
 		}
 	}
 	text := pdfText(t, &Document{Title: "x", Language: "it", Blocks: []Block{{Type: SectionTable, Tables: []Table{{Columns: cols, Rows: [][]Cell{row}, Wrap: true}}}}})
+	text = strings.Join(strings.Fields(text), " ") + " "
 	for _, c := range append(cols, "1.234.567.890,123") {
-		if !strings.Contains(text, c+"\n") {
+		if !strings.Contains(text, c+" ") {
 			t.Errorf("%q is not in the PDF:\n%s", c, text)
 		}
 	}
