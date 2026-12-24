@@ -1760,7 +1760,8 @@ Risposta:
 ]
 ```
 
-Un tag che manca dall'elenco non ha mai avuto un valore.
+`source: "unknown"`, con `value: null` e `ts: 0`: il tag non ha mai avuto un valore
+(la `quality` 0 di quella riga non dice niente).
 
 ---
 

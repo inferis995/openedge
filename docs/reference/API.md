@@ -376,7 +376,7 @@ GET  /metrics                            # Metriche Prometheus
 # Tags
 GET  /api/tags                           # Elenco dei tag
 GET  /api/tags/:id/current               # Valore in tempo reale: {"v": 52.4, "ts": 1798108075970, "q": 0}
-GET  /api/tags/:id/shadow                # Ultimo valore noto, anche se vecchio: value, quality, ts, source (live o historic)
+GET  /api/tags/:id/shadow                # Ultimo valore noto, anche se vecchio: value, quality, ts, source (live, historic, o unknown: mai letto)
 POST /api/tags/:id/write                 # Scrittura di un valore: {"value": 42.5} (permesso di scrittura)
 POST /api/tags/import                    # Importazione in blocco (formato indirizzi PLC)
 GET  /api/tags/export?gateway_id=3       # Esportazione dei tag
