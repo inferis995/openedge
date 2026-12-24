@@ -67,7 +67,62 @@ func (e *StatusError) Error() string {
 			"until a global administrator switches it on (openedge orgs modules <org-id> --enable %s, or the MCP tool set_org_modules)",
 			mod, mod)
 	}
-	return fmt.Sprintf("API error %d: %s", e.Code, e.Body)
+	msg, code := e.Reason()
+	head := fmt.Sprintf("API error %d", e.Code)
+	if code != "" {
+		head += " (" + code + ")"
+	}
+	return head + ": " + msg + e.details()
+}
+
+// details is what the answer carries besides its message (the conflicts of a
+// refused move, the rows of a file too big): the way out is often there.
+func (e *StatusError) details() string {
+	rest := map[string]json.RawMessage{}
+	if json.Unmarshal([]byte(e.Body), &rest) != nil || rest["error"] == nil {
+		return ""
+	}
+	delete(rest, "error")
+	delete(rest, "code")
+	if len(rest) == 0 {
+		return ""
+	}
+	data, err := json.Marshal(rest)
+	if err != nil {
+		return ""
+	}
+	return " " + cut(string(data), 2000)
+}
+
+// Reason is what the API said went wrong, and the code a program can act on
+// ("file_too_big") when it gave one. An answer that is not the API's, a
+// proxy's page, is cut to what a person would read of it.
+func (e *StatusError) Reason() (msg, code string) {
+	var body struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}
+	if json.Unmarshal([]byte(e.Body), &body) == nil && body.Error != "" {
+		return body.Error, body.Code
+	}
+	return cut(strings.TrimSpace(e.Body), 300), ""
+}
+
+func cut(s string, runes int) string {
+	if r := []rune(s); len(r) > runes {
+		return string(r[:runes]) + "…"
+	}
+	return s
+}
+
+// ErrorCode is the API's code for err ("name_taken"), or nothing.
+func ErrorCode(err error) string {
+	var se *StatusError
+	if !errors.As(err, &se) {
+		return ""
+	}
+	_, code := se.Reason()
+	return code
 }
 
 // ModuleDisabled reports whether err is the core API refusing a vertical
@@ -152,59 +207,76 @@ func (c *Client) WithOrg(orgID int) *Client {
 	return &clone
 }
 
-// Request executes an HTTP request, setting auth headers.
-// body may be nil. If result is non-nil the response JSON is decoded into it.
-func (c *Client) Request(method, path string, body, result interface{}) error {
-	var reqBody io.Reader
+// WithTimeout returns a copy of the client that waits longer, or less, for an
+// answer, its body included. 0: as long as it takes.
+func (c *Client) WithTimeout(d time.Duration) *Client {
+	clone := *c
+	hc := *c.httpClient
+	hc.Timeout = d
+	clone.httpClient = &hc
+	return &clone
+}
+
+// Send makes a request and returns the response, its body still to be read
+// and closed by the caller. A refusal is a StatusError with the whole answer.
+func (c *Client) Send(ctx context.Context, method, path string, body interface{}) (*http.Response, error) {
+	var in io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("marshal request body: %w", err)
+			return nil, fmt.Errorf("marshal request body: %w", err)
 		}
-		reqBody = bytes.NewReader(data)
+		in = bytes.NewReader(data)
 	}
-
-	url := c.baseURL + path
-	req, err := http.NewRequest(method, url, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, in)
 	if err != nil {
-		return fmt.Errorf("create request: %w", err)
+		return nil, fmt.Errorf("create request: %w", err)
 	}
-
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if c.orgID > 0 {
 		req.Header.Set("X-Organization-ID", strconv.Itoa(c.orgID))
 	}
-
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("execute request: %w", err)
+		return nil, fmt.Errorf("execute request: %w", err)
 	}
-	defer resp.Body.Close()
-
-	respData, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("read response: %w", err)
-	}
-
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		// Prefer the API's own message when it sent one.
-		body := string(respData)
-		var errBody map[string]interface{}
-		if json.Unmarshal(respData, &errBody) == nil {
-			if msg, ok := errBody["error"].(string); ok {
-				body = msg
-			}
-		}
-		return &StatusError{Code: resp.StatusCode, Body: body}
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		_ = resp.Body.Close()
+		return nil, &StatusError{Code: resp.StatusCode, Body: string(data)}
 	}
+	return resp, nil
+}
 
-	if result != nil && len(respData) > 0 {
-		if err := json.Unmarshal(respData, result); err != nil {
+// Fetch makes a request and reads the whole answer.
+func (c *Client) Fetch(ctx context.Context, method, path string, body interface{}) ([]byte, http.Header, error) {
+	resp, err := c.Send(ctx, method, path, body)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read response: %w", err)
+	}
+	return data, resp.Header, nil
+}
+
+// Request executes an HTTP request, setting auth headers.
+// body may be nil. If result is non-nil the response JSON is decoded into it.
+func (c *Client) Request(method, path string, body, result interface{}) error {
+	data, _, err := c.Fetch(context.Background(), method, path, body)
+	if err != nil {
+		return err
+	}
+	if result != nil && len(data) > 0 {
+		if err := json.Unmarshal(data, result); err != nil {
 			return fmt.Errorf("decode response: %w", err)
 		}
 	}
-
 	return nil
 }
 
@@ -225,63 +297,14 @@ func (c *Client) Put(path string, body, result interface{}) error {
 
 // RawGet executes a GET and returns the raw bytes.
 func (c *Client) RawGet(path string) ([]byte, error) {
-	url := c.baseURL + path
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	if c.orgID > 0 {
-		req.Header.Set("X-Organization-ID", strconv.Itoa(c.orgID))
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, &StatusError{Code: resp.StatusCode, Body: string(data)}
-	}
-	return data, nil
+	data, _, err := c.Fetch(context.Background(), http.MethodGet, path, nil)
+	return data, err
 }
 
 // RawPost executes a POST and returns the raw bytes.
 func (c *Client) RawPost(path string, body interface{}) ([]byte, error) {
-	var reqBody io.Reader
-	if body != nil {
-		data, err := json.Marshal(body)
-		if err != nil {
-			return nil, err
-		}
-		reqBody = bytes.NewReader(data)
-	}
-	url := c.baseURL + path
-	req, err := http.NewRequest("POST", url, reqBody)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Content-Type", "application/json")
-	if c.orgID > 0 {
-		req.Header.Set("X-Organization-ID", strconv.Itoa(c.orgID))
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, &StatusError{Code: resp.StatusCode, Body: string(data)}
-	}
-	return data, nil
+	data, _, err := c.Fetch(context.Background(), http.MethodPost, path, body)
+	return data, err
 }
 
 // LoginRequest is the payload for POST /api/auth/login.
@@ -398,27 +421,8 @@ func VerifyMFA(baseURL, mfaToken, code string, insecure bool) (LoginResponse, er
 // a mimic page — and an agent that can create without being able to
 // delete leaves a plant model that only ever grows.
 func (c *Client) RawDelete(path string) ([]byte, error) {
-	req, err := http.NewRequest("DELETE", c.baseURL+path, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	if c.orgID > 0 {
-		req.Header.Set("X-Organization-ID", strconv.Itoa(c.orgID))
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, &StatusError{Code: resp.StatusCode, Body: string(data)}
-	}
-	return data, nil
+	data, _, err := c.Fetch(context.Background(), http.MethodDelete, path, nil)
+	return data, err
 }
 
 // Do sends body as is, with the given content type, and returns the response
@@ -450,14 +454,7 @@ func (c *Client) Do(method, path string, body []byte, contentType string) ([]byt
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg := string(data)
-		var errBody map[string]interface{}
-		if json.Unmarshal(data, &errBody) == nil {
-			if m, ok := errBody["error"].(string); ok {
-				msg = m
-			}
-		}
-		return data, &StatusError{Code: resp.StatusCode, Body: msg}
+		return data, &StatusError{Code: resp.StatusCode, Body: string(data)}
 	}
 	return data, nil
 }
