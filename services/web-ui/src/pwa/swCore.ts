@@ -30,10 +30,12 @@ export type RouteDecision = 'shell' | 'precache' | 'network';
 /**
  * How the service worker treats a request: a page navigation gets the app
  * shell (index.html), a file of the shell comes from the precache, anything
- * else — the API first of all — goes to the network untouched.
+ * else — the API first of all — goes to the network untouched. So does the app
+ * inside another site's page: which sites may show it is in the headers of the
+ * server's answer (FRAME_ANCESTORS), not in those of the day it was cached.
  */
 export function routeRequest(
-    req: { method: string; url: string; mode?: string; headers?: { has(name: string): boolean } },
+    req: { method: string; url: string; mode?: string; destination?: string; headers?: { has(name: string): boolean } },
     origin: string,
     precached: ReadonlySet<string>,
 ): RouteDecision {
@@ -48,7 +50,7 @@ export function routeRequest(
     if (isNetworkOnly(u.pathname)) return 'network';
     // A request with credentials is never served from or stored in a cache.
     if (req.headers?.has('authorization')) return 'network';
-    if (req.mode === 'navigate') return 'shell';
+    if (req.mode === 'navigate') return req.destination && req.destination !== 'document' ? 'network' : 'shell';
     if (precached.has(u.pathname)) return 'precache';
     return 'network';
 }

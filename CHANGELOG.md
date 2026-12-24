@@ -38,8 +38,9 @@ How this file is kept (docs/development/RELEASES.md):
   interface's font is now part of the application: browsers no longer ask
   Google Fonts for it, which also makes it right on a plant without internet.
 
-- **Exports are text to a spreadsheet.** In every CSV, a cell that begins like
-  a formula gets a leading apostrophe; numbers are untouched, and the tag
+- **Exports are text to a spreadsheet.** In every CSV, what a spreadsheet would
+  read as a formula gets an apostrophe in front, also where a program with
+  another list separator would cut the cell; numbers are untouched, and the tag
   import removes the apostrophe it wrote.
 
 ### Fixed
@@ -66,14 +67,28 @@ How this file is kept (docs/development/RELEASES.md):
 ### Changed (action may be needed)
 
 - **A reverse proxy on another machine must be listed in `TRUSTED_PROXIES`.**
-  The client's address (login limit, audit log) is now the one that connects
-  to OpenEdge; `X-Forwarded-For` is believed only from the proxies of the
-  stack itself. With a company proxy or load balancer in front, set its
-  address, or every user counts as one client
+  The client's address (login and API limits, audit log) is now the one that
+  connects to OpenEdge; `X-Forwarded-For` is believed only from the proxies of
+  the stack, from the server itself and from those listed. With a company proxy
+  or load balancer in front, set its address: otherwise all its users count as
+  one client, and share one limit. Caddy (`make onprem-tls`) and the Traefik of
+  `docker-compose.vps.yml` read the same setting
   ([docs/deploy/ONPREM_OPERATOR_GUIDE.md](docs/deploy/ONPREM_OPERATOR_GUIDE.md)).
 
 - **Other sites that show OpenEdge inside a page of theirs** (an intranet
   portal, a kiosk) must be listed in `FRAME_ANCESTORS`.
+
+- **Connection test and OPC UA browse follow the outbound policy.** On a shared
+  server (`docker-compose.vps.yml`, `docker-compose.coolify.yml`) private
+  addresses are refused, as for webhooks and connectors. A cloud server that
+  reaches a plant over a VPN lists its network in `OPENEDGE_OUTBOUND_ALLOW`,
+  for example `10.8.0.0/24`. Drivers are not affected, and neither is an
+  on-prem server.
+
+- **Remote updates of an edge box need its organization.** A box obeys an
+  update command only for its own organization, as it already did for restarts:
+  set `ORG_ID` in its `.env` if it is empty. Boxes installed from
+  *Edge agents* have it.
 
 - **`openedge mcp` starts in code mode.** An agent now sees two tools,
   `search` and `execute`, instead of about 300, and `execute` only reads.

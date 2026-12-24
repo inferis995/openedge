@@ -418,6 +418,15 @@ services:
       - "443:443/udp"
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:-openedge.local}
+      # A reverse proxy on another machine, in front of this one (.env.example).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    # Caddy wants the list separated by spaces.
+    command:
+      - sh
+      - -c
+      - >-
+        CADDY_TRUSTED_PROXIES="$$(echo "$${TRUSTED_PROXIES:-127.0.0.1}" | tr ',' ' ')"
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     volumes:
       - ./caddy/Caddyfile.onprem:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

@@ -17,6 +17,14 @@
 	# `tls internal` everywhere — no ACME calls outbound.
 	auto_https disable_redirects
 	local_certs
+
+	# Whose X-Forwarded-For is believed: a company proxy in front of this
+	# server (TRUSTED_PROXIES in .env). Read from the right: what a client
+	# wrote by itself comes before the address the proxy added.
+	servers {
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1}
+		trusted_proxies_strict
+	}
 }
 
 {$PUBLIC_HOST:openedge.local} {
@@ -33,8 +41,8 @@
 	}
 
 	reverse_proxy web-ui:80 {
-		header_up X-Real-IP {remote_host}
-		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {client_ip}
+		header_up X-Forwarded-For {client_ip}
 		header_up X-Forwarded-Proto {scheme}
 		header_up X-Forwarded-Host {host}
 	}

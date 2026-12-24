@@ -25,6 +25,11 @@ describe('service worker routing', () => {
         expect(routeRequest(req(ORIGIN + '/assets/other.js'), ORIGIN, PRECACHED)).toBe('network');
     });
 
+    it('asks the server when another site shows the app in a frame', () => {
+        expect(routeRequest({ ...req(ORIGIN + '/synoptics/1', 'navigate'), destination: 'document' }, ORIGIN, PRECACHED)).toBe('shell');
+        expect(routeRequest({ ...req(ORIGIN + '/synoptics/1', 'navigate'), destination: 'iframe' }, ORIGIN, PRECACHED)).toBe('network');
+    });
+
     it('leaves writes, other origins and credentialed requests to the network', () => {
         expect(routeRequest(req(ORIGIN + '/assets/index-abc.js', 'cors', 'POST'), ORIGIN, PRECACHED)).toBe('network');
         expect(routeRequest(req('https://tiles.example.org/1/2/3.png'), ORIGIN, PRECACHED)).toBe('network');
