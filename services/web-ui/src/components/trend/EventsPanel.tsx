@@ -57,10 +57,12 @@ export function EventsPanel({ marks, now, tz, loading, error, tooMany, onRetry, 
                                     <span className={cn('mr-2 inline-block size-2.5 rounded-sm', DOTS[m.tone])} />{kinds[m.kind]}
                                 </TableCell>
                                 <TableCell className="py-1.5">
-                                    <span className="block whitespace-pre-wrap break-words">{m.title}</span>
-                                    {m.source && <span className="block text-xs text-muted-foreground">{m.source}</span>}
+                                    <div>
+                                        <span className="block whitespace-pre-wrap break-words">{m.title}</span>
+                                        {m.source && <span className="block text-xs text-muted-foreground">{m.source}</span>}
+                                    </div>
                                 </TableCell>
-                                <TableCell className="py-1.5">
+                                <TableCell className={cn('py-1.5', !m.note?.editable && 'max-sm:hidden!')}>
                                     {m.note?.editable && <IconButton icon={Pencil} size="sm" className="max-sm:size-11" label={t('trendPage.note_edit')} onClick={() => onNote(m)} />}
                                 </TableCell>
                             </TableRow>

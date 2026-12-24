@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { SavedTrendView } from '@/api/trendViews';
-import { Download, Link2, Maximize2, MessageSquarePlus, Minimize2, Printer, Image as Picture, SlidersHorizontal, Tags, Trend } from '@/components/icons';
+import { Check, Download, Link2, Maximize2, MessageSquarePlus, Minimize2, Printer, Image as Picture, SlidersHorizontal, Tags, Trend, Undo } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -42,7 +42,7 @@ import type { PenTableProps } from './PenTable';
 import { ReadingsTable } from './ReadingsTable';
 import { SavedViews } from './SavedViews';
 import { TAG_DRAG, TagPicker } from './TagPicker';
-import { HandTools, PeriodTools } from './TrendToolbar';
+import { HandTools, LiveSwitch, PeriodTools } from './TrendToolbar';
 import { useChartBox, useFullscreen, useKept, useWide } from './useChartBox';
 import { useForecasts } from './useForecasts';
 import { usePicture } from './usePicture';
@@ -186,6 +186,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const picture = usePicture({ spec, stage, marks, stats: stats.stats, title: opened?.name ?? t('trendPage.title'), paths });
 
     // ── The page ────────────────────────────────────────────────────────────
+    const empty = !view.pens.length;
     const colors = pens.map(p => ({ id: p.id, color: colorOf(theme, p.slot) }));
     const period = view.live || !shown ? resolvedWindow(view.period, tz, shown) : shown;
     const visible = pens.filter(p => !p.hidden);
@@ -205,12 +206,31 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
         <HandTools canBack={state.back.length > 0} canForward={state.forward.length > 0} hand={hand} measuring={measure.a !== null || measure.b !== null}
             dispatch={dispatch} onZoom={zoom} onHand={() => setHand(!hand)} onMeasure={toggleMeasure} />
     );
+    const periodTools = (
+        <PeriodTools period={view.period} tz={tz} since={span.data?.first} dispatch={dispatch} onStep={step} atNow={view.live || stage.window.to >= serverNow() - 1000} />
+    );
+    const liveSwitch = <LiveSwitch live={view.live} connected={data.connected} onLive={() => dispatch({ type: 'live', on: !view.live, window: nowWindow() })} />;
+    const savedViews = (
+        <SavedViews orgId={orgId} query={query} opened={opened} onOpened={setOpened}
+            onOpen={v => { const next = decodeView(new URLSearchParams(v.query)); if (next) { dispatch({ type: 'open', view: next }); keep(); setOpened(v); } }} />
+    );
+    const more = (
+        <MoreActions actions={[
+            phone && !own && !!mine && { id: 'mine', label: t('trendPage.my_view_long'), icon: Undo, onSelect: mine },
+            phone && !own && { id: 'keep', label: t('trendPage.keep_view_long'), icon: Check, onSelect: keep },
+            phone && canExport && { id: 'export', label: t('trendPage.export'), icon: Download, onSelect: () => setExporting(true), disabled: empty },
+            { id: 'link', label: t('trendPage.copy_link'), icon: Link2, onSelect: () => void share(), disabled: empty },
+            { id: 'note', label: t('trendPage.note_add'), icon: MessageSquarePlus, onSelect: newNote, disabled: empty },
+            { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty },
+            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: picture.print, disabled: empty },
+        ]} />
+    );
+    const zoneNote = foreign && <span className="text-xs text-muted-foreground">{t('trendPage.zone_note', { zone: tz })}</span>;
     const table: PenTableProps = {
         stage, spec, tags: data.tags, paths, stats: stats.stats, statsError: !!stats.error, otherStats: otherStats.stats, measure, between: between.stats, scales: box.scene,
         onPen: changePen, onScale: (key, mode) => dispatch({ type: 'scale', key, mode }), onRemove: id => dispatch({ type: 'remove', ids: [id] }),
         onMove: (id, to) => dispatch({ type: 'move', id, to }), onHighlight: setHighlighted,
     };
-    const empty = !view.pens.length;
     const needed = view.tab === 'pens' ? 84 + (view.compare === 'off' ? 41 : 48) * Math.min(5, pens.length) + (measure.a !== null || measure.b !== null ? 41 : 0) : 300;
     const panelHeight = Math.min(panel === AS_NEEDED ? needed : panel, Math.max(0, (full ? window.innerHeight : room) - 330));
 
@@ -218,46 +238,52 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
         <div ref={root} style={phone ? undefined : { height: full ? '100dvh' : room }}
             className={cn('flex flex-col gap-3', full && 'fixed inset-0 z-40 overflow-auto bg-background p-3')}>
             {view.live && !empty && <LiveFeed orgId={orgId} ids={ids} feed={data.feed} />}
-            <PageHeader className="shrink-0 items-center" title={t('trendPage.title')}
-                actions={(
-                    <>
-                        <SavedViews orgId={orgId} query={query} opened={opened} onOpened={setOpened}
-                            onOpen={v => { const next = decodeView(new URLSearchParams(v.query)); if (next) { dispatch({ type: 'open', view: next }); keep(); setOpened(v); } }} />
-                        {canExport && <Button variant="outline" disabled={empty} onClick={() => setExporting(true)}><Download size={16} />{t('trendPage.export')}</Button>}
-                        <MoreActions actions={[
-                            { id: 'link', label: t('trendPage.copy_link'), icon: Link2, onSelect: () => void share(), disabled: empty },
-                            { id: 'note', label: t('trendPage.note_add'), icon: MessageSquarePlus, onSelect: newNote, disabled: empty },
-                            { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty },
-                            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: picture.print, disabled: empty },
-                        ]} />
-                        {!phone && <IconButton variant="outline" icon={full ? Minimize2 : Maximize2} label={t(full ? 'trendPage.full_off' : 'trendPage.full_on')} onClick={toggleFull} />}
-                    </>
-                )}>
-                {!own && (
-                    <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-                        {t('trendPage.from_link')}
-                        {mine && <button type="button" className="font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11" onClick={mine}>{t('trendPage.my_view')}</button>}
-                        <button type="button" className="font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11" onClick={keep}>{t('trendPage.keep_view')}</button>
-                    </p>
-                )}
-            </PageHeader>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <PeriodTools period={view.period} live={view.live} connected={data.connected} tz={tz} since={span.data?.first} dispatch={dispatch} onStep={step}
-                    atNow={view.live || stage.window.to >= serverNow() - 1000} onLive={() => dispatch({ type: 'live', on: !view.live, window: nowWindow() })} />
-                {!phone && hands}
-                {!phone && <span className="ml-auto" />}
-                {foreign && !phone && <span className="text-xs text-muted-foreground">{t('trendPage.zone_note', { zone: tz })}</span>}
-                <Button variant="outline" aria-pressed={wide ? picker : undefined} onClick={showTags} className="max-sm:flex-1"><Tags size={16} />{t('trendPage.tags')}</Button>
-                {phone ? (
-                    <Button variant="outline" className="flex-1" onClick={() => setSheet('options')}><SlidersHorizontal size={16} />{t('trendPage.options')}</Button>
-                ) : (
-                    <Popover>
-                        <PopoverTrigger asChild><Button variant="outline"><SlidersHorizontal size={16} />{t('trendPage.options')}</Button></PopoverTrigger>
-                        <PopoverContent align="end" className="max-h-[var(--radix-popover-content-available-height)] w-96 overflow-y-auto">{options}</PopoverContent>
-                    </Popover>
-                )}
-            </div>
+            {phone ? (
+                // The bar of the app has the title already: the chart is what the screen is for.
+                <>
+                    <h1 className="sr-only">{t('trendPage.title')}</h1>
+                    {periodTools}
+                    <div className="flex items-center gap-2 [&>button]:h-11 [&>button]:min-w-11">
+                        {liveSwitch}
+                        <Button variant="outline" onClick={showTags} className="h-11 flex-1"><Tags size={16} />{t('trendPage.tags')}</Button>
+                        <IconButton variant="outline" icon={SlidersHorizontal} label={t('trendPage.options')} className="size-11" onClick={() => setSheet('options')} />
+                        {savedViews}
+                        {more}
+                    </div>
+                </>
+            ) : (
+                <>
+                    <PageHeader className="shrink-0 items-center" title={t('trendPage.title')}
+                        actions={(
+                            <>
+                                {savedViews}
+                                {canExport && <Button variant="outline" disabled={empty} onClick={() => setExporting(true)}><Download size={16} />{t('trendPage.export')}</Button>}
+                                {more}
+                                <IconButton variant="outline" icon={full ? Minimize2 : Maximize2} label={t(full ? 'trendPage.full_off' : 'trendPage.full_on')} onClick={toggleFull} />
+                            </>
+                        )}>
+                        {!own && (
+                            <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+                                {t('trendPage.from_link')}
+                                {mine && <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={mine}>{t('trendPage.my_view')}</button>}
+                                <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={keep}>{t('trendPage.keep_view')}</button>
+                            </p>
+                        )}
+                    </PageHeader>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {periodTools}
+                        {liveSwitch}
+                        {hands}
+                        <span className="ml-auto" />
+                        {zoneNote}
+                        <Button variant="outline" aria-pressed={wide ? picker : undefined} onClick={showTags}><Tags size={16} />{t('trendPage.tags')}</Button>
+                        <Popover>
+                            <PopoverTrigger asChild><Button variant="outline"><SlidersHorizontal size={16} />{t('trendPage.options')}</Button></PopoverTrigger>
+                            <PopoverContent align="end" className="max-h-[var(--radix-popover-content-available-height)] w-96 overflow-y-auto">{options}</PopoverContent>
+                        </Popover>
+                    </div>
+                </>
+            )}
 
             <div className="flex min-h-0 flex-1 gap-3">
                 {wide && picker && <aside aria-label={t('trendPage.tags')} className="flex w-80 shrink-0 flex-col overflow-hidden rounded-lg border bg-card">{tagPicker('flex-1')}</aside>}
@@ -279,7 +305,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                                     {!visible.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t('trendPage.all_hidden')}</p>}
                                 </TrendChart>
                             </div>
-                            {phone && <div className="flex justify-center border-t">{hands}</div>}
+                            {phone && <div className="flex flex-col items-center border-t py-0.5">{hands}{zoneNote}</div>}
                             {!phone && <Divider height={panelHeight} max={Math.max(0, room - 330)} onHeight={setPanel} />}
                             <div className="flex flex-col overflow-hidden" style={phone ? undefined : { height: panelHeight }}>
                                 <BottomPanel tab={view.tab} onTab={tab => dispatch({ type: 'tab', tab })} measure={measure} onMeasure={setMeasure} onLook={look} table={table} phone={phone} tz={tz}
@@ -300,8 +326,8 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
             </div>
 
             <Dialog open={sheet !== null} onOpenChange={o => { if (!o) setSheet(null); }}>
-                <DialogContent className={cn(sheet === 'tags' && 'h-[85dvh] grid-rows-[auto_minmax(0,1fr)] p-0 max-sm:p-0')}>
-                    <DialogHeader className={cn(sheet === 'tags' && 'px-4 pt-4')}>
+                <DialogContent className={cn(sheet === 'tags' && 'h-[85dvh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 max-sm:p-0!')}>
+                    <DialogHeader className={cn(sheet === 'tags' && 'px-3 pt-4')}>
                         <DialogTitle>{t(sheet === 'tags' ? 'trendPage.tags' : 'trendPage.options')}</DialogTitle>
                         <DialogDescription className="sr-only">{t(sheet === 'tags' ? 'trendPage.empty_text' : 'trendPage.options')}</DialogDescription>
                     </DialogHeader>

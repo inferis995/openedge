@@ -97,13 +97,13 @@ export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
     return (
         <Popover open={open} onOpenChange={o => { setOpen(o); setRenaming(null); }}>
             <PopoverTrigger asChild>
-                <Button variant="outline" className="max-w-64" title={t('trendPage.views')}>
+                <Button variant="outline" className="max-w-64 max-sm:size-11 max-sm:px-0" title={t('trendPage.views')}>
                     <Bookmark size={16} />
                     <span className="truncate max-lg:sr-only">{opened ? opened.name : t('trendPage.views')}</span>
                     {changed && <span className="shrink-0 font-normal text-muted-foreground max-lg:sr-only">{t('trendPage.view_changed')}</span>}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-96 p-0">
+            <PopoverContent align="end" className="w-96 max-w-[calc(100vw-1rem)] p-0">
                 <div className="max-h-72 overflow-y-auto">
                     {list.error ? <ErrorState error={list.error} onRetry={() => void list.refetch()} className="m-3" />
                         : list.isLoading ? <div className="p-3"><PageSkeleton rows={3} /></div>

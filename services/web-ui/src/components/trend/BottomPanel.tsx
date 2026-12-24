@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { formatInstant, formatSpan } from '@/lib/trendFormat';
+import { formatInstant, formatSpan, zoneOf } from '@/lib/trendFormat';
 import { ANALYSIS_TABS, type TrendTab } from '@/lib/trendView';
+import { cn } from '@/lib/utils';
 import type { AnalysisView } from './AnalysisPanel';
 import { PenStroke } from './chart/PenStroke';
 import { readPen } from './chart/reading';
@@ -14,6 +15,7 @@ import { colorOf, type ChartSpec } from './chart/scene';
 import type { Stage } from './chart/stage';
 import type { Measure } from './chart/types';
 import { useStage } from './chart/useStage';
+import { PenCards } from './PenCards';
 import { PenTable } from './PenTable';
 
 const isAnalysis = (tab: TrendTab): tab is AnalysisView => (ANALYSIS_TABS as TrendTab[]).includes(tab);
@@ -74,7 +76,7 @@ export function BottomPanel({ tab, onTab, measure, onMeasure, onLook, table, ana
                                     <DialogTitle>{t('trendPage.tab_pens')}</DialogTitle>
                                     <DialogDescription className="sr-only">{t('trendPage.edit_pens')}</DialogDescription>
                                 </DialogHeader>
-                                <PenTable {...table} />
+                                <PenCards {...table} />
                             </DialogContent>
                         </Dialog>
                     </>
@@ -87,30 +89,39 @@ export function BottomPanel({ tab, onTab, measure, onMeasure, onLook, table, ana
     );
 }
 
-/** On a phone: the pens with their values, one line each. */
+/** On a phone: the pens with their values, a line each, at the instant touched or the last one. */
 function Legend({ stage, spec, onHighlight }: { stage: Stage; spec: ChartSpec; onHighlight: (id: number | null) => void }) {
     const { t } = useTranslation();
     useStage(stage);
+    const at = stage.cursor?.at ?? Math.min(stage.window.to, stage.now);
     return (
-        <ul className="divide-y px-3">
-            {spec.pens.map(p => {
-                const r = readPen(stage, p, stage.cursor?.at ?? null, spec, t);
-                const on = spec.highlighted === p.id;
-                return (
-                    <li key={p.id}>
-                        <button type="button" aria-pressed={on} onClick={() => onHighlight(on ? null : p.id)}
-                            className={`flex min-h-11 w-full items-center gap-2 text-left text-sm ${on ? 'font-semibold' : ''} ${p.hidden ? 'opacity-50' : ''}`}>
-                            <PenStroke color={colorOf(spec.theme, p.slot)} slot={p.slot} />
-                            <span className="min-w-0 flex-1 truncate">{p.label}</span>
-                            <span className="shrink-0 text-right font-semibold">
-                                {r.text}{r.unit && <span className="font-normal text-muted-foreground"> {r.unit}</span>}
-                                {r.other !== undefined && <span className="block text-xs font-normal text-muted-foreground">{r.other}</span>}
-                            </span>
-                        </button>
-                    </li>
-                );
-            })}
-        </ul>
+        <>
+            <p className="px-3 pt-2 text-xs text-muted-foreground">
+                {t('trendPage.values_at', { time: formatInstant(at, spec.tz, spec.lang, 'second', stage.now), zone: zoneOf(at, spec.tz, spec.lang) })}
+            </p>
+            <ul className="divide-y px-3">
+                {spec.pens.map(p => {
+                    const r = readPen(stage, p, stage.cursor?.at ?? null, spec, t);
+                    const on = spec.highlighted === p.id;
+                    return (
+                        <li key={p.id}>
+                            <button type="button" aria-pressed={on} onClick={() => onHighlight(on ? null : p.id)}
+                                className={cn('flex min-h-11 w-full items-center gap-2 py-1.5 text-left text-sm', on && 'font-semibold', p.hidden && 'opacity-50')}>
+                                <PenStroke color={colorOf(spec.theme, p.slot)} slot={p.slot} />
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate">{p.label}</span>
+                                    {r.note && r.value !== null && <span className="block truncate text-xs font-normal text-muted-foreground">{r.note}</span>}
+                                </span>
+                                <span className="shrink-0 text-right font-semibold">
+                                    {r.text}{r.unit && <span className="font-normal text-muted-foreground"> {r.unit}</span>}
+                                    {r.other !== undefined && <span className="block text-xs font-normal text-muted-foreground">{r.other}</span>}
+                                </span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+        </>
     );
 }
 

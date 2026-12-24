@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePhone } from '@/hooks/usePhone';
 import { isState } from '@/lib/trendData';
 import { fineness, formatInstant } from '@/lib/trendFormat';
 import { cn } from '@/lib/utils';
@@ -39,6 +40,7 @@ const TOOLTIP_ROWS = 12;
 
 export function Tooltip({ stage, scene, spec }: { stage: Stage; scene: Scene; spec: ChartSpec }) {
     const { t } = useTranslation();
+    const brief = usePhone();
     const { cursor } = useStage(stage);
     const box = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState({ w: 240, h: 100 });
@@ -65,17 +67,18 @@ export function Tooltip({ stage, scene, spec }: { stage: Stage; scene: Scene; sp
                 <p className="text-muted-foreground">{t('trendPage.compared_with', { time: formatInstant(stage.under(cursor.at), spec.tz, spec.lang, fine, stage.now) })}</p>
             )}
             <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5">
-                {rows.map(p => <Row key={p.id} pen={p} stage={stage} spec={spec} at={cursor.at} marked={p.id === spec.highlighted} />)}
+                {rows.map(p => <Row key={p.id} pen={p} stage={stage} spec={spec} at={cursor.at} marked={p.id === spec.highlighted} brief={brief} />)}
             </div>
             {rest > 0 && <p className="mt-1 text-muted-foreground">{t('trendPage.more_pens', { count: rest })}</p>}
         </div>
     );
 }
 
-function Row({ pen, stage, spec, at, marked }: { pen: ChartPen; stage: Stage; spec: ChartSpec; at: number; marked: boolean }) {
+/** brief: how the value came is written under the chart, where there is room for it. */
+function Row({ pen, stage, spec, at, marked, brief }: { pen: ChartPen; stage: Stage; spec: ChartSpec; at: number; marked: boolean; brief: boolean }) {
     const { t } = useTranslation();
     const r = readPen(stage, pen, at, spec, t, 'second');
-    const note = r.value === null && !r.unit ? undefined : r.note; // it is in place of the value
+    const note = brief || (r.value === null && !r.unit) ? undefined : r.note; // without a value it is in its place
     return (
         <>
             <PenStroke color={colorOf(spec.theme, pen.slot)} slot={pen.slot} className="self-center" />

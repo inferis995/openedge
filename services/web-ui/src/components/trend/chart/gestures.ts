@@ -1,5 +1,5 @@
 import { zoomed } from '@/lib/trendState';
-import { timeOf, type Scene } from './scene';
+import { timeOf, xOf, type Scene } from './scene';
 import type { Stage, Window } from './stage';
 
 /** What a hand does on the chart: mouse, wheel, fingers. */
@@ -20,6 +20,7 @@ export interface GestureHost {
 /** Less than this is a click with an unsteady hand. */
 export const DRAG_MIN = 8;
 const WHEEL_REST = 220;
+const TOUCH_AGAIN = 24;
 
 /** Not beyond what there can be: moved back as it is, not shortened. */
 export function within(w: Window, until: number): Window {
@@ -126,7 +127,11 @@ export function listen(el: HTMLElement, host: GestureHost): () => void {
         else if (d.kind === 'zoom') {
             const x = inside(p.x);
             if (Math.abs(x - d.x) >= DRAG_MIN) host.look({ from: timeOf(s, Math.min(x, d.x)), to: timeOf(s, Math.max(x, d.x)) });
-        } else if (p.x >= s.left) stage.point({ at: timeOf(s, inside(p.x)), x: inside(p.x), y: p.y });
+        } else if (p.x >= s.left) {
+            // A finger does not go away as a mouse does: the same place again puts the cursor away.
+            const again = e.pointerType !== 'mouse' && stage.cursor && !stage.cursor.key && Math.abs(xOf(s, stage.cursor.at) - p.x) < TOUCH_AGAIN;
+            stage.point(again ? null : { at: timeOf(s, inside(p.x)), x: inside(p.x), y: p.y });
+        }
     };
 
     const lost = (e: PointerEvent) => { pointers.delete(e.pointerId); if (drag) cancel(); };

@@ -5,17 +5,18 @@ import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Trash2 } from '@/compone
 import { IconButton } from '@/components/ui/icon-button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { isState, valueAt } from '@/lib/trendData';
-import { formatValue, NONE } from '@/lib/trendFormat';
+import { NONE } from '@/lib/trendFormat';
 import type { PenView, ScaleMode } from '@/lib/trendView';
-import { scaleKey } from '@/lib/trendLanes';
+import { LiveValue } from './LiveValue';
+import { measured, penFigures } from './penFigures';
 import { PenSettings } from './PenSettings';
 import { PenStroke } from './chart/PenStroke';
-import { penText, readPen } from './chart/reading';
-import { colorOf, type ChartPen, type ChartSpec, type Scene, type SceneScale } from './chart/scene';
+import { colorOf, type ChartPen, type ChartSpec, type Scene } from './chart/scene';
 import type { Stage } from './chart/stage';
 import type { Measure } from './chart/types';
 import { useStage } from './chart/useStage';
+
+const PEN_DRAG = 'application/x-openedge-pen';
 
 export interface PenTableProps {
     stage: Stage;
@@ -43,7 +44,7 @@ export function PenTable(p: PenTableProps) {
     const [over, setOver] = useState<number | null>(null);
     const measuring = p.measure.a !== null || p.measure.b !== null, both = p.measure.a !== null && p.measure.b !== null;
     const drop = (e: DragEvent, i: number) => {
-        const id = Number(e.dataTransfer.getData('application/x-openedge-pen'));
+        const id = Number(e.dataTransfer.getData(PEN_DRAG));
         setOver(null);
         if (!id) return;
         e.preventDefault();
@@ -74,7 +75,7 @@ export function PenTable(p: PenTableProps) {
                     <TableRow key={pen.id} aria-selected={p.spec.highlighted === pen.id}
                         className={cn('cursor-pointer', p.spec.highlighted === pen.id && 'bg-accent hover:bg-accent', over === i && 'border-t-2 border-t-primary')}
                         onClick={e => { if (!(e.target as HTMLElement).closest('button, a, input, select, label')) p.onHighlight(p.spec.highlighted === pen.id ? null : pen.id); }}
-                        onDragOver={e => { if (e.dataTransfer.types.includes('application/x-openedge-pen')) { e.preventDefault(); setOver(i); } }}
+                        onDragOver={e => { if (e.dataTransfer.types.includes(PEN_DRAG)) { e.preventDefault(); setOver(i); } }}
                         onDragLeave={() => setOver(null)} onDrop={e => drop(e, i)}>
                         <PenRow {...p} pen={pen} index={i} measuring={measuring} both={both} />
                     </TableRow>
@@ -85,108 +86,73 @@ export function PenTable(p: PenTableProps) {
 }
 
 const figure = 'whitespace-nowrap py-1 text-right';
-/** The ends of a scale are on parts of its step: they may need a figure more than its numbers. */
-const scaleDecimals = (r: SceneScale) => (Number(r.min.toFixed(r.ticks.decimals)) === r.min && Number(r.max.toFixed(r.ticks.decimals)) === r.max ? r.ticks.decimals : r.ticks.decimals + 1);
 
 function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: ChartPen; index: number; measuring: boolean; both: boolean }) {
     const { t } = useTranslation();
-    const { spec, stats, otherStats } = p;
-    const state = isState(pen.tag);
-    const s = stats?.get(pen.id), o = otherStats?.get(pen.id), mid = p.between?.get(pen.id);
-    const number = (v: number | null | undefined) => (state ? NONE : v === undefined && !stats ? (p.statsError ? NONE : '…') : formatValue(v, pen.tag.decimals, spec.lang));
-    const tag = p.tags.get(pen.id);
-    const key = scaleKey({ id: pen.id, unit: pen.tag.unit, own: pen.own }, spec.layout);
-    const range = p.scales()?.lanes.flatMap(l => l.ranges).find(r => r.pens.includes(pen.id));
-    const own: [number, number] | null = pen.tag.range_min !== undefined && pen.tag.range_max !== undefined ? [pen.tag.range_min, pen.tag.range_max] : null;
-    const Pair = ({ a, b }: { a: string; b?: string }) => (
-        <>{a}{b !== undefined && <span className="block text-xs text-muted-foreground" title={t('trendPage.other_period')}>{b}</span>}</>
-    );
+    const { spec } = p, f = penFigures(p, pen);
     return (
         <>
             <TableCell className="py-1">
                 <span className="flex items-center gap-1">
                     <span draggable role="button" tabIndex={0} aria-label={t('trendPage.order_pen', { name: pen.label })} title={t('trendPage.drag_to_order')}
-                        className="hidden cursor-grab rounded-sm py-2 text-muted-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring lg:block"
+                        className="cursor-grab rounded-sm py-2 text-muted-foreground pointer-coarse:hidden outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                         onKeyDown={e => {
                             const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
                             if (by) { e.preventDefault(); p.onMove(pen.id, index + by); }
                         }}
-                        onDragStart={e => { e.dataTransfer.setData('application/x-openedge-pen', String(pen.id)); e.dataTransfer.effectAllowed = 'move'; }}>
+                        onDragStart={e => { e.dataTransfer.setData(PEN_DRAG, String(pen.id)); e.dataTransfer.effectAllowed = 'move'; }}>
                         <GripVertical size={16} />
                     </span>
-                    <IconButton icon={pen.hidden ? EyeOff : Eye} size="sm" className="max-sm:size-11" aria-pressed={!pen.hidden}
+                    <IconButton icon={pen.hidden ? EyeOff : Eye} size="sm" aria-pressed={!pen.hidden}
                         label={t(pen.hidden ? 'trendPage.show_pen' : 'trendPage.hide_pen', { name: pen.label })} onClick={() => p.onPen(pen.id, { hidden: !pen.hidden })} />
                     <PenStroke color={colorOf(spec.theme, pen.slot)} slot={pen.slot} width={pen.width + 1} className={cn(pen.hidden && 'opacity-30')} />
                 </span>
             </TableCell>
-            <TableCell className="py-1 sm:w-full sm:max-w-0">
-                <span className="flex min-w-0 items-baseline gap-3 max-sm:flex-col max-sm:items-end max-sm:gap-0">
+            <TableCell className="w-full max-w-0 py-1">
+                <span className="flex min-w-0 items-baseline gap-3">
                     <button type="button" aria-pressed={spec.highlighted === pen.id} title={t('trendPage.highlight', { name: pen.label })}
                         onClick={() => p.onHighlight(spec.highlighted === pen.id ? null : pen.id)}
-                        className={cn('max-w-full shrink-0 truncate text-left font-medium max-sm:min-h-11', pen.hidden && 'text-muted-foreground')}>{pen.label}</button>
+                        className={cn('max-w-full shrink-0 truncate text-left font-medium', pen.hidden && 'text-muted-foreground')}>{pen.label}</button>
                     <span className="min-w-0 truncate text-xs text-muted-foreground" title={p.paths(pen.id)}>{p.paths(pen.id)}</span>
                 </span>
             </TableCell>
-            <TableCell className={cn(figure, 'min-w-28 whitespace-nowrap font-semibold')}><LiveValue pen={pen} stage={p.stage} spec={spec} /></TableCell>
-            <TableCell className={figure}><Pair a={number(s?.min)} b={o && number(o.min)} /></TableCell>
-            <TableCell className={figure}><Pair a={number(s?.average)} b={o && number(o.average)} /></TableCell>
-            <TableCell className={figure}><Pair a={number(s?.max)} b={o && number(o.max)} /></TableCell>
-            {measuring && <MeasureCells pen={pen} both={both} mid={state ? undefined : mid} {...p} />}
-            <TableCell className="hidden whitespace-nowrap py-1 text-right text-muted-foreground xl:table-cell">
-                {range?.ticks.at.length ? `${formatValue(range.min, scaleDecimals(range), spec.lang)} – ${formatValue(range.max, scaleDecimals(range), spec.lang)}` : NONE}
-            </TableCell>
+            <TableCell className={cn(figure, 'min-w-28 font-semibold')}><LiveValue pen={pen} stage={p.stage} spec={spec} /></TableCell>
+            <TableCell className={figure}><Pair a={f.window.min} b={f.other?.min} /></TableCell>
+            <TableCell className={figure}><Pair a={f.window.average} b={f.other?.average} /></TableCell>
+            <TableCell className={figure}><Pair a={f.window.max} b={f.other?.max} /></TableCell>
+            {measuring && <MeasureCells pen={pen} both={both} {...p} />}
+            <TableCell className="hidden whitespace-nowrap py-1 text-right text-muted-foreground xl:table-cell">{f.scale}</TableCell>
             <TableCell className="py-1">
                 <span className="flex justify-end">
-                    <IconButton icon={ArrowUp} size="sm" className="max-sm:size-11 lg:hidden" disabled={index === 0} label={t('trendPage.move_up', { name: pen.label })} onClick={() => p.onMove(pen.id, index - 1)} />
-                    <IconButton icon={ArrowDown} size="sm" className="max-sm:size-11 lg:hidden" disabled={index === spec.pens.length - 1} label={t('trendPage.move_down', { name: pen.label })} onClick={() => p.onMove(pen.id, index + 1)} />
-                    <PenSettings pen={pen} pens={spec.pens} series={spec.theme.series} tagLine={pen.line ? undefined : tag?.line} scale={spec.scales[key]} range={own}
-                        shown={range ? [range.min, range.max] : null} sharesScale={(range?.pens.length ?? 0) > 1}
-                        onChange={c => p.onPen(pen.id, c)} onScale={m => p.onScale(key, m)} />
-                    <IconButton icon={Trash2} size="sm" className="max-sm:size-11" label={t('trendPage.remove_pen', { name: pen.label })} onClick={() => p.onRemove(pen.id)} />
+                    {/* A finger does not drag a row: it scrolls. */}
+                    <IconButton icon={ArrowUp} size="sm" className="hidden pointer-coarse:inline-flex" disabled={index === 0} label={t('trendPage.move_up', { name: pen.label })} onClick={() => p.onMove(pen.id, index - 1)} />
+                    <IconButton icon={ArrowDown} size="sm" className="hidden pointer-coarse:inline-flex" disabled={index === spec.pens.length - 1} label={t('trendPage.move_down', { name: pen.label })} onClick={() => p.onMove(pen.id, index + 1)} />
+                    <PenSettings pen={pen} pens={spec.pens} series={spec.theme.series} tagLine={pen.line ? undefined : p.tags.get(pen.id)?.line} scale={spec.scales[f.key]} range={f.own}
+                        shown={f.range ? [f.range.min, f.range.max] : null} sharesScale={(f.range?.pens.length ?? 0) > 1}
+                        onChange={c => p.onPen(pen.id, c)} onScale={m => p.onScale(f.key, m)} />
+                    <IconButton icon={Trash2} size="sm" label={t('trendPage.remove_pen', { name: pen.label })} onClick={() => p.onRemove(pen.id)} />
                 </span>
             </TableCell>
         </>
     );
 }
 
-/** Where the cursor is, or the last one. */
-function LiveValue({ pen, stage, spec }: { pen: ChartPen; stage: Stage; spec: ChartSpec }) {
+/** A figure of the window, and under it the one of the other period. */
+function Pair({ a, b }: { a: string; b?: string }) {
     const { t } = useTranslation();
-    useStage(stage);
-    const r = readPen(stage, pen, stage.cursor?.at ?? null, spec, t);
-    return (
-        <span title={r.note}>
-            <span className={cn(r.note === t('trendPage.read_uncertain') && 'underline decoration-dotted underline-offset-4')}>{r.text}</span>
-            {r.unit && <span className="font-normal text-muted-foreground"> {r.unit}</span>}
-            {r.other !== undefined && <span className="block text-xs font-normal text-muted-foreground" title={t('trendPage.other_period')}>{r.other}</span>}
-        </span>
-    );
+    return <>{a}{b !== undefined && <span className="block text-xs text-muted-foreground" title={t('trendPage.other_period')}>{b}</span>}</>;
 }
 
-const HOUR = 3600e3;
-
-function MeasureCells({ pen, both, mid, stage, spec, measure }: PenTableProps & { pen: ChartPen; both: boolean; mid: HistoryAnalysis | undefined }) {
-    useStage(stage, false, 1000);
-    const trace = stage.traces.get(pen.id);
-    const { a, b } = measure;
-    const at = (x: number | null) => (x === null ? null : valueAt(trace, x));
-    const va = at(a), vb = at(b);
-    const text = (v: typeof va) => (v ? penText(pen, v, trace?.texts ?? [], spec) : NONE);
-    const state = isState(pen.tag);
-    const delta = va && vb && va.value !== null && vb.value !== null && !state ? vb.value - va.value : null;
-    const hours = a !== null && b !== null ? (b - a) / HOUR : 0;
-    const d = pen.tag.decimals;
+function MeasureCells({ pen, both, ...p }: PenTableProps & { pen: ChartPen; both: boolean }) {
+    useStage(p.stage, false, 1000);
+    const m = measured(p, pen);
     return (
         <>
-            <TableCell className={figure}>{text(va)}</TableCell>
-            <TableCell className={figure}>{text(vb)}</TableCell>
-            {both && <TableCell className={cn(figure, 'font-semibold')}>{delta === null ? NONE : `${delta > 0 ? '+' : ''}${formatValue(delta, d, spec.lang)}`}</TableCell>}
-            {both && (
-                <TableCell className={figure}>
-                    {delta === null || !hours ? NONE : <>{formatValue(delta / hours, d, spec.lang)}<span className="text-muted-foreground"> {pen.tag.unit}/h</span></>}
-                </TableCell>
-            )}
-            {both && <TableCell className={figure}>{formatValue(mid?.average, d, spec.lang)}</TableCell>}
+            <TableCell className={figure}>{m.a}</TableCell>
+            <TableCell className={figure}>{m.b}</TableCell>
+            {both && <TableCell className={cn(figure, 'font-semibold')}>{m.delta}</TableCell>}
+            {both && <TableCell className={figure}>{m.slope === NONE ? NONE : <>{m.slope}<span className="text-muted-foreground"> {pen.tag.unit}/h</span></>}</TableCell>}
+            {both && <TableCell className={figure}>{m.average}</TableCell>}
         </>
     );
 }
