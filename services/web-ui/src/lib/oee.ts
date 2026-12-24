@@ -1,0 +1,148 @@
+import type { OEEFactor, OEEFigures, OEEHistoryRow, OEENote, OEESnapshot, OEESource } from '@/api/dashboard';
+import type { StatusTone } from '@/lib/status';
+import { fromWall, toWall } from '@/lib/trendPeriod';
+
+/** How the OEE is read and written. The server works the figures out: here they are only told. */
+
+export const OEE_FACTORS: OEEFactor[] = ['availability', 'performance', 'quality'];
+
+/** Where the notch goes when no target is set. */
+export const OEE_REFERENCE = 85;
+
+/** Below this the figures are about too little of the time to be taken as they are. */
+const WELL_KNOWN = 95;
+
+export const MISSING = '–';
+
+const locale = (lang: string | undefined) => (lang?.startsWith('it') ? 'it-IT' : 'en-GB');
+
+export function formatNumber(v: number | null | undefined, decimals: number, lang: string): string {
+    if (v === null || v === undefined || !Number.isFinite(v)) return MISSING;
+    return v.toLocaleString(locale(lang), { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+/** "76,7%"; a dash when it is not known. */
+export function formatPercent(v: number | null | undefined, decimals: number, lang: string): string {
+    const n = formatNumber(v, decimals, lang);
+    return n === MISSING ? n : `${n}%`;
+}
+
+/** "45 min", "4 h 53 min", "2 g 3 h": a time in minutes, in its two largest units. */
+export function formatMinutes(minutes: number | null | undefined, lang: string): string {
+    if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return MISSING;
+    const day = lang.startsWith('it') ? 'g' : 'd';
+    const two = (n: number, per: number, big: string, small: string) =>
+        `${Math.floor(n / per)} ${big}${n % per ? ` ${n % per} ${small}` : ''}`;
+    const whole = Math.round(minutes);
+    if (whole < 60) return minutes > 0 && whole === 0 ? '< 1 min' : `${whole} min`;
+    if (whole < 48 * 60) return two(whole, 60, 'h', 'min');
+    return two(Math.round(minutes / 60), 24, day, 'h');
+}
+
+/** Grey while it is where it should be, or while nobody said where that is. */
+export const oeeTone = (oee: number | null | undefined, target: number | undefined): StatusTone =>
+    (oee === null || oee === undefined || target === undefined || oee >= target ? 'neutral' : 'warning');
+
+/** The factor that costs the most, when something is lost at all. */
+export function worstFactor(o: Pick<OEEFigures, OEEFactor>): OEEFactor | null {
+    let worst: OEEFactor | null = null;
+    for (const f of OEE_FACTORS) {
+        const v = o[f];
+        if (v !== null && (worst === null || v < (o[worst] ?? 100))) worst = f;
+    }
+    return worst !== null && (o[worst] ?? 100) < 95 ? worst : null;
+}
+
+/** Why there is no OEE, as the end of a translation key. */
+export function whyNoOee(o: { oee: number | null; unplanned?: boolean; planned_min?: number } & Partial<Record<`${OEEFactor}_source`, OEESource>>): 'off_shift' | 'not_set' | 'no_data' | null {
+    if (o.unplanned || o.planned_min === 0) return 'off_shift';
+    if (o.oee !== null) return null;
+    // The quality alone is no OEE.
+    const set = [o.availability_source, o.performance_source].some((s) => s && s !== 'none');
+    return set ? 'no_data' : 'not_set';
+}
+
+/** What has to be told with the figures of a line: how much is known of its time, and what the server found odd. */
+export function oeeRemarks(o: Pick<OEESnapshot, 'coverage' | 'notes' | 'oee' | 'unplanned'>): (OEENote | 'coverage')[] {
+    if (o.unplanned || o.oee === null) return [];
+    const partly = o.coverage !== null && o.coverage < WELL_KNOWN;
+    return [...(partly ? ['coverage' as const] : []), ...(o.notes ?? [])];
+}
+
+export interface OEETrendPoint extends Record<'oee' | OEEFactor, number | null> {
+    at: number;
+    row: OEEHistoryRow;
+}
+
+/** The rows of a history as the points of a chart: what is not known is a hole in the line. */
+export const trendPoints = (rows: OEEHistoryRow[]): OEETrendPoint[] => rows.map((row) => ({
+    at: Date.parse(row.bucket_start), row,
+    oee: row.oee, availability: row.availability, performance: row.performance, quality: row.quality,
+}));
+
+/** Between two holes a line has nothing to join: such a point is drawn as a dot. */
+export const standsAlone = (points: OEETrendPoint[], i: number, key: 'oee' | OEEFactor): boolean =>
+    points[i]?.[key] != null && points[i - 1]?.[key] == null && points[i + 1]?.[key] == null;
+
+export interface ShiftGrid {
+    shifts: { id: number; name: string }[];
+    /** The latest first. */
+    days: { date: string; cells: (OEEHistoryRow | undefined)[] }[];
+}
+
+/** The shifts of a period by day: a column for each shift, in the order of the day they begin in. */
+export function shiftGrid(rows: OEEHistoryRow[], tz: string): ShiftGrid {
+    const startOf = (r: OEEHistoryRow) => {
+        const w = toWall(Date.parse(r.bucket_start), tz);
+        return w.hour * 60 + w.minute;
+    };
+    const shifts = new Map<number, { id: number; name: string; start: number }>();
+    const days = new Map<string, Map<number, OEEHistoryRow>>();
+    for (const r of rows) {
+        const id = r.shift_id ?? 0;
+        if (!shifts.has(id)) shifts.set(id, { id, name: r.shift_name ?? '', start: startOf(r) });
+        let day = days.get(r.date);
+        if (!day) days.set(r.date, day = new Map());
+        day.set(id, r);
+    }
+    const columns = [...shifts.values()].sort((a, b) => a.start - b.start || a.id - b.id);
+    return {
+        shifts: columns.map(({ id, name }) => ({ id, name })),
+        days: [...days.keys()].sort().reverse().map((date) => ({ date, cells: columns.map((c) => days.get(date)?.get(c.id)) })),
+    };
+}
+
+/** "gio 24/12": a day of the plant, which has no zone. */
+export const dayOf = (date: string, lang: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: '2-digit', month: '2-digit' }): string =>
+    new Date(`${date}T00:00:00Z`).toLocaleDateString(locale(lang), { ...options, timeZone: 'UTC' });
+
+/** An instant on the plant's clock. */
+export const onClock = (at: number | string, tz: string, lang: string, options: Intl.DateTimeFormatOptions): string =>
+    new Intl.DateTimeFormat(locale(lang), { timeZone: tz, hourCycle: 'h23', ...options }).format(new Date(at));
+
+/** Whether the plant's clock and that of whoever is looking show different times. */
+export function clocksDiffer(tz: string, at: number, mine = Intl.DateTimeFormat().resolvedOptions().timeZone): boolean {
+    return JSON.stringify(toWall(at, tz)) !== JSON.stringify(toWall(at, mine || 'UTC'));
+}
+
+/** The periods of the analyses: their first day is a whole one of the plant, today is the last. */
+export const OEE_PERIODS = {
+    '24h': { from: 'now-24h', bucket: 'hour' },
+    '7d': { from: 'today-6d', bucket: 'hour' },
+    '30d': { from: 'today-29d', bucket: 'day' },
+    '90d': { from: 'today-89d', bucket: 'day' },
+} as const;
+
+export type OEEPeriodName = keyof typeof OEE_PERIODS;
+
+/** The midnights of the plant between two instants, at most so many: where the days are written under a chart. */
+export function dayTicks(from: number, to: number, tz: string, most: number): number[] {
+    const first = toWall(from, tz);
+    const midnight = (day: number) => fromWall({ ...first, day: first.day + day, hour: 0, minute: 0, second: 0 }, tz);
+    const every = Math.max(1, Math.ceil((to - from) / 86400e3 / most));
+    const out: number[] = [];
+    for (let d = 0, at = midnight(0); at <= to; d += every, at = midnight(d)) {
+        if (at >= from) out.push(at);
+    }
+    return out;
+}

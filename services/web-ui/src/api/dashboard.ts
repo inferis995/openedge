@@ -1,3 +1,4 @@
+import { saveBlob } from '@/lib/download';
 import api from './client';
 
 // Shape ritornata da GET /api/dashboard/overview — vedi
@@ -62,22 +63,31 @@ export interface ActivityEvent {
     severity?: string;
 }
 
-// Un KPI è "big number + trend" — value e unit per la cella, trend per la
-// freccia, delta_pct per la badge laterale, good_when per il colore (la
-// stessa "up" è verde su una metrica positiva e rossa su una negativa).
-// target + target_met sono opzionali (settable da System → KPI Targets) e
-// guidano il colore del valore principale.
+/** A figure of the strip of KPIs. */
 export interface KPIWidget {
     key: string;
     label: string;
-    value: number;
+    /** null: not known. Of a custom KPI, note says why. */
+    value: number | null;
     unit: string;
+    /** Left out: as many as it takes. */
+    decimals?: number;
     trend: 'up' | 'down' | 'flat';
-    delta_pct: number;
-    good_when: 'up' | 'down';
+    /** From the period before; null when there is nothing to compare with. */
+    delta_pct: number | null;
+    good_when: 'up' | 'down' | 'flat';
     target?: number;
+    /** Left out without a target or a value. */
     target_met?: boolean;
+    /** Of a custom KPI: its period, and how much of it is known, in percent. */
+    from?: string;
+    to?: string;
+    coverage?: number;
+    note?: KPINote;
 }
+
+/** Why a KPI has no value: nothing was read, the tag is not readable, the calculation failed. */
+export type KPINote = 'no_data' | 'offline' | 'error';
 
 export interface MaintenanceBlock {
     id: number;
@@ -97,59 +107,85 @@ export interface ShiftBlock {
     alarms_this_shift: number;
 }
 
-export type OEESource = 'tag' | 'fallback' | 'none' | 'rollup';
+/**
+ * Where a factor comes from: the profile's tags, the usual values of the
+ * area's tags, its critical alarms, several lines together. none: nothing is
+ * set to measure it with; no-data: something is, and it says nothing.
+ */
+export type OEESource = 'tag' | 'values' | 'alarms' | 'rollup' | 'none' | 'no-data';
 
-// OEESnapshot è la "card lampante" della dashboard — Availability ×
-// Performance × Quality, ognuno con la propria source ("tag" = calcolato
-// da tag configurati; "fallback" = euristica out-of-the-box).
-export interface OEESnapshot {
-    oee: number;
-    /** Planned production time in the window, and none of it: off shift. */
-    planned_minutes?: number;
-    unplanned?: boolean;
-    availability: number;
-    performance: number;
-    quality: number;
-    // 'none': not measured (no tag configured). The value is then 100, a
-    // neutral factor in the product, and must not be shown as a measurement.
+/** What whoever reads the figures has to be told. */
+export type OEENote = 'good_exceeds_produced' | 'above_target' | 'run_time_not_measured';
+
+export type OEEFactor = 'availability' | 'performance' | 'quality';
+
+/** The figures of a line, or of several together. What is not known is null. */
+export interface OEEFigures {
+    oee: number | null;
+    availability: number | null;
+    performance: number | null;
+    quality: number | null;
+    /** How much of the planned time it is known for whether the line ran, in percent; null when nothing measures it. */
+    coverage: number | null;
+    pieces_produced: number | null;
+    pieces_good: number | null;
+    notes: OEENote[];
+}
+
+export interface OEESnapshot extends OEEFigures {
     availability_source: OEESource;
     performance_source: OEESource;
     quality_source: OEESource;
+    /** The factors that are not in the OEE. */
+    missing: OEEFactor[];
     window_minutes: number;
     target?: number;
-    critical_downtime_min: number;
-    pieces_produced?: number;
-    pieces_good?: number;
+    planned_minutes: number;
+    /** No planned production in the window: off shift. */
+    unplanned?: boolean;
+    known_minutes: number;
+    run_minutes: number;
+    downtime_minutes: number;
     target_pieces_per_hour?: number;
 }
 
+/** A day of a trend. */
 export interface OEEHistoryPoint {
     bucket: string;
-    oee: number;
-    /** No shift that day: no OEE (oee is 0 and means nothing). */
+    /** Which day, on the plant's clock: YYYY-MM-DD. */
+    date: string;
+    oee: number | null;
     unplanned?: boolean;
+    coverage: number | null;
 }
 
-// Risultato di "lo provi prima di salvare" per il wizard OEE.
+export type OEETagWarning = 'no_data' | 'text' | 'never_running' | 'never_stopped' | 'not_counting';
+
+/** What a tag did in the last days, before it is chosen for a profile. */
 export interface OEETagTestResult {
     tag_id: number;
     alias: string;
     code: string;
     data_type: string;
+    unit: string;
+    from: string;
+    to: string;
     samples_count: number;
-    current_value: number;
-    first_value: number;
-    last_value: number;
-    min_value: number;
-    max_value: number;
-    delta: number;
-    is_monotonic: boolean;
-    is_boolish: boolean;
-    warnings: string[];
+    /** null: the last reading was bad, or there is none. */
+    current_value: number | null;
+    current_at: string | null;
+    min_value: number | null;
+    max_value: number | null;
+    /** How much of the time the value was known, in percent. */
+    coverage: number | null;
+    /** Of a counter: how much it went up. */
+    increase?: number | null;
+    /** Of a run tag: how much of the time the line ran, in percent. */
+    run_percent?: number | null;
+    warnings: OEETagWarning[];
     ok: boolean;
 }
 
-// OEEProfileSnapshot = snapshot etichettato per un profilo (linea/reparto).
 export interface OEEProfileSnapshot {
     profile_id: number;
     name: string;
@@ -182,6 +218,9 @@ export interface OEEProfile {
     run_time_tag_id?: number;
     produced_tag_id?: number;
     good_tag_id?: number;
+    /** The values of the run tag that mean the line runs; without them, more than zero. */
+    run_from?: number;
+    run_to?: number;
     target_pieces_per_hour: number;
     window_minutes: number;
     target_oee: number;
@@ -203,6 +242,8 @@ export interface OEEProfileRequest {
     run_time_tag_id?: number | null;
     produced_tag_id?: number | null;
     good_tag_id?: number | null;
+    run_from?: number | null;
+    run_to?: number | null;
     target_pieces_per_hour: number;
     window_minutes: number;
     target_oee: number;
@@ -213,18 +254,44 @@ export interface OEEProfileRequest {
     availability_mode?: string;
 }
 
-// Riga della matrice "OEE per turno × giorno".
-export interface OEEShiftRow {
+/** The OEE of an hour, a day or a shift. */
+export interface OEEHistoryRow extends OEEFigures {
+    /** Left out: all the lines together. */
     profile_id?: number;
-    shift_id: number;
-    shift_name: string;
-    date: string; // YYYY-MM-DD
-    oee: number;
-    availability: number;
-    performance: number;
-    quality: number;
-    hours: number;
+    profile_name?: string;
     bucket_start: string;
+    bucket_end?: string;
+    bucket_size: 'hour' | 'day' | 'shift';
+    /** The day it began on, on the plant's clock: a night shift is of that day. */
+    date: string;
+    /** It is not over yet. */
+    ongoing?: boolean;
+    shift_id?: number;
+    shift_name?: string;
+    planned_min: number;
+    known_min: number;
+    run_min: number;
+    downtime_min: number;
+    availability_source?: OEESource;
+    performance_source?: OEESource;
+    quality_source?: OEESource;
+}
+
+export interface OEEHistoryAnswer {
+    /** The plant's time zone. */
+    tz: string;
+    from: string;
+    to: string;
+    rows: OEEHistoryRow[];
+}
+
+/**
+ * A period: instants, local times of the plant (2026-12-24, 2026-12-24 06:00),
+ * or now, today, today-7d, now-24h. Left out: from a week ago to now.
+ */
+export interface OEEPeriod {
+    from?: string;
+    to?: string;
 }
 
 export interface DashboardOverview {
@@ -238,30 +305,25 @@ export interface DashboardOverview {
     shift?: ShiftBlock | null;
     maintenance?: MaintenanceBlock | null;
     oee?: OEEOverview | null;
+    /** The OEE could not be worked out. */
+    oee_error?: string;
 }
 
 export const dashboardApi = {
-    overview: async (): Promise<DashboardOverview> => {
-        const r = await api.get('/dashboard/overview');
-        return r.data;
-    },
+    overview: async (signal?: AbortSignal): Promise<DashboardOverview> =>
+        (await api.get('/dashboard/overview', { signal })).data,
 };
 
-// Endpoint OEE dedicato — usato dalla sparkline "ultimi 7 giorni" sotto
-// la card grande. Quello dentro overview è solo lo snapshot corrente.
 export const oeeApi = {
-    snapshot: async (): Promise<OEEOverview> => {
-        const r = await api.get('/oee');
-        return r.data;
-    },
-    history: async (): Promise<OEEHistoryPoint[]> => {
-        const r = await api.get('/oee/history');
-        return r.data ?? [];
-    },
-    testTag: async (tagId: number, role: 'running' | 'counter'): Promise<OEETagTestResult> => {
-        const r = await api.get(`/oee/test-tag/${tagId}`, { params: { role } });
-        return r.data;
-    },
+    snapshot: async (signal?: AbortSignal): Promise<OEEOverview> => (await api.get('/oee', { signal })).data,
+    /** The last seven days, all the lines together. */
+    history: async (signal?: AbortSignal): Promise<OEEHistoryPoint[]> => (await api.get('/oee/history', { signal })).data ?? [],
+    testTag: async (
+        tagId: number, role: 'running' | 'counter', band?: { from?: number | null; to?: number | null }, signal?: AbortSignal,
+    ): Promise<OEETagTestResult> =>
+        (await api.get(`/oee/test-tag/${tagId}`, {
+            params: { role, run_from: band?.from ?? undefined, run_to: band?.to ?? undefined }, signal,
+        })).data,
     // Profiles CRUD
     listProfiles: async (): Promise<OEEProfile[]> => {
         const r = await api.get('/oee/profiles');
@@ -278,54 +340,27 @@ export const oeeApi = {
     deleteProfile: async (id: number): Promise<void> => {
         await api.delete(`/oee/profiles/${id}`);
     },
-    exportCSV: async (type: 'history' | 'by-shift' | 'losses' | 'profiles', params: Record<string, string>): Promise<void> => {
-        const qs = new URLSearchParams(params).toString();
-        const url = `/oee/export/${type}.csv${qs ? '?' + qs : ''}`;
-        const r = await api.get(url, { responseType: 'blob' });
-        const blob = new Blob([r.data], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        link.href = window.URL.createObjectURL(blob);
-        link.download = `oee_${type}_${new Date().toISOString().split('T')[0]}.csv`;
-        link.click();
-        window.URL.revokeObjectURL(link.href);
+    /** Downloads a file whose headings and times are in the language given, on the plant's clock. */
+    exportCSV: async (type: 'history' | 'by-shift' | 'losses' | 'profiles', params: OEEPeriod & { profile_id?: number; lang?: string }): Promise<void> => {
+        const r = await api.get<Blob>(`/oee/export/${type}.csv`, { params, responseType: 'blob', timeout: 60_000 });
+        const name = /filename="?([^";]+)"?/.exec(String(r.headers['content-disposition'] ?? ''))?.[1];
+        saveBlob(r.data, name ?? `oee_${type}.csv`);
     },
-    profileHistory: async (id: number): Promise<OEEHistoryPoint[]> => {
-        const r = await api.get(`/oee/profiles/${id}/history`);
-        return r.data ?? [];
-    },
-    // Storico persistente (rollup orario/giornaliero salvato dal cron).
-    // Per finestre lunghe (> 7g) usa questo, non profileHistory che
-    // ricalcola al volo da tag_history.
-    historyV2: async (params: {
-        profile_id?: number | null;
-        from: string;
-        to: string;
-        bucket: 'hour' | 'day' | 'shift';
-    }): Promise<OEEHistoryRow[]> => {
-        const r = await api.get('/oee/history-v2', { params });
-        return r.data ?? [];
-    },
-    byShift: async (params: {
-        profile_id?: number | null;
-        from: string;
-        to: string;
-    }): Promise<OEEShiftRow[]> => {
-        const r = await api.get('/oee/by-shift', { params });
-        return r.data ?? [];
-    },
-    // Loss tree (Six Big Losses) + Pareto cause + MTBF/MTTR.
-    lossTree: async (params: {
-        profile_id: number;
-        from: string;
-        to: string;
-    }): Promise<{ categories: OEELossCategoryAgg[]; total_minutes: number }> => {
-        const r = await api.get('/oee/loss-tree', { params });
-        return r.data;
-    },
-    reliability: async (id: number, from: string, to: string): Promise<OEEReliability> => {
-        const r = await api.get(`/oee/profiles/${id}/reliability`, { params: { from, to } });
-        return r.data;
-    },
+    profileHistory: async (id: number, signal?: AbortSignal): Promise<OEEHistoryPoint[]> =>
+        (await api.get(`/oee/profiles/${id}/history`, { signal })).data ?? [],
+    /** The hours, the days or the shifts of a period, of a line or of all of them together. */
+    historyV2: async (params: OEEPeriod & { profile_id?: number | null; bucket: 'hour' | 'day' | 'shift' }, signal?: AbortSignal): Promise<OEEHistoryAnswer> =>
+        (await api.get('/oee/history-v2', { params, signal })).data,
+    byShift: async (params: OEEPeriod & { profile_id?: number | null }, signal?: AbortSignal): Promise<OEEHistoryAnswer> =>
+        (await api.get('/oee/by-shift', { params, signal })).data,
+    /** Works the history of a period out again: the readings arrived late, or the profile was changed. */
+    recompute: async (period: { from: string; to?: string }): Promise<{ tz: string; from: string; to: string; rows: number }> =>
+        (await api.post('/oee/recompute', period, { timeout: 30 * 60_000 })).data,
+    /** Where the time of a line went, by category of loss. */
+    lossTree: async (params: OEEPeriod & { profile_id: number }, signal?: AbortSignal): Promise<OEELossTree> =>
+        (await api.get('/oee/loss-tree', { params, signal })).data,
+    reliability: async (id: number, period: OEEPeriod, signal?: AbortSignal): Promise<OEEReliability> =>
+        (await api.get(`/oee/profiles/${id}/reliability`, { params: period, signal })).data,
     // Alert rules CRUD
     listAlertRules: async (): Promise<OEEAlertRule[]> => {
         const r = await api.get('/oee/alert-rules');
@@ -343,10 +378,7 @@ export const oeeApi = {
         await api.delete(`/oee/alert-rules/${id}`);
     },
     // Gerarchia Site → Area → Profile con rollup multi-livello.
-    hierarchy: async (): Promise<OEEHierarchyResponse> => {
-        const r = await api.get('/oee/hierarchy');
-        return r.data;
-    },
+    hierarchy: async (signal?: AbortSignal): Promise<OEEHierarchyResponse> => (await api.get('/oee/hierarchy', { signal })).data,
 };
 
 export interface OEEHierarchyNode {
@@ -400,31 +432,27 @@ export interface OEELossCategoryAgg {
     percent_of_total: number;
 }
 
+export interface OEELossTree {
+    tz: string;
+    from: string;
+    to: string;
+    categories: OEELossCategoryAgg[];
+    total_minutes: number;
+}
+
+/** How often a line breaks down and how long it takes to put it right. */
 export interface OEEReliability {
     profile_id: number;
+    tz: string;
     from: string;
     to: string;
     breakdown_count: number;
-    total_run_min: number;
+    /** null: the running time is not measured. */
+    total_run_min: number | null;
     total_repair_min: number;
-    mtbf_minutes: number;
-    mtbf_hours: number;
-    mttr_minutes: number;
-}
-
-// Riga del rollup persistito — più informazioni del semplice
-// OEEHistoryPoint (include A/P/Q, pieces, shift).
-export interface OEEHistoryRow {
-    profile_id?: number;
-    bucket_start: string;
-    bucket_size: 'hour' | 'day' | 'shift';
-    oee: number;
-    availability: number;
-    performance: number;
-    quality: number;
-    planned_min: number;
-    downtime_min: number;
-    pieces_produced: number;
-    pieces_good: number;
-    shift_id?: number;
+    /** null without a breakdown, or a running time. */
+    mtbf_minutes: number | null;
+    mtbf_hours: number | null;
+    mttr_minutes: number | null;
+    coverage: number | null;
 }
