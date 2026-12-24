@@ -584,14 +584,14 @@ OPENEDGE_PUBLIC_URL=https://app.tuazienda.com
 | Deploy | Monitoring |
 |--------|-----------|
 | Self-hosted / On-prem | Opzionale — `make monitoring-up` |
-| VPS / Cloud | **Sempre attivo** — incluso in `docker-compose.vps.yml` |
+| VPS / Cloud | Opzionale — `make vps-up-monitoring` |
 | Coolify | Configurabile manualmente post-deploy |
 
 ### On-prem — avvio monitoring
 
 ```bash
 make monitoring-up
-# Avvia: Prometheus, Grafana, AlertManager, Loki, Promtail
+# Avvia: Prometheus, Grafana, AlertManager, Loki, Alloy
 #        + postgres-exporter, redis-exporter, node-exporter, mosquitto-exporter
 ```
 
@@ -603,46 +603,36 @@ make monitoring-up
 
 Dashboard provisionati automaticamente:
 - **OpenEdge Operations** — API rate/latency/errors, DB connections, Redis, MQTT msg/s, log panel
-- **Infrastructure** — CPU, RAM, disco, rete, disk I/O, table size PostgreSQL
+- **Infrastructure** — CPU, RAM, carico, disco, disk I/O, dimensione del database
 
 ### Metriche raccolte
 
 | Exporter | Cosa misura |
 |----------|------------|
 | `core-api` | HTTP rate, latency p50/p95/p99, errors, goroutines |
-| `postgres-exporter` | Connessioni, query lente, table size, vacuum lag |
+| `postgres-exporter` | Connessioni, transazioni lunghe, job TimescaleDB, replica |
+| `engine-historian` | Valori salvati e persi, coda, collegamento a database e broker |
 | `redis-exporter` | Memoria, hit rate, eviction, commands/s |
-| `node-exporter` | CPU, RAM, disco, rete host |
+| `node-exporter` | CPU, RAM, disco, orologio |
 | `mosquitto-exporter` | Client connessi, messages/s |
 
-### Alert rules attivi
+### Alert: regole e destinatari
 
-| Alert | Trigger | Severity |
-|-------|---------|---------|
-| `CoreAPIDown` | API irraggiungibile >1 min | critical |
-| `APIHighLatency` | p99 >2s per 3 min | warning |
-| `DBConnectionsHigh` | >20 connessioni per 5 min | warning |
-| `PostgresDown` | exporter irraggiungibile | critical |
-| `RedisDown` | exporter irraggiungibile | critical |
-| `DiskSpaceLow` | disco <15% | warning |
-| `DiskSpaceCritical` | disco <5% | critical |
-| `HighMemoryUsage` | RAM >90% per 5 min | warning |
-| `MQTTBrokerDown` | Mosquitto irraggiungibile >2 min | critical |
-| `RedisEvictingKeys` | eviction >10 chiavi/s | warning |
+Le regole sono in `monitoring/alert.rules.yml`; cosa controlla ognuna e cosa
+fare quando scatta è in `docs/deploy/MONITORING.md`.
 
-### Configura AlertManager (routing notifiche)
-
-Modifica `monitoring/alertmanager.yml`:
-```yaml
-# Email (già configurato, imposta ALERTMANAGER_EMAIL_TO in .env)
-# Slack: decommenta slack_configs e imposta ALERTMANAGER_SLACK_WEBHOOK
-# PagerDuty: decommenta pagerduty_configs e imposta ALERTMANAGER_PAGERDUTY_KEY
-```
-
-Ricarica senza restart:
+I canali si configurano in `.env` (`ALERTMANAGER_EMAIL_TO` + `ALERTMANAGER_SMTP_*`,
+`ALERTMANAGER_SLACK_WEBHOOK`, `ALERTMANAGER_TEAMS_WEBHOOK`,
+`ALERTMANAGER_TELEGRAM_BOT_TOKEN` + `ALERTMANAGER_TELEGRAM_CHAT_ID`,
+`ALERTMANAGER_WEBHOOK_URL`, `ALERTMANAGER_PAGERDUTY_KEY`), poi:
 ```bash
-curl -X POST http://localhost:9093/-/reload
+make monitoring-up            # applica
+make monitoring-test-alert    # avviso di prova: dice canale per canale se è arrivato
 ```
+
+Senza il profilo, core-api avvisa comunque (canali di Impostazioni → Notifiche)
+se si fermano database, broker o storico, se il disco si riempie o se i backup
+non si fanno.
 
 ### VPS — Grafana accessibile via HTTPS
 

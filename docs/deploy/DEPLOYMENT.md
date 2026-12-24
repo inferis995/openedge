@@ -129,40 +129,26 @@ make clean     # ferma + cancella tutti i dati (irreversibile)
 
 ## Monitoraggio
 
-### On-prem
-```bash
-make monitoring-up     # avvia Prometheus + Grafana + AlertManager + Loki + 4 exporter
-make monitoring-down   # ferma
-make monitoring-logs   # segue i log
-```
-
-### VPS / cloud
-Il monitoraggio è **su richiesta**, esattamente come on-prem: i sette servizi
-stanno dietro `profiles: ["monitoring"]`, quindi `make vps-up` non li avvia.
+core-api controlla da solo il server e avvisa sui canali di Impostazioni →
+Notifiche. Il profilo `monitoring` aggiunge misure, grafici, log e una
+quarantina di regole di avviso:
 
 ```bash
-make vps-up-monitoring   # aggiunge --profile monitoring e verifica i requisiti aggiuntivi
+make monitoring-up           # on-prem: Prometheus, Grafana, Alertmanager, Loki, Alloy e 4 exporter
+make vps-up-monitoring       # VPS: lo stesso, con i requisiti aggiuntivi
+make monitoring-test-alert   # manda un avviso di prova ai canali configurati
+make monitoring-down         # ferma il monitoraggio, non l'impianto
 ```
 
-Con il profilo attivo, Grafana è pubblicato su `https://grafana.YOUR_DOMAIN`,
-che richiede **un proprio record DNS A** e un vero `GRAFANA_ADMIN_PASSWORD` in
-`.env`: `scripts/preflight.sh --with-monitoring` rifiuta il segnaposto, perché
-quel Grafana è raggiungibile da internet e può interrogare il datasource.
+Dove arrivano gli avvisi si decide con le variabili `ALERTMANAGER_*` di `.env`:
+[Monitoraggio e avvisi](MONITORING.md), che dice anche cosa fare per ognuno.
 
-| Servizio | URL on-prem | Credenziali |
-|---------|-------------|-------------|
-| Grafana | http://localhost:3001 | admin / `GRAFANA_ADMIN_PASSWORD` |
-| Prometheus | http://localhost:9090 | — |
-| AlertManager | http://localhost:9093 | — |
-
-**Regole di allarme (10 attive)**:
-- CoreAPIDown, APIHighLatency (p99 >2s), DBConnectionsHigh
-- PostgresDown, RedisDown, MQTTBrokerDown
-- DiskSpaceLow (<15%), DiskSpaceCritical (<5%), HighMemoryUsage (>90%), RedisEvictingKeys
-
-Dashboard predisposte automaticamente:
-- **OpenEdge Operations**: frequenza/latenza/errori delle API, connessioni al DB, Redis, messaggi MQTT/s, log
-- **Infrastructure**: CPU, RAM, disco, rete, I/O del disco, dimensioni delle tabelle PostgreSQL
+Sul VPS il monitoraggio è **su richiesta** come on-prem: `make vps-up` non lo
+avvia. Con il profilo attivo, Grafana è pubblicato su
+`https://grafana.YOUR_DOMAIN`, che richiede **un proprio record DNS A** e un
+vero `GRAFANA_ADMIN_PASSWORD` in `.env`: `scripts/preflight.sh
+--with-monitoring` rifiuta il segnaposto, perché quel Grafana è raggiungibile
+da internet e può interrogare il datasource.
 
 ## Schema del database e migrazioni
 

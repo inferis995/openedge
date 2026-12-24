@@ -191,6 +191,33 @@ definitions:
     additionalProperties:
       type: string
     type: object
+  github_com_ralph_industrial-edge-middleware_internal_selfcheck.Problem:
+    properties:
+      key:
+        type: string
+      message:
+        type: string
+      resolved_at:
+        type: string
+      severity:
+        type: string
+      started_at:
+        type: string
+      value:
+        type: string
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_selfcheck.Status:
+    properties:
+      key:
+        type: string
+      level:
+        type: string
+      since:
+        description: when the open problem started
+        type: string
+      value:
+        type: string
+    type: object
   internal_handlers.Area:
     properties:
       boundary:
@@ -463,6 +490,18 @@ definitions:
       org_id:
         example: 1
         type: integer
+    type: object
+  internal_handlers.SystemProblemsResponse:
+    properties:
+      checks:
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_selfcheck.Status'
+        type: array
+      recent:
+        description: Recent are the latest problems that are over.
+        items:
+          $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_selfcheck.Problem'
+        type: array
     type: object
   internal_handlers.TagStatsResponse:
     properties:
@@ -2320,4 +2359,18 @@ paths:
       summary: Write tag value
       tags:
       - tags
+  /system/problems:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.SystemProblemsResponse'
+      security:
+      - BearerAuth: []
+      summary: 'The server''s own checks: what is broken now, and what was'
+      tags:
+      - System
 swagger: "2.0"
