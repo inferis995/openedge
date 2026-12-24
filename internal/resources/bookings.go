@@ -341,8 +341,8 @@ func (st *Store) Plan(ctx context.Context, org int, r *Resource, s *Settings, fr
 	if out.Before, err = st.lastBefore(ctx, org, r.ID, from); err != nil {
 		return nil, err
 	}
-	if now.Before(from) || !now.Before(to) {
-		// Now is not in the period: its windows are others.
+	if now.Before(from) || to.Before(now.Add(24*time.Hour)) {
+		// The windows of now are not all in the period.
 		if list, err = st.ListBookings(ctx, org, &BookingFilter{From: now.Add(-margin), To: now.Add(margin + 24*time.Hour), Resource: r.Code}); err != nil {
 			return nil, err
 		}

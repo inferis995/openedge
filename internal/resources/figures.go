@@ -17,14 +17,28 @@ import (
 // The figures over a period, from the database: what the customers owe for
 // the services, what running by the bookings saved, the KPIs.
 
-// maxSamples is the most samples of a tag read at once.
+// maxSamples is the most samples of a tag read at once, stretch the longest
+// time: a tag stored every second has fewer in it, so that its samples are
+// read once.
 var maxSamples = 500_000
 
-// stretches reads the tags' samples over (from, to] and gives them to fn,
-// each tag's led by the one held at the start. A period with more samples
-// than are read at once is given a stretch at a time, in order; what a tag
-// never had (or a tag not given) is empty.
+const stretch = 5 * 24 * time.Hour
+
+// stretches reads the tags' samples over (from, to] and gives them to fn a
+// stretch at a time, in order, each tag's led by the one held at the start;
+// what a tag never had (or a tag not given) is empty.
 func (st *Store) stretches(ctx context.Context, tags []*int, from, to time.Time, fn func(samples [][]calc.Sample, from, to time.Time)) error {
+	for ; to.Sub(from) > stretch; from = from.Add(stretch) {
+		if err := st.read(ctx, tags, from, from.Add(stretch), fn); err != nil {
+			return err
+		}
+	}
+	return st.read(ctx, tags, from, to, fn)
+}
+
+// read is one stretch, by halves when it has more samples than are read at
+// once.
+func (st *Store) read(ctx context.Context, tags []*int, from, to time.Time, fn func(samples [][]calc.Sample, from, to time.Time)) error {
 	samples := make([][]calc.Sample, len(tags))
 	for i, tag := range tags {
 		if tag == nil || *tag <= 0 {
@@ -39,10 +53,10 @@ func (st *Store) stretches(ctx context.Context, tags []*int, from, to time.Time,
 			if half.Sub(from) < time.Second {
 				return fmt.Errorf("tag %d has more than %d samples in a second", *tag, maxSamples)
 			}
-			if err := st.stretches(ctx, tags, from, half, fn); err != nil {
+			if err := st.read(ctx, tags, from, half, fn); err != nil {
 				return err
 			}
-			return st.stretches(ctx, tags, half, to, fn)
+			return st.read(ctx, tags, half, to, fn)
 		}
 		samples[i] = h
 	}

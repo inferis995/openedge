@@ -643,7 +643,8 @@ func (st *Store) refs(ctx context.Context, org int, r *Resource) error {
 
 // SaveResource creates (id 0) or replaces a resource. Its mode and state are
 // kept, unless what it was told last is not what it would be told now (another
-// command tag, another value): then it is commanded at the next round. A new
+// command tag, another value) or its commands were suspended meanwhile: then
+// it is commanded at the next round. A new
 // code takes its bookings along.
 func (st *Store) SaveResource(ctx context.Context, org, id int, r *Resource) (*Resource, error) {
 	if err := r.validate(); err != nil {
@@ -684,24 +685,26 @@ func (st *Store) SaveResource(ctx context.Context, org, id int, r *Resource) (*R
 }
 
 func updateResource(ctx context.Context, tx *sql.Tx, org, id int, r *Resource, args []interface{}) error {
-	was, tag, on, err := inForce(ctx, tx, org, id)
+	was, tag, err := inForce(ctx, tx, org, id)
 	if err != nil {
 		return err
 	}
-	if on && tag != nil && (r.CommandTagID == nil || *r.CommandTagID != *tag) {
-		return errOn(was, "before giving it another command tag")
+	if tag != nil && (r.CommandTagID == nil || *r.CommandTagID != *tag) {
+		if err := was.undo("before giving it another command tag"); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE resources SET code = $2, name = $3, kind = $4, site_id = $5, command_tag_id = $6, on_value = $7, off_value = $8,
 			off_mode = $9, lead_min = $10, lag_min = $11, power_kw = $12, fixed_start = $13, fixed_end = $14, avail_tag_id = $15,
 			enabled = $16, fixed_days = $17,
-			state = CASE WHEN command_tag_id IS DISTINCT FROM $6 OR state = 'on' AND on_value <> $7
+			state = CASE WHEN command_tag_id IS DISTINCT FROM $6 OR $16 AND NOT enabled OR state = 'on' AND on_value <> $7
 				OR state = 'off' AND (off_value <> $8 OR off_mode <> $9) THEN '' ELSE state END
 		WHERE org_id = $1 AND id = $18`, append(args, id)...); err != nil {
 		return err
 	}
-	if now := args[1].(string); now != was {
-		_, err = tx.ExecContext(ctx, `UPDATE resource_bookings SET resource = $3 WHERE org_id = $1 AND resource = $2`, org, was, now)
+	if now := args[1].(string); now != was.code {
+		_, err = tx.ExecContext(ctx, `UPDATE resource_bookings SET resource = $3 WHERE org_id = $1 AND resource = $2`, org, was.code, now)
 	}
 	return err
 }
@@ -719,35 +722,50 @@ func servicePoints(ctx context.Context, tx *sql.Tx, id int, points []ServicePoin
 	return nil
 }
 
-// inForce locks a resource and answers its code, its command tag and whether
-// the module left it on: the last command that went out, while its commands
-// are not suspended (then it is in the hands of who suspended them).
-func inForce(ctx context.Context, tx *sql.Tx, org, id int) (string, *int, bool, error) {
-	var was string
-	var tag sql.NullInt64
-	var on bool
-	err := tx.QueryRowContext(ctx, `SELECT code, command_tag_id, enabled AND (state = 'on' OR state = '' AND COALESCE((SELECT a.action = 'on'
-			FROM resource_actions a WHERE a.resource_id = r.id AND a.ok ORDER BY a.at DESC, a.id DESC LIMIT 1), false))
-		FROM resources r WHERE id = $1 AND org_id = $2 FOR UPDATE`, id, org).Scan(&was, &tag, &on)
+// held is what the module left on a resource's point: "on", "off" (written
+// where the bookings' off gives the point back: it stays off until it is
+// released) or "", nothing that has to be undone.
+type held struct{ code, state, offMode string }
+
+// inForce locks a resource and answers what it holds on its point, by the
+// last command that went out to it, and that point's tag. A resource whose
+// commands are suspended holds nothing: it is in the hands of who suspended
+// them.
+func inForce(ctx context.Context, tx *sql.Tx, org, id int) (*held, *int, error) {
+	h, tag := &held{}, sql.NullInt64{}
+	err := tx.QueryRowContext(ctx, `SELECT r.code, r.command_tag_id, r.off_mode, CASE WHEN NOT r.enabled THEN '' WHEN a.action = 'on' THEN 'on'
+			WHEN r.off_mode = 'release' AND NOT a.released THEN 'off' ELSE '' END
+		FROM resources r LEFT JOIN LATERAL (SELECT action, released FROM resource_actions
+			WHERE resource_id = r.id AND ok AND command_tag_id = r.command_tag_id ORDER BY at DESC, id DESC LIMIT 1) a ON true
+		WHERE r.id = $1 AND r.org_id = $2 FOR UPDATE OF r`, id, org).Scan(&h.code, &tag, &h.offMode, &h.state)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil, false, ErrNotFound
+		return nil, nil, ErrNotFound
 	}
-	return was, intPtr(tag), on, err
+	return h, intPtr(tag), err
 }
 
-func errOn(resource, before string) error {
-	return invalid("%s is on: switch it off by hand %s, or suspend its commands and see to its point yourself", resource, before)
+// undo refuses to leave the point as it is held.
+func (h *held) undo(before string) error {
+	switch {
+	case h.state == "":
+		return nil
+	case h.offMode == "release":
+		return invalid("%s holds its point %s: %s, leave it to its bookings until it is off and the point given back, or suspend its commands and release the point from its tag",
+			h.code, h.state, before)
+	}
+	return invalid("%s is on: switch it off by hand %s, or suspend its commands and see to its point yourself", h.code, before)
 }
 
-// DeleteResource deletes a resource that is not on; its bookings stay.
+// DeleteResource deletes a resource that holds nothing on its point; its
+// bookings stay.
 func (st *Store) DeleteResource(ctx context.Context, org, id int) error {
 	return st.inTx(ctx, func(tx *sql.Tx) error {
-		was, tag, on, err := inForce(ctx, tx, org, id)
+		h, _, err := inForce(ctx, tx, org, id)
 		if err != nil {
 			return err
 		}
-		if on && tag != nil {
-			return errOn(was, "before deleting it")
+		if err := h.undo("before deleting it"); err != nil {
+			return err
 		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM resources WHERE id = $1`, id)
 		return err
@@ -813,40 +831,55 @@ type Action struct {
 	At       time.Time `json:"at"`
 }
 
-// RecordAction logs a command and, when it was sent, the resource's state,
-// unless the resource was changed meanwhile to be told something else. A
-// command that fails again as it did, tried at every round, stays one line;
+// Command sends a command to a resource with send and logs it in a, unless
+// the resource is no longer as r was read: then nothing is sent, and the next
+// round decides anew. The resource is held until the command is logged: who
+// changes it waits, so its state is always of the last command that went out.
+// A command that fails again as it did, tried at every round, stays one line;
 // fresh says it is a new one.
-func (st *Store) RecordAction(ctx context.Context, org int, r *Resource, on bool, reason string, booking *int64, ok bool, detail string,
-	at time.Time) (fresh bool, _ error) {
-	action := ModeOff
-	if on {
-		action = ModeOn
-	}
-	detail = truncate(detail, 500)
+func (st *Store) Command(ctx context.Context, org int, r *Resource, a *Action, send func() error) (fresh bool, _ error) {
 	err := st.inTx(ctx, func(tx *sql.Tx) error {
-		if !ok {
-			err := affected(tx.ExecContext(ctx, `UPDATE resource_actions SET attempts = attempts + 1, at = $4
-				WHERE id = (SELECT id FROM resource_actions WHERE resource_id = $1 AND org_id = $2 ORDER BY at DESC, id DESC LIMIT 1)
-				AND NOT ok AND action = $3 AND detail = $5`, r.ID, org, action, at, detail))
-			if !errors.Is(err, ErrNotFound) {
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO resource_actions (org_id, resource_id, action, reason, booking_id, ok, detail, at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, org, r.ID, action, reason, booking, ok, detail, at); err != nil {
-			return err
-		}
-		fresh = true
-		if !ok {
+		var same bool
+		err := tx.QueryRowContext(ctx, `SELECT COALESCE(enabled AND command_tag_id = $3 AND on_value = $4 AND off_value = $5 AND off_mode = $6
+			AND mode = $7 AND state = $8, false) FROM resources WHERE id = $1 AND org_id = $2 FOR UPDATE`,
+			r.ID, org, nullInt(r.CommandTagID), r.OnValue, r.OffValue, r.OffMode, r.Mode, r.State).Scan(&same)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && !same {
 			return nil
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE resources SET state = $3, state_changed_at = $4 WHERE id = $1 AND org_id = $2
-			AND command_tag_id = $5 AND on_value = $6 AND off_value = $7 AND off_mode = $8 AND (mode = 'off') = $9`,
-			r.ID, org, action, at, nullInt(r.CommandTagID), r.OnValue, r.OffValue, r.OffMode, r.Mode == ModeOff)
+		if err != nil {
+			return err
+		}
+		a.OK = true
+		if failure := send(); failure != nil {
+			a.OK, a.Detail = false, failure.Error()
+		}
+		fresh, err = record(ctx, tx, org, r, a)
 		return err
 	})
 	return fresh, err
+}
+
+// record logs a command and, when it was sent, the resource's state.
+func record(ctx context.Context, tx *sql.Tx, org int, r *Resource, a *Action) (fresh bool, _ error) {
+	a.Detail = truncate(a.Detail, 500)
+	if !a.OK {
+		err := affected(tx.ExecContext(ctx, `UPDATE resource_actions SET attempts = attempts + 1, at = $4
+			WHERE id = (SELECT id FROM resource_actions WHERE resource_id = $1 AND org_id = $2 ORDER BY at DESC, id DESC LIMIT 1)
+			AND NOT ok AND action = $3 AND detail = $5`, r.ID, org, a.Action, a.At, a.Detail))
+		if !errors.Is(err, ErrNotFound) {
+			return false, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO resource_actions (org_id, resource_id, action, reason, booking_id, ok, detail, at, command_tag_id, released)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, org, r.ID, a.Action, a.Reason, a.BookingID, a.OK, a.Detail, a.At,
+		nullInt(r.CommandTagID), a.Action == ModeOff && r.Releases()); err != nil {
+		return false, err
+	}
+	if !a.OK {
+		return true, nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE resources SET state = $3, state_changed_at = $4 WHERE id = $1 AND org_id = $2`, r.ID, org, a.Action, a.At)
+	return true, err
 }
 
 func truncate(s string, n int) string {

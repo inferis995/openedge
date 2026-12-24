@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/buildingstest"
+	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 )
 
@@ -67,11 +69,21 @@ func (f *fix) resource(r *Resource) *Resource {
 	return out
 }
 
-// sent logs a command that went out, as the command loop does.
+// sent has a command go out to the resource as it is now.
 func (f *fix) sent(r *Resource, on bool, at time.Time) {
 	f.t.Helper()
-	_, err := f.st.RecordAction(f.ctx, 1, r, on, "booking", nil, true, "", at)
+	now, err := f.st.GetResource(f.ctx, 1, r.ID)
 	f.must(err)
+	f.command(now, on, at, nil)
+}
+
+// command is a command as the round sends it; send answers failure.
+func (f *fix) command(r *Resource, on bool, at time.Time, failure error) (fresh bool) {
+	f.t.Helper()
+	a := &Action{Action: map[bool]string{true: ModeOn, false: ModeOff}[on], Reason: "booking", At: at}
+	fresh, err := f.st.Command(f.ctx, 1, r, a, func() error { return failure })
+	f.must(err)
+	return fresh
 }
 
 func (f *fix) state(id int) string {
@@ -457,6 +469,39 @@ func TestChargesAndKPIs(t *testing.T) {
 	expect(t, "the rival's", words(rival.Total, len(rival.Services)), "0 0")
 }
 
+// A long period is read a few days at a time, in order.
+func TestStretches(t *testing.T) {
+	f := newFix(t)
+	from, at := f.day.Add(-12*24*time.Hour), f.day.Add(-12*24*time.Hour)
+	var got []string
+	f.must(f.st.stretches(f.ctx, []*int{intp(2)}, from, f.day, func(_ [][]calc.Sample, from, to time.Time) {
+		if !from.Equal(at) {
+			t.Errorf("from %v, want %v", from, at)
+		}
+		at = to
+		got = append(got, words(to.Sub(from).Hours()))
+	}))
+	expect(t, "hours at a time", strings.Join(got, " "), "120 120 48")
+	expect(t, "to the end", at.Equal(f.day), "true")
+}
+
+// The next window is of now, wherever the period asked for ends.
+func TestPlanTellsTheNextWindowOfNow(t *testing.T) {
+	f := newFix(t)
+	r := f.resource(&Resource{Code: "SALA 1", CommandTagID: intp(1)})
+	f.book("A;SALA 1;;;" + f.t0(32, 0) + ";" + f.t0(33, 0) + ";;")
+	s, err := f.st.GetSettings(f.ctx, 1)
+	f.must(err)
+	for _, days := range []int{0, 1, -3} {
+		from := f.day.Add(time.Duration(days) * 24 * time.Hour)
+		p, err := f.st.Plan(f.ctx, 1, r, &s, from, from.Add(24*time.Hour), f.when(22, 30))
+		f.must(err)
+		if p.Next == nil || !p.Next.Start.Equal(f.when(31, 30)) {
+			t.Errorf("the plan of day %+d: next %+v, want tomorrow at 07:30", days, p.Next)
+		}
+	}
+}
+
 // The tariff of the Energia pack counts when it is in the currency of the
 // module's settings.
 func TestPriceInItsCurrency(t *testing.T) {
@@ -518,16 +563,16 @@ func TestOverrideAndActions(t *testing.T) {
 	expect(t, "at its end", words(r.Mode, r.ModeUntil == nil), "auto true")
 	// The same failure at every round is one line, a new one another.
 	for i, detail := range []string{"no answer", "no answer", "no answer", "refused"} {
-		fresh, failed := f.st.RecordAction(f.ctx, 1, r, true, "booking", nil, false, detail, f.when(8, i))
-		f.must(failed)
+		fresh := f.command(r, true, f.when(8, i), errors.New(detail))
 		expect(t, fmt.Sprintf("failure %d is news", i), fresh, words(i == 0 || i == 3))
 	}
 	r, err = f.st.GetResource(f.ctx, 1, r.ID)
 	f.must(err)
 	expect(t, "state after failures", r.State == "", "true")
 	f.sent(r, true, f.when(8, 5))
-	_, err = f.st.RecordAction(f.ctx, 1, r, false, "booking", nil, false, "no answer", f.when(9, 0))
+	r, err = f.st.GetResource(f.ctx, 1, r.ID)
 	f.must(err)
+	f.command(r, false, f.when(9, 0), errors.New("no answer"))
 	acts, err := f.st.ListActions(f.ctx, 1, r.ID, f.day, f.day.Add(24*time.Hour))
 	f.must(err)
 	var got []string
@@ -577,18 +622,68 @@ func TestTheCommandInForceFollowsItsResource(t *testing.T) {
 	f.must(save(func(r *Resource) { r.OffMode = "release" }))
 	expect(t, "off, now by a release: sent again", r.State == "", "true")
 	f.sent(r, false, f.when(9, 2))
-	old := *r
 	f.must(save(func(r *Resource) { r.CommandTagID = intp(2) }))
 	expect(t, "another tag while it is off", r.State == "", "true")
-	// The command to the old tag was on its way.
-	f.sent(&old, true, f.when(9, 3))
-	expect(t, "a command to a tag it no longer has", f.state(r.ID) == "", "true")
 	// A resource whose commands are suspended is in the hands of who
-	// suspended them.
+	// suspended them: once they are back, its state is not known.
 	f.sent(r, true, f.when(9, 4))
 	f.must(save(func(r *Resource) { r.Enabled = false }))
-	f.must(save(func(r *Resource) { r.CommandTagID = intp(3) }))
+	expect(t, "suspended", r.State, "on")
+	f.must(save(func(r *Resource) { r.Enabled = true }))
+	expect(t, "commanded again", r.State == "", "true")
+	f.must(save(func(r *Resource) { r.Enabled = false }))
+	f.must(save(func(r *Resource) { r.CommandTagID, r.Enabled = intp(3), true }))
+	// What it was told on another tag does not hold it on this one.
+	r, err := f.st.GetResource(f.ctx, 1, r.ID)
+	f.must(err)
+	f.command(r, true, f.when(9, 5), errors.New("not writable"))
+	f.must(save(func(r *Resource) { r.CommandTagID = intp(4) }))
 	f.must(f.st.DeleteResource(f.ctx, 1, r.ID))
+}
+
+// Who changes a resource while a command goes out waits for it, and a command
+// decided before a change is not sent.
+func TestACommandAndAChangeDoNotCross(t *testing.T) {
+	f := newFix(t)
+	r := f.resource(&Resource{Code: "B1", CommandTagID: intp(1)})
+	f.sent(r, false, f.when(8, 0))
+	r, err := f.st.GetResource(f.ctx, 1, r.ID)
+	f.must(err)
+	forced := make(chan error, 1)
+	_, err = f.st.Command(f.ctx, 1, r, &Action{Action: ModeOn, Reason: "booking", At: f.when(9, 0)}, func() error {
+		go func() {
+			_, ferr := f.st.SetMode(f.ctx, 1, r.ID, ModeOff, nil, "mario")
+			forced <- ferr
+		}()
+		select {
+		case ferr := <-forced:
+			t.Error("the resource changed under its command")
+			forced <- ferr
+		case <-time.After(200 * time.Millisecond):
+		}
+		return nil
+	})
+	f.must(err)
+	f.must(<-forced)
+	expect(t, "on goes out, then off by hand: off is still to be sent", f.state(r.ID), "on")
+	for what, change := range map[string]func(*Resource) error{
+		"the mode": func(r *Resource) error { _, err := f.st.SetMode(f.ctx, 1, r.ID, ModeOn, nil, "mario"); return err },
+		"the value": func(r *Resource) error {
+			next := *r
+			next.OnValue = 7
+			_, err := f.st.SaveResource(f.ctx, 1, r.ID, &next)
+			return err
+		},
+		"nothing left": func(r *Resource) error { return f.st.DeleteResource(f.ctx, 1, r.ID) },
+	} {
+		old := f.resource(&Resource{Code: "X " + what, CommandTagID: intp(2)})
+		f.must(change(old))
+		a := &Action{Action: ModeOn, At: f.when(9, 0)}
+		fresh, err := f.st.Command(f.ctx, 1, old, a, func() error { t.Errorf("sent after a change of %s", what); return nil })
+		f.must(err)
+		expect(t, "left to the next round: "+what, words(fresh, a.OK), "false false")
+		_, _ = f.conn.ExecContext(f.ctx, `DELETE FROM resources WHERE id = $1`, old.ID)
+	}
 }
 
 // Off by hand holds the off value even where the bookings' off gives the
@@ -606,8 +701,17 @@ func TestForcedOffHoldsTheOffValue(t *testing.T) {
 	r, err = f.st.SetMode(f.ctx, 1, r.ID, ModeOff, &until, "luigi")
 	f.must(err)
 	expect(t, "forced off again", r.State, "off")
+	// Without the resource nobody would give the point back.
+	f.refused("deleted while the point is held off", f.st.DeleteResource(f.ctx, 1, r.ID))
+	moved := *r
+	moved.CommandTagID = intp(3)
+	_, err = f.st.SaveResource(f.ctx, 1, r.ID, &moved)
+	f.refused("another tag while the point is held off", err)
 	f.must(f.st.EndOverrides(f.ctx, until))
 	expect(t, "the override over: released", f.state(r.ID) == "", "true")
+	f.refused("deleted before the point is given back", f.st.DeleteResource(f.ctx, 1, r.ID))
+	f.sent(r, false, f.when(8, 2))
+	f.must(f.st.DeleteResource(f.ctx, 1, r.ID))
 	w := f.resource(&Resource{Code: "B2", CommandTagID: intp(2)})
 	f.sent(w, false, f.when(8, 0))
 	w, err = f.st.SetMode(f.ctx, 1, w.ID, ModeOff, nil, "mario")

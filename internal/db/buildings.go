@@ -214,7 +214,10 @@ var resourceTables = []string{
 		ok          BOOLEAN NOT NULL DEFAULT FALSE,
 		detail      TEXT NOT NULL DEFAULT '',
 		attempts    INT NOT NULL DEFAULT 1,
-		at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		-- The tag it went to; released: the point was given back, not written.
+		command_tag_id INT,
+		released    BOOLEAN NOT NULL DEFAULT FALSE
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_resource_actions_resource ON resource_actions (resource_id, at DESC)`,
 }

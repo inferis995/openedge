@@ -132,31 +132,26 @@ func (b *bookedResources) run(ctx context.Context) {
 // it repeats.
 func (b *bookedResources) command(ctx context.Context, org int, r *resources.Status, now time.Time) {
 	on := r.Desired == resources.ModeOn
-	reason := "booking"
-	var booking *int64
+	a := &resources.Action{Action: r.Desired, Reason: "booking", At: now}
 	switch {
 	case r.Mode != resources.ModeAuto:
-		reason = "manual:" + r.ModeBy
+		a.Reason = "manual:" + r.ModeBy
 	case r.Window != nil:
-		booking = &r.Window.Bookings[0]
+		a.BookingID = &r.Window.Bookings[0]
 	}
-	what := fmt.Sprintf("resource %s %s (%s)", r.Code, r.Desired, reason)
-	detail := what
-	err := b.send(ctx, org, &r.Resource, on, now, what)
+	what := fmt.Sprintf("resource %s %s (%s)", r.Code, r.Desired, a.Reason)
+	a.Detail = what
+	fresh, err := b.store.Command(ctx, org, &r.Resource, a, func() error { return b.send(ctx, org, &r.Resource, on, now, what) })
 	if err != nil {
-		detail = err.Error()
+		log.Printf("[RESOURCES] %s: %v", r.Code, err)
 	}
-	fresh, rerr := b.store.RecordAction(ctx, org, &r.Resource, on, reason, booking, err == nil, detail, now)
-	if rerr != nil {
-		log.Printf("[RESOURCES] %s: %v", r.Code, rerr)
-	}
-	if err != nil && fresh {
+	if fresh && !a.OK {
 		action := "tag.write"
 		if !on && r.Releases() {
 			action = "tag.release"
 		}
 		audit.LogSystem(b.db, fmt.Sprintf("resources:org-%d", org), audit.Entry{Action: action, Success: false, Details: map[string]interface{}{
-			"org_id": org, "tag_id": *r.CommandTagID, "via": "resources", "topic": what, "error": err.Error()}})
+			"org_id": org, "tag_id": *r.CommandTagID, "via": "resources", "topic": what, "error": a.Detail}})
 	}
 }
 
