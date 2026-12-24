@@ -57,8 +57,8 @@ func testWriter(db *sql.DB, d *spool.Spool) *historyWriter {
 }
 
 // sample is the i-th of a series of values of tag 1.
-func sample(i int, done func(error)) historyRow {
-	return historyRow{at: seriesStart.Add(time.Duration(i) * time.Second), tagID: 1, source: "mqtt",
+func sample(i int, done func(error)) *historyRow {
+	return &historyRow{at: seriesStart.Add(time.Duration(i) * time.Second), tagID: 1, source: "mqtt",
 		value: sql.NullFloat64{Float64: float64(i), Valid: true}, done: done}
 }
 
@@ -395,7 +395,7 @@ func TestHealthAndMetrics(t *testing.T) {
 	}
 	ask := func() (int, string, []string) {
 		rec := httptest.NewRecorder()
-		h.serveHealth(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+		h.serveHealth(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/health", nil))
 		var body struct {
 			Status  string
 			Reasons []string
@@ -428,7 +428,7 @@ func TestHealthAndMetrics(t *testing.T) {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(h)
 	rec := httptest.NewRecorder()
-	promhttp.HandlerFor(reg, promhttp.HandlerOpts{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	promhttp.HandlerFor(reg, promhttp.HandlerOpts{}).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/metrics", nil))
 	text, _ := io.ReadAll(rec.Body)
 	for _, line := range []string{
 		"openedge_historian_rows_written_total 5",

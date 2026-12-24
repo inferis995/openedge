@@ -65,7 +65,7 @@ func runExact(ctx context.Context, db *sql.DB, gw, org int, broker, user, pass, 
 		c := mqtt.NewClient(mqtt.Config{Host: host, Port: port, Username: user, Password: pass, CleanSession: true,
 			KeepAlive: 10 * time.Second, ClientID: fmt.Sprintf("loadgen-exact-%d-%d", os.Getpid(), d),
 			SpoolPath: filepath.Join(spoolDir, fmt.Sprintf("driver-%d.jsonl", d))})
-		if err := c.Connect(); err != nil {
+		if err = c.Connect(); err != nil {
 			log.Fatalf("MQTT: %v", err)
 		}
 		wg.Add(1)

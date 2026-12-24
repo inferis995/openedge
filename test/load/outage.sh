@@ -51,7 +51,7 @@ cleanup() {
 }
 trap cleanup EXIT
 fail() { echo "ERROR: $*" >&2; exit 1; }
-say() { printf '  %6.1f s  %s\n' "$(echo "$(date +%s.%N) - $T0" | bc)" "$*"; }
+say() { printf '  %6.1f s  %s\n' "$(awk -v a="$(date +%s.%N)" -v b="$T0" 'BEGIN { print a - b }')" "$*"; }
 
 cd "$ROOT"
 mkdir -p "$WORK" && WORK=$(cd "$WORK" && pwd) || exit 1

@@ -27,6 +27,8 @@ func TestShorterRetention(t *testing.T) {
 // Against TimescaleDB (OPENEDGE_TEST_DSN, skipped on a plain Postgres): the
 // whole life of the setting. A year of history is there; nothing but a window
 // an administrator shortens may touch it.
+//
+//nolint:gocyclo // one scenario against TimescaleDB, step by step
 func TestHistorianRetentionAgainstTimescale(t *testing.T) {
 	db := timescaleTestDB(t)
 	ctx := context.Background()
