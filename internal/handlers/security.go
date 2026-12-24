@@ -381,6 +381,9 @@ type ComplianceCheck struct {
 	Article string `json:"article"`
 	State   string `json:"state"`
 	Detail  string `json:"detail"`
+	// Link è la pagina di OpenEdge in cui si vede ciò che Detail racconta;
+	// vuoto quando non ce n'è una da aprire (modulo non attivo).
+	Link string `json:"link,omitempty"`
 
 	// Deprecato, servito per non rompere chi già lo legge. Vale true solo per
 	// State == "pass": un controllo non valutato arriva come false, cioè "non
@@ -415,17 +418,18 @@ func evaluatedCheck(id, name, article string, ok bool, whenPass, whenFail string
 // correggere era esattamente un dettaglio costante accanto a un esito
 // variabile, e nessuna prova che passasse per il gestore lo avrebbe mostrato
 // senza un Postgres acceso.
-func complianceChecks(backupPassed, mqttPassed, mfaPassed bool, mfaDetail string) []ComplianceCheck {
+//
+// facts sono i dati dell'organizzazione nei moduli che toccano le misure
+// organizzative (security_measures.go); nil per un amministratore di
+// piattaforma, che non ne ha una. Cambiano il testo, mai il verdetto.
+func complianceChecks(backupPassed, mqttPassed, mfaPassed bool, mfaDetail string, facts *measureFacts) []ComplianceCheck {
 	return []ComplianceCheck{
-		notAssessed("risk_management", "Gestione del rischio", "Art. 21(2)(a)",
-			"Misura organizzativa: la piattaforma registra gli eventi ma non può accertare l'esistenza di una politica di analisi del rischio"),
-		notAssessed("incident_handling", "Gestione incidenti", "Art. 21(2)(b)",
-			"Misura organizzativa: nessun workflow di gestione incidenti nella piattaforma"),
+		riskCheck(facts),
+		incidentCheck(facts),
 		evaluatedCheck("business_continuity", "Continuità operativa", "Art. 21(2)(c)", backupPassed,
 			"Backup presente nelle ultime 25 ore, con verifica integrità SHA-256",
 			"Nessun backup nelle ultime 25 ore"),
-		notAssessed("supply_chain", "Sicurezza supply chain", "Art. 21(2)(d)",
-			"Misura organizzativa: le versioni dei componenti edge non sono monitorate dalla piattaforma"),
+		supplyChainCheck(facts),
 		evaluatedCheck("network_security", "Sicurezza di rete", "Art. 21(2)(e)", mqttPassed,
 			"MQTT cifrato con TLS",
 			"MQTT non cifrato (TLS assente)"),
@@ -435,8 +439,7 @@ func complianceChecks(backupPassed, mqttPassed, mfaPassed bool, mfaDetail string
 			mfaDetail, mfaDetail),
 		notAssessed("cryptography", "Crittografia", "Art. 21(2)(h)",
 			"Misura organizzativa: la piattaforma usa bcrypt, SHA-256 sui backup e JWT HS256, ma la politica crittografica aziendale non è accertabile dal software"),
-		notAssessed("vulnerability_mgmt", "Gestione vulnerabilità", "Art. 21(2)(e)",
-			"Misura organizzativa: la piattaforma non monitora CVE e versioni dell'installazione del cliente"),
+		vulnerabilityCheck(facts),
 		{ID: "audit_logging", Name: "Logging e monitoraggio", Article: "Art. 21(2)(f)", State: checkPass, Passed: true,
 			Detail: "Audit log sempre attivo, con IP e user agent"},
 		{ID: "account_security", Name: "Sicurezza account", Article: "Art. 21(2)(i)", State: checkPass, Passed: true,
@@ -495,5 +498,9 @@ func (h *SecurityHandler) Compliance(c *gin.Context) {
 		mfaDetail = fmt.Sprintf("%d admin con MFA abilitato", mfaCount)
 	}
 
-	c.JSON(http.StatusOK, complianceChecks(backupPassed, mqttPassed, mfaPassed, mfaDetail))
+	var facts *measureFacts
+	if orgIDVal != nil {
+		facts = h.measureFacts(c, *orgIDVal)
+	}
+	c.JSON(http.StatusOK, complianceChecks(backupPassed, mqttPassed, mfaPassed, mfaDetail, facts))
 }
