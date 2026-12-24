@@ -19,10 +19,11 @@ const tagBandsTable = `
 
 // How often a tag's band is learned again, how long one tag may take, and how
 // often the learner looks for tags that are due.
+var tagBandsTimeout = time.Minute
+
 const (
-	tagBandsEvery   = 24 * time.Hour
-	tagBandsTimeout = time.Minute
-	tagBandsLook    = time.Hour
+	tagBandsEvery = 24 * time.Hour
+	tagBandsLook  = time.Hour
 	// tagBandsLock keeps two servers on one database from learning together.
 	tagBandsLock int64 = 0x0E_DB_5C_03
 )
@@ -59,7 +60,16 @@ func StartTagBandLearner(db *sql.DB) {
 
 // tagBand is the learned band of one tag. Fewer than 50 good readings teach
 // nothing.
+//
+// The alarms are put together first, as one set of intervals to look a reading
+// up in: compared with every alarm one by one, a million readings of a tag with
+// a few hundred alarms take longer than a tag is given.
 const tagBand = `
+	WITH alarm AS (
+		SELECT COALESCE(range_agg(tstzrange(trigger_time, clear_time, '[]')), '{}') AS during
+		FROM alarm_events
+		WHERE tag_id = $1 AND (clear_time IS NULL OR clear_time >= trigger_time AND clear_time > NOW() - INTERVAL '30 days')
+	)
 	INSERT INTO tag_bands (tag_id, band_low, band_high, samples, learned_at)
 	SELECT $1::int, p[1] - margin, p[2] + margin, n, NOW()
 	FROM (
@@ -68,11 +78,7 @@ const tagBand = `
 			SELECT PERCENTILE_CONT(ARRAY[0.05, 0.95]) WITHIN GROUP (ORDER BY h.value) AS p, AVG(h.value) AS mean, COUNT(*) AS n
 			FROM tag_history h
 			WHERE h.tag_id = $1 AND h.time > NOW() - INTERVAL '30 days'
-			  AND NOT EXISTS (
-				SELECT 1 FROM alarm_events ae
-				WHERE ae.tag_id = $1 AND h.time >= ae.trigger_time
-				  AND (ae.clear_time IS NULL OR h.time <= ae.clear_time)
-			  )
+			  AND NOT h.time <@ (SELECT during FROM alarm)
 		) q WHERE n >= 50
 	) b
 	ON CONFLICT (tag_id) DO UPDATE SET

@@ -231,6 +231,8 @@ func TestTagBandsAreLearnedPerTag(t *testing.T) {
 		`INSERT INTO tag_history SELECT now() - i * interval '1 minute', 1, 10 + (i % 11) / 10.0 FROM generate_series(1, 1000) i`,
 		`INSERT INTO tag_history SELECT now() - interval '3 days' - i * interval '1 minute', 1, 0 FROM generate_series(1, 1000) i`,
 		`INSERT INTO alarm_events VALUES (1, now() - interval '4 days', now() - interval '2 days')`,
+		// Cleared before it was raised, by a clock that was set back: no time at all.
+		`INSERT INTO alarm_events VALUES (1, now(), now() - interval '1 day')`,
 		`INSERT INTO tag_history SELECT now(), 2, 5 FROM generate_series(1, 10)`)
 	if err := learnTagBands(context.Background(), db, map[int]time.Time{}, false); err != nil {
 		t.Fatal(err)
@@ -242,5 +244,28 @@ func TestTagBandsAreLearnedPerTag(t *testing.T) {
 	}
 	if tags != 1 || samples != 1000 || low < 9 || low > 10 || high < 11 || high > 12 {
 		t.Fatalf("%d tags, %d samples, band %g to %g", tags, samples, low, high)
+	}
+}
+
+// The machines with the most alarms are the ones that need a band.
+func TestATagWithManyAlarmsGetsItsBand(t *testing.T) {
+	db := oldTrail(t, 1)
+	limit := tagBandsTimeout
+	tagBandsTimeout = 3 * time.Second
+	t.Cleanup(func() { tagBandsTimeout = limit })
+	mustExec(t, db, tagBandsTable, `CREATE TABLE tag_history (time TIMESTAMPTZ, tag_id INT, value FLOAT8)`,
+		`CREATE TABLE alarm_events (tag_id INT, trigger_time TIMESTAMPTZ, clear_time TIMESTAMPTZ)`, `INSERT INTO tags (gateway_id) VALUES (1)`,
+		// Twenty days, one sample every 10 s; an alarm of a minute every 10,
+		// with the value at 0, and one open now.
+		`INSERT INTO tag_history SELECT now() - i * interval '10 seconds', 1, CASE WHEN i % 60 < 6 THEN 0 ELSE 10 END FROM generate_series(60, 172800) i`,
+		`INSERT INTO tag_history SELECT now() - i * interval '1 second', 1, 0 FROM generate_series(1, 200) i`,
+		`INSERT INTO alarm_events SELECT 1, now() - i * interval '10 minutes' - interval '55 seconds', now() - i * interval '10 minutes' + interval '1 second' FROM generate_series(1, 2880) i`,
+		`INSERT INTO alarm_events VALUES (1, now() - interval '5 minutes', NULL)`)
+	if err := learnTagBands(context.Background(), db, map[int]time.Time{}, false); err != nil {
+		t.Fatal(err)
+	}
+	var low float64
+	if err := db.QueryRowContext(t.Context(), `SELECT band_low FROM tag_bands`).Scan(&low); err != nil || low < 9 {
+		t.Fatalf("band from %g (%v)", low, err)
 	}
 }
