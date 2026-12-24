@@ -52,10 +52,10 @@ func intact(t *testing.T, db *sql.DB, records int) {
 		}
 	}
 	var got, misplaced int
-	if err := db.QueryRow(`SELECT count(*) FROM audit_logs WHERE action <> 'audit.genesis'`).Scan(&got); err != nil || got != records {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE action <> 'audit.genesis'`).Scan(&got); err != nil || got != records {
 		t.Fatalf("%d records, want %d (%v)", got, records, err)
 	}
-	if err := db.QueryRow(`SELECT count(*) FROM (
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM (
 			SELECT id, action, pre_existing, chain_seq, lag(id) OVER w AS before, lag(pre_existing) OVER w AS old_before
 			FROM audit_logs WINDOW w AS (PARTITION BY COALESCE(org_id, 0) ORDER BY chain_seq)) t
 		WHERE (chain_seq = 1) <> (action = 'audit.genesis') OR (chain_seq > 2 AND pre_existing AND (before > id OR NOT old_before))`).Scan(&misplaced); err != nil || misplaced != 0 {
@@ -110,7 +110,7 @@ func TestALongTrailIsSealedWhilePeopleWork(t *testing.T) {
 					return
 				default:
 				}
-				if _, err := db.Exec(`INSERT INTO audit_logs (user_id, username, action) VALUES ($1, 'x', 'meanwhile')`, 1+w%3); err != nil {
+				if _, err := db.ExecContext(t.Context(), `INSERT INTO audit_logs (user_id, username, action) VALUES ($1, 'x', 'meanwhile')`, 1+w%3); err != nil {
 					t.Errorf("a record was refused while sealing: %v", err)
 					return
 				}
@@ -130,10 +130,10 @@ func TestALongTrailIsSealedWhilePeopleWork(t *testing.T) {
 		total += n
 	}
 	intact(t, db, total)
-	if _, err := db.Exec(`UPDATE audit_seal_state SET done = false`); err == nil {
+	if _, err := db.ExecContext(t.Context(), `UPDATE audit_seal_state SET done = false`); err == nil {
 		t.Fatal("the sealed trail can be opened again")
 	}
-	if _, err := db.Exec(`UPDATE audit_logs SET username = 'nobody' WHERE id = 7`); err == nil {
+	if _, err := db.ExecContext(t.Context(), `UPDATE audit_logs SET username = 'nobody' WHERE id = 7`); err == nil {
 		t.Fatal("a sealed record can be changed")
 	}
 
@@ -151,7 +151,7 @@ func TestAFailedChainUpgradeIsRepaired(t *testing.T) {
 	mustExec(t, db, `CREATE TABLE esign_signatures (id BIGSERIAL PRIMARY KEY, org_id INT NOT NULL, user_id INT NOT NULL, username TEXT NOT NULL,
 		printed_name TEXT NOT NULL, action TEXT NOT NULL, record_type TEXT NOT NULL, record_id TEXT NOT NULL, record_hash TEXT NOT NULL,
 		meaning TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', signed_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`)
-	if _, err := db.Exec(`INSERT INTO audit_logs (username, action, org_id) VALUES ('alice', 'tag.write', 1)`); err == nil {
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO audit_logs (username, action, org_id) VALUES ('alice', 'tag.write', 1)`); err == nil {
 		t.Fatal("the fixture accepts records: it is not the failed upgrade")
 	}
 	m := newRun(t, db)
@@ -162,7 +162,7 @@ func TestAFailedChainUpgradeIsRepaired(t *testing.T) {
 	mustExec(t, db, `INSERT INTO audit_logs (username, action, org_id) VALUES ('alice', 'tag.write', 1)`)
 	intact(t, db, 300+3+1)
 	var gaps int
-	if err := db.QueryRow(`SELECT count(*) FROM audit_logs WHERE action = 'audit.gap' AND NOT success AND NOT pre_existing`).Scan(&gaps); err != nil || gaps != 3 {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE action = 'audit.gap' AND NOT success AND NOT pre_existing`).Scan(&gaps); err != nil || gaps != 3 {
 		t.Fatalf("%d audit.gap records, want one for the platform and one for each organization (%v)", gaps, err)
 	}
 }
@@ -208,11 +208,11 @@ func TestAlarmsOfBeforeTheWorkflow(t *testing.T) {
 	MigrateAlarmWorkflow(context.Background(), newRun(t, db))
 	mustExec(t, db, `INSERT INTO alarm_events (tag_id, status, alarm_type, severity) VALUES (1, 'ACTIVE', 'LOW', 'high')`)
 	var got string
-	if err := db.QueryRow(`SELECT string_agg(priority || ':' || ack_required, ' ' ORDER BY id) FROM alarm_events`).Scan(&got); err != nil || got != "1:false 4:true 2:true" {
+	if err := db.QueryRowContext(t.Context(), `SELECT string_agg(priority || ':' || ack_required, ' ' ORDER BY id) FROM alarm_events`).Scan(&got); err != nil || got != "1:false 4:true 2:true" {
 		t.Fatalf("priority:ack_required %q (%v)", got, err)
 	}
 	var log int
-	if err := db.QueryRow(`SELECT count(*) FROM alarm_transitions`).Scan(&log); err != nil || log != 4 {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM alarm_transitions`).Scan(&log); err != nil || log != 4 {
 		t.Fatalf("%d transitions, want raise+clear, raise, raise (%v)", log, err)
 	}
 	m := newRun(t, db)
@@ -237,7 +237,7 @@ func TestTagBandsAreLearnedPerTag(t *testing.T) {
 	}
 	var tags, samples int
 	var low, high float64
-	if err := db.QueryRow(`SELECT count(*), max(samples), max(band_low), max(band_high) FROM tag_bands`).Scan(&tags, &samples, &low, &high); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*), max(samples), max(band_low), max(band_high) FROM tag_bands`).Scan(&tags, &samples, &low, &high); err != nil {
 		t.Fatal(err)
 	}
 	if tags != 1 || samples != 1000 || low < 9 || low > 10 || high < 11 || high > 12 {

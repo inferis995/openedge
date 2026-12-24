@@ -193,7 +193,7 @@ var (
 
 func inRecovery(db *sql.DB) bool {
 	var standby bool
-	return db.QueryRow(`SELECT pg_is_in_recovery()`).Scan(&standby) == nil && standby
+	return db.QueryRowContext(context.Background(), `SELECT pg_is_in_recovery()`).Scan(&standby) == nil && standby
 }
 
 // migrateOnce is one run, start to end, and answers the state it leaves.
@@ -553,7 +553,7 @@ next:
 }
 
 func closed(db *sql.DB) bool {
-	err := db.Ping()
+	err := db.PingContext(context.Background())
 	return err != nil && strings.Contains(err.Error(), "database is closed")
 }
 

@@ -2,6 +2,7 @@ package record
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
@@ -25,7 +26,7 @@ func testDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	name := fmt.Sprintf("record_test_%d", time.Now().UnixNano())
-	if _, err := admin.Exec(`CREATE SCHEMA ` + name); err != nil {
+	if _, err = admin.ExecContext(t.Context(), `CREATE SCHEMA ` + name); err != nil {
 		t.Fatal(err)
 	}
 	u, _ := url.Parse(dsn)
@@ -38,7 +39,7 @@ func testDB(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() {
 		_ = db.Close()
-		_, _ = admin.Exec(`DROP SCHEMA ` + name + ` CASCADE`)
+		_, _ = admin.ExecContext(context.Background(), `DROP SCHEMA `+name+` CASCADE`)
 		_ = admin.Close()
 	})
 	for _, q := range []string{
@@ -46,7 +47,7 @@ func testDB(t *testing.T) *sql.DB {
 			user_agent TEXT, details JSONB, success BOOLEAN DEFAULT true, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, org_id INT)`,
 		`CREATE TABLE security_events (id BIGSERIAL, org_id INT, event_type VARCHAR(50), severity VARCHAR(10), actor TEXT, resource TEXT, detail JSONB)`,
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -69,7 +70,7 @@ func TestARecordFitsWhateverIsInIt(t *testing.T) {
 	var n, action int
 	var age float64
 	var a string
-	if err := db.QueryRow(`SELECT count(*), max(length(action)), max(EXTRACT(EPOCH FROM LOCALTIMESTAMP - created_at)), max(details->>'a') FROM audit_logs`).Scan(&n, &action, &age, &a); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*), max(length(action)), max(EXTRACT(EPOCH FROM LOCALTIMESTAMP - created_at)), max(details->>'a') FROM audit_logs`).Scan(&n, &action, &age, &a); err != nil {
 		t.Fatal(err)
 	}
 	if n != 1 || action != 50 || age < 3590 || age > 3660 || a != "b\ufffdc" {
@@ -82,11 +83,11 @@ func TestARecordSurvivesAnOutage(t *testing.T) {
 	db := testDB(t)
 	quickRetries(t)
 	db.SetMaxOpenConns(1)
-	tx, err := db.Begin() // nobody else gets a connection, as when the server is down
+	tx, err := db.BeginTx(t.Context(), nil) // nobody else gets a connection, as when the server is down
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(`LOCK TABLE audit_logs`); err != nil {
+	if _, err := tx.ExecContext(t.Context(), `LOCK TABLE audit_logs`); err != nil {
 		t.Fatal(err)
 	}
 	before := testutil.ToFloat64(failures)
@@ -95,7 +96,7 @@ func TestARecordSurvivesAnOutage(t *testing.T) {
 	_ = tx.Rollback()
 	pending.Wait()
 	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM audit_logs`).Scan(&n); err != nil || n != 1 {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("%d records (%v)", n, err)
 	}
 	if got := testutil.ToFloat64(failures); got != before {
@@ -107,14 +108,14 @@ func TestARecordSurvivesAnOutage(t *testing.T) {
 // Until the upgrade that adds audit_logs.org_id has succeeded.
 func TestARecordOfAnOrganizationWithoutTheColumn(t *testing.T) {
 	db := testDB(t)
-	if _, err := db.Exec(`ALTER TABLE audit_logs DROP COLUMN org_id`); err != nil {
+	if _, err := db.ExecContext(t.Context(), `ALTER TABLE audit_logs DROP COLUMN org_id`); err != nil {
 		t.Fatal(err)
 	}
 	Write(db, Record{Username: "alice", Action: "alarm.ack", Details: []byte(`{"alarm": 5}`), Success: true, Org: 7})
 	Write(db, Record{Username: "bob", Action: "login", Success: true, Org: 7})
 	pending.Wait()
 	var with, without string
-	if err := db.QueryRow(`SELECT (SELECT details::text FROM audit_logs WHERE username = 'alice'), (SELECT details::text FROM audit_logs WHERE username = 'bob')`).Scan(&with, &without); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT (SELECT details::text FROM audit_logs WHERE username = 'alice'), (SELECT details::text FROM audit_logs WHERE username = 'bob')`).Scan(&with, &without); err != nil {
 		t.Fatal(err)
 	}
 	if with != `{"alarm": 5, "org_id": 7}` || without != `{"org_id": 7}` {
@@ -125,7 +126,7 @@ func TestARecordOfAnOrganizationWithoutTheColumn(t *testing.T) {
 func TestARecordThatCannotBeStoredIsLoud(t *testing.T) {
 	db := testDB(t)
 	quickRetries(t)
-	if _, err := db.Exec(`ALTER TABLE audit_logs DROP COLUMN success`); err != nil {
+	if _, err := db.ExecContext(t.Context(), `ALTER TABLE audit_logs DROP COLUMN success`); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -143,7 +144,7 @@ func TestARecordThatCannotBeStoredIsLoud(t *testing.T) {
 		t.Fatalf("log: %s", s)
 	}
 	var events int
-	if err := db.QueryRow(`SELECT count(*) FROM security_events WHERE event_type = 'audit_write_failed' AND severity = 'critical'`).Scan(&events); err != nil || events != 1 {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM security_events WHERE event_type = 'audit_write_failed' AND severity = 'critical'`).Scan(&events); err != nil || events != 1 {
 		t.Fatalf("%d security events, want 1 for the three (%v)", events, err)
 	}
 }

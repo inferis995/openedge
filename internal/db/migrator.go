@@ -349,7 +349,7 @@ func (r *migrationRun) loadCatalog(ctx context.Context) *catalog {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var kind, rel, name string
 		var flag bool
@@ -551,7 +551,7 @@ func buildIndex(ctx context.Context, conn *sql.Conn, ix *indexBuild) error {
 	}
 	hyper := isHypertable(connExecer{conn}, ix.table)
 	if hyper && ix.unique {
-		_, err := conn.ExecContext(ctx, "CREATE UNIQUE INDEX IF NOT EXISTS "+ix.name+" ON "+ix.table+ix.rest)
+		_, err = conn.ExecContext(ctx, "CREATE UNIQUE INDEX IF NOT EXISTS "+ix.name+" ON "+ix.table+ix.rest)
 		return err
 	}
 	if valid.Valid { // an earlier build was interrupted
@@ -559,7 +559,7 @@ func buildIndex(ctx context.Context, conn *sql.Conn, ix *indexBuild) error {
 		if hyper {
 			drop = "DROP INDEX IF EXISTS " + ix.name
 		}
-		if _, err := conn.ExecContext(ctx, drop); err != nil {
+		if _, err = conn.ExecContext(ctx, drop); err != nil {
 			return err
 		}
 	}
@@ -593,6 +593,7 @@ func splitSQL(script string) []string { return splitOutside(script, ';', false) 
 // splitTopLevel splits at sep outside quotes and parentheses.
 func splitTopLevel(s string, sep byte) []string { return splitOutside(s, sep, true) }
 
+//nolint:gocyclo // one case per kind of token
 func splitOutside(s string, sep byte, parens bool) []string {
 	var out []string
 	var b strings.Builder

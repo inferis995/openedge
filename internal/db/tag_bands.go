@@ -87,10 +87,10 @@ func learnTagBands(ctx context.Context, pool *sql.DB, tooSlow map[int]time.Time,
 	}
 	defer discard(conn)
 	var mine bool
-	if err := conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1)`, tagBandsLock).Scan(&mine); err != nil || !mine {
+	if err = conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1)`, tagBandsLock).Scan(&mine); err != nil || !mine {
 		return err
 	}
-	if _, err := conn.ExecContext(ctx, `SELECT set_config('statement_timeout', $1, false)`,
+	if _, err = conn.ExecContext(ctx, `SELECT set_config('statement_timeout', $1, false)`,
 		strconv.FormatInt(tagBandsTimeout.Milliseconds(), 10)); err != nil {
 		return err
 	}

@@ -96,6 +96,8 @@ func Close(db *sql.DB) error {
 // that fail: a step logs what a failure means and goes on, so that one table
 // in trouble does not keep the others from being upgraded. A statement the
 // release can do without is run through optional().
+//
+//nolint:gocyclo // a list, read from top to bottom
 func runAutoMigrations(db Execer) {
 	migrateHistorian(context.Background(), db)
 

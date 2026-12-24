@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -46,7 +47,7 @@ func openFrontDoor(port string) *frontDoor {
 	f.srv = &http.Server{Addr: ":" + port, Handler: f, ReadHeaderTimeout: 30 * time.Second}
 	// Listening before going on: a port already taken stops the process now,
 	// not after an upgrade of the database.
-	ln, err := net.Listen("tcp", f.srv.Addr)
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", f.srv.Addr)
 	if err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}

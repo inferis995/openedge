@@ -90,7 +90,7 @@ func testDatabase(t *testing.T) (*sql.DB, string) {
 		t.Fatal(err)
 	}
 	name := fmt.Sprintf("mig_test_%d", time.Now().UnixNano())
-	if _, err := admin.Exec(`CREATE DATABASE ` + name); err != nil {
+	if _, err = admin.ExecContext(t.Context(), `CREATE DATABASE ` + name); err != nil {
 		t.Fatal(err)
 	}
 	u, err := url.Parse(dsn)
@@ -104,7 +104,7 @@ func testDatabase(t *testing.T) (*sql.DB, string) {
 	}
 	t.Cleanup(func() {
 		_ = db.Close()
-		if _, err := admin.Exec(`DROP DATABASE ` + name + ` WITH (FORCE)`); err != nil {
+		if _, err := admin.ExecContext(context.Background(), `DROP DATABASE `+name+` WITH (FORCE)`); err != nil {
 			t.Logf("drop: %v", err)
 		}
 		_ = admin.Close()
@@ -148,11 +148,11 @@ func shortWaits(t *testing.T, budget time.Duration) {
 // hold opens a transaction that has read table, as pg_dump does.
 func hold(t *testing.T, db *sql.DB, table string) *sql.Tx {
 	t.Helper()
-	tx, err := db.Begin()
+	tx, err := db.BeginTx(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(`SELECT * FROM ` + table + ` LIMIT 1`); err != nil {
+	if _, err := tx.ExecContext(t.Context(), `SELECT * FROM `+table+` LIMIT 1`); err != nil {
 		t.Fatal(err)
 	}
 	return tx
@@ -196,7 +196,7 @@ func TestAMigrationMayTakeLongerThanTheirPoolAllows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	if _, err := db.Exec(`SELECT pg_sleep(1)`); err == nil {
+	if _, err := db.ExecContext(t.Context(), `SELECT pg_sleep(1)`); err == nil {
 		t.Fatal("the pool has no statement_timeout: the test proves nothing")
 	}
 	mustExec(t, newRun(t, db), `SELECT pg_sleep(1)`)
@@ -211,7 +211,7 @@ func TestFailuresAreSortedByWhatTheyMean(t *testing.T) {
 	_, _ = m.Exec(`CREATE INDEX IF NOT EXISTS i ON missing (a)`)
 	_, _ = m.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS u ON missing (a)`)
 	_ = m.QueryRowContext(ctx, `SELECT nothing FROM missing`).Err()
-	_ = inTx(ctx, m, "two steps", func(tx *sql.Tx) error { _, err := tx.Exec(`SELECT nothing`); return err })
+	_ = inTx(ctx, m, "two steps", func(tx *sql.Tx) error { _, err := tx.ExecContext(t.Context(), `SELECT nothing`); return err })
 	if len(m.run.failed) != 4 || len(m.run.warnings) != 2 {
 		t.Fatalf("failed %d %+v\nwarnings %d %+v", len(m.run.failed), m.run.failed, len(m.run.warnings), m.run.warnings)
 	}
@@ -244,7 +244,7 @@ func TestIndexesOnLargeTablesAreBuiltAfterwards(t *testing.T) {
 	bigTableSize = 1
 	t.Cleanup(func() { bigTableSize = size })
 	var timescale bool
-	_ = db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb')`).Scan(&timescale)
+	_ = db.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb')`).Scan(&timescale)
 	mustExec(t, db, `CREATE TABLE plain (id INT, at TIMESTAMPTZ NOT NULL)`, `INSERT INTO plain SELECT i, now() - i * interval '1 hour' FROM generate_series(1, 2000) i`)
 	tables := []string{"plain"}
 	if timescale {
@@ -275,7 +275,7 @@ func TestIndexesOnLargeTablesAreBuiltAfterwards(t *testing.T) {
 		for _, name := range []string{table + "_id", table + "_u"} {
 			var valid bool
 			var def string
-			if err := db.QueryRow(`SELECT indisvalid, pg_get_indexdef(indexrelid) FROM pg_index WHERE indexrelid = to_regclass($1)`, name).Scan(&valid, &def); err != nil || !valid {
+			if err := db.QueryRowContext(t.Context(), `SELECT indisvalid, pg_get_indexdef(indexrelid) FROM pg_index WHERE indexrelid = to_regclass($1)`, name).Scan(&valid, &def); err != nil || !valid {
 				t.Fatalf("%s: valid %v, %v", name, valid, err)
 			}
 			if strings.HasSuffix(name, "_id") && !strings.Contains(def, "WHERE (id > 5)") {
@@ -286,6 +286,8 @@ func TestIndexesOnLargeTablesAreBuiltAfterwards(t *testing.T) {
 }
 
 // migrateOnce on databases that are not what it expects.
+//
+//nolint:gocyclo // one subtest per kind of database
 func TestMigrateOnce(t *testing.T) {
 	release := func(t *testing.T, v string) {
 		old := version.Version
@@ -296,7 +298,7 @@ func TestMigrateOnce(t *testing.T) {
 		})
 	}
 	results := func(t *testing.T, db *sql.DB) (out []string) {
-		rows, err := db.Query(`SELECT version || ' ' || result FROM schema_migrations ORDER BY id`)
+		rows, err := db.QueryContext(t.Context(), `SELECT version || ' ' || result FROM schema_migrations ORDER BY id`)
 		if err != nil {
 			t.Fatal(err)
 		}

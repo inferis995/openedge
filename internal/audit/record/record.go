@@ -63,6 +63,8 @@ var (
 )
 
 // Write stores r, now or in the next minute. It returns at once.
+//
+//nolint:gocritic // a copy on purpose: it outlives the caller's
 func Write(db *sql.DB, r Record) {
 	if db == nil {
 		return

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -20,7 +21,7 @@ import (
 
 func get(h http.Handler, method, path string) (int, string) {
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+	h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), method, path, nil))
 	return w.Code, w.Body.String()
 }
 
@@ -85,10 +86,10 @@ func TestIncompleteSchema(t *testing.T) {
 	}
 	defer func() { _ = admin.Close() }()
 	name := fmt.Sprintf("ready_test_%d", time.Now().UnixNano())
-	if _, err := admin.Exec(`CREATE DATABASE ` + name); err != nil {
+	if _, err = admin.ExecContext(t.Context(), `CREATE DATABASE ` + name); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _, _ = admin.Exec(`DROP DATABASE ` + name + ` WITH (FORCE)`) }()
+	defer func() { _, _ = admin.ExecContext(context.Background(), `DROP DATABASE `+name+` WITH (FORCE)`) }()
 	port, _ := strconv.Atoi(u.Port())
 	pass, _ := u.User.Password()
 	// An empty database: nothing this release needs is in it.
