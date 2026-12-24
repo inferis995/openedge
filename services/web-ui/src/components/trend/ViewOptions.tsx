@@ -64,7 +64,7 @@ function yesterday(today: string): Compare {
 function Option({ id, label, on, onChange, note }: { id: string; label: ReactNode; on: boolean; onChange: (on: boolean) => void; note?: string }) {
     return (
         <div className="border-t py-1 first-of-type:border-t-0">
-            <label htmlFor={id} className="flex min-h-8 cursor-pointer items-center justify-between gap-3 text-sm max-sm:min-h-11">
+            <label htmlFor={id} className="flex min-h-8 cursor-pointer items-center justify-between gap-3 text-sm max-sm:min-h-11 pointer-coarse:min-h-11">
                 {label}<Switch id={id} checked={on} onCheckedChange={onChange} />
             </label>
             {note && <p className="pb-1 text-xs text-muted-foreground">{note}</p>}

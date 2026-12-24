@@ -97,7 +97,7 @@ export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
     return (
         <Popover open={open} onOpenChange={o => { setOpen(o); setRenaming(null); }}>
             <PopoverTrigger asChild>
-                <Button variant="outline" className="max-w-64 max-sm:size-11 max-sm:px-0" title={t('trendPage.views')}>
+                <Button variant="outline" className="max-w-64 max-sm:size-11 pointer-coarse:size-11 max-sm:px-0" title={t('trendPage.views')}>
                     <Bookmark size={16} />
                     <span className="truncate max-lg:sr-only">{opened ? opened.name : t('trendPage.views')}</span>
                     {changed && <span className="shrink-0 font-normal text-muted-foreground max-lg:sr-only">{t('trendPage.view_changed')}</span>}
@@ -124,8 +124,8 @@ export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
                                                     {[v.author, new Date(v.updated_at).toLocaleDateString(i18n.language)].filter(Boolean).join(', ')}
                                                 </span>
                                             </button>
-                                            {mine(v) && <IconButton icon={Pencil} size="sm" className="max-sm:size-11" label={t('trendPage.view_rename_name', { name: v.name })} onClick={() => setRenaming(v)} />}
-                                            {mine(v) && <IconButton icon={Trash2} size="sm" className="max-sm:size-11" label={t('trendPage.view_delete_name', { name: v.name })} onClick={() => void remove(v)} />}
+                                            {mine(v) && <IconButton icon={Pencil} size="sm" className="max-sm:size-11 pointer-coarse:size-11" label={t('trendPage.view_rename_name', { name: v.name })} onClick={() => setRenaming(v)} />}
+                                            {mine(v) && <IconButton icon={Trash2} size="sm" className="max-sm:size-11 pointer-coarse:size-11" label={t('trendPage.view_delete_name', { name: v.name })} onClick={() => void remove(v)} />}
                                         </li>
                                     )))}
                                 </ul>

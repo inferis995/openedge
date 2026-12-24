@@ -120,7 +120,7 @@ const TagItem = memo(function TagItem({ tag, value, path, on, full, onAdd, onRem
                     </span>
                     <span className="max-w-28 shrink-0 truncate text-right text-sm">{value}</span>
                 </button>
-                <FavoriteStar tagId={tag.id} className="max-md:size-11" />
+                <FavoriteStar tagId={tag.id} className="max-md:size-11 pointer-coarse:size-11" />
             </div>
         </li>
     );

@@ -15,7 +15,7 @@ import { useChartTheme } from '@/hooks/useChartTheme';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { usePhone } from '@/hooks/usePhone';
 import { useTrendData } from '@/hooks/useTrendData';
-import { useLimits, useTrendMarks, limitLines } from '@/hooks/useTrendMarks';
+import { limitLines, onChart, useLimits, useTrendMarks } from '@/hooks/useTrendMarks';
 import { useSettled, useTrendStats } from '@/hooks/useTrendStats';
 import { namedPens, useTrendTags } from '@/hooks/useTrendTags';
 import { useTrendView } from '@/hooks/useTrendView';
@@ -25,7 +25,7 @@ import { isState } from '@/lib/trendData';
 import { formatInstant, formatValue, formatWindow, zoneOf } from '@/lib/trendFormat';
 import { followsNow, resolvePeriod, ROLLING, toWall, type RollingPreset } from '@/lib/trendPeriod';
 import { zoomed } from '@/lib/trendState';
-import { around, decodeView, MAX_PENS } from '@/lib/trendView';
+import { around, decodeView, encodeView, MAX_PENS } from '@/lib/trendView';
 import { cn } from '@/lib/utils';
 import { AnalysisPanel } from './AnalysisPanel';
 import { BottomPanel, Divider } from './BottomPanel';
@@ -45,7 +45,7 @@ import { ReadingsTable } from './ReadingsTable';
 import { SavedViews } from './SavedViews';
 import { TAG_DRAG, TagPicker } from './TagPicker';
 import { HandTools, LiveSwitch, PeriodTools } from './TrendToolbar';
-import { useChartBox, useFullscreen, useKept, useWide } from './useChartBox';
+import { useChartBox, useCoarse, useFullscreen, useKept, useWide } from './useChartBox';
 import { useForecasts } from './useForecasts';
 import { usePicture } from './usePicture';
 import { useRoom } from './useRoom';
@@ -53,6 +53,8 @@ import { ViewOptions } from './ViewOptions';
 
 /** The panel under the chart is as high as what is in it, until somebody moves its edge. */
 const AS_NEEDED = -1;
+/** Under a finger, on a panel as wide as a desk's screen. */
+const TOUCH = 'pointer-coarse:[&>button]:h-11 pointer-coarse:[&>button]:min-w-11';
 const NO_MEASURE: Measure = { a: null, b: null };
 
 /** The trend of one organization, for one user: with another of either it begins again. */
@@ -63,7 +65,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const { own } = state, keep = () => dispatch({ type: 'keep' });
     const { view } = state;
     const theme = useChartTheme();
-    const phone = usePhone(), wide = useWide();
+    const phone = usePhone(), wide = useWide(), coarse = useCoarse();
     const canExport = useCanExport();
     const modules = useOrgModules(orgId);
     const forecasting = modules === null || modules.has('forecast');
@@ -123,8 +125,9 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const names = useCallback((id: number) => pens.find(p => p.id === id)?.label ?? `#${id}`, [pens]);
     const paths = useCallback((id: number) => data.tags.get(id)?.path ?? listed.byId.get(id)?.path ?? '', [data.tags, listed.byId]);
     const gateways = useMemo(() => [...new Set(ids.flatMap(id => listed.byId.get(id)?.gatewayId ?? []))], [ids, listed.byId]);
-    const events = useTrendMarks({ orgId, ids, gateways, answer, show: view.show, names });
-    const { marks } = events;
+    const events = useTrendMarks({ orgId, ids, gateways, answer, show: view.show, listed: view.tab === 'events', names });
+    const { marks: happened } = events;
+    const marks = useMemo(() => onChart(happened, view.show), [happened, view.show]);
     const markRows = (['alarm', 'outage', 'note'] as const).filter(k => marks.some(m => m.kind === k));
 
     const shown = answer && { from: answer.start, to: answer.end };
@@ -185,8 +188,9 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
         dispatch({ type: 'pen', id, change });
     };
     const share = async () => {
-        // Whoever opens it sees these instants, and not their own last hour.
-        const ok = await copyText(window.location.href);
+        // Live it stays live. Standing still, whoever opens it sees these instants, and not their own last hour or yesterday.
+        const still = view.live ? query : encodeView({ ...view, period: { from: Math.round(stage.window.from), to: Math.round(stage.window.to) } });
+        const ok = await copyText(`${window.location.origin}${window.location.pathname}?${still}`);
         if (ok) toast.success(t('trendPage.link_copied')); else toast.error(t('trendPage.link_failed'));
     };
     const picture = usePicture({ spec, stage, marks, stats: stats.stats, title: opened?.name ?? t('trendPage.title'), paths });
@@ -236,7 +240,8 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
         onPen: changePen, onScale: (key, mode) => dispatch({ type: 'scale', key, mode }), onRemove: id => dispatch({ type: 'remove', ids: [id] }),
         onMove: (id, to) => dispatch({ type: 'move', id, to }), onHighlight: setHighlighted,
     };
-    const needed = view.tab === 'pens' ? 84 + (view.compare === 'off' ? 41 : 48) * Math.min(5, pens.length) + (measure.a !== null || measure.b !== null ? 41 : 0) : 330;
+    const row = coarse ? 53 : view.compare === 'off' ? 41 : 48;
+    const needed = view.tab === 'pens' ? 84 + row * Math.min(5, pens.length) + (measure.a !== null || measure.b !== null ? 41 : 0) : 330;
     const panelHeight = Math.min(panel === AS_NEEDED ? needed : panel, Math.max(0, (full ? window.innerHeight : room) - 330));
 
     return (
@@ -260,12 +265,12 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                 <>
                     <PageHeader className="shrink-0 items-center" title={t('trendPage.title')}
                         actions={(
-                            <>
+                            <div className={cn('flex flex-wrap items-center gap-2', TOUCH)}>
                                 {savedViews}
                                 {canExport && <Button variant="outline" disabled={empty} onClick={() => setExporting(true)}><Download size={16} />{t('trendPage.export')}</Button>}
                                 {more}
                                 <IconButton variant="outline" icon={full ? Minimize2 : Maximize2} label={t(full ? 'trendPage.full_off' : 'trendPage.full_on')} onClick={toggleFull} />
-                            </>
+                            </div>
                         )}>
                         {!own && (
                             <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
@@ -275,7 +280,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                             </p>
                         )}
                     </PageHeader>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <div className={cn('flex shrink-0 flex-wrap items-center gap-2', TOUCH)}>
                         {periodTools}
                         {liveSwitch}
                         {hands}
@@ -319,7 +324,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                                     ) : null)}
                                     readings={() => (shown ? <ReadingsTable pens={colors} period={shown} tz={tz} onInstant={go} /> : null)}
                                     events={() => (
-                                        <EventsPanel marks={marks} now={serverNow()} tz={tz} loading={events.loading} error={events.error} tooMany={events.tooMany}
+                                        <EventsPanel marks={happened} now={serverNow()} tz={tz} loading={events.loading} error={events.error} tooMany={events.tooMany}
                                             onRetry={() => { events.renewAlarms(); events.renewNotes(); data.refetch(); }} onAdd={() => newNote()}
                                             onGo={m => look(around(m.from, m.to ?? (m.open ? null : m.from), serverNow()))} onNote={goMark} />
                                     )} />

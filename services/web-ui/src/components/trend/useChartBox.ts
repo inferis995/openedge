@@ -31,6 +31,9 @@ function media(query: string) {
 const wide = media('(min-width: 1024px)');
 /** There is room for the list of tags beside the chart. */
 export const useWide = () => useSyncExternalStore(wide.subscribe, wide.matches, () => true);
+const coarse = media('(pointer: coarse)');
+/** Touched with a finger: what is pressed is bigger. */
+export const useCoarse = () => useSyncExternalStore(coarse.subscribe, coarse.matches, () => false);
 
 type Wide<T> = T extends number ? number : boolean;
 /** A preference of this browser: how the page is arranged. */

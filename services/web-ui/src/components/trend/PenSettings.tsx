@@ -34,7 +34,7 @@ export function PenSettings({ pen, pens, series, tagLine, scale, range, shown, s
     return (
         <Popover>
             <PopoverTrigger asChild>
-                <IconButton icon={Settings2} size="sm" label={t('trendPage.pen_settings', { name: pen.label })} className="max-sm:size-11" />
+                <IconButton icon={Settings2} size="sm" label={t('trendPage.pen_settings', { name: pen.label })} className="max-sm:size-11 pointer-coarse:size-11" />
             </PopoverTrigger>
             <PopoverContent align="end" className="max-h-[min(34rem,var(--radix-popover-content-available-height))] overflow-y-auto">
                 <div className="grid gap-4">
@@ -47,7 +47,7 @@ export function PenSettings({ pen, pens, series, tagLine, scale, range, shown, s
                                 return (
                                     <button key={i} type="button" role="radio" aria-checked={on} aria-label={t('trendPage.color_n', { n: i + 1 })}
                                         onClick={() => onChange({ slot: slotOf(i, pen, pens) })} style={{ background: colorOf({ series }, i) }}
-                                        className={cn('flex size-8 items-center justify-center rounded-md text-white max-sm:size-11', on && 'ring-2 ring-ring ring-offset-2 ring-offset-popover')}>
+                                        className={cn('flex size-8 items-center justify-center rounded-md text-white max-sm:size-11 pointer-coarse:size-11', on && 'ring-2 ring-ring ring-offset-2 ring-offset-popover')}>
                                         {on && <Check size={20} />}
                                     </button>
                                 );
@@ -84,7 +84,7 @@ export function PenSettings({ pen, pens, series, tagLine, scale, range, shown, s
 
 function Toggle({ id, checked, onChange, label }: { id: string; checked: boolean; onChange: (v: boolean) => void; label: string }) {
     return (
-        <label htmlFor={id} className="flex min-h-8 cursor-pointer items-center justify-between gap-3 text-sm max-sm:min-h-11">
+        <label htmlFor={id} className="flex min-h-8 cursor-pointer items-center justify-between gap-3 text-sm max-sm:min-h-11 pointer-coarse:min-h-11">
             {label}
             <Switch id={id} checked={checked} onCheckedChange={onChange} />
         </label>

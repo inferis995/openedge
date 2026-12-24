@@ -63,7 +63,7 @@ function Row({ kind, name, scene, marks, now, spec, onPoint, onMark }: {
                                             <p className="text-xs text-muted-foreground">{when(m, now, spec)}</p>
                                             {m.source && <p className="break-words text-xs text-muted-foreground">{m.source}</p>}
                                             {onMark && (
-                                                <button type="button" className="mt-1 text-sm font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11" onClick={() => onMark(m)}>
+                                                <button type="button" className="mt-1 text-sm font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11" onClick={() => onMark(m)}>
                                                     {m.note?.editable ? t('trendPage.note_edit') : t('trendPage.go_there')}
                                                 </button>
                                             )}

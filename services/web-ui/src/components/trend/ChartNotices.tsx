@@ -53,7 +53,7 @@ export function ChartNotices({ orgId, ids, answer, error, loading, fetching, off
             {/* Beside the name of the first lane, where there is no curve. */}
             <div className="pointer-events-none absolute right-2 top-0.5 z-10 flex max-w-[70%] flex-col items-end gap-1 text-xs *:pointer-events-auto *:rounded-md *:border *:bg-card *:px-2 *:py-0.5">
                 {!error && offline && <p className="border-status-warning/35 text-status-warning" role="status">{t('trendPage.live_lost')}</p>}
-                {unread && there.value && <p role="status">{text}{go('ml-2 font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11')}</p>}
+                {unread && there.value && <p role="status">{text}{go('ml-2 font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11')}</p>}
             </div>
             {unread && !there.value && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">

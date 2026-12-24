@@ -46,7 +46,7 @@ export function EventsPanel({ marks, now, tz, loading, error, tooMany, onRetry, 
                         {rows.slice(0, SHOWN).map(m => (
                             <TableRow key={m.id}>
                                 <TableCell className="whitespace-nowrap py-1.5">
-                                    <button type="button" className="font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11" title={t('trendPage.go_there')} onClick={() => onGo(m)}>
+                                    <button type="button" className="font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11" title={t('trendPage.go_there')} onClick={() => onGo(m)}>
                                         {formatInstant(m.from, tz, i18n.language, 'second', now)}
                                     </button>
                                 </TableCell>
@@ -63,7 +63,7 @@ export function EventsPanel({ marks, now, tz, loading, error, tooMany, onRetry, 
                                     </div>
                                 </TableCell>
                                 <TableCell className={cn('py-1.5', !m.note?.editable && 'max-sm:hidden!')}>
-                                    {m.note?.editable && <IconButton icon={Pencil} size="sm" className="max-sm:size-11" label={t('trendPage.note_edit')} onClick={() => onNote(m)} />}
+                                    {m.note?.editable && <IconButton icon={Pencil} size="sm" className="max-sm:size-11 pointer-coarse:size-11" label={t('trendPage.note_edit')} onClick={() => onNote(m)} />}
                                 </TableCell>
                             </TableRow>
                         ))}

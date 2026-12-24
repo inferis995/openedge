@@ -103,7 +103,7 @@ function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: Ch
                         onDragStart={e => { e.dataTransfer.setData(PEN_DRAG, String(pen.id)); e.dataTransfer.effectAllowed = 'move'; }}>
                         <GripVertical size={16} />
                     </span>
-                    <IconButton icon={pen.hidden ? EyeOff : Eye} size="sm" aria-pressed={!pen.hidden}
+                    <IconButton icon={pen.hidden ? EyeOff : Eye} size="sm" className="pointer-coarse:size-11" aria-pressed={!pen.hidden}
                         label={t(pen.hidden ? 'trendPage.show_pen' : 'trendPage.hide_pen', { name: pen.label })} onClick={() => p.onPen(pen.id, { hidden: !pen.hidden })} />
                     <PenStroke color={colorOf(spec.theme, pen.slot)} slot={pen.slot} width={pen.width + 1} className={cn(pen.hidden && 'opacity-30')} />
                 </span>
@@ -125,12 +125,12 @@ function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: Ch
             <TableCell className="py-1">
                 <span className="flex justify-end">
                     {/* A finger does not drag a row: it scrolls. */}
-                    <IconButton icon={ArrowUp} size="sm" className="hidden pointer-coarse:inline-flex" disabled={index === 0} label={t('trendPage.move_up', { name: pen.label })} onClick={() => p.onMove(pen.id, index - 1)} />
-                    <IconButton icon={ArrowDown} size="sm" className="hidden pointer-coarse:inline-flex" disabled={index === spec.pens.length - 1} label={t('trendPage.move_down', { name: pen.label })} onClick={() => p.onMove(pen.id, index + 1)} />
+                    <IconButton icon={ArrowUp} size="sm" className="hidden size-11 pointer-coarse:inline-flex" disabled={index === 0} label={t('trendPage.move_up', { name: pen.label })} onClick={() => p.onMove(pen.id, index - 1)} />
+                    <IconButton icon={ArrowDown} size="sm" className="hidden size-11 pointer-coarse:inline-flex" disabled={index === spec.pens.length - 1} label={t('trendPage.move_down', { name: pen.label })} onClick={() => p.onMove(pen.id, index + 1)} />
                     <PenSettings pen={pen} pens={spec.pens} series={spec.theme.series} tagLine={pen.line ? undefined : p.tags.get(pen.id)?.line} scale={spec.scales[f.key]} range={f.own}
                         shown={f.range ? [f.range.min, f.range.max] : null} sharesScale={(f.range?.pens.length ?? 0) > 1}
                         onChange={c => p.onPen(pen.id, c)} onScale={m => p.onScale(f.key, m)} />
-                    <IconButton icon={Trash2} size="sm" label={t('trendPage.remove_pen', { name: pen.label })} onClick={() => p.onRemove(pen.id)} />
+                    <IconButton icon={Trash2} size="sm" className="pointer-coarse:size-11" label={t('trendPage.remove_pen', { name: pen.label })} onClick={() => p.onRemove(pen.id)} />
                 </span>
             </TableCell>
         </>

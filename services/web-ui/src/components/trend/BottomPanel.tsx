@@ -60,7 +60,7 @@ export function BottomPanel({ tab, onTab, measure, onMeasure, onLook, table, ana
                             <Button size="sm" variant="ghost" onClick={() => onLook({ from: Math.min(a, b), to: Math.max(a, b) })}>{t('trendPage.zoom_between')}</Button>
                         </>
                     )}
-                    <IconButton icon={X} size="sm" className="ml-auto max-sm:size-11" label={t('trendPage.measure_off')} onClick={() => onMeasure({ a: null, b: null })} />
+                    <IconButton icon={X} size="sm" className="ml-auto max-sm:size-11 pointer-coarse:size-11" label={t('trendPage.measure_off')} onClick={() => onMeasure({ a: null, b: null })} />
                 </div>
             )}
             <div role="tabpanel" aria-label={t(shown === 'pens' ? 'trendPage.tab_pens' : shown === 'analysis' ? 'trendPage.tab_analysis' : shown === 'readings' ? 'trendPage.tab_readings' : 'trendPage.tab_events')}
