@@ -272,7 +272,7 @@ func (cfg *Config) backup(ctx context.Context, _ Levels) []State {
 }
 
 func backupState(enabled bool, interval time.Duration, last, installed, now time.Time) State {
-	s := State{Key: KeyBackup}
+	s := State{Key: KeyBackup, Value: "-"}
 	if !last.IsZero() {
 		s.Value = last.UTC().Format("2006-01-02 15:04 UTC")
 	}

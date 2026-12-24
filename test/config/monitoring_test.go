@@ -67,7 +67,7 @@ func TestEveryAlertSaysWhatToDo(t *testing.T) {
 		headings[strings.ToLower(m[1])] = true
 	}
 	var tests strings.Builder
-	files, err := filepath.Glob(filepath.Join(root, "monitoring/tests/*.yml"))
+	files, err := filepath.Glob(filepath.Join(root, "monitoring", "tests", "*.yml"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no unit tests of the rules: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestRulesAndDashboardsReadMetricsThatExist(t *testing.T) {
 	for _, r := range alertRules(t, root) {
 		check("alert "+r.Alert, r.Expr)
 	}
-	files, err := filepath.Glob(filepath.Join(root, "monitoring/grafana/dashboards/*.json"))
+	files, err := filepath.Glob(filepath.Join(root, "monitoring", "grafana", "dashboards", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no dashboards: %v", err)
 	}

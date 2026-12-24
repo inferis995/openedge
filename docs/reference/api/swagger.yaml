@@ -2370,7 +2370,7 @@ paths:
             $ref: '#/definitions/internal_handlers.SystemProblemsResponse'
       security:
       - BearerAuth: []
-      summary: 'The server''s own checks: what is broken now, and what was'
+      summary: 'The server''s own checks: what is broken now, and what was.'
       tags:
       - System
 swagger: "2.0"

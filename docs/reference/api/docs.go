@@ -2599,7 +2599,7 @@ const docTemplate = `{
                 "tags": [
                     "System"
                 ],
-                "summary": "The server's own checks: what is broken now, and what was",
+                "summary": "The server's own checks: what is broken now, and what was.",
                 "responses": {
                     "200": {
                         "description": "OK",

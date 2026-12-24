@@ -18,12 +18,12 @@ type SystemProblemsResponse struct {
 
 // SystemProblems answers how the server's own checks stand.
 //
-// @Summary      The server's own checks: what is broken now, and what was
 // @Tags         System
 // @Produce      json
 // @Success      200  {object}  SystemProblemsResponse
 // @Security     BearerAuth
 // @Router       /system/problems [get]
+// @Summary      The server's own checks: what is broken now, and what was.
 func SystemProblems(w *selfcheck.Watcher, store *selfcheck.DBStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		out := SystemProblemsResponse{Checks: w.Status(), Recent: []selfcheck.Problem{}}

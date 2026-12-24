@@ -45,8 +45,10 @@ export const SelfCheckSection = () => {
                             <LevelIcon level={c.level} />
                             <span className={bad(c) ? 'font-medium' : undefined}>{name(c.key)}</span>
                             <span className="ml-auto text-right text-xs text-muted-foreground">
-                                {c.level === 'unknown' ? t('diagnosticsPage.selfcheck.unknown') : c.value}
-                                {c.since && ` — ${t('diagnosticsPage.selfcheck.since', { when: when(c.since) })}`}
+                                {[
+                                    c.level === 'unknown' ? t('diagnosticsPage.selfcheck.unknown') : c.value,
+                                    c.since && t('diagnosticsPage.selfcheck.since', { when: when(c.since) }),
+                                ].filter(Boolean).join(' — ')}
                             </span>
                         </li>
                     ))}
