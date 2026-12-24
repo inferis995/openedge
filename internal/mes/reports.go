@@ -552,7 +552,8 @@ func pct2(p *float64, lang string) reports.Cell {
 
 // interconnectionBlock: for each machine, the evidence that it exchanges
 // data with the factory's information system: the tags read from it and
-// their protocol, the first and last value of the period and how many, the
+// their protocol, the first and last good value of the period and how many (the
+// row an outage leaves in the history comes from nobody), the
 // orders that reached it from the ERP and the confirmations returned, the
 // setpoints and recipes sent to it.
 func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionParams, doc *rdoc, b *reports.Block) error {
@@ -561,9 +562,9 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionPa
 		SELECT a.id, a.name, COALESCE(a.equipment_type, ''),
 			COUNT(DISTINCT t.id),
 			COALESCE(string_agg(DISTINCT g.driver_type, ', '), ''),
-			(SELECT MIN(h.time) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.time >= $2 AND h.time < $3),
-			(SELECT MAX(h.time) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.time >= $2 AND h.time < $3),
-			(SELECT COUNT(*) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.time >= $2 AND h.time < $3)
+			(SELECT MIN(h.time) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.quality < 2 AND h.time >= $2 AND h.time < $3),
+			(SELECT MAX(h.time) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.quality < 2 AND h.time >= $2 AND h.time < $3),
+			(SELECT COUNT(*) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.quality < 2 AND h.time >= $2 AND h.time < $3)
 		FROM assets a
 		LEFT JOIN asset_tags at ON at.asset_id = a.id
 		LEFT JOIN tags t ON t.id = at.tag_id
