@@ -35,7 +35,7 @@ export function OEEHistoryChart({ line, period, target }: { line: number | null;
                         : !data || !known ? <EmptyState icon={Gauge} title={t('oee.history_empty')} description={t('oee.history_empty_hint')} />
                             : (
                                 <div className={cn(isPlaceholderData && 'opacity-60')}>
-                                    <Curves data={data} bucket={bucket} target={target} />
+                                    <Curves data={data} target={target} />
                                 </div>
                             )}
                 <PlantClock tz={data?.tz} at={data?.to} />
@@ -44,7 +44,7 @@ export function OEEHistoryChart({ line, period, target }: { line: number | null;
     );
 }
 
-function Curves({ data, bucket, target }: { data: OEEHistoryAnswer; bucket: 'hour' | 'day'; target?: number }) {
+function Curves({ data, target }: { data: OEEHistoryAnswer; target?: number }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
     const theme = useChartTheme();
@@ -57,7 +57,7 @@ function Curves({ data, bucket, target }: { data: OEEHistoryAnswer; bucket: 'hou
         return alone ? <circle key={index} cx={cx} cy={cy} r={3} fill={colour} /> : <g key={index} />;
     };
     return (
-        <div role="img" aria-label={t('oee.chart_label', { from: dayOf(points[0]?.row.date ?? data.from.slice(0, 10), lang), to: dayOf(data.to.slice(0, 10), lang) })}>
+        <div role="img" aria-label={t('oee.chart_label', { from: dayOf(data.rows[0]?.date ?? data.from.slice(0, 10), lang), to: dayOf(data.to.slice(0, 10), lang) })}>
             <ResponsiveContainer width="100%" height={340}>
                 <LineChart data={points} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
                     <CartesianGrid stroke={theme.grid} vertical={false} />
@@ -65,8 +65,11 @@ function Curves({ data, bucket, target }: { data: OEEHistoryAnswer; bucket: 'hou
                         tickFormatter={(at: number) => onClock(at, data.tz, lang, { day: '2-digit', month: '2-digit' })} />
                     <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} {...axis} axisLine={false} tickFormatter={(v: number) => `${v}%`} />
                     <Tooltip cursor={{ stroke: theme.muted }} isAnimationActive={false}
-                        content={({ active, payload }) => (active && payload?.[0] ? <Told row={(payload[0].payload as OEETrendPoint).row} tz={data.tz} colours={theme.series} /> : null)} />
-                    <Legend iconType="plainline" wrapperStyle={{ fontSize: 14, paddingTop: 8 }} formatter={(name) => <span className="text-foreground">{name}</span>} />
+                        content={({ active, payload }) => {
+                            const row = (payload?.[0]?.payload as OEETrendPoint | undefined)?.row;
+                            return active && row ? <Told row={row} tz={data.tz} colours={theme.series} /> : null;
+                        }} />
+                    <Legend itemSorter={(item) => KEYS.findIndex((key) => key === item.dataKey)} iconType="plainline" wrapperStyle={{ fontSize: 14, paddingTop: 8 }} formatter={(name) => <span className="text-foreground">{name}</span>} />
                     {target !== undefined && target > 0 && (
                         <ReferenceLine y={target} stroke={theme.text} strokeDasharray="4 4"
                             label={{ value: t('oee.target_line', { value: formatNumber(target, 0, lang) }), position: 'insideBottomLeft', fontSize: 13, fill: theme.text }} />

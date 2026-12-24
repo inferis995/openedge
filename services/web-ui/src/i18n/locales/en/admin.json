@@ -407,7 +407,7 @@
     "alarms_per_day": "Alarms per day",
     "per_day_unit": "/d",
     "open_critical": "Active critical alarms",
-    "bad_quality": "Tags in error (1 h)",
+    "bad_quality": "Tags in error",
     "writes_min": "Minimum PLC writes (24 h)",
     "recipes_min": "Minimum recipe loads (24 h)",
     "logins_min": "Minimum logins (24 h)",

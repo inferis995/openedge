@@ -18,20 +18,18 @@ type OEEHierarchyNode struct {
 	Snapshot OEESnapshot        `json:"snapshot"`
 	Children []OEEHierarchyNode `json:"children,omitempty"`
 
-	lines []oeeMeasure
+	lines linesNow
 }
 
 // add puts a node, and the lines under it, under this one.
-func (n *OEEHierarchyNode) add(child *OEEHierarchyNode, of ...oeeMeasure) {
+func (n *OEEHierarchyNode) add(child *OEEHierarchyNode, profiles []OEEProfile, measures []oeeMeasure) {
 	n.Children = append(n.Children, *child)
-	n.lines = append(n.lines, of...)
+	n.lines.profiles = append(n.lines.profiles, profiles...)
+	n.lines.measures = append(n.lines.measures, measures...)
 }
 
 // sum works out the node's OEE from the lines under it, however deep.
-func (n *OEEHierarchyNode) sum() {
-	all := lines(n.lines)
-	n.Snapshot = all.snapshot()
-}
+func (n *OEEHierarchyNode) sum() { n.Snapshot = n.lines.together() }
 
 type areaPlace struct {
 	name, site string
@@ -100,7 +98,7 @@ func oeeTree(now *linesNow, where map[int]areaPlace) (sites []OEEHierarchyNode, 
 			if unassigned == nil {
 				unassigned = &OEEHierarchyNode{NodeType: "area"}
 			}
-			unassigned.add(&line, now.measures[i])
+			unassigned.add(&line, now.profiles[i:i+1], now.measures[i:i+1])
 			continue
 		}
 		area := byArea[*p.AreaID]
@@ -109,7 +107,7 @@ func oeeTree(now *linesNow, where map[int]areaPlace) (sites []OEEHierarchyNode, 
 			byArea[*p.AreaID] = area
 			order = append(order, *p.AreaID)
 		}
-		area.add(&line, now.measures[i])
+		area.add(&line, now.profiles[i:i+1], now.measures[i:i+1])
 	}
 	if unassigned != nil {
 		unassigned.sum()
@@ -126,7 +124,7 @@ func oeeTree(now *linesNow, where map[int]areaPlace) (sites []OEEHierarchyNode, 
 		}
 		area := byArea[id]
 		area.sum()
-		sites[i].add(area, area.lines...)
+		sites[i].add(area, area.lines.profiles, area.lines.measures)
 	}
 	for i := range sites {
 		sites[i].sum()

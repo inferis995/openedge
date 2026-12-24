@@ -14,8 +14,8 @@ export function OEEFigure({ value, decimals = 1, className }: { value: number | 
     );
 }
 
-/** One of the three factors, or in a word why it is not there. */
-export function Factor({ value, source, worst = false }: { value: number | null; source?: OEESource; worst?: boolean }) {
+/** One of the three factors, or in a word why it is not there. `plain`: the figure alone, where nobody can ask for more. */
+export function Factor({ value, source, worst = false, plain = false }: { value: number | null; source?: OEESource; worst?: boolean; plain?: boolean }) {
     const { t, i18n } = useTranslation();
     if (value === null) {
         if (source !== 'none' && source !== 'no-data') return <span className="text-muted-foreground">{MISSING}</span>;
@@ -26,7 +26,7 @@ export function Factor({ value, source, worst = false }: { value: number | null;
     return (
         <span className={cn(worst ? 'font-semibold' : 'text-muted-foreground')} title={guessed ? t(`oee.source_${source}_hint`) : undefined}>
             {formatPercent(value, 0, i18n.language)}
-            {guessed && <span className="font-normal text-muted-foreground"> {t('oee.estimated')}</span>}
+            {guessed && !plain && <span className="font-normal text-muted-foreground"> {t('oee.estimated')}</span>}
         </span>
     );
 }

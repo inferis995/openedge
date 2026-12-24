@@ -29,8 +29,10 @@ export function OEEPanel({ overview, error, onRetry }: { overview?: OEEOverview 
         ...(total ? [{ key: 'total', name: t(profiles.length > 0 ? 'oee.all_lines' : 'oee.plant'), o: total, strong: true }] : []),
         ...profiles.map((p) => ({ key: String(p.profile_id), name: p.name, detail: p.area_name, o: p.snapshot })),
     ];
-    const hours = (lines[0]?.o.window_minutes ?? 0) / 60;
+    // 0: every line has a window of its own.
+    const hours = (total?.window_minutes ?? 0) / 60;
     const target = total?.target;
+    const targets = new Set(lines.map((l) => l.o.target));
 
     return (
         <Card>
@@ -47,9 +49,9 @@ export function OEEPanel({ overview, error, onRetry }: { overview?: OEEOverview 
                         <div>
                             <OEETable lines={lines} />
                             <p className="mt-3 text-xs text-muted-foreground">
-                                {target !== undefined
-                                    ? t('oee.notch_target', { value: formatPercent(target, 0, i18n.language) })
-                                    : t('oee.notch_reference', { value: OEE_REFERENCE })}
+                                {target === undefined ? t('oee.notch_reference', { value: OEE_REFERENCE })
+                                    : targets.size === 1 ? t('oee.notch_target', { value: formatPercent(target, Number.isInteger(target) ? 0 : 1, i18n.language) })
+                                        : t('oee.notch_targets')}
                             </p>
                             {overview?.mode === 'legacy' && (
                                 <p className="mt-1 text-xs text-muted-foreground">

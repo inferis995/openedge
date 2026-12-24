@@ -71,14 +71,22 @@ export function oeeRemarks(o: Pick<OEESnapshot, 'coverage' | 'notes' | 'oee' | '
 
 export interface OEETrendPoint extends Record<'oee' | OEEFactor, number | null> {
     at: number;
-    row: OEEHistoryRow;
+    /** null: a stretch the history says nothing about, such as a night without a shift. */
+    row: OEEHistoryRow | null;
 }
 
-/** The rows of a history as the points of a chart: what is not known is a hole in the line. */
-export const trendPoints = (rows: OEEHistoryRow[]): OEETrendPoint[] => rows.map((row) => ({
-    at: Date.parse(row.bucket_start), row,
-    oee: row.oee, availability: row.availability, performance: row.performance, quality: row.quality,
-}));
+/** The rows of a history as the points of a chart: what is not known, or not there, is a hole in the line. */
+export function trendPoints(rows: OEEHistoryRow[]): OEETrendPoint[] {
+    const out: OEETrendPoint[] = [];
+    let end = Infinity;
+    for (const row of rows) {
+        const at = Date.parse(row.bucket_start);
+        if (at > end) out.push({ at: end, row: null, oee: null, availability: null, performance: null, quality: null });
+        out.push({ at, row, oee: row.oee, availability: row.availability, performance: row.performance, quality: row.quality });
+        end = row.bucket_end ? Date.parse(row.bucket_end) : Infinity;
+    }
+    return out;
+}
 
 /** Between two holes a line has nothing to join: such a point is drawn as a dot. */
 export const standsAlone = (points: OEETrendPoint[], i: number, key: 'oee' | OEEFactor): boolean =>
@@ -146,3 +154,7 @@ export function dayTicks(from: number, to: number, tz: string, most: number): nu
     }
     return out;
 }
+
+/** A list a few at a time. */
+export const pagesOf = <T>(list: T[], per: number): T[][] =>
+    Array.from({ length: Math.ceil(list.length / per) }, (_, i) => list.slice(i * per, (i + 1) * per));

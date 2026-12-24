@@ -178,7 +178,6 @@ type linesNow struct {
 	profiles []OEEProfile
 	measures []oeeMeasure
 	legacy   *OEESnapshot
-	target   float64
 }
 
 // linesOf works out every line of an organization over its window ending
@@ -217,12 +216,47 @@ func (h *OEEHandler) measureLines(ctx context.Context, org *int, now time.Time) 
 			return nil, fmt.Errorf("%s: %w", profiles[i].Name, err)
 		}
 	}
-	settings, err := h.settings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out.target = settings.number("oee_target")
 	return out, nil
+}
+
+// together is what the lines do taken as one.
+func (now *linesNow) together() OEESnapshot {
+	all := lines(now.measures)
+	s := all.snapshot()
+	s.WindowMinutes, s.Target = now.aim()
+	return s
+}
+
+// aim is what all the lines together are held to: the window they share, 0
+// when each has its own, and their targets, each weighing as much as the time
+// planned for the line. When every line is on target, so are they together.
+func (now *linesNow) aim() (window int, target *float64) {
+	var sum, weights, plain float64
+	n := 0
+	for i := range now.profiles {
+		p := &now.profiles[i]
+		if i == 0 {
+			window = p.WindowMinutes
+		} else if window != p.WindowMinutes {
+			window = 0
+		}
+		if p.TargetOEE <= 0 {
+			continue
+		}
+		n++
+		plain += p.TargetOEE
+		sum += p.TargetOEE * now.measures[i].Planned
+		weights += now.measures[i].Planned
+	}
+	switch {
+	case weights > 0:
+		sum /= weights
+	case n > 0:
+		sum = plain / float64(n)
+	default:
+		return window, nil
+	}
+	return window, &sum
 }
 
 // Snapshot GET /api/oee — every line now, and all of them together.
@@ -253,12 +287,7 @@ func (h *OEEHandler) overviewFor(org *int) (OEEOverview, error) {
 			Snapshot: cfg.live(&now.measures[i]),
 		})
 	}
-	all := lines(now.measures)
-	rollup := all.snapshot()
-	rollup.WindowMinutes = now.profiles[0].WindowMinutes
-	if now.target > 0 {
-		rollup.Target = &now.target
-	}
+	rollup := now.together()
 	out.Rollup = &rollup
 	return out, nil
 }

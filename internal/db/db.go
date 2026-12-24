@@ -150,6 +150,7 @@ func runAutoMigrations(db Execer) {
 	// from System → Notifications in the UI; the dispatcher loads these
 	// settings on first use and re-reads them once a minute so admin edits
 	// take effect without restarting core-api.
+	renameSetting(context.Background(), db, "kpi_target_bad_quality_1h", "kpi_target_bad_quality")
 	notifSeed := `
 	INSERT INTO global_settings (key, value, description) VALUES
 		('notif_email_enabled', 'false', 'When true, alarm events are dispatched as plain-text email.'),

@@ -12,8 +12,8 @@ export function formatKpi(v: number | null | undefined, decimals: number | undef
 const WELL_KNOWN = 95;
 
 /** What is written under a KPI: why it has no value, how much of its period is known, or its target. */
-export function kpiRemark(k: Pick<KPIWidget, 'value' | 'note' | 'coverage'>): { key: KPINote | 'unknown' | 'coverage' } | null {
-    if (k.value === null || k.value === undefined) return { key: k.note ?? 'unknown' };
+export function kpiRemark(k: { value: number | null; note?: KPINote; coverage?: number | null }): { key: KPINote | 'unknown' | 'coverage' } | null {
+    if (k.value === null) return { key: k.note ?? 'unknown' };
     if (k.coverage !== undefined && k.coverage !== null && k.coverage < WELL_KNOWN) return { key: 'coverage' };
     return null;
 }
@@ -22,4 +22,18 @@ export function kpiRemark(k: Pick<KPIWidget, 'value' | 'note' | 'coverage'>): { 
 export function kpiChange(k: Pick<KPIWidget, 'trend' | 'delta_pct' | 'good_when'>): { up: boolean; pct: number; bad: boolean } | null {
     if (k.trend === 'flat' || k.delta_pct === null || k.delta_pct === undefined) return null;
     return { up: k.trend === 'up', pct: Math.abs(k.delta_pct), bad: k.good_when !== 'flat' && k.trend !== k.good_when };
+}
+
+/** Whether a figure is what it should be; undefined without a target or a figure. */
+export function onTarget(v: number | null, target: number | null | undefined, goodWhen: 'up' | 'down'): boolean | undefined {
+    if (v === null || target === null || target === undefined) return undefined;
+    return goodWhen === 'up' ? v >= target : v <= target;
+}
+
+/** The words for the period of a KPI: "Oggi", "Ultime 8 ore", "Ultimi 7 giorni". */
+export function kpiPeriod(period: 'rolling' | 'day' | 'week' | 'month', windowMinutes: number): { key: string; count?: number } {
+    if (period !== 'rolling') return { key: `customKpis.period_${period}` };
+    if (windowMinutes > 1440 && windowMinutes % 1440 === 0) return { key: 'customKpis.last_days', count: windowMinutes / 1440 };
+    if (windowMinutes % 60 === 0) return { key: 'customKpis.last_hours', count: windowMinutes / 60 };
+    return { key: 'customKpis.last_minutes', count: windowMinutes };
 }

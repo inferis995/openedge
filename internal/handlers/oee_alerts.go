@@ -82,10 +82,8 @@ func scanAlertRule(sc interface{ Scan(...interface{}) error }) (AlertRule, error
 	return r, err
 }
 
-// ListAlertRules GET /api/oee/alert-rules — the caller's organization's
-// rules (every organization's for the global administrator with none
-// selected). The list had no organization: every admin saw, and could
-// change, every organization's rules.
+// List GET /api/oee/alert-rules — the caller's organization's rules (every
+// organization's for the global administrator with none selected).
 func (h *AlertsHandler) List(c *gin.Context) {
 	rows, err := h.db.QueryContext(c.Request.Context(), `
 		SELECT `+alertRuleColumns+`
@@ -93,15 +91,22 @@ func (h *AlertsHandler) List(c *gin.Context) {
 		WHERE ($1::int IS NULL OR org_id = $1)
 		ORDER BY profile_id NULLS FIRST, id`, oeeOrg(c))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		oeeFailed(c, "OEE alert rules", err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []AlertRule{}
 	for rows.Next() {
-		if r, err := scanAlertRule(rows); err == nil {
-			out = append(out, r)
+		r, err := scanAlertRule(rows)
+		if err != nil {
+			oeeFailed(c, "OEE alert rules", err)
+			return
 		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		oeeFailed(c, "OEE alert rules", err)
+		return
 	}
 	c.JSON(http.StatusOK, out)
 }

@@ -490,7 +490,8 @@ func TestTheHierarchyAddsUp(t *testing.T) {
 		return oeeMeasure{Planned: planned, Known: planned, Run: run, Availability: sourceTag, Performance: sourceNone, Quality: sourceNone}
 	}
 	now := &linesNow{
-		profiles: []OEEProfile{{ID: 1, Name: "A", AreaID: intRef(10)}, {ID: 2, Name: "B", AreaID: intRef(10)}, {ID: 3, Name: "C", AreaID: intRef(11)}, {ID: 4, Name: "D"}},
+		profiles: []OEEProfile{{ID: 1, Name: "A", AreaID: intRef(10), TargetOEE: 80, WindowMinutes: 480}, {ID: 2, Name: "B", AreaID: intRef(10), TargetOEE: 60, WindowMinutes: 480},
+			{ID: 3, Name: "C", AreaID: intRef(11), TargetOEE: 44, WindowMinutes: 480}, {ID: 4, Name: "D"}},
 		measures: []oeeMeasure{measured(480, 480), measured(120, 0), measured(200, 100), measured(60, 30)},
 	}
 	sites, loose := oeeTree(now, map[int]areaPlace{10: {name: "Imbottigliamento", site: "Napoli", siteID: 5}, 11: {name: "Etichette", site: "Napoli", siteID: 5}})
@@ -500,6 +501,11 @@ func TestTheHierarchyAddsUp(t *testing.T) {
 	near(t, "area", sites[0].Children[0].Snapshot.OEE, 80)
 	near(t, "site", sites[0].Snapshot.OEE, 100*580/800.0)
 	near(t, "no area", loose.Snapshot.OEE, 50)
+	near(t, "the area's target", sites[0].Children[0].Snapshot.Target, 76)
+	near(t, "the site's target", sites[0].Snapshot.Target, 68)
+	if w := sites[0].Snapshot.WindowMinutes; w != 480 || loose.Snapshot.Target != nil {
+		t.Errorf("window %d, no target %v", w, loose.Snapshot.Target)
+	}
 }
 
 func TestTheProfilesTag(t *testing.T) {

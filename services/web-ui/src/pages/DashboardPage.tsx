@@ -21,7 +21,6 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { SeverityBadge } from '@/components/alarms/SeverityBadge';
 import { PriorityMark, type PriorityLevel } from '@/components/ui/priority-mark';
 import { MiniColumns, RangeBar } from '@/components/ui/range-bar';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import PinnedSynopticCard from '@/components/synoptics/PinnedSynopticCard';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 import { useTranslation } from 'react-i18next';
@@ -216,9 +215,10 @@ const KPICell = ({ k }: { k: KPIWidget }) => {
     const withUnit = (v: string) => (k.unit && v !== MISSING ? <>{v}<span className="ml-0.5 text-sm font-medium text-muted-foreground">{k.unit}</span></> : v);
     const judged = k.good_when !== 'flat' && !(k.good_when === 'up' && k.target === 0);
     return (
-        <Opens to={kpiDestination(k.key)} className="flex flex-col bg-card px-4 py-3">
+        // Its three rows are the grid's: the figures stand in a line, however long the names are.
+        <Opens to={kpiDestination(k.key)} className="row-span-3 grid grid-rows-subgrid gap-0 border-b border-r px-4 py-3">
             <p className="text-sm leading-snug text-muted-foreground">{kpiLabel(k)}</p>
-            <p className="mt-auto flex items-baseline gap-2 pt-1.5">
+            <p className="flex flex-wrap items-baseline gap-x-2 pt-1.5">
                 <span className={cn('text-2xl font-semibold', k.value === null && 'text-muted-foreground', missed && (k.key === 'open_critical' ? 'text-status-critical' : 'text-status-warning'))}>
                     {withUnit(formatKpi(k.value, k.decimals, language))}
                 </span>
@@ -229,11 +229,12 @@ const KPICell = ({ k }: { k: KPIWidget }) => {
                     </span>
                 )}
             </p>
-            {remark && <p className="mt-0.5 text-xs text-muted-foreground">{t(`dashboardPage.kpi_${remark.key}`, { value: formatPercent(k.coverage, 0, language) })}</p>}
-            <p className="mt-0.5 min-h-[1.125rem] text-xs text-muted-foreground">
-                {k.target !== undefined && judged
-                    && t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${formatKpi(k.target, Number.isInteger(k.target) ? 0 : 2, language)}${k.unit && ` ${k.unit}`}` })}
-            </p>
+            <div className="space-y-0.5 pt-0.5 text-xs text-muted-foreground">
+                {remark && <p>{t(`dashboardPage.kpi_${remark.key}`, { value: formatPercent(k.coverage, 0, language) })}</p>}
+                {k.target !== undefined && judged && (
+                    <p>{t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${formatKpi(k.target, Number.isInteger(k.target) ? 0 : 2, language)}${k.unit && ` ${k.unit}`}` })}</p>
+                )}
+            </div>
         </Opens>
     );
 };
@@ -478,8 +479,10 @@ const DashboardPage = () => {
             {(data.oee || data.oee_error) && modOn('oee') && <OEEPanel overview={data.oee} error={data.oee_error} onRetry={() => void refetch()} />}
 
             {modOn('kpis') && data.kpi.length > 0 && (
-                <Card className="grid grid-cols-2 gap-px overflow-hidden bg-border md:grid-cols-3 xl:grid-cols-6">
-                    {data.kpi.map((k) => <KPICell key={k.key} k={k} />)}
+                <Card className="overflow-hidden">
+                    <div className="-mb-px -mr-px grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+                        {data.kpi.map((k) => <KPICell key={k.key} k={k} />)}
+                    </div>
                 </Card>
             )}
 

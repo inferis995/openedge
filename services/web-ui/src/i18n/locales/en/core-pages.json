@@ -6,7 +6,7 @@
             "writes_24h": "PLC writes (24h)",
             "recipe_loads_24h": "Recipes loaded (24h)",
             "logins_24h": "Sign-ins (24h)",
-            "bad_quality_1h": "Tags in error (1h)"
+            "bad_quality": "Tags in error"
         },
         "activity_write": "PLC write",
         "activity_login": "Sign-in by {{who}}",

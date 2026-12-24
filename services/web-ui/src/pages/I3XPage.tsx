@@ -41,7 +41,7 @@ import {
 } from '@/api/i3x';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from 'sonner';
-import { HistoryPanel, type HistoryPoint } from '@/components/TagHistoryChart';
+import TagHistoryChart from '@/components/TagHistoryChart';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
@@ -234,35 +234,11 @@ function EquipmentTree({
 }
 
 
-// Property history, rendered with the shared HistoryPanel: byte-for-byte the
-// same chrome as the Tags table and the Map popup (header, samples, ranges,
-// refresh, dots). Only the source differs — I3X property history.
+/** The history of a property is that of its tag: the i3X address of one is "tag-" and the tag's number. */
 function PropertyHistoryPanel({ property }: { property: I3XProperty }) {
-    const fetchData = useCallback(
-        async (rangeHours: number): Promise<HistoryPoint[]> => {
-            const to = new Date();
-            const from = new Date(to.getTime() - rangeHours * 3600_000);
-            const res = await i3xApi.getPropertyHistory(
-                property.id,
-                from.toISOString(),
-                to.toISOString(),
-                500,
-            );
-            return (res.items ?? []).map(p => ({
-                t: new Date(p.timestamp).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }),
-                v: p.value,
-            }));
-        },
-        [property.id],
-    );
     return (
         <div className="border-t bg-muted/30 p-4">
-            <HistoryPanel
-                title={property.name}
-                fetchData={fetchData}
-                chartId={`i3xHist-${property.id}`}
-                height={140}
-            />
+            <TagHistoryChart tagId={Number(property.id.replace(/^tag-/, ''))} tagName={property.name} />
         </div>
     );
 }
@@ -879,7 +855,7 @@ export default function I3XPage() {
                                                         )}
                                                         {alarm.status === 'Acknowledged' && (
                                                             <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                                                <BellOff size={10} />
+                                                                <BellOff size={16} />
                                                                 {alarm.ackUser && <span>{alarm.ackUser}</span>}
                                                             </div>
                                                         )}
@@ -1009,7 +985,7 @@ function I3XReference() {
                         ].map(m => (
                             <div key={m.from} className="flex items-center gap-2 text-xs p-2 bg-muted/40 rounded-md">
                                 <code className="text-muted-foreground shrink-0">{m.from}</code>
-                                <ArrowRight size={10} className="text-muted-foreground shrink-0" />
+                                <ArrowRight size={16} className="text-muted-foreground shrink-0" />
                                 <code className={cn('font-semibold', m.color)}>{m.to}</code>
                             </div>
                         ))}

@@ -336,3 +336,31 @@ func TestTogetherIsNotTheMeanOfThePercentages(t *testing.T) {
 		t.Errorf("performance by %s, missing %v", s.PerformanceSource, s.Missing)
 	}
 }
+
+// All the lines together are held to what each of them is held to.
+func TestTheTargetOfAllTheLines(t *testing.T) {
+	line := func(target float64, window int) OEEProfile {
+		return OEEProfile{TargetOEE: target, WindowMinutes: window}
+	}
+	for name, c := range map[string]struct {
+		profiles []OEEProfile
+		planned  []float64
+		window   int
+		target   *float64
+	}{
+		"the same":            {[]OEEProfile{line(80, 480), line(80, 480)}, []float64{480, 60}, 480, ptr(80.0)},
+		"by the planned time": {[]OEEProfile{line(90, 480), line(60, 60)}, []float64{450, 50}, 0, ptr(87.0)},
+		"off shift":           {[]OEEProfile{line(90, 480), line(60, 480)}, []float64{0, 0}, 480, ptr(75.0)},
+		"one without":         {[]OEEProfile{line(0, 480), line(60, 480)}, []float64{480, 480}, 480, ptr(60.0)},
+		"none":                {[]OEEProfile{line(0, 480)}, []float64{480}, 480, nil},
+	} {
+		now := linesNow{profiles: c.profiles}
+		for _, p := range c.planned {
+			now.measures = append(now.measures, oeeMeasure{Planned: p})
+		}
+		window, target := now.aim()
+		if window != c.window || (target == nil) != (c.target == nil) || target != nil && *target != *c.target {
+			t.Errorf("%s: %d, %v", name, window, target)
+		}
+	}
+}
