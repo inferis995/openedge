@@ -198,12 +198,34 @@ chiave pubblica che portano, e il cambiamento è visibile
 ### Storico precedente alla catena
 
 Il primo avvio di una versione con il pacchetto sigilla le righe già
-presenti in `audit_logs`, in un'unica transazione con la tabella bloccata:
-per ogni organizzazione un **record di genesi** (`audit.genesis`, dettagli
-`{"note": "pre-existing", "pre_existing_rows": N}`) alla sequenza 1, poi le
-vecchie righe in ordine di id, marcate `pre_existing`. Nulla viene perso; da
-quel momento le vecchie righe sono protette quanto le nuove. La catena prova
-che non sono cambiate **dall'aggiornamento**, non prima.
+presenti in `audit_logs`: per ogni organizzazione un **record di genesi**
+(`audit.genesis`, dettagli `{"note": "pre-existing", "pre_existing_rows": N}`)
+alla sequenza 1, poi le vecchie righe in ordine di id, marcate `pre_existing`.
+Nulla viene perso; da quel momento le vecchie righe sono protette quanto le
+nuove. La catena prova che non sono cambiate **dall'aggiornamento**, non prima.
+
+Un log corto è sigillato prima che il server sia pronto. Uno lungo (oltre
+20.000 record) prosegue in background a lotti di 2.000, ciascuno in una
+transazione breve: il server intanto lavora e registra, un riavvio riprende da
+dove era arrivato (un milione di record: circa un minuto). I record nuovi si
+accodano sempre dopo i vecchi della loro organizzazione. Finché non è finita,
+la verifica copre ciò che è già sigillato, la pagina lo dice e l'export
+risponde 503 invece di dare un file incompleto.
+
+**Aggiornamenti interrotti.** Con alcune pre-release (4.0.0-rc.1) un log molto
+lungo faceva fallire questa parte, e da allora i record venivano rifiutati dal
+database. L'avvio di questa versione ripara la catena e lascia in ogni
+organizzazione un record **`audit.gap`**: dice che fino a lì può mancare
+qualcosa. Le righe perse sono nel log del server, con il prefisso `[AUDIT]`.
+
+### Quando un record non si può scrivere
+
+La scrittura viene ritentata per circa un minuto, con l'ora dell'azione e non
+quella del tentativo. Se non riesce, il record intero finisce nel log del
+server (`AUDIT RECORD NOT STORED`, in JSON), la metrica
+`openedge_audit_write_failures_total` aumenta e nella pagina Sicurezza compare
+un evento critico `audit_write_failed` (al massimo uno all'ora), inoltrato
+anche al SIEM se è configurato.
 
 ### Visualizzazione ed export
 

@@ -178,6 +178,10 @@ services:
       # but never reaching the container — so every Docker deployment created
       # the account with the built-in default regardless of what .env said.
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
+      # What to do when the database is not at this release's schema
+      # (docs/deploy/DEPLOYMENT.md, "Schema del database e migrazioni").
+      OPENEDGE_ALLOW_INCOMPLETE_SCHEMA: ${OPENEDGE_ALLOW_INCOMPLETE_SCHEMA:-}
+      OPENEDGE_ALLOW_NEWER_SCHEMA: ${OPENEDGE_ALLOW_NEWER_SCHEMA:-}
       # Web Push of alarms to the users' phones (docs/modules/MOBILE.md): who the
       # browsers' push services contact about this server.
       OPENEDGE_PUSH_SUBJECT: ${OPENEDGE_PUSH_SUBJECT:-}

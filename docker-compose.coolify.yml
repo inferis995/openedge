@@ -139,6 +139,10 @@ services:
       # the private networks behind it (internal/netguard).
       OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-true}
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
+      # What to do when the database is not at this release's schema
+      # (docs/deploy/DEPLOYMENT.md, "Schema del database e migrazioni").
+      OPENEDGE_ALLOW_INCOMPLETE_SCHEMA: ${OPENEDGE_ALLOW_INCOMPLETE_SCHEMA:-}
+      OPENEDGE_ALLOW_NEWER_SCHEMA: ${OPENEDGE_ALLOW_NEWER_SCHEMA:-}
       PUBLIC_HOST: ${PUBLIC_HOST}
       # Tag forecasting (docs/modules/FORECASTING.md): on with the statistical engine;
       # FORECASTER_URL=http://forecaster:8000 adds the Timestral service below.

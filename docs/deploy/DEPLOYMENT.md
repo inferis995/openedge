@@ -171,3 +171,35 @@ Ogni modifica allo schema viene applicata all'avvio da core-api
 quelli esistenti: non serve SQL manuale per aggiornare. `migrations/*.sql` è
 solo lo schema di base che PostgreSQL carica una volta su una cartella dati
 vuota; vedere [migrations/README.md](../../migrations/README.md).
+
+Durante un aggiornamento:
+
+- `GET /health` risponde 200 appena il processo è avviato; `GET /ready`
+  risponde 503, con il motivo, finché le migrazioni non sono finite. **Per
+  sapere se un aggiornamento è riuscito si guarda `/ready`**, non `/health`.
+- Le migrazioni girano su una connessione dedicata, una sola istanza alla
+  volta, senza limite di durata per istruzione. Se una tabella è bloccata (per
+  esempio da un `pg_dump` in corso) aspettano pochi secondi alla volta, per non
+  fermare gli altri, e riprovano; il log dice quale sessione tiene il blocco.
+- Gli indici sulle tabelle grandi e la sigillatura di un lungo log di audit
+  proseguono in background dopo l'avvio.
+
+**Se un'istruzione fallisce** le altre vengono eseguite comunque e
+l'aggiornamento risulta *incompleto*: `/ready` resta 503, il log del server
+elenca le istruzioni fallite e core-api riprova da solo (dopo 30 secondi, poi
+fino a ogni 5 minuti). Nel frattempo si può accedere, leggere i dati,
+confermare gli allarmi, fare e ripristinare un backup; la raccolta dei dati
+continua. Ogni altra modifica viene rifiutata con 503
+(`"code": "schema_incomplete"`), perché potrebbe perdersi o non lasciare
+traccia nel log di audit. L'amministratore di piattaforma vede istruzioni ed
+errori in **Impostazioni → Sistema → Diagnostica**, scheda *Schema del database*
+(`GET /api/system/schema`); lo storico delle esecuzioni è nella tabella
+`schema_migrations`. `OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true` nel `.env`
+accetta comunque le modifiche.
+
+**Tornare a una versione precedente**: core-api non si avvia su un database già
+migrato da una versione **major** più recente, e lo dice nel log. Rimettere la
+versione più recente, oppure ripristinare il backup fatto prima
+dell'aggiornamento. `OPENEDGE_ALLOW_NEWER_SCHEMA=true` lo avvia lo stesso, a
+proprio rischio. Le versioni che non registrano ancora `schema_migrations`
+(fino alla 4.0.0-rc.1) non fanno questo controllo.

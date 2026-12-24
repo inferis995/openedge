@@ -166,7 +166,7 @@ func worthRetrying(err error) bool {
 }
 
 // raise tells the people who watch security events (the Security page, the
-// SIEM export, the notifications on them), if at least that can be written.
+// SIEM export), if at least that can be written.
 func raise(db *sql.DB, r *Record, cause error) {
 	last := lastEvent.Load()
 	if time.Now().Unix()-last < 3600 || !lastEvent.CompareAndSwap(last, time.Now().Unix()) {

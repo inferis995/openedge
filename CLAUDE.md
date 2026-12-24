@@ -60,6 +60,15 @@ if _, err := db.ExecContext(context.Background(), `CREATE TABLE IF NOT EXISTS ..
 ```
 No separate migration files needed (auto-migrate on startup).
 
+`db` there is an `Execer` (`internal/db/migrator.go`), not the pool: one
+dedicated connection, advisory lock, no statement timeout, lock retries, every
+failure recorded in `schema_migrations`. Never `return` after a failed
+statement; `optional(db, "why")` for one the application can live without;
+`inTx` for what must succeed together; `inBackground` for work that takes
+minutes. `/ready` is 503 and changes are refused until every essential statement
+has succeeded (`internal/db/schema.go`, `services/core-api/schema.go`,
+`GET /api/system/schema`).
+
 ### Route Registration
 All in `services/core-api/main.go`. Groups:
 ```go

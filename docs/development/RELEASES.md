@@ -16,6 +16,9 @@ OpenEdge segue il [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`
 - **PATCH**: solo correzioni. Le correzioni di sicurezza su una linea LTS sono
   patch release.
 
+core-api non si avvia su un database già migrato da una MAJOR più recente della
+sua; tra MINOR e PATCH della stessa MAJOR non fa controlli.
+
 La versione deriva da un **tag git annotato `vX.Y.Z`** su `master` (o su un
 branch LTS, per un backport). `vX.Y.Z-rc.N` è una pre-release: compilata,
 firmata, pubblicata solo con il proprio tag, mai su un canale.
@@ -95,7 +98,8 @@ quando i suoi 12 mesi sono finiti.)
    con un rimando al CHANGELOG (GitHub ne accetta al massimo 125.000).
 2. **Master verde.** La CI sul commit da rilasciare deve essere verde, job di
    aggiornamento compreso (installa il rilascio precedente e lo aggiorna a
-   questo: `test/upgrade/run.sh`).
+   questo, con i blocchi di un backup in corso e un log di audit lungo; una
+   sola istruzione di migrazione fallita lo ferma: `test/upgrade/run.sh`).
 3. **Creare il tag, annotato:**
 
    ```bash
