@@ -7,6 +7,7 @@ import (
 	"crypto/md5" //nolint:gosec // what S3 calls Content-MD5
 	"encoding/base64"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,7 +31,8 @@ type fakeS3 struct {
 	mu       sync.Mutex
 	objects  map[string]object
 	noDelete bool
-	corrupt  bool // loses the end of what it receives
+	corrupt  bool  // loses the end of what it receives
+	declares int64 // the size it says its objects have, when set
 }
 
 type object struct {
@@ -106,6 +108,12 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		w.Header().Set("ETag", `"x"`)
+		if f.declares > 0 {
+			w.Header().Set("Last-Modified", o.at.UTC().Format(http.TimeFormat))
+			w.Header().Set("Content-Length", strconv.FormatInt(f.declares, 10))
+			_, _ = w.Write(o.body)
+			return
+		}
 		http.ServeContent(w, r, "", o.at, bytes.NewReader(o.body))
 	}
 }
@@ -359,6 +367,29 @@ func TestBackupOffSiteAndBack(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(r.e.Dir, ".*"+extPartial))
 	if len(left) > 0 {
 		t.Errorf("left behind: %v", left)
+	}
+}
+
+// The folder is usually on the disk of the database, which stops when it is
+// full: a copy that does not fit is not even begun.
+func TestRemoteCopyThatDoesNotFit(t *testing.T) {
+	s, fake := storage(t)
+	if fake == nil {
+		t.Skip("not on a real storage")
+	}
+	const name = "openedge_x_20260101_000000.sql.gz"
+	r, err := newRemote(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.objects[r.key(name)] = object{body: []byte("the first bytes"), at: time.Now()}
+	fake.declares = 1 << 60
+	dst := filepath.Join(t.TempDir(), "copy")
+	if err := r.download(context.Background(), name, dst, func(int) {}); !errors.Is(err, ErrNoSpace) {
+		t.Errorf("a copy of 1 EB: %v", err)
+	}
+	if _, err := os.Stat(dst); err == nil {
+		t.Error("it was begun")
 	}
 }
 
