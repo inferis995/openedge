@@ -196,6 +196,11 @@ func (h *AssessmentHandler) Me(c *gin.Context) {
 		if a, ok := h.actor(c, org); ok {
 			out["org_id"] = org
 			out["writer"] = a.Writer
+			// Preselected for a catalog whose questions depend on it.
+			if out["entity_type"], err = h.Store.EntityType(ctx, org); err != nil {
+				h.fail(c, err)
+				return
+			}
 		}
 	}
 	c.JSON(http.StatusOK, out)
@@ -474,7 +479,7 @@ func (h *AssessmentHandler) Create(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	h.audit(c, "assessment.create", map[string]interface{}{"org_id": org, "assessment_id": x.ID, "number": x.Number, "frameworks": in.Frameworks})
+	h.audit(c, "assessment.create", map[string]interface{}{"org_id": org, "assessment_id": x.ID, "number": x.Number, "frameworks": in.Frameworks, "entity_type": in.EntityType})
 	c.JSON(http.StatusCreated, x)
 }
 
@@ -548,7 +553,8 @@ func (h *AssessmentHandler) Interview(c *gin.Context) {
 	for _, v := range answers {
 		list = append(list, v)
 	}
-	c.JSON(http.StatusOK, gin.H{"assessment": x, "frameworks": fws, "zones": zones, "answers": list, "score": assessment.Score(fws, zones, answers)})
+	c.JSON(http.StatusOK, gin.H{"assessment": x, "frameworks": fws, "zones": zones, "answers": list, "score": assessment.Score(fws, zones, answers),
+		"evidence_modules": h.Store.EvidenceModules(ctx, org, fws)})
 }
 
 // SaveAnswers PUT /api/assessments/:id/answers {answers: […]}: one or more
@@ -938,7 +944,7 @@ func (h *AssessmentHandler) generate(c *gin.Context, org int, x *assessment.Asse
 	if kind == "executive" {
 		key = assessment.TemplateExecutive
 	}
-	def, _ := assessment.TemplateFor(key, x.ID, lang)
+	def, _ := assessment.TemplateFor(key, x, lang)
 	if key == assessment.TemplateExecutive {
 		def.Title = map[string]string{"it": "Assessment di sicurezza OT — sintesi per la direzione", "en": "OT security assessment — executive summary"}[lang]
 	} else {

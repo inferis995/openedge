@@ -22,6 +22,7 @@ import (
 	"github.com/lib/pq"
 	_ "golang.org/x/image/webp"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
@@ -337,6 +338,9 @@ func (s *Service) EnqueueDue(ctx context.Context) (int, error) {
 		}
 		list = append(list, d)
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	_ = rows.Close()
 	n := 0
 	for _, d := range list {
@@ -521,10 +525,7 @@ func (s *Service) archive(ctx context.Context, j *Job, title string, g *Generate
 	}
 	details, _ := json.Marshal(map[string]interface{}{"org_id": j.OrgID, "archive_id": id, "job_id": j.ID, "title": title,
 		"template_id": j.TemplateID, "schedule_id": j.ScheduleID, "period_from": j.PeriodFrom, "period_to": j.PeriodTo, "files_sha256": files})
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO audit_logs (org_id, username, action, ip_address, user_agent, details, success)
-		VALUES ($1, 'reports', 'report.generate', '0.0.0.0', 'openedge/reports', $2, true)`, j.OrgID, details); err != nil {
-		log.Printf("[REPORTS] audit of archive %d: %v", id, err)
-	}
+	record.Write(s.DB, record.Record{Org: j.OrgID, Username: "reports", Action: "report.generate", UserAgent: "openedge/reports", Details: details, Success: true})
 	return id, nil
 }
 
@@ -558,6 +559,9 @@ func (s *Service) recipientAddresses(ctx context.Context, orgID int, r Recipient
 			if rows.Scan(&e) == nil {
 				add(e)
 			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
 		}
 		_ = rows.Close()
 	}
@@ -655,13 +659,13 @@ func humanSize(n int) string {
 func (s *Service) Cleanup(ctx context.Context) {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM report_archive a
 		USING organizations o LEFT JOIN report_settings rs ON rs.org_id = o.id
-		WHERE a.org_id = o.id AND a.created_at < $1 - make_interval(days => COALESCE(rs.retention_days, 365))`, s.now())
+		WHERE a.org_id = o.id AND a.created_at < $1::timestamptz - make_interval(days => COALESCE(rs.retention_days, 365))`, s.now())
 	if err != nil {
 		log.Printf("[REPORTS] archive retention: %v", err)
 	} else if n, _ := res.RowsAffected(); n > 0 {
 		log.Printf("[REPORTS] %d archived report(s) past retention removed", n)
 	}
-	if _, err := s.DB.ExecContext(ctx, `DELETE FROM report_jobs WHERE status IN ('done', 'failed') AND created_at < $1 - INTERVAL '90 days'`,
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM report_jobs WHERE status IN ('done', 'failed') AND created_at < $1::timestamptz - INTERVAL '90 days'`,
 		s.now()); err != nil {
 		log.Printf("[REPORTS] job cleanup: %v", err)
 	}

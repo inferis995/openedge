@@ -11,6 +11,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/automation"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 )
 
 // AutomationHandler serves /api/automation (module building_automation,
@@ -488,14 +489,16 @@ func (h *AutomationHandler) sceneAction(c *gin.Context, activate bool) {
 	done := make(chan outcome, 1)
 	// The writes go on if the client leaves: a scene half done is worse.
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), automation.MaxSceneTotal+time.Minute)
-		defer cancel()
-		var o outcome
-		if activate {
-			o.run, o.err = h.Engine.ActivateScene(ctx, org, id, automation.TriggerManual, by)
-		} else {
-			o.run, o.err = h.Engine.DeactivateScene(ctx, org, id, automation.TriggerManual, by)
-		}
+		o := outcome{err: errors.New("the scene stopped on an internal error")}
+		bg.Guard("automation scene", func() {
+			ctx, cancel := context.WithTimeout(context.Background(), automation.MaxSceneTotal+time.Minute)
+			defer cancel()
+			if activate {
+				o.run, o.err = h.Engine.ActivateScene(ctx, org, id, automation.TriggerManual, by)
+			} else {
+				o.run, o.err = h.Engine.DeactivateScene(ctx, org, id, automation.TriggerManual, by)
+			}
+		})
 		done <- o
 	}()
 	action := "automation.scene.activate"

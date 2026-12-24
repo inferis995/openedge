@@ -27,6 +27,8 @@ import { MobileAlarmList } from '@/components/alarms/MobileAlarmList';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/page-state';
+import { saveBlob } from '@/lib/download';
+import { toCsv } from '@/lib/csv';
 
 function TableSkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }) {
     return (
@@ -185,22 +187,14 @@ export default function AlarmsPage() {
                 const tag = tagsMap[e.tag_id];
                 const tagName = tag ? (tag.alias || tag.code) : `ID: ${e.tag_id}`;
                 return [
-                    `"${e.status}"`, `"${e.severity}"`, `"${tagName}"`, `"${e.alarm_type}"`,
-                    `"${(e.message || '').replace(/"/g, '""')}"`,
-                    `"${e.value_at_trigger?.toFixed(2) ?? ''}"`,
-                    `"${formatTime(e.trigger_time)}"`, `"${formatTime(e.clear_time)}"`,
-                    `"${e.bg_ack_user || ''}"`, `"${formatTime(e.ack_time)}"`,
-                ].join(',');
+                    e.status, e.severity, tagName, e.alarm_type,
+                    e.message, e.value_at_trigger?.toFixed(2),
+                    formatTime(e.trigger_time), formatTime(e.clear_time),
+                    e.bg_ack_user, formatTime(e.ack_time),
+                ];
             });
-            // A Blob, not a data: URL: that one ends the file at the first # in a message.
-            const url = URL.createObjectURL(new Blob(['\ufeff' + [headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' }));
-            const link = document.createElement('a');
-            link.setAttribute('href', url);
-            link.setAttribute('download', `${tr('alarmsPage.csv_filename')}_${new Date().toISOString().split('T')[0]}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
+            saveBlob(new Blob(['\uFEFF', toCsv([headers, ...rows])], { type: 'text/csv;charset=utf-8' }),
+                `${tr('alarmsPage.csv_filename')}_${new Date().toISOString().split('T')[0]}.csv`);
             toast.success(tr('alarmsPage.csv_ok'));
         } catch {
             toast.error(tr('alarmsPage.csv_failed'));

@@ -21,7 +21,193 @@ How this file is kept (docs/development/RELEASES.md):
 
 ## [Unreleased]
 
+### Security
+
+- **Stricter access checks.** The update is recommended for every
+  installation. The details are published with the release's advisory.
+
+- **Passwords of the gateways are no longer shown.** Passwords, passphrases,
+  tokens and SNMP communities of a gateway's connection come back from the API
+  as `********`, in the pages and in the configuration export. Saving them
+  back unchanged keeps the stored value. A configuration copied into a new
+  gateway needs its passwords typed again (`400` names the fields).
+
+- **The web pages have a Content Security Policy** and the usual protective
+  headers: scripts only from OpenEdge itself. Imported HTML widgets keep
+  working, in a frame of their own without access to the session. The
+  interface's font is now part of the application: browsers no longer ask
+  Google Fonts for it, which also makes it right on a plant without internet.
+
+- **Exports are text to a spreadsheet.** In every CSV, what a spreadsheet would
+  read as a formula gets an apostrophe in front, also where a program with
+  another list separator would cut the cell; numbers are untouched, and the tag
+  import removes the apostrophe it wrote.
+
+- **Every image is signed and has its SBOM**, the passive OT sensor and the
+  forecaster included, and the CLI is among the release's files. An image with
+  a known critical vulnerability that has a fix is not published, and a release
+  starts only from a commit whose checks passed. The code goes through static
+  analysis (CodeQL, gosec) and a search for secrets at every change; the nightly
+  scan covers the images of others (PostgreSQL, Mosquitto, Redis, Grafana…)
+  ([docs/development/DEPENDENCY-SECURITY.md](docs/development/DEPENDENCY-SECURITY.md)).
+
+- **Mosquitto 2.1.4.** Versions 2.1.0 to 2.1.2 can be taken over without a
+  password (CVE-2026-110486). `make update` says so when it finds one, and
+  replaces it. Every third-party image now has a precise version; `.env` can
+  override those of the database, the broker, Redis and the proxies.
+
+- **Backups can be encrypted.** With an age public key in the settings only
+  your private key, which OpenEdge never stores, opens them. The secret of the
+  S3 copy is stored encrypted, and no key is written to the logs.
+
+- Connections that never finish sending their headers are closed after 10
+  seconds. Broker logins, webhook addresses and bot tokens no longer appear in
+  the logs or in the errors of a notification.
+
 ### Fixed
+
+- **A server opened from another computer signs in and shows live values.**
+  With the default settings the interface worked only on
+  `http://localhost:3000`: from `http://<the server's address>:3000` the
+  sign-in answered 403, and behind HTTPS live values never came. The pages a
+  server serves may now call it whatever address they were opened with;
+  `ALLOWED_ORIGINS` is only for pages served elsewhere.
+
+- **No more holes in the history when PostgreSQL stops.** Values used to be
+  thrown away after about 15 seconds without the database. They now wait on
+  the historian's own disk and are written, in order and with their own time,
+  when it is back. The broker keeps each value until it is stored, so a
+  restart or an update of the historian loses nothing, and a value delivered
+  twice is stored once. A database server that loses power or hangs, and closes
+  no connection, is noticed within seconds: before, the services waited for it
+  for as long as it lasted.
+
+- **The drivers' offline buffer survives updates and restarts**, on a volume
+  per gateway deleted with the gateway; `SPOOL_MAX_BYTES` in `.env` has an
+  effect; and a full buffer no longer gets the driver killed for memory. The
+  LoRaWAN driver signs in to the broker and has a buffer like the others.
+
+- **Charts and reports tell the truth about bad data.** A tag its driver
+  cannot read shows a gap, not a line across the outage (one empty row per
+  outage, instead of one at every poll). Values of uncertain quality keep
+  their value. Values up to 30 days late reach the averages, not only the raw
+  history. A device with its clock ahead no longer puts values in the future.
+  A value that changes and returns within a moment (5, 6, 5) is kept.
+  Calculated tags lose their good quality when the gateway they read from
+  goes away. The availability in the OEE goes by time, not by how many values
+  were stored: a machine that is off for half the shift is available for half
+  of it.
+
+- **Sparkplug devices of other makers** that send metrics by number after
+  their birth are stored, with the values of the birth; a birth that was
+  missed is asked for again. A Modbus RTU gateway started by driver-manager
+  gets its serial port.
+
+- **Automatic backups now really run.** The System page showed them as
+  active, but no installation ever made one. They run every night at 03:00
+  (server time) unless you choose another time; one missed because the server
+  was off starts a few minutes after it is back, and a failed or interrupted
+  one is reported and tried again. The clean-up of the history waits for a
+  backup to end instead of stopping data collection. The last good backup
+  cannot be deleted ([docs/deploy/BACKUP.md](docs/deploy/BACKUP.md)).
+
+- **A failed restore no longer empties the database or says it succeeded.**
+  From the browser and from `make restore`, the backup is loaded into a new
+  database and checked while the plant keeps working on the current one, and
+  only then takes its place; the previous one is kept until you delete it, on
+  the same page. Files over 1 MB are no longer refused with error 413, and an
+  upload continues after a dropped connection. The `.zip` files of earlier versions, and backups from an older
+  TimescaleDB, restore too. Services reload by themselves afterwards.
+
+- **`make update` updates OpenEdge.** It always stopped at its first step. It
+  now takes a backup, installs the new version, checks that values reach the
+  history, and goes back by itself if they do not. The TimescaleDB extension
+  follows its image, also with a plain `docker compose pull && up -d`.
+
+- **An upgrade of the database completes, or says that it did not.** It could
+  stop halfway, for example during a backup, while the server reported itself
+  ready. It now waits, retries by itself, and `/ready` stays 503 with the
+  reason until every change has succeeded. New indexes on large tables are
+  built without blocking data collection.
+
+- **A long audit log no longer breaks the upgrade.** With roughly 100,000
+  records or more, the upgrade to the hash-chained audit trail could time out,
+  and later changes left no audit record. Older records are now sealed in the
+  background. Installations already affected are repaired at the first start
+  and get an `audit.gap` record in each organization. An audit record that
+  cannot be written is retried for a minute, then written in full to the
+  server log, counted, and shown on the Security page.
+
+- **OpenEdge starts and keeps working without the MQTT broker or Redis.** Live
+  values, alarms, commands and Unified Namespace metadata come back by
+  themselves. Before, a broker missing at start meant no live data until
+  core-api was restarted. Changes made while the broker is down reach the
+  drivers within a minute of its return, and MQTT logins are recreated from
+  the database when the broker's data is lost.
+
+- **Alarm notifications are not lost.** They wait in the database and are
+  retried for four hours after an error or a restart; a slow or broken
+  channel no longer holds up the others; alarms raised while the server was
+  down are notified when it is back, if still open. Emails work with an SMTP
+  password (it was sent encrypted), and so does "Send test". A maintenance
+  window silences only its own organization.
+
+- **One defect no longer stops the server or blanks the interface.** An error
+  in a background job restarts the job, a slow browser is left behind instead
+  of blocking the others, and a page that breaks leaves the menu and the other
+  pages working. Wall displays retry by themselves.
+
+- **The monitoring stack delivers its alerts.** With the shipped settings
+  Alertmanager restarted forever and no alert was ever sent, not even for a
+  stopped PostgreSQL, Redis or broker. `make monitoring-down` stops only the
+  monitoring: it used to stop the whole installation. Dashboards no longer
+  have panels that are always empty.
+
+- **Container logs can no longer fill the disk**, drivers included, and
+  containers get time to stop cleanly.
+
+- **Windows: `openedge.bat` starts OpenEdge again** and generates every
+  secret; it can back up, restore and update.
+
+- **HA: a server whose database is down or full gives up the virtual
+  address.**
+
+- **Photos and files over 1 MB are accepted** in incidents, assessments, work
+  orders, synoptics, tag sheets and the asset inventory. The web server in
+  front refused them with error 413, whatever limit the page showed.
+
+- **MQTT logins and permissions are checked against what the broker has** at
+  every connection. A broker brought back with older files gets the current
+  passwords and permissions within a minute, and a restart of core-api no
+  longer disconnects everybody to set them again.
+
+- **A tag that stops sending raises its "communication lost" alarm** also when
+  it stops while core-api is off or restarting, and not when it is the server
+  that was away.
+
+- **Web interface.** The map draws its areas and lines again. The energy
+  settings no longer show the name of a string instead of its text. After an
+  update the browser no longer remembers a missing file for a year.
+
+- Acknowledged alarms clear after a driver restart. Archived reports are
+  deleted after the configured retention (the clean-up never ran).
+  Organization administrators can manage their own webhooks and approve their
+  own edge updates, and a failed edge update is no longer retried at every
+  poll. A database read cut short is an error instead of an incomplete list,
+  for alarms, settings, permissions and exports. Gateways show as unknown,
+  not offline, while Redis is away.
+
+- **History is no longer cut to 90 days by mistake.** Two settings drove the
+  same clean-up of `tag_history`. The **System** page sent the older one
+  (`db_retention_days`, 90 days by default) on every save, whatever had been
+  changed, and it was also applied for a moment at every start: in both cases
+  values older than 90 days could be deleted even with a retention of 365
+  days. There is now one setting, `historian_retention_days`. The first start
+  after the update keeps the longer of the two values. Making the retention
+  shorter now asks for confirmation, both in the page and in the API
+  (`409 retention_reduction_unconfirmed` without
+  `"confirm_retention_reduction": true`), because it deletes data. The 1-hour
+  averages are kept three times longer than the raw values.
 
 - **`openedge mcp` over stdio now works with standard MCP clients.** It wrote
   each reply with an LSP-style `Content-Length` header, which MCP clients do
@@ -108,6 +294,101 @@ How this file is kept (docs/development/RELEASES.md):
   moved to a machine without counters is counted by hand. Operations moved
   before the upgrade and not started yet get the right counters when the
   machine is given its own, or when a plan is published again.
+- **The Security Center no longer says that OpenEdge does nothing for risk,
+  incidents, suppliers and vulnerabilities.** The four entries now tell what
+  is recorded for the organization: OT risk scenarios, open incidents and
+  overdue reporting deadlines (drills left out), OT assets with the
+  advisories to check, edge boxes with a version other than the latest
+  published; or that the module is off. A link opens the page. They are still
+  *not assessed*: a full register does not prove that the measure is
+  adequate. `GET /api/security/compliance` has a new optional field `link`.
+
+- **NIS2 assessment, question `NIS2-S-02`**: it asks for the whole yearly
+  calendar of D.Lgs. 138/2024 (registration, the update of the information
+  due from 15 April to 31 May, the list of activities and services from
+  1 May to 30 June), with the paragraphs checked on the text in force.
+  Catalog version `2026.2`; assessments already started keep their copy.
+
+### Changed (action may be needed)
+
+- **Automatic backups are on after the update**, even if they never ran
+  before. They use the `backups` Docker volume: check the time and how many
+  are kept under Settings → System → Backup. The backup you download is now
+  `.sql.gz` instead of `.zip`, and `OPENEDGE_RESTORE_CONTAINERS` is no longer
+  used.
+
+- **`/health` answers as soon as the process starts**, also during an upgrade
+  of the database. Scripts and monitors that used it to know when the server
+  is ready must use `/ready`.
+
+- **Changes are refused while an upgrade of the database is incomplete.**
+  Reading, signing in, acknowledging alarms, what stops, holds, aborts or
+  releases something in the plant, backup and restore keep working;
+  `OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true` accepts changes anyway. core-api does
+  not start on a database migrated by a newer major version, unless
+  `OPENEDGE_ALLOW_NEWER_SCHEMA=true`.
+
+- **`docker-compose.ghcr.yml` runs signed releases**, not the latest build of
+  the development branch. Set `OPENEDGE_IMAGE_TAG` in `.env`.
+
+- **With your own `mosquitto.conf`**, copy the queue and autosave settings of
+  the new one: with the old ones values can still be lost. The broker holds up
+  to 50,000 values for the historian (it was 1,000), and as many for every
+  other client with a persistent session, so give it
+  `MOSQUITTO_MEM_LIMIT=512m`; the historian's own buffer takes up to 2 GB of
+  disk. A client's persistent MQTT session is forgotten after a day of
+  absence.
+
+- **`monitoring/alertmanager.yml` is no longer read.** Channels are set in
+  `.env`; a configuration written by hand goes in
+  `monitoring/alertmanager/custom.yml`. If `METRICS_TOKEN` is set, `/metrics`
+  requires it: give it to any Prometheus of your own.
+
+- **HA pairs**: install the new `keepalived.conf` and its two scripts, which
+  now go outside the checkout (`deploy/ha/keepalived.conf.example`): where
+  OpenEdge's folder belongs to an operator, keepalived was not running them.
+  Update the standby first, then stop keepalived on it while the active server
+  is updated.
+
+- **`make` and `make install-service` use the compose files the installation
+  runs with.** On a VPS, a pair or a server with a serial port, commands such as
+  `make monitoring-up` or a start at boot used `docker-compose.yml` alone.
+  `make vps-up` now writes `COMPOSE_FILE` in `.env`; on a pair add it by hand
+  ([docs/deploy/HIGH_AVAILABILITY.md](docs/deploy/HIGH_AVAILABILITY.md)).
+
+- **`backup-to-usb.sh` stops when the destination is on the server's own disk**,
+  which is what a NAS that is not mounted looks like (`--same-disk` allows it),
+  and deletes the copies older than `BACKUP_RETENTION_DAYS`.
+
+- **Report retention now takes effect**: archived reports older than the
+  configured days (365 by default) are deleted after the update. Raise it
+  first to keep them.
+
+- An edge update that failed must be approved again before it is retried.
+
+- **A reverse proxy on another machine must be listed in `TRUSTED_PROXIES`.**
+  The client's address (login and API limits, audit log) is now the one that
+  connects to OpenEdge; `X-Forwarded-For` is believed only from the proxies of
+  the stack, from the server itself and from those listed. With a company proxy
+  or load balancer in front, set its address: otherwise all its users count as
+  one client, and share one limit. Caddy (`make onprem-tls`) and the Traefik of
+  `docker-compose.vps.yml` read the same setting
+  ([docs/deploy/ONPREM_OPERATOR_GUIDE.md](docs/deploy/ONPREM_OPERATOR_GUIDE.md)).
+
+- **Other sites that show OpenEdge inside a page of theirs** (an intranet
+  portal, a kiosk) must be listed in `FRAME_ANCESTORS`.
+
+- **Connection test and OPC UA browse follow the outbound policy.** On a shared
+  server (`docker-compose.vps.yml`, `docker-compose.coolify.yml`) private
+  addresses are refused, as for webhooks and connectors. A cloud server that
+  reaches a plant over a VPN lists its network in `OPENEDGE_OUTBOUND_ALLOW`,
+  for example `10.8.0.0/24`. Drivers are not affected, and neither is an
+  on-prem server.
+
+- **Remote updates of an edge box need its organization.** A box obeys an
+  update command only for its own organization, as it already did for restarts:
+  set `ORG_ID` in its `.env` if it is empty. Boxes installed from
+  *Edge agents* have it.
 
 - **`openedge mcp` starts in code mode.** An agent now sees two tools,
   `search` and `execute`, instead of about 300, and `execute` only reads.
@@ -141,6 +422,32 @@ How this file is kept (docs/development/RELEASES.md):
   `docs/reference/api/` (`make swagger`), is regenerated from the code and
   checked in CI; `/swagger` serves it as before.
 
+### Changed
+
+- **The interface opens faster.** The first visit downloads 0.46 MB instead of
+  1.7: each page, chart library and language is loaded when it is shown.
+
+- **Faster with many tags and a long history.** With 22,000 tags in an
+  organization and 50 million values, the slowest call of the interface (the
+  live values of a whole organization) went from 13 seconds to 0.2. An index
+  nobody read is gone, and new values are written about 16% faster. Small MQTT
+  messages leave at once: 0.2 ms instead of about 10 under load.
+
+- **`/ready` also reports the MQTT broker**: 200 with `"status": "degraded"`
+  and the reason when it cannot be reached.
+
+- The limit of notifications per minute is counted per organization, and
+  critical alarms have their own.
+
+- Backups are named `openedge_<database>_<date>_<time>.sql.gz`, with a
+  `.sha256` next to them. `make preflight` no longer asks an on-prem server
+  for a public domain; `make preflight-vps` does.
+
+- Grafana Alloy replaces Promtail, which is no longer maintained. Logs are
+  kept for 30 days, and can be searched by container name.
+
+- Gateway events are written when the status changes, not at every heartbeat.
+
 ### Added
 
 - **MES: the lots and the machines' counters from the CLI and the MCP server.**
@@ -149,6 +456,98 @@ How this file is kept (docs/development/RELEASES.md):
   `update_lot`, `list_schedule_machines` and `set_machine_counters` (311 tools
   in all). `--client-id`, or `client_id`, names the pieces entered by hand:
   sent again, they are recorded once.
+- **The server's own state from the command line and for agents.** `openedge
+  system problems`, `system backups` (`--files`), `system backup-now`, `system
+  schema` and `system notifications`; the same as the MCP tools
+  `get_server_state` and `run_backup`. For global administrators. Restoring
+  and deleting backups are not offered to agents.
+
+- **Backup status page**: last result, next run, list of files, progress of a
+  backup or a restore. Off-site copy to S3-compatible storage with its own
+  retention, a connection test and restore directly from the remote copy. Once
+  a month OpenEdge restores its latest backup into a temporary database and
+  reports the result ([docs/deploy/BACKUP.md](docs/deploy/BACKUP.md)).
+
+- **`make backup-full` / `make restore-full`**: one encrypted archive with
+  everything needed to rebuild a lost server (database, `.env` with its keys,
+  broker users, certificates, Grafana). Also `make restore-test`,
+  `restore-list`, `restore-undo`, `restore-drop-previous`, `update-rollback`
+  and `make update TO=… YES=1`. The disaster recovery runbook has measured
+  times and a monthly drill to sign
+  ([docs/deploy/DISASTER_RECOVERY.md](docs/deploy/DISASTER_RECOVERY.md)).
+
+- **OpenEdge checks itself**, also without the monitoring stack: database,
+  broker, Redis, historian, lost values, disk space, backups and clock. It
+  tells the operators on the alarm notification channels when a problem starts,
+  again if at that moment nobody could be told (no channel yet, a maintenance
+  window), and when it is over if notices of recovery are on; the Diagnostics
+  page shows the current state, and a card for the last upgrade of the
+  database.
+
+- **Settings → System → Notifications shows what each channel delivered**:
+  queued, sent, failed and the last error.
+
+- **Alerts of the monitoring stack by email, Slack, Teams, Telegram, PagerDuty
+  or webhook**, set in `.env`, with a heartbeat to an outside service that
+  tells you when the whole server is down. 51 rules, each with its test and a
+  guide of what to do ([docs/deploy/MONITORING.md](docs/deploy/MONITORING.md));
+  `make monitoring-test-alert` says which channels received a test.
+
+- Health check and Prometheus metrics for the historian, and metrics for
+  backups, notifications, the database schema, the audit trail, live
+  connections and caught defects. `HISTORIAN_SPOOL_MAX_BYTES` (2 GB),
+  `HISTORIAN_SPOOL_MAX_DAYS` (7) and `HISTORIAN_MAX_FUTURE_SECONDS` (60).
+
+- `test/load/outage.sh` stops the database, the broker and the historian under
+  load, freezes the database, and counts every value: 319,859 of 319,859
+  arrived.
+
+- **`DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`**: core-api can work with a
+  database role that reads and writes but cannot change a table or switch off
+  the triggers of the audit log; the owner's is used for upgrades and backups
+  ([docs/modules/COMPLIANCE.md](docs/modules/COMPLIANCE.md)). The PostgreSQL
+  extension `pg_trgm` is no longer required: without it some searches are
+  slower.
+
+- **Assessment catalog of the ACN baseline security measures** (`acn_base`,
+  module `assessment`; [docs/modules/ASSESSMENT.md](docs/modules/ASSESSMENT.md)).
+  One question per requirement of annexes 1 and 2 to ACN determination
+  379907/2025, with the Italian text of the act (the English one is an
+  unofficial translation): 87 requirements for important entities, 116 for
+  essential ones. The entity type is proposed from the NIS2 profile and can
+  be chosen (`--entity important|essential`, `entity_type` in the API and in
+  the MCP tool `create_assessment`). Guidance, evidence and remediation are
+  written for industrial plants; each requirement points to the pages of
+  OpenEdge that may hold its evidence, of the active modules only. Reports
+  have a new section, `assessment_requirements`: requirements met out of the
+  total, and measure › requirement › status › evidence. It is a
+  self-assessment, not a statement of conformity. The NIS2 catalog and its
+  reports now say that their score does not measure the ACN baseline.
+- **NIS2 registers** (pack Sicurezza OT e NIS2, module `nis2_registers`;
+  [docs/modules/NIS2_REGISTERS.md](docs/modules/NIS2_REGISTERS.md)). What the
+  Italian authority (ACN) can ask an entity to show, on one page with five
+  tabs. **Duties**: the ACN calendar as a versioned data file (registration,
+  annual update, categorisation of activities, changes within 14 days, CSIRT
+  referent, and the 9 and 18 months from the notice of listing, with the dates
+  set for the entities listed in 2026), each with its legal source, owner,
+  state and receipt; plus the organization's own duties. **Documents** the
+  management bodies approve: versions with SHA-256, approval with name, role
+  and date, next review; an approved version cannot change, and with the
+  Compliance pack its approval is an electronic signature (`record.approve`).
+  **Suppliers**: relevance (ICT, non-fungible) with the reason, remote access,
+  linked OT assets, contract clauses, risk reviews; CSV with the fields of the
+  annual update, import from CSV or XLSX. **Training** log with coverage per
+  role group. **Activities and services** with ACN macro-area, relevance
+  category, RTO/RPO and the expected service levels of the NIS2 settings. One
+  reminder a day with what falls due, to the incident team's contacts and to
+  the owners; on by default only for essential and important entities, and
+  nothing already overdue is sent after an upgrade.
+  `GET /api/nis2-registers/evidence` gives the facts per ACN measure code.
+  Report template `nis2-registers` (PDF/XLSX), `openedge nis2 …`, 13 MCP
+  tools: an agent never closes a duty, attaches a receipt or approves a
+  document. References not checked on an official text are marked "to be
+  verified"; not legal advice, and using the registers does not make anyone
+  compliant.
 
 - **MCP code mode** (`openedge mcp --mode code`; docs/reference/MCP.md).
   Two tools instead of about 300: `search` finds operations in the catalog,
@@ -358,6 +757,9 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Security
 
+- Web UI: es-toolkit 1.54.0 (via recharts), for GHSA-mc5p-3gj7-h877 (high,
+  code injection in `compat/template`). recharts does not import that
+  function, so the charts were not exposed.
 - **The monitoring profile ran images with known advisories.** Prometheus
   v3.4.0 → v3.16.0 (GHSA-8rm2-7qqf-34qm remote-read denial of service,
   GHSA-wg65-39gg-5wfj Azure AD OAuth secret exposed via the config API,
@@ -479,15 +881,20 @@ How this file is kept (docs/development/RELEASES.md):
   timeline of NIS2 Art. 23(4) and D.Lgs. 138/2024 art. 25 is worked out from
   awareness — early warning 24 h, notification 72 h, intermediate report on
   request, final report one month after the notification (calendar month on
-  the organization's time zone, clamped to the month's end), progress report
-  while still ongoing — with countdowns, warnings to the incident team at
+  the organization's time zone, clamped to the month's end), a progress
+  report every month while still ongoing — with two notices that go to
+  somebody else: a personal data breach to the data protection authority
+  within 72 h (GDPR Art. 33), due also when the incident is not significant,
+  and the notice to the recipients of the services. Countdowns, warnings to
+  the incident team at
   configurable thresholds (default 6 h and 1 h, and when a deadline passes)
   through e-mail, push, Telegram, Slack, Teams, PagerDuty, a significance
-  helper (Art. 23(3), the ACN baseline significant incidents and
-  Implementing Regulation 2024/2690 as guidance, uncertain references marked
-  *da verificare*), a "what to send now" panel and drafts of each stage in
-  Italian and English as PDF (report registry) and JSON with the
-  organization's identity (entity type, sector, ACN code). OpenEdge does not
+  helper (Art. 23(3), the baseline significant incidents of ACN's
+  determinazione 379907/2025 with the expected service levels the
+  organization set, and Implementing Regulation 2024/2690 as guidance), a
+  "what to send now" panel and drafts of each stage in Italian and English as
+  PDF (report registry) and JSON with the organization's identity (entity
+  type, sector, ACN code, CSIRT referent and substitutes). OpenEdge does not
   submit: the user records the submission and its protocol, and the draft is
   frozen with its SHA-256 in the audit chain. "Crea incidente" on an alarm.
   Security officers are members of the organization's incident team (no new
@@ -1285,9 +1692,8 @@ How this file is kept (docs/development/RELEASES.md):
   `audit_logs` now fail (the Compliance pack's hash chain): a script that
   pruned the table must use a retention policy instead (archived, signed,
   outside legal holds). Deleting a user no longer sets `user_id` to NULL on
-  their records (the foreign key is gone). The first start seals the
-  existing rows, in one transaction with the table locked: on a very large
-  table it takes a while (about a minute per million rows). A
+  their records (the foreign key is gone). The existing rows are sealed in
+  the background after the first start (about a minute per million rows). A
   `pg_dump`/restore keeps the chain (triggers are restored after the data).
 - **Electronic signatures may be required.** With the `esignature` module
   on (the default), HACCP corrective actions, record approvals and access

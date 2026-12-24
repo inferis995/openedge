@@ -1,30 +1,64 @@
-# ── GHCR deploy overlay ─────────────────────────────────────────────────────
-# Use CI-built images instead of compiling on the VPS:
+# ── Released images overlay ─────────────────────────────────────────────────
+# The images of a release instead of compiling here: signed, with SBOM and
+# provenance, the same on every server (docs/development/RELEASES.md).
 #
-#   docker compose -f docker-compose.yml -f docker-compose.vps.yml \
-#       -f docker-compose.ghcr.yml pull core-api web-ui
-#   docker compose -f docker-compose.yml -f docker-compose.vps.yml \
-#       -f docker-compose.ghcr.yml up -d core-api web-ui
+# In .env, the version to run (https://github.com/inferis995/openedge/releases):
 #
-# Images are published by CI on every master push
-# (ghcr.io/inferis995/openedge/{core-api,web-ui}:<sha> and :latest).
-# Drivers keep the local build (they change rarely and are per-gateway).
-# The forecaster (compose profile "forecast") is published too: pulling it
-# skips building torch on the host.
-#   docker compose ... -f docker-compose.ghcr.yml --profile forecast pull forecaster
+#   OPENEDGE_IMAGE_TAG=4.0.0
 #
-# First time on a host (public packages need no login):
-#   echo $GITHUB_TOKEN | docker login ghcr.io -u inferis995 --password-stdin
+# and then, from the checkout of that same version (git checkout v4.0.0):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ghcr.yml pull
+#   docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
+#
+# On a VPS add -f docker-compose.vps.yml before this file. From then on
+# `make update` moves to the newest release, and goes back if it does not work.
+# There is no default version on purpose: "latest" changes under a running plant.
+#
+# To check who built an image before running it:
+#
+#   cosign verify ghcr.io/inferis995/openedge-core-api:4.0.0 \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+#     --certificate-identity-regexp '^https://github.com/inferis995/openedge/\.github/workflows/build\.yml@refs/tags/v'
+#
+# This file used to run the images of every commit on master
+# (ghcr.io/inferis995/openedge/core-api:latest), unsigned, with the other
+# services built here from other code. Never go from one of those to an OLDER
+# release: the database has been migrated already. Take the first release that is
+# newer, or keep them for a test server with
+#   OPENEDGE_IMAGE_REGISTRY=ghcr.io/inferis995/openedge/   OPENEDGE_IMAGE_TAG=<commit>
+# (core-api, web-ui, forecaster and protocol-server only). OPENEDGE_IMAGE_REGISTRY
+# is also how to use a mirror inside the plant.
 
 services:
   core-api:
     build: !override null
-    image: ghcr.io/inferis995/openedge/core-api:${OPENEDGE_IMAGE_TAG:-latest}
+    image: ${OPENEDGE_IMAGE_REGISTRY:-ghcr.io/inferis995/openedge-}core-api:${OPENEDGE_IMAGE_TAG:?set the release to run in .env, for example OPENEDGE_IMAGE_TAG=4.0.0 (docker-compose.ghcr.yml explains)}
 
   web-ui:
     build: !override null
-    image: ghcr.io/inferis995/openedge/web-ui:${OPENEDGE_IMAGE_TAG:-latest}
+    image: ${OPENEDGE_IMAGE_REGISTRY:-ghcr.io/inferis995/openedge-}web-ui:${OPENEDGE_IMAGE_TAG}
+
+  engine-historian:
+    build: !override null
+    image: ${OPENEDGE_IMAGE_REGISTRY:-ghcr.io/inferis995/openedge-}engine-historian:${OPENEDGE_IMAGE_TAG}
+
+  driver-manager:
+    build: !override null
+    image: ${OPENEDGE_IMAGE_REGISTRY:-ghcr.io/inferis995/openedge-}driver-manager:${OPENEDGE_IMAGE_TAG}
+    environment:
+      # It pulls each field driver from the same release.
+      DRIVER_IMAGE_REGISTRY: ${OPENEDGE_IMAGE_REGISTRY:-ghcr.io/inferis995/openedge-}
+      DRIVER_IMAGE_TAG: ${OPENEDGE_IMAGE_TAG}
+
+  protocol-server:
+    build: !override null
+    image: ${OPENEDGE_IMAGE_REGISTRY:-ghcr.io/inferis995/openedge-}protocol-server:${OPENEDGE_IMAGE_TAG}
 
   forecaster:
     build: !override null
-    image: ghcr.io/inferis995/openedge/forecaster:${OPENEDGE_IMAGE_TAG:-latest}
+    image: ${OPENEDGE_IMAGE_REGISTRY:-ghcr.io/inferis995/openedge-}forecaster:${OPENEDGE_IMAGE_TAG}
+
+  ot-sensor:
+    build: !override null
+    image: ${OPENEDGE_IMAGE_REGISTRY:-ghcr.io/inferis995/openedge-}ot-sensor:${OPENEDGE_IMAGE_TAG}

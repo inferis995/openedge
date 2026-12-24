@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Shield, AlertTriangle, CheckCircle2, XCircle, Lock, Key, Wifi, Server, Eye, FileText, Download, MinusCircle } from '@/components/icons';
 import { securityApi, SecurityOverview, SecurityEvent, ComplianceCheck } from '@/api/security';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { OutboundPolicyCard } from '@/components/settings/OutboundPolicyCard';
+import { toCsv } from '@/lib/csv';
 
 function timeAgo(dateStr: string): string {
     const now = new Date();
@@ -32,6 +34,7 @@ function eventTypeLabel(type: string): string {
         password_changed: i18n.t('securityPage.ev_password_changed'),
         permission_denied: i18n.t('securityPage.ev_permission_denied'),
         config_changed: i18n.t('securityPage.ev_config_changed'),
+        audit_write_failed: i18n.t('securityPage.ev_audit_write_failed'),
         user_created: i18n.t('securityPage.ev_user_created'),
         user_deleted: i18n.t('securityPage.ev_user_deleted'),
     };
@@ -126,7 +129,7 @@ const SecurityPage = () => {
             e.resource ?? '',
             new Date(e.created_at).toLocaleString(i18n.language),
         ]);
-        const csv = [headers, ...rows].map(r => r.map(f => `"${f}"`).join(',')).join('\n');
+        const csv = toCsv([headers, ...rows]);
         const blob = new Blob([csv], { type: 'text/csv' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -269,6 +272,10 @@ const SecurityPage = () => {
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2">
                                         <span className="text-sm font-medium">{check.name}</span>
+                                        {check.link && (
+                                            <Link to={check.link} aria-label={t('securityPage.open_page_of', { name: check.name })}
+                                                className="text-xs text-primary underline-offset-2 hover:underline">{t('securityPage.open_page')}</Link>
+                                        )}
                                     </div>
                                     <div className="text-xs text-muted-foreground">{check.detail}</div>
                                 </div>

@@ -274,6 +274,36 @@ type ZoneScore struct {
 	Tally
 }
 
+// Requirements counts the requirements of a baseline (a framework with
+// measures) by their answer. It is the count an entity is asked for — how
+// many of the 87 or 116 are met — and no average: a requirement answered
+// "partial" is not met, one "not applicable" is listed apart, because the
+// baseline has no such case and the entity has to motivate it.
+type Requirements struct {
+	Total  int `json:"total"`
+	Met    int `json:"met"`
+	Partly int `json:"partial"`
+	NotMet int `json:"not_met"`
+	NA     int `json:"na"`
+	Open   int `json:"open"`
+}
+
+func (r *Requirements) add(q *Question, a *Answer) {
+	r.Total++
+	switch {
+	case a == nil || a.Skipped || a.Value == "":
+		r.Open++
+	case a.Value == ValueNA:
+		r.NA++
+	case satisfied(q, a):
+		r.Met++
+	case a.Value == ValueNo:
+		r.NotMet++
+	default:
+		r.Partly++
+	}
+}
+
 // FrameworkScore is a framework's figures.
 type FrameworkScore struct {
 	Key     string        `json:"key"`
@@ -281,6 +311,9 @@ type FrameworkScore struct {
 	Name    Text          `json:"name"`
 	Domains []DomainScore `json:"domains"`
 	Zones   []ZoneScore   `json:"zones,omitempty"`
+	// Requirements: only for a framework with measures; the
+	// organization's own questions are not requirements and stay out.
+	Requirements *Requirements `json:"requirements,omitempty"`
 	Tally
 }
 
@@ -360,6 +393,9 @@ func Score(fws []*Framework, zones []Zone, answers map[string]*Answer) *Result {
 	firstFail := map[string]map[zfr]int{}
 	for _, f := range fws {
 		fs := &FrameworkScore{Key: f.Key, Version: f.Version, Name: f.Name}
+		if len(f.Measures) > 0 {
+			fs.Requirements = &Requirements{}
+		}
 		fwScores[f.Key] = fs
 		domScores[f.Key] = map[string]*DomainScore{}
 		for _, d := range f.Domains {
@@ -396,6 +432,9 @@ func Score(fws []*Framework, zones []Zone, answers map[string]*Answer) *Result {
 		a := answers[AnswerKey(f.Key, q.ID, it.ZoneID())]
 		r.Overall.add(q, a)
 		fwScores[f.Key].add(q, a)
+		if q.Measure != "" {
+			fwScores[f.Key].Requirements.add(q, a)
+		}
 		if d := domScores[f.Key][q.Domain]; d != nil {
 			d.add(q, a)
 		}

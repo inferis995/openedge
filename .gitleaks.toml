@@ -1,0 +1,28 @@
+# Secrets that must not be in the repository (CI job "Secret Scan").
+# https://github.com/gitleaks/gitleaks
+#
+# A finding is a leaked credential until proven otherwise: revoke it first, a
+# later commit does not take it out of the history. Only values that open
+# nothing belong here.
+title = "OpenEdge"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Keys made up for the tests: they encrypt throwaway databases"
+paths = [
+  '''_test\.go$''',
+  '''\.test\.tsx?$''',
+  '''^test/''',
+]
+
+[[allowlists]]
+description = "The key of the end-to-end stack in CI"
+condition = "AND"
+paths = ['''^\.github/workflows/ci\.yml$''']
+regexes = ['''ENCRYPTION_KEY=[0-9a-f]+''']
+
+[[allowlists]]
+description = "Prose of the changelog that reads like an assignment"
+paths = ['''^CHANGELOG\.md$''']

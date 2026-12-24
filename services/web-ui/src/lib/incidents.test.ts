@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Criterion, Deadline } from '@/api/incidents';
-import { deadlineTone, draftText, formatCountdown, fromLocalInput, liveState, stageNow, suggest, toLocalInput } from './incidents';
+import {
+    byStage, deadlineTone, defaultChannel, draftText, formatCountdown, fromLocalInput, liveState, openDeadline, reportedToCSIRT, stageNow, suggest, toLocalInput,
+} from './incidents';
 
 const now = Date.parse('2026-12-08T10:00:00Z');
 const dl = (stage: Deadline['stage'], state: Deadline['state'], due?: string, extra: Partial<Deadline> = {}): Deadline =>
@@ -45,6 +47,44 @@ describe('what to send now', () => {
         expect(stageNow({ deadlines, status: 'open', significant: false })).toBeNull();
         expect(stageNow({ deadlines, status: 'dismissed', significant: null })).toBeNull();
         expect(stageNow({ deadlines: [dl('early_warning', 'met'), dl('final', 'waiting')], status: 'contained', significant: true })).toBe('final');
+    });
+
+    it('is the notification of a personal data breach even when the incident is not significant', () => {
+        const deadlines = [dl('gdpr', 'pending', '2026-12-10T10:00:00Z'), dl('recipients', 'condition', undefined, { required: false })];
+        expect(stageNow({ deadlines, status: 'open', significant: false }, now)).toBe('gdpr');
+        expect(stageNow({ deadlines: [dl('gdpr', 'condition', '2026-12-10T10:00:00Z', { required: false })], status: 'open', significant: false }, now)).toBeNull();
+    });
+
+    it('puts a notice without a fixed date before what is due after a day', () => {
+        const recipients = dl('recipients', 'to_send');
+        expect(stageNow({ deadlines: [dl('final', 'pending', '2027-01-08T10:00:00Z'), recipients], status: 'contained', significant: true }, now)).toBe('recipients');
+        expect(stageNow({ deadlines: [dl('early_warning', 'pending', '2026-12-08T20:00:00Z'), recipients], status: 'open', significant: true }, now)).toBe('early_warning');
+        expect(deadlineTone(recipients, now)).toBe('warning');
+    });
+});
+
+describe('the monthly progress reports', () => {
+    const months = [
+        dl('progress', 'met', '2026-10-08T10:00:00Z', { submitted_at: '2026-10-07T10:00:00Z' }),
+        dl('progress', 'overdue', '2026-11-08T10:00:00Z'),
+        dl('progress', 'overdue', '2026-12-08T09:00:00Z'),
+        dl('progress', 'pending', '2027-01-08T10:00:00Z'),
+        dl('final', 'waiting'),
+    ];
+    it('are one stage, on the first date without a report', () => {
+        expect(openDeadline(months, 'progress')?.due_at).toBe('2026-11-08T10:00:00Z');
+        expect(openDeadline(months.slice(0, 1), 'progress')?.state).toBe('met');
+        expect(openDeadline(months, 'gdpr')).toBeUndefined();
+        expect(byStage(months, now).map(({ d, dates, sent, missed }) => [d.stage, dates, sent, missed])).toEqual([['progress', 4, 1, 2], ['final', 1, 0, 0]]);
+    });
+});
+
+describe('who a report goes to', () => {
+    it('keeps the incident significant only when the CSIRT was told', () => {
+        expect(reportedToCSIRT(undefined)).toBe(false);
+        expect(reportedToCSIRT([{ stage: 'gdpr' }, { stage: 'recipients' }])).toBe(false);
+        expect(reportedToCSIRT([{ stage: 'gdpr' }, { stage: 'early_warning' }])).toBe(true);
+        expect([defaultChannel('notification'), defaultChannel('gdpr'), defaultChannel('recipients')]).toEqual(['acn_portal', 'garante_portal', 'email']);
     });
 });
 

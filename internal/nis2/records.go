@@ -629,7 +629,11 @@ func ComputeKPIs(list []Incident, from, to time.Time) *KPIs {
 				kd.Overdue++
 			}
 			if d.SubmittedAt != nil {
-				notify[d.Stage] = append(notify[d.Stage], d.SubmittedAt.Sub(x.AwareAt).Minutes())
+				from := x.AwareAt
+				if d.Stage == StageGDPR && x.Impact.PersonalDataAwareAt != nil {
+					from = *x.Impact.PersonalDataAwareAt
+				}
+				notify[d.Stage] = append(notify[d.Stage], d.SubmittedAt.Sub(from).Minutes())
 			}
 		}
 	}

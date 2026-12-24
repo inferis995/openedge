@@ -13,6 +13,10 @@ on:
   pull_request:
     branches: [main, master, develop]
 
+# Read-only unless a job asks for more (docker-build pushes to GHCR).
+permissions:
+  contents: read
+
 env:
   GO_VERSION: "1.27.5"  # must match the toolchain in go.mod: govulncheck reports against whatever runs
   NODE_VERSION: "22"
@@ -32,11 +36,11 @@ jobs:
     name: Go Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -45,7 +49,7 @@ jobs:
         run: git fetch origin master --depth=1
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # Must be built with a Go at least as new as the `go` directive in
           # go.mod, or it panics before linting anything:
@@ -73,9 +77,9 @@ jobs:
     name: Go Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -116,9 +120,9 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U test" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -152,8 +156,22 @@ jobs:
       - name: Tests against Postgres
         env:
           OPENEDGE_TEST_DSN: postgres://test:test@127.0.0.1:5432/postgres?sslmode=disable
+          OPENEDGE_TEST_MQTT: 127.0.0.1:18839
         # One package at a time: they share the database and wipe their tables.
-        run: go test -p 1 ./internal/... ./services/...
+        run: |
+          printf 'listener 18839 127.0.0.1\nallow_anonymous true\n' > "$RUNNER_TEMP/test-broker.conf"
+          mosquitto -d -c "$RUNNER_TEMP/test-broker.conf"
+          go test -p 1 ./internal/... ./services/...
+
+      # Postgres stopped, the broker restarted, the historian killed, under
+      # load: every value published is in the history, once.
+      - name: No value lost in an outage
+        env:
+          RATE: 500
+          TAGS: 2000
+          PG_DOWN: 30
+          WORK: ${{ runner.temp }}/outage
+        run: test/load/outage.sh
 
       - name: Write acceptance run
         env:
@@ -184,9 +202,9 @@ jobs:
     name: Go Vulnerability Scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -213,7 +231,7 @@ jobs:
     name: Vulnerability Scan (filesystem + images)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pinned to a commit like in security.yml: the action had a
       # supply-chain incident, and a tag can be moved.
@@ -295,12 +313,12 @@ jobs:
     name: Upgrade N-1 → N
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The previous release is a tag; tags come with the full history.
           fetch-depth: 0
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -328,6 +346,120 @@ jobs:
           sudo tail -n 60 "${{ runner.temp }}"/upgrade/*.log || true
           sudo tail -n 40 /var/lib/postgresql/openedge-upgrade-test/postgres.log || true
 
+  # ── Monitoring ──────────────────────────────────────────────────────────────
+  # Prometheus, Alertmanager, Loki and Alloy check their own configuration, in
+  # the versions docker-compose.yml ships, and every alert rule runs its unit
+  # tests: a wrong one is silent until the day it is needed.
+  monitoring-config:
+    name: Monitoring Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the configuration and test the alert rules
+        run: bash monitoring/tests/run.sh
+
+  # ── What the operator runs on the server ────────────────────────────────────
+  # The scripts for backup, restore, update and failover are written for the
+  # worst day of a plant: a typo in them is found that day. Shell errors and
+  # compose files that do not resolve are cheap to find here.
+  host-scripts:
+    name: Host Scripts and Compose Files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: shellcheck
+        run: |
+          sudo apt-get install -y -q shellcheck
+          find scripts deploy systemd test/backup -name '*.sh' ! -name '*-gate.sh' -print0 |
+            xargs -0 shellcheck -x -S warning
+
+      - name: Windows scripts
+        shell: pwsh
+        run: |
+          Get-ChildItem windows -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { $errors | Out-String | Write-Host; exit 1 }
+          }
+          # The settings of a Windows PC: no example secret may be left in them.
+          ./windows/setup-env.ps1 -Path "$env:RUNNER_TEMP/windows.env"
+          if (Select-String -Path "$env:RUNNER_TEMP/windows.env" -Pattern "=CHANGE_ME" -Quiet) { exit 1 }
+          docker compose --env-file "$env:RUNNER_TEMP/windows.env" config -q
+          exit $LASTEXITCODE
+
+      - name: Every combination of compose files resolves
+        env:
+          OPENEDGE_IMAGE_TAG: "0.0.0"
+          PUBLIC_HOST: openedge.example.com
+          ACME_EMAIL: ops@example.com
+          POSTGRES_PASSWORD: ci
+          MQTT_ADMIN_PASSWORD: ci
+          ENCRYPTION_KEY: ci-encryption-key-of-32-bytes-ok
+          OPENEDGE_INITIAL_ADMIN_PASSWORD: ci
+          GRAFANA_ADMIN_PASSWORD: ci
+          OPENEDGE_NODE_NAME: a
+          HA_PEER_IP: 192.0.2.2
+          HA_REPLICATION_PASSWORD: ci
+        run: |
+          check() {
+            local args=()
+            for f in "$@"; do args+=(-f "$f"); done
+            echo "== $*"
+            docker compose "${args[@]}" --profile '*' config -q
+          }
+          check docker-compose.yml
+          check docker-compose.yml docker-compose.vps.yml
+          check docker-compose.yml docker-compose.ghcr.yml
+          check docker-compose.yml docker-compose.vps.yml docker-compose.ghcr.yml
+          check docker-compose.yml docker-compose.serial.yml
+          check docker-compose.yml docker-compose.ha.yml
+          check docker-compose.coolify.yml
+
+  # A backup is worth what its restore is worth. This one is taken and restored
+  # by the scripts an operator runs, on the real stack: with core-api stopped,
+  # from damaged and encrypted files, from an older TimescaleDB, with the
+  # database gone and with the whole server gone.
+  backup-restore:
+    name: Backup and Restore
+    runs-on: ubuntu-latest
+    needs: [go-test]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          printf '%s\n' "JWT_SECRET=$JWT_SECRET" OPENEDGE_INITIAL_ADMIN_PASSWORD=ci-admin-password \
+            MQTT_ADMIN_USER=core-api MQTT_ADMIN_PASSWORD=ci-mqtt-password ENCRYPTION_KEY=ci-encryption-key-of-32-bytes-ok \
+            POSTGRES_CPUS=1.0 POSTGRES_MEM_LIMIT=2g REDIS_CPUS=0.5 MOSQUITTO_CPUS=0.5 CORE_API_CPUS=1.0 >> .env
+          docker compose build
+          docker compose up -d --wait --wait-timeout 300
+
+      # The other jobs have a plain PostgreSQL.
+      - name: The TimescaleDB extension follows its image
+        run: >
+          OPENEDGE_TEST_DSN="host=127.0.0.1 port=5432 user=industrial_user dbname=industrial_edge sslmode=disable
+          password=$(grep '^POSTGRES_PASSWORD=' .env | tail -n 1 | cut -d= -f2-)"
+          go test -count=1 -v -run TestConnectUpdatesTheTimescaleExtension ./internal/db
+
+      - name: Backup, restore, rebuild
+        env:
+          OPENEDGE_DESTRUCTIVE_TEST: "1"
+        run: test/backup/run.sh
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+
   # ── Workflows ───────────────────────────────────────────────────────────────
   # The release workflow runs only on a tag, so a mistake in it would surface
   # on release day. actionlint checks every workflow (and the shell inside)
@@ -336,9 +468,9 @@ jobs:
     name: Workflow Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: false
@@ -348,6 +480,23 @@ jobs:
           sudo apt-get install -y -q shellcheck
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
 
+  # ── Secrets ─────────────────────────────────────────────────────────────────
+  # The repository is public: a key pushed here is public within the minute.
+  # Exceptions, each with its reason, are in .gitleaks.toml.
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: gitleaks
+        run: go run github.com/zricethezav/gitleaks/v8@v8.30.1 dir . --config .gitleaks.toml --no-banner --redact --verbose
+
   # ── Frontend: lint + type-check ──────────────────────────────────────────────
   frontend-lint:
     name: Frontend Lint
@@ -356,9 +505,9 @@ jobs:
       run:
         working-directory: services/web-ui
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -387,9 +536,9 @@ jobs:
       run:
         working-directory: services/web-ui
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -401,7 +550,7 @@ jobs:
         run: npm run test:coverage
 
       - name: Upload coverage
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-coverage
           path: services/web-ui/coverage/
@@ -416,9 +565,9 @@ jobs:
       run:
         working-directory: services/forecaster
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
@@ -438,9 +587,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [go-test]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -545,7 +694,7 @@ jobs:
       - name: Wait for the API
         run: |
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:8081/ready >/dev/null 2>&1; then
               echo "API is up after ${i} attempts"; exit 0
             fi
             sleep 5
@@ -621,9 +770,9 @@ jobs:
       VPS_MQTT_PASSWORD: vps-e2e-mqtt-password
       VPS_DB_PASSWORD: vps-e2e-db-password
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -717,12 +866,12 @@ jobs:
         # beside it, instead of as sixty test failures further down.
         run: |
           for i in $(seq 1 60); do
-            if curl -fsSk "https://$PUBLIC_HOST/health" >/dev/null 2>&1; then
+            if curl -fsSk "https://$PUBLIC_HOST/ready" >/dev/null 2>&1; then
               echo "the stack answers through the proxy after ${i} attempts"; exit 0
             fi
             sleep 5
           done
-          echo "=== nothing answered https://$PUBLIC_HOST/health ==="
+          echo "=== nothing answered https://$PUBLIC_HOST/ready ==="
           echo "--- what is running, and what it publishes ---"
           docker compose ps
           # Access logs are one line per probe and would bury the routing
@@ -771,84 +920,58 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
         if: github.ref == 'refs/heads/master'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build core-api image
-        uses: Wandalen/wretry.action@v3
+        uses: ./.github/actions/build-image
         with:
-          attempt_limit: 4
-          attempt_delay: 120000
-          action: docker/build-push-action@v7
-          with: |
-            context: .
-            file: services/core-api/Dockerfile
-            push: ${{ github.ref == 'refs/heads/master' }}
-            tags: |
-              ghcr.io/inferis995/openedge/core-api:${{ github.sha }}
-              ghcr.io/inferis995/openedge/core-api:latest
-            cache-from: type=gha
-            cache-to: type=gha,mode=max
+          file: services/core-api/Dockerfile
+          push: ${{ github.ref == 'refs/heads/master' }}
+          tags: |
+            ghcr.io/inferis995/openedge/core-api:${{ github.sha }}
+            ghcr.io/inferis995/openedge/core-api:latest
 
       - name: Build web-ui image
-        uses: Wandalen/wretry.action@v3
+        uses: ./.github/actions/build-image
         with:
-          attempt_limit: 4
-          attempt_delay: 120000
-          action: docker/build-push-action@v7
-          with: |
-            context: .
-            file: services/web-ui/Dockerfile
-            push: ${{ github.ref == 'refs/heads/master' }}
-            tags: |
-              ghcr.io/inferis995/openedge/web-ui:${{ github.sha }}
-              ghcr.io/inferis995/openedge/web-ui:latest
-            cache-from: type=gha
-            cache-to: type=gha,mode=max
+          file: services/web-ui/Dockerfile
+          push: ${{ github.ref == 'refs/heads/master' }}
+          tags: |
+            ghcr.io/inferis995/openedge/web-ui:${{ github.sha }}
+            ghcr.io/inferis995/openedge/web-ui:latest
 
       # Optional service, but published like the others so a host can pull it
       # instead of building torch (docker-compose.ghcr.yml). A broken
       # Dockerfile fails here rather than in the nightly scan.
       - name: Build forecaster image
-        uses: Wandalen/wretry.action@v3
+        uses: ./.github/actions/build-image
         with:
-          attempt_limit: 4
-          attempt_delay: 120000
-          action: docker/build-push-action@v7
-          with: |
-            context: .
-            file: services/forecaster/Dockerfile
-            push: ${{ github.ref == 'refs/heads/master' }}
-            tags: |
-              ghcr.io/inferis995/openedge/forecaster:${{ github.sha }}
-              ghcr.io/inferis995/openedge/forecaster:latest
-            cache-from: type=gha,scope=forecaster
-            cache-to: type=gha,mode=max,scope=forecaster
+          file: services/forecaster/Dockerfile
+          push: ${{ github.ref == 'refs/heads/master' }}
+          tags: |
+            ghcr.io/inferis995/openedge/forecaster:${{ github.sha }}
+            ghcr.io/inferis995/openedge/forecaster:latest
+          scope: forecaster
 
       # Optional too (compose profile "servers"): OpenEdge as a BACnet/IP
       # device and an OPC UA server (docs/modules/PROTOCOL_SERVERS.md).
       - name: Build protocol-server image
-        uses: Wandalen/wretry.action@v3
+        uses: ./.github/actions/build-image
         with:
-          attempt_limit: 4
-          attempt_delay: 120000
-          action: docker/build-push-action@v7
-          with: |
-            context: .
-            file: services/protocol-server/Dockerfile
-            push: ${{ github.ref == 'refs/heads/master' }}
-            tags: |
-              ghcr.io/inferis995/openedge/protocol-server:${{ github.sha }}
-              ghcr.io/inferis995/openedge/protocol-server:latest
-            cache-from: type=gha,scope=protocol-server
-            cache-to: type=gha,mode=max,scope=protocol-server
+          file: services/protocol-server/Dockerfile
+          push: ${{ github.ref == 'refs/heads/master' }}
+          tags: |
+            ghcr.io/inferis995/openedge/protocol-server:${{ github.sha }}
+            ghcr.io/inferis995/openedge/protocol-server:latest
+          scope: protocol-server

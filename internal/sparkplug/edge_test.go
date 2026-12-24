@@ -17,6 +17,7 @@ import (
 type fakeBroker struct {
 	mu    sync.Mutex
 	conns []*fakeConn
+	node  *EdgeNode
 }
 
 type sent struct {
@@ -87,7 +88,7 @@ func (b *fakeBroker) conn(t *testing.T, i int) *fakeConn {
 			b.mu.Unlock()
 			// wait for the birth
 			for time.Now().Before(deadline) {
-				if len(c.messages()) > 0 {
+				if len(c.messages()) > 0 && (b.node == nil || b.node.isBorn()) {
 					return c
 				}
 				time.Sleep(5 * time.Millisecond)
@@ -99,6 +100,14 @@ func (b *fakeBroker) conn(t *testing.T, i int) *fakeConn {
 	}
 	t.Fatalf("no connection %d", i)
 	return nil
+}
+
+// isBorn says whether the births are out: they go out one message at a time,
+// all of them under the node's lock.
+func (e *EdgeNode) isBorn() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.born
 }
 
 func decode(t *testing.T, m sent) *Payload {
@@ -148,6 +157,7 @@ func start(t *testing.T) (*EdgeNode, *fakeBroker) {
 	b := &fakeBroker{}
 	e := NewEdgeNode(EdgeOptions{OrgID: 3, GatewayID: 7, GatewayName: "PLC Linea 1", Protocol: "MODBUS_TCP",
 		Dial: b.dial, Retry: 10 * time.Millisecond})
+	b.node = e
 	e.Start(plant())
 	t.Cleanup(e.Close)
 	return e, b

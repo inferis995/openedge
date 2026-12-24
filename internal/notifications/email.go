@@ -13,10 +13,8 @@ import (
 
 // smtpDialTimeout bounds the TCP connect + TLS handshake, and smtpSessionTimeout
 // the whole SMTP conversation when the caller's context has no deadline.
-// Without them a firewalled relay (packets dropped, no RST) parks the send for
-// minutes: the dispatcher walks its channels sequentially inside one goroutine,
-// so a hung email delays — or with its 30 s ctx cancels — Telegram, Slack,
-// Teams and PagerDuty for the same alarm.
+// Without them a firewalled relay (packets dropped, no RST) parks the send, and
+// the channel's worker with it, for minutes.
 const (
 	smtpDialTimeout    = 10 * time.Second
 	smtpSessionTimeout = 30 * time.Second
@@ -172,7 +170,10 @@ func (c *emailChannel) sendSMTP(ctx context.Context, addr string, auth smtp.Auth
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return client.Quit()
+	// The relay has taken the message: how the goodbye goes changes nothing,
+	// and calling it a failure would send the same alarm again.
+	_ = client.Quit()
+	return nil
 }
 
 func renderText(e Event) string {

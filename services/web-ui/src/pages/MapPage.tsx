@@ -42,6 +42,10 @@ import { cn } from '@/lib/utils';
 // not put it: without this the areas were never drawn and the map never "loaded".
 setWorkerUrl(mapWorkerUrl);
 
+// The library looks for its worker beside its own file, by a name the build
+// changes: without this no line or area is drawn on the map.
+setWorkerUrl(mapWorkerUrl);
+
 // Basemap Esri in versione raster: le tile PNG si vedono ovunque
 // (mobile incluso). Chiara col tema chiaro, scura col tema scuro.
 function basemapStyle(dark: boolean): StyleSpecification {

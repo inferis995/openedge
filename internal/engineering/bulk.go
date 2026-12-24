@@ -439,6 +439,9 @@ func orphanedMachines(ctx context.Context, db *sql.DB, org int, tags []SelTag, s
 				left = true
 			}
 		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 		_ = rows.Close()
 		if !left {
 			out = append(out, SelTag{MachineID: t.MachineID, Machine: t.Machine})

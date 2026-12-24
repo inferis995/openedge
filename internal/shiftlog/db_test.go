@@ -224,7 +224,7 @@ func TestFollowerWritesAutomaticEntriesOnce(t *testing.T) {
 	conn := testDB(t)
 	ctx := context.Background()
 	for _, q := range []string{
-		`CREATE TABLE audit_logs (id SERIAL PRIMARY KEY, org_id INT, chain_seq BIGINT, created_at TIMESTAMPTZ DEFAULT NOW(),
+		`CREATE TABLE audit_logs (id SERIAL PRIMARY KEY, org_id INT, chain_seq BIGINT, pre_existing BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ DEFAULT NOW(),
 			user_id INT, username TEXT, action TEXT, details JSONB, success BOOLEAN)`,
 		`CREATE TABLE alarm_events (id SERIAL, tag_id INT, alarm_type TEXT, severity TEXT, message TEXT, trigger_time TIMESTAMPTZ,
 			clear_time TIMESTAMPTZ, ack_time TIMESTAMPTZ, bg_ack_user TEXT, ack_comment TEXT NOT NULL DEFAULT '')`,

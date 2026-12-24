@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
 import { ClipboardCheck, ListChecks, Plus, ShieldCheck, Trash2 } from '@/components/icons';
-import { assessmentApi, type CreateInput } from '@/api/assessment';
+import { assessmentApi, type CreateInput, type EntityType } from '@/api/assessment';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,6 +35,12 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
     const [zones, setZones] = useState<ZoneDraft[]>([{ name: t('asm.zone_default'), sl_target: 2, description: '' }]);
     const [scope, setScope] = useState('');
     const [lines, setLines] = useState('');
+    // A catalog whose questions depend on the entity type (ACN baseline): the
+    // organization's own is proposed, important when its NIS2 profile has none.
+    const me = useQuery({ queryKey: ['asm-me', org], queryFn: () => assessmentApi.me(org), staleTime: 30_000 });
+    const [entityPicked, setEntityPicked] = useState<EntityType | null>(null);
+    const entity: EntityType = entityPicked ?? (me.data?.entity_type || 'important');
+    const entityScoped = (fws.data ?? []).find((f) => f.by_entity && picked.includes(f.key));
     const zoneScoped = (fws.data ?? []).some((f) => f.zone_scoped && picked.includes(f.key));
     const save = useMutation({
         mutationFn: () => {
@@ -42,6 +48,7 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                 title, frameworks: picked, language: lang,
                 scope: { description: scope.trim(), lines: lines.split(',').map((l) => l.trim()).filter(Boolean) },
             };
+            if (entityScoped) body.entity_type = entity;
             if (zoneScoped) body.zones = zones.filter((z) => z.name.trim()).map((z) => ({ ...z, name: z.name.trim() }));
             return assessmentApi.create(org, body);
         },
@@ -74,6 +81,17 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                             </label>
                         ))}
                     </fieldset>
+                    {entityScoped?.by_entity && (
+                        <div className="grid gap-1"><Label htmlFor="asm-entity">{t('asm.entity.label')}</Label>
+                            <NativeSelect id="asm-entity"  value={entity}
+                                onChange={(e) => setEntityPicked(e.target.value as EntityType)}>
+                                {(['important', 'essential'] as const).map((k) => (
+                                    <option key={k} value={k}>{t(`asm.entity.${k}`)} — {t('asm.entity.requirements', { count: entityScoped.by_entity?.[k] ?? 0 })}</option>
+                                ))}
+                            </NativeSelect>
+                            <p className="text-xs text-muted-foreground">{t(me.data?.entity_type ? 'asm.entity.from_profile' : 'asm.entity.not_recorded')}</p>
+                        </div>
+                    )}
                     {zoneScoped && (
                         <fieldset className="space-y-2">
                             <legend className="text-sm font-medium">{t('asm.zones')}</legend>
@@ -83,7 +101,7 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                                     <div className="grid gap-1"><Label htmlFor={`z-n-${i}`} className="text-xs">{t('asm.zone_name')}</Label>
                                         <Input id={`z-n-${i}`} value={z.name} onChange={(e) => setZones((zs) => zs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></div>
                                     <div className="grid gap-1"><Label htmlFor={`z-s-${i}`} className="text-xs">SL-T</Label>
-                                        <NativeSelect id={`z-s-${i}`} value={z.sl_target}
+                                        <NativeSelect id={`z-s-${i}`}  value={z.sl_target}
                                             onChange={(e) => setZones((zs) => zs.map((x, j) => (j === i ? { ...x, sl_target: Number(e.target.value) } : x)))}>
                                             {[1, 2, 3, 4].map((s) => <option key={s} value={s}>SL {s}</option>)}
                                         </NativeSelect></div>
@@ -94,14 +112,14 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                             <InventoryZonePicker org={org} taken={zones.flatMap((z) => (z.zone_ref ? [z.zone_ref] : []))}
                                 onPick={(z) => setZones((zs) => [...zs.filter((x) => x.name.trim() && x.name !== t('asm.zone_default')), z])} />
                             <Button type="button" variant="outline" size="sm" onClick={() => setZones((zs) => [...zs, { name: '', sl_target: 2, description: '' }])}>
-                                <Plus className="size-4" aria-hidden />{t('asm.zone_add')}</Button>
+                                <Plus className="mr-1 size-4" aria-hidden />{t('asm.zone_add')}</Button>
                         </fieldset>
                     )}
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="grid gap-1"><Label htmlFor="asm-lines">{t('asm.lines')}</Label>
                             <Input id="asm-lines" value={lines} onChange={(e) => setLines(e.target.value)} placeholder={t('asm.lines_placeholder')} /></div>
                         <div className="grid gap-1"><Label htmlFor="asm-lang">{t('asm.language')}</Label>
-                            <NativeSelect id="asm-lang" value={lang} onChange={(e) => setLang(e.target.value as 'it' | 'en')}>
+                            <NativeSelect id="asm-lang"  value={lang} onChange={(e) => setLang(e.target.value as 'it' | 'en')}>
                                 <option value="it">Italiano</option><option value="en">English</option>
                             </NativeSelect></div>
                     </div>
@@ -153,7 +171,7 @@ export default function AssessmentsPage() {
                     <OrgPicker />
                     <Button asChild size="sm" variant="outline"><Link to="/assessments/actions"><ListChecks className="size-4" aria-hidden />{t('asm.nav.actions')}</Link></Button>
                 </>}
-                actions={writer && org ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('asm.new')}</Button> : undefined} />
+                actions={writer && org ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('asm.new')}</Button> : undefined} />
             {mine && (
                 <KpiGrid>
                     <KpiTile label={t('asm.kpi.assessments')} value={String(mine.assessments)} period={t('asm.kpi.in_progress', { count: mine.in_progress })} />
@@ -204,7 +222,7 @@ export default function AssessmentsPage() {
                     <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} errorTitle={t('asm.load_failed')}>
                         {(list.data ?? []).length === 0 ? (
                             <EmptyState icon={ShieldCheck} title={t('asm.empty')} description={writer ? t('asm.empty_help') : undefined}
-                                action={writer ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('asm.new')}</Button> : undefined} />
+                                action={writer ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('asm.new')}</Button> : undefined} />
                         ) : (
                             <div className="overflow-x-auto rounded-md border">
                                 <Table>

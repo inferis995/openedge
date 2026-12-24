@@ -3,13 +3,14 @@ package assessment
 import (
 	"bytes"
 	"context"
-	"encoding/csv"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 // Exports of an assessment: CSV of the answers and of the gaps, a workbook
@@ -25,6 +26,7 @@ type ExportQuestion struct {
 	SL         int      `json:"sl,omitempty"`
 	Domain     string   `json:"domain"`
 	DomainName string   `json:"domain_name"`
+	Measure    string   `json:"measure,omitempty"`
 	Refs       []Ref    `json:"refs"`
 	Weight     int      `json:"weight"`
 	Type       string   `json:"answer_type"`
@@ -86,7 +88,7 @@ func Questions(fws []*Framework, zones []Zone, answers map[string]*Answer, ev []
 		q := it.Q
 		k := AnswerKey(it.Framework.Key, q.ID, it.ZoneID())
 		x := ExportQuestion{Framework: it.Framework.Key, ID: q.ID, ZoneID: it.ZoneID(), SL: q.SL, Domain: q.Domain,
-			DomainName: it.Framework.DomainName(q.Domain, lang), Refs: q.Refs, Weight: q.Weight, Type: q.Answer, Text: q.Text.In(lang),
+			DomainName: it.Framework.DomainName(q.Domain, lang), Measure: q.Measure, Refs: q.Refs, Weight: q.Weight, Type: q.Answer, Text: q.Text.In(lang),
 			Guidance: q.Guidance.In(lang), Expected: q.Evidence.In(lang), Evidence: files[k], Custom: q.Custom, Uncertain: q.Uncertain}
 		if x.Evidence == nil {
 			x.Evidence = []string{}
@@ -207,29 +209,16 @@ func GapsCSV(x *Export) []byte {
 func writeCSV(head []string, rows [][]string, lang string) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("\xef\xbb\xbf")
-	w := csv.NewWriter(&buf)
+	w := csvsafe.NewWriter(&buf)
 	if lang != "en" {
 		w.Comma = ';'
 	}
 	_ = w.Write(head)
 	for _, r := range rows {
-		for i := range r {
-			r[i] = csvSafe(r[i])
-		}
 		_ = w.Write(r)
 	}
 	w.Flush()
 	return buf.Bytes()
-}
-
-// csvSafe keeps a cell from being read as a formula by a spreadsheet.
-func csvSafe(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-		if _, err := strconv.ParseFloat(s, 64); err != nil {
-			return "'" + s
-		}
-	}
-	return s
 }
 
 // XLSX is the workbook: summary, domains, security levels, gaps,
@@ -257,7 +246,7 @@ func XLSX(x *Export) ([]byte, error) {
 			for i, v := range row {
 				c, _ := excelize.CoordinatesToCellName(i+1, r+2)
 				if s, ok := v.(string); ok {
-					v = csvSafe(s)
+					v = csvsafe.Cell(s)
 				}
 				_ = f.SetCellValue(name, c, v)
 			}

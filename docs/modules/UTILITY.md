@@ -43,8 +43,10 @@ riavvio); il collegamento è scritto dai driver in `telecontrol_links` ogni
 broker mostra comunque il suo backlog.
 
 **Store-and-forward.** Ogni driver accoda su disco ciò che il broker non può
-ricevere (`SPOOL_DIR`, `SPOOL_MAX_BYTES`) e lo reinvia in ordine quando torna
-disponibile. I valori mantengono l'orario che portano: un evento IEC 104 il
+ricevere e lo reinvia in ordine quando torna disponibile. La coda sta su un
+volume per gateway (`openedge-spool-<id gateway>`), che sopravvive agli
+aggiornamenti e ai riavvii del driver ed è eliminato con il gateway; oltre
+`SPOOL_MAX_BYTES` (64 MB, `.env`) si scartano i valori più vecchi. I valori mantengono l'orario che portano: un evento IEC 104 il
 suo CP56Time2a, un evento DNP3 il proprio orario, così dopo un'interruzione
 lo storico ha ogni evento all'ora in cui è avvenuto, non a quella in cui è
 arrivato.

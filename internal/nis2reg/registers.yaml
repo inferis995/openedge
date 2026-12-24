@@ -1,0 +1,276 @@
+# The ACN calendar and the lists the registers are built from.
+#
+# Data, not code: when a determination changes a window, change it here, raise
+# `version` and write the source. Every reference was read on the text named
+# in `sources` (a copy published by others when the authority's site could not
+# be opened: said in the source's note); what could not be read there has
+# `uncertain: true` and is shown as "da verificare".
+version: "2026.1"
+updated: "2026-12-24"
+disclaimer:
+  it: "Il calendario e gli elenchi aiutano a tenere i registri: non sono un parere legale e usarli non rende conformi. Prima di ogni invio controlla finestre e contenuti sul portale ACN e sulle determinazioni in vigore."
+  en: "The calendar and the lists help keep the registers: they are not legal advice and using them does not make anyone compliant. Before each submission check windows and contents on the ACN portal and in the determinations in force."
+sources:
+  - key: dlgs138
+    title: "D.Lgs. 4 settembre 2024, n. 138 (GU n. 230 del 1/10/2024)"
+    url: "https://www.gazzettaufficiale.it/eli/gu/2024/10/01/230/sg/pdf"
+    note:
+      it: "Art. 7 letto in Gazzetta Ufficiale; artt. 23 e 30 letti in riassunti di terzi."
+      en: "Art. 7 read in the Official Journal; Arts. 23 and 30 read in third parties' summaries."
+  - key: acn314287
+    title: "Determinazione ACN n. 314287 del 20/10/2026 (portale e servizi NIS)"
+    url: "https://certifico.com/cybersicurezza/determinazione-acn-n-314287-2026"
+    note:
+      it: "In vigore dal 25/10/2026, sostituisce la n. 127437/2026. Letta su una copia pubblicata da terzi."
+      en: "In force from 25/10/2026, replaces no. 127437/2026. Read on a copy published by a third party."
+  - key: acn379907
+    title: "Determinazione ACN n. 379907/2025 (specifiche di base)"
+    url: "https://www.assolombarda.it/servizi/industria-innovazione-e-qualita/documenti/determinazione-acn-n-379907"
+    note:
+      it: "Letta su una copia pubblicata da terzi."
+      en: "Read on a copy published by a third party."
+  - key: acn127434
+    title: "Determinazione ACN n. 127434 del 13/04/2026 (termini per i soggetti inseriti nel 2026)"
+    url: "https://www.dirittobancario.it/wp-content/uploads/2026/04/Determina-ACN-13-aprile-2026-n.-127434.pdf"
+    note:
+      it: "Letta su una copia pubblicata da terzi."
+      en: "Read on a copy published by a third party."
+  - key: acn155238
+    title: "Determinazione ACN n. 155238 del 20/04/2026 (categorizzazione)"
+    url: "https://certifico.com/component/attachments/download/62475"
+    note:
+      it: "Articolato letto su una copia pubblicata da terzi; i due allegati con il modello non sono stati aperti: macro-aree e categorie vengono da guide concordanti."
+      en: "Articles read on a copy published by a third party; the two annexes with the model were not opened: macro-areas and categories come from concordant guides."
+  - key: acnguide
+    title: "ACN, Guida alla lettura delle specifiche di base, v. 2.0, appendice C"
+    url: "https://www.adigitali.it/wp-content/uploads/2026/02/Guida-alla-lettura-Specifiche-di-base.pdf"
+    note:
+      it: "Letta su una copia pubblicata da terzi."
+      en: "Read on a copy published by a third party."
+  - key: acn164179a1
+    title: "Determinazione ACN n. 164179/2025, allegato 1 (misure di base)"
+    url: "https://www.dirittobancario.it/wp-content/uploads/2025/04/Allegato1.pdf"
+    uncertain: true
+    note:
+      it: "Allegato della determinazione poi sostituita dalla n. 379907/2025: frequenze e contenuti dei registri da verificare sull'allegato in vigore."
+      en: "Annex of the determination later replaced by no. 379907/2025: frequencies and contents of the registers to be checked on the annex in force."
+
+# rule: yearly (from/to, month-day) | listing_year_end (31 December of the year
+# of the listing notice) | after_listing (months from the notice, with the
+# years that have a fixed day) | event (days from a change the user records).
+duties:
+  - key: registration
+    rule: yearly
+    from: "01-01"
+    to: "02-28"
+    title: {it: "Registrazione sul portale ACN", en: "Registration on the ACN portal"}
+    description:
+      it: "Registrare il soggetto, o aggiornare la registrazione: ragione sociale, recapiti, punto di contatto, settori e sottosettori. Vale anche per chi è già nell'elenco."
+      en: "Register the entity, or update its registration: name, contact details, point of contact, sectors and subsectors. It applies to entities already listed too."
+    refs:
+      - {source: dlgs138, ref: "art. 7, c. 1"}
+      - {source: acn314287, ref: "art. 11"}
+  - key: annual_update
+    rule: yearly
+    listed: true
+    from: "04-15"
+    to: "05-31"
+    title: {it: "Aggiornamento annuale delle informazioni", en: "Annual update of the information"}
+    description:
+      it: "Confermare o aggiornare: organi di amministrazione e direttivi, indirizzi IP pubblici e domini, Stati UE in cui si offrono i servizi, accordi di condivisione, referente CSIRT, fornitori rilevanti (l'elenco si esporta dalla scheda Fornitori)."
+      en: "Confirm or update: administrative and management bodies, public IP addresses and domains, EU countries where the services are offered, information-sharing agreements, CSIRT referent, relevant suppliers (the list is exported from the Suppliers tab)."
+    refs:
+      - {source: dlgs138, ref: "art. 7, c. 4"}
+      - {source: acn314287, ref: "artt. 16-18"}
+  - key: categorisation
+    rule: yearly
+    listed: true
+    first_year: 2026
+    from: "05-01"
+    to: "06-30"
+    title: {it: "Elenco e categorizzazione di attività e servizi", en: "List and categorisation of activities and services"}
+    description:
+      it: "Comunicare sul portale l'elenco delle attività e dei servizi con macro-area e categoria di rilevanza (l'elenco si prepara nella scheda Servizi e attività). Dopo la scadenza la categorizzazione è acquisita in via definitiva."
+      en: "Submit on the portal the list of activities and services with macro-area and relevance category (the list is prepared in the Services and activities tab). After the deadline the categorisation is definitively acquired."
+    refs:
+      - {source: dlgs138, ref: "art. 30, c. 1"}
+      - {source: acn314287, ref: "artt. 20-21"}
+      - {source: acn155238, ref: "artt. 2-3"}
+  - key: change_14d
+    rule: event
+    days: 14
+    title: {it: "Variazione da comunicare entro 14 giorni", en: "Change to notify within 14 days"}
+    description:
+      it: "Ogni modifica delle informazioni trasmesse (recapiti, organi, IP e domini, fornitori rilevanti, referente CSIRT…) va comunicata tempestivamente e comunque entro quattordici giorni. Registra la variazione quando avviene: la scadenza parte da quel giorno."
+      en: "Every change to the information submitted (contact details, bodies, IPs and domains, relevant suppliers, CSIRT referent…) must be notified promptly and in any case within fourteen days. Record the change when it happens: the term runs from that day."
+    refs:
+      - {source: dlgs138, ref: "art. 7, c. 7"}
+      - {source: acn314287, ref: "art. 1, c. 1, lett. jj); art. 19"}
+  - key: csirt_referent
+    rule: listing_year_end
+    title: {it: "Designazione del referente CSIRT", en: "Designation of the CSIRT referent"}
+    description:
+      it: "Il punto di contatto designa sul portale il referente CSIRT, ed eventuali sostituti, entro il 31 dicembre dell'anno di inserimento nell'elenco. Nome e recapiti si tengono nelle impostazioni degli incidenti NIS2."
+      en: "The point of contact designates the CSIRT referent, and any substitutes, on the portal by 31 December of the year of inclusion in the list. Name and contacts are kept in the NIS2 incident settings."
+    refs:
+      - {source: acn314287, ref: "art. 7"}
+  - key: incident_notification
+    rule: after_listing
+    months: 9
+    fixed: {2026: "2027-01-01"}
+    known_until: 2026
+    title: {it: "Avvio dell'obbligo di notifica degli incidenti", en: "Start of the incident notification duty"}
+    description:
+      it: "Da questo giorno gli incidenti significativi di base vanno notificati al CSIRT Italia. Prima: referente designato, piano di gestione degli incidenti approvato, prova con un'esercitazione."
+      en: "From this day the baseline significant incidents must be notified to CSIRT Italia. Before then: referent designated, incident management plan approved, a drill done."
+    refs:
+      - {source: acn379907, ref: "art. 3 (9 mesi dalla comunicazione di inserimento)"}
+      - {source: acn127434, ref: "art. 1, c. 2 (inseriti nel 2026: dal 1° gennaio 2027)"}
+  - key: baseline_measures
+    rule: after_listing
+    months: 18
+    fixed: {2026: "2027-07-31"}
+    known_until: 2026
+    title: {it: "Adozione delle misure di sicurezza di base", en: "Adoption of the baseline security measures"}
+    description:
+      it: "Termine per adottare le misure di sicurezza di base previste dalle determinazioni ACN per il tipo di soggetto."
+      en: "Term for adopting the baseline security measures the ACN determinations set for the kind of entity."
+    refs:
+      - {source: acn379907, ref: "art. 3 (18 mesi dalla comunicazione di inserimento)"}
+      - {source: acn127434, ref: "art. 1, c. 1 (inseriti nel 2026: entro il 31 luglio 2027)"}
+
+# Appendix C of the reading guide: the documents the administrative and
+# management bodies approve. review_months is what the annex asks at least;
+# without it the entity chooses.
+document_types:
+  - key: organisation
+    title: {it: "Organizzazione per la sicurezza informatica", en: "Cybersecurity organisation"}
+    codes: [GV.RR-02]
+    review_months: 24
+    ref: {source: acnguide, ref: "app. C (GV.RR-02, p. 1)"}
+  - key: policies
+    title: {it: "Politiche di sicurezza informatica", en: "Cybersecurity policies"}
+    codes: [GV.PO-01, GV.PO-02]
+    review_months: 12
+    ref: {source: acnguide, ref: "app. C (GV.PO-01, p. 1)"}
+  - key: risk_assessment
+    title: {it: "Valutazione del rischio per la sicurezza dei sistemi informativi e di rete", en: "Risk assessment for the security of network and information systems"}
+    codes: [ID.RA-05]
+    review_months: 24
+    ref: {source: acnguide, ref: "app. C (ID.RA-05, p. 3)"}
+  - key: risk_treatment
+    title: {it: "Piano di trattamento del rischio", en: "Risk treatment plan"}
+    codes: [ID.RA-06]
+    ref: {source: acnguide, ref: "app. C (ID.RA-06, p. 3)"}
+  - key: vulnerability_plan
+    title: {it: "Piano di gestione delle vulnerabilità", en: "Vulnerability management plan"}
+    codes: [ID.RA-08]
+    ref: {source: acnguide, ref: "app. C (ID.RA-08, p. 4)"}
+  - key: improvement_plan
+    title: {it: "Piano di adeguamento", en: "Improvement plan"}
+    codes: [ID.IM-01]
+    ref: {source: acnguide, ref: "app. C (ID.IM-01, p. 1)"}
+  - key: continuity_plan
+    title: {it: "Piano di continuità operativa", en: "Business continuity plan"}
+    codes: [ID.IM-04]
+    review_months: 24
+    ref: {source: acnguide, ref: "app. C (ID.IM-04, p. 1)"}
+  - key: recovery_plan
+    title: {it: "Piano di ripristino in caso di disastro", en: "Disaster recovery plan"}
+    codes: [ID.IM-04]
+    review_months: 24
+    ref: {source: acnguide, ref: "app. C (ID.IM-04, p. 1)"}
+  - key: crisis_plan
+    title: {it: "Piano di gestione delle crisi", en: "Crisis management plan"}
+    codes: [ID.IM-04]
+    review_months: 24
+    ref: {source: acnguide, ref: "app. C (ID.IM-04, p. 1)"}
+  - key: training_plan
+    title: {it: "Piano di formazione", en: "Training plan"}
+    codes: [PR.AT-01]
+    ref: {source: acnguide, ref: "app. C (PR.AT-01, p. 1)"}
+  - key: incident_plan
+    title: {it: "Piano per la gestione degli incidenti di sicurezza informatica", en: "Cybersecurity incident management plan"}
+    codes: [RS.MA-01]
+    review_months: 24
+    ref: {source: acnguide, ref: "app. C (RS.MA-01, p. 2)"}
+review_ref: {source: acn164179a1, ref: "GV.RR-02, GV.PO-02, ID.RA-05, ID.IM-04, RS.MA-01", uncertain: true}
+
+relevance:
+  - key: ict
+    title: {it: "Fornitura ICT", en: "ICT supply"}
+    description: {it: "Fornitura che rientra nei punti 8 e 9 dell'allegato I del decreto.", en: "Supply falling under points 8 and 9 of Annex I of the decree."}
+    ref: {source: acn314287, ref: "art. 1, c. 1, lett. nn), n. 1; art. 18"}
+  - key: non_fungible
+    title: {it: "Fornitura non fungibile", en: "Non-fungible supply"}
+    description: {it: "Fornitura la cui interruzione o compromissione avrebbe un impatto significativo sul soggetto, anche perché mancano fornitori alternativi.", en: "Supply whose interruption or compromise would have a significant impact on the entity, also because there are no alternative suppliers."}
+    ref: {source: acn314287, ref: "art. 1, c. 1, lett. nn), n. 2; art. 18"}
+  - key: none
+    title: {it: "Non rilevante", en: "Not relevant"}
+    description: {it: "Nessuno dei due criteri: scrivi perché.", en: "Neither criterion: write why."}
+
+# Our checklist of contract clauses: what the measures on the supply chain
+# (GV.SC-*) and Art. 24 of the decree lead to ask; not an ACN list.
+clauses:
+  - key: incident_notice
+    title: {it: "Avviso degli incidenti entro un termine", en: "Incident notice within a set time"}
+  - key: vulnerability_handling
+    title: {it: "Gestione delle vulnerabilità e aggiornamenti", en: "Vulnerability handling and updates"}
+  - key: audit_right
+    title: {it: "Diritto di verifica", en: "Right to audit"}
+  - key: subcontractors
+    title: {it: "Subfornitori con gli stessi obblighi", en: "Subcontractors under the same duties"}
+  - key: end_of_support
+    title: {it: "Fine supporto comunicata in anticipo", en: "End of support announced in advance"}
+  - key: access_revocation
+    title: {it: "Revoca degli accessi a fine rapporto", en: "Access revoked when the contract ends"}
+
+role_groups:
+  - key: management
+    title: {it: "Organi di amministrazione e direttivi", en: "Administrative and management bodies"}
+    ref: {source: dlgs138, ref: "art. 23", uncertain: true, note: "comma da verificare"}
+  - key: staff
+    title: {it: "Personale", en: "Staff"}
+    ref: {source: acn164179a1, ref: "PR.AT-01", uncertain: true}
+  - key: specialist
+    title: {it: "Ruoli specialistici", en: "Specialist roles"}
+    ref: {source: acnguide, ref: "PR.AT-02 (solo soggetti essenziali)"}
+
+# The four relevance categories and the ten macro-areas with the category the
+# two models pre-assign ("1": annex 1, "2": annex 2). No official code was
+# found: the keys are ours.
+categories:
+  - {key: high, title: {it: "Impatto alto", en: "High impact"}}
+  - {key: medium, title: {it: "Impatto medio", en: "Medium impact"}}
+  - {key: low, title: {it: "Impatto basso", en: "Low impact"}}
+  - {key: minimal, title: {it: "Impatto minimo", en: "Minimal impact"}}
+macro_ref: {source: acn155238, ref: "art. 2 e allegati 1-2", uncertain: true, note: "allegati non aperti: macro-aree e categorie da guide concordanti"}
+models:
+  - key: 1
+    title: {it: "Modello dell'allegato 1", en: "Annex 1 model"}
+    description: {it: "Soggetti dei punti 1, 2, 5, 6, 7 e 10 dell'allegato I, dei punti 1-5 dell'allegato II e del punto 1 dell'allegato IV del decreto.", en: "Entities under points 1, 2, 5, 6, 7 and 10 of Annex I, points 1-5 of Annex II and point 1 of Annex IV of the decree."}
+  - key: 2
+    title: {it: "Modello dell'allegato 2", en: "Annex 2 model"}
+    description: {it: "Tutti gli altri soggetti.", en: "All the other entities."}
+macro_areas:
+  - {key: monitoring, title: {it: "Monitoraggio e controllo", en: "Monitoring and control"}, categories: {1: high, 2: high}}
+  - {key: production, title: {it: "Produzione di beni e servizi", en: "Production of goods and services"}, categories: {1: medium, 2: medium}}
+  - {key: research, title: {it: "Ricerca, sviluppo e progettazione", en: "Research, development and design"}, categories: {1: medium, 2: medium}}
+  - {key: finance, title: {it: "Gestione finanziaria", en: "Financial management"}, categories: {1: low, 2: low}}
+  - {key: customers, title: {it: "Gestione dei clienti", en: "Customer management"}, categories: {1: low, 2: low}}
+  - {key: personnel, title: {it: "Gestione delle risorse umane", en: "Human resources management"}, categories: {1: low, 2: low}}
+  - {key: logistics, title: {it: "Logistica", en: "Logistics"}, categories: {1: low, 2: minimal}}
+  - {key: marketing, title: {it: "Comunicazione e marketing", en: "Communication and marketing"}, categories: {1: minimal, 2: minimal}}
+  - {key: administration, title: {it: "Gestione amministrativa", en: "Administrative management"}, categories: {1: minimal, 2: minimal}}
+  - {key: other, title: {it: "Altri servizi e attività", en: "Other services and activities"}, categories: {1: minimal, 2: minimal}}
+
+# Which register shows what for a measure code, beside the documents (which
+# carry their own codes).
+evidence:
+  - {code: GV.SC-04, register: suppliers, title: {it: "Inventario dei fornitori con contatto e tipologia", en: "Supplier inventory with contact and type of supply"}}
+  - {code: GV.SC-05, register: supplier_clauses, title: {it: "Clausole di sicurezza nei contratti dei fornitori rilevanti", en: "Security clauses in the relevant suppliers' contracts"}}
+  - {code: GV.SC-07, register: supplier_reviews, title: {it: "Riesami del rischio dei fornitori rilevanti", en: "Risk reviews of the relevant suppliers"}}
+  - {code: PR.AT-01, register: training, title: {it: "Registro della formazione", en: "Training register"}}
+  - {code: PR.AT-02, register: training_specialist, title: {it: "Formazione dei ruoli specialistici", en: "Training of the specialist roles"}}
+  - {code: DE.CM-01, register: service_levels, title: {it: "Livelli di servizio attesi di attività e servizi", en: "Expected service levels of activities and services"}}
+evidence_ref: {source: acn164179a1, ref: "GV.SC-04, GV.SC-05, GV.SC-07, PR.AT-01, DE.CM-01", uncertain: true}

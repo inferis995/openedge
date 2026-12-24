@@ -1,13 +1,13 @@
 package tenantbilling
 
 import (
-	"encoding/csv"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -215,7 +215,7 @@ func totalsBlock(st *Statement, lang string) reports.Block {
 // rate (the rows of a statement add up to its total), drafts excluded by
 // the caller when it wants.
 func WriteCSV(w io.Writer, list []Statement) error {
-	cw := csv.NewWriter(w)
+	cw := csvsafe.NewWriter(w)
 	cw.Comma = ';'
 	if err := cw.Write([]string{"number", "kind", "status", "issued_at", "tenant", "vat_number", "fiscal_code", "period_from", "period_to",
 		"vat_pct", "net", "vat", "total", "currency", "estimated", "ref_id", "statement_id"}); err != nil {

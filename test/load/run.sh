@@ -11,8 +11,9 @@
 # A scenario is tags:rate:seconds[:calc] (default: 50000:1000:60 100000:2000:60
 # 100000:5000:60 100000:10000:60). calc is the number of calculated tags
 # (internal/calc) reading the first tags, made before the run (default 0:
-# none, and those of an earlier scenario removed). Ports 6380, 1884 and
-# 18082, so it can run beside the acceptance suite.
+# none, and those of an earlier scenario removed). Ports 6380, 1884, 18082 and
+# 19464, so it can run beside the acceptance suite. With everything running:
+# test/load/outage.sh is the one that stops things.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -43,19 +44,19 @@ python3 -I test/acceptance/plain_schema.py migrations/*.sql > "$WORK/schema.sql"
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -q -f "$WORK/schema.sql" > "$WORK/schema.log" 2>&1
 redis-server --port 6380 --daemonize yes --save '' > /dev/null
 cp "$(command -v mosquitto)" "$WORK/mosquitto-bin"
-printf 'listener 1884 127.0.0.1\nallow_anonymous true\nmax_queued_messages 1000000\n' > "$WORK/mosquitto.conf"
+printf 'listener 1884 127.0.0.1\nallow_anonymous true\nmax_queued_messages 1000000\nmax_inflight_messages 5000\n' > "$WORK/mosquitto.conf"
 [ "$(id -u)" = 0 ] && echo "user root" >> "$WORK/mosquitto.conf"
 "$WORK/mosquitto-bin" -c "$WORK/mosquitto.conf" > "$WORK/mosquitto.log" 2>&1 &
 MOSQ=$!
 PIDS+=($MOSQ)
 sleep 1
 COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1 MQTT_PORT=1884
-	REDIS_HOST=127.0.0.1 REDIS_PORT=6380)
+	REDIS_HOST=127.0.0.1 REDIS_PORT=6380 HISTORIAN_SPOOL_DIR="$WORK/historian-spool" HISTORIAN_METRICS_ADDR=127.0.0.1:19464)
 env "${COMMON[@]}" JWT_SECRET=load-test-secret-key-minimum-32-chars-ok OPENEDGE_INITIAL_ADMIN_PASSWORD='Load-Test-Pass-2026!' \
 	PORT=18082 FORECAST_ENABLED=false "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 CORE=$!
 PIDS+=($CORE)
-for _ in $(seq 60); do curl -sf http://127.0.0.1:18082/health > /dev/null && break; sleep 1; done
+for _ in $(seq 60); do curl -sf http://127.0.0.1:18082/ready > /dev/null && break; sleep 1; done
 env "${COMMON[@]}" "$WORK/engine-historian" > "$WORK/historian.log" 2>&1 &
 HIST=$!
 PIDS+=($HIST)

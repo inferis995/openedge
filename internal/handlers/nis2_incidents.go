@@ -49,9 +49,9 @@ func (h *IncidentsHandler) fail(c *gin.Context, err error) {
 	}
 }
 
-// actor is the caller in the organization. A caller who is neither a
-// member of the organization nor of its incident team is refused here.
-func (h *IncidentsHandler) actor(c *gin.Context, org int) (*nis2.Actor, bool) {
+// nis2Actor is the caller with its rights in the organization, for the
+// incidents and for the registers (one team for both).
+func nis2Actor(c *gin.Context, st *nis2.Store, org int) (*nis2.Actor, error) {
 	m := claimsOf(c)
 	a := &nis2.Actor{Global: middleware.IsGlobalAdmin(c)}
 	if m != nil {
@@ -64,7 +64,7 @@ func (h *IncidentsHandler) actor(c *gin.Context, org int) (*nis2.Actor, bool) {
 	a.Name = a.Username
 	if a.UserID > 0 {
 		var full string
-		if h.Store.DB.QueryRowContext(c.Request.Context(), `SELECT COALESCE(full_name, '') FROM users WHERE id = $1`, a.UserID).Scan(&full) == nil && full != "" {
+		if st.DB.QueryRowContext(c.Request.Context(), `SELECT COALESCE(full_name, '') FROM users WHERE id = $1`, a.UserID).Scan(&full) == nil && full != "" {
 			a.Name = full
 		}
 	}
@@ -72,7 +72,14 @@ func (h *IncidentsHandler) actor(c *gin.Context, org int) (*nis2.Actor, bool) {
 	if o, ok := middleware.OrgIDFromJWT(c); ok {
 		home = &o
 	}
-	if err := h.Store.Access(c.Request.Context(), org, a, home); err != nil {
+	return a, st.Access(c.Request.Context(), org, a, home)
+}
+
+// actor is the caller in the organization. A caller who is neither a
+// member of the organization nor of its incident team is refused here.
+func (h *IncidentsHandler) actor(c *gin.Context, org int) (*nis2.Actor, bool) {
+	a, err := nis2Actor(c, h.Store, org)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return nil, false
 	}
@@ -145,7 +152,8 @@ func (h *IncidentsHandler) Meta(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"taxonomy": st.Taxonomy, "default_taxonomy": nis2.DefaultTaxonomy, "criteria": nis2.Criteria, "stages": stages,
 		"statuses": nis2.Statuses, "severities": nis2.Severities, "phases": nis2.Phases, "ioc_types": nis2.IOCTypes, "event_kinds": nis2.EventKinds,
-		"channels": nis2.Channels, "alert_channels": nis2.AlertChannelNames, "entity_type": st.EntityType})
+		"channels": nis2.Channels, "alert_channels": nis2.AlertChannelNames, "entity_type": st.EntityType,
+		"service_levels": st.ServiceLevels})
 }
 
 // GetSettings GET /api/incidents/settings.
@@ -730,7 +738,7 @@ func (h *IncidentsHandler) DraftPDF(c *gin.Context) {
 	}
 	stage := c.Param("stage")
 	if !nis2.ValidStage(stage) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "stage: early_warning, notification, intermediate, final or progress"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "stage: " + strings.Join(nis2.Stages, ", ")})
 		return
 	}
 	x, err := h.Store.Get(c.Request.Context(), org, id, a)
@@ -756,7 +764,7 @@ func (h *IncidentsHandler) ArchiveDraft(c *gin.Context) {
 	}
 	stage := c.Param("stage")
 	if !nis2.ValidStage(stage) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "stage: early_warning, notification, intermediate, final or progress"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "stage: " + strings.Join(nis2.Stages, ", ")})
 		return
 	}
 	var in struct {

@@ -391,6 +391,9 @@
     "desc": "La pagina che cerchi non esiste o è stata spostata."
   },
   "errorBoundary": {
+    "pageTitle": "Questa pagina non può essere mostrata",
+    "pageDesc": "Si è verificato un errore in questa pagina. Il resto dell'applicazione continua a funzionare: riprova, oppure apri un'altra pagina dal menu.",
+    "pageAuto": "Si è verificato un errore in questa pagina. Un nuovo tentativo parte da solo tra pochi secondi.",
     "title": "Qualcosa è andato storto",
     "desc": "Si è verificato un errore imprevisto. Ricarica la pagina; se il problema continua, contatta il supporto.",
     "reload": "Ricarica la pagina",

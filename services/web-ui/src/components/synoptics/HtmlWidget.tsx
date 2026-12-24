@@ -194,6 +194,7 @@ export function extractProps(source: string): string[] {
     return [...out];
 }
 
+/** The page as it runs in the frame: the source with the bridge added. */
 export function buildSrcDoc(source: string): string {
     const bridge = `<script>${BRIDGE_JS}</script>`;
     if (/<\/body\s*>/i.test(source)) return source.replace(/<\/body\s*>/i, `${bridge}</body>`);
@@ -328,6 +329,8 @@ export default function HtmlWidget({
         [bindings, tsProp, liveMap, alarms, labels],
     );
 
+    const srcDocRef = useRef(srcDoc);
+    useEffect(() => { srcDocRef.current = srcDoc; });
     const payloadRef = useRef(payload);
     useEffect(() => { payloadRef.current = payload; });
     const post = (msg: unknown) => frameRef.current?.contentWindow?.postMessage(msg, '*');
@@ -363,6 +366,11 @@ export default function HtmlWidget({
     useEffect(() => {
         const onMsg = (e: MessageEvent) => {
             if (e.source !== frameRef.current?.contentWindow) return;
+            // The empty frame has loaded: give it the page to show.
+            if (e.data?.type === 'oe-frame-ready') {
+                post({ type: 'oe-document', html: srcDocRef.current });
+                return;
+            }
             if (e.data?.type === 'oe-ready') {
                 post({ type: 'oe-values', ...payloadRef.current });
                 return;
@@ -403,11 +411,16 @@ export default function HtmlWidget({
     }
     return (
         <iframe
+            // A new page needs a new frame: the one shown has replaced the
+            // empty page that asked for it.
+            key={srcDoc}
             ref={frameRef}
             title={title ?? 'HTML widget'}
             className="w-full h-full rounded-md border-0 bg-white"
             sandbox="allow-scripts"
-            srcDoc={srcDoc}
+            // Not srcdoc: it would inherit the application's Content-Security-
+            // Policy, which refuses the inline scripts these pages are made of.
+            src="/widget-frame.html"
             onLoad={() => post({ type: 'oe-values', ...payloadRef.current })}
         />
     );

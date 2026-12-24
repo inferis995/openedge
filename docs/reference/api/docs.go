@@ -2585,6 +2585,30 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/system/problems": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "System"
+                ],
+                "summary": "The server's own checks: what is broken now, and what was.",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.SystemProblemsResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -2835,6 +2859,47 @@ const docTemplate = `{
             "type": "object",
             "additionalProperties": {
                 "type": "string"
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_selfcheck.Problem": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "resolved_at": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_selfcheck.Status": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "since": {
+                    "description": "when the open problem started",
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
             }
         },
         "internal_handlers.Area": {
@@ -3214,6 +3279,24 @@ const docTemplate = `{
                 "org_id": {
                     "type": "integer",
                     "example": 1
+                }
+            }
+        },
+        "internal_handlers.SystemProblemsResponse": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_selfcheck.Status"
+                    }
+                },
+                "recent": {
+                    "description": "Recent are the latest problems that are over.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_selfcheck.Problem"
+                    }
                 }
             }
         },

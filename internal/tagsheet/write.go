@@ -2,12 +2,13 @@ package tagsheet
 
 import (
 	"bytes"
-	"encoding/csv"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 // Tag is a tag as written to a sheet.
@@ -75,7 +76,7 @@ func WriteCSV(l string, tags []Tag) ([]byte, error) {
 	l = lang(l)
 	var buf bytes.Buffer
 	buf.WriteString("\xef\xbb\xbf")
-	w := csv.NewWriter(&buf)
+	w := csvsafe.NewWriter(&buf)
 	w.Comma = ';'
 	if err := w.Write(header(l)); err != nil {
 		return nil, err

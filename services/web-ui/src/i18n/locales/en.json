@@ -297,7 +297,6 @@
     "delete_shift_desc": "Operator assignments to this shift are removed.",
     "delete_recipe_desc": "Past runs stay in the history.",
     "restore": "Restore this backup?",
-    "restore_desc": "The current configuration is overwritten. This cannot be undone.",
     "restore_go": "Restore",
     "restart_services": "Restart every service?",
     "restart_services_desc": "Services restart in the right order. For a few seconds no data is read.",

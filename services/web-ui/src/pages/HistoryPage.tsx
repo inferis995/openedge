@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { toCsv } from '@/lib/csv';
 
 interface HistoryEvent {
     timestamp: number;
@@ -107,12 +108,12 @@ const HistoryPage = () => {
 
     const exportEventsCSV = () => {
         const rows = filteredEvents.map(e => [
-            `"${format(new Date(e.timestamp), 'dd/MM/yyyy HH:mm:ss')}"`,
-            `"${e.source}"`,
-            `"${e.status}"`,
-            `"${e.message || ''}"`,
-        ].join(','));
-        const csv = [[t('historyPage.col_datetime'), t('historyPage.col_gateway'), t('historyPage.col_status'), t('historyPage.col_message')].join(','), ...rows].join('\n');
+            format(new Date(e.timestamp), 'dd/MM/yyyy HH:mm:ss'),
+            e.source,
+            e.status,
+            e.message || '',
+        ]);
+        const csv = toCsv([[t('historyPage.col_datetime'), t('historyPage.col_gateway'), t('historyPage.col_status'), t('historyPage.col_message')], ...rows]);
         const blob = new Blob([csv], { type: 'text/csv' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -125,13 +126,13 @@ const HistoryPage = () => {
     const exportAuditCSV = () => {
         if (!auditLogs) return;
         const rows = auditLogs.map(l => [
-            `"${format(new Date(l.created_at), 'dd/MM/yyyy HH:mm:ss')}"`,
-            `"${l.username}"`,
-            `"${l.action}"`,
-            `"${l.ip_address}"`,
-            `"${l.success ? t('historyPage.result_success') : t('historyPage.result_failed')}"`,
-        ].join(','));
-        const csv = [[t('historyPage.col_datetime'), t('historyPage.col_user'), t('historyPage.col_action'), t('historyPage.col_ip_short'), t('historyPage.col_result')].join(','), ...rows].join('\n');
+            format(new Date(l.created_at), 'dd/MM/yyyy HH:mm:ss'),
+            l.username,
+            l.action,
+            l.ip_address,
+            l.success ? t('historyPage.result_success') : t('historyPage.result_failed'),
+        ]);
+        const csv = toCsv([[t('historyPage.col_datetime'), t('historyPage.col_user'), t('historyPage.col_action'), t('historyPage.col_ip_short'), t('historyPage.col_result')], ...rows]);
         const blob = new Blob([csv], { type: 'text/csv' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);

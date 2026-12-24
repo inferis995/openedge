@@ -1,10 +1,11 @@
 // The routes of building automation (docs/modules/AUTOMATION.md), mounted by App.tsx.
 import { Route } from 'react-router-dom';
+import { lazyPage } from '@/lib/lazyPage';
 
-import SchedulesPage from '@/pages/automation/SchedulesPage';
-import ScenesPage from '@/pages/automation/ScenesPage';
-import CalendarsPage from '@/pages/automation/CalendarsPage';
-import AutomationLogPage from '@/pages/automation/AutomationLogPage';
+const SchedulesPage = lazyPage(() => import('@/pages/automation/SchedulesPage'));
+const ScenesPage = lazyPage(() => import('@/pages/automation/ScenesPage'));
+const CalendarsPage = lazyPage(() => import('@/pages/automation/CalendarsPage'));
+const AutomationLogPage = lazyPage(() => import('@/pages/automation/AutomationLogPage'));
 
 export const automationRoutes = (
     <>

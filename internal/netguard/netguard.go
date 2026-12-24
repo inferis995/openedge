@@ -447,14 +447,7 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
-	d := net.Dialer{Timeout: timeout, Control: func(_, address string, _ syscall.RawConn) error {
-		h, p, err := net.SplitHostPort(address)
-		if err != nil {
-			return err
-		}
-		pn, _ := strconv.Atoi(p)
-		return check(net.ParseIP(h), pn)
-	}}
+	d := net.Dialer{Timeout: timeout, Control: checkSocket(check)}
 	var last error
 	for _, ip := range ips {
 		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), portS))
@@ -464,6 +457,25 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 		last = err
 	}
 	return nil, last
+}
+
+// checkSocket checks the address a socket is about to connect to, after the
+// name was resolved.
+func checkSocket(check func(net.IP, int) error) func(string, string, syscall.RawConn) error {
+	return func(_, address string, _ syscall.RawConn) error {
+		h, p, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		pn, _ := strconv.Atoi(p)
+		return check(net.ParseIP(h), pn)
+	}
+}
+
+// Dialer is for a library that takes a net.Dialer and not a function: every
+// address it tries is checked when its socket connects.
+func (g *Guard) Dialer(timeout time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: timeout, Control: checkSocket(g.policy().Check)}
 }
 
 // MaxRedirects is how many redirects a guarded client follows.

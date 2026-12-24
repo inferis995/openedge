@@ -23,7 +23,7 @@ services:
 
   # ── Traefik v3 — reverse proxy + automatic TLS ──────────────────────────────
   traefik:
-    image: traefik:v3.7
+    image: ${TRAEFIK_IMAGE:-traefik:v3.7.23}
     mem_limit: ${TRAEFIK_MEM_LIMIT:-256m}
     cpus: ${TRAEFIK_CPUS:-1.0}
     pids_limit: 256
@@ -41,6 +41,10 @@ services:
       - --entrypoints.web.address=:80
       - --entrypoints.websecure.address=:443
       - --entrypoints.mqtts.address=:8883
+      # A proxy or load balancer in front of this server (.env.example):
+      # without it, Traefik replaces the X-Forwarded-For it receives.
+      - --entrypoints.web.forwardedheaders.trustedips=${TRUSTED_PROXIES:-127.0.0.1/32}
+      - --entrypoints.websecure.forwardedheaders.trustedips=${TRUSTED_PROXIES:-127.0.0.1/32}
       # Redirect all HTTP → HTTPS permanently
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
@@ -62,6 +66,11 @@ services:
       # JSON access log (Loki / Datadog / CloudWatch compatible)
       - --accesslog=true
       - --accesslog.format=json
+      # Metrics on a port that is not published: the certificate's expiry, for the
+      # monitoring profile (docs/deploy/MONITORING.md).
+      - --entrypoints.metrics.address=:8082
+      - --metrics.prometheus=true
+      - --metrics.prometheus.entrypoint=metrics
       # Structured log output
       - --log.format=json
       - --log.level=WARN
@@ -73,6 +82,10 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - traefik-letsencrypt:/letsencrypt
     restart: unless-stopped
+    # The access log has a line for every request from the internet.
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "5", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -112,7 +125,7 @@ services:
       - "traefik.http.middlewares.sec.headers.stsSeconds=63072000"
       - "traefik.http.middlewares.sec.headers.stsIncludeSubdomains=true"
       - "traefik.http.middlewares.sec.headers.stsPreload=true"
-      - "traefik.http.middlewares.sec.headers.frameDeny=true"
+      - "traefik.http.middlewares.sec.headers.customFrameOptionsValue=SAMEORIGIN"
       - "traefik.http.middlewares.sec.headers.contentTypeNosniff=true"
       - "traefik.http.middlewares.sec.headers.referrerPolicy=strict-origin-when-cross-origin"
       - "traefik.http.middlewares.sec.headers.customResponseHeaders.X-Powered-By="
@@ -218,155 +231,21 @@ services:
   # made a Grafana nobody was running look like an exposure.
   #
   #   make vps-up-monitoring     (adds --profile monitoring, checks the extras)
-  prometheus:
-    image: prom/prometheus:v3.16.0
-    mem_limit: ${PROMETHEUS_MEM_LIMIT:-1g}
-    cpus: ${PROMETHEUS_CPUS:-1.0}
-    pids_limit: 256
-    container_name: openedge-prometheus
-    volumes:
-      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./monitoring/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
-      - prometheus-data:/prometheus
-    command:
-      - "--config.file=/etc/prometheus/prometheus.yml"
-      - "--storage.tsdb.retention.time=30d"
-      - "--web.enable-lifecycle"
-    restart: unless-stopped
-    networks:
-      - openedge-net
-
+  #
+  # Only what differs from the base file is here: Grafana is published through
+  # Traefik, with a password of its own. The rest used to be repeated in full,
+  # and each fix had to be made twice.
   grafana:
-    image: grafana/grafana:12.4.17
-    mem_limit: ${GRAFANA_MEM_LIMIT:-512m}
-    cpus: ${GRAFANA_CPUS:-1.0}
-    pids_limit: 256
-    container_name: openedge-grafana
     environment:
       # Fail fast: this Grafana is published on the public internet via Traefik
       # (see the router labels below), so it must never fall back to "admin".
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required — Grafana is internet-facing in this overlay; set it in .env (openssl rand -base64 24)}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-    volumes:
-      - grafana-data:/var/lib/grafana
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.grafana.rule=Host(`grafana.${PUBLIC_HOST}`)"
       - "traefik.http.routers.grafana.entrypoints=websecure"
       - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
       - "traefik.http.services.grafana.loadbalancer.server.port=3000"
-    restart: unless-stopped
-    networks:
-      - openedge-net
-
-  alertmanager:
-    image: prom/alertmanager:v0.28.1
-    mem_limit: ${ALERTMANAGER_MEM_LIMIT:-256m}
-    cpus: 0.5
-    pids_limit: 128
-    container_name: openedge-alertmanager
-    volumes:
-      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-      - alertmanager-data:/alertmanager
-    command:
-      - "--config.file=/etc/alertmanager/alertmanager.yml"
-      - "--storage.path=/alertmanager"
-    restart: unless-stopped
-    networks:
-      - openedge-net
-
-  loki:
-    image: grafana/loki:3.7.11
-    mem_limit: ${LOKI_MEM_LIMIT:-512m}
-    cpus: ${LOKI_CPUS:-1.0}
-    pids_limit: 256
-    container_name: openedge-loki
-    command: -config.file=/etc/loki/local-config.yaml
-    volumes:
-      - loki-data:/loki
-    restart: unless-stopped
-    networks:
-      - openedge-net
-
-  promtail:
-    image: grafana/promtail:3.6.11
-    mem_limit: ${PROMTAIL_MEM_LIMIT:-256m}
-    cpus: 0.5
-    pids_limit: 128
-    container_name: openedge-promtail
-    volumes:
-      - /var/log:/var/log:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - ./monitoring/promtail.yml:/etc/promtail/config.yml:ro
-    command: -config.file=/etc/promtail/config.yml
-    depends_on:
-      - loki
-    restart: unless-stopped
-    networks:
-      - openedge-net
-
-  postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.16.0
-    mem_limit: 128m
-    cpus: 0.25
-    pids_limit: 64
-    container_name: openedge-postgres-exporter
-    environment:
-      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-industrial_user}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-industrial_edge}?sslmode=disable"
-    restart: unless-stopped
-    networks:
-      - openedge-net
-
-  redis-exporter:
-    image: oliver006/redis_exporter:v1.67.0
-    mem_limit: 128m
-    cpus: 0.25
-    pids_limit: 64
-    container_name: openedge-redis-exporter
-    environment:
-      REDIS_ADDR: redis:6379
-    restart: unless-stopped
-    networks:
-      - openedge-net
-
-  node-exporter:
-    image: prom/node-exporter:v1.9.1
-    mem_limit: 128m
-    cpus: 0.25
-    pids_limit: 64
-    container_name: openedge-node-exporter
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    command:
-      - "--path.procfs=/host/proc"
-      - "--path.sysfs=/host/sys"
-      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
-    pid: host
-    restart: unless-stopped
-    networks:
-      - openedge-net
-
-  mosquitto-exporter:
-    image: sapcc/mosquitto-exporter:0.8.0
-    mem_limit: 128m
-    cpus: 0.25
-    pids_limit: 64
-    container_name: openedge-mosquitto-exporter
-    environment:
-      BROKER_ENDPOINT: "tcp://mosquitto:1883"
-      MQTT_USER: ${MQTT_ADMIN_USER:-core-api}
-      MQTT_PASS: ${MQTT_ADMIN_PASSWORD:-}
-    restart: unless-stopped
-    networks:
-      - openedge-net
 
 volumes:
   traefik-letsencrypt:
-  prometheus-data:
-  grafana-data:
-  alertmanager-data:
-  loki-data:

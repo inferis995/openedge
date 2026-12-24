@@ -5,6 +5,7 @@ package e2e
 import (
 	"database/sql"
 	"fmt"
+	"net/http"
 	"os"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 //
 // migrations/20250308_schema.sql declared add_compression_policy and
 // add_retention_policy on tag_history. Nothing ever executed that file — the
-// hypertables are created by EnsureTimescaleDBStructures, which called
+// hypertables were created by EnsureTimescaleDBStructures, which called
 // create_hypertable and stopped there. So on every real install the historian
 // was an uncompressed hypertable with no retention, and the only thing ageing
 // it was a Go worker issuing DELETE once a day: a statement that rewrites rows,
@@ -145,6 +146,55 @@ func TestRetentionMatchesTheConfiguredWindow(t *testing.T) {
 			iv, configured)
 	}
 	t.Logf("retention policy and setting agree: %d days", configured)
+}
+
+// Saving settings must not shorten the history.
+//
+// The System page sent db_retention_days with every save, whatever had been
+// changed, and the server applied it at once: a year of history was cut to 90
+// days within seconds, while the retention screen went on saying 365. A page
+// still open in a browser keeps sending it, so the field stays in the request
+// and must do nothing. The screen's own field, historian_retention_days, was
+// accepted with a 200 and ignored.
+func TestSavingSettingsDoesNotShortenTheHistory(t *testing.T) {
+	db := openDB(t)
+	c, _ := adminSession(t)
+
+	var before int
+	if err := db.QueryRow(`SELECT value::int FROM global_settings
+		WHERE key = 'historian_retention_days'`).Scan(&before); err != nil {
+		t.Fatalf("reading historian_retention_days: %v", err)
+	}
+	keeps := func(days int) {
+		t.Helper()
+		iv := retentionInterval(t, db, "tag_history")
+		if iv == "" {
+			t.Fatalf("tag_history has no retention policy, want %d days", days)
+		}
+		var equal bool
+		if err := db.QueryRow(`SELECT $1::interval = make_interval(days => $2)`, iv, days).Scan(&equal); err != nil {
+			t.Fatal(err)
+		}
+		if !equal {
+			t.Fatalf("tag_history is kept for %s, want %d days", iv, days)
+		}
+	}
+	const path = "/api/system/settings"
+	set := func(days int) map[string]interface{} {
+		return map[string]interface{}{"historian_retention_days": days, "confirm_retention_reduction": true}
+	}
+	t.Cleanup(func() { c.do(http.MethodPut, path, set(before)) })
+
+	c.mustDo(http.MethodPut, path, set(400), http.StatusOK)
+	keeps(400)
+	c.mustDo(http.MethodPut, path, map[string]interface{}{"rbe_deadband_percent": 0.5, "db_retention_days": 90}, http.StatusOK)
+	keeps(400)
+
+	// Shorter only when somebody says so.
+	c.mustDo(http.MethodPut, path, map[string]interface{}{"historian_retention_days": 390}, http.StatusConflict)
+	keeps(400)
+	c.mustDo(http.MethodPut, path, set(390), http.StatusOK)
+	keeps(390)
 }
 
 // Alarm and event history age too. These were hypertables that nothing at all

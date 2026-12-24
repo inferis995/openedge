@@ -5,7 +5,7 @@
 # plants, so a human approves it. What automation buys us is that the bump is
 # always ON OFFER and never silently missed.
 #
-# Grouping matters more than it looks: four ecosystems bumping individually
+# Grouping matters more than it looks: several ecosystems bumping individually
 # would open tens of PRs a week, everyone would stop reading them, and a real
 # security bump would arrive in a pile nobody triages. So patch+minor are
 # batched into one PR per ecosystem, and only majors — the ones that actually
@@ -111,6 +111,9 @@ updates:
       - /services/driver-wmbus
       - /services/driver-iec104
       - /services/driver-dnp3
+      - /services/protocol-server
+      - /services/ot-sensor
+      - /services/forecaster
     schedule:
       interval: weekly
       day: monday
@@ -141,12 +144,61 @@ updates:
       - dependency-name: "alpine"
         versions: [">= 3.25"]
 
+  # ── The images the server runs next to ours ───────────────────────────────
+  #
+  # The database, the broker, the cache, the proxies and the monitoring, pinned
+  # in the compose files as ${VARIABLE:-image:version}. This is what makes a pin
+  # safe: without it nobody would hear of a fix in the broker. One PR for all of
+  # them, with those of the edge boxes (internal/handlers/edgebox), because
+  # test/config wants the two the same.
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /internal/handlers/edgebox
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(compose)"
+    groups:
+      compose-images:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Redis 8 changed licence and redis-stack is folded into it: a decision, not
+      # a bump. TimescaleDB keeps its -pg16 suffix, so PostgreSQL does not move.
+      - dependency-name: "redis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redis/redis-stack"
+        update-types: ["version-update:semver-major"]
+
+  # ── Forecaster (Python) ───────────────────────────────────────────────────
+  - package-ecosystem: pip
+    directory: /services/forecaster
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps(forecaster)"
+    groups:
+      forecaster:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
   # ── The workflows themselves ──────────────────────────────────────────────
   #
   # A pinned action that goes unmaintained is supply-chain exposure with commit
   # access to this repo, so it gets the same treatment as application code.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday

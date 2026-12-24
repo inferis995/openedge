@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 	"sort"
 )
@@ -25,7 +24,7 @@ import (
 //   - energy_enpis / energy_baselines: EnPIs and their baseline models.
 //   - energy_peaks / energy_peak_state: the quarter-hour peaks and the
 //     current quarter's alarm.
-func MigrateEnergy(ctx context.Context, db *sql.DB) {
+func MigrateEnergy(ctx context.Context, db Execer) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS energy_settings (
 			org_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,

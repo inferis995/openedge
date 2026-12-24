@@ -3,7 +3,8 @@
 // seen even when nobody is looking at the UI.
 //
 // Wiring: core-api's handleAlarmEvent calls Dispatch() right after the
-// DB write. Settings are loaded from global_settings on first use and
+// DB write; Dispatch queues one row per channel and the channels' own workers
+// deliver them (outbox.go). Settings are loaded from global_settings on first use and
 // re-loaded once a minute, so changes in the admin UI take effect
 // without restarting the service.
 package notifications
@@ -11,12 +12,17 @@ package notifications
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 )
 
 // Event is the minimum payload the notifier needs to render a message.
@@ -42,6 +48,10 @@ type Event struct {
 	// UserIDs, when set, are the users a per-user channel (push) reaches:
 	// an alarm escalation's.
 	UserIDs []int
+	// To and Subject make it an email to these people instead of an alarm
+	// (Mail): Description is its text.
+	To      []string `json:",omitempty"`
+	Subject string   `json:",omitempty"`
 }
 
 // wants says whether the event goes to channel name.
@@ -57,27 +67,46 @@ func (e *Event) wants(name string) bool {
 	return false
 }
 
+// named is the channels the event asks for by their queue's name: all of them
+// when it names none.
+func (e *Event) named() []string {
+	if len(e.Channels) == 0 {
+		return []string{"email", "telegram", "slack", "teams", "pagerduty", "push"}
+	}
+	out := make([]string, len(e.Channels))
+	for i, c := range e.Channels {
+		out[i] = strings.ToLower(c)
+	}
+	return out
+}
+
 // Channel is anything that can deliver a notification. Implementations
 // (email, telegram, …) live in their own files so each one is
 // independent and skippable when its config is incomplete.
 type Channel interface {
-	Name() string                       // for logs ("email", "telegram", …)
-	Enabled() bool                      // operator switch
+	Name() string  // for logs ("email", "telegram", …)
+	Enabled() bool // operator switch
 	Send(ctx context.Context, e *Event) error
 }
 
 // Dispatcher owns the notifier lifecycle: it reads the operator
 // configuration from global_settings, wires up the enabled channels,
-// applies rate-limiting + severity filtering, and runs the actual sends
-// in a background goroutine so the caller's hot path is never blocked.
+// applies rate-limiting + severity filtering, and queues what is to be sent
+// (outbox.go) so the caller's hot path never waits for a channel.
 type Dispatcher struct {
 	db *sql.DB
+	outboxState
 
 	mu              sync.RWMutex
 	channels        []Channel
 	minSeverity     int // 0=low … 3=critical
 	notifyOnCleared bool
 	rateLimit       *rateLimiter
+	// unread: the settings have not been read since the start, so which
+	// channels there are is not known. Meanwhile events wait in early, and
+	// what an earlier run queued stays where it is.
+	unread bool
+	early  []Event
 
 	// MaintenanceCheck è opzionale: quando settata e ritorna true il
 	// Dispatch silenzia le notifiche (gli allarmi restano in DB però).
@@ -102,56 +131,107 @@ func NewDispatcher(db *sql.DB) *Dispatcher {
 	d := &Dispatcher{
 		db:              db,
 		refreshInterval: 60 * time.Second,
-		rateLimit:       newRateLimiter(60, time.Minute), // default 60/min global cap
+		rateLimit:       newRateLimiter(60, time.Minute), // default 60/min per organization
+		unread:          true,
 	}
 	d.reload()
-	go d.refreshLoop()
+	bg.Loop(context.Background(), "notification settings", func(context.Context) { d.refreshLoop() })
+	bg.Loop(context.Background(), "notification queue", d.watchOutbox)
 	return d
 }
 
-// Dispatch hands an event to every enabled channel that should receive
-// it according to the operator's filtering rules. Non-blocking — the
-// actual send happens in a goroutine; the caller returns immediately.
+// Dispatch queues an event for every enabled channel that should receive
+// it according to the operator's filtering rules. It returns once the event
+// is stored; the channels' workers send it.
 func (d *Dispatcher) Dispatch(e Event) {
+	if !d.tooEarly(&e) {
+		d.tell(&e)
+	}
+}
+
+// Tell is Dispatch for who keeps the event and tries again: it answers whether
+// somebody is being told.
+func (d *Dispatcher) Tell(e *Event) bool {
+	return !d.settingsUnread() && d.tell(e)
+}
+
+func (d *Dispatcher) tell(e *Event) bool {
 	d.mu.RLock()
 	channels := append([]Channel(nil), d.channels...)
 	minSev := d.minSeverity
 	notifyCleared := d.notifyOnCleared
 	d.mu.RUnlock()
 
-	if len(channels) == 0 {
-		return
-	}
-	if severityRank(e.Severity) < minSev {
-		return
-	}
-	if e.Status == "CLEARED" && !notifyCleared {
-		return
-	}
-	if !d.rateLimit.allow() {
-		log.Printf("[NOTIF] rate-limited, dropping alarm %d (%s)", e.AlarmID, e.Severity)
-		return
+	if len(channels) == 0 || severityRank(e.Severity) < minSev || (e.Status == "CLEARED" && !notifyCleared) {
+		return false
 	}
 	// Maintenance window check — silenziamo le notifiche durante le
 	// finestre di manutenzione programmata. Il check è fail-open: se la
 	// callback non è settata o crasha, l'evento esce comunque.
 	if d.MaintenanceCheck != nil && d.MaintenanceCheck(e.OrgID) {
-		log.Printf("[NOTIF] maintenance window active, skipping alarm %d (%s)", e.AlarmID, e.Severity)
-		return
-	}
-
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		for _, ch := range channels {
-			if !ch.Enabled() || !e.wants(ch.Name()) {
-				continue
-			}
-			if err := ch.Send(ctx, &e); err != nil {
-				log.Printf("[NOTIF/%s] failed for alarm %d: %v", ch.Name(), e.AlarmID, err)
-			}
+		if e.AlarmID > 0 {
+			log.Printf("[NOTIF] maintenance window active, skipping alarm %d (%s)", e.AlarmID, e.Severity)
 		}
-	}()
+		return false
+	}
+	var names []string
+	for _, ch := range channels {
+		if ch.Enabled() && e.wants(ch.Name()) {
+			names = append(names, ch.Name())
+		}
+	}
+	if len(names) == 0 {
+		return false
+	}
+	// One organization's flapping sensor, or a storm of warnings, does not
+	// use up what the others and the critical alarms may send.
+	if !d.rateLimit.allowKey(fmt.Sprintf("%d/%t", e.OrgID, isCritical(e))) {
+		log.Printf("[NOTIF] rate-limited, dropping alarm %d (%s)", e.AlarmID, e.Severity)
+		for _, name := range names {
+			telemetry.NotificationsTotal.WithLabelValues(name, "dropped").Inc()
+		}
+		return false
+	}
+	d.enqueue(e, names, 0)
+	return true
+}
+
+// tooEarly keeps an event for when the settings have been read.
+func (d *Dispatcher) tooEarly(e *Event) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.unread {
+		return false
+	}
+	if len(d.early) < memoryQueue {
+		d.early = append(d.early, *e)
+	} else {
+		log.Printf("[NOTIF] settings not read yet and too many events waiting: alarm %d (%s) dropped", e.AlarmID, e.Severity)
+	}
+	return true
+}
+
+func (d *Dispatcher) settingsUnread() bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.unread
+}
+
+var errUnread = errors.New("the notification settings could not be read yet")
+
+// channel is the configured channel with this name, nil when there is none.
+func (d *Dispatcher) channel(name string) Channel {
+	if name == mailName {
+		return mailChannel{db: d.db}
+	}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	for _, ch := range d.channels {
+		if ch.Name() == name {
+			return ch
+		}
+	}
+	return nil
 }
 
 // Escalate sends an alarm escalation to the channels it names
@@ -165,8 +245,13 @@ func (d *Dispatcher) Escalate(ctx context.Context, e *Event) error {
 	if d.MaintenanceCheck != nil && d.MaintenanceCheck(e.OrgID) {
 		return fmt.Errorf("maintenance window active: not sent")
 	}
+	if d.settingsUnread() {
+		again := *e
+		d.enqueue(&again, e.named(), 1)
+		return fmt.Errorf("%w (will be tried again)", errUnread)
+	}
 	var errs []string
-	sent := 0
+	var to []Channel
 	for _, ch := range channels {
 		if !e.wants(ch.Name()) {
 			continue
@@ -175,25 +260,91 @@ func (d *Dispatcher) Escalate(ctx context.Context, e *Event) error {
 			errs = append(errs, ch.Name()+": not configured")
 			continue
 		}
-		if err := ch.Send(ctx, e); err != nil {
-			errs = append(errs, ch.Name()+": "+err.Error())
+		to = append(to, ch)
+	}
+	if len(to) == 0 && len(errs) == 0 {
+		return fmt.Errorf("no such channel")
+	}
+	for i, err := range sendAll(ctx, to, e) {
+		if err == nil {
+			telemetry.NotificationsTotal.WithLabelValues(to[i].Name(), "sent").Inc()
 			continue
 		}
-		sent++
+		errs = append(errs, to[i].Name()+": "+d.later(e, to[i].Name(), err).Error())
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
-	if sent == 0 {
-		return fmt.Errorf("no such channel")
-	}
 	return nil
+}
+
+// later queues e again for a channel that failed for a reason that may pass,
+// and says so in the error the caller records.
+func (d *Dispatcher) later(e *Event, channel string, err error) error {
+	if !transient(err) {
+		telemetry.NotificationsTotal.WithLabelValues(channel, "failed").Inc()
+		return err
+	}
+	telemetry.NotificationsTotal.WithLabelValues(channel, "retry").Inc()
+	again := *e
+	d.enqueue(&again, []string{channel}, 1)
+	return fmt.Errorf("%w (will be tried again)", err)
+}
+
+// Mail sends an email to these people now, through the relay of the alarms'
+// email; a relay that is only away for a while gets it later.
+func (d *Dispatcher) Mail(ctx context.Context, to []string, subject, body string) error {
+	e := &Event{TagAlias: subject, To: to, Subject: subject, Description: body, OccurredAt: time.Now().UTC(), Severity: "critical"}
+	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
+	defer cancel()
+	err := mailChannel{db: d.db}.Send(ctx, e)
+	if err == nil {
+		telemetry.NotificationsTotal.WithLabelValues(mailName, "sent").Inc()
+		return nil
+	}
+	return d.later(e, mailName, err)
+}
+
+// mailName is the queue of Mail's messages. Not one of the channels an
+// alarm goes to: its messages carry their own recipients.
+const mailName = "mail"
+
+type mailChannel struct{ db *sql.DB }
+
+func (mailChannel) Name() string  { return mailName }
+func (mailChannel) Enabled() bool { return true }
+func (m mailChannel) Send(ctx context.Context, e *Event) error {
+	return SendMail(ctx, m.db, e.To, e.Subject, e.Description, nil)
+}
+
+// sendAll sends e to the channels at the same time, each with its own
+// timeout, and answers their errors in the same order.
+func sendAll(ctx context.Context, to []Channel, e *Event) []error {
+	errs := make([]error, len(to))
+	var wg sync.WaitGroup
+	for i, ch := range to {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = errors.New("internal error (see the log)")
+			bg.Guard("notification "+ch.Name(), func() {
+				actx, cancel := context.WithTimeout(ctx, attemptTimeout)
+				defer cancel()
+				errs[i] = ch.Send(actx, e)
+			})
+		}()
+	}
+	wg.Wait()
+	return errs
 }
 
 // TestSend bypasses the rate limiter and severity filter and pushes a
 // synthetic event to every enabled channel. Used by the admin UI
 // "Send test" button.
 func (d *Dispatcher) TestSend(ctx context.Context) []error {
+	if d.settingsUnread() {
+		return []error{errUnread}
+	}
 	e := Event{
 		AlarmID:     0,
 		TagAlias:    "test.alarm",
@@ -209,32 +360,45 @@ func (d *Dispatcher) TestSend(ctx context.Context) []error {
 	d.mu.RUnlock()
 
 	var errs []error
+	var to []Channel
 	for _, ch := range channels {
 		if !ch.Enabled() {
 			errs = append(errs, fmt.Errorf("%s: not enabled", ch.Name()))
 			continue
 		}
-		if err := ch.Send(ctx, &e); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", ch.Name(), err))
+		to = append(to, ch)
+	}
+	for i, err := range sendAll(ctx, to, &e) {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", to[i].Name(), err))
 		}
 	}
 	return errs
 }
 
 func (d *Dispatcher) refreshLoop() {
-	t := time.NewTicker(d.refreshInterval)
-	defer t.Stop()
-	for range t.C {
+	for {
+		wait := d.refreshInterval
+		if d.settingsUnread() {
+			wait = min(wait, unreadRetry)
+		}
+		time.Sleep(wait)
 		d.reload()
 	}
 }
+
+const unreadRetry = 3 * time.Second
 
 // reload rebuilds the channel list + filters from global_settings.
 // Conservative: if a setting fails to parse, we keep the previous value
 // rather than silently disabling notifications. The admin sees the
 // stale value in the UI but doesn't lose alerts.
 func (d *Dispatcher) reload() {
-	cfg := loadSettings(d.db)
+	cfg, err := loadSettings(d.db)
+	if err != nil {
+		log.Printf("[NOTIF] reading the settings (keeping the current ones): %v", err)
+		return
+	}
 	d.mu.RLock()
 	pushSvc := d.push
 	d.mu.RUnlock()
@@ -259,8 +423,14 @@ func (d *Dispatcher) reload() {
 	d.channels = channels
 	d.minSeverity = severityRank(cfg["notif_min_severity"])
 	d.notifyOnCleared = strings.EqualFold(cfg["notif_on_cleared"], "true")
-	d.rateLimit = newRateLimiter(rateMax, time.Minute)
+	d.rateLimit.setMax(rateMax)
+	d.unread = false
+	early := d.early
+	d.early = nil
 	d.mu.Unlock()
+	for i := range early {
+		d.Dispatch(early[i])
+	}
 }
 
 // severityRank turns the severity string into a comparable int so the
@@ -291,21 +461,33 @@ func severityRank(s string) int {
 }
 
 // loadSettings fetches every key under the notif_* prefix in one query.
-// Returns a map (possibly empty) — missing keys translate to empty
-// strings, which the channel constructors interpret as "disabled".
-func loadSettings(db *sql.DB) map[string]string {
+// Missing keys translate to empty strings, which the channel constructors
+// interpret as "disabled": a failed or partial read is an error, not a map
+// with less in it.
+func loadSettings(db *sql.DB) (map[string]string, error) {
 	out := map[string]string{}
-	rows, err := db.Query(`SELECT key, value FROM global_settings WHERE key LIKE 'notif\_%' ESCAPE '\'`)
+	ctx, cancel := context.WithTimeout(context.Background(), dbTimeout)
+	defer cancel()
+	rows, err := db.QueryContext(ctx, `SELECT key, COALESCE(value, '') FROM global_settings WHERE key LIKE 'notif\_%' ESCAPE '\'`)
 	if err != nil {
-		log.Printf("[NOTIF] failed to load settings: %v", err)
-		return out
+		return out, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var k, v string
-		if err := rows.Scan(&k, &v); err == nil {
-			out[k] = v
+		if err := rows.Scan(&k, &v); err != nil {
+			return out, err
 		}
+		// The settings API encrypts what has "password" in its name.
+		if strings.Contains(k, "password") {
+			plain, err := crypto.Decrypt(v)
+			if err != nil {
+				log.Printf("[NOTIF] %s cannot be decrypted (was ENCRYPTION_KEY changed?): enter it again: %v", k, err)
+				plain = ""
+			}
+			v = plain
+		}
+		out[k] = v
 	}
-	return out
+	return out, rows.Err()
 }

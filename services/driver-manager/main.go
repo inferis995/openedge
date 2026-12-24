@@ -23,6 +23,7 @@ import (
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
+	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -145,6 +146,11 @@ type Manager struct {
 	// gateways. Guarded by pullMu (pre-pull runs outside m.mu).
 	pullMu       sync.Mutex
 	pullFailures map[string]pullFailState
+
+	// The spool volumes of deleted gateways, since when, and when that was
+	// last looked at (spool.go).
+	spoolsGone      map[string]time.Time
+	spoolsCheckedAt time.Time
 }
 
 type pullFailState struct {
@@ -706,6 +712,10 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 	if v := getEnv("DRIVER_DB_MAX_OPEN_CONNS", ""); v != "" {
 		env = append(env, "DB_MAX_OPEN_CONNS="+v)
 	}
+	// The same for how much a driver keeps on disk while the broker is away.
+	if v := getEnv("SPOOL_MAX_BYTES", ""); v != "" {
+		env = append(env, "SPOOL_MAX_BYTES="+v)
+	}
 
 	containerConfig := &container.Config{
 		Image: imageName,
@@ -721,6 +731,8 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 			Config: map[string]string{
 				"max-size": "10m",
 				"max-file": "3",
+				// The container's name in each log line: monitoring/config.alloy.
+				"tag": "{{.Name}}",
 			},
 		},
 		Resources: container.Resources{
@@ -729,6 +741,7 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		},
 		NetworkMode: container.NetworkMode(m.networkID),
 		ExtraHosts:  []string{"host.docker.internal:host-gateway"},
+		Mounts:      []mount.Mount{spoolMount(gateway.ID)},
 	}
 	if hostNet {
 		hostConfig.NetworkMode = "host"
@@ -753,6 +766,9 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		// Kept only if it is what this manager would create now (image,
 		// network, environment): see adoptMismatch.
 		why := adoptMismatch(&inspect, imageName, networkID, env)
+		if why == "" && !hasSpool(&inspect, gateway.ID) {
+			why = "no volume for its spool"
+		}
 		if why == "" {
 			m.gatewayStates[gateway.ID] = &GatewayState{
 				Gateway:     gateway,
@@ -907,6 +923,7 @@ func (m *Manager) syncGateways() error {
 
 	var gateways []models.Gateway
 	orgs := map[int]int{}
+	known := map[int]bool{} // every gateway there is, whoever polls it
 	for rows.Next() {
 		var g models.Gateway
 		var connConfigBytes []byte
@@ -927,6 +944,7 @@ func (m *Manager) syncGateways() error {
 		if err != nil {
 			return fmt.Errorf("failed to scan gateway: %w", err)
 		}
+		known[g.ID] = true
 		// The gateways of calculated tags have no driver: engine-historian
 		// evaluates them (internal/calc). Left out here they are never started,
 		// never reported in error, and stopped if an older version started one.
@@ -943,6 +961,11 @@ func (m *Manager) syncGateways() error {
 		orgs[g.ID] = orgOf
 
 		gateways = append(gateways, g)
+	}
+	if err := rows.Err(); err != nil {
+		// A list cut short would stop the drivers of the gateways it lacks.
+		m.consecutiveErrors++
+		return fmt.Errorf("%s: failed to read gateways: %w", ErrCodeDBQuery, err)
 	}
 
 	// On the server, poll only what no box is responsible for. A gateway that
@@ -1097,6 +1120,7 @@ func (m *Manager) syncGateways() error {
 		}
 		delete(m.gatewayStates, id)
 	}
+	m.cleanSpools(known)
 
 	return nil
 }
@@ -1252,6 +1276,11 @@ func (m *Manager) startOTASubscriber(mqttHost string, mqttPort int) {
 // handleOTAUpdate processes sys/update/{org_id}: pulls the new image and
 // recreates every running driver container.
 func (m *Manager) handleOTAUpdate(_ mqtt.Client, msg mqtt.Message) {
+	if !commandIsForThisBox(msg.Topic(), m.orgID) {
+		log.Printf("[OTA] update on %s is not addressed to this box — ignored", msg.Topic())
+		return
+	}
+
 	var payload struct {
 		Version string `json:"version"`
 		Image   string `json:"image"`
@@ -1400,10 +1429,31 @@ func runUpdatePoller(ctx context.Context, orgIDStr, currentVersion, apiURL, apiT
 	}
 }
 
+// unreportedFailure is an update that failed and the platform does not know
+// yet. Until it does it goes on offering the release, and applying it again
+// restarts the drivers at every poll.
+var unreportedFailure struct {
+	releaseID int
+	message   string
+}
+
+func reportFailure(httpClient *http.Client, apiURL, apiToken string, orgID, releaseID int, message string) {
+	unreportedFailure.releaseID, unreportedFailure.message = releaseID, message
+	if postUpdateStatus(httpClient, apiURL, apiToken, orgID, releaseID, "failed", message) {
+		unreportedFailure.releaseID = 0
+	}
+}
+
 // checkAndApplyUpdate fetches update info and, if an approved update is waiting,
 // downloads it, verifies SHA256, applies it, and reports the result back.
 func checkAndApplyUpdate(orgID int, currentVersion, apiURL, apiToken string) {
 	httpClient := &http.Client{Timeout: 30 * time.Second}
+	if unreportedFailure.releaseID != 0 {
+		reportFailure(httpClient, apiURL, apiToken, orgID, unreportedFailure.releaseID, unreportedFailure.message)
+		if unreportedFailure.releaseID != 0 {
+			return
+		}
+	}
 
 	// 1. Poll update-check endpoint.
 	checkURL := fmt.Sprintf("%s/api/edge/update-check?org_id=%d&current_version=%s",
@@ -1462,8 +1512,7 @@ func checkAndApplyUpdate(orgID int, currentVersion, apiURL, apiToken string) {
 	// 3. Verify SHA256 BEFORE applying (security critical).
 	if err := verifySHA256(artifactPath, checkResp.SHA256); err != nil {
 		log.Printf("[UPDATE-POLL] SHA256 verification failed: %v — aborting update", err)
-		postUpdateStatus(httpClient, apiURL, apiToken, orgID, *checkResp.ReleaseID, "failed",
-			"SHA256 verification failed: "+err.Error())
+		reportFailure(httpClient, apiURL, apiToken, orgID, *checkResp.ReleaseID, "SHA256 verification failed: "+err.Error())
 		return
 	}
 	log.Printf("[UPDATE-POLL] SHA256 verified for %s", artifactPath)
@@ -1478,16 +1527,14 @@ func checkAndApplyUpdate(orgID int, currentVersion, apiURL, apiToken string) {
 		// operators know the edge is still on the previous (or a broken)
 		// version, instead of a fictitious "rolled_back".
 		log.Printf("[UPDATE-POLL] Apply failed: %v", applyErr)
-		postUpdateStatus(httpClient, apiURL, apiToken, orgID, *checkResp.ReleaseID, "apply_failed",
-			"apply failed: "+applyErr.Error())
+		reportFailure(httpClient, apiURL, apiToken, orgID, *checkResp.ReleaseID, "apply failed: "+applyErr.Error())
 		return
 	}
 
 	// 6. Health check.
 	if err := healthCheck(apiURL); err != nil {
 		log.Printf("[UPDATE-POLL] Post-update health check failed: %v", err)
-		postUpdateStatus(httpClient, apiURL, apiToken, orgID, *checkResp.ReleaseID, "apply_failed",
-			"health check failed after apply: "+err.Error())
+		reportFailure(httpClient, apiURL, apiToken, orgID, *checkResp.ReleaseID, "health check failed after apply: "+err.Error())
 		return
 	}
 
@@ -1664,7 +1711,7 @@ func startHealthServer(port string) {
 }
 
 // postUpdateStatus sends a status update to /api/edge/update-status.
-func postUpdateStatus(httpClient *http.Client, apiURL, apiToken string, orgID, releaseID int, status, errMsg string) {
+func postUpdateStatus(httpClient *http.Client, apiURL, apiToken string, orgID, releaseID int, status, errMsg string) bool {
 	body, _ := json.Marshal(map[string]interface{}{
 		"org_id":     orgID,
 		"release_id": releaseID,
@@ -1674,17 +1721,22 @@ func postUpdateStatus(httpClient *http.Client, apiURL, apiToken string, orgID, r
 	req, err := http.NewRequest("POST", apiURL+"/api/edge/update-status", strings.NewReader(string(body)))
 	if err != nil {
 		log.Printf("[UPDATE-POLL] postUpdateStatus build request: %v", err)
-		return
+		return false
 	}
 	req.Header.Set("X-API-Key", apiToken)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Printf("[UPDATE-POLL] postUpdateStatus request: %v", err)
-		return
+		return false
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.Printf("[UPDATE-POLL] The platform refused the status %q of release %d: HTTP %d", status, releaseID, resp.StatusCode)
+		return false
+	}
 	log.Printf("[UPDATE-POLL] Status reported: org=%d release=%d status=%s", orgID, releaseID, status)
+	return true
 }
 
 // ─── End OTA update poller ────────────────────────────────────────────────────

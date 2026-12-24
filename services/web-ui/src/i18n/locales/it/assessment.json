@@ -114,6 +114,19 @@
     "download_failed": "Il file non è stato scaricato",
     "person_days": "gg/uomo",
     "tab": { "overview": "Punteggi", "gaps": "Carenze e piano", "delta": "Confronto", "evidence": "Evidenze", "scope": "Perimetro" },
+    "entity": {
+      "label": "Tipo di soggetto (D.Lgs. 138/2024)",
+      "important": "Soggetto importante",
+      "essential": "Soggetto essenziale",
+      "requirements_one": "{{count}} requisito",
+      "requirements_other": "{{count}} requisiti",
+      "from_profile": "Proposto dal profilo NIS2 dell'organizzazione. L'assessment contiene solo i requisiti del tipo scelto.",
+      "not_recorded": "Il profilo NIS2 dell'organizzazione non dice il tipo di soggetto: scegli quello comunicato dall'ACN. L'assessment contiene solo i requisiti del tipo scelto."
+    },
+    "requirements": {
+      "met": "Requisiti soddisfatti: {{met}} su {{total}}",
+      "rest": "in parte {{partial}} · non soddisfatti {{not_met}} · non applicabili {{na}} · da valutare {{open}}"
+    },
     "fw_figures": "Conformità {{compliance}} % · copertura {{coverage}} %",
     "domain": "Dominio",
     "domain_chart": "Conformità per dominio",
@@ -233,7 +246,9 @@
       "comment_add": "Aggiungi un commento",
       "comment_placeholder": "Una domanda per il cliente, una nota per un collega",
       "comment_send": "Invia",
-      "comment_failed": "Il commento non è stato inviato"
+      "comment_failed": "Il commento non è stato inviato",
+      "openedge_evidence": "Evidenze in OpenEdge",
+      "openedge_evidence_help": "Pagine che possono contenere evidenze per la parte gestita da OpenEdge."
     },
     "act": {
       "title": "Azioni di rientro",

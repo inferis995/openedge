@@ -68,11 +68,13 @@ type dynsecEntry struct {
 	Data            struct {
 		Clients []struct {
 			Username string `json:"username"`
+			Text     string `json:"textdescription"`
 			Disabled bool   `json:"disabled"`
 			Roles    []struct {
 				Rolename string `json:"rolename"`
 			} `json:"roles"`
 		} `json:"clients"`
+		Roles []json.RawMessage `json:"roles"` // listRoles: names, or whole roles
 	} `json:"data,omitempty"`
 }
 
@@ -80,8 +82,9 @@ type dynsecResponse struct {
 	Responses []dynsecEntry `json:"responses"`
 }
 
-// NewDynsecClient wraps an existing connected MQTT client with dynamic-security
-// command support.  It subscribes to the response topic immediately.
+// NewDynsecClient wraps an MQTT client, connected or not yet, with
+// dynamic-security command support.  It subscribes to the response topic
+// immediately.
 func NewDynsecClient(c *Client) *DynsecClient {
 	d := &DynsecClient{client: c, sub: c}
 
@@ -127,17 +130,19 @@ func (d *DynsecClient) ensureSubscribed() error {
 	if d.sub == nil {
 		return nil // unit-test doubles publish without a subscription side
 	}
-	return d.sub.Subscribe("$CONTROL/dynamic-security/v1/response", d.onResponse)
+	return d.sub.Subscribe(dynsecResponseTopic, d.onResponse)
 }
+
+const dynsecResponseTopic = "$CONTROL/dynamic-security/v1/response"
 
 // dynsecTimeout bounds one command/response exchange with the broker.
 const dynsecTimeout = 5 * time.Second
 
-// send publishes a batch of commands and waits for the response.
+// exchange publishes a batch of commands and waits for the broker's answer.
 //
 // The caller holds cmdMu. This function must NOT hold mu while waiting: the
 // subscription callback takes mu to deliver the very response being waited for.
-func (d *DynsecClient) send(commands []map[string]interface{}, correlationID string) error {
+func (d *DynsecClient) exchange(commands []map[string]interface{}, correlationID string) (dynsecResponse, error) {
 	// Attach correlationData to every command
 	for _, cmd := range commands {
 		cmd["correlationData"] = correlationID
@@ -158,38 +163,52 @@ func (d *DynsecClient) send(commands []map[string]interface{}, correlationID str
 
 	data, err := json.Marshal(dynsecCmd{Commands: commands})
 	if err != nil {
-		return err
+		return dynsecResponse{}, err
 	}
 
 	if err := d.ensureSubscribed(); err != nil {
-		return fmt.Errorf("dynsec response subscription: %w", err)
+		return dynsecResponse{}, fmt.Errorf("dynsec response subscription: %w", err)
 	}
 	if err := d.client.Publish("$CONTROL/dynamic-security/v1", data); err != nil {
-		return fmt.Errorf("dynsec publish: %w", err)
+		return dynsecResponse{}, fmt.Errorf("dynsec publish: %w", err)
 	}
 
 	select {
 	case resp := <-ch:
-		for _, r := range resp.Responses {
-			if r.Error == "" {
-				continue
-			}
-			// "already exists" is the state we were asking for.
-			//
-			// This matters most on the installations that ran the broken
-			// version: the broker executed every command it was sent, so their
-			// roles and clients are already there, while the API recorded the
-			// exchange as failed. Treating that as an error would turn a silent
-			// failure into a loud one at the moment it started working.
-			if strings.Contains(strings.ToLower(r.Error), "already exists") {
-				continue
-			}
-			return fmt.Errorf("dynsec %s: %s", r.Command, r.Error)
-		}
-		return nil
+		return resp, nil
 	case <-time.After(dynsecTimeout):
-		return fmt.Errorf("dynsec command timed out (correlationData=%s)", correlationID)
+		// Perhaps the reply path is gone although the client believes it has
+		// it: the next exchange starts with a new subscription.
+		if r, ok := d.sub.(interface{ Refresh(...string) }); ok {
+			r.Refresh(dynsecResponseTopic)
+		}
+		return dynsecResponse{}, fmt.Errorf("dynsec command timed out (correlationData=%s)", correlationID)
 	}
+}
+
+// send carries out a batch of commands.
+func (d *DynsecClient) send(commands []map[string]interface{}, correlationID string) error {
+	resp, err := d.exchange(marked(commands), correlationID)
+	if err != nil {
+		return err
+	}
+	for _, r := range resp.Responses {
+		if r.Error == "" {
+			continue
+		}
+		// "already exists" is the state we were asking for.
+		//
+		// This matters most on the installations that ran the broken
+		// version: the broker executed every command it was sent, so their
+		// roles and clients are already there, while the API recorded the
+		// exchange as failed. Treating that as an error would turn a silent
+		// failure into a loud one at the moment it started working.
+		if strings.Contains(strings.ToLower(r.Error), "already exists") {
+			continue
+		}
+		return fmt.Errorf("dynsec %s: %s", r.Command, r.Error)
+	}
+	return nil
 }
 
 // sparkplugNamespace mirrors sparkplug.Namespace.  It is duplicated here instead
@@ -810,6 +829,7 @@ type BrokerClient struct {
 	Username string   `json:"username"`
 	Disabled bool     `json:"disabled"`
 	Roles    []string `json:"roles"`
+	mark     string
 }
 
 // ListBrokerClients returns every client known to the broker (drivers, UI
@@ -819,51 +839,28 @@ func (d *DynsecClient) ListBrokerClients() ([]BrokerClient, error) {
 	d.cmdMu.Lock()
 	defer d.cmdMu.Unlock()
 
-	ch := make(chan dynsecResponse, 1)
-	corr := newCorrID()
-	d.mu.Lock()
-	d.responseCh, d.correlationID = ch, corr
-	d.mu.Unlock()
-	defer func() {
-		d.mu.Lock()
-		d.responseCh, d.correlationID = nil, ""
-		d.mu.Unlock()
-	}()
-
-	data, err := json.Marshal(dynsecCmd{Commands: []map[string]interface{}{
-		{"command": "listClients", "verbose": true, "correlationData": corr},
-	}})
+	resp, err := d.exchange([]map[string]interface{}{{"command": "listClients", "verbose": true}}, newCorrID())
 	if err != nil {
 		return nil, err
 	}
-	if err := d.ensureSubscribed(); err != nil {
-		return nil, fmt.Errorf("dynsec response subscription: %w", err)
-	}
-	if err := d.client.Publish("$CONTROL/dynamic-security/v1", data); err != nil {
-		return nil, fmt.Errorf("dynsec publish: %w", err)
-	}
-	select {
-	case resp := <-ch:
-		for _, r := range resp.Responses {
-			if r.Error != "" {
-				return nil, fmt.Errorf("dynsec %s: %s", r.Command, r.Error)
-			}
+	return brokerClients(resp)
+}
+
+func brokerClients(resp dynsecResponse) ([]BrokerClient, error) {
+	for _, r := range resp.Responses {
+		if r.Error != "" {
+			return nil, fmt.Errorf("dynsec %s: %s", r.Command, r.Error)
 		}
-		var out []BrokerClient
-		for _, r := range resp.Responses {
-			if len(r.Data.Clients) == 0 {
-				continue
-			}
-			for _, c := range r.Data.Clients {
-				bc := BrokerClient{Username: c.Username, Disabled: c.Disabled}
-				for _, rl := range c.Roles {
-					bc.Roles = append(bc.Roles, rl.Rolename)
-				}
-				out = append(out, bc)
-			}
-		}
-		return out, nil
-	case <-time.After(dynsecTimeout):
-		return nil, fmt.Errorf("dynsec listClients timed out")
 	}
+	var out []BrokerClient
+	for _, r := range resp.Responses {
+		for _, c := range r.Data.Clients {
+			bc := BrokerClient{Username: c.Username, Disabled: c.Disabled, mark: c.Text}
+			for _, rl := range c.Roles {
+				bc.Roles = append(bc.Roles, rl.Rolename)
+			}
+			out = append(out, bc)
+		}
+	}
+	return out, nil
 }

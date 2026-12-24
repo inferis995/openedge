@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/configwatch"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/iec104"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -164,11 +165,12 @@ func run() error {
 	if err = d.settingsManager.Load(); err != nil {
 		log.Printf("%s settings: %v", logPrefix, err)
 	}
+	watch := configwatch.New(database, gatewayID)
 	if err = d.loadConfig(); err != nil {
 		return fmt.Errorf("configuration: %w", err)
 	}
 	for topic, h := range map[string]mqtt.MessageHandler{
-		fmt.Sprintf("sys/command/reload/%d", gatewayID): d.handleReload,
+		fmt.Sprintf("sys/command/reload/%d", gatewayID): watch.Start(d.handleReload, d.settingsManager.Load),
 		fmt.Sprintf("sys/iec104/discover/%d", gatewayID): d.handleDiscover,
 		fmt.Sprintf("cmd/write/%d", gatewayID):          d.handleWriteCommand,
 	} {

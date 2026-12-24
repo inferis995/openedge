@@ -297,7 +297,6 @@
     "delete_shift_desc": "Le assegnazioni degli operatori a questo turno vengono rimosse.",
     "delete_recipe_desc": "Le esecuzioni passate restano nello storico.",
     "restore": "Ripristinare questo backup?",
-    "restore_desc": "La configurazione attuale viene sovrascritta. L'operazione non si può annullare.",
     "restore_go": "Ripristina",
     "restart_services": "Riavviare tutti i servizi?",
     "restart_services_desc": "I servizi vengono riavviati nell'ordine corretto. Per qualche secondo i dati non vengono letti.",

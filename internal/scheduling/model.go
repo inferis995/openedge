@@ -584,15 +584,19 @@ func (s *Store) calendars(ctx context.Context, m *Model, siteOf func(int) int) e
 	if modules.Enabled(ctx, s.DB, org, modules.Maintenance) {
 		rows, err := s.DB.QueryContext(ctx, `SELECT id, title, start_at, end_at FROM maintenance_windows
 			WHERE (org_id = $1 OR org_id IS NULL) AND end_at > $2 AND start_at < $3 ORDER BY start_at`, org, from, to)
-		if err == nil {
-			for rows.Next() {
-				var b Band
-				if rows.Scan(&b.ID, &b.Title, &b.From, &b.To) == nil {
-					b.Kind = "maintenance"
-					common = append(common, b)
-				}
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var b Band
+			if rows.Scan(&b.ID, &b.Title, &b.From, &b.To) == nil {
+				b.Kind = "maintenance"
+				common = append(common, b)
 			}
-			_ = rows.Close()
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
 		}
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, asset_id, title, kind, start_at, end_at FROM sched_blocks
@@ -616,6 +620,9 @@ func (s *Store) calendars(ctx context.Context, m *Model, siteOf func(int) int) e
 		} else {
 			common = append(common, b)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
 	}
 	_ = rows.Close()
 	// CMMS work orders on a machine, due within the window: the machine is

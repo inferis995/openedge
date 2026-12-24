@@ -23,6 +23,7 @@ import { Section } from '@/components/verticals/kit';
 import { showApiError } from '@/lib/api-error-handler';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { toCsv } from '@/lib/csv';
 
 // The inputs speak the operator's local time; the API gets UTC.
 const toLocalInput = (d: Date) => {
@@ -49,8 +50,7 @@ const thisMonth = (): string => new Date().toISOString().slice(0, 7);
 
 const today = () => toLocalInput(new Date()).slice(0, 10);
 const stamped = (kind: string) => `${kind}-${Date.now()}.csv`;
-const csvBlob = (rows: string[][]) =>
-    new Blob([rows.map((r) => r.map((f) => `"${f.replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
+const csvBlob = (rows: string[][]) => new Blob([toCsv(rows)], { type: 'text/csv' });
 const jsonBlob = (v: unknown) => new Blob([JSON.stringify(v, null, 2)], { type: 'application/json' });
 
 /** One file that can be downloaded: what it is, its settings, its button. */

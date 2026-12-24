@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 // FormatNumber writes a number the language's way: 1.234,5 in Italian,
@@ -185,16 +187,6 @@ func (s *Service) LinkLabels(ctx context.Context, org int, defs []Definition, do
 	return out
 }
 
-// SafeCell keeps a cell from being read as a formula by a spreadsheet.
-func SafeCell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-		if _, err := strconv.ParseFloat(strings.ReplaceAll(s, ",", "."), 64); err != nil {
-			return "'" + s
-		}
-	}
-	return s
-}
-
 // ── The records' values as a CSV ──────────────────────────────────────────
 
 // ExportCSV writes every record of an entity with its code and the values
@@ -266,7 +258,7 @@ func (s *Service) ExportCSV(ctx context.Context, org int, entity, role, lang str
 	if _, err := io.WriteString(w, "\ufeff"); err != nil {
 		return 0, err
 	}
-	cw := csv.NewWriter(w)
+	cw := csvsafe.NewWriter(w)
 	cw.Comma = ';'
 	head := []string{"id", e.LabelColumn}
 	seen := map[string]bool{}
@@ -282,10 +274,10 @@ func (s *Service) ExportCSV(ctx context.Context, org int, entity, role, lang str
 		return 0, err
 	}
 	for _, r := range recs {
-		row := []string{strconv.FormatInt(r.id, 10), SafeCell(r.label)}
+		row := []string{strconv.FormatInt(r.id, 10), r.label}
 		for i := range defs {
 			d := &defs[i]
-			row = append(row, SafeCell(d.Format(r.doc[d.Key], lang, labels[d.LinkEntity], false)))
+			row = append(row, d.Format(r.doc[d.Key], lang, labels[d.LinkEntity], false))
 		}
 		if err := cw.Write(row); err != nil {
 			return 0, err

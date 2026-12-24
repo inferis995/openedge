@@ -73,11 +73,11 @@ func (t *teamsChannel) Send(ctx context.Context, e *Event) error {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("teams post: %w", err)
+		return fmt.Errorf("teams post: %w", withoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("teams returned %d", resp.StatusCode)
+		return refused(resp.StatusCode, "teams returned %d", resp.StatusCode)
 	}
 	return nil
 }

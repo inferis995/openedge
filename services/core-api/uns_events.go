@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -127,7 +128,7 @@ func startMachineEvents(db *sql.DB, pub uns.Publisher, rc *redis.Client, oee *ha
 	m := &machineEvents{db: db, redis: rc, pub: pub, oee: oee, areas: map[string]AreaState{}, oeeSent: map[string]string{}}
 	machineEventsPtr.Store(m)
 	handlers.OnRecipeRun = m.recipeLoaded
-	go m.run(context.Background())
+	bg.Loop(context.Background(), "machine events", m.run)
 }
 
 func (m *machineEvents) run(ctx context.Context) {

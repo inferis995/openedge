@@ -155,7 +155,7 @@ sudo make install-service
 **Verifica**:
 ```bash
 curl http://localhost:8081/health    # {"status":"ok"}
-curl http://localhost:8081/ready     # {"status":"ready","db":"ok","redis":"ok"}
+curl http://localhost:8081/ready     # {"status":"ready","db":"ok","redis":"ok","mqtt":"ok"} ("degraded" + motivo senza broker)
 docker compose ps                    # tutti i container Up (healthy)
 ```
 
@@ -172,7 +172,7 @@ cd C:\OpenEdge
 
 # 2. Avvia (menu interattivo — no make richiesto)
 .\windows\openedge.bat
-# Seleziona "Start" dal menu
+# Seleziona "Start" dal menu (genera i segreti in .env, compila, avvia)
 
 # 3. Installa come Windows Service (auto-start al boot, prima del login)
 #    Da PowerShell elevato (Esegui come amministratore):
@@ -256,7 +256,8 @@ Note:
 
 **Prerequisiti**: VPS con IP pubblico, dominio puntato all'IP, porte 80/443/8883 aperte
 
-> **Prima di avviare qualsiasi cosa in produzione**: `make preflight`.
+> **Prima di avviare qualsiasi cosa in produzione**: `make preflight` (on-prem) o
+> `make preflight-vps`.
 > Rifiuta l'avvio se un segreto è ancora il segnaposto del repository, se
 > `ENCRYPTION_KEY` non è esattamente 32 byte (a qualsiasi altra lunghezza viene
 > ignorata e le credenziali dei broker finiscono in chiaro nel database), se
@@ -575,6 +576,17 @@ OPENEDGE_PUBLIC_URL=https://app.tuazienda.com
 
 `make setup-env` genera JWT_SECRET, POSTGRES_PASSWORD e MQTT_ADMIN_PASSWORD automaticamente con `openssl rand`.
 
+Altre, da impostare solo quando servono:
+
+| Variabile | A che cosa serve |
+|---|---|
+| `COMPOSE_FILE` | i file compose dell'installazione, separati da `:`. `make`, gli script e il servizio systemd usano quelli. `make vps-up` lo scrive da solo; su una coppia HA o con una porta seriale si aggiunge a mano |
+| `MOSQUITTO_MEM_LIMIT` | 512m di serie: il broker tiene fino a 50.000 valori per ogni client con una sessione persistente |
+| `HISTORIAN_SPOOL_MAX_BYTES`, `HISTORIAN_SPOOL_MAX_DAYS` | quanto lo storico tiene su disco mentre PostgreSQL non risponde: 2 GB (circa 14 ore a 1.000 valori/s), 7 giorni |
+| `REDIS_MAXMEMORY` | memoria di Redis, da alzare con decine di migliaia di tag |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | il ruolo proprietario delle tabelle, quando core-api lavora con uno che non le può cambiare (`docs/modules/COMPLIANCE.md`): serve alle migrazioni e ai backup |
+| `TRUSTED_PROXIES` | gli indirizzi di un proxy su un'altra macchina: senza, tutti i suoi utenti contano come uno solo nei limiti di accesso |
+
 ---
 
 ## Monitoring
@@ -584,14 +596,14 @@ OPENEDGE_PUBLIC_URL=https://app.tuazienda.com
 | Deploy | Monitoring |
 |--------|-----------|
 | Self-hosted / On-prem | Opzionale — `make monitoring-up` |
-| VPS / Cloud | **Sempre attivo** — incluso in `docker-compose.vps.yml` |
+| VPS / Cloud | Opzionale — `make vps-up-monitoring` |
 | Coolify | Configurabile manualmente post-deploy |
 
 ### On-prem — avvio monitoring
 
 ```bash
 make monitoring-up
-# Avvia: Prometheus, Grafana, AlertManager, Loki, Promtail
+# Avvia: Prometheus, Grafana, AlertManager, Loki, Alloy
 #        + postgres-exporter, redis-exporter, node-exporter, mosquitto-exporter
 ```
 
@@ -603,46 +615,36 @@ make monitoring-up
 
 Dashboard provisionati automaticamente:
 - **OpenEdge Operations** — API rate/latency/errors, DB connections, Redis, MQTT msg/s, log panel
-- **Infrastructure** — CPU, RAM, disco, rete, disk I/O, table size PostgreSQL
+- **Infrastructure** — CPU, RAM, carico, disco, disk I/O, dimensione del database
 
 ### Metriche raccolte
 
 | Exporter | Cosa misura |
 |----------|------------|
 | `core-api` | HTTP rate, latency p50/p95/p99, errors, goroutines |
-| `postgres-exporter` | Connessioni, query lente, table size, vacuum lag |
+| `postgres-exporter` | Connessioni, transazioni lunghe, job TimescaleDB, replica |
+| `engine-historian` | Valori salvati e persi, coda, collegamento a database e broker |
 | `redis-exporter` | Memoria, hit rate, eviction, commands/s |
-| `node-exporter` | CPU, RAM, disco, rete host |
+| `node-exporter` | CPU, RAM, disco, orologio |
 | `mosquitto-exporter` | Client connessi, messages/s |
 
-### Alert rules attivi
+### Alert: regole e destinatari
 
-| Alert | Trigger | Severity |
-|-------|---------|---------|
-| `CoreAPIDown` | API irraggiungibile >1 min | critical |
-| `APIHighLatency` | p99 >2s per 3 min | warning |
-| `DBConnectionsHigh` | >20 connessioni per 5 min | warning |
-| `PostgresDown` | exporter irraggiungibile | critical |
-| `RedisDown` | exporter irraggiungibile | critical |
-| `DiskSpaceLow` | disco <15% | warning |
-| `DiskSpaceCritical` | disco <5% | critical |
-| `HighMemoryUsage` | RAM >90% per 5 min | warning |
-| `MQTTBrokerDown` | Mosquitto irraggiungibile >2 min | critical |
-| `RedisEvictingKeys` | eviction >10 chiavi/s | warning |
+Le regole sono in `monitoring/alert.rules.yml`; cosa controlla ognuna e cosa
+fare quando scatta è in `docs/deploy/MONITORING.md`.
 
-### Configura AlertManager (routing notifiche)
-
-Modifica `monitoring/alertmanager.yml`:
-```yaml
-# Email (già configurato, imposta ALERTMANAGER_EMAIL_TO in .env)
-# Slack: decommenta slack_configs e imposta ALERTMANAGER_SLACK_WEBHOOK
-# PagerDuty: decommenta pagerduty_configs e imposta ALERTMANAGER_PAGERDUTY_KEY
-```
-
-Ricarica senza restart:
+I canali si configurano in `.env` (`ALERTMANAGER_EMAIL_TO` + `ALERTMANAGER_SMTP_*`,
+`ALERTMANAGER_SLACK_WEBHOOK`, `ALERTMANAGER_TEAMS_WEBHOOK`,
+`ALERTMANAGER_TELEGRAM_BOT_TOKEN` + `ALERTMANAGER_TELEGRAM_CHAT_ID`,
+`ALERTMANAGER_WEBHOOK_URL`, `ALERTMANAGER_PAGERDUTY_KEY`), poi:
 ```bash
-curl -X POST http://localhost:9093/-/reload
+make monitoring-up            # applica
+make monitoring-test-alert    # avviso di prova: dice canale per canale se è arrivato
 ```
+
+Senza il profilo, core-api avvisa comunque (canali di Impostazioni → Notifiche)
+se si fermano database, broker o storico, se il disco si riempie o se i backup
+non si fanno.
 
 ### VPS — Grafana accessibile via HTTPS
 
@@ -658,33 +660,58 @@ Password configurata in `.env` → `GRAFANA_ADMIN_PASSWORD` (auto-generata da `m
 make backup-now
 # oppure: ./scripts/backup.sh 30  (mantieni 30 giorni)
 
-# Backup schedulato — aggiungi al crontab
-echo "0 3 * * * /opt/openedge/scripts/backup.sh 30" | crontab -
+# Tutto il necessario per rifare il server (database, .env con le chiavi, broker,
+# certificati, Grafana): un archivio cifrato, con age o con una passphrase
+make backup-full                      # OUTPUT=/mnt/nas per scriverlo altrove
 
-# Copia backup su USB
-make backup-to-usb
-# oppure: make backup-to-usb USB=/media/chiavetta
+# Copia gli ultimi backup su USB o NAS montato, e li rilegge. Si ferma se la
+# destinazione è sul disco del server: di solito è un NAS che non è montato
+make backup-to-usb USB=/media/chiavetta
 
-# Restore (ATTENZIONE: sovrascrive tutto — 5 secondi di warning)
-make restore BACKUP=./backups/openedge_20260617_030000.sql.gz
+# Restore: con lo stack acceso, in un database nuovo; lo scambio avviene solo se la
+# copia è completa. Il database di prima resta fino a restore-drop-previous, anche
+# dopo altri ripristini
+make restore-list
+make restore-test BACKUP=<file>       # prova soltanto, non tocca nulla
+make restore BACKUP=<file>            # IDENTITY=age-key.txt se cifrato
+make restore-undo                     # rimette il database di prima (uno più vecchio:
+                                      # ./scripts/restore.sh --undo <database>)
+
+# Server perso: su una macchina nuova, repo alla stessa versione, senza .env
+./scripts/restore-full.sh openedge-full_<data>.tar.age --identity age-key.txt
 ```
 
-Il ripristino dall'interfaccia (Sistema → Backup) riavvia poi i container nell'ordine
-giusto, core-api per ultimo. Se i container hanno nomi diversi da quelli standard
-(`openedge-postgres`, `openedge-redis`, `openedge-mosquitto`, `openedge-driver-manager`,
-`openedge-engine-historian`, `openedge-web-ui`, `openedge-core-api`) impostare
-`OPENEDGE_RESTORE_CONTAINERS` (elenco separato da virgole, core-api per ultimo).
+Runbook, tempi misurati, cron e prova mensile: `docs/deploy/DISASTER_RECOVERY.md`.
+Non esiste il ritorno a un istante preciso (nessun archivio dei WAL): si torna
+all'ora di un backup. Mentre OpenEdge fa un backup o una prova, `restore.sh`
+aspetta che finisca. I database di prima (`<db>_before_restore_…`) non si
+eliminano da soli: chiedi all'utente prima di farlo, uno per uno dalla pagina o
+tutti con `make restore-drop-previous`.
+
+I backup automatici si configurano nell'interfaccia (Impostazioni → Sistema →
+Backup, `docs/deploy/BACKUP.md`): attivi di serie alle 03:00 ora del server, con
+cifratura age, copia remota S3, prova di ripristino mensile. Stanno nel volume
+`backups` (`docker compose exec core-api ls /backups`), non in `./backups`. Il
+ripristino dall'interfaccia carica il file in un nuovo database, lo controlla e
+solo allora lo scambia con quello in uso, che resta come
+`<db>_before_restore_<data>`; poi core-api si riavvia da solo.
 
 ---
 
 ## Upgrade sicuro
 
 ```bash
-make update          # snapshot → git pull → build → up → health check
 make update-check    # mostra cosa cambia senza applicare
+make update          # backup → nuova versione → riavvio → controlli (YES=1 per cron, TO=v4.0.1)
+make update-rollback # torna alla versione di prima dell'ultimo aggiornamento
 ```
 
-Se l'health check fallisce dopo l'upgrade, lo script propone il rollback.
+Se la nuova versione non diventa sana, o i valori non arrivano più nello storico, lo
+script torna da solo a quella di prima. Il database non torna indietro senza chiederlo.
+Rifiuta di partire se i file dell'installazione sono stati modificati a mano: le
+modifiche vanno in `.env` o `docker-compose.override.yml`. In una coppia HA, prima lo
+standby; poi keepalived si ferma sullo standby e si aggiorna l'attivo con
+`./scripts/update-onprem.sh --standby-paused` (`docs/deploy/HIGH_AVAILABILITY.md`).
 
 **Aggiornamento alla 4.0** (versione maggiore, azione richiesta):
 - le vecchie API `sso-providers` sono sostituite da `/api/organizations/:id/sso`
@@ -771,7 +798,7 @@ storico, trend, sinottici, report, MQTT, i3X, integrazioni, utenti) e
 | `utility` | `grid` `water` `renewables` `soe` |
 | `quality` | `quality` `traceability`(production_orders) `quality_nc` |
 | `compliance` | `data_integrity` `esignature`(data_integrity) `haccp` |
-| `ot_security` | `assessment` `nis2_incidents` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
+| `ot_security` | `assessment` `nis2_incidents` `nis2_registers` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
 | `analytics` | `forecast` |
 | `airport` | `airport` |
 
@@ -925,9 +952,9 @@ Mai `:sha-…` o immagini del master in produzione: non sono firmate né su un c
 
 ### Aggiornare
 
-- **On-prem**: `make update-check` (cosa cambierebbe) → `make update`
-  (snapshot pg_dump, pull, riavvio, health check). Ripristino:
-  `make restore BACKUP=./backups/openedge-pre-update-<ts>.dump`.
+- **On-prem**: `make update-check` (cosa cambierebbe) → `make update`; indietro con
+  `make update-rollback`. Con le immagini firmate invece di compilare:
+  `OPENEDGE_IMAGE_TAG=X.Y.Z` in `.env` e l'overlay `docker-compose.ghcr.yml`.
 - **Box edge**: OTA (sezione sotto). Un box è legato alla versione del server
   che ha generato il suo installer (`DRIVER_IMAGE_TAG`).
 - Prima di un salto di più versioni: leggere in CHANGELOG le sezioni
@@ -1277,8 +1304,9 @@ make restart         # stop + start
 make logs            # tutti i log in real-time
 make install-service # systemd auto-start al boot
 make export-root-ca  # esporta CA per browser operatori
-make backup-now      # backup immediato
-make update          # upgrade sicuro
+make backup-now      # backup immediato del database
+make backup-full     # archivio cifrato per ricostruire il server
+make update          # upgrade, con ritorno automatico se non funziona
 make monitoring-up   # Prometheus + Grafana + Loki
 make vps-up          # VPS — server only (edge su macchine separate)
 make vps-up-edge     # VPS — all-in-one (server + driver-manager + immagini driver)
@@ -1388,6 +1416,9 @@ openedge login --url https://app.miazienda.com
 ```bash
 openedge whoami          # mostra utente, ruolo, org, URL, TLS mode
 openedge health          # verifica che API + DB + Redis siano up
+openedge system problems # autocontrollo del server: database, broker, storico, dischi, backup, orologio
+openedge system backups  # esito delle ultime copie e prossima; backup-now ne fa partire una
+openedge system schema   # aggiornamento del database riuscito?
 ```
 
 ### Gestione configurazione
