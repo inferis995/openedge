@@ -26,7 +26,7 @@ import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { AddRow, FormSection, MissingNote, NotSafetyBanner, SeveritySelect, SwitchLine } from '@/components/sequences/common';
 import { useRunText } from '@/components/sequences/useRunText';
 import { useTagInfo } from '@/components/sequences/useTagInfo';
-import { formatTime } from '@/lib/sequences';
+import { formatTime, livePoll } from '@/lib/sequences';
 import { cn } from '@/lib/utils';
 import type { StatusTone } from '@/lib/status';
 
@@ -141,7 +141,7 @@ const InterlocksPage = () => {
     const tag = useTagInfo();
     const eventDetail = useEventDetail();
     const { writeError } = useRunText();
-    const { data: list = [], isLoading, error, refetch } = useQuery({ queryKey: ['interlocks'], queryFn: interlocksApi.list, refetchInterval: 2000 });
+    const { data: list = [], isLoading, error, refetch } = useQuery({ queryKey: ['interlocks'], queryFn: interlocksApi.list, refetchInterval: livePoll(2000) });
 
     const [editing, setEditing] = useState<InterlockView | null>(null);
     const [open, setOpen] = useState(false);
@@ -359,22 +359,24 @@ const InterlocksPage = () => {
                     {eventsLoading ? <PageSkeleton rows={4} /> : eventsError ? <ErrorState error={eventsError} onRetry={() => void refetchEvents()} /> : events.length === 0 ? (
                         <p className="py-8 text-center text-sm text-muted-foreground">{t('sequences.interlocks.no_events')}</p>
                     ) : (
-                        <Table>
-                            <TableHeader><TableRow>
-                                <TableHead>{t('sequences.common.at')}</TableHead><TableHead>{t('sequences.common.event')}</TableHead><TableHead>{t('sequences.common.source')}</TableHead>
-                                <TableHead>{t('sequences.common.detail')}</TableHead>
-                            </TableRow></TableHeader>
-                            <TableBody>
-                                {events.map((ev) => (
-                                    <TableRow key={ev.id}>
-                                        <TableCell className="whitespace-nowrap">{formatTime(ev.at, i18n.language)}</TableCell>
-                                        <TableCell className="font-medium">{t(`sequences.interlocks.kind.${ev.kind}`, { defaultValue: ev.kind })}</TableCell>
-                                        <TableCell>{sourceName(ev.source)}</TableCell>
-                                        <TableCell className="text-muted-foreground">{eventDetail(ev, logFor?.target_tag_id) || '—'}</TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                        <div>
+                            <Table>
+                                <TableHeader><TableRow>
+                                    <TableHead>{t('sequences.common.at')}</TableHead><TableHead>{t('sequences.common.event')}</TableHead><TableHead>{t('sequences.common.source')}</TableHead>
+                                    <TableHead>{t('sequences.common.detail')}</TableHead>
+                                </TableRow></TableHeader>
+                                <TableBody>
+                                    {events.map((ev) => (
+                                        <TableRow key={ev.id}>
+                                            <TableCell className="whitespace-nowrap">{formatTime(ev.at, i18n.language)}</TableCell>
+                                            <TableCell className="font-medium">{t(`sequences.interlocks.kind.${ev.kind}`, { defaultValue: ev.kind })}</TableCell>
+                                            <TableCell>{sourceName(ev.source)}</TableCell>
+                                            <TableCell className="text-muted-foreground">{eventDetail(ev, logFor?.target_tag_id) || '—'}</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
                     )}
                 </DialogContent>
             </Dialog>

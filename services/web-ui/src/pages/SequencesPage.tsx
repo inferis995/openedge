@@ -27,7 +27,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { NativeSelect } from '@/components/ui/native-select';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { AddRow, FormSection, MissingNote, NotSafetyBanner, SeveritySelect, SwitchLine, WritesEditor } from '@/components/sequences/common';
-import { formatTime, RUN_TONE } from '@/lib/sequences';
+import { formatTime, livePoll, RUN_TONE } from '@/lib/sequences';
 
 /** A step as edited: durations as text. */
 interface StepDraft extends Step {
@@ -126,7 +126,7 @@ const SequencesPage = () => {
     const navigate = useNavigate();
     const isAdmin = useAuthStore((s) => s.isAdmin());
     const canOperate = useCan('can_write_tags');
-    const { data: list = [], isLoading, error, refetch } = useQuery({ queryKey: ['sequences'], queryFn: sequencesApi.list, refetchInterval: 3000 });
+    const { data: list = [], isLoading, error, refetch } = useQuery({ queryKey: ['sequences'], queryFn: sequencesApi.list, refetchInterval: livePoll(3000) });
     const { data: runs = [] } = useQuery({ queryKey: ['sequence-runs'], queryFn: () => sequencesApi.runs(), refetchInterval: 3000 });
 
     const [open, setOpen] = useState(false);

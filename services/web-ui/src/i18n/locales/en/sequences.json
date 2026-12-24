@@ -188,10 +188,10 @@
             "blocked_latched": "stopped by the interlock \"{{interlock}}\", tripped by \"{{condition}}\" and to be reset",
             "at_step": "Step \"{{name}}\": {{why}}",
             "held_by_operator": "Held by the operator.",
-            "held_restart": "The server working it stopped, and the sequence is held. Check the plant, then resume.",
+            "held_restart": "The server running it stopped, so the sequence is held. Check the plant, then resume.",
             "ended_by_operator": "Aborted by the operator.",
-            "ended_restart": "Aborted because the server working it stopped.",
-            "server_stopped": "the server working it stopped",
+            "ended_restart": "Aborted because the server running it stopped.",
+            "server_stopped": "the server running it stopped",
             "unconfirmed": "the server stopped while writing: it goes on from the condition"
         },
         "severity": {"info": "Information", "warning": "Warning", "critical": "Critical"},

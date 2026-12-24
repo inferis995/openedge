@@ -213,19 +213,22 @@ function History({ w }: { w: WorkOrder }) {
         <section className="min-w-0 space-y-2">
             <h3 className="text-sm font-semibold">{t('vx.cmms.history')}</h3>
             <ul className="divide-y border-y text-sm">
-                {events.map((e, i) => (
-                    <li key={i} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 py-2 sm:grid-cols-[7rem_6rem_minmax(0,1fr)]">
-                        <span className="text-muted-foreground"><When at={e.at} /></span>
-                        <span className="font-medium">{t(`vx.cmms.event.${e.action}`, { defaultValue: e.action })}</span>
-                        <span className="min-w-0 max-sm:col-start-2">
-                            {e.by}
-                            {/* The note of an order just opened is where it comes from. */}
-                            {e.note && <span className="block whitespace-pre-wrap text-muted-foreground">
-                                {e.action === 'create' ? t(`bld.cmms.source_name.${e.note}`, { defaultValue: e.note }) : e.note}
-                            </span>}
-                        </span>
-                    </li>
-                ))}
+                {events.map((e, i) => {
+                    // The note of an order just opened is where it comes from.
+                    const note = e.action === 'create' ? t(`bld.cmms.source_name.${e.note}`, { defaultValue: e.note }) : e.note;
+                    // Opened by a plan, not by a person: "plan" is the server's word.
+                    const byPlan = e.by === 'plan' && (e.note === 'schedule' || e.note === 'condition');
+                    return (
+                        <li key={i} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 py-2 sm:grid-cols-[7rem_6rem_minmax(0,1fr)]">
+                            <span className="text-muted-foreground"><When at={e.at} /></span>
+                            <span className="font-medium">{t(`vx.cmms.event.${e.action}`, { defaultValue: e.action })}</span>
+                            <span className="min-w-0 max-sm:col-start-2">
+                                {byPlan ? t('vx.cmms.by_plan') : e.by}
+                                {note && !byPlan && <span className="block whitespace-pre-wrap text-muted-foreground">{note}</span>}
+                            </span>
+                        </li>
+                    );
+                })}
             </ul>
         </section>
     );

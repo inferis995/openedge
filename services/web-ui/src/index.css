@@ -692,3 +692,21 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A strip that scrolls sideways fades where there is more to see, on the side
+   where it is. Without scroll timelines it stays as it is: nothing is lost. */
+@property --fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  .scroll-hint-x {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation: scroll-hint-x linear both;
+    animation-duration: auto;
+    animation-timeline: scroll(self x);
+  }
+}
+@keyframes scroll-hint-x {
+  0% { --fade-start: 0px; --fade-end: 2.5rem; }
+  12%, 88% { --fade-start: 2.5rem; --fade-end: 2.5rem; }
+  100% { --fade-start: 2.5rem; --fade-end: 0px; }
+}

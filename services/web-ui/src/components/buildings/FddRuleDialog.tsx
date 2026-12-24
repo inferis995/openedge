@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Braces, RotateCcw } from '@/components/icons';
+import { RotateCcw } from '@/components/icons';
 import type { FddRule, FddRuleInstance } from '@/api/buildings';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { effectiveParams, paramOverrides, persistenceParts } from '@/lib/fddParams';
@@ -16,7 +17,7 @@ export interface FddRuleSettings { enabled: boolean; severity: string; for_s: nu
 /**
  * One FDD rule on one unit, as a form: on/off, how serious, how long the
  * condition must last, and each threshold with its unit and the library's
- * default beside it. The parameters' JSON stays under "Avanzate".
+ * default beside it. Who prefers it writes the parameters as JSON.
  */
 export default function FddRuleDialog({ rule, def, canEdit, saving, onSave, onClose }: {
     rule: FddRuleInstance;
@@ -57,77 +58,73 @@ export default function FddRuleDialog({ rule, def, canEdit, saving, onSave, onCl
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+            <DialogContent className="max-w-xl">
                 <DialogHeader>
                     <DialogTitle>{en ? rule.name_en : rule.name_it}</DialogTitle>
                     {def && <DialogDescription>{en ? def.description_en : def.description_it}</DialogDescription>}
                 </DialogHeader>
-                <fieldset disabled={!canEdit} className="grid gap-4">
+                <fieldset disabled={!canEdit} className="grid gap-5">
                     <label className="flex items-center gap-3 text-sm"><Switch checked={enabled} onCheckedChange={setEnabled} /> {t('vx.fdd.rule_enabled')}</label>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="grid content-start gap-1">
-                            <Label htmlFor="fdd-sev">{t('bld.fdd.severity')}</Label>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label={t('bld.fdd.severity')} htmlFor="fdd-sev">
                             <NativeSelect id="fdd-sev" className="w-full" value={severity} onChange={(e) => setSeverity(e.target.value)}>
                                 {['info', 'warning', 'critical'].map((s) => <option key={s} value={s}>{t(`bld.severity.${s}`, { defaultValue: s })}</option>)}
                             </NativeSelect>
-                        </div>
-                        <div className="grid content-start gap-1">
-                            <Label htmlFor="fdd-for">{t('vx.fdd.persistence')}</Label>
-                            <div className="grid grid-cols-[1fr_6rem] gap-2">
+                        </Field>
+                        <Field label={t('vx.fdd.persistence')} htmlFor="fdd-for" hint={t('vx.fdd.persistence_hint', {
+                            def: def ? persistenceParts(def.for_s).value : '—', unit: def ? t(persistenceParts(def.for_s).unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds') : '',
+                        })}>
+                            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
                                 <Input id="fdd-for" inputMode="decimal" value={forValue} onChange={(e) => setForValue(e.target.value)} />
                                 <NativeSelect className="w-full" value={forUnit} aria-label={t('vx.fdd.time_unit')} onChange={(e) => setForUnit(e.target.value as 's' | 'min')}>
                                     <option value="s">{t('vx.fdd.seconds')}</option>
                                     <option value="min">{t('vx.fdd.minutes')}</option>
                                 </NativeSelect>
                             </div>
-                            <p className="text-xs text-muted-foreground">{t('vx.fdd.persistence_hint', { def: def ? persistenceParts(def.for_s).value : '—', unit: def ? t(persistenceParts(def.for_s).unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds') : '' })}</p>
-                        </div>
+                        </Field>
                     </div>
 
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                            <h3 className="text-sm font-semibold">{t('vx.fdd.thresholds')}</h3>
+                    <section className="space-y-3 border-t pt-4">
+                        <div className="flex min-h-8 items-center justify-between gap-4">
+                            <h3 className="font-semibold">{t('vx.fdd.thresholds')}</h3>
                             {defs.length > 0 && (
                                 <Button type="button" variant="ghost" size="sm" onClick={() => {
                                     if (!advanced) setJson(JSON.stringify(paramOverrides(defs, values), null, 2));
                                     setJsonError('');
                                     setAdvanced(!advanced);
-                                }}><Braces size={16} /> {advanced ? t('vx.show_form') : t('vx.advanced')}</Button>
+                                }}>{advanced ? t('vx.show_form') : t('vx.fdd.as_json')}</Button>
                             )}
                         </div>
                         {defs.length === 0 && <p className="text-sm text-muted-foreground">{t('vx.fdd.no_params')}</p>}
                         {advanced ? (
-                            <div className="space-y-1">
-                                <p className="text-xs text-muted-foreground">{t('vx.fdd.json_hint')}</p>
-                                <Textarea rows={6} className="font-mono text-xs" aria-label="JSON" value={json} onChange={(e) => { setJson(e.target.value); setJsonError(''); }} />
-                                {jsonError && <p className="text-sm text-status-critical" role="alert">{t('vx.json_invalid', { error: jsonError })}</p>}
-                            </div>
+                            <Field label="JSON" htmlFor="fdd-json" hint={t('vx.fdd.json_hint')} error={jsonError && t('vx.json_invalid', { error: jsonError })}>
+                                <Textarea id="fdd-json" rows={6} className="font-mono text-xs" value={json} onChange={(e) => { setJson(e.target.value); setJsonError(''); }} />
+                            </Field>
                         ) : defs.map((d) => {
                             const changed = values[d.key] !== '' && Number(values[d.key]) !== d.default;
                             return (
-                                <div key={d.key} className="grid gap-1">
-                                    <Label htmlFor={`fdd-p-${d.key}`}>{en ? d.en : d.it}</Label>
-                                    <div className="flex items-center gap-2">
-                                        <div className="relative max-w-48 flex-1">
+                                <Field key={d.key} label={en ? d.en : d.it} htmlFor={`fdd-p-${d.key}`}>
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                        <div className="relative w-36">
                                             <Input id={`fdd-p-${d.key}`} inputMode="decimal" className="pr-14" value={values[d.key] ?? ''}
                                                 onChange={(e) => setValues({ ...values, [d.key]: e.target.value })} />
-                                            {d.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{d.unit}</span>}
+                                            {d.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{d.unit}</span>}
                                         </div>
                                         <span className="text-xs text-muted-foreground">{t('vx.fdd.default', { value: fmt(d.default), unit: d.unit })}</span>
                                         {changed && canEdit && (
-                                            <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t('vx.fdd.reset', { name: en ? d.en : d.it })}
-                                                onClick={() => setValues({ ...values, [d.key]: String(d.default) })}><RotateCcw size={16} /></Button>
+                                            <IconButton size="sm" icon={RotateCcw} label={t('vx.fdd.reset', { name: en ? d.en : d.it })}
+                                                onClick={() => setValues({ ...values, [d.key]: String(d.default) })} />
                                         )}
                                     </div>
-                                </div>
+                                </Field>
                             );
                         })}
-                    </div>
+                    </section>
                     {def && (
-                        <div className="rounded-md bg-muted/50 p-3 text-sm">
-                            <div className="font-medium">{t('bld.fdd.action')}</div>
-                            <p className="text-muted-foreground">{en ? def.action_en : def.action_it}</p>
-                        </div>
+                        <section className="space-y-1 border-t pt-4 text-sm">
+                            <h3 className="font-semibold">{t('bld.fdd.action')}</h3>
+                            <p>{en ? def.action_en : def.action_it}</p>
+                        </section>
                     )}
                 </fieldset>
                 <DialogFooter>

@@ -285,23 +285,22 @@
         },
         "now": "Adesso",
         "fdd": {
-            "help": "Guasti degli impianti HVAC trovati dalle regole e dal rilevatore che apprende, ordinati per quanto costano all'ora in energia sprecata.",
-            "units_link": "Unità e regole",
-            "none_hint": "Le regole controllano le unità di continuo: un guasto compare qui appena una condizione dura oltre la sua persistenza.",
+            "help": "Cosa non va negli impianti di climatizzazione, quanto costa in energia sprecata e cosa fare.",
+            "units_link": "Apparecchi e regole",
+            "none_hint": "Le regole controllano gli apparecchi di continuo: un guasto compare qui quando la sua condizione dura più del tempo previsto.",
             "kpi": {
-                "cost": "Costo orario = potenza sprecata stimata dal guasto (quota della potenza nominale e dei ventilatori) × prezzo dell'energia.",
-                "daily": "Costo orario dei guasti attivi × 24: quanto costa lasciarli così un giorno.",
-                "learned": "Guasti trovati dal rilevatore che apprende: un consumo lontano da quello che il modello dell'unità si aspetta."
+                "cost": "Potenza sprecata dai guasti attivi (una quota della potenza nominale e dei ventilatori) per il prezzo dell'energia.",
+                "daily": "Il costo orario dei guasti attivi per 24: quanto costa lasciarli così un giorno.",
+                "learned": "Trovati dal rilevatore che apprende: un consumo lontano da quello che il modello dell'apparecchio si aspetta."
             },
-            "units_help": "Le unità (UTA, fan coil, caldaie…) con i loro punti collegati e le regole di diagnosi: soglie, persistenza e gravità per ogni unità.",
-            "no_units": "Nessuna unità sorvegliata",
-            "no_units_hint": "Crea un'unità, scegli il modello (UTA, fan coil…) e collega i suoi punti: le regole del modello partono da sole.",
-            "pick_unit": "Tocca un'unità per vederne le regole.",
-            "delete_unit": "Eliminare l'unità {{name}}? Le sue regole escono dal motore e i suoi allarmi rientrano.",
-            "params": "Parametri",
+            "units_help": "Le macchine sorvegliate, i loro punti e le regole che cercano i guasti.",
+            "no_units": "Nessun apparecchio sorvegliato",
+            "no_units_hint": "Aggiungi un apparecchio, scegli il modello (UTA, ventilconvettore, gruppo frigo) e collega i suoi punti: le regole del modello partono da sole.",
+            "delete_unit": "Eliminare {{name}}?",
+            "params": "Modifica",
             "view": "Dettagli",
-            "missing": "manca: {{roles}}",
-            "rule_enabled": "Regola attiva su questa unità",
+            "missing": "Manca: {{roles}}",
+            "rule_enabled": "Regola attiva su questo apparecchio",
             "persistence": "Persistenza",
             "time_unit": "Unità di tempo",
             "seconds": "s",
@@ -312,7 +311,13 @@
             "json_hint": "Solo i valori diversi dal predefinito, come {\"dp_max\": 300}.",
             "default": "predefinito {{value}} {{unit}}",
             "reset": "Riporta {{name}} al predefinito",
-            "roles_form_hint": "Collega a ogni punto il tag che lo misura; quelli con * servono a quasi tutte le regole. «Riconosci» li propone da un gateway."
+            "roles_form_hint": "Il tag che misura ogni punto. Quelli con l'asterisco servono a quasi tutte le regole.",
+            "delete_unit_hint": "Le sue regole smettono di girare e i suoi allarmi rientrano.",
+            "toggle_rule": "Regola attiva: {{name}}",
+            "as_text": "Scrivi come testo",
+            "as_json": "Scrivi come JSON",
+            "form_hint": "Il modello decide quali punti servono e quali regole girano.",
+            "or": "o"
         },
         "ccp": {
             "help": "Ogni punto critico ha un limite critico: fuori limite per più del ritardo previsto si apre una deviazione, che chiede un'azione correttiva firmata.",
@@ -565,7 +570,8 @@
             "open_orders_one": "{{count}} ordine aperto",
             "open_orders_other": "{{count}} ordini aperti",
             "min_is": "Minimo {{n}} {{unit}}",
-            "cost_each": "{{cost}} l'uno, {{value}} in tutto"
+            "cost_each": "{{cost}} l'uno, {{value}} in tutto",
+            "by_plan": "Dal piano di manutenzione"
         },
         "mwo": {
             "help": "I lavori assegnati a te, i più urgenti per primi.",

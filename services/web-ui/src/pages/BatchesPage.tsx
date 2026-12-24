@@ -351,7 +351,7 @@ function FormulaTab({ b }: { b: Batch }) {
             <div className={BOX}>
                 <Table>
                     <TableHeader><TableRow>
-                        <TableHead>{t('batch.parameter')}</TableHead><TableHead className="text-right">{t('batch.value')}</TableHead>
+                        <TableHead>{t('batch.parameter')}</TableHead><TableHead className={cn('text-right', editable && 'sm:pr-24')}>{t('batch.value')}</TableHead>
                         <TableHead className="pl-8">{t('batch.limits_head')}</TableHead><TableHead>{t('batch.source')}</TableHead>
                     </TableRow></TableHeader>
                     <TableBody>

@@ -32,10 +32,10 @@ export function DataTableToolbar({ search, onSearch, searchPlaceholder, filters,
     return (
         <div className={cn('flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center', className)}>
             {onSearch && (
-                <div className="relative w-full sm:w-72">
+                <div className="relative w-full sm:w-64">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                     <Input value={search ?? ''} onChange={(e) => onSearch(e.target.value)} placeholder={label}
-                        aria-label={label} className="pl-8 pr-8" type="search" />
+                        aria-label={label} className="pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden" type="search" />
                     {search && (
                         <button type="button" onClick={() => onSearch('')} aria-label={t('shell.table.clear_search')}
                             className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground">

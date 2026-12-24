@@ -376,34 +376,36 @@ const RecipesPage = () => {
                     ) : runs.length === 0 ? (
                         <p className="py-8 text-center text-sm text-muted-foreground">{tr('recipesPage.no_runs')}</p>
                     ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{tr('recipesPage.when')}</TableHead>
-                                    <TableHead>{tr('recipesPage.result')}</TableHead>
-                                    <TableHead>{tr('recipes.value_count')}</TableHead>
-                                    <TableHead>{tr('recipesPage.triggered_by')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {runs.map((r) => {
-                                    const bad = (r.results ?? []).filter((x) => !x.ok);
-                                    return (
-                                        <TableRow key={r.id}>
-                                            <TableCell className="whitespace-nowrap">{when(r.triggered_at)}</TableCell>
-                                            <TableCell><StatusBadge tone={RUN_TONE[r.status] ?? 'neutral'}>{tr(`recipesPage.status_${r.status}`, { defaultValue: r.status })}</StatusBadge></TableCell>
-                                            <TableCell>
-                                                <span className="block">
-                                                    {tr('recipesPage.run_summary', { ok: (r.results ?? []).length - bad.length, total: (r.results ?? []).length })}
-                                                    {bad.length > 0 && <span className="block text-xs text-status-critical">{tr('recipesPage.not_written', { tags: bad.map((x) => x.tag_alias).join(', ') })}</span>}
-                                                </span>
-                                            </TableCell>
-                                            <TableCell>{r.triggered_username || tr('recipesPage.system_user')}</TableCell>
-                                        </TableRow>
-                                    );
-                                })}
-                            </TableBody>
-                        </Table>
+                        <div>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{tr('recipesPage.when')}</TableHead>
+                                        <TableHead>{tr('recipesPage.result')}</TableHead>
+                                        <TableHead>{tr('recipes.value_count')}</TableHead>
+                                        <TableHead>{tr('recipesPage.triggered_by')}</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {runs.map((r) => {
+                                        const bad = (r.results ?? []).filter((x) => !x.ok);
+                                        return (
+                                            <TableRow key={r.id}>
+                                                <TableCell className="whitespace-nowrap">{when(r.triggered_at)}</TableCell>
+                                                <TableCell><StatusBadge tone={RUN_TONE[r.status] ?? 'neutral'}>{tr(`recipesPage.status_${r.status}`, { defaultValue: r.status })}</StatusBadge></TableCell>
+                                                <TableCell>
+                                                    <span className="block">
+                                                        {tr('recipesPage.run_summary', { ok: (r.results ?? []).length - bad.length, total: (r.results ?? []).length })}
+                                                        {bad.length > 0 && <span className="block text-xs text-status-critical">{tr('recipesPage.not_written', { tags: bad.map((x) => x.tag_alias).join(', ') })}</span>}
+                                                    </span>
+                                                </TableCell>
+                                                <TableCell>{r.triggered_username || tr('recipesPage.system_user')}</TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
+                                </TableBody>
+                            </Table>
+                        </div>
                     )}
                 </DialogContent>
             </Dialog>

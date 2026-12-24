@@ -102,7 +102,7 @@ export function ProcedureEditor({ value, onChange, classes }: {
             <nav className="p-2" aria-label={t('batch.editor.tree')}>
                 {p.unit_procedures.map((up, i) => (
                     <div key={up.key + i} className="border-b pb-2 mb-2">
-                        <TreeRow label={up.name} strong sub={classes.find((c) => c.id === up.equipment_class_id)?.name ?? t('batch.editor.pick_class')} parallel={i > 0 && up.parallel}
+                        <TreeRow label={up.name} strong sub={classes.find((c) => c.id === up.equipment_class_id)?.name ?? (up.equipment_class_id && classes.length === 0 ? undefined : t('batch.editor.pick_class'))} parallel={i > 0 && up.parallel}
                             active={sel?.up === i && sel.op === undefined} onClick={() => pick({ up: i })} />
                         <div className="ml-3 border-l pl-1">
                             {up.operations.map((op, k) => (
@@ -376,8 +376,8 @@ function ConditionEditor({ c, onChange, tagKeys, formula }: { c: Condition; onCh
     );
 }
 
-/** A table of fields: in a cell of a phone's card the control takes the room next to its name. */
-const EDIT_BOX = 'rounded-lg border bg-card max-sm:border-0 max-sm:bg-transparent [&_td]:px-1.5 [&_td]:py-1.5 [&_td:first-child]:pl-3 [&_th]:px-2 [&_th:first-child]:pl-3 max-sm:[&_input:not([type=checkbox])]:w-44 max-sm:[&_select]:w-44';
+/** A table of fields: in a phone's card the name of the row takes a whole line, the other controls the room next to their label. */
+const EDIT_BOX = 'rounded-lg border bg-card max-sm:border-0 max-sm:bg-transparent [&_td]:px-1.5 [&_td]:py-1.5 [&_td:first-child]:pl-3 [&_th]:px-2 [&_th:first-child]:pl-3 max-sm:[&_input:not([type=checkbox])]:w-48 max-sm:[&_select]:w-48 max-sm:[&_td:first-child]:flex-wrap max-sm:[&_td:first-child]:gap-y-1! max-sm:[&_td:first-child_input]:w-full';
 
 function DeleteCell({ onClick }: { onClick: () => void }) {
     const { t } = useTranslation();

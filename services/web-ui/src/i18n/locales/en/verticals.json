@@ -285,23 +285,22 @@
         },
         "now": "Now",
         "fdd": {
-            "help": "HVAC faults found by the rules and the learning detector, sorted by what they cost per hour in wasted energy.",
+            "help": "What is wrong in the HVAC units, what it costs in wasted energy and what to do.",
             "units_link": "Units and rules",
-            "none_hint": "The rules check the units continuously: a fault appears here as soon as a condition lasts beyond its persistence.",
+            "none_hint": "The rules check the units all the time: a fault appears here when its condition lasts longer than the time set.",
             "kpi": {
-                "cost": "Hourly cost = power wasted by the fault (share of the nominal and fan power) × the energy price.",
-                "daily": "Hourly cost of the active faults × 24: what leaving them for a day costs.",
-                "learned": "Faults found by the learning detector: a consumption far from what the unit's model expects."
+                "cost": "Power wasted by the active faults (a share of the nominal and fan power) times the energy price.",
+                "daily": "The hourly cost of the active faults times 24: what leaving them for a day costs.",
+                "learned": "Found by the learning detector: a consumption far from what the unit's model expects."
             },
-            "units_help": "The units (AHUs, fan coils, boilers…) with their points and the diagnostic rules: thresholds, persistence and severity per unit.",
+            "units_help": "The machines watched, their points and the rules that look for faults.",
             "no_units": "No units watched",
-            "no_units_hint": "Create a unit, pick its template (AHU, fan coil…) and link its points: the template's rules start by themselves.",
-            "pick_unit": "Tap a unit to see its rules.",
-            "delete_unit": "Delete unit {{name}}? Its rules leave the engine and its alarms clear.",
-            "params": "Parameters",
+            "no_units_hint": "Add a unit, pick its template (AHU, fan coil, chiller) and link its points: the template's rules start by themselves.",
+            "delete_unit": "Delete {{name}}?",
+            "params": "Edit",
             "view": "Details",
-            "missing": "missing: {{roles}}",
-            "rule_enabled": "Rule active on this unit",
+            "missing": "Missing: {{roles}}",
+            "rule_enabled": "Rule on for this unit",
             "persistence": "Persistence",
             "time_unit": "Time unit",
             "seconds": "s",
@@ -312,7 +311,13 @@
             "json_hint": "Only the values that differ from the default, as {\"dp_max\": 300}.",
             "default": "default {{value}} {{unit}}",
             "reset": "Reset {{name}} to default",
-            "roles_form_hint": "Link each point to the tag that measures it; those with * are needed by most rules. \"Recognise\" proposes them from a gateway."
+            "roles_form_hint": "The tag that measures each point. Those with an asterisk are needed by most rules.",
+            "delete_unit_hint": "Its rules stop running and its alarms clear.",
+            "toggle_rule": "Rule on: {{name}}",
+            "as_text": "Write as text",
+            "as_json": "Write as JSON",
+            "form_hint": "The template decides which points are needed and which rules run.",
+            "or": "or"
         },
         "ccp": {
             "help": "Each critical point has a critical limit: out of it for longer than the set delay, a deviation opens and asks for a signed corrective action.",
@@ -565,7 +570,8 @@
             "open_orders_one": "{{count}} open order",
             "open_orders_other": "{{count}} open orders",
             "min_is": "Minimum {{n}} {{unit}}",
-            "cost_each": "{{cost}} each, {{value}} in all"
+            "cost_each": "{{cost}} each, {{value}} in all",
+            "by_plan": "From the maintenance plan"
         },
         "mwo": {
             "help": "The jobs assigned to you, the most urgent first.",
@@ -585,7 +591,7 @@
             "load_failed": "Your jobs did not load",
             "logged_h": "{{h}} h logged",
             "worked_for": "At work for {{time}}, breaks not counted.",
-            "resume_first": "Resume the work to tick the steps."
+            "resume_first": "Resume the job to tick the steps."
         },
         "alarm": {
             "title": "Alarm",

@@ -21,7 +21,7 @@ const wrap = (ui: React.ReactNode) => render(
 const defs = [
     def({ key: 'commessa', label: 'Commessa', required: true, help: 'Il numero di commessa', position: 1 }),
     def({ key: 'peso', label: 'Peso', type: 'number', unit: 'kg', position: 2, section: 'Tecnico' }),
-    def({ key: 'colore', label: 'Colore', type: 'choice', position: 3, options: [{ value: 'rosso', label: 'Rosso', color: '#dc2626' }, { value: 'blu', label: 'Blu' }] }),
+    def({ key: 'colore', label: 'Colore', type: 'choice', position: 3, options: [{ value: 'rosso', label: 'Rosso', color: '#dc2626' }, { value: 'blu', label: 'Blu' }] }), // design-ok: a colour saved with the data
     def({ key: 'finiture', label: 'Finiture', type: 'multi_choice', position: 4, options: [{ value: 'lucida', label: 'Lucida' }, { value: 'satinata', label: 'Satinata' }] }),
     def({ key: 'urgente', label: 'Urgente', type: 'boolean', position: 5 }),
     def({ key: 'stampo', label: 'Stampo', position: 6, locked_states: ['running'] }),

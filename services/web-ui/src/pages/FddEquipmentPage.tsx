@@ -1,36 +1,50 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Brain, Braces, History, Plus, Search, Settings2, SlidersHorizontal, Trash2 } from '@/components/icons';
+import { AirVent, Plus } from '@/components/icons';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Card } from '@/components/ui/card';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { MoreActions } from '@/components/ui/more-actions';
+import { NativeSelect } from '@/components/ui/native-select';
+import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { fddApi, type FddEquipment, type FddEquipmentInput, type FddRuleInstance } from '@/api/buildings';
+import { InfoTip } from '@/components/verticals/kit';
+import { fddApi, type FddEquipment, type FddEquipmentInput, type FddRuleInstance, type FddSettings } from '@/api/buildings';
 import { gatewaysApi } from '@/api/gateways';
+import { ListDetail, PickOrg } from '@/components/buildings/common';
 import FddRuleDialog from '@/components/buildings/FddRuleDialog';
+import { useFddNames } from '@/components/buildings/useFddNames';
 import { MachineSelect, TagSelect } from '@/components/mes/common';
-import { EmptyState } from '@/components/ui/empty-state';
-import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { confirmAction } from '@/lib/confirm';
 import { persistenceParts } from '@/lib/fddParams';
-import { Tile } from '@/components/buildings/common';
 import { apiError, money, num, parseRoles } from '@/lib/buildings';
+import type { StatusTone } from '@/lib/status';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-import { PageHeader } from '@/components/ui/page-header';
-import { NativeSelect } from '@/components/ui/native-select';
 
 // The units FDD watches: template, roles bound to tags, nominal power; each
 // rule of the template on the unit (on/off, severity, persistence, status in
 // the rules engine); the learned model; the settings.
+
+function WithUnit({ unit, children }: { unit: string; children: ReactNode }) {
+    return (
+        <div className="relative">
+            {children}
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{unit}</span>
+        </div>
+    );
+}
 
 function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void }) {
     const { t, i18n } = useTranslation();
@@ -47,15 +61,15 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
     const [learning, setLearning] = useState(unit?.learning ?? true);
     const [gw, setGw] = useState('');
     const [prefix, setPrefix] = useState('');
-    const tpl = templates.data?.find(x => x.id === template);
+    const tpl = templates.data?.find((x) => x.id === template);
     const match = useMutation({
         mutationFn: () => fddApi.match(Number(gw), prefix, template),
-        onSuccess: r => {
-            setRoles(Object.fromEntries(r.match.assigned.map(a => [a.role, a.tag_id])));
+        onSuccess: (r) => {
+            setRoles(Object.fromEntries(r.match.assigned.map((a) => [a.role, a.tag_id])));
             setRolesText(null);
             toast.success(t('bld.fdd.matched', { n: r.match.assigned.length }));
         },
-        onError: e => toast.error(apiError(e)),
+        onError: (e) => toast.error(apiError(e)),
     });
     const save = useMutation({
         mutationFn: () => {
@@ -67,158 +81,231 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
             qc.invalidateQueries({ queryKey: ['fdd-equipment'] });
             onClose();
         },
-        onError: e => toast.error(apiError(e)),
+        onError: (e) => toast.error(apiError(e)),
     });
     const en = i18n.language.startsWith('en');
     return (
-        <Dialog open onOpenChange={o => !o && onClose()}>
-            <DialogContent className="max-w-2xl">
-                <DialogHeader><DialogTitle>{unit ? unit.name : t('bld.fdd.new_unit')}</DialogTitle></DialogHeader>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="col-span-2"><Label>{t('bld.name')}</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
-                    <div>
-                        <Label>{t('bld.fdd.template')}</Label>
-                        <NativeSelect className="w-full" value={template} onChange={e => setTemplate(e.target.value)}>
-                            {(templates.data ?? []).map(x => <option key={x.id} value={x.id}>{en ? x.en : x.it}</option>)}
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>{unit ? unit.name : t('bld.fdd.new_unit')}</DialogTitle>
+                    <DialogDescription>{t('vx.fdd.form_hint')}</DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label={t('bld.name')} htmlFor="fdd-name"><Input id="fdd-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+                    <Field label={t('bld.fdd.template')} htmlFor="fdd-template">
+                        <NativeSelect id="fdd-template" className="w-full" value={template} onChange={(e) => setTemplate(e.target.value)}>
+                            {(templates.data ?? []).map((x) => <option key={x.id} value={x.id}>{en ? x.en : x.it}</option>)}
                         </NativeSelect>
+                    </Field>
+                    <Field label={t('bld.fdd.machine')} htmlFor="fdd-machine" optional hint={t('bld.fdd.machine_hint')}>
+                        <MachineSelect id="fdd-machine" value={asset ? Number(asset) : ''} onChange={(v) => setAsset(v === '' ? '' : String(v))} />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-4">
+                        <Field label={t('bld.fdd.nominal_kw')} htmlFor="fdd-nominal">
+                            <WithUnit unit="kW"><Input id="fdd-nominal" type="number" className="pr-10" value={nominal} onChange={(e) => setNominal(e.target.value)} /></WithUnit>
+                        </Field>
+                        <Field label={t('bld.fdd.fan_kw')} htmlFor="fdd-fan">
+                            <WithUnit unit="kW"><Input id="fdd-fan" type="number" className="pr-10" value={fan} onChange={(e) => setFan(e.target.value)} /></WithUnit>
+                        </Field>
                     </div>
-                    <div><Label>{t('bld.fdd.machine')}</Label><MachineSelect value={asset ? Number(asset) : ''} onChange={v => setAsset(v === '' ? '' : String(v))} /></div>
-                    <div><Label>{t('bld.fdd.nominal_kw')}</Label><Input type="number" value={nominal} onChange={e => setNominal(e.target.value)} /></div>
-                    <div><Label>{t('bld.fdd.fan_kw')}</Label><Input type="number" value={fan} onChange={e => setFan(e.target.value)} /></div>
-                    <div className="col-span-2 flex items-end gap-2">
-                        <div className="flex-1"><Label>{t('bld.fdd.gateway')}</Label>
-                            <NativeSelect className="w-full" value={gw} onChange={e => setGw(e.target.value)}>
-                                <option value="">—</option>
-                                {(gateways.data ?? []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                            </NativeSelect></div>
-                        <div className="flex-1"><Label>{t('bld.fdd.prefix')}</Label><Input value={prefix} onChange={e => setPrefix(e.target.value)} placeholder="1001/" /></div>
-                        <Button variant="outline" onClick={() => match.mutate()} disabled={!gw || match.isPending}><Search className="size-4" />{t('bld.fdd.recognize')}</Button>
-                    </div>
-                    <div className="col-span-2 space-y-2">
-                        <div className="flex items-center justify-between">
-                            <Label>{t('bld.fdd.roles')}</Label>
-                            <Button type="button" variant="ghost" size="sm" onClick={() => {
-                                if (rolesText === null) setRolesText(Object.entries(roles).map(([k, v]) => `${k}=${v}`).join('\n'));
-                                else { setRoles(parseRoles(rolesText)); setRolesText(null); }
-                            }}><Braces className="size-4" /> {rolesText === null ? t('vx.advanced') : t('vx.show_form')}</Button>
-                        </div>
-                        {rolesText !== null ? (
-                            <>
-                                <Textarea rows={7} value={rolesText} onChange={e => setRolesText(e.target.value)} className="font-mono text-xs" aria-label={t('bld.fdd.roles')} />
-                                {tpl && <p className="text-xs text-muted-foreground">{t('bld.fdd.roles_hint')}: {tpl.roles.map(r => r.id).join(', ')}</p>}
-                            </>
-                        ) : (
-                            <div className="grid max-h-72 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-                                {(tpl?.roles ?? []).map(r => (
-                                    <div key={r.id} className="grid gap-1">
-                                        <Label className="text-xs" htmlFor={`role-${r.id}`}>{en ? r.en : r.it}{r.required && <span className="text-status-critical"> *</span>}</Label>
-                                        <TagSelect id={`role-${r.id}`} value={roles[r.id] ?? ''} onChange={v => {
-                                            const next = { ...roles };
-                                            if (v === '') delete next[r.id]; else next[r.id] = v;
-                                            setRoles(next);
-                                        }} />
-                                    </div>
-                                ))}
-                                <p className="text-xs text-muted-foreground sm:col-span-2">{t('vx.fdd.roles_form_hint')}</p>
-                            </div>
-                        )}
-                    </div>
-                    <label className="col-span-2 flex items-center gap-2"><Switch checked={learning} onCheckedChange={setLearning} />{t('bld.fdd.learning')}</label>
                 </div>
-                <DialogFooter><Button onClick={() => save.mutate()} disabled={!name || save.isPending}>{t('bld.save')}</Button></DialogFooter>
+
+                <section className="space-y-3 border-t pt-4">
+                    <div className="flex items-start justify-between gap-4">
+                        <div>
+                            <h3 className="font-semibold">{t('bld.fdd.points')}</h3>
+                            <p className="text-sm text-muted-foreground">{t('vx.fdd.roles_form_hint')}</p>
+                        </div>
+                        <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => {
+                            if (rolesText === null) setRolesText(Object.entries(roles).map(([k, v]) => `${k}=${v}`).join('\n'));
+                            else { setRoles(parseRoles(rolesText)); setRolesText(null); }
+                        }}>{rolesText === null ? t('vx.fdd.as_text') : t('vx.show_form')}</Button>
+                    </div>
+                    <div className="grid items-end gap-3 rounded-md bg-muted/60 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                        <Field label={t('bld.fdd.gateway')} htmlFor="fdd-gw">
+                            <NativeSelect id="fdd-gw" className="w-full" value={gw} onChange={(e) => setGw(e.target.value)}>
+                                <option value="">{t('bld.fdd.pick_gateway')}</option>
+                                {(gateways.data ?? []).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                            </NativeSelect>
+                        </Field>
+                        <Field label={t('bld.fdd.prefix')} htmlFor="fdd-prefix" optional>
+                            <Input id="fdd-prefix" className="font-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="1001/" />
+                        </Field>
+                        <Button type="button" variant="outline" onClick={() => match.mutate()} disabled={!gw || match.isPending}>{t('bld.fdd.recognize')}</Button>
+                    </div>
+                    {rolesText !== null ? (
+                        <Field label={t('bld.fdd.roles')} htmlFor="fdd-roles" hint={tpl && <>{t('bld.fdd.roles_hint')}: <span className="font-mono">{tpl.roles.map((r) => r.id).join(', ')}</span></>}>
+                            <Textarea id="fdd-roles" rows={7} value={rolesText} onChange={(e) => setRolesText(e.target.value)} className="font-mono text-xs" />
+                        </Field>
+                    ) : (
+                        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+                            {(tpl?.roles ?? []).map((r) => (
+                                <Field key={r.id} htmlFor={`role-${r.id}`} label={<>{en ? r.en : r.it}{r.required && <span className="text-status-critical"> *</span>}</>}>
+                                    <TagSelect id={`role-${r.id}`} value={roles[r.id] ?? ''} onChange={(v) => {
+                                        const next = { ...roles };
+                                        if (v === '') delete next[r.id]; else next[r.id] = v;
+                                        setRoles(next);
+                                    }} />
+                                </Field>
+                            ))}
+                        </div>
+                    )}
+                </section>
+                <label className="flex items-center gap-3 border-t pt-4 text-sm"><Switch checked={learning} onCheckedChange={setLearning} />{t('bld.fdd.learning')}</label>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+                    <Button onClick={() => save.mutate()} disabled={!name || save.isPending}>{t('bld.save')}</Button>
+                </DialogFooter>
             </DialogContent>
         </Dialog>
     );
 }
 
+/** What the rules multiply the wasted power by, where the Energy pack has no tariff. */
+function PriceDialog({ settings, canEdit, onClose }: { settings: FddSettings; canEdit: boolean; onClose: () => void }) {
+    const { t } = useTranslation();
+    const qc = useQueryClient();
+    const [price, setPrice] = useState(String(settings.price_eur_kwh));
+    const save = useMutation({
+        mutationFn: () => fddApi.saveSettings({ ...settings, price_eur_kwh: Number(price) }),
+        onSuccess: () => {
+            toast.success(t('bld.saved'));
+            qc.invalidateQueries({ queryKey: ['fdd-settings'] });
+            onClose();
+        },
+        onError: (e) => toast.error(apiError(e)),
+    });
+    return (
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t('bld.fdd.price')}</DialogTitle>
+                    <DialogDescription>{t('bld.fdd.price_hint')}</DialogDescription>
+                </DialogHeader>
+                <Field label={t('bld.fdd.price_label')} htmlFor="fdd-price" className="max-w-44">
+                    <WithUnit unit="€/kWh"><Input id="fdd-price" type="number" step="0.01" className="pr-16" disabled={!canEdit} value={price} onChange={(e) => setPrice(e.target.value)} /></WithUnit>
+                </Field>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>{canEdit ? t('common.cancel') : t('common.close')}</Button>
+                    {canEdit && <Button onClick={() => save.mutate()} disabled={save.isPending}>{t('bld.save')}</Button>}
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+const STATE_TONE: Record<string, StatusTone> = { active: 'critical', pending: 'info', inactive: 'neutral', cleared: 'neutral' };
+
 function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
+    const { templateName, roleName } = useFddNames();
     const unit = useQuery({ queryKey: ['fdd-unit', id], queryFn: () => fddApi.unit(id) });
     const library = useQuery({ queryKey: ['fdd-rules'], queryFn: fddApi.rules, staleTime: 300_000 });
     const [edit, setEdit] = useState(false);
     const [ruleOpen, setRuleOpen] = useState<FddRuleInstance | null>(null);
     const update = useMutation({
         mutationFn: (a: { key: string; s: { enabled?: boolean; for_s?: number; severity?: string; params?: Record<string, number> } }) => fddApi.updateRule(id, a.key, a.s),
-        onSuccess: u => { qc.setQueryData(['fdd-unit', id], u); setRuleOpen(null); toast.success(t('bld.saved')); },
-        onError: e => toast.error(apiError(e)),
+        onSuccess: (u) => { qc.setQueryData(['fdd-unit', id], u); setRuleOpen(null); toast.success(t('bld.saved')); },
+        onError: (e) => toast.error(apiError(e)),
     });
     const replay = useMutation({
         mutationFn: () => fddApi.replay(id, 24),
-        onSuccess: r => toast.info(t('bld.fdd.replayed', { n: r.rules.reduce((s, x) => s + x.episodes.length, 0) })),
-        onError: e => toast.error(apiError(e)),
+        onSuccess: (r) => toast.info(t('bld.fdd.replayed', { n: r.rules.reduce((s, x) => s + x.episodes.length, 0) })),
+        onError: (e) => toast.error(apiError(e)),
     });
     const learn = useMutation({
         mutationFn: () => fddApi.learn(id),
-        onSuccess: r => {
+        onSuccess: (r) => {
             toast.info(r.model ? t('bld.fdd.learned_model', { r2: num(r.model.r2, i18n.language, 2), n: r.model.n }) : t('bld.fdd.not_enough'));
             qc.invalidateQueries({ queryKey: ['fdd-unit', id] });
         },
-        onError: e => toast.error(apiError(e)),
+        onError: (e) => toast.error(apiError(e)),
     });
     const remove = useMutation({
         mutationFn: () => fddApi.deleteUnit(id),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['fdd-equipment'] }),
-        onError: e => toast.error(apiError(e)),
+        onError: (e) => toast.error(apiError(e)),
     });
     const u = unit.data;
-    if (unit.isLoading) return <PageSkeleton variant="table" rows={4} />;
+    if (unit.isLoading) return <PageSkeleton variant="table" rows={6} />;
     if (unit.error || !u) return <ErrorState error={unit.error} onRetry={() => void unit.refetch()} />;
-    const en = i18n.language.startsWith('en');
+    const lang = i18n.language;
+    const en = lang.startsWith('en');
+    const status = (r: FddRuleInstance) => {
+        if (r.status === 'disabled') return <StatusBadge tone="neutral">{t('bld.fdd.rule_off')}</StatusBadge>;
+        if (r.status.startsWith('missing')) {
+            const roles = r.status.replace(/^missing:\s*/, '').split(/,\s*/)
+                .map((x) => x.split(/\s*[|/]\s*/).map((y) => roleName(u.template, y)).join(` ${t('vx.fdd.or')} `)).join(', ');
+            return <StatusBadge tone="warning" className="whitespace-normal">{t('vx.fdd.missing', { roles })}</StatusBadge>;
+        }
+        if (r.status !== 'ok') return <StatusBadge tone="warning" className="whitespace-normal">{r.status}</StatusBadge>;
+        const state = r.state ?? 'inactive';
+        return <StatusBadge tone={STATE_TONE[state] ?? 'neutral'}>{t(`bld.fdd.rule_state.${state}`, { defaultValue: state })}</StatusBadge>;
+    };
     return (
         <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-base flex flex-wrap items-center gap-2">
-                    {u.name} <Badge variant="outline">{u.template}</Badge>
-                    {u.model && <Badge variant="secondary">{t('bld.fdd.model', { r2: num(u.model.r2, i18n.language, 2) })}</Badge>}
-                    <span className="ml-auto flex gap-1">
-                        <Button size="sm" variant="outline" onClick={() => replay.mutate()} disabled={replay.isPending}><History className="size-4" />{t('bld.fdd.replay')}</Button>
-                        {isAdmin && <Button size="sm" variant="outline" onClick={() => learn.mutate()} disabled={learn.isPending}><Brain className="size-4" />{t('bld.fdd.learn')}</Button>}
-                        {isAdmin && <Button size="sm" variant="outline" onClick={() => setEdit(true)}>{t('bld.edit')}</Button>}
-                        {isAdmin && <Button size="sm" variant="ghost" aria-label={t('bld.delete')} onClick={async () => {
-                            if (await confirmAction({ title: t('vx.fdd.delete_unit', { name: u.name }), destructive: true })) remove.mutate();
-                        }}><Trash2 className="size-4" /></Button>}
-                    </span>
-                </CardTitle>
-            </CardHeader>
-            <CardContent>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b p-4">
+                <div className="min-w-0">
+                    <h2 className="text-lg font-semibold leading-snug">{u.name}</h2>
+                    <p className="text-sm text-muted-foreground">{templateName(u.template)}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                    {isAdmin && <Button size="sm" variant="outline" onClick={() => setEdit(true)}>{t('bld.edit')}</Button>}
+                    <MoreActions size="sm" actions={[
+                        { id: 'replay', label: t('bld.fdd.replay'), onSelect: () => replay.mutate(), disabled: replay.isPending },
+                        isAdmin && { id: 'learn', label: t('bld.fdd.learn'), onSelect: () => learn.mutate(), disabled: learn.isPending },
+                        isAdmin && { id: 'delete', label: t('bld.delete'), destructive: true, separatorBefore: true, onSelect: () => void (async () => {
+                            if (await confirmAction({ title: t('vx.fdd.delete_unit', { name: u.name }), description: t('vx.fdd.delete_unit_hint'), destructive: true })) remove.mutate();
+                        })() },
+                    ]} />
+                </div>
+            </div>
+            <DetailList columns={2} className="border-b px-4 py-2 md:[&>div:nth-last-child(2)]:border-b-0">
+                <DetailItem label={t('bld.fdd.nominal_kw')}>{num(u.nominal_kw, lang)} <span className="font-normal text-muted-foreground">kW</span></DetailItem>
+                <DetailItem label={t('bld.fdd.fan_kw')}>{num(u.fan_kw, lang)} <span className="font-normal text-muted-foreground">kW</span></DetailItem>
+                <DetailItem label={t('bld.fdd.linked_points')}>{num(Object.keys(u.roles ?? {}).length, lang, 0)}</DetailItem>
+                <DetailItem label={t('bld.fdd.learning_label')}>
+                    {u.model ? <span className="inline-flex items-center gap-1"><InfoTip className="-my-1">{t('bld.fdd.model_help')}</InfoTip>{t('bld.fdd.model', { r2: num(u.model.r2, lang, 2) })}</span>
+                        : u.learning ? t('bld.fdd.learning_on') : t('bld.fdd.learning_off')}
+                </DetailItem>
+            </DetailList>
+            {/* No second frame: the rules are cards on a phone and rows of this panel elsewhere. */}
+            <div className="max-sm:p-3">
                 <Table>
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t('bld.fdd.rule')}</TableHead>
-                            <TableHead>{t('bld.fdd.on')}</TableHead>
-                            <TableHead>{t('vx.fdd.persistence')}</TableHead>
                             <TableHead>{t('bld.fdd.status')}</TableHead>
-                            <TableHead>{t('bld.fdd.state')}</TableHead>
-                            <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
+                            <TableHead className="text-right">{t('vx.fdd.persistence')}</TableHead>
+                            <TableHead>{t('bld.fdd.on')}</TableHead>
+                            <TableHead aria-label={t('common.actions')} />
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {(u.rules ?? []).map(r => (
-                            <TableRow key={r.id}>
-                                <TableCell title={r.condition}>{en ? r.name_en : r.name_it}</TableCell>
-                                <TableCell><Switch checked={r.enabled} disabled={!isAdmin} onCheckedChange={v => update.mutate({ key: r.rule_key, s: { enabled: v } })} /></TableCell>
-                                <TableCell className="tabular-nums">{persistenceParts(r.for_s).value} {t(persistenceParts(r.for_s).unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds')}</TableCell>
-                                <TableCell>
-                                    <StatusBadge tone={r.status === 'ok' ? 'good' : r.status === 'disabled' ? 'neutral' : 'warning'}>
-                                        {r.status === 'ok' ? t('bld.fdd.running') : r.status === 'disabled' ? t('bld.fdd.disabled') : r.status.startsWith('missing') ? t('vx.fdd.missing', { roles: r.status.replace(/^missing:\s*/, '') }) : r.status}
-                                    </StatusBadge>
-                                </TableCell>
-                                <TableCell>{r.state ? t(`bld.fdd.rule_state.${r.state}`, { defaultValue: r.state }) : '—'}</TableCell>
-                                <TableCell className="text-right">
-                                    <Button size="sm" variant="outline" onClick={() => setRuleOpen(r)}>
-                                        <SlidersHorizontal className="size-4" /> {isAdmin ? t('vx.fdd.params') : t('vx.fdd.view')}
-                                    </Button>
-                                </TableCell>
-                            </TableRow>
-                        ))}
+                        {(u.rules ?? []).map((r) => {
+                            const name = en ? r.name_en : r.name_it;
+                            const p = persistenceParts(r.for_s);
+                            return (
+                                <TableRow key={r.id}>
+                                    <TableCell title={r.condition} className={cn('font-medium', !r.enabled && 'text-muted-foreground')}>{name}</TableCell>
+                                    <TableCell>{status(r)}</TableCell>
+                                    <TableCell className="whitespace-nowrap text-right max-sm:hidden!"><span>{num(p.value, lang)} <span className="text-muted-foreground">{t(p.unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds')}</span></span></TableCell>
+                                    <TableCell><Switch checked={r.enabled} disabled={!isAdmin} aria-label={t('vx.fdd.toggle_rule', { name })} onCheckedChange={(v) => update.mutate({ key: r.rule_key, s: { enabled: v } })} /></TableCell>
+                                    <TableCell className="text-right">
+                                        <Button size="sm" variant="ghost" onClick={() => setRuleOpen(r)}>{isAdmin ? t('vx.fdd.params') : t('vx.fdd.view')}</Button>
+                                    </TableCell>
+                                </TableRow>
+                            );
+                        })}
                     </TableBody>
                 </Table>
-            </CardContent>
+            </div>
             {edit && <UnitForm unit={u} onClose={() => { setEdit(false); qc.invalidateQueries({ queryKey: ['fdd-unit', id] }); }} />}
             {ruleOpen && (
-                <FddRuleDialog rule={ruleOpen} def={library.data?.find(x => x.key === ruleOpen.rule_key)} canEdit={isAdmin} saving={update.isPending}
-                    onClose={() => setRuleOpen(null)} onSave={s => update.mutate({ key: ruleOpen.rule_key, s })} />
+                <FddRuleDialog rule={ruleOpen} def={library.data?.find((x) => x.key === ruleOpen.rule_key)} canEdit={isAdmin} saving={update.isPending}
+                    onClose={() => setRuleOpen(null)} onSave={(s) => update.mutate({ key: ruleOpen.rule_key, s })} />
             )}
         </Card>
     );
@@ -226,87 +313,65 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
 
 export default function FddEquipmentPage() {
     const { t, i18n } = useTranslation();
-    const qc = useQueryClient();
     const { selectedOrgId } = useNavigationStore();
     const isAdmin = useAuthStore().isAdmin();
+    const { templateName } = useFddNames();
     const [creating, setCreating] = useState(false);
+    const [pricing, setPricing] = useState(false);
     const [picked, setPicked] = useState<number | null>(null);
     const units = useQuery({ queryKey: ['fdd-equipment', selectedOrgId], queryFn: fddApi.equipment, enabled: !!selectedOrgId });
-    const listError = units.error;
     const settings = useQuery({ queryKey: ['fdd-settings', selectedOrgId], queryFn: fddApi.settings, enabled: !!selectedOrgId });
-    const [price, setPrice] = useState<string | null>(null);
-    const saveSettings = useMutation({
-        mutationFn: () => {
-            if (!settings.data) throw new Error('settings not loaded');
-            return fddApi.saveSettings({ ...settings.data, price_eur_kwh: Number(price ?? settings.data.price_eur_kwh) });
-        },
-        onSuccess: () => {
-            toast.success(t('bld.saved'));
-            qc.invalidateQueries({ queryKey: ['fdd-settings'] });
-        },
-        onError: e => toast.error(apiError(e)),
-    });
-    if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('bld.pick_org')}</p>;
-    const list = units.data ?? [];
+    if (!selectedOrgId) return <PickOrg title={t('bld.fdd.units_title')} />;
+    // What wastes most first: it is the one somebody comes here for.
+    const list = [...(units.data ?? [])].sort((a, b) => b.cost_per_hour - a.cost_per_hour);
+    // Nothing picked, or what was picked is gone: beside the list stands the first.
+    const found = list.find((u) => u.id === picked);
+    const shown = found ?? list[0];
+    const add = isAdmin && <Button onClick={() => setCreating(true)}><Plus size={16} aria-hidden />{t('bld.fdd.new_unit')}</Button>;
     return (
-        <div className="space-y-4">
+        <div className="space-y-6">
             <PageHeader
                 title={t('bld.fdd.units_title')}
-                icon={Settings2}
                 description={t('vx.fdd.units_help')}
                 breadcrumbs={[{ label: t('bld.fdd.title'), to: '/fdd' }, { label: t('bld.fdd.units_title') }]}
-                actions={<>
-                {isAdmin && <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="size-4" />{t('bld.fdd.new_unit')}</Button>}
-                </>}
+                secondaryActions={settings.data && <Button variant="outline" onClick={() => setPricing(true)}>{t('bld.fdd.price')}</Button>}
+                actions={list.length > 0 ? add : undefined}
             />
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <Tile label={t('bld.fdd.units')} value={String(list.length)} />
-                <Tile label={t('bld.fdd.active_cost')} value={money(list.reduce((s, u) => s + u.cost_per_hour, 0), i18n.language)} unit="/h" />
-                {settings.data && (
-                    <div className="rounded-lg border bg-card p-3 col-span-2 flex items-end gap-2">
-                        <div className="flex-1">
-                            <Label className="text-xs">{t('bld.fdd.price')}</Label>
-                            <Input type="number" step="0.01" disabled={!isAdmin} value={price ?? String(settings.data.price_eur_kwh)} onChange={e => setPrice(e.target.value)} />
-                        </div>
-                        {isAdmin && <Button variant="outline" onClick={() => saveSettings.mutate()}>{t('bld.save')}</Button>}
-                    </div>
-                )}
-            </div>
-            <p className="text-xs text-muted-foreground">{t('bld.fdd.price_hint')}</p>
-            {units.isLoading ? <PageSkeleton variant="table" rows={3} /> : listError ? <ErrorState error={listError} onRetry={() => void units.refetch()} /> : list.length === 0 ? (
-                <EmptyState icon={Settings2} title={t('vx.fdd.no_units')} description={t('vx.fdd.no_units_hint')}
-                    action={isAdmin ? <Button onClick={() => setCreating(true)}><Plus className="size-4" />{t('bld.fdd.new_unit')}</Button> : undefined} />
+            {units.isLoading ? <PageSkeleton rows={4} /> : units.error ? <ErrorState error={units.error} onRetry={() => void units.refetch()} /> : !shown ? (
+                <Card><EmptyState icon={AirVent} title={t('vx.fdd.no_units')} description={t('vx.fdd.no_units_hint')} action={add || undefined} /></Card>
             ) : (
-            <Card>
-                <CardContent className="pt-4">
-                    <p className="mb-2 text-xs text-muted-foreground">{t('vx.fdd.pick_unit')}</p>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{t('bld.name')}</TableHead>
-                                <TableHead>{t('bld.fdd.template')}</TableHead>
-                                <TableHead className="text-right">{t('bld.fdd.nominal_kw')}</TableHead>
-                                <TableHead className="text-right">{t('bld.fdd.active')}</TableHead>
-                                <TableHead className="text-right">{t('bld.fdd.cost_hour')}</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {list.map(u => (
-                                <TableRow key={u.id} className="cursor-pointer" onClick={() => setPicked(u.id)} data-state={picked === u.id ? 'selected' : undefined}>
-                                    <TableCell><span className="font-medium">{u.name}</span>{!u.enabled && <StatusBadge tone="neutral" className="ml-2">{t('bld.fdd.disabled')}</StatusBadge>}</TableCell>
-                                    <TableCell>{u.template}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{num(u.nominal_kw, i18n.language)}</TableCell>
-                                    <TableCell className="text-right">{u.active_faults ? <StatusBadge tone="critical">{u.active_faults}</StatusBadge> : <span className="tabular-nums text-muted-foreground">0</span>}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{money(u.cost_per_hour, i18n.language)}</TableCell>
+                <ListDetail className="xl:grid-cols-[23rem_minmax(0,1fr)]" picked={found ? found.id : null} onBack={() => setPicked(null)} backLabel={t('bld.fdd.all_units')} list={(
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('bld.fdd.unit')}</TableHead>
+                                    <TableHead className="text-right">{t('bld.fdd.faults')}</TableHead>
+                                    <TableHead className="text-right">{t('bld.fdd.cost_hour')}</TableHead>
                                 </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
+                            </TableHeader>
+                            <TableBody>
+                                {list.map((u) => (
+                                    <TableRow key={u.id} className={cn('cursor-pointer', u.id === shown.id && 'xl:bg-primary/8 xl:hover:bg-primary/8')} onClick={() => setPicked(u.id)}>
+                                        <TableCell>
+                                            <div className="min-w-0">
+                                                <button type="button" className="text-left font-medium hover:underline max-sm:text-right">{u.name}</button>
+                                                <span className="block text-xs text-muted-foreground">{templateName(u.template)}{!u.enabled && `, ${t('bld.fdd.disabled')}`}</span>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="text-right">{u.active_faults ? <StatusBadge tone="critical" dot={false}>{u.active_faults}</StatusBadge> : <span className="text-muted-foreground">0</span>}</TableCell>
+                                        <TableCell className={cn('text-right', !u.cost_per_hour && 'text-muted-foreground')}>{money(u.cost_per_hour, i18n.language)}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                )}>
+                    <UnitDetail key={shown.id} id={shown.id} isAdmin={isAdmin} />
+                </ListDetail>
             )}
-            {picked && <UnitDetail key={picked} id={picked} isAdmin={isAdmin} />}
             {creating && <UnitForm onClose={() => setCreating(false)} />}
+            {pricing && settings.data && <PriceDialog settings={settings.data} canEdit={isAdmin} onClose={() => setPricing(false)} />}
         </div>
     );
 }

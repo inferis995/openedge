@@ -126,7 +126,7 @@ function SceneLogDialog({ s, onClose }: { s: Scene; onClose: () => void }) {
                 </DialogHeader>
                 {runs.isLoading ? <PageSkeleton rows={3} />
                     : runs.error && !runs.data ? <ErrorState title={t('auto.log_failed')} error={runs.error} onRetry={() => void runs.refetch()} />
-                    : <RunsTable runs={runs.data ?? []} />}
+                    : <div><RunsTable runs={runs.data ?? []} /></div>}
             </DialogContent>
         </Dialog>
     );

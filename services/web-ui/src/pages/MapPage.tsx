@@ -1,5 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { Map as MapGL, Marker, Popup, NavigationControl, Source, Layer, type MapRef } from 'react-map-gl/maplibre';
@@ -70,6 +70,9 @@ function basemapStyle(dark: boolean): StyleSpecification {
 const CALABRIA_CENTER: [number, number] = [16.6, 39.3];
 // Oltre questo zoom il gateway apre la vista dettaglio con le pill dei tag.
 const DETAIL_ZOOM = 13;
+// Framing the pins stops just before their values open: a compact plant is as large
+// as it can be without the tables covering one another.
+const CLOSEST_FIT = DETAIL_ZOOM - 0.1;
 // Pill visibili prima del «+N altri».
 const MAX_PILLS = 7;
 
@@ -272,7 +275,11 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         if (changed) startTransition(() => bumpVersion((n) => n + 1));
     }, [shadows, rtValues]);
 
-    const mapRef = useRef<MapRef>(null);
+    const mapRef = useRef<MapRef | null>(null);
+    // The map answers as soon as it is made: its load event waits for the background
+    // tiles, which on a plant's closed network never come.
+    const [mapReady, setMapReady] = useState(false);
+    const attachMap = useCallback((m: MapRef | null) => { mapRef.current = m; setMapReady(!!m); }, []);
     const [zoom, setZoom] = useState(DETAIL_ZOOM - 1);
     // Filtro impianto: area selezionata (null = tutte). I gateway di fuori
     // spariscono dalla mappa e dai conteggi — la vista resta quella dell'org.
@@ -413,8 +420,8 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
     const homePoints = placedGateways.length > 0 ? placedGateways : shownGateways;
     const fittedRef = useRef(false);
     useEffect(() => {
-        if (!fittedRef.current) fittedRef.current = fitTo(homePoints, 60, 12, 0);
-    }, [homePoints]);
+        if (!fittedRef.current) fittedRef.current = fitTo(homePoints, 60, CLOSEST_FIT, 0);
+    }, [homePoints, mapReady]);
 
     const flyTo = (lon: number, lat: number, zoom?: number, below = 0) => {
         const map = mapRef.current;
@@ -531,7 +538,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                         // Selezionando un'area, la mappa ci vola sopra.
                         const inArea = <T extends { area_id: number }>(l: T[]) => (v === null ? l : l.filter((g) => g.area_id === v));
                         const placed = inArea(placedGateways);
-                        fitTo(placed.length > 0 ? placed : inArea(shownGateways), 80, 13, 900);
+                        fitTo(placed.length > 0 ? placed : inArea(shownGateways), 80, DETAIL_ZOOM, 900);
                     }}
                 >
                     <option value="">{t('map.all_areas')}</option>
@@ -626,7 +633,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
 
                 <div className="oe-map relative">
                     <MapGL
-                        ref={mapRef}
+                        ref={attachMap}
                         initialViewState={initialView}
                         mapStyle={mapStyle}
                         style={{ width: '100%', height: `calc(100dvh - ${isWide ? 17 : 25}rem)`, minHeight: isWide ? 420 : 340 }}
@@ -639,7 +646,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                         onZoom={(e) => setZoom(e.viewState.zoom)}
                         cursor={placingForId !== null ? 'crosshair' : undefined}
                         // Al primo load inquadra esattamente i pin dell'utente.
-                        onLoad={() => { fitTo(homePoints, 60, 12, 0); }}
+                        onLoad={() => { if (!fittedRef.current) fittedRef.current = fitTo(homePoints, 60, CLOSEST_FIT, 0); }}
                     >
                         {/* One control: a wrapping div does not hide a map control, so
                             the two (desktop and phone) were both drawn. */}

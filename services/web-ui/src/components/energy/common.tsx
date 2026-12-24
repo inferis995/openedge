@@ -1,15 +1,47 @@
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { ReactNode } from 'react';
-import { KpiTile } from '@/components/verticals/kit';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { monthPeriod, type Period } from '@/api/energy';
-import type { Site } from '@/types';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Segmented, Toolbar } from '@/components/ui/filters';
+import { energyApi, monthPeriod, type Period } from '@/api/energy';
+import type { Site, Tag } from '@/types';
+import { cn } from '@/lib/utils';
+import { fmt } from '@/lib/energyFormat';
+import { addDays } from './period';
 
-export function Tile({ label, value, unit, hint, help }: { label: string; value: string; unit?: string; hint?: string; help?: ReactNode }) {
-    return <KpiTile label={label} value={value} unit={unit} period={hint} help={help} className="p-4" />;
+/** A figure and its unit, the unit lighter: the cell of every table here. */
+export function Qty({ value, unit, decimals = 1, lang, strong }: {
+    value: number | null | undefined; unit?: string; decimals?: number; lang: string; strong?: boolean;
+}) {
+    if (value === null || value === undefined || !Number.isFinite(value)) return <span className="text-muted-foreground">—</span>;
+    return (
+        <span className="whitespace-nowrap">
+            <span className={cn(strong && 'font-semibold')}>{fmt(value, decimals, lang)}</span>
+            {unit && <span className="text-muted-foreground"> {unit}</span>}
+        </span>
+    );
 }
+
+/** The bands of a tariff from the dearest to the cheapest: one colour, lighter and lighter. */
+const BAND_TINTS = ['bg-chart-1', 'bg-chart-1/60', 'bg-chart-1/30'];
+export const bandTint = (i: number) => BAND_TINTS[Math.min(i, BAND_TINTS.length - 1)];
+
+/** The unit each carrier is metered in, from the API that converts it. */
+export function useCarrierUnits(): Record<string, string> {
+    const { data } = useQuery({ queryKey: ['energy-meta'], queryFn: energyApi.meta, staleTime: Infinity });
+    return useMemo(() => Object.fromEntries((data?.carriers ?? []).map((c) => [c.key, c.unit])), [data]);
+}
+
+/** The tags of a select: by name, with the code only where two have the same one. */
+export function TagOptions({ tags }: { tags: Tag[] }) {
+    const seen = new Map<string, number>();
+    const name = (x: Tag) => x.alias || x.code;
+    for (const x of tags) seen.set(name(x), (seen.get(name(x)) ?? 0) + 1);
+    return <>{tags.map((x) => <option key={x.id} value={x.id}>{name(x)}{(seen.get(name(x)) ?? 0) > 1 ? ` (${x.code})` : ''}</option>)}</>;
+}
+
+type Span = 'this' | 'last' | 'other';
 
 /** The period and the site of a page: this month, last month or any days. */
 export function PeriodPicker({ period, onPeriod, sites, siteId, onSite }: {
@@ -20,27 +52,38 @@ export function PeriodPicker({ period, onPeriod, sites, siteId, onSite }: {
     onSite?: (id: number) => void;
 }) {
     const { t } = useTranslation();
+    const [days, setDays] = useState(false);
+    const same = (p: Period) => p.from === period.from && p.to === period.to;
+    const span: Span = days ? 'other' : same(monthPeriod(new Date())) ? 'this' : same(monthPeriod(new Date(), -1)) ? 'last' : 'other';
+    const pick = (s: Span) => {
+        setDays(s === 'other');
+        if (s !== 'other') onPeriod(monthPeriod(new Date(), s === 'last' ? -1 : 0));
+    };
+    // People give the last day, the API wants the one after.
+    const last = addDays(period.to, -1);
     return (
-        <div className="flex flex-wrap items-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => onPeriod(monthPeriod(new Date()))}>{t('energy.this_month')}</Button>
-            <Button variant="outline" size="sm" onClick={() => onPeriod(monthPeriod(new Date(), -1))}>{t('energy.last_month')}</Button>
-            <label className="grid gap-1 text-xs text-muted-foreground">
-                {t('energy.from')}
-                <Input type="date" className="w-40" value={period.from} onChange={(e) => e.target.value && onPeriod({ ...period, from: e.target.value })} />
-            </label>
-            <label className="grid gap-1 text-xs text-muted-foreground">
-                {t('energy.to')}
-                <Input type="date" className="w-40" value={period.to} onChange={(e) => e.target.value && onPeriod({ ...period, to: e.target.value })} />
-            </label>
-            {sites && onSite && (
-                <label className="grid gap-1 text-xs text-muted-foreground">
-                    {t('energy.site')}
-                    <NativeSelect value={siteId ?? 0} onChange={(e) => onSite(Number(e.target.value))}>
-                        <option value={0}>{t('energy.all_sites')}</option>
-                        {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </NativeSelect>
-                </label>
+        <Toolbar>
+            <Segmented value={span} onValueChange={pick} label={t('vx.period')} className="max-sm:w-full" options={[
+                { value: 'this', label: t('energy.this_month') },
+                { value: 'last', label: t('energy.last_month') },
+                { value: 'other', label: t('energy.other_days') },
+            ]} />
+            {span === 'other' && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground max-sm:w-full">
+                    <span className="max-sm:sr-only">{t('energy.from')}</span>
+                    <Input type="date" className="w-40 max-sm:min-w-0 max-sm:flex-1" aria-label={t('energy.from')} value={period.from}
+                        onChange={(e) => e.target.value && onPeriod({ from: e.target.value, to: e.target.value > last ? addDays(e.target.value, 1) : period.to })} />
+                    <span>{t('energy.to_day')}</span>
+                    <Input type="date" className="w-40 max-sm:min-w-0 max-sm:flex-1" aria-label={t('energy.last_day')} value={last} min={period.from}
+                        onChange={(e) => e.target.value && onPeriod({ from: e.target.value < period.from ? e.target.value : period.from, to: addDays(e.target.value, 1) })} />
+                </div>
             )}
-        </div>
+            {sites && onSite && sites.length > 1 && (
+                <NativeSelect className="max-sm:w-full" aria-label={t('energy.site')} value={siteId ?? 0} onChange={(e) => onSite(Number(e.target.value))}>
+                    <option value={0}>{t('energy.all_sites')}</option>
+                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </NativeSelect>
+            )}
+        </Toolbar>
     );
 }

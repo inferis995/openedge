@@ -17,7 +17,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { NotSafetyBanner } from '@/components/sequences/common';
 import { useRunText } from '@/components/sequences/useRunText';
 import { useTagInfo } from '@/components/sequences/useTagInfo';
-import { formatTime, RUN_TONE } from '@/lib/sequences';
+import { formatTime, livePoll, RUN_TONE } from '@/lib/sequences';
 import { cn } from '@/lib/utils';
 
 function StepIcon({ status }: { status: StepStatus }) {
@@ -43,7 +43,7 @@ const SequenceRunPage = () => {
     const runId = Number(id);
     const { data: run, isLoading, error, refetch } = useQuery({
         queryKey: ['sequence-run', runId], queryFn: () => sequencesApi.run(runId), enabled: runId > 0,
-        refetchInterval: (q) => (q.state.data && ['completed', 'aborted', 'failed'].includes(q.state.data.status) ? false : 1000),
+        refetchInterval: (q) => (q.state.data && ['completed', 'aborted', 'failed'].includes(q.state.data.status) ? false : livePoll(1000)(q)),
     });
     const command = useMutation({
         mutationFn: (c: RunCommand) => sequencesApi.command(runId, c),

@@ -12,11 +12,11 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      // Tab strips are wider than a phone — the last tab was cut off with no
-      // sign it existed. Scroll the strip rather than the page, and keep the
-      // triggers from being squeezed to nothing.
+      // Tab strips are wider than a phone: scroll the strip rather than the
+      // page, fade the side where more tabs are, and keep the triggers from
+      // being squeezed to nothing.
       "flex h-auto w-full max-w-full items-stretch justify-start gap-1",
-      "overflow-x-auto border-b border-border text-muted-foreground [scrollbar-width:none]",
+      "scroll-hint-x overflow-x-auto border-b border-border text-muted-foreground [scrollbar-width:none]",
       "*:shrink-0",
       className
     )}
