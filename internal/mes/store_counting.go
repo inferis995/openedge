@@ -167,10 +167,22 @@ func (s *Store) settle(ctx context.Context, tx *sql.Tx, k counted, id int64) err
 	return k.sync(ctx, tx, id, tags)
 }
 
-// sync sets a job's good and scrap from what its counters accumulated (two
-// counters give the third, FromCounters) and what was entered by hand; more
-// scrap than pieces counted yet leaves no good piece.
+// sync sets a job's good and scrap to its sums: more scrap than pieces
+// counted yet leaves no good piece.
 func (k counted) sync(ctx context.Context, tx *sql.Tx, id int64, tags *counterTags) error {
+	good, scrap, err := k.sums(ctx, tx, id, tags)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = $2, scrap_qty = $3, updated_at = NOW() WHERE id = $1`,
+		id, math.Max(0, good), math.Max(0, scrap))
+	return err
+}
+
+// sums adds what a job's counters accumulated (two counters give the third,
+// FromCounters) to what was entered by hand. The good is below zero while
+// more was scrapped than counted.
+func (k counted) sums(ctx context.Context, tx *sql.Tx, id int64, tags *counterTags) (good, scrap float64, err error) {
 	acc := map[string]*float64{}
 	for role, tag := range tags.byRole() {
 		if tag.Valid {
@@ -179,7 +191,7 @@ func (k counted) sync(ctx context.Context, tx *sql.Tx, id int64, tags *counterTa
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT role, accumulated FROM `+k.counters+` WHERE `+k.key+` = $1`, id)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	for rows.Next() {
 		var role string
@@ -191,17 +203,12 @@ func (k counted) sync(ctx context.Context, tx *sql.Tx, id int64, tags *counterTa
 	}
 	_ = rows.Close()
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(good_delta), 0), COALESCE(SUM(scrap_delta), 0) FROM order_events
+		WHERE `+k.key+` = $1 AND kind = 'quantity' AND source = 'manual'`, id).Scan(&good, &scrap)
 	q := FromCounters(acc["good"], acc["total"], acc["scrap"])
-	var good, scrap float64
-	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(good_delta), 0), COALESCE(SUM(scrap_delta), 0) FROM order_events
-		WHERE `+k.key+` = $1 AND kind = 'quantity' AND source = 'manual'`, id).Scan(&good, &scrap); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = $2, scrap_qty = $3, updated_at = NOW() WHERE id = $1`,
-		id, math.Max(0, q.Good+good), math.Max(0, q.Scrap+scrap))
-	return err
+	return q.Good + good, q.Scrap + scrap, err
 }
 
 // CounterReading is a value of one of a running order's counter tags.
@@ -440,24 +447,32 @@ func (s *Store) enter(ctx context.Context, org int, orderID, opID int64, in *Qua
 	if err != nil {
 		return false, err
 	}
-	if done, derr := entryRecorded(ctx, tx, org, orderID, opID, in); done || derr != nil {
+	tags, err := k.tags(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
+	if done, derr := entryRecorded(ctx, tx, org, orderID, opID, in, tags.totalOnly()); done || derr != nil {
 		return false, derr
 	}
 	if refused != nil {
 		return false, refused
 	}
-	tags, err := k.tags(ctx, tx, id)
-	if err != nil {
-		return false, err
-	}
 	good, scrap := in.Good, in.Scrap
 	if haveGood+good < 0 || haveScrap+scrap < 0 {
 		return false, invalid("the correction would take the quantities below zero")
 	}
-	if good == 0 && tags.totalOnly() {
-		// The pieces are counted as good: the scrap is out of them, also of
-		// those the counter has still to show.
-		good = -scrap
+	if tags.totalOnly() {
+		if good == 0 {
+			// The pieces are counted as good: the scrap is out of them, also
+			// of those the counter has still to show.
+			good = -scrap
+		} else if sum, _, serr := k.sums(ctx, tx, id, tags); serr != nil {
+			return false, serr
+		} else if sum < 0 {
+			// Good pieces are given over the ones shown, none: not over what
+			// the scrap took beyond them.
+			good -= sum
+		}
 	}
 	if err = recordEntry(ctx, tx, org, orderID, opID, good, scrap, in, by, shift, now); err != nil {
 		return false, err
@@ -519,7 +534,8 @@ func notFound(err error) error {
 
 // entryRecorded reports an entry sent again. The id of an entry that said
 // something else is a conflict: answering "done" would lose this one.
-func entryRecorded(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64, in *QuantityInput) (bool, error) {
+// workedOut: enter may have recorded more good pieces than those given.
+func entryRecorded(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64, in *QuantityInput, workedOut bool) (bool, error) {
 	if in.ClientID == "" {
 		return false, nil
 	}
@@ -534,8 +550,8 @@ func entryRecorded(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64
 	if err != nil {
 		return false, err
 	}
-	// Good pieces not given may have been worked out (enter).
-	if order != orderID || op.Int64 != opID || scrap != in.Scrap || (in.Good != 0 && good != in.Good) {
+	same := in.Good == 0 || good == in.Good || (workedOut && good > in.Good)
+	if order != orderID || op.Int64 != opID || scrap != in.Scrap || !same {
 		return false, &ConflictError{Msg: "client_id " + in.ClientID + " is of another entry: give each entry its own"}
 	}
 	return true, nil

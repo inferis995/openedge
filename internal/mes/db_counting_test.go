@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -237,6 +238,30 @@ func TestManualScrapOutOfTheTotalCounter(t *testing.T) {
 	late, err = st.AddQuantity(ctx, 1, late.ID, 0, -7, "", "op")
 	must(t, err)
 	check("no scrap after all", late.Good, late.Scrap, 5, 0)
+	// Good pieces are added to the ones the operator sees, not to what the
+	// scrap in excess took beyond them.
+	for i, want := range []float64{1, 2} {
+		if i == 0 {
+			_, err = st.AddQuantity(ctx, 1, late.ID, 0, 7, "", "op")
+			must(t, err)
+		}
+		in := &QuantityInput{Good: 1, ClientID: "over-" + strconv.Itoa(i)}
+		for n := 0; n < 2; n++ { // sent again: recorded once
+			late, err = st.RecordQuantity(ctx, 1, late.ID, in, "op")
+			must(t, err)
+			check("good made by hand after 7 scrapped of 5", late.Good, late.Scrap, want, 7)
+		}
+	}
+	late, err = st.AddQuantity(ctx, 1, late.ID, -2, -7, "", "op")
+	must(t, err)
+	check("scrap taken back with the good: as given", late.Good, late.Scrap, 0, 0)
+	late, err = st.AddQuantity(ctx, 1, late.ID, 0, 500, "", "op")
+	must(t, err)
+	late, err = st.AddQuantity(ctx, 1, late.ID, 95, -495, "", "op")
+	must(t, err)
+	check("500 typed for 5, both corrected", late.Good, late.Scrap, 95, 5)
+	late, err = st.AddQuantity(ctx, 1, late.ID, -90, -5, "", "op")
+	must(t, err)
 	if _, err = st.AddQuantity(ctx, 1, late.ID, 0, -1, "", "op"); !IsValidation(err) {
 		t.Errorf("scrap below zero: %v", err)
 	}
