@@ -5,6 +5,7 @@
 #
 #   --output DIR        write there instead of backups/ (a NAS mount, for example)
 #   --no-rotate         do not delete old backups
+#   --plain             not encrypted, also when BACKUP_AGE_RECIPIENT is set
 #   --path-file FILE    write the path of the new backup into FILE (for scripts)
 #
 # Writes openedge_<database>_<YYYYmmdd_HHMMSS>.sql.gz (.sql.gz.age when
@@ -23,11 +24,12 @@ export OE_TAG=BACKUP
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 . "$(cd "$(dirname "$0")" && pwd)/lib/common.sh"
 
-RETENTION_DAYS="" OUT_DIR="" ROTATE=1 PATH_FILE=""
+RETENTION_DAYS="" OUT_DIR="" ROTATE=1 PATH_FILE="" PLAIN=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --output)    OUT_DIR=${2:?--output needs a directory}; shift 2 ;;
         --no-rotate) ROTATE=0; shift ;;
+        --plain)     PLAIN=1; shift ;;
         --path-file) PATH_FILE=${2:?--path-file needs a file}; shift 2 ;;
         -h | --help) usage; exit 0 ;;
         *[!0-9]* | "") die "unknown argument: $1 (see --help)" ;;
@@ -37,6 +39,7 @@ done
 RETENTION_DAYS=${RETENTION_DAYS:-$(env_get BACKUP_RETENTION_DAYS 30)}
 OUT_DIR=${OUT_DIR:-$(env_get BACKUP_DIR "${OE_ROOT}/backups")}
 RECIPIENT=$(env_get BACKUP_AGE_RECIPIENT)
+[ "$PLAIN" = 0 ] || RECIPIENT=""
 
 # Smaller than this is not a database: even an empty OpenEdge schema is tens of kB.
 MIN_BACKUP_BYTES=${MIN_BACKUP_BYTES:-1024}

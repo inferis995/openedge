@@ -14,6 +14,7 @@ export MSYS_NO_PATHCONV=1
 
 log()  { printf '[%s] %s\n' "$OE_TAG" "$*"; }
 warn() { printf '[%s] WARNING: %s\n' "$OE_TAG" "$*" >&2; }
+# shellcheck disable=SC2034 # OE_DIED: read by the EXIT trap of update-onprem.sh
 die()  { printf '[%s] ERROR: %s\n' "$OE_TAG" "$*" >&2; OE_DIED=1; exit 1; }
 
 # usage: the comment at the top of the script is its help.
@@ -149,7 +150,7 @@ abspath() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; 
 compose_init() {
     local id files f only_default=1
     COMPOSE=(docker compose)
-    OE_PROJECT=""
+    OE_PROJECT="" OE_FILES="" # OE_FILES: the compose files, when not the default ones
     docker compose version >/dev/null 2>&1 ||
         die "the 'docker compose' v2 plugin is missing: https://docs.docker.com/compose/install/linux/"
     id=$(service_container core-api -a)
@@ -170,7 +171,8 @@ compose_init() {
     done
     # The default files alone: let compose find them, so an override file added
     # since the last start counts.
-    [ "$only_default" = 1 ] || COMPOSE+=("${args[@]}")
+    # shellcheck disable=SC2034 # OE_FILES: read by backup-full.sh
+    [ "$only_default" = 1 ] || { COMPOSE+=("${args[@]}"); OE_FILES=${files//${OE_ROOT}\//}; }
 }
 
 # project_ps [docker ps options]: the containers compose made for this installation.
@@ -203,6 +205,20 @@ core_ready() {
     answer=$(docker exec "$1" wget -q -T 10 -O /dev/null "http://127.0.0.1:${port}/ready" 2>&1) && return 0
     # An OpenEdge from before /ready existed.
     [[ $answer == *" 404 "* ]] && docker exec "$1" wget -q -T 10 -O /dev/null "http://127.0.0.1:${port}/health" >/dev/null 2>&1
+}
+
+# volume_name KEY: the Docker volume behind a volume of the compose files, if it exists.
+volume_name() {
+    docker volume ls -q --filter "label=com.docker.compose.project=${OE_PROJECT}" --filter "label=com.docker.compose.volume=$1" | head -n 1
+}
+
+# as_root [docker run options] -- COMMAND...: runs COMMAND as root in a throwaway
+# container of the database image, for files that belong to a container's user.
+as_root() {
+    local opts=()
+    while [ "$1" != -- ]; do opts+=("$1"); shift; done
+    shift
+    docker run --rm -i --network none --user 0 "${opts[@]}" --entrypoint "$1" "$HELPER_IMAGE" "${@:2}"
 }
 
 # field_drivers: "id image" of the running driver containers of this installation (on

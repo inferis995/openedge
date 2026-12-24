@@ -1,5 +1,5 @@
 .PHONY: forecast-up forecast-down forecast-status forecast-logs forecast-import-model
-.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb restore export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-up-edge vps-down vps-logs vps-status coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli
+.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb backup-full restore restore-test restore-undo restore-list restore-drop-previous restore-full update-rollback export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-up-edge vps-down vps-logs vps-status preflight preflight-monitoring preflight-vps preflight-vps-monitoring coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli
 
 # ── Version (docs/development/RELEASES.md) ───────────────────────────────────────────────
 # SemVer from the nearest vX.Y.Z tag; an untagged commit reads 3.20.1-315-gabc1234.
@@ -22,7 +22,7 @@ COMPOSE_MONITORING = docker compose --profile monitoring
 ## Create .env from example if missing; auto-generate JWT_SECRET if unset or placeholder
 setup-env:
 	@if [ ! -f .env ]; then \
-		cp .env.example .env; \
+		cp .env.example .env; chmod 600 .env; \
 		echo "[setup] Created .env from .env.example"; \
 	fi
 	@if ! grep -q "^JWT_SECRET=" .env || grep -q "^JWT_SECRET=CHANGE_ME" .env; then \
@@ -135,34 +135,67 @@ export-root-ca:
 	@echo "  macOS:   double-click → Keychain → trust this cert"
 	@echo "  Linux:   sudo cp openedge-root-ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates"
 
-# ── Backup / restore ────────────────────────────────────────────────────────
-## Take a backup right now — runs pg_dump inside the running postgres container.
+# ── Backup / restore (docs/deploy/DISASTER_RECOVERY.md) ──────────────────────
+## Database backup, now, into backups/. Works with core-api stopped too.
 backup-now:
 	./scripts/backup.sh
 
-## Copy the most recent backup to a USB key (autodetected under /media/*).
-##   make backup-to-usb USB=/media/myusb   to override the destination.
+## Everything needed to rebuild this server elsewhere, in one encrypted file:
+## database, .env with its keys, broker users, certificates, Grafana.
+##   make backup-full OUTPUT=/mnt/nas
+backup-full:
+	./scripts/backup-full.sh $(if $(OUTPUT),--output "$(OUTPUT)")
+
+## Copy the newest backups to a USB key (found under /media/* or /mnt/*).
+##   make backup-to-usb USB=/media/myusb   to say which one.
 backup-to-usb:
 	./scripts/backup-to-usb.sh $(USB)
 
-## Restore from a backup file. DESTRUCTIVE — wipes the live database.
-##   make restore BACKUP=./backups/openedge_20250604T030000Z.sql.gz
-##
-## Takes a safety dump of the CURRENT database first, so restoring the wrong
-## file is recoverable.
+## Restore the database from a backup, with the stack running. The current database is
+## replaced only when the restored copy is complete, and is kept until the next restore.
+##   make restore BACKUP=openedge_industrial_edge_20261224_030000.sql.gz
+##   make restore BACKUP=... IDENTITY=/media/key/age-key.txt     (an encrypted one)
 restore:
-	@: $${BACKUP:?BACKUP is required (path to a .sql.gz from scripts/backup.sh)}
-	./scripts/restore.sh $(BACKUP) --yes-i-have-a-recent-backup
+	@: $${BACKUP:?BACKUP is required: a file, or a name listed by make restore-list}
+	./scripts/restore.sh "$(BACKUP)" --yes-i-have-a-recent-backup $(if $(IDENTITY),--identity "$(IDENTITY)")
 
-# ── Controlled on-prem upgrade ──────────────────────────────────────────────
-## Safe upgrade: snapshot → pull → up -d → health probe. Rolls back path
-## documented; the snapshot file path is printed on success.
+## Does this backup restore? Into a scratch database, checked and deleted.
+restore-test:
+	@: $${BACKUP:?BACKUP is required: a file, or a name listed by make restore-list}
+	./scripts/restore.sh "$(BACKUP)" --test $(if $(IDENTITY),--identity "$(IDENTITY)")
+
+## The backups on this server, those of the web UI included
+restore-list:
+	./scripts/restore.sh --list
+
+## Put back the database the last restore replaced
+restore-undo:
+	./scripts/restore.sh --undo --yes
+
+## Delete that database and free its space
+restore-drop-previous:
+	./scripts/restore.sh --drop-previous
+
+## Rebuild this server from a backup-full archive (on an empty machine).
+##   make restore-full BACKUP=openedge-full_....tar.age IDENTITY=/media/key/age-key.txt
+restore-full:
+	@: $${BACKUP:?BACKUP is required: an archive of make backup-full}
+	./scripts/restore-full.sh "$(BACKUP)" $(if $(IDENTITY),--identity "$(IDENTITY)")
+
+# ── Update ───────────────────────────────────────────────────────────────────
+## Backup, new version, checks, and back to the current one if it does not work.
+##   make update TO=v4.0.1   for that version instead of the newest one
+##   make update YES=1       without questions (cron)
 update:
-	./scripts/update-onprem.sh
+	./scripts/update-onprem.sh $(if $(TO),--to "$(TO)") $(if $(YES),--yes)
 
-## Show what an upgrade would change, without applying anything.
+## Show what an update would change, without changing anything.
 update-check:
-	./scripts/update-onprem.sh --check
+	./scripts/update-onprem.sh --check $(if $(TO),--to "$(TO)")
+
+## Go back to the version of before the last update.
+update-rollback:
+	./scripts/update-onprem.sh --rollback $(if $(YES),--yes)
 
 # ── Operator workstation setup ─────────────────────────────────────────────
 ## Configure a Linux PC as an HMI kiosk: browser autostarts in fullscreen.
@@ -177,7 +210,7 @@ kiosk-linux:
 vps-init: setup-env
 	bash deploy/cloud-init.sh
 
-## Refuse to start production with placeholder or missing secrets
+## Is .env fit for production? No placeholder or missing secrets (on-prem and cloud)
 preflight:
 	@bash scripts/preflight.sh
 
@@ -185,8 +218,14 @@ preflight:
 preflight-monitoring:
 	@bash scripts/preflight.sh .env --with-monitoring
 
+preflight-vps:
+	@bash scripts/preflight.sh .env --cloud
+
+preflight-vps-monitoring:
+	@bash scripts/preflight.sh .env --cloud --with-monitoring
+
 ## Start the VPS stack (Traefik + Let's Encrypt + all services)
-vps-up: setup-env preflight
+vps-up: setup-env preflight-vps
 	$(COMPOSE_VPS) build
 	$(COMPOSE_VPS) up -d
 	@echo ""
@@ -197,7 +236,7 @@ vps-up: setup-env preflight
 ## Start the VPS stack WITH monitoring (Prometheus + Grafana + Loki + exporters).
 ## Grafana is published at grafana.$$PUBLIC_HOST, so it needs its own DNS A
 ## record and a real password — which is why this has its own preflight.
-vps-up-monitoring: setup-env preflight-monitoring
+vps-up-monitoring: setup-env preflight-vps-monitoring
 	$(COMPOSE_VPS_MON) build
 	$(COMPOSE_VPS_MON) up -d
 	@echo ""
@@ -205,7 +244,7 @@ vps-up-monitoring: setup-env preflight-monitoring
 	@echo "  Grafana: https://grafana.$$(grep ^PUBLIC_HOST .env 2>/dev/null | cut -d= -f2 || echo 'your-domain')"
 
 ## Start the VPS stack + edge (driver-manager on the same VPS — all-in-one cloud)
-vps-up-edge: setup-env preflight
+vps-up-edge: setup-env preflight-vps
 	$(COMPOSE_VPS_EDGE) build
 	# driver-manager starts each gateway's driver from these images; built
 	# only, never started here (it runs them per gateway).
@@ -409,10 +448,18 @@ help:
 	@echo "  make coolify-up-edge Test Coolify compose locally + driver-manager"
 	@echo ""
 	@echo "  ── Backup / Restore ────────────────────────────────────────"
-	@echo "  make backup-now      Take a backup immediately"
-	@echo "  make restore BACKUP=./backups/file.sql.gz"
-	@echo "  make backup-to-usb   Copy latest backup to USB"
-	@echo "  make update          Safe upgrade with rollback"
+	@echo "  make backup-now      Database backup, now"
+	@echo "  make backup-full     Everything needed to rebuild this server, encrypted"
+	@echo "  make backup-to-usb   Copy the newest backups to a USB disk"
+	@echo "  make restore-list    The backups on this server"
+	@echo "  make restore-test BACKUP=<file>  Does it restore? (changes nothing)"
+	@echo "  make restore BACKUP=<file>       Database restore (then restore-undo to go back)"
+	@echo "  make restore-full BACKUP=<file>  Rebuild a new server from a backup-full archive"
+	@echo ""
+	@echo "  ── Update ──────────────────────────────────────────────────"
+	@echo "  make update-check    What an update would change"
+	@echo "  make update          Backup, new version, checks, back by itself if it fails"
+	@echo "  make update-rollback Back to the version of before the last update"
 	@echo ""
 	@echo "  ── Monitoring ──────────────────────────────────────────────"
 	@echo "  make monitoring-up   Start Prometheus + Grafana + Loki"

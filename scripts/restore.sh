@@ -416,5 +416,5 @@ To go back to it instead:
   ./scripts/restore.sh --undo --yes
 EOT
 fi
-[ "$RESTART" = 1 ] || warn "restart the services now, they still hold data of the old database:
+[ "$RESTART" = 1 ] || [ -z "$(service_container core-api --filter status=running)" ] || warn "restart the services now, they still hold data of the old database:
   docker compose restart core-api engine-historian driver-manager"

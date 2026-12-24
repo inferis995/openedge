@@ -237,6 +237,7 @@ timescale_of_image() {
 }
 
 # move_code COMMIT BRANCH: the checkout goes there. Local changes were refused before.
+# shellcheck disable=SC2329 # called through with_broker_config
 move_code() {
     if [ -n "$2" ]; then
         git_ checkout --quiet "$2" && git_ reset --quiet --keep "$1"
@@ -292,6 +293,10 @@ rollback() {
        ./scripts/restore.sh ${backup} --yes"
     }
     replace_drivers
+    name=$(broker_version) || name=""
+    ! broker_vulnerable "$name" || warn "the MQTT broker is Mosquitto ${name} again, which can be taken over from the network
+       without a password (CVE-2026-110486). It can be replaced on its own, whatever the version of
+       OpenEdge: docker compose pull mosquitto && docker compose up -d mosquitto"
 
     if [ -n "$backup" ] && { [ "$ROLLBACK_DB" = 1 ] || { [ "$YES" = 0 ] &&
         ask "Also restore the database of before the update? What was written since then is lost."; }; }; then
@@ -423,7 +428,7 @@ get_code() {
     "${COMPOSE[@]}" config -q
 }
 build() {
-    local args=() image
+    local args=() image=""
     if [ "$SOURCE" = images ]; then
         [ "$FETCH" = 0 ] || "${COMPOSE[@]}" pull || return 1
         if command -v cosign >/dev/null 2>&1 && [ "$FETCH" = 1 ]; then
@@ -432,7 +437,7 @@ build() {
                     --certificate-identity-regexp '^https://github.com/inferis995/openedge/\.github/workflows/build\.yml@refs/tags/v' >/dev/null 2>&1 ||
                     { warn "the signature of ${image} is not valid."; return 1; }
             done
-            log "Signatures verified."
+            [ -z "$image" ] || log "Signatures verified."
         fi
         return 0
     fi
@@ -553,6 +558,8 @@ ${answer}
     log "If something is not right: ./scripts/update-onprem.sh --rollback"
 }
 
-# The update replaces this file while it runs: bash has read all of it by now.
-main "$@"
-exit 0
+# The update replaces this file while it runs: in braces, bash reads it to the end first.
+{
+    main "$@"
+    exit 0
+}
