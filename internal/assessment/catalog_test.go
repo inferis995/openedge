@@ -67,8 +67,7 @@ func TestShippedCatalogs(t *testing.T) {
 }
 
 // The ACN baseline has the measures and requirements of the two annexes:
-// 37/87 for important entities, 43/116 for essential ones, every requirement
-// of a measure numbered from 1 in the annex's order.
+// 37/87 for important entities, 43/116 for essential ones.
 func TestACNBaseline(t *testing.T) {
 	f, ok := Get("acn_base")
 	if !ok {
@@ -103,6 +102,22 @@ func TestACNBaseline(t *testing.T) {
 	if want := []string{"ID.AM-03", "PR.AT-02", "PR.PS-01", "PR.PS-03", "PR.IR-03", "RC.CO-03"}; !slices.Equal(only, want) {
 		t.Errorf("essential-only measures %v, want %v", only, want)
 	}
+	if f.ScoreNote.It == "" || f.TextNote.En == "" {
+		t.Error("acn_base says what its score is not and that the English text is a translation")
+	}
+	nis, _ := Get("nis2")
+	if !strings.Contains(nis.ScoreNote.It, "misure di sicurezza di base") {
+		t.Error("the NIS2 catalog says that its score is not the ACN baseline's")
+	}
+}
+
+// Every requirement of a measure is numbered from 1 in the annex's order and
+// has the annex's words.
+func TestACNBaselineQuotesTheAnnexes(t *testing.T) {
+	f, ok := Get("acn_base")
+	if !ok {
+		t.Fatal("acn_base missing")
+	}
 	next, measure, order := 0, "", []string{}
 	h := sha256.New()
 	for i := range f.Questions {
@@ -129,13 +144,6 @@ func TestACNBaseline(t *testing.T) {
 	// ACN changes the annexes (and the catalog's version with them).
 	if got := fmt.Sprintf("%x", h.Sum(nil)); got != acnTextSum {
 		t.Errorf("the quoted requirement texts changed: %s", got)
-	}
-	if f.ScoreNote.It == "" || f.TextNote.En == "" {
-		t.Error("acn_base says what its score is not and that the English text is a translation")
-	}
-	nis, _ := Get("nis2")
-	if !strings.Contains(nis.ScoreNote.It, "misure di sicurezza di base") {
-		t.Error("the NIS2 catalog says that its score is not the ACN baseline's")
 	}
 }
 
