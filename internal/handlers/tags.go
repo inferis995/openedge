@@ -1264,146 +1264,34 @@ func (h *TagsHandler) getTagsWithHierarchy(orgID int) ([]TagWithHierarchy, error
 	return tags, nil
 }
 
+// buildTagHierarchy nests the tags under organization, site, area and gateway.
+// It keeps the order of the rows, so the tree is the same at every call.
 func buildTagHierarchy(tags []TagWithHierarchy) []OrganizationHierarchy {
-	if len(tags) == 0 {
-		return []OrganizationHierarchy{}
-	}
-
-	// Maps to store unique entities
-	orgMap := make(map[int]*OrganizationHierarchy)
-	siteMap := make(map[int]*SiteHierarchy)
-	areaMap := make(map[int]*AreaHierarchy)
-	gatewayMap := make(map[int]*GatewayHierarchy)
-
-	// Gateway to area mapping (we need this because gateway doesn't store area_id)
-	gatewayToArea := make(map[int]int)
-
-	// First pass: create all entities and add tags to gateways
+	result := []OrganizationHierarchy{}
 	for _, tag := range tags {
-		// Create organization if needed
-		if tag.OrgID > 0 {
-			if _, exists := orgMap[tag.OrgID]; !exists {
-				orgMap[tag.OrgID] = &OrganizationHierarchy{
-					ID:    tag.OrgID,
-					Name:  tag.OrgName,
-					Sites: []SiteHierarchy{},
-				}
-			}
-		}
-
-		// Create site if needed
-		if tag.SiteID > 0 {
-			if _, exists := siteMap[tag.SiteID]; !exists {
-				siteMap[tag.SiteID] = &SiteHierarchy{
-					ID:    tag.SiteID,
-					Name:  tag.SiteName,
-					Areas: []AreaHierarchy{},
-				}
-			}
-		}
-
-		// Create area if needed
-		if tag.AreaID > 0 {
-			if _, exists := areaMap[tag.AreaID]; !exists {
-				areaMap[tag.AreaID] = &AreaHierarchy{
-					ID:       tag.AreaID,
-					Name:     tag.AreaName,
-					Gateways: []GatewayHierarchy{},
-				}
-			}
-		}
-
-		// Create gateway if needed
-		if tag.GatewayID > 0 {
-			if _, exists := gatewayMap[tag.GatewayID]; !exists {
-				gatewayMap[tag.GatewayID] = &GatewayHierarchy{
-					ID:         tag.GatewayID,
-					Name:       tag.GatewayName,
-					DriverType: tag.DriverType,
-					Tags:       []TagWithHierarchy{},
-				}
-			}
-			// Track which area this gateway belongs to
-			gatewayToArea[tag.GatewayID] = tag.AreaID
-			// Add tag to gateway
-			gatewayMap[tag.GatewayID].Tags = append(gatewayMap[tag.GatewayID].Tags, tag)
-		}
+		org := childOf(&result, func(o *OrganizationHierarchy) bool { return o.ID == tag.OrgID },
+			OrganizationHierarchy{ID: tag.OrgID, Name: tag.OrgName, Sites: []SiteHierarchy{}})
+		site := childOf(&org.Sites, func(s *SiteHierarchy) bool { return s.ID == tag.SiteID },
+			SiteHierarchy{ID: tag.SiteID, Name: tag.SiteName, Areas: []AreaHierarchy{}})
+		area := childOf(&site.Areas, func(a *AreaHierarchy) bool { return a.ID == tag.AreaID },
+			AreaHierarchy{ID: tag.AreaID, Name: tag.AreaName, Gateways: []GatewayHierarchy{}})
+		gateway := childOf(&area.Gateways, func(g *GatewayHierarchy) bool { return g.ID == tag.GatewayID },
+			GatewayHierarchy{ID: tag.GatewayID, Name: tag.GatewayName, DriverType: tag.DriverType, Tags: []TagWithHierarchy{}})
+		gateway.Tags = append(gateway.Tags, tag)
 	}
-
-	// Second pass: link gateways to areas
-	for gatewayID, areaID := range gatewayToArea {
-		gateway := gatewayMap[gatewayID]
-		area := areaMap[areaID]
-		if gateway != nil && area != nil {
-			// Check if already linked
-			found := false
-			for _, g := range area.Gateways {
-				if g.ID == gatewayID {
-					found = true
-					break
-				}
-			}
-			if !found {
-				area.Gateways = append(area.Gateways, *gateway)
-			}
-		}
-	}
-
-	// Third pass: link areas to sites
-	areaToSite := make(map[int]int)
-	for _, tag := range tags {
-		if tag.AreaID > 0 && tag.SiteID > 0 {
-			areaToSite[tag.AreaID] = tag.SiteID
-		}
-	}
-	for areaID, siteID := range areaToSite {
-		area := areaMap[areaID]
-		site := siteMap[siteID]
-		if area != nil && site != nil {
-			found := false
-			for _, a := range site.Areas {
-				if a.ID == areaID {
-					found = true
-					break
-				}
-			}
-			if !found {
-				site.Areas = append(site.Areas, *area)
-			}
-		}
-	}
-
-	// Fourth pass: link sites to orgs
-	siteToOrg := make(map[int]int)
-	for _, tag := range tags {
-		if tag.SiteID > 0 && tag.OrgID > 0 {
-			siteToOrg[tag.SiteID] = tag.OrgID
-		}
-	}
-	for siteID, orgID := range siteToOrg {
-		site := siteMap[siteID]
-		org := orgMap[orgID]
-		if site != nil && org != nil {
-			found := false
-			for _, s := range org.Sites {
-				if s.ID == siteID {
-					found = true
-					break
-				}
-			}
-			if !found {
-				org.Sites = append(org.Sites, *site)
-			}
-		}
-	}
-
-	// Convert map to slice
-	result := make([]OrganizationHierarchy, 0, len(orgMap))
-	for _, org := range orgMap {
-		result = append(result, *org)
-	}
-
 	return result
+}
+
+// childOf returns the entry of list that matches, adding fresh at the end when
+// there is none. The rows come sorted, so the match is nearly always the last.
+func childOf[T any](list *[]T, match func(*T) bool, fresh T) *T {
+	for i := len(*list) - 1; i >= 0; i-- {
+		if match(&(*list)[i]) {
+			return &(*list)[i]
+		}
+	}
+	*list = append(*list, fresh)
+	return &(*list)[len(*list)-1]
 }
 
 // TagShadowResponse is the Digital Twin "last known value" for a tag.
