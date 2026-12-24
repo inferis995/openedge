@@ -340,7 +340,7 @@ Passo 3 — Deploy in Coolify
   NON incollare il compose: le immagini si costruiscono dai sorgenti e
   servono mosquitto/ e migrations/ del repository.
   Variabili: PUBLIC_HOST (senza https://), POSTGRES_PASSWORD,
-    MQTT_ADMIN_PASSWORD, JWT_SECRET, ENCRYPTION_KEY (esattamente 32
+    MQTT_ADMIN_PASSWORD, REDIS_PASSWORD, JWT_SECRET, ENCRYPTION_KEY (esattamente 32
     caratteri: openssl rand -hex 16), OPENEDGE_INITIAL_ADMIN_PASSWORD, TZ
   web-ui instrada https://PUBLIC_HOST con le sue label Traefik.
   Deploy. Devono girare anche engine-historian (storico) e, con il profilo
@@ -588,7 +588,7 @@ OPENEDGE_INITIAL_ADMIN_PASSWORD=<password>
 OPENEDGE_PUBLIC_URL=https://app.tuazienda.com
 ```
 
-`make setup-env` genera JWT_SECRET, POSTGRES_PASSWORD e MQTT_ADMIN_PASSWORD automaticamente con `openssl rand`.
+`make setup-env` (anche dentro `make start` e `make update`) genera con `openssl rand` JWT_SECRET, POSTGRES_PASSWORD, MQTT_ADMIN_PASSWORD, REDIS_PASSWORD, ENCRYPTION_KEY, GRAFANA_ADMIN_PASSWORD e OPENEDGE_INITIAL_ADMIN_PASSWORD, solo dove mancano.
 
 Altre, da impostare solo quando servono:
 
@@ -1282,7 +1282,7 @@ docker logs openedge-driver-5          # log driver specifico (container ID dal 
 
 ```bash
 # 1. Verifica heartbeat Redis
-docker compose exec redis redis-cli get "edge:ping:3"
+docker compose exec redis sh -c 'redis-cli --no-auth-warning -a "$REDIS_PASSWORD" get edge:ping:3'
 
 # 2. Edge status via API
 curl -H "Authorization: Bearer $TOKEN" https://app.tuazienda.com/api/organizations/3/edge-status

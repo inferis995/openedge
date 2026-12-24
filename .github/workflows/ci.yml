@@ -397,6 +397,7 @@ jobs:
           ACME_EMAIL: ops@example.com
           POSTGRES_PASSWORD: ci
           MQTT_ADMIN_PASSWORD: ci
+          REDIS_PASSWORD: ci
           ENCRYPTION_KEY: ci-encryption-key-of-32-bytes-ok
           OPENEDGE_INITIAL_ADMIN_PASSWORD: ci
           GRAFANA_ADMIN_PASSWORD: ci

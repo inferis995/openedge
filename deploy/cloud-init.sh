@@ -115,6 +115,12 @@ for VAR in JWT_SECRET POSTGRES_PASSWORD MQTT_ADMIN_PASSWORD; do
   fi
 done
 
+if ! grep -q "^REDIS_PASSWORD=." .env; then
+  grep -v "^REDIS_PASSWORD=" .env > .env.tmp && mv .env.tmp .env
+  printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env
+  info "Auto-generated REDIS_PASSWORD"
+fi
+
 if ! grep -q "^ENCRYPTION_KEY=" .env || grep -q "^ENCRYPTION_KEY=CHANGE_ME" .env; then
   ENC_KEY=$(openssl rand -hex 16)   # 32 hex characters = 32 bytes
   grep -v "^ENCRYPTION_KEY=" .env > .env.tmp && mv .env.tmp .env

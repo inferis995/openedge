@@ -78,8 +78,9 @@ services:
     cpus: ${REDIS_CPUS:-1.0}
     pids_limit: 128
     container_name: openedge-redis
-    # REDIS_PASSWORD is optional: when unset the ${VAR:+...} expansion collapses to
-    # nothing and Redis starts exactly as before, so existing installs keep working.
+    # The password `make setup-env` made: a driver's container is on this network
+    # too. Without one the ${VAR:+...} expansion collapses to nothing and Redis
+    # asks for none.
     # $$ escapes compose interpolation so the expansion happens in the container.
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}

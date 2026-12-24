@@ -29,7 +29,7 @@
 # ─────────────────────────────────────────────────────────────
 
 # Third-party images are pinned to a version (see docker-compose.yml): redeploy to
-# get the ones of a new release, or set TIMESCALEDB_IMAGE, REDIS_STACK_IMAGE or
+# get the ones of a new release, or set TIMESCALEDB_IMAGE, REDIS_IMAGE or
 # MOSQUITTO_IMAGE in the Coolify UI.
 
 services:
@@ -58,15 +58,17 @@ services:
     logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   redis:
-    # Still redis-stack, although no module is used: a plain redis cannot load the
-    # data file an existing installation's redis-stack has written.
-    image: ${REDIS_STACK_IMAGE:-redis/redis-stack:7.4.0-v8}
+    image: ${REDIS_IMAGE:-redis:7.4.12-alpine}
     security_opt:
       - no-new-privileges:true
+    # A driver's container is on this network too: Redis asks for a password.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in the Coolify UI (openssl rand -hex 24)}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync everysec --maxmemory ${REDIS_MAXMEMORY:-256mb} --maxmemory-policy allkeys-lru --requirepass \"$$REDIS_PASSWORD\""]
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -121,6 +123,7 @@ services:
       DB_NAME: ${POSTGRES_DB:-industrial_edge}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
       MQTT_USERNAME: ${MQTT_ADMIN_USER:-core-api}
@@ -248,6 +251,7 @@ services:
       DB_NAME: ${POSTGRES_DB:-industrial_edge}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
       MQTT_CLIENT_ID: engine-historian

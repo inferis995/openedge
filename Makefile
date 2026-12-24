@@ -44,6 +44,12 @@ setup-env:
 		printf "MQTT_ADMIN_PASSWORD=$$MQTT_PASS\n" >> .env; \
 		echo "[setup] Generated MQTT_ADMIN_PASSWORD"; \
 	fi
+	@if ! grep -q "^REDIS_PASSWORD=." .env; then \
+		REDIS_PASS=$$(openssl rand -hex 24); \
+		grep -v "^REDIS_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
+		printf "REDIS_PASSWORD=$$REDIS_PASS\n" >> .env; \
+		echo "[setup] Generated REDIS_PASSWORD"; \
+	fi
 	@if ! grep -q "^GRAFANA_ADMIN_PASSWORD=" .env || grep -q "^GRAFANA_ADMIN_PASSWORD=CHANGE_ME" .env; then \
 		GF_PASS=$$(openssl rand -hex 12); \
 		grep -v "^GRAFANA_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \

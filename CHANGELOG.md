@@ -40,6 +40,12 @@ How this file is kept (docs/development/RELEASES.md):
   goes back to the server's login
   ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#che-cosa-può-fare-un-driver)).
 
+- **Redis asks for a password.** `make setup-env` makes it, on an installation
+  that had none too, at the next `make start` or `make update`. On Coolify set
+  `REDIS_PASSWORD` before the next deploy, which now stops without it; Redis
+  there is the same image as everywhere else, and its volume can be emptied if
+  it does not start (it holds current values only).
+
 - **An API key opens one thing, and can end.** A key is made for a calendar, for
   a fire or access panel, or for an edge box, and opens nothing else; it lasts
   a year unless you say otherwise, and the organization's administrators are

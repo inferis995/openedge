@@ -30,6 +30,7 @@ $secrets = @(
     @("JWT_SECRET", 32, $true),
     @("POSTGRES_PASSWORD", 16, $false),
     @("MQTT_ADMIN_PASSWORD", 16, $false),
+    @("REDIS_PASSWORD", 24, $true),
     @("GRAFANA_ADMIN_PASSWORD", 12, $true),
     @("ENCRYPTION_KEY", 16, $true),
     @("OPENEDGE_INITIAL_ADMIN_PASSWORD", 10, $true)
@@ -37,7 +38,8 @@ $secrets = @(
 foreach ($s in $secrets) {
     $key, $bytes, $addMissing = $s
     $current = @($lines | Where-Object { $_ -match "^$key=" })
-    $placeholder = @($current | Where-Object { $_ -match "^$key=CHANGE_ME" })
+    # Redis without a password was the default: an empty one is made too.
+    $placeholder = @($current | Where-Object { $_ -match "^$key=CHANGE_ME" -or $_ -match "^REDIS_PASSWORD=\s*$" })
     if ($placeholder.Count -gt 0 -or ($current.Count -eq 0 -and $addMissing)) {
         $lines = @($lines | Where-Object { $_ -notmatch "^$key=" }) + "$key=$(New-Hex $bytes)"
         Write-Host "[setup] Generated $key"

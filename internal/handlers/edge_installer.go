@@ -476,12 +476,6 @@ services:
       - "127.0.0.1:11883:1883"
     restart: unless-stopped
 
-  redis:
-    image: {{.Image "redis"}}
-    volumes:
-      - redis_data:/data
-    restart: unless-stopped
-
   postgres:
     image: {{.Image "postgres"}}
     environment:
@@ -555,7 +549,6 @@ services:
 
 volumes:
   mosquitto_data:
-  redis_data:
   postgres_data:
 `
 

@@ -40,8 +40,9 @@ type composePort struct {
 
 type composeConfig struct {
 	Services map[string]struct {
-		Ports []composePort `json:"ports"`
-		Image string        `json:"image"`
+		Ports       []composePort     `json:"ports"`
+		Image       string            `json:"image"`
+		Environment map[string]string `json:"environment"`
 	} `json:"services"`
 }
 
@@ -62,6 +63,7 @@ func mergedCompose(t *testing.T, root string, files ...string) composeConfig {
 		"POSTGRES_PASSWORD=resolve-only",
 		"MQTT_ADMIN_PASSWORD=resolve-only",
 		"GRAFANA_ADMIN_PASSWORD=resolve-only",
+		"REDIS_PASSWORD=resolve-only-redis",
 		"",
 	}, "\n")), 0o600); err != nil {
 		t.Fatalf("writing the resolution env: %v", err)
@@ -189,6 +191,32 @@ func TestCoolifyKeepsHistoryAndCanStartDrivers(t *testing.T) {
 	for _, d := range []string{"mqtt", "modbus", "s7", "opcua", "lorawan", "redis"} {
 		if img := "industrial-driver-" + d + ":latest"; !images[img] {
 			t.Errorf("no service builds %s: driver-manager could not start a %s gateway", img, d)
+		}
+	}
+}
+
+// The drivers' containers are on Redis's network: without a password, one of
+// them could write the current value of any tag. A service that uses Redis and
+// is not given the password does not start.
+func TestRedisHasAPasswordAndItsClientsHaveIt(t *testing.T) {
+	t.Setenv("COMPOSE_PROFILES", "drivers,monitoring,servers,edge,forecast,ot-sensor,tls")
+	root := repoRoot(t)
+	for _, file := range []string{"docker-compose.yml", "docker-compose.coolify.yml"} {
+		cfg := mergedCompose(t, root, file)
+		clients := 0
+		for name, s := range cfg.Services {
+			_, host := s.Environment["REDIS_HOST"]
+			_, addr := s.Environment["REDIS_ADDR"]
+			if name != "redis" && !host && !addr {
+				continue
+			}
+			clients++
+			if s.Environment["REDIS_PASSWORD"] != "resolve-only-redis" {
+				t.Errorf("%s: %s is not given REDIS_PASSWORD", file, name)
+			}
+		}
+		if clients < 3 {
+			t.Errorf("%s: %d services with Redis, where core-api, engine-historian and Redis itself are three", file, clients)
 		}
 	}
 }

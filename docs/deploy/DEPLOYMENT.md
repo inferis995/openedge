@@ -83,8 +83,13 @@ curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
 **2. Configurare il DNS**: `app.yourdomain.com → A → YOUR-VPS-IP`
 
 **3. Installare in Coolify**:
-- New Project → Add Resource → Docker Compose → incollare `docker-compose.coolify.yml`
-- Impostare le variabili d'ambiente nella UI di Coolify
+- New Project → New Resource → Public Repository, ramo `master`, Build Pack
+  "Docker Compose", file `/docker-compose.coolify.yml`. Non basta incollare il
+  file: servono le cartelle `mosquitto/` e `migrations/` del repository
+- Impostare nella UI di Coolify `PUBLIC_HOST`, `POSTGRES_PASSWORD`,
+  `MQTT_ADMIN_PASSWORD`, `REDIS_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`
+  (esattamente 32 caratteri: `openssl rand -hex 16`) e
+  `OPENEDGE_INITIAL_ADMIN_PASSWORD`
 - Impostare il dominio su `https://app.yourdomain.com` → Deploy
 
 **4. MQTT/TLS (porta 8883)**: incollare `deploy/coolify-traefik-mqtt.yml` in:
@@ -197,6 +202,9 @@ allarmi e comandi riprendono da soli, senza riavvii.
 - **Senza Redis** `/ready` risponde 503 e i gateway risultano *sconosciuti*, non
   fuori linea; i valori in tempo reale tornano da soli quando Redis risponde di
   nuovo.
+- **Password di Redis** (`REDIS_PASSWORD`): la genera `make setup-env`, anche su
+  un'installazione che non l'aveva. Per cambiarla basta scriverne un'altra in
+  `.env` e ripetere `make up`: Redis tiene solo i valori correnti.
 - **Volume di Mosquitto perso o broker nuovo**: i login MQTT di organizzazioni,
   interfaccia web e sistemi esterni, con password e permessi, vengono ricreati
   dal database entro un minuto. Il database e la `ENCRYPTION_KEY` bastano.
@@ -215,6 +223,7 @@ che il driver usa:
 | Database | un ruolo suo, `<database>_openedge_driver`: legge gateway, tag e soglie, scrive allarmi, scansioni e registro delle attività. Non vede utenti, password, token né le altre tabelle; delle impostazioni vede solo quelle dei driver |
 | `ENCRYPTION_KEY` | solo i driver OPC UA e wireless M-Bus, che leggono un segreto salvato cifrato |
 | Broker | il login dell'organizzazione del gateway (`DRIVER_MQTT_CREDENTIALS`) |
+| Redis | niente: non riceve la password (il driver Redis usa quella dell'apparecchio che legge) |
 | Server | nessun privilegio Linux (`cap_drop: ALL`, `no-new-privileges`), utente non root, disco in sola lettura tranne la sua coda, al massimo 512 processi |
 
 Il ruolo lo crea `driver-manager` al primo avvio, con una password ricavata da
