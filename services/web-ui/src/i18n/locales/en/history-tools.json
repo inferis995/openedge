@@ -1,0 +1,220 @@
+{
+  "historyTools": {
+    "period": {
+      "title": "Period",
+      "hint": "Choose a ready-made period, or type a start and an end",
+      "last": "Up to now",
+      "calendar": "Calendar",
+      "short": {
+        "5m": "5 min",
+        "15m": "15 min",
+        "30m": "30 min",
+        "1h": "1 h",
+        "4h": "4 h",
+        "8h": "8 h",
+        "12h": "12 h",
+        "24h": "24 h",
+        "3d": "3 days",
+        "7d": "7 days",
+        "30d": "30 days",
+        "90d": "90 days",
+        "365d": "1 year"
+      },
+      "preset": {
+        "5m": "Last 5 minutes",
+        "15m": "Last 15 minutes",
+        "30m": "Last 30 minutes",
+        "1h": "Last hour",
+        "4h": "Last 4 hours",
+        "8h": "Last 8 hours",
+        "12h": "Last 12 hours",
+        "24h": "Last 24 hours",
+        "3d": "Last 3 days",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days",
+        "90d": "Last 90 days",
+        "365d": "Last year",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "week": "This week",
+        "lastweek": "Last week",
+        "month": "This month",
+        "lastmonth": "Last month"
+      },
+      "since": "From the first reading, {{day}}",
+      "start": "Start",
+      "end": "End",
+      "day": "date",
+      "clock": "time",
+      "day_format": "dd/mm/yyyy",
+      "clock_format": "hh:mm",
+      "apply": "Apply period",
+      "length": "Length: {{length}}",
+      "zone": "Times are the plant's ({{zone}}), not those of your device ({{mine}}).",
+      "zone_short": "{{zone}} time",
+      "same_day": "{{day}}, from {{from}} to {{to}}",
+      "from_to": "from {{from}} to {{to}}",
+      "error": {
+        "bad_day": "Not a date: type day/month/year, for example 24/12/2026",
+        "bad_clock": "Not a time: type for example 8, 8:30 or 0830",
+        "end_before_start": "The end must be after the start",
+        "too_early": "The history begins in 1970",
+        "starts_later": "The start is in the future: there are no readings yet"
+      }
+    },
+    "time": {
+      "ms_one": "{{n}} millisecond",
+      "ms_other": "{{n}} milliseconds",
+      "s_one": "{{n}} second",
+      "s_other": "{{n}} seconds",
+      "min_one": "{{n}} minute",
+      "min_other": "{{n}} minutes",
+      "h_one": "{{n}} hour",
+      "h_other": "{{n}} hours",
+      "d_one": "{{n}} day",
+      "d_other": "{{n}} days"
+    },
+    "interval": {
+      "1s": "1 second",
+      "10s": "10 seconds",
+      "1m": "1 minute",
+      "5m": "5 minutes",
+      "15m": "15 minutes",
+      "30m": "30 minutes",
+      "1h": "1 hour",
+      "8h": "8 hours",
+      "1d": "1 day",
+      "1w": "1 week",
+      "1mo": "1 month"
+    },
+    "function": {
+      "average": {
+        "name": "Average over time",
+        "help": "Each value weighs as long as it lasted"
+      },
+      "min": {
+        "name": "Minimum",
+        "help": "The lowest value reached"
+      },
+      "max": {
+        "name": "Maximum",
+        "help": "The highest value reached"
+      },
+      "last": {
+        "name": "Value at the end",
+        "help": "What it was when the interval ended"
+      },
+      "increase": {
+        "name": "Counter increase",
+        "help": "How much it went up, even if it started again from zero"
+      },
+      "integral": {
+        "name": "Total over time",
+        "help": "Value times hours: from kW to kWh, from m³/h to m³"
+      },
+      "first": {
+        "name": "Value at the start",
+        "help": "What it was when the interval began"
+      },
+      "delta": {
+        "name": "Change",
+        "help": "Difference between the end and the start"
+      },
+      "range": {
+        "name": "Range",
+        "help": "Difference between maximum and minimum"
+      },
+      "stddev": {
+        "name": "Standard deviation",
+        "help": "How much it moved around the average"
+      },
+      "count": {
+        "name": "Number of readings",
+        "help": "How many good readings arrived"
+      },
+      "percent_good": {
+        "name": "Time with data",
+        "help": "Percentage of the time with a usable value"
+      },
+      "sample_average": {
+        "name": "Average of the readings",
+        "help": "Their sum divided by how many they are, whatever the time between them"
+      }
+    },
+    "export": {
+      "title": "Export history",
+      "subtitle": "The server makes the whole file: if something does not fit, it says so first.",
+      "not_allowed": "Your user may not export data. The permission is called \"Export data\" and an administrator gives it on the Users page.",
+      "tags_one": "{{count}} tag in the file",
+      "tags_other": "{{count}} tags in the file",
+      "remove_tag": "Leave {{name}} out of the file",
+      "other_tags_one": "and one more",
+      "other_tags_other": "and {{count}} more",
+      "content": "What to write",
+      "readings": "Stored readings",
+      "readings_help": "Every value as it was stored, with its time and quality",
+      "values": "Values at an interval",
+      "values_help": "One value calculated each minute, hour or day, weighted by time",
+      "interval": "One value every",
+      "functions": "What to calculate",
+      "more_functions": "Other calculations",
+      "no_function": "Choose at least one calculation",
+      "file": "How to write it",
+      "format": "Format",
+      "xlsx_help": "With a summary, the gaps and a chart. Up to 1,000,000 rows",
+      "csv_help": "Plain text, for other programs. Up to 5,000,000 rows",
+      "layout": "Rows and columns",
+      "wide": "A column per tag",
+      "long": "A row per reading",
+      "wide_help": "A row for each instant, the tags side by side",
+      "long_help": "Time, tag, value and quality, one under the other",
+      "csv": "Numbers and dates of the CSV",
+      "csv_it": "Italian",
+      "csv_international": "International",
+      "csv_it_help": "1234,5 and columns separated by semicolons: opens well in Excel in Italian",
+      "csv_international_help": "1234.5, columns separated by commas, ISO 8601 dates",
+      "labels": "Names of the states",
+      "labels_help": "\"Running\" in place of 1, where the tag has them",
+      "rows": "{{rows}} rows",
+      "rows_about": "About {{rows}} readings",
+      "counting": "Counting the readings…",
+      "preparing": "Preparing the file, it can take a few minutes…",
+      "stop": "Stop",
+      "submit_xlsx": "Export to Excel",
+      "submit_csv": "Export to CSV",
+      "done": "File downloaded",
+      "done_file": "{{name}}, {{rows}} rows",
+      "too_big": "The file would be too big",
+      "too_big_xlsx": "It would have about {{rows}} rows, and an Excel sheet takes {{max}} at most. You can:",
+      "too_big_csv": "It would have about {{rows}} rows, and the most is {{max}}. You can:",
+      "use_interval": "Write one value every {{interval}}",
+      "use_period": "Export only a part: {{period}}",
+      "use_csv": "Use the CSV format, which takes more",
+      "too_many_intervals": "There are too many intervals in this period",
+      "busy": "Other files are being prepared",
+      "busy_help": "The server makes two at a time. Try again in a moment.",
+      "tags_not_found": "Some tags no longer exist, or you may not see them",
+      "remove_missing": "Leave them out",
+      "failed": "Export failed"
+    }
+  },
+  "historyStorage": {
+    "words": {
+      "off": "Not stored: only the current value of the tag can be seen.",
+      "interval": "Stores a reading every {{time}}, whether or not the value changes.",
+      "interval_missing": "Choose how often to store a reading.",
+      "all": "Stores every reading that arrives.",
+      "all_at_most": "Stores every reading that arrives, but no more than one {{rate}}.",
+      "change": "Stores when it changes",
+      "change_by": "Stores when it changes by at least {{amount}}",
+      "at_most": "no more than once {{rate}}",
+      "at_least": "and in any case every {{time}}",
+      "never_repeats": "While it stays still, nothing is written.",
+      "once_s": "a second",
+      "once_min": "a minute",
+      "once_h": "an hour",
+      "once_d": "a day",
+      "once_every": "every {{time}}"
+    }
+  }
+}

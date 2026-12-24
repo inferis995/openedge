@@ -1,0 +1,220 @@
+{
+  "historyTools": {
+    "period": {
+      "title": "Periodo",
+      "hint": "Scegli un periodo pronto, oppure scrivi inizio e fine",
+      "last": "Fino ad ora",
+      "calendar": "Calendario",
+      "short": {
+        "5m": "5 min",
+        "15m": "15 min",
+        "30m": "30 min",
+        "1h": "1 h",
+        "4h": "4 h",
+        "8h": "8 h",
+        "12h": "12 h",
+        "24h": "24 h",
+        "3d": "3 giorni",
+        "7d": "7 giorni",
+        "30d": "30 giorni",
+        "90d": "90 giorni",
+        "365d": "1 anno"
+      },
+      "preset": {
+        "5m": "Ultimi 5 minuti",
+        "15m": "Ultimi 15 minuti",
+        "30m": "Ultimi 30 minuti",
+        "1h": "Ultima ora",
+        "4h": "Ultime 4 ore",
+        "8h": "Ultime 8 ore",
+        "12h": "Ultime 12 ore",
+        "24h": "Ultime 24 ore",
+        "3d": "Ultimi 3 giorni",
+        "7d": "Ultimi 7 giorni",
+        "30d": "Ultimi 30 giorni",
+        "90d": "Ultimi 90 giorni",
+        "365d": "Ultimo anno",
+        "today": "Oggi",
+        "yesterday": "Ieri",
+        "week": "Questa settimana",
+        "lastweek": "Settimana scorsa",
+        "month": "Questo mese",
+        "lastmonth": "Mese scorso"
+      },
+      "since": "Dalla prima lettura, {{day}}",
+      "start": "Inizio",
+      "end": "Fine",
+      "day": "data",
+      "clock": "ora",
+      "day_format": "gg/mm/aaaa",
+      "clock_format": "oo:mm",
+      "apply": "Applica periodo",
+      "length": "Durata: {{length}}",
+      "zone": "Gli orari sono quelli dell'impianto ({{zone}}), non quelli del tuo dispositivo ({{mine}}).",
+      "zone_short": "ora di {{zone}}",
+      "same_day": "il {{day}}, dalle {{from}} alle {{to}}",
+      "from_to": "dal {{from}} al {{to}}",
+      "error": {
+        "bad_day": "Data non valida: scrivi giorno/mese/anno, per esempio 24/12/2026",
+        "bad_clock": "Ora non valida: scrivi per esempio 8, 8:30 o 0830",
+        "end_before_start": "La fine deve essere dopo l'inizio",
+        "too_early": "Lo storico comincia dal 1970",
+        "starts_later": "L'inizio è nel futuro: non ci sono ancora letture"
+      }
+    },
+    "time": {
+      "ms_one": "{{n}} millisecondo",
+      "ms_other": "{{n}} millisecondi",
+      "s_one": "{{n}} secondo",
+      "s_other": "{{n}} secondi",
+      "min_one": "{{n}} minuto",
+      "min_other": "{{n}} minuti",
+      "h_one": "{{n}} ora",
+      "h_other": "{{n}} ore",
+      "d_one": "{{n}} giorno",
+      "d_other": "{{n}} giorni"
+    },
+    "interval": {
+      "1s": "1 secondo",
+      "10s": "10 secondi",
+      "1m": "1 minuto",
+      "5m": "5 minuti",
+      "15m": "15 minuti",
+      "30m": "30 minuti",
+      "1h": "1 ora",
+      "8h": "8 ore",
+      "1d": "1 giorno",
+      "1w": "1 settimana",
+      "1mo": "1 mese"
+    },
+    "function": {
+      "average": {
+        "name": "Media nel tempo",
+        "help": "Ogni valore pesa per quanto è durato"
+      },
+      "min": {
+        "name": "Minimo",
+        "help": "Il valore più basso toccato"
+      },
+      "max": {
+        "name": "Massimo",
+        "help": "Il valore più alto toccato"
+      },
+      "last": {
+        "name": "Valore alla fine",
+        "help": "Quanto valeva quando l'intervallo è finito"
+      },
+      "increase": {
+        "name": "Incremento del contatore",
+        "help": "Quanto è salito, anche se è ripartito da zero"
+      },
+      "integral": {
+        "name": "Totale nel tempo",
+        "help": "Valore per ore: da kW a kWh, da m³/h a m³"
+      },
+      "first": {
+        "name": "Valore all'inizio",
+        "help": "Quanto valeva quando l'intervallo è cominciato"
+      },
+      "delta": {
+        "name": "Variazione",
+        "help": "Differenza tra la fine e l'inizio"
+      },
+      "range": {
+        "name": "Escursione",
+        "help": "Differenza tra massimo e minimo"
+      },
+      "stddev": {
+        "name": "Deviazione standard",
+        "help": "Quanto si è mosso intorno alla media"
+      },
+      "count": {
+        "name": "Numero di letture",
+        "help": "Quante letture valide sono arrivate"
+      },
+      "percent_good": {
+        "name": "Tempo con dati",
+        "help": "Percentuale del tempo con un valore valido"
+      },
+      "sample_average": {
+        "name": "Media delle letture",
+        "help": "Somma divisa per il numero di letture, senza contare il tempo"
+      }
+    },
+    "export": {
+      "title": "Esporta storico",
+      "subtitle": "Il file lo prepara il server, intero: se qualcosa non ci sta, lo dice prima.",
+      "not_allowed": "Il tuo utente non può esportare dati. Il permesso si chiama \"Esportare dati\" e lo dà un amministratore dalla pagina Utenti.",
+      "tags_one": "{{count}} tag nel file",
+      "tags_other": "{{count}} tag nel file",
+      "remove_tag": "Togli {{name}} dal file",
+      "other_tags_one": "e un altro",
+      "other_tags_other": "e altri {{count}}",
+      "content": "Che cosa scrivere",
+      "readings": "Letture registrate",
+      "readings_help": "Ogni valore come è stato salvato, con la sua ora e la sua qualità",
+      "values": "Valori a intervalli",
+      "values_help": "Un valore calcolato ogni minuto, ora o giorno, pesando il tempo",
+      "interval": "Un valore ogni",
+      "functions": "Che cosa calcolare",
+      "more_functions": "Altri calcoli",
+      "no_function": "Scegli almeno un calcolo",
+      "file": "Come scriverlo",
+      "format": "Formato",
+      "xlsx_help": "Con riepilogo, interruzioni e grafico. Fino a 1.000.000 di righe",
+      "csv_help": "Solo testo, per altri programmi. Fino a 5.000.000 di righe",
+      "layout": "Righe e colonne",
+      "wide": "Una colonna per tag",
+      "long": "Una riga per lettura",
+      "wide_help": "Una riga per ogni istante, i tag affiancati",
+      "long_help": "Istante, tag, valore e qualità, uno sotto l'altro",
+      "csv": "Numeri e date del CSV",
+      "csv_it": "Italiani",
+      "csv_international": "Internazionali",
+      "csv_it_help": "1234,5 e colonne separate da punto e virgola: si apre bene in Excel in italiano",
+      "csv_international_help": "1234.5, colonne separate da virgola, date ISO 8601",
+      "labels": "Nomi degli stati",
+      "labels_help": "\"In marcia\" al posto di 1, dove il tag li ha",
+      "rows": "{{rows}} righe",
+      "rows_about": "Circa {{rows}} letture",
+      "counting": "Conto le letture…",
+      "preparing": "Preparo il file, può volerci qualche minuto…",
+      "stop": "Interrompi",
+      "submit_xlsx": "Esporta in Excel",
+      "submit_csv": "Esporta in CSV",
+      "done": "File scaricato",
+      "done_file": "{{name}}, {{rows}} righe",
+      "too_big": "Il file sarebbe troppo grande",
+      "too_big_xlsx": "Avrebbe circa {{rows}} righe, e in un foglio Excel ne stanno al massimo {{max}}. Puoi:",
+      "too_big_csv": "Avrebbe circa {{rows}} righe, e il massimo è {{max}}. Puoi:",
+      "use_interval": "Scrivere un valore ogni {{interval}}",
+      "use_period": "Esportare solo una parte: {{period}}",
+      "use_csv": "Usare il formato CSV, che ne tiene di più",
+      "too_many_intervals": "Gli intervalli sono troppi per questo periodo",
+      "busy": "Si stanno preparando altri file",
+      "busy_help": "Il server ne fa due alla volta. Riprova tra qualche istante.",
+      "tags_not_found": "Alcuni tag non esistono più, o non li puoi vedere",
+      "remove_missing": "Toglili dal file",
+      "failed": "Esportazione non riuscita"
+    }
+  },
+  "historyStorage": {
+    "words": {
+      "off": "Non viene salvato: del tag si vede solo il valore attuale.",
+      "interval": "Salva una lettura ogni {{time}}, che il valore cambi o no.",
+      "interval_missing": "Scegli ogni quanto salvare una lettura.",
+      "all": "Salva ogni lettura che arriva.",
+      "all_at_most": "Salva ogni lettura che arriva, ma non più di una {{rate}}.",
+      "change": "Salva quando cambia",
+      "change_by": "Salva quando cambia di almeno {{amount}}",
+      "at_most": "non più di una volta {{rate}}",
+      "at_least": "e comunque ogni {{time}}",
+      "never_repeats": "Finché resta fermo non scrive niente.",
+      "once_s": "al secondo",
+      "once_min": "al minuto",
+      "once_h": "all'ora",
+      "once_d": "al giorno",
+      "once_every": "ogni {{time}}"
+    }
+  }
+}
