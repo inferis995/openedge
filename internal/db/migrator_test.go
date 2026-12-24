@@ -113,6 +113,19 @@ func testDatabase(t *testing.T) (*sql.DB, string) {
 	return db, u.String()
 }
 
+// testRole is a role for one test, without any right but to sign in.
+func testRole(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	name := fmt.Sprintf("mig_role_%d", time.Now().UnixNano())
+	mustExec(t, db, `CREATE ROLE `+name+` LOGIN PASSWORD 'test'`)
+	t.Cleanup(func() {
+		if _, err := db.ExecContext(context.Background(), `DROP OWNED BY `+name+`; DROP ROLE `+name); err != nil {
+			t.Logf("drop: %v", err)
+		}
+	})
+	return name
+}
+
 func mustExec(t *testing.T, db interface {
 	Exec(string, ...any) (sql.Result, error)
 }, stmts ...string) {
@@ -215,6 +228,20 @@ func TestFailuresAreSortedByWhatTheyMean(t *testing.T) {
 	_ = inTx(ctx, m, "two steps", func(tx *sql.Tx) error { _, err := tx.ExecContext(t.Context(), `SELECT nothing`); return err })
 	if len(m.run.failed) != 4 || len(m.run.warnings) != 2 {
 		t.Fatalf("failed %d %+v\nwarnings %d %+v", len(m.run.failed), m.run.failed, len(m.run.warnings), m.run.warnings)
+	}
+}
+
+// pg_trgm comes with a package of its own, and creating it takes a right on the
+// database: without it the search reads the values one by one.
+func TestTheTrigramExtensionIsOptional(t *testing.T) {
+	db, _ := testDatabase(t)
+	role := testRole(t, db)
+	mustExec(t, db, `GRANT ALL ON SCHEMA public TO `+role)
+	m := newRun(t, db)
+	mustExec(t, m, `SET ROLE `+role, `CREATE TABLE organizations (id SERIAL PRIMARY KEY)`)
+	MigrateCustomFields(t.Context(), m)
+	if len(m.run.failed) != 0 || len(m.run.warnings) != 1 || !strings.Contains(m.run.warnings[0].Statement, "pg_trgm") {
+		t.Fatalf("failed %+v\nwarnings %+v", m.run.failed, m.run.warnings)
 	}
 }
 
