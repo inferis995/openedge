@@ -1526,7 +1526,8 @@ func (s *HistorianService) deadTags(t *sparkplug.TopicInfo) []int {
 // 2. Makes a NULL-value "offline marker" for tag_history (trend shows gap)
 //
 // Not twice for the same outage: a tag whose last row is a gap already (its
-// driver said BAD before it died) gets no other.
+// driver said BAD before it died) gets no other. The calculated tags are told
+// either way: some of the tags they read are not in the history.
 func (s *HistorianService) offlineMarkers(tagIDs []int, at int64) []historyRow {
 	rows := make([]historyRow, 0, len(tagIDs))
 	heard := at
@@ -1537,6 +1538,7 @@ func (s *HistorianService) offlineMarkers(tagIDs []int, at int64) []historyRow {
 		if last.hasAt && (last.at == at || last.at > time.Now().UnixMilli()) {
 			at = last.at + 1 // the device's clock is ahead: after its last value all the same
 		}
+		s.calc.observe(id, nil, at, 2)
 		if !s.decide(last, nil, nil, 2, at) {
 			continue
 		}
