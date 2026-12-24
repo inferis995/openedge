@@ -446,7 +446,7 @@ func (p *pdfWriter) row(cells []Cell, widths []float64, numeric []bool, bold boo
 		switch {
 		case c.Num != nil:
 			p.number(x+2, p.y+2, widths[i]-4, c.Text, bold, size, align)
-		case numeric[i]: // a heading over numbers
+		case numeric[i] || bold: // a heading
 			p.squeeze(x+2, p.y+2, widths[i]-4, c.Text, bold, size, align)
 		default:
 			p.text(x+2, p.y+2, widths[i]-4, c.Text, align)

@@ -210,7 +210,11 @@ func DropNotes(name string, drops []history.Drop, dec int, loc *time.Location, l
 		return it
 	}
 	if len(drops) > fewDrops {
-		return name + ": " + word("il valore torna indietro ", "the value goes back ") + FormatNumber(float64(len(drops)), 0, lang) +
+		least := ""
+		if len(drops) >= history.MaxDrops { // no more than that are told
+			least = word("almeno ", "at least ")
+		}
+		return name + ": " + word("il valore torna indietro ", "the value goes back ") + least + FormatNumber(float64(len(drops)), 0, lang) +
 			word(" volte nel periodo; il consumo somma quanto è salito ogni volta.", " times in the period; the consumption adds up what it rose each time.")
 	}
 	list := make([]string, len(drops))

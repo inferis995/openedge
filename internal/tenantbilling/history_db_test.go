@@ -147,6 +147,9 @@ func TestAResetIsWrittenOnTheInvoice(t *testing.T) {
 	if !near(billed, 5*1440-5) {
 		t.Errorf("billed %v", billed)
 	}
+	if r := Document(st, "Acme", "Torre", "it").Blocks[1].Tables[0].Rows[0]; r[2].Num == nil || r[4].Num == nil || r[2].Text != "60,000" {
+		t.Errorf("the registers are not numbers, which are never cut: %+v", r)
+	}
 	if s := text(st, "it"); !strings.Contains(s, "the meter was replaced or reset") || !strings.Contains(s, "22/12/2026 10:30") {
 		t.Errorf("the document does not say it:\n%s", s)
 	}

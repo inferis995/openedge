@@ -74,15 +74,16 @@ func num(v float64, dec int, lang string) reports.Cell {
 	return reports.Cell{Text: reports.FormatNumber(v, dec, lang), Num: &x, Decimals: dec}
 }
 
-func readingText(r *Reading, loc *time.Location, lang string) (string, string) {
+// readingCells are what the register showed, and when and how it was read.
+func readingCells(r *Reading, loc *time.Location, lang string) (value, taken reports.Cell) {
 	if r == nil {
-		return "—", "—"
+		return reports.Cell{Text: "—"}, reports.Cell{Text: "—"}
 	}
 	src := word(lang, "storico", "history")
 	if r.Source == SourceManual {
 		src = word(lang, "manuale", "manual")
 	}
-	return reports.FormatNumber(r.Value, 3, lang), r.At.In(loc).Format("02/01/2006 15:04") + " (" + src + ")"
+	return num(r.Value, 3, lang), reports.Cell{Text: r.At.In(loc).Format("02/01/2006 15:04") + " (" + src + ")"}
 }
 
 // Document is a statement as a report document, ready for the PDF.
@@ -150,8 +151,8 @@ func meterBlock(st *Statement, loc *time.Location, lang string) reports.Block {
 		word(lang, "Rilevata", "Taken"), word(lang, "Consumo", "Consumption"), word(lang, "Unità", "Unit"), word(lang, "Metodo", "Method")}}
 	for i := range st.Meters {
 		m := &st.Meters[i]
-		sv, sa := readingText(m.Start, loc, lang)
-		ev, ea := readingText(m.End, loc, lang)
+		sv, sa := readingCells(m.Start, loc, lang)
+		ev, ea := readingCells(m.End, loc, lang)
 		method := consName(m.Method, lang)
 		if len(m.Replacements) > 0 {
 			method += word(lang, fmt.Sprintf(", %d sostituzioni", len(m.Replacements)), fmt.Sprintf(", %d replacements", len(m.Replacements)))
@@ -165,8 +166,8 @@ func meterBlock(st *Statement, loc *time.Location, lang string) reports.Block {
 		if m.Multiplier != 1 && m.Multiplier != 0 {
 			method += " ×" + reports.FormatNumber(m.Multiplier, 4, lang)
 		}
-		tb.Rows = append(tb.Rows, []reports.Cell{{Text: m.Name}, {Text: utilityName(m.Utility, lang)}, {Text: sv}, {Text: sa}, {Text: ev},
-			{Text: ea}, quantityCell(m, lang), {Text: m.Unit}, {Text: method}})
+		tb.Rows = append(tb.Rows, []reports.Cell{{Text: m.Name}, {Text: utilityName(m.Utility, lang)}, sv, sa, ev,
+			ea, quantityCell(m, lang), {Text: m.Unit}, {Text: method}})
 		if m.Note != "" {
 			tb.Notes = append(tb.Notes, m.Name+": "+m.Note)
 		}

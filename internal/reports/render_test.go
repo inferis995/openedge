@@ -334,6 +334,24 @@ func TestLongNumbersAreNotCut(t *testing.T) {
 	}
 }
 
+// The headings of nine columns, over texts and over numbers.
+func TestHeadingsAreNotCut(t *testing.T) {
+	v := 1234567890.123
+	cols := []string{"Contatore", "Servizio", "Lettura iniziale", "Rilevata", "Lettura finale", "Rilevata", "Consumo", "Unità", "Metodo di lettura"}
+	row := make([]Cell, len(cols))
+	for i := range row {
+		if row[i].Text = "testo"; i == 2 {
+			row[i] = Cell{Text: FormatNumber(v, 3, "it"), Num: &v}
+		}
+	}
+	text := pdfText(t, &Document{Title: "x", Language: "it", Blocks: []Block{{Type: SectionTable, Tables: []Table{{Columns: cols, Rows: [][]Cell{row}, Wrap: true}}}}})
+	for _, c := range append(cols, "1.234.567.890,123") {
+		if !strings.Contains(text, c+"\n") {
+			t.Errorf("%q is not in the PDF:\n%s", c, text)
+		}
+	}
+}
+
 // pdfText is what is written in the document's PDF, line by line.
 func pdfText(t *testing.T, doc *Document) string {
 	t.Helper()
@@ -366,6 +384,28 @@ func TestDefinitionValidate(t *testing.T) {
 		d.Normalize()
 		if d.Title == "" || len(d.Sections) == 0 {
 			t.Errorf("shipped template %s is empty", key)
+		}
+	}
+}
+
+// A list of a few drops, and a count of many.
+func TestDropNotes(t *testing.T) {
+	d := history.Drop{At: time.Date(2026, 11, 30, 9, 21, 0, 0, time.UTC), From: 99990, To: 12, Rollover: true}
+	many := func(n int) []history.Drop {
+		out := make([]history.Drop, n)
+		for i := range out {
+			out[i] = d
+		}
+		return out
+	}
+	for n, want := range map[int]string{
+		0:                "",
+		1:                "e: counter rolled over on 30/11/2026 09:21 (from 99,990 to 12).",
+		700:              "e: the value goes back 700 times in the period; the consumption adds up what it rose each time.",
+		history.MaxDrops: "e: the value goes back at least 1,000 times in the period; the consumption adds up what it rose each time.",
+	} {
+		if got := DropNotes("e", many(n), 0, time.UTC, "en"); got != want {
+			t.Errorf("%d: %s, want %s", n, got, want)
 		}
 	}
 }
