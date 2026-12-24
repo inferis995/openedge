@@ -172,7 +172,7 @@ func runAutoMigrations(db Execer) {
 		('backup_age_recipient', '', 'age public key. When set, every dump is encrypted; safe to copy off-host. Leave empty for plaintext (acceptable on encrypted disks).'),
 		('kpi_target_alarms_per_day',  '5',   'Soglia massima allarmi/giorno (good_when=down). Sopra = rosso.'),
 		('kpi_target_open_critical',   '0',   'Critical attivi massimi tollerati. 0 = mai. Sopra = rosso.'),
-		('kpi_target_bad_quality_1h',  '0',   'Tag in errore massimi tollerati nell''ultima ora.'),
+		('kpi_target_bad_quality',     '0',   'Tag in errore massimi tollerati.'),
 		('kpi_target_writes_24h_min',  '0',   'Soglia minima write PLC nelle 24h (good_when=up). Sotto = warning.'),
 		('kpi_target_recipe_loads_24h_min', '0', 'Soglia minima caricamenti ricette nelle 24h.'),
 		('kpi_target_logins_24h_min',  '0',   'Soglia minima login nelle 24h.'),
@@ -1834,6 +1834,7 @@ func runAutoMigrations(db Execer) {
 	// Migration: at most one open alarm_events row per (tag_id, definition_id).
 	ensureSingleOpenAlarmEvent(db)
 	MigrateOEE(context.Background(), db)
+	MigrateCustomKPIs(context.Background(), db)
 	// The client certificate each OPC UA gateway presents to its server,
 	// kept here because drivers run without a volume (internal/opcua).
 	if _, err := db.ExecContext(context.Background(), `

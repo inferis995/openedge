@@ -1202,9 +1202,7 @@ func main() {
 			shifts.DELETE("/assignments/:aid", middleware.RequirePermission(database, middleware.PermManageShifts), shiftsHandler.DeleteAssignment)
 		}
 
-		// Custom KPIs (metriche di produzione definite dall'operatore).
-		// Lettura per tutti gli autenticati (i KPI custom appaiono nella
-		// dashboard di chiunque), scritture admin-only.
+		// Custom KPIs: everyone reads them, they are on everyone's dashboard.
 		customKPIsHandler := handlers.NewCustomKPIsHandler(database)
 		customKPIs := api.Group("/custom-kpis")
 		customKPIs.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.KPIs))
@@ -1390,6 +1388,7 @@ func main() {
 		// / operations / activity timeline / KPI / OEE). Refresh ogni 30s.
 		dashboardHandler := handlers.NewDashboardHandler(database)
 		dashboardHandler.OEE = oeeHandler
+		dashboardHandler.KPIs = customKPIsHandler
 		dashboardHandler.Redis = redisClient
 		dashboard := api.Group("/dashboard")
 		dashboard.Use(middleware.RequireAuth, middleware.OrganizationContext())
