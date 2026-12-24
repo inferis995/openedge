@@ -62,7 +62,7 @@ func Open(t *testing.T) *sql.DB {
 		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT)`,
 		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, code TEXT, alias TEXT, data_type TEXT NOT NULL DEFAULT 'REAL',
 			eu_unit TEXT NOT NULL DEFAULT '', value_labels JSONB)`,
-		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT, value FLOAT8)`,
+		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT, value FLOAT8, quality SMALLINT)`,
 		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, name TEXT, equipment_type TEXT)`,
 		`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`,
 		`CREATE TABLE automation_rules (id SERIAL PRIMARY KEY, org_id INT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
