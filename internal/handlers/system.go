@@ -253,6 +253,11 @@ func (h *SystemHandler) GetSettings(c *gin.Context) {
 			settings[key] = value
 		}
 	}
+	// A form with some of its fields empty would be saved that way.
+	if err = rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch settings"})
+		return
+	}
 
 	// The outbound policy in force, also when only the environment set it
 	// (OPENEDGE_OUTBOUND_BLOCK_PRIVATE): what the settings page shows.
