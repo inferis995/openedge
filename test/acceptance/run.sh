@@ -326,6 +326,27 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 sleep 3
 check "CLI write reaches S7" 1111 "$(state 's["s7_db1_int_2"]')"
 check "MCP write reaches OPC UA" 19.5 "$(state 's["opcua"]["Flow"]')"
+check "CLI: the value is read back" 1111 "$("$WORK/cli" tags get 6 --json | python3 -c 'import sys,json; print(json.load(sys.stdin)["value"])')"
+CLI_FAILED=""
+while read -r c; do
+	# shellcheck disable=SC2086 # the words of a command line
+	"$WORK/cli" $c < /dev/null > "$WORK/cli-read.log" 2>&1 || CLI_FAILED="$CLI_FAILED [$c: $(tail -1 "$WORK/cli-read.log")]"
+done <<'EOF'
+tags list
+tags get 6
+tags shadows
+aiops summary
+aiops anomalies --tag 6
+aiops digest
+history query 6
+history stats 6
+history range 6
+history events
+history notes list
+history storage list
+trends list
+EOF
+check "CLI: every reading command answers" "" "$CLI_FAILED"
 
 echo "== MQTT"
 pub -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
