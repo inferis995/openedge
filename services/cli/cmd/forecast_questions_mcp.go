@@ -7,9 +7,9 @@ import (
 )
 
 const answerHelp = "An answer's state: expected (p50 is the likely date, between p10 and p90 8 times in 10), unlikely (probability), " +
-	"not_expected (reason: stable, away = going the other way, beyond = not within look_ahead_days, paused), recurrent (it gets there " +
+	"not_expected (reason: stable, away = going the other way, beyond = not within look_ahead_days), recurrent (it gets there " +
 	"regularly, every_days: no date to give), reached, estimated (a total with no limit), learning (needed_days of history are missing: " +
-	"NOT a prediction). For totals q50 is the likely amount at period_end, between q10 and q90; current is what is measured so far, " +
+	"NOT a prediction). reason paused, with any state: the order is on hold and the date holds only if it starts again now. For totals q50 is the likely amount at period_end, between q10 and q90; current is what is measured so far, " +
 	"previous the period before. trust (high, medium, low) and typical_error come from trying the same calculation on the past: " +
 	"always say them, and never give a low-trust date as certain"
 

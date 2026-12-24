@@ -28,6 +28,21 @@ func amountText(v *float64, unit string) string {
 	return strings.TrimSpace(s + " " + unit)
 }
 
+func paceText(v float64, unit string) string {
+	s := amountText(&v, unit)
+	if v > 0 {
+		s = "+" + s
+	}
+	return s
+}
+
+func errorText(share float64) string {
+	if share < 0.01 {
+		return "under 1%"
+	}
+	return fmt.Sprintf("%.0f%%", share*100)
+}
+
 // dayOf is a moment of an answer: with its time only when it is near, further
 // than that the hour would promise too much.
 func dayOf(t *time.Time) string {
@@ -154,7 +169,7 @@ func answerNotes(kind string, o *outlookOut, unit string) []string {
 		}
 		out = append(out, line)
 	} else if o.Current != nil && o.PerDay != nil && o.State != "reached" {
-		out = append(out, fmt.Sprintf("Now %s, usually %+.3g a day", amountText(o.Current, unit), *o.PerDay))
+		out = append(out, fmt.Sprintf("Now %s, usually %s a day", amountText(o.Current, unit), paceText(*o.PerDay, unit)))
 	}
 	if o.Skipped > 0 {
 		out = append(out, fmt.Sprintf("%d sudden jumps left out (the last %s), like refills or resets: the date holds if there are no more (--keep-jumps counts them)",
@@ -165,7 +180,7 @@ func answerNotes(kind string, o *outlookOut, unit string) []string {
 	}
 	how := fmt.Sprintf("%d days of history", o.HistoryDays)
 	if o.TypicalError != nil && o.Tests > 0 {
-		how = fmt.Sprintf("average error %.2g%% in %d tests on the past, %s", *o.TypicalError*100, o.Tests, how)
+		how = fmt.Sprintf("average error %s in %d tests on the past, %s", errorText(*o.TypicalError), o.Tests, how)
 	}
 	if o.Trust != "" {
 		how = "Trust " + o.Trust + ": " + how
@@ -176,7 +191,11 @@ func answerNotes(kind string, o *outlookOut, unit string) []string {
 func askedText(q *questionOut) string {
 	switch {
 	case q.Kind == "reach":
-		return fmt.Sprintf("When does %s reach %s?", q.Subject, amountText(q.Target, q.Unit))
+		how := map[string]string{"up": "rise to", "down": "fall to"}[q.Direction]
+		if how == "" {
+			how = "reach"
+		}
+		return fmt.Sprintf("When does %s %s %s?", q.Subject, how, amountText(q.Target, q.Unit))
 	case q.Period == "custom":
 		return fmt.Sprintf("How much for %s from %s to %s?", q.Subject, q.From, q.To)
 	case q.Metric == "cost":

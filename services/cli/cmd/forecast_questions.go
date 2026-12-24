@@ -223,8 +223,8 @@ func questionBody(cur *questionOut, given map[string]interface{}) (map[string]in
 	if has("meter_id") {
 		delete(body, "tag_id")
 	}
-	if has("tag_id") || given["target"] != nil {
-		// The side the old target was reached from means nothing for this one.
+	if has("tag_id") && !sameNumber(given["tag_id"], body["tag_id"]) {
+		// The side it was reached from was about the other tag.
 		delete(body, "direction")
 	}
 	for k, v := range given {
@@ -241,15 +241,39 @@ func questionBody(cur *questionOut, given map[string]interface{}) (map[string]in
 	case cur == nil:
 		body["kind"] = "reach"
 	}
+	if _, ok := given["target"]; !ok && cur.changesMeaning(body) {
+		delete(body, "target")
+	}
 	if body["kind"] == "total" {
-		if n, ok := toFloat(body["target"]); ok && n == 0 {
-			delete(body, "target")
-		}
+		forTotal(body)
 		if has("from", "to") && !has("period") {
 			body["period"] = "custom"
 		}
 	}
 	return body, nil
+}
+
+// changesMeaning says whether the target of the saved question means something else in
+// the new one: a value to reach is not a limit, euros are not kWh.
+func (q *questionOut) changesMeaning(body map[string]interface{}) bool {
+	if q == nil {
+		return false
+	}
+	metric, _ := body["metric"].(string)
+	return body["kind"] != q.Kind || metric != q.Metric
+}
+
+// forTotal: a limit of 0 is no limit.
+func forTotal(body map[string]interface{}) {
+	if n, ok := toFloat(body["target"]); ok && n == 0 {
+		delete(body, "target")
+	}
+}
+
+func sameNumber(a, b interface{}) bool {
+	x, ok1 := toFloat(a)
+	y, ok2 := toFloat(b)
+	return ok1 && ok2 && x == y
 }
 
 // anyGiven says whether one of the fields was given with a value of its own.
@@ -398,7 +422,7 @@ func runForecastAsk(cmd *cobra.Command, _ []string) {
 	}
 	c := GetClient()
 	var raw []byte
-	if given["target"] == nil && given["period"] == nil && given["from"] == nil && given["to"] == nil && given["metric"] == nil {
+	if !fqSave && given["target"] == nil && given["period"] == nil && given["from"] == nil && given["to"] == nil && given["metric"] == nil {
 		if raw, err = c.RawGet(suggestionsPath(tag, meter)); err != nil {
 			PrintError("%v", err)
 		}
@@ -524,6 +548,14 @@ func comingTitle(c *comingOut) string {
 }
 
 func comingText(c *comingOut) string {
+	s := comingAnswer(c)
+	if c.Answer != nil && c.Answer.Reason == "paused" {
+		s += ", if it starts again now (paused)"
+	}
+	return s
+}
+
+func comingAnswer(c *comingOut) string {
 	if h, ok := c.Facts["late_hours"].(float64); ok && h > 0 {
 		return fmt.Sprintf("%.0f h after its planned end", math.Ceil(h))
 	}
@@ -543,7 +575,7 @@ func comingText(c *comingOut) string {
 	case c.State == "expected" && c.Earliest == nil:
 		return "at the pace so far"
 	}
-	return reachText(c.Answer, c.Unit)
+	return answerText(c.Kind, c.Answer, c.Unit)
 }
 
 func runQuestionsList(_ *cobra.Command, _ []string) {

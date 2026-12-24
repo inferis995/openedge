@@ -233,7 +233,7 @@ della data, o quando il limite sarà superato più probabilmente che no.
 | Cosa | Da quali dati | Serve |
 |---|---|---|
 | Soglie d'allarme che si avvicinano | le previsioni dei tag (fase 2) | una regola d'allarme sul tag |
-| Manutenzioni a ore o a cicli in scadenza | piano del CMMS e contatore della macchina | un piano `meter` con il suo contatore |
+| Manutenzioni a ore o a cicli in scadenza | piano del CMMS e contatore della macchina | un piano a ore (`run_hours`) o a cicli (`cycles`), con il tag del contatore sul cespite |
 | Ricambi che arrivano alla scorta minima | prelievi degli ordini di lavoro | almeno 5 prelievi nell'ultimo anno |
 | Fine degli ordini di produzione in corso, e di quanto in ritardo | contatore pezzi della linea, o il ritmo dell'ordine | un ordine avviato con dei pezzi fatti |
 | Energia e costo a fine mese | contatori principali del modulo Energia | almeno 3 giorni di letture |
@@ -270,11 +270,14 @@ Le risposte possibili:
 |---|---|
 | `expected` | più probabile che no: `p50` è la data, tra `p10` e `p90` 8 volte su 10 |
 | `unlikely` | possibile: tra 1 e 5 volte su 10 (`probability`) |
-| `not_expected` | non previsto; `reason`: `stable` (oscilla senza tendenza), `away` (va dall'altra parte), `beyond` (non entro `look_ahead_days`), `paused` |
+| `not_expected` | non previsto; `reason`: `stable` (oscilla senza tendenza), `away` (va dall'altra parte), `beyond` (non entro `look_ahead_days`) |
 | `recurrent` | ci arriva di continuo (`every_days`): una data non vorrebbe dire niente |
 | `reached` | c'è già; per un totale: limite già superato |
 | `estimated` | un totale senza limite da confrontare |
 | `learning` | servono altri dati: almeno 3 giorni di storia (`needed_days`) |
+
+Con `reason: paused`, accanto a qualsiasi stato, l'ordine è in pausa: la data
+vale se riparte adesso.
 
 #### Che cosa non prevede, e perché
 

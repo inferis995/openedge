@@ -630,7 +630,7 @@ Come presentare `answer`:
 |---|---|
 | `expected` | la data `p50`, con la fascia `p10`–`p90` (8 volte su 10) |
 | `unlikely` | «N probabilità su 10» (`probability`), non una data |
-| `not_expected` | perché: `reason` = `stable`, `away`, `beyond`, `paused` |
+| `not_expected` | perché: `reason` = `stable`, `away`, `beyond` |
 | `recurrent` | «ci arriva ogni `every_days` giorni»: nessuna data |
 | `reached` | c'è già; per un totale, limite già superato |
 | `estimated` | il totale `q50`, tra `q10` e `q90` |
@@ -638,7 +638,8 @@ Come presentare `answer`:
 
 Dire sempre la fiducia (`trust`: `high`, `medium`, `low`) e, se c'è,
 `typical_error`: è l'errore misurato sul passato. Con `low` la data è solo
-indicativa. `skipped` = salti esclusi (rabbocchi, azzeramenti): «vale se non ce
+indicativa. `reason: paused` (ordine in pausa, con qualsiasi stato): la data vale
+se riparte adesso. `skipped` = salti esclusi (rabbocchi, azzeramenti): «vale se non ce
 ne sono altri». Non conosce festivi e chiusure, e non dà probabilità di guasto:
 non inventarle.
 

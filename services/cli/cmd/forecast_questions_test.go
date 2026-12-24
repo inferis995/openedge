@@ -32,10 +32,13 @@ func TestQuestionBody(t *testing.T) {
 		"two days":              {nil, m{"tag_id": 88, "from": "2026-12-01", "to": "2026-12-05"}, m{"kind": "total", "tag_id": 88, "period": "custom", "from": "2026-12-01", "to": "2026-12-05"}},
 		"no limit":              {nil, m{"meter_id": 3, "target": 0.0}, m{"kind": "total", "meter_id": 3}},
 		"zero is a value":       {nil, m{"tag_id": 101, "target": 0.0}, m{"kind": "reach", "tag_id": 101, "target": 0.0}},
-		"another value":         {reach, m{"target": 90.0}, m{"kind": "reach", "tag_id": 101.0, "target": 90.0, "name": "Salt", "notify": true, "notify_days": 5.0}},
+		"another value":         {reach, m{"target": 90.0}, m{"kind": "reach", "tag_id": 101.0, "target": 90.0, "direction": "down", "name": "Salt", "notify": true, "notify_days": 5.0}},
 		"only the name":         {reach, m{"name": "Soda"}, m{"kind": "reach", "tag_id": 101.0, "target": 15.0, "direction": "down", "name": "Soda", "notify": true, "notify_days": 5.0}},
 		"the limit goes":        {bill, m{"target": 0.0}, m{"kind": "total", "meter_id": 3.0, "metric": "cost", "period": "month", "notify": false, "notify_days": 7.0}},
-		"from a meter to a tag": {bill, m{"tag_id": 88.0}, m{"kind": "total", "tag_id": 88.0, "target": 2000.0, "period": "month", "notify": false, "notify_days": 7.0}},
+		"from a meter to a tag": {bill, m{"tag_id": 88.0}, m{"kind": "total", "tag_id": 88.0, "period": "month", "notify": false, "notify_days": 7.0}},
+		"from euros to kWh":     {bill, m{"metric": "quantity"}, m{"kind": "total", "meter_id": 3.0, "metric": "quantity", "period": "month", "notify": false, "notify_days": 7.0}},
+		"from a date to a sum":  {reach, m{"period": "month"}, m{"kind": "total", "tag_id": 101.0, "period": "month", "direction": "down", "name": "Salt", "notify": true, "notify_days": 5.0}},
+		"another tag":           {reach, m{"tag_id": 102.0}, m{"kind": "reach", "tag_id": 102.0, "target": 15.0, "name": "Salt", "notify": true, "notify_days": 5.0}},
 	} {
 		got, err := questionBody(c.cur, c.given)
 		if err != nil || !reflect.DeepEqual(got, c.want) {
@@ -49,6 +52,13 @@ func TestAnswerText(t *testing.T) {
 	at := func(day int) *time.Time {
 		x := time.Now().AddDate(0, 0, day)
 		return &x
+	}
+	if got := comingText(&comingOut{Source: "maintenance", Kind: "reach", State: "learning", Answer: &outlookOut{State: "learning", Reason: "short_history", HistoryDays: 1, NeededDays: 3}}); !strings.HasPrefix(got, "still learning") {
+		t.Errorf("a plan with no history says %q", got)
+	}
+	if got := answerNotes("reach", &outlookOut{State: "expected", Current: num(120000), PerDay: num(1234.5), Trust: "low", TypicalError: num(1.3), Tests: 4, HistoryDays: 30}, "pz"); !reflect.DeepEqual(got,
+		[]string{"Now 120,000 pz, usually +1,234 pz a day", "Trust low: average error 130% in 4 tests on the past, 30 days of history"}) {
+		t.Errorf("notes: %q", got)
 	}
 	month := time.Date(2030, 2, 1, 0, 0, 0, 0, time.Local)
 	for want, c := range map[string]struct {
