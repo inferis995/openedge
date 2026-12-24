@@ -27,6 +27,10 @@ type baseline struct {
 	suspect bool
 }
 
+// fromTheFuture: taken while a clock was wrong, the device's or this
+// server's. What is right would be compared with it, as "older", for years.
+func fromTheFuture(at int64, now time.Time) bool { return at > now.Add(maxAhead).UnixMilli() }
+
 // baselines holds them in memory, moved the moment a value is accepted. They
 // used to be in Redis and to move when the row was committed: a tag that went
 // 5, 6, 5 within a batch (or within an outage of the database) had its second
@@ -54,6 +58,10 @@ const cleanStopKey = "historian:clean_stop"
 func (b *baselines) get(tagID int, cache valueCache) baseline {
 	b.mu.Lock()
 	bl, ok := b.m[tagID]
+	if ok && fromTheFuture(bl.at, time.Now()) {
+		bl = baseline{}
+		b.m[tagID] = bl
+	}
 	ask := !ok && cache != nil && time.Now().After(b.retryAt)
 	b.mu.Unlock()
 	if ok || !ask {
@@ -69,6 +77,9 @@ func (b *baselines) get(tagID int, cache valueCache) baseline {
 	}
 	if now, ok := b.m[tagID]; ok {
 		return now // moved meanwhile
+	}
+	if fromTheFuture(bl.at, time.Now()) {
+		bl = baseline{}
 	}
 	bl.suspect = b.suspect
 	b.setLocked(tagID, bl)

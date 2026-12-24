@@ -79,6 +79,10 @@ type HistorianService struct {
 
 	topicLog, eventLog, cloudLog throttled
 
+	// clockLog is when each gateway was last said to have a wrong clock.
+	clockMu  sync.Mutex
+	clockLog map[int]time.Time
+
 	// tags finds a message's tag in memory; history writes tag_history in
 	// batches.
 	tags *tagDirectory
@@ -284,6 +288,12 @@ func main() {
 	redisPort, _ := strconv.Atoi(getEnv("REDIS_PORT", "6379"))
 	redisPassword := getEnv("REDIS_PASSWORD", "")
 	redisDB, _ := strconv.Atoi(getEnv("REDIS_DB", "0"))
+
+	if n, err := strconv.Atoi(getEnv("HISTORIAN_MAX_FUTURE_SECONDS", "60")); err == nil && n >= 0 {
+		maxAhead = time.Duration(n) * time.Second
+	} else {
+		log.Printf("[HISTORIAN] HISTORIAN_MAX_FUTURE_SECONDS is not a number of seconds: 60 used")
+	}
 
 	// PostgreSQL configuration
 	dbHost := getEnv("DB_HOST", "localhost")
@@ -717,6 +727,7 @@ func (s *HistorianService) handleDataMessage(m message, p unsPayload, tk *ticket
 		return
 	}
 	tagInfo := tagInfoOf(t)
+	p.Ts = s.sampleTime(tagInfo, m.At, p.Ts)
 	s.calc.observe(t.ID, p.V, p.Ts, p.Q)
 
 	// The organization's forwards (a MES, an energy platform) get it, if
@@ -748,10 +759,8 @@ func (s *HistorianService) unsRows(m message) ([]historyRow, error) {
 	if err != nil || t == nil {
 		return nil, err
 	}
-	if p.Ts <= 0 {
-		p.Ts = m.At
-	}
-	if r, ok := s.row(&s.replayed, nil, tagInfoOf(t), p.V, p.Ts, p.Q, "mqtt"); ok {
+	tagInfo := tagInfoOf(t)
+	if r, ok := s.row(&s.replayed, nil, tagInfo, p.V, s.sampleTime(tagInfo, m.At, p.Ts), p.Q, "mqtt"); ok {
 		return []historyRow{r}, nil
 	}
 	return nil, nil
@@ -1383,7 +1392,7 @@ func (s *HistorianService) storeRealtimeValue(tagID int, payload MQTTPayload) bo
 		}
 		if err == nil && cur != "" {
 			var prev RealtimeValue
-			if json.Unmarshal([]byte(cur), &prev) == nil && prev.Ts > payload.Ts {
+			if json.Unmarshal([]byte(cur), &prev) == nil && prev.Ts > payload.Ts && !fromTheFuture(prev.Ts, time.Now()) {
 				return false
 			}
 		}

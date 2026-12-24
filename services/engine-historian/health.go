@@ -24,6 +24,8 @@ import (
 // storing looks like a quiet plant.
 type health struct {
 	written, rejected, corrupt atomic.Int64
+	// samples that were not as they should be, and what was done about it
+	future atomic.Int64
 
 	mu           sync.Mutex
 	dbUp         bool
@@ -114,6 +116,8 @@ var (
 		"Values written to tag_history.", nil, nil)
 	descDropped = prometheus.NewDesc("openedge_historian_rows_dropped_total",
 		"Values that will never be in tag_history: rejected (the database refused the value, its tag was deleted), spool_full and spool_age (the disk spool reached its limit of size or age), spool_corrupt (a line of the spool could not be read).", []string{"reason"}, nil)
+	descFaults = prometheus.NewDesc("openedge_historian_sample_faults_total",
+		"Samples that did not come as they should: future_timestamp (stamped by a clock that is ahead, stored at the server's time).", []string{"reason"}, nil)
 	descQueue = prometheus.NewDesc("openedge_historian_queue_length",
 		"Values in memory, waiting to be written.", nil, nil)
 	descQueueCap = prometheus.NewDesc("openedge_historian_queue_capacity",
@@ -134,7 +138,7 @@ var (
 
 // Describe implements prometheus.Collector.
 func (h *health) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{descWritten, descDropped, descQueue, descQueueCap, descLastWrite, descDBUp,
+	for _, d := range []*prometheus.Desc{descWritten, descDropped, descFaults, descQueue, descQueueCap, descLastWrite, descDBUp,
 		descMQTT, descSpoolRows, descSpoolBytes, descSpoolMax} {
 		ch <- d
 	}
@@ -159,6 +163,7 @@ func (h *health) Collect(ch chan<- prometheus.Metric) {
 	counter(descDropped, st.DroppedFull, "spool_full")
 	counter(descDropped, st.DroppedAge, "spool_age")
 	counter(descDropped, h.corrupt.Load(), "spool_corrupt")
+	counter(descFaults, h.future.Load(), "future_timestamp")
 	if h.queue != nil {
 		n, c := h.queue()
 		gauge(descQueue, float64(n))

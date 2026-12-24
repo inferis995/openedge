@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -77,6 +78,11 @@ func historianNumber(v interface{}) (float64, bool) {
 	}
 }
 
+// maxAhead is how far ahead of this server a sample's time may be
+// (HISTORIAN_MAX_FUTURE_SECONDS): clocks differ by seconds, and a clock that
+// is wrong is wrong by hours or years.
+var maxAhead = 60 * time.Second
+
 // sampleTimestamp picks the first usable timestamp from the candidates a
 // payload offers, in order of preference, and falls back to now.
 //
@@ -91,4 +97,32 @@ func sampleTimestamp(now func() time.Time, candidates ...int64) int64 {
 		}
 	}
 	return now().UnixMilli()
+}
+
+// sampleTime is when a sample was taken: the first usable of the times its
+// message has, or when it arrived. A time in the future is a wrong clock: the
+// value is worth keeping, its time is not, and would make every right sample
+// after it look late.
+func (s *HistorianService) sampleTime(t *TagInfo, arrived int64, candidates ...int64) int64 {
+	if arrived <= 0 {
+		arrived = time.Now().UnixMilli()
+	}
+	ts := sampleTimestamp(func() time.Time { return time.UnixMilli(arrived) }, candidates...)
+	if !fromTheFuture(ts, time.UnixMilli(arrived)) {
+		return ts
+	}
+	if s.history != nil {
+		s.history.health.future.Add(1)
+	}
+	s.clockMu.Lock()
+	defer s.clockMu.Unlock()
+	if now := time.Now(); now.Sub(s.clockLog[t.GatewayID]) >= time.Hour {
+		if s.clockLog == nil {
+			s.clockLog = map[int]time.Time{}
+		}
+		s.clockLog[t.GatewayID] = now
+		log.Printf("[HISTORIAN] gateway %d: tag %d (%s) has a sample of %s, in the future: stored at the server's time. The clock of the device, or its time zone here, is wrong",
+			t.GatewayID, t.ID, t.Alias, time.UnixMilli(ts).UTC().Format(time.RFC3339))
+	}
+	return arrived
 }
