@@ -92,10 +92,11 @@ func migrateHistorian(ctx context.Context, db Execer) {
 
 	for _, stmt := range []string{
 		`CREATE INDEX IF NOT EXISTS idx_tag_history_tag_time ON tag_history (tag_id, time DESC)`,
-		// Twins of the index above and of the primary key (time, id), which
-		// serves the time alone as well: every sample was written in them too.
-		// The last one is create_hypertable's.
-		`DROP INDEX IF EXISTS idx_tag_history_tag_id`,
+		// The primary key (time, id) serves the time alone as well: a sample
+		// need not be written in these too. The second is create_hypertable's.
+		// Not idx_tag_history_tag_id, a twin of the index above that some
+		// databases have: the two share one index in each chunk, and dropping
+		// either takes that one away from both.
 		`DROP INDEX IF EXISTS idx_tag_history_time`,
 		`DROP INDEX IF EXISTS tag_history_time_idx`,
 		`CREATE INDEX IF NOT EXISTS idx_system_events_gw ON system_events (gateway_id, time DESC)`,
