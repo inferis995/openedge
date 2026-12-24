@@ -87,17 +87,6 @@ stop_clients() {
         docker stop "${STOPPED[@]}" >/dev/null
     fi
 }
-field_drivers() { # the running driver containers of this installation: on its network, or on the host's
-    local core id networks
-    core=$(service_container core-api -a)
-    [ -n "$core" ] || return 0
-    networks=" $(docker inspect -f '{{range $name, $n := .NetworkSettings.Networks}}{{$name}} {{$n.NetworkID}} {{end}}' "$core")host "
-    docker ps --no-trunc --format '{{.ID}} {{.Names}} {{.Image}}' |
-        awk '$2 ~ /^driver-[a-z0-9]+-[0-9]+$/ && $3 ~ /(industrial-|openedge-)driver-/ { print $1 }' |
-        while read -r id; do
-            [[ $networks != *" $(docker inspect -f '{{.HostConfig.NetworkMode}}' "$id") "* ]] || printf '%s ' "$id"
-        done
-}
 start_clients() {
     local core i drivers
     if [ ${#STOPPED[@]} -eq 0 ]; then return 0; fi
@@ -114,7 +103,7 @@ start_clients() {
         [ "$i" -lt 100 ] || warn "core-api is not ready after 5 minutes. Look at: docker logs --tail 100 ${core:0:12}"
     fi
     # Started by driver-manager, not by compose: they hold the old gateway and tag ids.
-    drivers=$(field_drivers)
+    drivers=$(field_drivers | awk '{ print $1 }')
     if [ -n "$drivers" ]; then
         # shellcheck disable=SC2086
         docker restart $drivers >/dev/null || warn "some field drivers did not restart: docker ps --filter name=driver-"

@@ -14,7 +14,7 @@ export MSYS_NO_PATHCONV=1
 
 log()  { printf '[%s] %s\n' "$OE_TAG" "$*"; }
 warn() { printf '[%s] WARNING: %s\n' "$OE_TAG" "$*" >&2; }
-die()  { printf '[%s] ERROR: %s\n' "$OE_TAG" "$*" >&2; exit 1; }
+die()  { printf '[%s] ERROR: %s\n' "$OE_TAG" "$*" >&2; OE_DIED=1; exit 1; }
 
 # usage: the comment at the top of the script is its help.
 usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
@@ -149,14 +149,16 @@ abspath() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; 
 compose_init() {
     local id files f only_default=1
     COMPOSE=(docker compose)
+    OE_PROJECT=""
     docker compose version >/dev/null 2>&1 ||
         die "the 'docker compose' v2 plugin is missing: https://docs.docker.com/compose/install/linux/"
-    [ -z "${COMPOSE_FILE:-}" ] || return 0
     id=$(service_container core-api -a)
     [ -n "$id" ] || id=$(service_container postgres -a)
     [ -n "$id" ] || return 0
+    OE_PROJECT=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$id")
+    [ -z "${COMPOSE_FILE:-}" ] || return 0
     files=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id")
-    COMPOSE=(docker compose --project-directory "$OE_ROOT" -p "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$id")")
+    COMPOSE=(docker compose --project-directory "$OE_ROOT" -p "$OE_PROJECT")
     local -a list=() args=()
     IFS=',' read -r -a list <<< "$files"
     for f in "${list[@]}"; do
@@ -171,11 +173,13 @@ compose_init() {
     [ "$only_default" = 1 ] || COMPOSE+=("${args[@]}")
 }
 
+# project_ps [docker ps options]: the containers compose made for this installation.
+project_ps() { docker ps --filter "label=com.docker.compose.project=${OE_PROJECT}" --filter label=com.docker.compose.oneoff=False "$@"; }
+
 # compose_profiles: adds to COMPOSE the profiles that have a running service.
 compose_profiles() {
     local p s running base
-    running=$(docker ps --filter "label=com.docker.compose.project.working_dir=${OE_ROOT}" \
-        --format '{{.Label "com.docker.compose.service"}}' | sort -u)
+    running=$(project_ps --format '{{.Label "com.docker.compose.service"}}' | sort -u)
     base=$("${COMPOSE[@]}" config --services 2>/dev/null) || return 0
     OE_PROFILES=()
     for p in $("${COMPOSE[@]}" config --profiles 2>/dev/null); do
@@ -194,5 +198,24 @@ compose_profiles() {
 # core_ready CONTAINER: 0 when core-api answers /ready. Asked inside the container:
 # on a VPS the port is not published on the host.
 core_ready() {
-    docker exec "$1" wget -q -T 5 -O /dev/null "http://127.0.0.1:$(docker exec "$1" printenv PORT 2>/dev/null || echo 8081)/ready" >/dev/null 2>&1
+    local port answer
+    port=$(docker exec "$1" printenv PORT 2>/dev/null) || port=8081
+    answer=$(docker exec "$1" wget -q -T 10 -O /dev/null "http://127.0.0.1:${port}/ready" 2>&1) && return 0
+    # An OpenEdge from before /ready existed.
+    [[ $answer == *" 404 "* ]] && docker exec "$1" wget -q -T 10 -O /dev/null "http://127.0.0.1:${port}/health" >/dev/null 2>&1
+}
+
+# field_drivers: "id image" of the running driver containers of this installation (on
+# its network, or on the host's). driver-manager starts them, not compose.
+field_drivers() {
+    local core id networks name image mode
+    core=$(service_container core-api -a)
+    [ -n "$core" ] || return 0
+    networks=" $(docker inspect -f '{{range $name, $n := .NetworkSettings.Networks}}{{$name}} {{$n.NetworkID}} {{end}}' "$core")host "
+    docker ps --no-trunc --filter name=driver- --format '{{.ID}} {{.Names}}' | while read -r id name; do
+        [[ $name =~ ^driver-[a-z0-9]+-[0-9]+$ ]] || continue
+        read -r image mode <<< "$(docker inspect -f '{{.Config.Image}} {{.HostConfig.NetworkMode}}' "$id")"
+        [[ $image =~ (industrial-|openedge-)driver- && $networks == *" ${mode} "* ]] && echo "$id $image"
+    done
+    return 0
 }
