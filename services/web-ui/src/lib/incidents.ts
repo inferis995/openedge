@@ -1,7 +1,7 @@
 // The NIS2 incident pages' logic, kept apart from React so it is tested on
 // its own (src/lib/incidents.test.ts): the countdown of a deadline, its
 // tone, the stage to prepare now, the significance helper's reading.
-import type { Answer, Criterion, Deadline, Incident, Stage, Suggestion } from '@/api/incidents';
+import type { Answer, Criterion, Deadline, Incident, ReportRef, Stage, Suggestion } from '@/api/incidents';
 import type { StatusTone } from '@/lib/status';
 
 /** Seconds left to a deadline at `now` (negative once passed). */
@@ -30,9 +30,48 @@ export function formatCountdown(seconds: number, lang: string): string {
     return neg ? `−${out}` : out;
 }
 
+/** The notices that do not go to the CSIRT: they have their own recipient and clock. */
+const NOT_CSIRT: Stage[] = ['gdpr', 'recipients'];
+
+/** Whether a stage is a report to the CSIRT (internal/nis2 ToCSIRT). */
+export const toCSIRT = (stage: Stage): boolean => !NOT_CSIRT.includes(stage);
+
+/** Whether something was already reported to the CSIRT: the incident stays significant. */
+export const reportedToCSIRT = (reports: Pick<ReportRef, 'stage'>[] | undefined): boolean => (reports ?? []).some((r) => toCSIRT(r.stage));
+
+/** The channel a stage usually goes through. */
+export function defaultChannel(stage: Stage): string {
+    if (stage === 'gdpr') return 'garante_portal';
+    return stage === 'recipients' ? 'email' : 'acn_portal';
+}
+
+/**
+ * The deadline of a stage to act on: the first not sent yet, else the last
+ * (the progress report comes back every month).
+ */
+export function openDeadline(deadlines: Deadline[], stage: Stage): Deadline | undefined {
+    const all = deadlines.filter((d) => d.stage === stage);
+    return all.find((d) => !d.submitted_at) ?? all[all.length - 1];
+}
+
+/** One line per stage, in the server's order, with how many of its dates were sent or missed. */
+export function byStage(deadlines: Deadline[], now: number): { d: Deadline; dates: number; sent: number; missed: number }[] {
+    const stages = [...new Set(deadlines.map((d) => d.stage))];
+    return stages.map((stage) => {
+        const all = deadlines.filter((d) => d.stage === stage);
+        return {
+            d: openDeadline(all, stage) as Deadline,
+            dates: all.length,
+            sent: all.filter((d) => d.submitted_at).length,
+            missed: all.filter((d) => liveState(d, now) === 'overdue').length,
+        };
+    });
+}
+
 /**
  * The tone of a deadline: overdue critical, within `warnHours` warning,
- * pending info, met good, late warning, the rest neutral.
+ * pending info, met good, late and to be sent now warning, the rest
+ * neutral.
  */
 export function deadlineTone(d: Pick<Deadline, 'state' | 'due_at'>, now: number, warnHours = 6): StatusTone {
     switch (d.state) {
@@ -41,6 +80,7 @@ export function deadlineTone(d: Pick<Deadline, 'state' | 'due_at'>, now: number,
         case 'met':
             return 'good';
         case 'late':
+        case 'to_send':
             return 'warning';
         case 'pending': {
             const r = remainingSeconds(d.due_at, now);
@@ -62,17 +102,24 @@ export function liveState(d: Deadline, now: number): Deadline['state'] {
     return d.state;
 }
 
+/** A notice without a fixed date ("without undue delay") ranks like one due in a day. */
+const UNDATED_WITHIN = 24 * 3600 * 1000;
+
 /**
- * The stage to prepare now: the overdue or pending deadline due first; when
- * none, the next one not sent yet that will be required (the final report
- * of a recovered incident), else null.
+ * The stage to prepare now: the overdue or pending deadline due first, with
+ * the notices to send without undue delay among them; when none, the next
+ * one not sent yet that will be required (the final report of a recovered
+ * incident), else null. An incident judged not significant has nothing for
+ * the CSIRT, but a personal data breach is still notified.
  */
-export function stageNow(x: Pick<Incident, 'deadlines' | 'status' | 'significant'>): Stage | null {
-    if (x.status === 'dismissed' || x.significant === false) return null;
-    const open = x.deadlines.filter((d) => (d.state === 'pending' || d.state === 'overdue') && d.due_at);
-    open.sort((a, b) => Date.parse(a.due_at as string) - Date.parse(b.due_at as string));
+export function stageNow(x: Pick<Incident, 'deadlines' | 'status' | 'significant'>, now: number = Date.now()): Stage | null {
+    if (x.status === 'dismissed') return null;
+    const mine = x.significant === false ? x.deadlines.filter((d) => !toCSIRT(d.stage)) : x.deadlines;
+    const when = (d: Deadline) => (d.due_at ? Date.parse(d.due_at) : now + UNDATED_WITHIN);
+    const open = mine.filter((d) => ((d.state === 'pending' || d.state === 'overdue') && d.due_at) || d.state === 'to_send');
+    open.sort((a, b) => when(a) - when(b));
     if (open.length > 0) return open[0].stage;
-    const waiting = x.deadlines.find((d) => d.state === 'waiting' && d.required && !d.submitted_at);
+    const waiting = mine.find((d) => d.state === 'waiting' && d.required && !d.submitted_at);
     return waiting ? waiting.stage : null;
 }
 

@@ -47,7 +47,11 @@ func (al *Alert) Body() string {
 	if al.Threshold == 0 {
 		b += "La scadenza è passata e la comunicazione non risulta inviata.\n"
 	}
-	b += "Prepara la bozza in OpenEdge (Sicurezza OT › Incidenti NIS2 › «Cosa inviare ora»), inviala sul portale ACN e registra l'invio con il numero di protocollo.\n"
+	portal := "sul portale ACN"
+	if al.Stage == StageGDPR {
+		portal = "al Garante per la protezione dei dati personali, con la sua procedura online,"
+	}
+	b += "Prepara la bozza in OpenEdge (Sicurezza OT › Incidenti NIS2 › «Cosa inviare ora»), inviala " + portal + " e registra l'invio con il numero di protocollo.\n"
 	if al.Drill {
 		b += "Esercitazione: non inviare nulla all'autorità.\n"
 	}
@@ -87,7 +91,8 @@ func dueThresholds(remaining time.Duration, hours []int, overdue bool) []int {
 // passed: once per deadline and threshold, whichever server runs it, and
 // only the most urgent warning when several are reached at once. Drills
 // are warned too, marked as such. Organizations in skip (module off) are
-// left out.
+// left out. An incident judged not significant is still looked at when it
+// involved personal data: that notification does not depend on NIS2.
 //
 //nolint:gocyclo // per incident, per deadline, per threshold
 func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify Notifier) (RunResult, error) {
@@ -99,7 +104,7 @@ func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify 
 		}
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+incidentCols+incidentFrom+` WHERE x.status NOT IN ('closed','dismissed')
-		AND x.significant IS NOT FALSE AND NOT (x.org_id = ANY($1))`, pq.Array(skip))
+		AND (x.significant IS NOT FALSE OR x.impact->>'personal_data' = 'yes') AND NOT (x.org_id = ANY($1))`, pq.Array(skip))
 	if err != nil {
 		return res, err
 	}
@@ -132,7 +137,10 @@ func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify 
 		if err != nil {
 			return res, err
 		}
-		for _, d := range x.timeline(subs, loc, now) {
+		ds := x.timeline(subs, loc, now)
+		latest := latestOverdue(ds, StageProgress)
+		for di := range ds {
+			d := &ds[di]
 			if d.DueAt == nil || !d.Required || (d.State != DeadlinePending && d.State != DeadlineOverdue) {
 				continue
 			}
@@ -150,6 +158,12 @@ func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify 
 				if n, _ := r.RowsAffected(); n > 0 && j == len(ths)-1 {
 					fire = true
 				}
+			}
+			// Months of progress reports missed together (the server was off,
+			// the module was just switched on) are one warning, the latest's:
+			// one report answers them all.
+			if d.Stage == StageProgress && di < latest {
+				fire = false
 			}
 			if !fire || notify == nil {
 				continue
@@ -173,6 +187,18 @@ func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify 
 		}
 	}
 	return res, nil
+}
+
+// latestOverdue is the index of the last overdue deadline of a stage (-1:
+// none).
+func latestOverdue(ds []Deadline, stage string) int {
+	last := -1
+	for i := range ds {
+		if ds[i].Stage == stage && ds[i].State == DeadlineOverdue {
+			last = i
+		}
+	}
+	return last
 }
 
 // contacts are who a deadline warning reaches: the team's contacts and

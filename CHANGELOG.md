@@ -410,15 +410,20 @@ How this file is kept (docs/development/RELEASES.md):
   timeline of NIS2 Art. 23(4) and D.Lgs. 138/2024 art. 25 is worked out from
   awareness — early warning 24 h, notification 72 h, intermediate report on
   request, final report one month after the notification (calendar month on
-  the organization's time zone, clamped to the month's end), progress report
-  while still ongoing — with countdowns, warnings to the incident team at
+  the organization's time zone, clamped to the month's end), a progress
+  report every month while still ongoing — with two notices that go to
+  somebody else: a personal data breach to the data protection authority
+  within 72 h (GDPR Art. 33), due also when the incident is not significant,
+  and the notice to the recipients of the services. Countdowns, warnings to
+  the incident team at
   configurable thresholds (default 6 h and 1 h, and when a deadline passes)
   through e-mail, push, Telegram, Slack, Teams, PagerDuty, a significance
-  helper (Art. 23(3), the ACN baseline significant incidents and
-  Implementing Regulation 2024/2690 as guidance, uncertain references marked
-  *da verificare*), a "what to send now" panel and drafts of each stage in
-  Italian and English as PDF (report registry) and JSON with the
-  organization's identity (entity type, sector, ACN code). OpenEdge does not
+  helper (Art. 23(3), the baseline significant incidents of ACN's
+  determinazione 379907/2025 with the expected service levels the
+  organization set, and Implementing Regulation 2024/2690 as guidance), a
+  "what to send now" panel and drafts of each stage in Italian and English as
+  PDF (report registry) and JSON with the organization's identity (entity
+  type, sector, ACN code, CSIRT referent and substitutes). OpenEdge does not
   submit: the user records the submission and its protocol, and the draft is
   frozen with its SHA-256 in the audit chain. "Crea incidente" on an alarm.
   Security officers are members of the organization's incident team (no new

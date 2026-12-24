@@ -6,10 +6,11 @@ import api from './client';
 // being one of its users (like the assessment pages).
 
 export interface Text { it: string; en: string }
-export type Stage = 'early_warning' | 'notification' | 'intermediate' | 'progress' | 'final';
+/** The reports to the CSIRT, then the two notices that go to somebody else. */
+export type Stage = 'early_warning' | 'notification' | 'intermediate' | 'progress' | 'final' | 'gdpr' | 'recipients';
 export type IncidentStatus = 'open' | 'investigating' | 'contained' | 'recovered' | 'closed' | 'dismissed';
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
-export type DeadlineState = 'pending' | 'overdue' | 'met' | 'late' | 'waiting' | 'condition';
+export type DeadlineState = 'pending' | 'overdue' | 'met' | 'late' | 'waiting' | 'condition' | 'to_send';
 export type Answer = 'yes' | 'no' | 'unknown';
 export type Phase = 'containment' | 'eradication' | 'recovery' | 'lessons';
 
@@ -36,7 +37,22 @@ export interface Impact {
     safety_note?: string;
     malicious?: '' | Answer;
     notes?: string;
+    /** The incident's class in ACN's own taxonomy (TC-ACN), free text. */
+    acn_class?: string;
+    /** A personal data breach (GDPR Art. 33); no_risk: documented, not notified. */
+    personal_data?: '' | Answer | 'no_risk';
+    personal_data_aware_at?: string;
+    personal_data_note?: string;
+    personal_data_consequences?: string;
+    personal_data_delay?: string;
+    /** The notice to the recipients of the services. */
+    recipients_notice?: '' | Answer;
+    recipients_who?: string;
+    recipients_advice?: string;
 }
+
+/** A threshold set in advance to say when an incident is significant. */
+export interface ServiceLevel { kind: 'service' | 'access'; name: string; measure: string; threshold: string }
 
 export interface IOC { type: string; value: string; note?: string }
 export interface Asset { id?: number; kind: 'service' | 'site' | 'asset' | 'system'; label: string; site_id?: number; asset_id?: number; note?: string }
@@ -113,6 +129,7 @@ export interface StageInfo { key: Stage; name: Text; ref: string; what: Text }
 export interface Meta {
     taxonomy: Taxonomy; default_taxonomy: Taxonomy; criteria: Criterion[]; stages: StageInfo[]; statuses: IncidentStatus[]; severities: Severity[];
     phases: Phase[]; ioc_types: string[]; event_kinds: string[]; channels: string[]; alert_channels: string[]; entity_type: string;
+    service_levels?: ServiceLevel[];
 }
 
 export interface DraftField { key: string; label: string; value: string; required: boolean; missing: boolean; hint?: string }
@@ -125,6 +142,7 @@ export interface Draft {
 export interface Settings {
     org_id: number; org_name: string; legal_name: string; entity_type: '' | 'essential' | 'important' | 'not_in_scope'; sector: string; subsector: string;
     acn_code: string; vat_number: string; contact_name: string; contact_email: string; contact_phone: string; language: 'it' | 'en';
+    csirt_name: string; csirt_email: string; csirt_phone: string; csirt_substitutes: string; dpo_contact: string; service_levels: ServiceLevel[];
     alert_hours: number[]; alert_channels: string[]; alert_overdue: boolean; taxonomy: Taxonomy; taxonomy_custom: boolean; updated_by?: string; updated_at?: string;
 }
 
