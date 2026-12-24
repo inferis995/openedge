@@ -118,19 +118,23 @@ func schemaGate() gin.HandlerFunc {
 }
 
 // allowedIncomplete reports whether a request goes through on an incomplete
-// schema: reading, signing in and out, acknowledging alarms, the boxes'
-// heartbeats, and the backups that are the way out.
+// schema: reading (also the questions long enough to be a POST), signing in and
+// out, acknowledging alarms, the boxes' heartbeats, and the backups that are
+// the way out.
 func allowedIncomplete(method, path string) bool {
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return true
 	}
-	for _, p := range []string{"/api/auth/", "/oauth/", "/api/edge/", "/api/system/backup", "/api/system/restore", "/api/i3x/v1/properties/values"} {
+	for _, p := range []string{"/api/auth/", "/oauth/", "/api/edge/", "/api/system/backup", "/api/system/restore",
+		"/api/history/", "/api/i3x/v1/properties/values"} {
 		if strings.HasPrefix(path, p) {
 			return true
 		}
 	}
-	return strings.HasPrefix(path, "/api/") && strings.HasSuffix(path, "/acknowledge")
+	alarm := strings.HasPrefix(path, "/api/alarms/") || strings.HasPrefix(path, "/api/i3x/v1/alarms/")
+	return alarm && (strings.HasSuffix(path, "/ack") || strings.HasSuffix(path, "/acknowledge")) ||
+		strings.HasPrefix(path, "/api/") && strings.HasSuffix(path, "/preview")
 }
 
 // refuseIncomplete refuses the writes that somebody outside asks for over MQTT
