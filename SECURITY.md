@@ -131,7 +131,7 @@ La nostra procedura:
 
 1. **Presa di conoscenza → apertura di un incidente.** Chi viene a sapere che
    una vulnerabilità di OpenEdge è sfruttata (una segnalazione, un cliente, la
-   threat intelligence, la nostra telemetria) apre subito un GitHub Security
+   threat intelligence, le scansioni notturne) apre subito un GitHub Security
    Advisory privato e nomina un responsabile. Vi si registra il momento della
    presa di conoscenza: da lì parte il conteggio delle 24 ore.
 2. **Entro 24 ore: preallarme** sulla piattaforma unica di segnalazione

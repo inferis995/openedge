@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -27,25 +28,15 @@ import (
 // namespace.md): the values that reach the screens, the write requests, the
 // alarm events, and the sync that keeps the retained metadata true.
 
-// unsSyncer keeps the namespace's retained metadata in step; nil until MQTT
-// is connected.
+// unsSyncer keeps the namespace's retained metadata in step.
 var unsSyncer *uns.Syncer
 
-// unsClient is what the namespace is published with.
-var unsClient *mqtt.Client
+// unsPublisher is what the namespace is published with.
+var unsPublisher *keptPublisher
 
-// quietPublisher publishes without a log line per message: the machines'
-// state, order, OEE and events change many times a second in a large plant
-// (two hundred machines counting pieces), and a line each was most of the
-// log and a share of the CPU.
-type quietPublisher struct{ c *mqtt.Client }
-
-func (q quietPublisher) PublishWithQoS(topic string, payload interface{}, qos byte, retained bool) error {
-	return q.c.PublishQuiet(topic, payload, qos, retained)
-}
-
-// handleUNSMessage routes one message of the namespace.
-func handleUNSMessage(topic string, payload []byte, retained bool, shards *realtimeShards,
+// handleUNSMessage routes one message of the namespace: values to the live
+// workers, write requests to the commands' one.
+func handleUNSMessage(topic string, payload []byte, retained bool, live, commands *realtimeShards,
 	redisClient *redis.Client, db *sql.DB, mqttClient *mqtt.Client) {
 	a, ok := topics.ParseUNS(topic)
 	if !ok || len(payload) == 0 {
@@ -53,16 +44,17 @@ func handleUNSMessage(topic string, payload []byte, retained bool, shards *realt
 		// clearing a topic.
 		return
 	}
+	namespaceCheckNow.onMessage(&a, topic, payload, retained)
 	switch a.Kind {
 	case topics.KindValue:
-		shards.run(topic, func() {
-			handleDataUpdate(topic, payload, redisClient)
+		live.offer(topic, func() {
+			handleDataUpdate(topic, payload, retained, redisClient)
 			machineEventsNow().onValue(topic, payload)
 			mesOnValue(topic, payload)
 			soeObserve(payload, retained)
 		})
 	case topics.KindSet:
-		handleUNSSet(&a, topic, payload, retained, db, mqttClient)
+		commands.run("", func() { handleUNSSet(&a, topic, payload, retained, db, mqttClient) })
 	}
 }
 
@@ -154,10 +146,10 @@ func parseSetPayload(payload []byte) (interface{}, int64, error) {
 
 // startUNSSync starts the sync of the namespace's retained part.
 func startUNSSync(db *sql.DB, mqttClient *mqtt.Client, redisClient *redis.Client) {
-	unsClient = mqttClient
+	unsPublisher = newKeptPublisher(mqttClient)
 	unsSyncer = &uns.Syncer{
 		DB:   db,
-		MQTT: mqttClient,
+		MQTT: syncPublisher{Client: mqttClient, kept: unsPublisher},
 		LastValue: func(tagID int) string {
 			if redisClient == nil {
 				return ""
@@ -174,7 +166,12 @@ func startUNSSync(db *sql.DB, mqttClient *mqtt.Client, redisClient *redis.Client
 			}
 		},
 	}
-	go unsSyncer.Run(context.Background())
+	bg.Loop(context.Background(), "namespace sync", unsSyncer.Run)
+	mqttClient.BeforeSubscribing(namespaceCheckNow.start)
+	mqttClient.OnConnected(func() {
+		unsPublisher.resend()
+		checkNamespace(mqttClient, unsSyncer)
+	})
 }
 
 // unsResyncOnChange asks for a namespace pass after a request that changed
@@ -198,10 +195,10 @@ func unsResyncOnChange() gin.HandlerFunc {
 		}
 		org, _ := middleware.GetOrganizationID(c)
 		unsSyncer.Request(org) // 0: a global administrator's change, every organization
-		if unsClient != nil {
+		if unsPublisher != nil {
 			// The historian keeps the tags in memory for a minute: a tag just
 			// historised, or stored in another way, is so from now on.
-			unsClient.Publish(topics.TagsChanged, strconv.Itoa(org))
+			_ = unsPublisher.PublishWithQoS(topics.TagsChanged, strconv.Itoa(org), 1, false)
 		}
 	}
 }
@@ -214,7 +211,7 @@ func unsRelevant(path string) bool {
 	}
 	for _, p := range []string{
 		"/api/tags", "/api/gateways", "/api/sites", "/api/areas", "/api/organizations",
-		"/api/forecast/assets", "/api/alarms", "/api/equipment", "/api/system/restore", "/api/inventory",
+		"/api/forecast/assets", "/api/alarms", "/api/equipment", "/api/inventory",
 		"/api/calculated-tags", "/api/history/storage",
 	} {
 		if path == p || strings.HasPrefix(path, p+"/") {
@@ -227,7 +224,7 @@ func unsRelevant(path string) bool {
 // publishAlarmTransition publishes an alarm state transition on the
 // namespace, under the machine of the alarm's tag: …/{machine}/_events/alarm.
 func publishAlarmTransition(orgID int, ev *uns.AlarmEvent) {
-	if unsClient == nil || owners == nil || orgID <= 0 {
+	if unsPublisher == nil || owners == nil || orgID <= 0 {
 		return
 	}
 	t, ok := owners.Tag(orgID, ev.TagID)
@@ -235,7 +232,7 @@ func publishAlarmTransition(orgID int, ev *uns.AlarmEvent) {
 		return
 	}
 	ev.Measure = t.Measure
-	if err := uns.PublishEvent(unsClient, t.Node.Event(topics.EventAlarm), ev); err != nil {
+	if err := uns.PublishEvent(unsPublisher, t.Node.Event(topics.EventAlarm), ev); err != nil {
 		log.Printf("[UNS] alarm event of tag %d: %v", ev.TagID, err)
 	}
 }

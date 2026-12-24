@@ -12,7 +12,7 @@ import (
 // a reading's quality, a text, how each tag is stored and drawn, the rollups
 // the calculations read (internal/history), and the notes operators leave on
 // a trend. Idempotent.
-func MigrateHistory(ctx context.Context, db *sql.DB) {
+func MigrateHistory(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		// 0 good, 1 uncertain, 2 bad. A bad reading has no value: it is where
 		// the last good one stops being true.
@@ -53,20 +53,18 @@ func MigrateHistory(ctx context.Context, db *sql.DB) {
 			log.Printf("Warning: failed to migrate the historian: %v", err)
 		}
 	}
-	fill, err := migrateRollups(ctx, db)
+	fill, err := migrateRollups(ctx, optional(db, "the trends of long periods read every reading, and are slower"))
 	if err != nil {
 		log.Printf("Warning: failed to migrate the historian's rollups: %v", err)
 	}
 	if len(fill) == 0 {
 		return
 	}
-	go func() {
-		fctx, cancel := context.WithTimeout(context.Background(), 24*time.Hour)
-		defer cancel()
-		if err := fillRollups(fctx, db, fill); err != nil {
-			log.Printf("[HISTORIAN] rollups not filled, tried again at the next start: %v", err)
-		}
-	}()
+	if err := inBackground(ctx, db, "history: computing the rollups of the readings there are", func(ctx context.Context, conn *sql.Conn, progress func(string)) error {
+		return fillRollups(ctx, conn, fill, progress)
+	}); err != nil {
+		log.Printf("[HISTORIAN] rollups not filled: %v", err)
+	}
 }
 
 // rollup is a continuous aggregate of tag_history. What it keeps of each
@@ -100,7 +98,7 @@ func (r rollup) create() string {
 // migrateRollups makes the rollups, and makes again those of a release that
 // kept less in them (a continuous aggregate cannot be given a column). It
 // returns the ones still to be filled from the readings.
-func migrateRollups(ctx context.Context, db *sql.DB) ([]rollup, error) {
+func migrateRollups(ctx context.Context, db Execer) ([]rollup, error) {
 	if !isHypertable(db, "tag_history") {
 		return nil, nil // plain PostgreSQL: the readings are read directly
 	}
@@ -150,18 +148,7 @@ func migrateRollups(ctx context.Context, db *sql.DB) ([]rollup, error) {
 // last two hours first would leave a year of charts empty until the rest was
 // done; this way they are slower until then, and never wrong. Interrupted, it
 // starts again at the next start, because the policy is not there.
-func fillRollups(ctx context.Context, db *sql.DB, fill []rollup) error {
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		_, _ = conn.ExecContext(context.Background(), `RESET statement_timeout`)
-		_ = conn.Close()
-	}()
-	if _, err := conn.ExecContext(ctx, `SET statement_timeout = 0`); err != nil {
-		return err
-	}
+func fillRollups(ctx context.Context, conn *sql.Conn, fill []rollup, progress func(string)) error {
 	// One core-api of several.
 	const lock = 0x4f45_4849 // "OEHI"
 	var mine bool
@@ -179,6 +166,7 @@ func fillRollups(ctx context.Context, db *sql.DB, fill []rollup) error {
 		began, now := time.Now(), time.Now().UTC()
 		if oldest.Valid {
 			for from := oldest.Time.UTC().Truncate(24 * time.Hour); from.Before(now); from = from.Add(slice) {
+				progress(r.view + " from " + from.Format(time.DateOnly))
 				if _, err := conn.ExecContext(ctx, fmt.Sprintf(`CALL refresh_continuous_aggregate('%s', '%s'::timestamptz, '%s'::timestamptz)`,
 					r.view, from.Format(time.RFC3339), from.Add(slice).Format(time.RFC3339))); err != nil {
 					return fmt.Errorf("%s: %w", r.view, err)
@@ -194,8 +182,8 @@ func fillRollups(ctx context.Context, db *sql.DB, fill []rollup) error {
 			log.Printf("[HISTORIAN] %s filled in %s", r.view, d.Round(time.Second))
 		}
 	}
-	if days, err := HistorianRetentionDays(ctx, db); err == nil {
-		applyRefreshWindows(ctx, db, days)
+	if days, err := HistorianRetentionDays(ctx, connExecer{conn}); err == nil {
+		applyRefreshWindows(ctx, connExecer{conn}, days)
 	}
 	return nil
 }

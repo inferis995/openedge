@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -306,7 +307,7 @@ func TestAssessmentLifecycle(t *testing.T) {
 	svc := &reports.Service{DB: conn, Store: &reports.Store{DB: conn}}
 	for _, key := range []string{TemplateExecutive, TemplateTechnical} {
 		for _, lang := range []string{"it", "en"} {
-			def, _ := TemplateFor(key, y.ID, lang)
+			def, _ := TemplateFor(key, y, lang)
 			g, gerr := svc.Generate(ctx, 1, def, reports.PeriodCustom, time.Now().Add(-time.Hour), time.Now(), time.UTC, []string{"pdf", "xlsx"})
 			if gerr != nil {
 				t.Fatalf("%s %s: %v", key, lang, gerr)
@@ -398,5 +399,173 @@ func TestCustomQuestionsInAssessments(t *testing.T) {
 	r, _ := st.Score(ctx, 1, x.ID)
 	if len(r.Gaps) != 1 || r.Gaps[0].QuestionID != "C-VERN" {
 		t.Errorf("gaps %+v", r.Gaps)
+	}
+}
+
+// The ACN baseline: an assessment copies the requirements of the
+// organization's entity type — the one asked for, else the one of its NIS2
+// profile, else important — keeps the choice, and its report counts the
+// requirements met.
+//
+//nolint:gocyclo // one scenario, step by step
+func TestACNBaselineAssessment(t *testing.T) {
+	conn, st := open(t)
+	ctx := context.Background()
+	one, two := 1, 2
+	al, ev := access(t, st, 1, alice, &one), access(t, st, 2, eve, &two)
+	create := func(org int, a *Actor, entity string, fws ...string) *Assessment {
+		t.Helper()
+		x, err := st.Create(ctx, org, &CreateInput{Title: "Misure di base", Frameworks: fws, EntityType: entity}, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	check := func(what string, x *Assessment, entity string, questions int) {
+		t.Helper()
+		if f := x.Frameworks[0]; f.Key != "acn_base" || f.EntityType != entity || f.Questions != questions {
+			t.Errorf("%s: %s, entity %q, %d questions; want %q, %d", what, f.Key, f.EntityType, f.Questions, entity, questions)
+		}
+	}
+
+	// The incident module was never migrated: no profile to read.
+	first := create(1, al, "", "acn_base", "nis2")
+	check("no profile table", first, EntityImportant, 87)
+	if f := first.Frameworks[1]; f.EntityType != "" || f.Measures != 0 || f.ScoreNote.It == "" {
+		t.Errorf("nis2 depends on no entity type and says what its score is not: %+v", f)
+	}
+	if _, err := st.Create(ctx, 1, &CreateInput{Title: "x", Frameworks: []string{"acn_base"}, EntityType: "not_in_scope"}, al); !IsValidation(err) {
+		t.Errorf("an entity type out of scope: %v", err)
+	}
+
+	db.MigrateNIS2Incidents(ctx, conn)
+	set := func(org int, entity string) {
+		t.Helper()
+		if _, err := conn.ExecContext(ctx, `INSERT INTO nis2_settings (org_id, entity_type) VALUES ($1, $2)
+			ON CONFLICT (org_id) DO UPDATE SET entity_type = EXCLUDED.entity_type`, org, entity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("nothing recorded", create(1, al, "", "acn_base"), EntityImportant, 87)
+	set(1, "essential")
+	check("another organization's profile", create(2, ev, "", "acn_base"), EntityImportant, 87)
+	set(2, "not_in_scope")
+	if e, err := st.EntityType(ctx, 2); err != nil || e != "" {
+		t.Errorf("out of scope is no entity type: %q %v", e, err)
+	}
+	check("out of scope", create(2, ev, "", "acn_base"), EntityImportant, 87)
+	check("the profile's", create(1, al, "", "acn_base"), EntityEssential, 116)
+	check("chosen", create(1, al, "important", "acn_base"), EntityImportant, 87)
+
+	// Only its own requirements are answered.
+	if _, err := st.SaveAnswers(ctx, 1, first.ID, []AnswerInput{{Framework: "acn_base", QuestionID: "ACN-ID.AM-03-1", Value: sp(ValueYes)}}, al); err == nil {
+		t.Error("a requirement of essential entities answered in an important entity's assessment")
+	}
+	if _, err := st.SaveAnswers(ctx, 1, first.ID, []AnswerInput{
+		{Framework: "acn_base", QuestionID: "ACN-GV.OC-04-1", Value: sp(ValueYes)},
+		{Framework: "acn_base", QuestionID: "ACN-GV.PO-01-1", Value: sp(ValuePartial)},
+		{Framework: "acn_base", QuestionID: "ACN-ID.AM-01-1", Value: sp(ValueNo)},
+	}, al); err != nil {
+		t.Fatal(err)
+	}
+
+	// The report: measure, requirement, status, evidence, in the annex's
+	// order, a long requirement whole over several rows.
+	svc := &reports.Service{DB: conn, Store: &reports.Store{DB: conn}}
+	generate := func(key string, x *Assessment) []reports.Block {
+		t.Helper()
+		def, _ := TemplateFor(key, x, "it")
+		g, err := svc.Generate(ctx, 1, def, reports.PeriodCustom, time.Now().Add(-time.Hour), time.Now(), time.UTC, []string{"pdf", "xlsx"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dir := os.Getenv("ASSESSMENT_REPORT_DIR"); dir != "" {
+			_ = os.WriteFile(filepath.Join(dir, key+"-acn-"+x.Number+".pdf"), g.Files["pdf"], 0o600)
+		}
+		return g.Doc.Blocks
+	}
+	section := func(blocks []reports.Block) *reports.Block {
+		for i := range blocks {
+			if blocks[i].Type == SectionRequirements {
+				return &blocks[i]
+			}
+		}
+		return nil
+	}
+	b := section(generate(TemplateTechnical, first))
+	if b == nil || len(b.Tables) != 1 {
+		t.Fatal("no table of the requirements")
+	}
+	for _, want := range []string{"requisiti soddisfatti 1 su 87", "soggetti importanti", "In parte: 1; non soddisfatti: 1;", "da valutare: 84", "Non è una certificazione"} {
+		if !strings.Contains(b.Text, want) {
+			t.Errorf("the report does not say %q:\n%s", want, b.Text)
+		}
+	}
+	rows, requirements, policy := b.Tables[0].Rows, 0, ""
+	for _, r := range rows {
+		if r[0].Text != "" {
+			requirements++
+		}
+		if strings.HasPrefix(r[0].Text, "GV.PO-01") {
+			policy = r[0].Text
+		} else if r[0].Text != "" {
+			policy = ""
+		}
+		if policy != "" && strings.Contains(r[1].Text, "p) risposta agli incidenti e ripristino.") {
+			policy = "whole"
+			break
+		}
+	}
+	if policy != "whole" {
+		t.Error("the sixteen areas of GV.PO-01 are cut")
+	}
+	if !strings.HasPrefix(rows[0][0].Text, "GV.OC-04\n") || rows[0][2].Text != "Soddisfatto" || requirements == 0 {
+		t.Errorf("first row %+v", rows[0])
+	}
+	if b = section(generate(TemplateExecutive, first)); b == nil || len(b.Tables[0].Rows) != 17 {
+		t.Errorf("the summary has one row per category: %+v", b)
+	}
+	if section(generate(TemplateTechnical, create(1, al, "", "nis2"))) != nil {
+		t.Error("the requirements section in the report of an assessment without them")
+	}
+	if xp, err := st.BuildExport(ctx, 1, first.ID, "it"); err != nil || !strings.Contains(xp.Executive, "requisiti soddisfatti 1 su 87") ||
+		!strings.Contains(xp.Executive, "non misura il rispetto delle misure di sicurezza di base ACN") {
+		t.Errorf("executive summary: %v %+v", err, xp)
+	}
+
+	// The organization is now an essential entity: the next assessment asks
+	// for the 116 requirements and carries the answers given.
+	next, err := st.Reassess(ctx, 1, first.ID, al)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("re-assessed", next, EntityEssential, 116)
+	_, _, answers, err := st.Load(ctx, 1, next.ID)
+	if a := answers[AnswerKey("acn_base", "ACN-GV.OC-04-1", 0)]; err != nil || a == nil || !a.Carried || a.Value != ValueYes {
+		t.Errorf("answer not carried: %+v %v", a, err)
+	}
+	set(1, "")
+	if next, err = st.Reassess(ctx, 1, next.ID, al); err != nil {
+		t.Fatal(err)
+	}
+	check("nothing recorded, the previous one's", next, EntityEssential, 116)
+
+	// Evidence links only of modules that are on.
+	fws, _, _, err := st.Load(ctx, 1, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := st.EvidenceModules(ctx, 1, fws)
+	if !slices.Contains(on, "ot_assets") || slices.Contains(on, "") {
+		t.Errorf("evidence modules %v", on)
+	}
+	if _, err = conn.ExecContext(ctx, `INSERT INTO organization_modules (org_id, module_key, enabled) VALUES (1, 'ot_assets', false)`); err != nil {
+		t.Fatal(err)
+	}
+	if on = st.EvidenceModules(ctx, 1, fws); slices.Contains(on, "ot_assets") {
+		t.Error("a module switched off still offers its evidence")
+	}
+	if on = st.EvidenceModules(ctx, 2, fws); !slices.Contains(on, "ot_assets") {
+		t.Error("another organization lost its module")
 	}
 }

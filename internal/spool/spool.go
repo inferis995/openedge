@@ -249,7 +249,7 @@ func (s *Spool) activeLocked() error {
 	s.closeActiveLocked()
 	// Always a new file, never the tail of a previous process's: its age and
 	// its reader's position are then its own.
-	f, err := os.OpenFile(s.path(s.next), os.O_APPEND|os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o640)
+	f, err := os.OpenFile(s.path(s.next), os.O_APPEND|os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fmt.Errorf("opening a spool segment: %w", err)
 	}

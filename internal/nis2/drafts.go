@@ -29,24 +29,32 @@ type StageInfo struct {
 // StageInfos are the stages with their names and references.
 var StageInfos = map[string]StageInfo{
 	StageEarlyWarning: {Key: StageEarlyWarning, Name: Text{"Pre-notifica (preallarme)", "Early warning"},
-		Ref: "Dir. (UE) 2022/2555 art. 23(4)(a); D.Lgs. 138/2024 art. 25",
+		Ref: "Dir. (UE) 2022/2555 art. 23(4)(a); D.Lgs. 138/2024 art. 25 c. 5 lett. a)",
 		What: Text{"Entro 24 ore da quando si è venuti a conoscenza dell'incidente significativo: se si sospetta un atto illegittimo o malevolo e se può avere un impatto transfrontaliero.",
 			"Within 24 hours of becoming aware of the significant incident: whether it is suspected of being caused by unlawful or malicious acts and whether it could have a cross-border impact."}},
 	StageNotification: {Key: StageNotification, Name: Text{"Notifica dell'incidente", "Incident notification"},
-		Ref: "Dir. (UE) 2022/2555 art. 23(4)(b); D.Lgs. 138/2024 art. 25",
+		Ref: "Dir. (UE) 2022/2555 art. 23(4)(b); D.Lgs. 138/2024 art. 25 c. 5 lett. b)",
 		What: Text{"Entro 72 ore: aggiorna la pre-notifica e dà una valutazione iniziale (gravità, impatto) e, se disponibili, gli indicatori di compromissione.",
 			"Within 72 hours: updates the early warning and gives an initial assessment (severity, impact) and, where available, the indicators of compromise."}},
 	StageIntermediate: {Key: StageIntermediate, Name: Text{"Relazione intermedia", "Intermediate report"},
-		Ref:  "Dir. (UE) 2022/2555 art. 23(4)(c); D.Lgs. 138/2024 art. 25",
+		Ref:  "Dir. (UE) 2022/2555 art. 23(4)(c); D.Lgs. 138/2024 art. 25 c. 5 lett. c)",
 		What: Text{"Su richiesta del CSIRT: gli aggiornamenti rilevanti sulla situazione.", "On request of the CSIRT: the relevant status updates."}},
 	StageFinal: {Key: StageFinal, Name: Text{"Relazione finale", "Final report"},
-		Ref: "Dir. (UE) 2022/2555 art. 23(4)(d); D.Lgs. 138/2024 art. 25",
+		Ref: "Dir. (UE) 2022/2555 art. 23(4)(d); D.Lgs. 138/2024 art. 25 c. 5 lett. d)",
 		What: Text{"Entro un mese dalla notifica: descrizione dettagliata (gravità e impatto), tipo di minaccia o causa, misure di attenuazione adottate e in corso, impatto transfrontaliero.",
 			"Within one month of the notification: detailed description (severity and impact), type of threat or root cause, mitigation measures applied and ongoing, cross-border impact."}},
-	StageProgress: {Key: StageProgress, Name: Text{"Relazione sui progressi", "Progress report"},
-		Ref: "Dir. (UE) 2022/2555 art. 23(4)(e); D.Lgs. 138/2024 art. 25 (comma da verificare)",
-		What: Text{"Se l'incidente è ancora in corso alla data della relazione finale: lo stato dei lavori; la relazione finale entro un mese dalla fine della gestione.",
-			"If the incident is still ongoing when the final report is due: a progress report; the final report within one month of the end of handling."}},
+	StageProgress: {Key: StageProgress, Name: Text{"Relazione mensile sui progressi", "Monthly progress report"},
+		Ref: "Dir. (UE) 2022/2555 art. 23(4)(e); D.Lgs. 138/2024 art. 25 c. 5 lett. e)",
+		What: Text{"Se l'incidente è ancora in corso alla data della relazione finale: lo stato dei lavori, ogni mese finché la gestione non finisce; la relazione finale entro un mese dalla fine della gestione.",
+			"If the incident is still ongoing when the final report is due: where the work stands, every month until handling ends; the final report within one month of the end of handling."}},
+	StageGDPR: {Key: StageGDPR, Name: Text{"Notifica al Garante (dati personali)", "Data protection authority (personal data)"},
+		Ref: "Reg. (UE) 2016/679 (GDPR) art. 33",
+		What: Text{"Se l'incidente ha violato dati personali: al Garante per la protezione dei dati personali entro 72 ore da quando se ne è venuti a conoscenza, salvo che sia improbabile un rischio per le persone. È una notifica separata da quella al CSIRT. Se il rischio è elevato, vanno informati anche gli interessati (art. 34).",
+			"If the incident breached personal data: to the data protection authority within 72 hours of becoming aware of it, unless it is unlikely to result in a risk to people. It is separate from the CSIRT's. If the risk is high, the people concerned are told too (Art. 34)."}},
+	StageRecipients: {Key: StageRecipients, Name: Text{"Avviso ai destinatari dei servizi", "Notice to the recipients of the services"},
+		Ref: "Dir. (UE) 2022/2555 art. 23(1) e (2); D.Lgs. 138/2024 art. 25",
+		What: Text{"Ai destinatari dei servizi su cui l'incidente significativo può ripercuotersi, senza ingiustificato ritardo: che cosa è successo, che effetti può avere per loro, che cosa possono fare.",
+			"To the recipients of the services the significant incident is likely to affect, without undue delay: what happened, how it can affect them, what they can do."}},
 }
 
 // Field is one item of a draft.
@@ -164,15 +172,13 @@ func BuildDraft(in *DraftInput) *Draft {
 	info := StageInfos[in.Stage]
 	d := &Draft{Format: DraftFormat, Stage: in.Stage, StageName: info.Name.In(lang), Reference: info.Ref, Purpose: info.What.In(lang),
 		Language: lang, OrgID: x.OrgID, IncidentID: x.ID, Number: x.Number, Drill: x.Drill, Timezone: loc.String(),
-		Recipient:   w.w("CSIRT Italia (Agenzia per la cybersicurezza nazionale), tramite il portale ACN", "CSIRT Italia (National Cybersecurity Agency), through the ACN portal"),
+		Recipient:   recipientOf(in.Stage, x, w),
 		GeneratedAt: in.Now.UTC(), Missing: []string{}, Evidence: []EvidenceRef{},
 		Disclaimer: w.w("Bozza preparata da OpenEdge dal registro dell'incidente: va verificata e inviata da una persona sul portale dell'autorità. Non è un parere legale.",
 			"Draft prepared by OpenEdge from the incident record: to be checked and submitted by a person on the authority's portal. Not legal advice.")}
-	for _, dl := range x.Deadlines {
-		if dl.Stage == in.Stage && dl.DueAt != nil {
-			t := *dl.DueAt
-			d.DueAt = &t
-		}
+	if dl := openDeadline(x.Deadlines, in.Stage); dl != nil && dl.DueAt != nil {
+		t := *dl.DueAt
+		d.DueAt = &t
 	}
 	entityType := map[string]string{"essential": w.w("Soggetto essenziale", "Essential entity"), "important": w.w("Soggetto importante", "Important entity"),
 		"not_in_scope": w.w("Fuori ambito NIS2", "Out of NIS2 scope")}[st.EntityType]
@@ -181,6 +187,7 @@ func BuildDraft(in *DraftInput) *Draft {
 	if st.Subsector != "" {
 		sector += " / " + st.Subsector
 	}
+	csirt := strings.TrimSpace(strings.Join(nonEmpty(st.CSIRTName, st.CSIRTEmail, st.CSIRTPhone), " · "))
 	d.Entity = []Field{
 		{Key: "entity_name", Label: w.w("Denominazione", "Entity name"), Value: st.Name(), Required: true, Hint: "settings.legal_name"},
 		{Key: "entity_type", Label: w.w("Tipo di soggetto NIS2", "NIS2 entity type"), Value: entityType, Required: true, Hint: "settings.entity_type"},
@@ -188,6 +195,16 @@ func BuildDraft(in *DraftInput) *Draft {
 		{Key: "acn_code", Label: w.w("Codice identificativo ACN", "ACN registration code"), Value: st.ACNCode, Required: true, Hint: "settings.acn_code"},
 		{Key: "vat_number", Label: w.w("Partita IVA / codice fiscale", "VAT / tax number"), Value: st.VATNumber, Hint: "settings.vat_number"},
 		{Key: "contact", Label: w.w("Punto di contatto", "Point of contact"), Value: contact, Required: true, Hint: "settings.contact_name"},
+		{Key: "csirt_referent", Label: w.w("Referente CSIRT", "CSIRT referent"), Value: csirt, Required: true, Hint: "settings.csirt_name"},
+		{Key: "csirt_substitutes", Label: w.w("Sostituti del referente CSIRT", "Substitutes of the CSIRT referent"), Value: st.CSIRTSubstitutes, Hint: "settings.csirt_substitutes"},
+	}
+	if !ToCSIRT(in.Stage) {
+		// Not the CSIRT's: who the organization is and whom to ask.
+		d.Entity = []Field{d.Entity[0], d.Entity[4], d.Entity[5]}
+	}
+	if in.Stage == StageGDPR {
+		d.Entity = append(d.Entity, Field{Key: "dpo", Label: w.w("Responsabile della protezione dei dati (DPO) o altro contatto", "Data protection officer or other contact"),
+			Value: st.DPOContact, Required: true, Hint: "settings.dpo_contact"})
 	}
 	add := func(key, it, en, value string, required bool, hint string) {
 		d.Fields = append(d.Fields, Field{Key: key, Label: w.w(it, en), Value: strings.TrimSpace(value), Required: required, Hint: hint})
@@ -228,7 +245,19 @@ func BuildDraft(in *DraftInput) *Draft {
 	actions := actionsText(in.Actions, "", w)
 	iocs := iocText(x.IOCs)
 
+	if ToCSIRT(in.Stage) && x.Impact.ACNClass != "" {
+		catName = strings.Join(nonEmpty(catName, "TC-ACN: "+x.Impact.ACNClass), " · ")
+	}
+
 	switch in.Stage {
+	case StageGDPR:
+		gdprFields(add, x, d.DueAt, in.Now, actions, w, loc)
+	case StageRecipients:
+		add("description", "Che cosa è successo", "What happened", x.Description, true, "description")
+		add("affected", "Servizi coinvolti", "Services affected", strings.Join(nonEmpty(x.Affected.Services, x.Impact.ServicesDisrupted), " — "), true, "affected")
+		add("recipients", "Destinatari da informare", "Recipients to tell", x.Impact.RecipientsWho, true, "impact.recipients_who")
+		add("advice", "Che cosa possono fare", "What they can do", x.Impact.RecipientsAdvice, true, "impact.recipients_advice")
+		add("measures", "Misure adottate e in corso", "Measures applied and ongoing", actions, false, "actions")
 	case StageEarlyWarning:
 		add("summary", "Descrizione sintetica", "Short description", x.Description, true, "description")
 		add("malicious", "Si sospetta un atto illegittimo o malevolo?", "Suspected unlawful or malicious act?", w.yn(x.Impact.Malicious), true, "impact.malicious")
@@ -290,6 +319,54 @@ func BuildDraft(in *DraftInput) *Draft {
 	}
 	d.Complete = len(d.Missing) == 0
 	return d
+}
+
+// openDeadline is the deadline of a stage a draft is for: the first one not
+// answered yet, else the last (the progress reports are several).
+func openDeadline(ds []Deadline, stage string) *Deadline {
+	var last *Deadline
+	for i := range ds {
+		if ds[i].Stage != stage {
+			continue
+		}
+		last = &ds[i]
+		if last.SubmittedAt == nil {
+			break
+		}
+	}
+	return last
+}
+
+func recipientOf(stage string, x *Incident, w wb) string {
+	switch stage {
+	case StageGDPR:
+		return w.w("Garante per la protezione dei dati personali, con la sua procedura online", "The data protection authority (Italy: Garante per la protezione dei dati personali), through its online procedure")
+	case StageRecipients:
+		if who := strings.TrimSpace(x.Impact.RecipientsWho); who != "" && len(who) <= 200 {
+			return who
+		}
+		return w.w("Destinatari dei servizi coinvolti", "Recipients of the services affected")
+	}
+	return w.w("CSIRT Italia (Agenzia per la cybersicurezza nazionale), tramite il portale ACN", "CSIRT Italia (National Cybersecurity Agency), through the ACN portal")
+}
+
+// gdprFields are what Art. 33(3) GDPR asks for, and the reasons of a delay
+// when the 72 hours are over (Art. 33(1)).
+func gdprFields(add func(key, it, en, value string, required bool, hint string), x *Incident, due *time.Time, now time.Time, actions string, w wb, loc *time.Location) {
+	known := x.Impact.PersonalDataAwareAt
+	if known == nil {
+		known = &x.AwareAt
+	}
+	add("personal_data_aware_at", "Violazione dei dati conosciuta il", "Became aware of the personal data breach at", w.ts(known, loc), true, "impact.personal_data_aware_at")
+	add("description", "Natura della violazione", "Nature of the breach", x.Description, true, "description")
+	add("personal_data", "Categorie e numero approssimativo di interessati e di dati", "Categories and approximate number of people and of records concerned",
+		x.Impact.PersonalDataNote, true, "impact.personal_data_note")
+	add("consequences", "Probabili conseguenze per le persone", "Likely consequences for the people concerned", x.Impact.PersonalDataConsequences, true, "impact.personal_data_consequences")
+	add("measures", "Misure adottate o da adottare", "Measures taken or proposed", actions, true, "actions")
+	late := due != nil && now.After(*due)
+	if late || x.Impact.PersonalDataDelay != "" {
+		add("delay", "Motivi del ritardo (oltre 72 ore)", "Reasons for the delay (over 72 hours)", x.Impact.PersonalDataDelay, late, "impact.personal_data_delay")
+	}
 }
 
 func nonEmpty(xs ...string) []string {

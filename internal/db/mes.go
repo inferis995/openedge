@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 	"strings"
 )
@@ -12,7 +11,7 @@ import (
 // characteristics and samples, lots and their links, ERP connectors with the
 // records that make their runs idempotent. Every table carries org_id.
 // Idempotent: run at every start from runAutoMigrations.
-func MigrateMES(ctx context.Context, db *sql.DB) {
+func MigrateMES(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS production_orders (
 			id               BIGSERIAL PRIMARY KEY,
@@ -364,7 +363,7 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 
 // widenCheck replaces a CHECK constraint that does not contain want yet:
 // idempotent, a no-op once done (and on a table without the constraint).
-func widenCheck(ctx context.Context, db *sql.DB, table, name, want, check string) {
+func widenCheck(ctx context.Context, db Execer, table, name, want, check string) {
 	var def string
 	_ = db.QueryRowContext(ctx, `SELECT COALESCE(pg_get_constraintdef(oid), '') FROM pg_constraint
 		WHERE conrelid = $1::regclass AND conname = $2`, table, name).Scan(&def)

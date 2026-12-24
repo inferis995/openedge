@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -13,7 +12,7 @@ import (
 // and the materials recorded against lots. Every table carries org_id; the
 // batch record has no foreign key on purpose: nothing deletes it.
 // Idempotent: run at every start from runAutoMigrations, after the MES.
-func MigrateBatch(ctx context.Context, db *sql.DB) {
+func MigrateBatch(ctx context.Context, db Execer) {
 	for _, q := range batchTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("[DB] batch: %v\n%s", err, firstLine(q))

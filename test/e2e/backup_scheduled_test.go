@@ -3,9 +3,11 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The same question TestTheInAppBackupContainsTheHistory answers for the button
@@ -52,8 +54,8 @@ func TestTheScheduledBackupContainsTheHistory(t *testing.T) {
 		t.Fatalf("downloading %s returned %d: %s", result.Filename, status, truncate(archive))
 	}
 
-	dump := readOnlyEntryOfZip(t, archive)
-	t.Logf("dump extracted from the scheduled backup: %d bytes", len(dump))
+	dump := readDump(t, archive)
+	t.Logf("the dump of the scheduled backup: %d bytes", len(dump))
 
 	if !strings.Contains(dump, "tag_history") {
 		t.Fatal("the scheduled dump does not mention tag_history at all — this is not " +
@@ -102,9 +104,57 @@ func TestTheScheduledBackupPublishesOnlyAReadableArchive(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("downloading %s returned %d", result.Filename, status)
 	}
-	// readOnlyEntryOfZip fails the test if the archive does not open or the
-	// entry does not decompress.
-	if dump := readOnlyEntryOfZip(t, archive); len(dump) == 0 {
+	if dump := readDump(t, archive); len(dump) == 0 {
 		t.Fatal("the published archive carries an empty dump")
+	}
+}
+
+// A backup nobody has ever restored is not a backup: the restore test, the one
+// the schedule runs once a month, restores the newest file into a database of
+// its own and checks it.
+func TestTheBackupCanBeRestored(t *testing.T) {
+	admin, _ := adminSession(t)
+	db := openDB(t)
+	seedOneHistoryRow(t, db, admin)
+
+	status, body := admin.do("POST", "/api/system/backup/run", nil)
+	if status != 200 {
+		t.Fatalf("POST /api/system/backup/run returned %d: %s", status, truncate(body))
+	}
+	status, body = admin.do("POST", "/api/system/backup/test?async=1", nil)
+	if status != 202 {
+		t.Fatalf("starting the restore test returned %d: %s", status, truncate(body))
+	}
+	var now struct {
+		Job struct {
+			Kind    string `json:"kind"`
+			Status  string `json:"status"`
+			Message string `json:"message"`
+			Report  struct {
+				Counts map[string]int64 `json:"counts"`
+			} `json:"report"`
+		} `json:"job"`
+	}
+	for deadline := time.Now().Add(10 * time.Minute); ; time.Sleep(time.Second) {
+		status, body = admin.do("GET", "/api/system/backup/status", nil)
+		if status != 200 {
+			t.Fatalf("GET /api/system/backup/status returned %d: %s", status, truncate(body))
+		}
+		if err := json.Unmarshal(body, &now); err != nil {
+			t.Fatalf("not JSON: %v: %s", err, truncate(body))
+		}
+		if now.Job.Kind == "test" && now.Job.Status != "running" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the restore test does not end: %s", truncate(body))
+		}
+	}
+	if c := now.Job.Report.Counts; now.Job.Status != "ok" || c["users"] == 0 || c["tag_history_chunks"] == 0 {
+		t.Fatalf("the newest backup does not restore: %s %s %v", now.Job.Status, now.Job.Message, c)
+	}
+	var left int
+	if err := db.QueryRowContext(context.Background(), `SELECT count(*) FROM pg_database WHERE datname LIKE '%\_restoretest\_%'`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d temporary databases left (%v)", left, err)
 	}
 }

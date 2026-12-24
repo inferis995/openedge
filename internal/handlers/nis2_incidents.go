@@ -145,7 +145,8 @@ func (h *IncidentsHandler) Meta(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"taxonomy": st.Taxonomy, "default_taxonomy": nis2.DefaultTaxonomy, "criteria": nis2.Criteria, "stages": stages,
 		"statuses": nis2.Statuses, "severities": nis2.Severities, "phases": nis2.Phases, "ioc_types": nis2.IOCTypes, "event_kinds": nis2.EventKinds,
-		"channels": nis2.Channels, "alert_channels": nis2.AlertChannelNames, "entity_type": st.EntityType})
+		"channels": nis2.Channels, "alert_channels": nis2.AlertChannelNames, "entity_type": st.EntityType,
+		"service_levels": st.ServiceLevels})
 }
 
 // GetSettings GET /api/incidents/settings.
@@ -730,7 +731,7 @@ func (h *IncidentsHandler) DraftPDF(c *gin.Context) {
 	}
 	stage := c.Param("stage")
 	if !nis2.ValidStage(stage) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "stage: early_warning, notification, intermediate, final or progress"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "stage: " + strings.Join(nis2.Stages, ", ")})
 		return
 	}
 	x, err := h.Store.Get(c.Request.Context(), org, id, a)
@@ -756,7 +757,7 @@ func (h *IncidentsHandler) ArchiveDraft(c *gin.Context) {
 	}
 	stage := c.Param("stage")
 	if !nis2.ValidStage(stage) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "stage: early_warning, notification, intermediate, final or progress"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "stage: " + strings.Join(nis2.Stages, ", ")})
 		return
 	}
 	var in struct {

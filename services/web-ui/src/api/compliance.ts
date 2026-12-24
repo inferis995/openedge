@@ -59,6 +59,8 @@ export interface AuditStatus {
     last_verification: Verification | null;
     last_anchor?: Anchor;
     anchor_dir_configured: boolean;
+    /** An upgrade is still sealing the records written before the chain. */
+    sealing?: boolean;
     signing_key: { public_key: string; fingerprint: string; source: string };
 }
 

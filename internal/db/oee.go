@@ -14,7 +14,7 @@ import (
 // so that days, shifts and lines are added up and not averaged; a figure that
 // is not known is NULL. It also makes the table of the bands (LearnTagBands).
 // Idempotent; run after oee_profiles, oee_history and tags exist.
-func MigrateOEE(ctx context.Context, db *sql.DB) {
+func MigrateOEE(ctx context.Context, db Execer) {
 	for _, m := range []struct{ what, stmt string }{
 		// The values of the run tag that mean the line runs; NULL: above zero.
 		{"run range", `ALTER TABLE oee_profiles

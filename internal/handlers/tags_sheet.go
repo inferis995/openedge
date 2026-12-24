@@ -137,6 +137,7 @@ type existingTag struct {
 func (h *TagsHandler) loadSheetTags(ctx context.Context, gatewayID int) ([]string, map[string]existingTag, error) {
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT id, code, alias, data_type, COALESCE(historize, false), COALESCE(historize_deadband, 0),
+		       historize_mode, historize_min_interval_ms, historize_max_interval_s, trend_line,
 		       eu_unit, eu_decimals, scaling_enabled, scaling_raw_min, scaling_raw_max,
 		       scaling_eu_min, scaling_eu_max, scaling_clamp, invert, json_path
 		FROM tags WHERE gateway_id = $1
@@ -153,6 +154,7 @@ func (h *TagsHandler) loadSheetTags(ctx context.Context, gatewayID int) ([]strin
 		var jp sql.NullString
 		t := &e.sheetTag
 		if err := rows.Scan(&e.id, &t.Address, &t.Alias, &t.DataType, &t.Historize, &t.Deadband,
+			&t.Mode, &t.MinIntervalMs, &t.MaxIntervalS, &t.TrendLine,
 			&t.Unit, &t.Decimals, &t.Scaling, &t.RawMin, &t.RawMax, &t.EuMin, &t.EuMax,
 			&t.Clamp, &t.Invert, &jp); err != nil {
 			return nil, nil, err

@@ -13,10 +13,8 @@ import (
 
 // smtpDialTimeout bounds the TCP connect + TLS handshake, and smtpSessionTimeout
 // the whole SMTP conversation when the caller's context has no deadline.
-// Without them a firewalled relay (packets dropped, no RST) parks the send for
-// minutes: the dispatcher walks its channels sequentially inside one goroutine,
-// so a hung email delays — or with its 30 s ctx cancels — Telegram, Slack,
-// Teams and PagerDuty for the same alarm.
+// Without them a firewalled relay (packets dropped, no RST) parks the send, and
+// the channel's worker with it, for minutes.
 const (
 	smtpDialTimeout    = 10 * time.Second
 	smtpSessionTimeout = 30 * time.Second

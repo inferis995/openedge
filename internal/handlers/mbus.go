@@ -297,14 +297,18 @@ func mbusAlias(m *MBusMeter, r *mbus.Record) string {
 func (h *MBusHandler) createTags(ctx context.Context, gw int, wanted []mbusTag, historize bool) (created, skipped int, err error) {
 	existing := map[string]bool{}
 	rows, qerr := h.db.QueryContext(ctx, `SELECT code FROM tags WHERE gateway_id = $1`, gw)
-	if qerr == nil {
-		for rows.Next() {
-			var code string
-			if rows.Scan(&code) == nil {
-				existing[code] = true
-			}
+	if qerr != nil {
+		return 0, 0, qerr
+	}
+	for rows.Next() {
+		var code string
+		if rows.Scan(&code) == nil {
+			existing[code] = true
 		}
-		_ = rows.Close()
+	}
+	_ = rows.Close()
+	if qerr = rows.Err(); qerr != nil { // not knowing what is there, the import would add it twice
+		return 0, 0, qerr
 	}
 	var order float64
 	_ = h.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order), 0) FROM tags WHERE gateway_id = $1`, gw).Scan(&order)

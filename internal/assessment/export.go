@@ -26,6 +26,7 @@ type ExportQuestion struct {
 	SL         int      `json:"sl,omitempty"`
 	Domain     string   `json:"domain"`
 	DomainName string   `json:"domain_name"`
+	Measure    string   `json:"measure,omitempty"`
 	Refs       []Ref    `json:"refs"`
 	Weight     int      `json:"weight"`
 	Type       string   `json:"answer_type"`
@@ -87,7 +88,7 @@ func Questions(fws []*Framework, zones []Zone, answers map[string]*Answer, ev []
 		q := it.Q
 		k := AnswerKey(it.Framework.Key, q.ID, it.ZoneID())
 		x := ExportQuestion{Framework: it.Framework.Key, ID: q.ID, ZoneID: it.ZoneID(), SL: q.SL, Domain: q.Domain,
-			DomainName: it.Framework.DomainName(q.Domain, lang), Refs: q.Refs, Weight: q.Weight, Type: q.Answer, Text: q.Text.In(lang),
+			DomainName: it.Framework.DomainName(q.Domain, lang), Measure: q.Measure, Refs: q.Refs, Weight: q.Weight, Type: q.Answer, Text: q.Text.In(lang),
 			Guidance: q.Guidance.In(lang), Expected: q.Evidence.In(lang), Evidence: files[k], Custom: q.Custom, Uncertain: q.Uncertain}
 		if x.Evidence == nil {
 			x.Evidence = []string{}

@@ -67,7 +67,7 @@ start_core() {
 		API_RATE_LIMIT_PER_MINUTE=600000 API_RATE_LIMIT_BURST=50000 "$WORK/core-api" >> "$WORK/core-api.log" 2>&1 &
 	CORE=$!
 	PIDS+=($CORE)
-	for _ in $(seq 300); do curl -sf http://127.0.0.1:18083/health > /dev/null && return 0; sleep 1; done
+	for _ in $(seq 300); do curl -sf http://127.0.0.1:18083/ready > /dev/null && return 0; sleep 1; done
 	echo "core-api did not start: $WORK/core-api.log" >&2
 	exit 1
 }

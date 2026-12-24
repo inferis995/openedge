@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	_ "github.com/lib/pq"
@@ -54,10 +55,9 @@ func Connect(cfg Config) (*sql.DB, error) {
 	if cfg.SkipMigrations {
 		return db, nil
 	}
-	// Run auto-migrations
-	if err := runAutoMigrations(db); err != nil {
-		log.Printf("Warning: Auto-migration failed: %v", err)
-	}
+	updateTimescale(connStr)
+	// How it went is in Schema(), for /ready and whoever else asks.
+	migrate(db)
 
 	return db, nil
 }
@@ -92,8 +92,16 @@ func Close(db *sql.DB) error {
 	return db.Close()
 }
 
-// runAutoMigrations executes pending migrations
-func runAutoMigrations(db *sql.DB) error {
+// runAutoMigrations is every change ever made to the schema, in order. It runs
+// at each start, on the migrator (migrator.go), which records the statements
+// that fail: a step logs what a failure means and goes on, so that one table
+// in trouble does not keep the others from being upgraded. A statement the
+// release can do without is run through optional().
+//
+//nolint:gocyclo // a list, read from top to bottom
+func runAutoMigrations(db Execer) {
+	migrateHistorian(context.Background(), db)
+
 	// Migration 008: audit_logs table
 	auditLogsTable := `
 	CREATE TABLE IF NOT EXISTS audit_logs (
@@ -109,7 +117,7 @@ func runAutoMigrations(db *sql.DB) error {
 	);`
 
 	if _, err := db.Exec(auditLogsTable); err != nil {
-		return fmt.Errorf("failed to create audit_logs table: %w", err)
+		log.Printf("Warning: failed to create audit_logs table: %v", err)
 	}
 
 	// Create indexes if they don't exist
@@ -127,7 +135,7 @@ func runAutoMigrations(db *sql.DB) error {
 
 	// Migration: i3x_write permission column on users
 	if _, err := db.Exec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS i3x_write BOOLEAN NOT NULL DEFAULT false`); err != nil {
-		return fmt.Errorf("failed to add i3x_write column: %w", err)
+		log.Printf("Warning: failed to add i3x_write column: %v", err)
 	}
 
 	// Migration: json_path on tags. Used by the MQTT driver to pull a single
@@ -135,7 +143,7 @@ func runAutoMigrations(db *sql.DB) error {
 	// json_path="temp" extracts 22.5 from {"temp":22.5,"humidity":55}. Empty
 	// (NULL) keeps the legacy behaviour (whole payload is the value).
 	if _, err := db.Exec(`ALTER TABLE tags ADD COLUMN IF NOT EXISTS json_path TEXT`); err != nil {
-		return fmt.Errorf("failed to add tags.json_path column: %w", err)
+		log.Printf("Warning: failed to add tags.json_path column: %v", err)
 	}
 
 	// Migration: notification channel config. Operator wires email / Telegram
@@ -158,8 +166,8 @@ func runAutoMigrations(db *sql.DB) error {
 		('notif_min_severity', 'medium', 'Drop alarm events below this severity (low|medium|high|critical).'),
 		('notif_on_cleared', 'false', 'true -> also notify when an alarm clears, not only when it fires.'),
 		('notif_rate_limit_per_min', '60', 'Global cap (events per minute across all channels) to survive alarm storms.'),
-		('backup_enabled', 'true', 'When true, the nightly pg_dump runs on the configured schedule.'),
-		('backup_schedule', '0 3 * * *', 'Cron expression (UTC) for the nightly backup. Default: 03:00 every day.'),
+		('backup_enabled', 'true', 'When true, a backup runs on the configured schedule.'),
+		('backup_schedule', '0 3 * * *', 'Cron expression for the backup, in the server''s time zone (TZ in .env). Default: 03:00 every day.'),
 		('backup_retention_days', '30', 'Older dump files are auto-pruned after this many days.'),
 		('backup_age_recipient', '', 'age public key. When set, every dump is encrypted; safe to copy off-host. Leave empty for plaintext (acceptable on encrypted disks).'),
 		('kpi_target_alarms_per_day',  '5',   'Soglia massima allarmi/giorno (good_when=down). Sopra = rosso.'),
@@ -176,16 +184,6 @@ func runAutoMigrations(db *sql.DB) error {
 		('oee_target_pieces_per_hour', '0',   'Rate target di produzione (pezzi/ora) — usato per il calcolo Performance.'),
 		('retain_last_values', 'true', 'Quando true, i driver pubblicano i dati legacy con flag retained: un iscritto tardivo (app esterna, tab Ultimi valori) legge subito l ultimo valore noto. Il payload porta il timestamp, quindi si capisce quanto e vecchio.')
 	ON CONFLICT (key) DO NOTHING;`
-	// External MQTT logins registry (see mqtt_external_clients.go): the table
-	// predates the maintenance panel, which only adds columns.
-	for _, alter := range []string{
-		`ALTER TABLE mqtt_external_clients ADD COLUMN IF NOT EXISTS enabled BOOL NOT NULL DEFAULT TRUE`,
-		`ALTER TABLE mqtt_external_clients ADD COLUMN IF NOT EXISTS password_enc TEXT NOT NULL DEFAULT ''`,
-	} {
-		if _, err := db.ExecContext(context.Background(), alter); err != nil {
-			log.Printf("Warning: failed to migrate mqtt_external_clients: %v", err)
-		}
-	}
 	// Per-organization forwarding of tag values to an external broker
 	// (engine-historian's forwards.go): only that organization's values, an
 	// optional site/area/gateway filter, outbound only. The status columns are
@@ -263,7 +261,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range recipes {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("recipes migration: %w", err)
+			log.Printf("Warning: recipes migration: %v", err)
 		}
 	}
 
@@ -302,7 +300,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range shifts {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("shifts migration: %w", err)
+			log.Printf("Warning: shifts migration: %v", err)
 		}
 	}
 
@@ -363,7 +361,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range customKPIs {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("custom KPIs migration: %w", err)
+			log.Printf("Warning: custom KPIs migration: %v", err)
 		}
 	}
 
@@ -382,7 +380,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range maintenance {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("maintenance windows migration: %w", err)
+			log.Printf("Warning: maintenance windows migration: %v", err)
 		}
 	}
 
@@ -437,7 +435,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range oeeProfiles {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("oee profiles migration: %w", err)
+			log.Printf("Warning: oee profiles migration: %v", err)
 		}
 	}
 
@@ -483,7 +481,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range oeeHistoryTables {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("oee history migration: %w", err)
+			log.Printf("Warning: oee history migration: %v", err)
 		}
 	}
 
@@ -544,7 +542,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range oeeProfilesAlter {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("oee profiles alter: %w", err)
+			log.Printf("Warning: oee profiles alter: %v", err)
 		}
 	}
 
@@ -589,7 +587,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range lossEvents {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("oee loss events migration: %w", err)
+			log.Printf("Warning: oee loss events migration: %v", err)
 		}
 	}
 
@@ -618,7 +616,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range alertRules {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("oee alert rules migration: %w", err)
+			log.Printf("Warning: oee alert rules migration: %v", err)
 		}
 	}
 
@@ -665,7 +663,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range orgMqttCredentials {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("org_mqtt_credentials migration: %w", err)
+			log.Printf("Warning: org_mqtt_credentials migration: %v", err)
 		}
 	}
 
@@ -681,7 +679,7 @@ func runAutoMigrations(db *sql.DB) error {
 		`ALTER TABLE org_mqtt_credentials ADD COLUMN IF NOT EXISTS ui_password TEXT`,
 	} {
 		if _, err := db.ExecContext(context.Background(), stmt); err != nil {
-			return fmt.Errorf("org_mqtt_credentials ui columns migration: %w", err)
+			log.Printf("Warning: org_mqtt_credentials ui columns migration: %v", err)
 		}
 	}
 
@@ -699,7 +697,16 @@ func runAutoMigrations(db *sql.DB) error {
 			enabled     BOOL NOT NULL DEFAULT TRUE,
 			password_enc TEXT NOT NULL DEFAULT ''
 		)`); err != nil {
-		return fmt.Errorf("mqtt_external_clients migration: %w", err)
+		log.Printf("Warning: mqtt_external_clients migration: %v", err)
+	}
+	// The table predates the maintenance panel, which only adds columns.
+	for _, alter := range []string{
+		`ALTER TABLE mqtt_external_clients ADD COLUMN IF NOT EXISTS enabled BOOL NOT NULL DEFAULT TRUE`,
+		`ALTER TABLE mqtt_external_clients ADD COLUMN IF NOT EXISTS password_enc TEXT NOT NULL DEFAULT ''`,
+	} {
+		if _, err := db.ExecContext(context.Background(), alter); err != nil {
+			log.Printf("Warning: failed to migrate mqtt_external_clients: %v", err)
+		}
 	}
 
 	// Migration: org API keys for edge-to-cloud auth (X-API-Key header).
@@ -721,13 +728,13 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range orgApiKeys {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("org_api_keys migration: %w", err)
+			log.Printf("Warning: org_api_keys migration: %v", err)
 		}
 	}
 
 	// Migration: email column on users (for password-reset flow).
 	if _, err := db.Exec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT`); err != nil {
-		return fmt.Errorf("failed to add users.email column: %w", err)
+		log.Printf("Warning: failed to add users.email column: %v", err)
 	}
 	if _, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (email) WHERE email IS NOT NULL`); err != nil {
 		log.Printf("Warning: failed to create idx_users_email: %v", err)
@@ -757,7 +764,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range pwdResetTokens {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("password_reset_tokens migration: %w", err)
+			log.Printf("Warning: password_reset_tokens migration: %v", err)
 		}
 	}
 
@@ -780,7 +787,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range userInvites {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("user_invites migration: %w", err)
+			log.Printf("Warning: user_invites migration: %v", err)
 		}
 	}
 
@@ -803,7 +810,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range webhooks {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("webhooks migration: %w", err)
+			log.Printf("Warning: webhooks migration: %v", err)
 		}
 	}
 
@@ -826,7 +833,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range ssoProviders {
 		if _, err := db.ExecContext(context.Background(), stmt); err != nil {
-			return fmt.Errorf("sso_providers migration: %w", err)
+			log.Printf("Warning: sso_providers migration: %v", err)
 		}
 	}
 
@@ -850,7 +857,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range rolePermissions {
 		if _, err := db.ExecContext(context.Background(), stmt); err != nil {
-			return fmt.Errorf("role_permissions migration: %w", err)
+			log.Printf("Warning: role_permissions migration: %v", err)
 		}
 	}
 	// Config export flag on databases created before it existed.
@@ -883,15 +890,18 @@ func runAutoMigrations(db *sql.DB) error {
 
 	// Migration: the valid driver types (LORAWAN, BACNET_IP, KNX_IP, MBUS,
 	// CALCULATED, then SNMP, ETHERNET_IP and WMBUS, then IEC_104 and DNP3).
-	// The CHECK constraint must be dropped and re-created because PostgreSQL
-	// does not support ALTER CONSTRAINT … for CHECK constraints.
-	_, _ = db.ExecContext(context.Background(),
-		`ALTER TABLE gateways DROP CONSTRAINT IF EXISTS gateways_driver_type_check`)
-	if _, err := db.ExecContext(context.Background(),
-		`ALTER TABLE gateways ADD CONSTRAINT gateways_driver_type_check
-		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS','CALCULATED',
-		                        'SNMP','ETHERNET_IP','WMBUS','IEC_104','DNP3'))`); err != nil {
-		log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
+	// A CHECK constraint can only be replaced, which locks the table and reads
+	// all of it: only when the installed one lacks the last type added.
+	var driverTypes string
+	_ = db.QueryRowContext(context.Background(), `SELECT COALESCE(pg_get_constraintdef(oid), '') FROM pg_constraint
+		WHERE conrelid = 'gateways'::regclass AND conname = 'gateways_driver_type_check'`).Scan(&driverTypes)
+	if !strings.Contains(driverTypes, "'DNP3'") {
+		if _, err := db.ExecContext(context.Background(),
+			`ALTER TABLE gateways DROP CONSTRAINT IF EXISTS gateways_driver_type_check, ADD CONSTRAINT gateways_driver_type_check
+			 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS','CALCULATED',
+			                        'SNMP','ETHERNET_IP','WMBUS','IEC_104','DNP3'))`); err != nil {
+			log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
+		}
 	}
 
 	// Migration: LoRaWAN device auto-discovery table.
@@ -1294,6 +1304,7 @@ func runAutoMigrations(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_backup_audit_created ON backup_audit (created_at DESC)`); err != nil {
 		log.Printf("Warning: failed to create backup_audit index: %v", err)
 	}
+	MigrateBackup(context.Background(), db)
 
 	// Removal: UDT tables dropped (feature removed). The tables were always
 	// empty in production; the drop is IF EXISTS so fresh installs and old
@@ -1527,7 +1538,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range scalingCols {
 		if _, err := db.ExecContext(context.Background(), stmt); err != nil {
-			return fmt.Errorf("scaling columns migration: %w", err)
+			log.Printf("Warning: scaling columns migration: %v", err)
 		}
 	}
 
@@ -1617,15 +1628,13 @@ func runAutoMigrations(db *sql.DB) error {
 		               WHERE table_name = 'edge_agents' AND column_name = 'scope')`).Scan(&scopeExists); err != nil {
 		log.Printf("Warning: checking edge_agents.scope: %v", err)
 	} else if !scopeExists {
-		for _, stmt := range []string{
-			`ALTER TABLE edge_agents ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'assigned'
-			   CHECK (scope IN ('assigned', 'all'))`,
-			`UPDATE edge_agents SET scope = 'all'
-			 WHERE org_id IN (SELECT org_id FROM edge_agents GROUP BY org_id HAVING COUNT(*) = 1)`,
-		} {
-			if _, err := db.ExecContext(context.Background(), stmt); err != nil {
-				log.Printf("Warning: edge_agents.scope migration: %v", err)
-			}
+		// One statement: the column without the UPDATE would never get it.
+		if _, err := db.ExecContext(context.Background(), `
+			ALTER TABLE edge_agents ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'assigned'
+			   CHECK (scope IN ('assigned', 'all'));
+			UPDATE edge_agents SET scope = 'all'
+			 WHERE org_id IN (SELECT org_id FROM edge_agents GROUP BY org_id HAVING COUNT(*) = 1)`); err != nil {
+			log.Printf("Warning: edge_agents.scope migration: %v", err)
 		}
 	}
 	// Two boxes that both take every unassigned gateway would poll the same
@@ -1711,7 +1720,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 	for _, stmt := range otaUpdates {
 		if _, err := db.ExecContext(context.Background(), stmt); err != nil {
-			return fmt.Errorf("ota updates migration: %w", err)
+			log.Printf("Warning: ota updates migration: %v", err)
 		}
 	}
 
@@ -1849,8 +1858,9 @@ func runAutoMigrations(db *sql.DB) error {
 		)`); err != nil {
 		log.Printf("Warning: opcua_server_trust table: %v", err)
 	}
-	mctx, mcancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer mcancel()
+	// No deadline: a step that a timer cut short used to leave everything
+	// after it undone.
+	mctx := context.Background()
 	if _, err := db.ExecContext(mctx, `ALTER TABLE oee_profiles ADD COLUMN IF NOT EXISTS availability_mode TEXT NOT NULL DEFAULT 'values'`); err != nil {
 		log.Printf("[DB] oee_profiles.availability_mode: %v", err)
 	}
@@ -1870,16 +1880,8 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateGS1(mctx, db)
 	// ISA-88 batch control, on the MES's orders and lots (docs/modules/BATCH.md).
 	MigrateBatch(mctx, db)
-	// Its own deadline: the first start fills priority and ack_required
-	// on every existing alarm.
-	actx, acancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	MigrateAlarmWorkflow(actx, db)
-	acancel()
-	// Its own deadline too: the first start seals every existing audit
-	// record into its organization's hash chain.
-	cctx, ccancel := context.WithTimeout(context.Background(), 15*time.Minute)
-	MigrateCompliance(cctx, db)
-	ccancel()
+	MigrateAlarmWorkflow(mctx, db)
+	MigrateCompliance(mctx, db)
 	MigrateQualityLabor(context.Background(), db) // non-conformities, CAPA, operator labor time (docs/modules/QUALITY_NC.md, docs/modules/LABOR.md)
 	MigrateAssessment(context.Background(), db)   // OT security assessments, NIS2 / IEC 62443 (docs/modules/ASSESSMENT.md)
 	MigrateOTAssets(context.Background(), db)     // OT asset inventory, vulnerabilities, zones and conduits (docs/modules/OT_ASSETS.md)
@@ -1890,6 +1892,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateNIS2Incidents(context.Background(), db)
 	MigrateSIEM(context.Background(), db)
 	MigrateSSO(context.Background(), db) // single sign-on over OpenID Connect (docs/modules/SSO.md)
+	MigrateSelfcheck(context.Background(), db)
 	// Interlocks and start/stop sequences (docs/modules/SEQUENCES.md).
 	MigrateSequences(context.Background(), db)
 	// Building automation: schedules, calendars, scenes (docs/modules/AUTOMATION.md).
@@ -1904,9 +1907,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateTenantBilling(context.Background(), db)
 	MigrateOccupancy(context.Background(), db)
 	MigrateSpecialSystems(context.Background(), db)
-
-	log.Println("[DB] Auto-migrations completed successfully")
-	return nil
+	MigrateNotifications(context.Background(), db) // the queue of the notifications (docs/modules/ALARMS.md)
 }
 
 // migrateUNS adds what the Unified Namespace (internal/uns, docs/adr/
@@ -1923,7 +1924,7 @@ func runAutoMigrations(db *sql.DB) error {
 //   - uns_topic_pins: the topics the central platform computed, mirrored on a
 //     box (internal/edgesync); empty on the platform itself.
 //   - mqtt_external_clients.can_write: the write grant of an external login.
-func migrateUNS(ctx context.Context, db *sql.DB) {
+func migrateUNS(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`ALTER TABLE assets ADD COLUMN IF NOT EXISTS area_id INT REFERENCES areas(id) ON DELETE SET NULL`,
 		`ALTER TABLE assets ADD COLUMN IF NOT EXISTS line TEXT NOT NULL DEFAULT ''`,
@@ -1979,7 +1980,7 @@ func migrateUNS(ctx context.Context, db *sql.DB) {
 //     actions), where each stands, and every transition with what its
 //     actions did. rule_events is also the queue from the evaluator
 //     (engine-historian) to core-api, which carries out the actions.
-func migrateCalc(ctx context.Context, db *sql.DB) {
+func migrateCalc(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS calculated_tags (
 			tag_id      INT PRIMARY KEY REFERENCES tags(id) ON DELETE CASCADE,
@@ -2089,9 +2090,8 @@ func migrateCalc(ctx context.Context, db *sql.DB) {
 //     in its INSERT (conditional on WHERE NOT EXISTS), so the index is the
 //     backstop, not the only line of defence. A plain non-unique partial index
 //     is created either way to keep that WHERE NOT EXISTS probe cheap.
-func ensureSingleOpenAlarmEvent(db *sql.DB) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
+func ensureSingleOpenAlarmEvent(db Execer) {
+	ctx := context.Background()
 
 	// Step 0: nothing to do if the alarm pipeline has not been provisioned yet
 	// (fresh DB where migrations/20250308_schema.sql has not run).
@@ -2104,13 +2104,8 @@ func ensureSingleOpenAlarmEvent(db *sql.DB) {
 		return
 	}
 
-	// Step 1: close the duplicates, atomically.
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		log.Printf("[DB] alarm_events dedup: cannot start transaction: %v", err)
-		return
-	}
-	res, err := tx.ExecContext(ctx, `
+	// Step 1: close the duplicates. One statement, so all of them or none.
+	res, err := db.ExecContext(ctx, `
 		UPDATE alarm_events ae
 		SET status = 'CLEARED', clear_time = ae.trigger_time
 		FROM (
@@ -2126,17 +2121,10 @@ func ensureSingleOpenAlarmEvent(db *sql.DB) {
 		  AND ae.clear_time IS NULL
 		  AND ae.trigger_time < dup.keep_time`)
 	if err != nil {
-		_ = tx.Rollback()
-		log.Printf("[DB] alarm_events dedup failed, rolled back — %s index NOT created: %v",
-			"alarm_events_active_unique", err)
+		log.Printf("[DB] alarm_events dedup failed, alarm_events_active_unique index NOT created: %v", err)
 		return
 	}
-	closed, _ := res.RowsAffected()
-	if err := tx.Commit(); err != nil {
-		log.Printf("[DB] alarm_events dedup: commit failed, nothing changed: %v", err)
-		return
-	}
-	if closed > 0 {
+	if closed, _ := res.RowsAffected(); closed > 0 {
 		log.Printf("[DB] alarm_events: closed %d duplicate open alarm rows (kept the most recent per tag+definition)", closed)
 	}
 
@@ -2148,15 +2136,15 @@ func ensureSingleOpenAlarmEvent(db *sql.DB) {
 		log.Printf("Warning: alarm_events_active_lookup index: %v", err)
 	}
 
-	// Step 2b: the real constraint. Best-effort — see the doc comment.
-	if _, err := db.ExecContext(ctx, `
+	// Step 2b: the real constraint — see the doc comment for the hypertable.
+	if isHypertable(db, "alarm_events") {
+		return
+	}
+	if _, err := optional(db, "the conditional INSERT in internal/alarms already prevents a second open alarm").ExecContext(ctx, `
 		CREATE UNIQUE INDEX IF NOT EXISTS alarm_events_active_unique
 		ON alarm_events (tag_id, definition_id)
 		WHERE status = 'ACTIVE' AND clear_time IS NULL`); err != nil {
-		log.Printf("[DB] alarm_events_active_unique NOT created (%v) — duplicate ACTIVE alarms "+
-			"remain prevented by the conditional INSERT in internal/alarms; this is expected on "+
-			"TimescaleDB, where a unique index on the alarm_events hypertable would have to "+
-			"include trigger_time", err)
+		log.Printf("Warning: alarm_events_active_unique index: %v", err)
 	}
 }
 
@@ -2165,20 +2153,20 @@ func ensureSingleOpenAlarmEvent(db *sql.DB) {
 // It matters because the two cases need different tools, and using the wrong
 // one is slow rather than wrong — which is the failure mode that only shows up
 // once a plant has been running for a year.
-func isHypertable(db *sql.DB, table string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	var exists bool
-	// timescaledb_information.hypertables is absent entirely when the extension
-	// is not installed, so the query erroring IS the answer.
-	if err := db.QueryRowContext(ctx, `
+func isHypertable(db Execer, table string) bool {
+	// timescaledb_information is absent entirely when the extension is not
+	// installed.
+	var installed, exists bool
+	_ = db.QueryRowContext(context.Background(),
+		`SELECT to_regclass('timescaledb_information.hypertables') IS NOT NULL`).Scan(&installed)
+	if !installed {
+		return false
+	}
+	_ = db.QueryRowContext(context.Background(), `
 		SELECT EXISTS (
 			SELECT 1 FROM timescaledb_information.hypertables
 			WHERE hypertable_name = $1
-		)`, table).Scan(&exists); err != nil {
-		return false
-	}
+		)`, table).Scan(&exists)
 	return exists
 }
 
@@ -2318,9 +2306,17 @@ func runOAuthCleanup(db *sql.DB) {
 	}
 }
 
-func runHistorianCleanup(db *sql.DB, retentionDays int) {
+func runHistorianCleanup(pool *sql.DB, retentionDays int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	// Its own connection: the pool ends every statement after 30 seconds, and
+	// a DELETE that never gets to the end never deletes anything.
+	db, err := longSession(ctx, pool)
+	if err != nil {
+		log.Printf("[HISTORIAN] cleanup: %v", err)
+		return
+	}
+	defer discard(db)
 	cutoff := time.Now().AddDate(0, 0, -retentionDays)
 
 	// On a hypertable, drop the chunks. DELETE would rewrite rows and leave
@@ -2332,7 +2328,7 @@ func runHistorianCleanup(db *sql.DB, retentionDays int) {
 	// This normally finds nothing to do: TimescaleDB's own retention policy,
 	// installed by EnsureRetentionPolicies, gets there first. It stays as the
 	// backstop for the case where the background scheduler is not running.
-	if isHypertable(db, "tag_history") {
+	if isHypertable(pool, "tag_history") {
 		if _, err := db.ExecContext(ctx,
 			`SELECT drop_chunks('tag_history', older_than => $1::timestamptz)`, cutoff); err != nil {
 			log.Printf("[HISTORIAN] drop_chunks failed: %v", err)
@@ -2368,13 +2364,6 @@ func runHistorianCleanup(db *sql.DB, retentionDays int) {
 // other containers would paper over that, and would still leave the outcome
 // dependent on a start-up race.
 func BootstrapAdmin(db *sql.DB) {
-	// The column is added by runAutoMigrations, but every service runs those
-	// at the same time on a fresh install, and core-api can get here while
-	// another service's run has not reached it yet: the admin was then never
-	// created. Idempotent, and an error (no users table yet) is the
-	// bootstrap's own to report.
-	_, _ = db.ExecContext(context.Background(),
-		`ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false`)
 	if err := bootstrapAdminIfMissing(db); err != nil {
 		log.Printf("Warning: bootstrap admin check failed: %v", err)
 	}

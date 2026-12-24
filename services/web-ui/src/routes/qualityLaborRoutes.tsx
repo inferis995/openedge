@@ -3,13 +3,15 @@
 // each. Called as functions, not rendered as components: the router reads
 // <Route> elements (fragments included) among its children.
 import { Route } from 'react-router-dom';
-import NonConformitiesPage from '@/pages/quality/NonConformitiesPage';
-import CapaPage from '@/pages/quality/CapaPage';
-import QualityDashboardPage from '@/pages/quality/QualityDashboardPage';
-import QualitySettingsPage from '@/pages/quality/QualitySettingsPage';
-import LaborPage from '@/pages/labor/LaborPage';
-import MobileLaborPage from '@/pages/labor/MobileLaborPage';
-import LaborSettingsPage from '@/pages/labor/LaborSettingsPage';
+import { lazyPage } from '@/lib/lazyPage';
+
+const NonConformitiesPage = lazyPage(() => import('@/pages/quality/NonConformitiesPage'));
+const CapaPage = lazyPage(() => import('@/pages/quality/CapaPage'));
+const QualityDashboardPage = lazyPage(() => import('@/pages/quality/QualityDashboardPage'));
+const QualitySettingsPage = lazyPage(() => import('@/pages/quality/QualitySettingsPage'));
+const LaborPage = lazyPage(() => import('@/pages/labor/LaborPage'));
+const MobileLaborPage = lazyPage(() => import('@/pages/labor/MobileLaborPage'));
+const LaborSettingsPage = lazyPage(() => import('@/pages/labor/LaborSettingsPage'));
 
 /** The operational pages, inside the main layout. */
 export function qualityLaborRoutes() {

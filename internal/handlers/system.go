@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/backup"
 	"github.com/ralph/industrial-edge-middleware/internal/commands"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
@@ -170,11 +171,11 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 		fail("gateways", err)
 		return
 	}
-	if err := each(`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.created_at
+	if err := each(`SELECT `+tagColumns+`
 		FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
 		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY t.id`, func(r *sql.Rows) error {
 		var t models.Tag
-		err := r.Scan(&t.ID, &t.GatewayID, &t.Code, &t.Alias, &t.DataType, &t.Historize, &t.HistorizeDeadband, &t.CreatedAt)
+		err := scanTag(r, &t)
 		config.Tags = append(config.Tags, t)
 		return err
 	}); err != nil {
@@ -244,6 +245,11 @@ func (h *SystemHandler) GetSettings(c *gin.Context) {
 			}
 			settings[key] = value
 		}
+	}
+	// A form with some of its fields empty would be saved that way.
+	if err = rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch settings"})
+		return
 	}
 
 	// The outbound policy in force, also when only the environment set it
@@ -363,7 +369,12 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 
-	// First of all, so that a refused retention leaves nothing half saved.
+	// First of all, so that a refused value leaves nothing half saved.
+	backupSettings, err := backup.Normalize(req.Backup)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if !h.updateRetention(c, &req) {
 		return
 	}
@@ -596,7 +607,9 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	if err := h.applyPrefixedSettings(c, "notif_", req.Notifications); err != nil {
 		return
 	}
-	if err := h.applyPrefixedSettings(c, "backup_", req.Backup); err != nil {
+	if err := backup.SaveSettings(c.Request.Context(), h.db, backupSettings); err != nil {
+		log.Printf("[SETTINGS] saving the backup settings: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update the backup settings"})
 		return
 	}
 	if err := h.applyPrefixedSettings(c, "kpi_target_", req.KPITargets); err != nil {
@@ -780,6 +793,10 @@ func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 			continue
 		}
 		published++
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "reading the tags failed part way: run it again"})
+		return
 	}
 	log.Printf("[SYSTEM] republish-retained: published=%d skipped=%d failed=%d", published, skipped, failed)
 	c.JSON(http.StatusOK, gin.H{

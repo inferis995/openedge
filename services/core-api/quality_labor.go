@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/cmms"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
@@ -188,12 +189,7 @@ func (rt *qualityLabor) every(name string, period time.Duration, fn func(context
 		if rt.active(ctx) {
 			// One server a tick, even when several share the database.
 			if _, err := cluster.Exclusive(ctx, rt.db, name, func(ctx context.Context) {
-				defer func() {
-					if r := recover(); r != nil {
-						log.Printf("[QUALITY/LABOR] %s: %v", name, r)
-					}
-				}()
-				fn(ctx)
+				bg.Guard(name, func() { fn(ctx) })
 			}); err != nil {
 				log.Printf("[QUALITY/LABOR] %s: %v", name, err)
 			}
@@ -209,7 +205,7 @@ func (rt *qualityLabor) notify(ctx context.Context, org int, userIDs []int, subj
 	if len(userIDs) == 0 {
 		return
 	}
-	go func() {
+	bg.Go("quality and labor notices", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if notifications.SMTPConfigured(rt.db) {
@@ -242,7 +238,7 @@ func (rt *qualityLabor) notify(ctx context.Context, org int, userIDs []int, subj
 				log.Printf("[QUALITY/LABOR] push: %v", err)
 			}
 		}
-	}()
+	})
 }
 
 // ---- hooks from the MES ------------------------------------------------------

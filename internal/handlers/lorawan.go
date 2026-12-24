@@ -74,7 +74,11 @@ func (h *LoRaWANHandler) ListDevices(c *gin.Context) {
 	defer rows.Close()
 
 	// Also fetch existing tag codes for this gateway to mark which fields are already imported
-	existingCodes := h.existingTagCodes(gwID)
+	existingCodes, err := h.existingTagCodes(gwID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the gateway's tags"})
+		return
+	}
 
 	var devices []LoRaWANDevice
 	for rows.Next() {
@@ -156,7 +160,11 @@ func (h *LoRaWANHandler) ImportTags(c *gin.Context) {
 
 	created := 0
 	skipped := 0
-	existingCodes := h.existingTagCodes(gwID)
+	existingCodes, err := h.existingTagCodes(gwID)
+	if err != nil { // not knowing what is there, the import would add it twice
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the gateway's tags"})
+		return
+	}
 
 	for _, dev := range req.Devices {
 		for _, f := range dev.Fields {
@@ -289,12 +297,12 @@ func (h *LoRaWANHandler) gatewayBelongsToOrg(gwID, orgID int) bool {
 	return err == nil && count > 0
 }
 
-func (h *LoRaWANHandler) existingTagCodes(gwID int) map[string]bool {
+func (h *LoRaWANHandler) existingTagCodes(gwID int) (map[string]bool, error) {
 	codes := map[string]bool{}
 	rows, err := h.db.QueryContext(context.Background(),
 		`SELECT code FROM tags WHERE gateway_id=$1`, gwID)
 	if err != nil {
-		return codes
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -303,5 +311,5 @@ func (h *LoRaWANHandler) existingTagCodes(gwID int) map[string]bool {
 			codes[code] = true
 		}
 	}
-	return codes
+	return codes, rows.Err()
 }

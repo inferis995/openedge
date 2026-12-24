@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -6,6 +6,8 @@ import {
     allSettingsItems, findSettingsItem, scopeAllows, settingsLanding, SETTINGS_ROOT,
 } from '@/components/layout/navigation';
 import { useNavigation } from '@/hooks/useNavigation';
+import { PageErrorBoundary } from '@/components/ErrorBoundary';
+import PageLoading from '@/components/PageLoading';
 import { SettingsAreaProvider } from '@/components/settings/SettingsPageHeader';
 
 /**
@@ -77,7 +79,11 @@ export default function SettingsLayout() {
                 comfortable line length, tables still get the room. */}
             <div className="min-w-0 max-w-6xl space-y-6" data-settings-content>
                 <SettingsAreaProvider>
-                    <Outlet />
+                    <PageErrorBoundary resetKey={pathname}>
+                        <Suspense fallback={<PageLoading />}>
+                            <Outlet />
+                        </Suspense>
+                    </PageErrorBoundary>
                 </SettingsAreaProvider>
             </div>
         </div>

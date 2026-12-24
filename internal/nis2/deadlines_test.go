@@ -236,13 +236,14 @@ func TestSuggest(t *testing.T) {
 	if s := Suggest(m, true); s.Verdict != "significant" {
 		t.Errorf("essential-only criterion for an essential entity: %+v", s)
 	}
-	// Every criterion has a reference; the ACN ones are marked uncertain.
+	// Every criterion has a reference, and the ACN ones name the determination
+	// in force.
 	for _, c := range Criteria {
 		if c.Ref == "" || c.Text.It == "" || c.Text.En == "" {
 			t.Errorf("criterion %s incomplete", c.Key)
 		}
-		if c.Group == "acn" && !c.Uncertain {
-			t.Errorf("criterion %s: ACN references are to verify", c.Key)
+		if c.Group == "acn" && !strings.Contains(c.Ref, "379907/2025") {
+			t.Errorf("criterion %s: %s", c.Key, c.Ref)
 		}
 	}
 }
@@ -283,7 +284,7 @@ func TestDraftsAndKPIs(t *testing.T) {
 		t.Error("a draft without the entity's ACN code and description is complete")
 	}
 	missing := strings.Join(d.Missing, ",")
-	for _, k := range []string{"acn_code", "entity_type", "summary", "contact"} {
+	for _, k := range []string{"acn_code", "entity_type", "summary", "contact", "csirt_referent"} {
 		if !strings.Contains(missing, k) {
 			t.Errorf("missing %s not reported (%s)", k, missing)
 		}
@@ -292,6 +293,7 @@ func TestDraftsAndKPIs(t *testing.T) {
 		t.Errorf("draft deadline %v", d.DueAt)
 	}
 	st.ACNCode, st.EntityType, st.Sector, st.ContactName = "IT-NIS-000123", "important", "Fabbricazione", "Ufficio sicurezza"
+	st.CSIRTName = "Mario Rossi"
 	x.Description = "Cifratura dei file sulla HMI della linea 2"
 	d = BuildDraft(&DraftInput{Incident: x, Settings: st, Stage: StageEarlyWarning, Lang: "it", Loc: rome, Now: aware})
 	if !d.Complete {

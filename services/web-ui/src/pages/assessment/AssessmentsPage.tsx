@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
 import { ClipboardCheck, ListChecks, Plus, ShieldCheck, Trash2 } from '@/components/icons';
-import { assessmentApi, type CreateInput } from '@/api/assessment';
+import { assessmentApi, type CreateInput, type EntityType } from '@/api/assessment';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,6 +35,12 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
     const [zones, setZones] = useState<ZoneDraft[]>([{ name: t('asm.zone_default'), sl_target: 2, description: '' }]);
     const [scope, setScope] = useState('');
     const [lines, setLines] = useState('');
+    // A catalog whose questions depend on the entity type (ACN baseline): the
+    // organization's own is proposed, important when its NIS2 profile has none.
+    const me = useQuery({ queryKey: ['asm-me', org], queryFn: () => assessmentApi.me(org), staleTime: 30_000 });
+    const [entityPicked, setEntityPicked] = useState<EntityType | null>(null);
+    const entity: EntityType = entityPicked ?? (me.data?.entity_type || 'important');
+    const entityScoped = (fws.data ?? []).find((f) => f.by_entity && picked.includes(f.key));
     const zoneScoped = (fws.data ?? []).some((f) => f.zone_scoped && picked.includes(f.key));
     const save = useMutation({
         mutationFn: () => {
@@ -42,6 +48,7 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                 title, frameworks: picked, language: lang,
                 scope: { description: scope.trim(), lines: lines.split(',').map((l) => l.trim()).filter(Boolean) },
             };
+            if (entityScoped) body.entity_type = entity;
             if (zoneScoped) body.zones = zones.filter((z) => z.name.trim()).map((z) => ({ ...z, name: z.name.trim() }));
             return assessmentApi.create(org, body);
         },
@@ -74,6 +81,17 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                             </label>
                         ))}
                     </fieldset>
+                    {entityScoped?.by_entity && (
+                        <div className="grid gap-1"><Label htmlFor="asm-entity">{t('asm.entity.label')}</Label>
+                            <select id="asm-entity" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={entity}
+                                onChange={(e) => setEntityPicked(e.target.value as EntityType)}>
+                                {(['important', 'essential'] as const).map((k) => (
+                                    <option key={k} value={k}>{t(`asm.entity.${k}`)} — {t('asm.entity.requirements', { count: entityScoped.by_entity?.[k] ?? 0 })}</option>
+                                ))}
+                            </select>
+                            <p className="text-xs text-muted-foreground">{t(me.data?.entity_type ? 'asm.entity.from_profile' : 'asm.entity.not_recorded')}</p>
+                        </div>
+                    )}
                     {zoneScoped && (
                         <fieldset className="space-y-2">
                             <legend className="text-sm font-medium">{t('asm.zones')}</legend>
