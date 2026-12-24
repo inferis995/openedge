@@ -16,7 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 )
 
-// memoryRedis is a Redis that knows GET and SET, on a port of its own.
+// memoryRedis is a Redis that knows GET, MGET and SET, on a port of its own.
 type memoryRedis struct {
 	mu   sync.Mutex
 	keys map[string]string
@@ -76,6 +76,16 @@ func (m *memoryRedis) answer(args []string) string {
 			return fmt.Sprintf("$%d\r\n%s\r\n", len(v), v)
 		}
 		return "$-1\r\n"
+	case "MGET":
+		out := fmt.Sprintf("*%d\r\n", len(args)-1)
+		for _, k := range args[1:] {
+			if v, ok := m.keys[k]; ok {
+				out += fmt.Sprintf("$%d\r\n%s\r\n", len(v), v)
+			} else {
+				out += "$-1\r\n"
+			}
+		}
+		return out
 	case "SET":
 		m.keys[args[1]] = args[2]
 	case "PUBLISH":

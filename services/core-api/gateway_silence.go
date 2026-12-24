@@ -12,6 +12,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/redis"
 )
 
 // silentGateway reports that a gateway whose driver is online is to be shown
@@ -21,9 +22,9 @@ import (
 // its creation, and so has all of them after this process started to listen:
 // one that was already offline stays so until something comes.
 //
-// heard is lastHeard: what arrived, not what was stored. A steady value is
-// stored again only after its longest interval, or never.
-func silentGateway(ctx context.Context, db *sql.DB, gatewayID int, heard func(tagID int) time.Time, listening *hearing) (bool, error) {
+// What counts is what arrived, not what was stored: a steady value is stored
+// again only after its longest interval, or never.
+func silentGateway(ctx context.Context, db *sql.DB, rc *redis.Client, gatewayID int, listening *hearing) (bool, error) {
 	var minutes, age float64
 	var status string
 	if err := db.QueryRowContext(ctx, `
@@ -42,14 +43,9 @@ func silentGateway(ctx context.Context, db *sql.DB, gatewayID int, heard func(ta
 	if err != nil {
 		return false, err
 	}
-	var last time.Time
-	for _, id := range tags {
-		if at := heard(int(id)); at.After(last) {
-			last = at
-		}
-		if last.After(since) {
-			return false, nil
-		}
+	last := lastHeardOf(rc, tags, since)
+	if last.After(since) {
+		return false, nil
 	}
 	was := "never"
 	if last.IsZero() {
@@ -64,6 +60,33 @@ func silentGateway(ctx context.Context, db *sql.DB, gatewayID int, heard func(ta
 	}
 	log.Printf("[HEALTH] gateway %d driver online but no data for more than %.0f min (last heard: %s): reporting offline", gatewayID, minutes, was)
 	return true, nil
+}
+
+// lastHeardOf is lastHeard over many tags: when the last good reading of any
+// of them came. Redis is asked for all of them at once, and only when nothing
+// came after since.
+func lastHeardOf(rc *redis.Client, tags []int64, since time.Time) (last time.Time) {
+	keys := make([]string, len(tags))
+	for i, id := range tags {
+		if a, _ := arrivals.Get(int(id)); a.Good.After(last) {
+			last = a.Good
+		}
+		keys[i] = fmt.Sprintf("realtime:%d", id)
+	}
+	if last.After(since) || rc == nil || len(keys) == 0 {
+		return last
+	}
+	live, err := rc.GetMany(keys)
+	if err != nil {
+		log.Printf("[HEALTH] live values not read: %v", err)
+	}
+	for _, raw := range live {
+		v := parseLive(raw)
+		if at := time.UnixMilli(v.Timestamp); v.Timestamp > 0 && v.Quality == 0 && at.After(last) {
+			last = at
+		}
+	}
+	return last
 }
 
 // tagsOfGateway is a gateway's tags with the longest interval of each, in
@@ -93,6 +116,7 @@ func storedSince(ctx context.Context, db *sql.DB, tags, longest pq.Int64Array, s
 		SELECT EXISTS (
 			SELECT 1 FROM unnest($1::bigint[], $2::bigint[]) AS t(id, longest)
 			JOIN tag_history h ON h.tag_id = t.id AND h.time > $3::timestamptz - make_interval(secs => t.longest) AND h.time > $4
+				AND h.time < now() + INTERVAL '5 minutes' -- more is a wrong clock
 			WHERE (h.value IS NOT NULL OR h.text_value IS NOT NULL)
 			  AND COALESCE(h.quality, 0) = 0 AND h.source IS DISTINCT FROM 'held')`,
 		tags, longest, since, earliest).Scan(&stored)

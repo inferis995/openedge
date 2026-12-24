@@ -1803,7 +1803,7 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 	}
 
 	if status == gatewayhealth.StatusOnline && db != nil {
-		silent, err := silentGateway(context.Background(), db, gatewayID, lastHeard(redisCurrent(redisClient)), plant)
+		silent, err := silentGateway(context.Background(), db, redisClient, gatewayID, plant)
 		if err != nil {
 			log.Printf("[HEALTH] %v", err)
 		} else if silent {

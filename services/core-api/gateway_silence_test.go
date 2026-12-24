@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -55,6 +56,8 @@ func TestAGatewayIsSilentWhenNothingArrives(t *testing.T) {
 			 INSERT INTO global_settings (key, value) VALUES ('historian_max_interval_s', '60')`, "offline"},
 		{"held values are not readings", false, time.Hour,
 			`INSERT INTO tag_history (time, tag_id, value, quality, source) VALUES (now(), 2, 5, 1, 'held')`, "offline"},
+		{"nor are those of a clock that is wrong", false, time.Hour,
+			`INSERT INTO tag_history (time, tag_id, value, source) VALUES (now() + INTERVAL '1 day', 2, 5, 'mqtt')`, "offline"},
 		{"a text is one", false, time.Hour,
 			`INSERT INTO tag_history (time, tag_id, text_value, source) VALUES (now(), 5, 'ACME', 'mqtt')`, "online"},
 		{"a new gateway", false, time.Hour, `TRUNCATE tag_history; UPDATE gateways SET created_at = now() - INTERVAL '4 minutes'`, "online"},
@@ -74,23 +77,36 @@ func TestAGatewayIsSilentWhenNothingArrives(t *testing.T) {
 	}
 }
 
-// Known, and long ago: the history has nothing to add.
-func TestTheLastArrivalCountsBeforeTheHistory(t *testing.T) {
+// After a restart the live values tell when the last reading came: known, and
+// long ago, the history has nothing to add.
+func TestTheLiveValuesCountBeforeTheHistory(t *testing.T) {
 	d := historytest.New(t)
 	d.Exec(`ALTER TABLE gateways ADD connection_config JSONB NOT NULL DEFAULT '{"stale_after_minutes": 5}', ADD health_status TEXT,
 		ADD created_at TIMESTAMPTZ NOT NULL DEFAULT now() - INTERVAL '1 year'`)
 	d.Put(1, time.Now().Add(-9*time.Minute), 5)
-	heard := func(ago time.Duration) func(int) time.Time {
-		return func(id int) time.Time {
-			if id != 2 {
-				return time.Time{}
-			}
-			return time.Now().Add(-ago)
+	kept := arrivals
+	arrivals = &utility.ArrivalTracker{}
+	t.Cleanup(func() { arrivals = kept })
+	m, rc := newMemoryRedis(t)
+	live := func(tag int, ago time.Duration, quality int) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.keys[fmt.Sprintf("realtime:%d", tag)] = fmt.Sprintf(`{"v":5,"ts":%d,"q":%d}`, time.Now().Add(-ago).UnixMilli(), quality)
+	}
+	is := func(what string, want bool) {
+		t.Helper()
+		if silent, err := silentGateway(context.Background(), d.DB, rc, 1, listeningFor(time.Hour)); err != nil || silent != want {
+			t.Errorf("%s: silent %v, %v", what, silent, err)
 		}
 	}
-	for ago, want := range map[time.Duration]bool{time.Minute: false, 9 * time.Minute: true} {
-		if silent, err := silentGateway(context.Background(), d.DB, 1, heard(ago), listeningFor(time.Hour)); err != nil || silent != want {
-			t.Errorf("last heard %s ago: silent %v, %v", ago, silent, err)
-		}
-	}
+	live(3, 0, 2) // the mark of a lost link
+	live(6, 0, 0) // of the other gateway
+	is("nobody knows, and the row still vouches for its value", false)
+	live(1, 9*time.Minute, 0)
+	is("nine minutes ago", true)
+	live(2, time.Minute, 0)
+	is("another of its tags, a minute ago", false)
+	live(2, 8*time.Minute, 0)
+	arrivals.Observe(4, 0, true)
+	is("one that arrived here", false)
 }

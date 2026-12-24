@@ -21,9 +21,13 @@ type liveValue struct {
 
 func readLive(rc *redis.Client, key string) liveValue {
 	raw, err := rc.Get(key)
-	if err != nil || raw == "" {
+	if err != nil {
 		return liveValue{}
 	}
+	return parseLive(raw)
+}
+
+func parseLive(raw string) liveValue {
 	var v liveValue
 	if json.Unmarshal([]byte(raw), &v) != nil {
 		return liveValue{}
