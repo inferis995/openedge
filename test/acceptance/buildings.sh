@@ -233,6 +233,9 @@ check "BAIA1, released when done" "201 ARIA CORRENTE" "$(api POST /resources "$(
 BAY1=$(json '["id"]')
 check "BAIA2, written off" 201 "$(api POST /resources "$(bay 2 write)")"
 BAY2=$(json '["id"]')
+check "with no days given, its fixed hours are every day's" "[0, 1, 2, 3, 4, 5, 6]" "$(json '["fixed_days"]')"
+check "a second resource on BAIA1's point refused, whose it is told" "400 True" \
+	"$(api POST /resources "{\"code\":\"BAIA9\",\"command_tag_id\":$(t2 BV:11)}") $(python3 -c "import json; print('BAIA1' in json.load(open('$WORK/last.json'))['error'])")"
 # Both off before the day starts (the executor writes the state it wants).
 bay_get() { # bay_get CODE EXPRESSION: of the resource (x) as the list shows it
 	api GET /resources > /dev/null
@@ -288,6 +291,7 @@ bsim "set?type=binary-input&instance=11&value=inactive"; bsim "set?type=analog-i
 until_t0 32
 bsim "set?type=binary-input&instance=22&value=active"; bsim "set?type=analog-input&instance=32&value=30"
 check "BAIA1's climate on at priority 10 during its bookings" "active active" "$(bstate2 's["bays"]["BAY1"]["priority"].get("10"), s["bays"]["BAY1"]["present_value"]')"
+check "BAIA1 is on: not deleted with its climate running" 400 "$(api DELETE "/resources/$BAY1")"
 until_t0 42
 bsim "set?type=binary-input&instance=22&value=inactive"; bsim "set?type=analog-input&instance=32&value=0"
 until_t0 52
@@ -387,6 +391,8 @@ RES_KEY=$(cat "$WORK/res-key"); RIVAL_KEY=$(json '["key"]')
 PUSHED="[{\"external_id\":\"YMS-1\",\"resource\":\"BAIA2\",\"customer\":\"Verdi Logistica\",\"start\":\"$(iso $((T0 + 10800)))\",\"end\":\"$(iso $((T0 + 12600)))\"},{\"external_id\":\"YMS-2\",\"resource\":\"BAIA2\",\"start\":\"$(iso $((T0 + 14400)))\"}]"
 check "two bookings pushed with the key, then the same ones" "200 2 200 2" \
 	"$(ingest "$RES_KEY" bookings "$PUSHED") $(json '["created"]') $(ingest "$RES_KEY" bookings "$PUSHED") $(json '["unchanged"]')"
+check "a booking of a resource nobody has: saved, its code told" "200 1 ['BAIA7']" \
+	"$(ingest "$RES_KEY" bookings "[{\"external_id\":\"YMS-3\",\"resource\":\"baia7\",\"start\":\"$(iso $((T0 + 14400)))\"}]") $(json '["created"]') $(json '["unknown_resources"]')"
 check "without the key, or with a wrong one: refused" "401 401" "$(ingest '' bookings "$PUSHED") $(ingest oe_00000000_0 bookings "$PUSHED")"
 check "the yard's own file pushed, read with the connector's columns" "200 4 0" \
 	"$(ingest "$RES_KEY" "connectors/$CONN" "@$WORK/yard2.csv") $(json '["unchanged"]') $(json '["errors"]')"
