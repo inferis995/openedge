@@ -437,7 +437,7 @@ func (st *Store) generalMeters(ctx context.Context, org int, s *Settings, from, 
 		if m.Kind != energy.KindGeneral || m.Carrier != energy.Electricity {
 			continue
 		}
-		if a, ok := amounts[m.ID]; ok && a.Days > 0 {
+		if a, ok := amounts[m.ID]; ok { // one without data takes from the coverage
 			total = total.Plus(&a)
 		}
 	}

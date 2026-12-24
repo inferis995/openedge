@@ -65,6 +65,40 @@ func tile(env *reports.SectionEnv, it, en string, v float64, dec int, unit strin
 	return reports.TileValue{Label: env.Word(it, en), Value: reports.FormatNumber(v, dec, env.Language), Num: &x, Unit: unit, Decimals: dec}
 }
 
+// known adds to a figure how much of the period it is made of, when that is
+// less than nearly all of it.
+func known(env *reports.SectionEnv, t reports.TileValue, coverage *float64) reports.TileValue {
+	if coverage != nil && reports.Partial(*coverage) {
+		t.Note = reports.PartialText(*coverage, env.Language)
+	}
+	return t
+}
+
+// availabilityTable is each gate's availability, with the part of the period it
+// is known for when some of it is missing.
+func availabilityTable(env *reports.SectionEnv, k *KPIs) reports.Table {
+	t := reports.Table{Caption: env.Word("Disponibilità per gate", "Availability per gate"),
+		Columns: []string{"Gate", env.Word("Disponibilità %", "Availability %")}}
+	whole := true
+	for _, code := range sortedKeys(k.Availability) {
+		t.Rows = append(t.Rows, []reports.Cell{{Text: code}, cell(k.Availability[code], 1, env.Language)})
+		whole = whole && k.AvailabilityCoverage[code] >= 0.999
+	}
+	if whole {
+		return t
+	}
+	t.Columns = append(t.Columns, env.Word("Dati %", "Data %"))
+	for i, code := range sortedKeys(k.Availability) {
+		c := k.AvailabilityCoverage[code]
+		x := 100 * c
+		t.Rows[i] = append(t.Rows[i], reports.Cell{Text: reports.FormatCoverage(c, env.Language), Num: &x, Decimals: 1})
+		if reports.Partial(c) {
+			t.Notes = append(t.Notes, reports.CoverageNote(code, c, env.Language))
+		}
+	}
+	return t
+}
+
 func renderKPIs(ctx context.Context, env *reports.SectionEnv, s *reports.Section) (reports.Block, error) {
 	if b, stop := off(ctx, env); stop {
 		return b, nil
@@ -78,10 +112,10 @@ func renderKPIs(ctx context.Context, env *reports.SectionEnv, s *reports.Section
 		tile(env, "Passeggeri", "Passengers", float64(k.Passengers), 0, ""),
 	}
 	if k.EnergyKWh != nil {
-		tiles = append(tiles, tile(env, "Energia", "Energy", *k.EnergyKWh, 0, "kWh"))
+		tiles = append(tiles, known(env, tile(env, "Energia", "Energy", *k.EnergyKWh, 0, "kWh"), k.EnergyCoverage))
 	}
 	if k.KWhPerPax != nil {
-		tiles = append(tiles, tile(env, "Energia per passeggero", "Energy per passenger", *k.KWhPerPax, 2, "kWh/pax"))
+		tiles = append(tiles, known(env, tile(env, "Energia per passeggero", "Energy per passenger", *k.KWhPerPax, 2, "kWh/pax"), k.EnergyCoverage))
 	}
 	if k.AvailabilityMean != nil {
 		tiles = append(tiles, tile(env, "Disponibilità pontili", "Bridge availability", *k.AvailabilityMean, 1, "%"))
@@ -94,12 +128,7 @@ func renderKPIs(ctx context.Context, env *reports.SectionEnv, s *reports.Section
 	}
 	b := reports.Block{Tiles: tiles}
 	if len(k.Availability) > 0 {
-		tbl := reports.Table{Caption: env.Word("Disponibilità per gate", "Availability per gate"),
-			Columns: []string{"Gate", env.Word("Disponibilità %", "Availability %")}}
-		for _, code := range sortedKeys(k.Availability) {
-			tbl.Rows = append(tbl.Rows, []reports.Cell{{Text: code}, cell(k.Availability[code], 1, env.Language)})
-		}
-		b.Tables = append(b.Tables, tbl)
+		b.Tables = append(b.Tables, availabilityTable(env, k))
 	}
 	return b, nil
 }

@@ -8,7 +8,10 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/buildingstest"
+	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/energy"
 	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 func airport(t *testing.T) (*Store, *sql.DB) {
@@ -65,6 +68,9 @@ func TestKPIsOfADay(t *testing.T) {
 	expect(t, "known for", words(k.AvailabilityCoverage["A1"], k.AvailabilityCoverage["A2"]), "1 0.75")
 	expect(t, "on average", *k.AvailabilityMean, "91.67")
 
+	tbl := availabilityTable(&reports.SectionEnv{Language: "en"}, k)
+	expect(t, "in the report", words(tbl.Rows[1][1].Text, tbl.Rows[1][2].Text, len(tbl.Notes)), "83.3 75.0 % 1")
+
 	// A week in which nothing was ever read.
 	k, err = st.KPIsOver(ctx, 1, at(-24*30), at(-24*23))
 	if err != nil {
@@ -73,6 +79,44 @@ func TestKPIsOfADay(t *testing.T) {
 	if k.EnergyKWh != nil || k.AvailabilityMean != nil {
 		t.Errorf("energy %v and availability %v of a week nothing is known of", k.EnergyKWh, k.AvailabilityMean)
 	}
+}
+
+// Two general meters of the Energia pack, one of which has no readings: what
+// the airport took is known for half.
+func TestGeneralMeterWithoutReadings(t *testing.T) {
+	st, conn := airport(t)
+	ctx := context.Background()
+	db.MigrateReports(ctx, conn)
+	db.MigrateEnergy(ctx, conn)
+	if _, err := conn.ExecContext(ctx, `DELETE FROM organization_modules`); err != nil {
+		t.Fatal(err)
+	}
+	s := DefaultSettings()
+	s.Timezone = "UTC"
+	if err := st.PutSettings(ctx, 1, &s); err != nil {
+		t.Fatal(err)
+	}
+	energyOf := energy.NewAggregator(conn)
+	for _, tag := range []int{5, 6} {
+		if _, err := energyOf.Store.SaveMeter(ctx, 1, &energy.Meter{Name: words("cabin", tag), Kind: energy.KindGeneral, Carrier: energy.Electricity,
+			SiteID: 1, TagID: intp(tag), Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	day := time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
+	buildingstest.History(t, conn, 5, map[time.Time]float64{day.Add(-time.Hour): 0, day.Add(25 * time.Hour): 260})
+	if _, err := energyOf.Compute(ctx, 1, "2026-06-10", "2026-06-10"); err != nil {
+		t.Fatal(err)
+	}
+	k, err := st.KPIsOver(ctx, 1, day, day.Add(24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k.EnergyKWh == nil || k.EnergyCoverage == nil {
+		t.Fatalf("energy %v, coverage %v", k.EnergyKWh, k.EnergyCoverage)
+	}
+	expect(t, "energy", words(*k.EnergyKWh, k.EnergySource, *k.EnergyCoverage), "240 energy 0.5")
+	expect(t, "the note", known(&reports.SectionEnv{Language: "en"}, reports.TileValue{}, k.EnergyCoverage).Note, "data for 50.0 % of the time")
 }
 
 // Nothing has happened after now: neither hours of use nor availability.
