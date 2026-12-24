@@ -1,6 +1,6 @@
-"""A building and an airport apron as a BACnet/IP device, for the acceptance
-run of the advanced buildings phase (test/acceptance/buildings.sh). Built on
-BACpypes3, an independent implementation of the protocol.
+"""A building as a BACnet/IP device, for the acceptance run of the advanced
+buildings phase (test/acceptance/buildings.sh). Built on BACpypes3, an
+independent implementation of the protocol.
 
 The device holds:
 
@@ -18,16 +18,16 @@ The device holds:
     damper    the damper's position feedback sticks at 0 % (the damper moves)
     flatline  the supply sensor freezes while a cold front moves the outdoor air
 
-- two gates (G1, G2): a commandable binary value for the bridge's HVAC (a
-  priority array, relinquish default off), the PCA and the 400 Hz unit
-  (running and kW), the bridge's availability;
-- an AGL circuit and a BHS line (multi-state values).
+- two bays that are booked (BAY1, BAY2): a commandable binary value for the
+  climate (a priority array, relinquish default off), the air supply and the
+  power supply (running and kW), the bay's availability;
+- a lighting circuit and a conveyor line (multi-state values).
 
     python bldsim.py --address 127.0.0.1:47811 --instance 3001 --control 18085
 
 Control: GET /set?type=…&instance=…&value=… (as bacnetsim.py),
-GET /fault?name=filter&on=1, GET /state (the gates' HVAC with its priority
-array, the faults on).
+GET /fault?name=filter&on=1, GET /state (the bays' climate commands with
+their priority arrays, the faults on).
 """
 
 import argparse
@@ -60,7 +60,7 @@ def build(instance, address):
                         EngineeringUnits.kilowatts)
     objects = [
         DeviceObject(objectIdentifier=("device", instance), objectName="BLD-SIM", vendorIdentifier=999,
-                     vendorName="OpenEdge acceptance", modelName="Building and apron simulator"),
+                     vendorName="OpenEdge acceptance", modelName="Building simulator"),
         NetworkPortObject(address, objectIdentifier=("network-port", 1), objectName="NetworkPort-1"),
         ai(1, "AHU02'TSu", 18.0, deg),
         ai(2, "AHU02'TOa", 6.0, deg),
@@ -74,20 +74,20 @@ def build(instance, address):
         ai(4, "AHU02'DmpOa", 30.0, pct, AnalogValueObject),
         BinaryInputObject(objectIdentifier=("binary-input", 1), objectName="AHU02'FanSu'Fb", presentValue="active", statusFlags=FLAGS),
         BinaryValueObject(objectIdentifier=("binary-value", 1), objectName="AHU02'Occ", presentValue="active", statusFlags=FLAGS),
-        MultiStateValueObject(objectIdentifier=("multi-state-value", 10), objectName="AGL'Rwy16", presentValue=1, numberOfStates=3,
-                              stateText=["In servizio", "Gradino ridotto", "Guasto circuito"], statusFlags=FLAGS),
-        MultiStateValueObject(objectIdentifier=("multi-state-value", 11), objectName="BHS'L1", presentValue=1, numberOfStates=3,
+        MultiStateValueObject(objectIdentifier=("multi-state-value", 10), objectName="LIGHT'C1", presentValue=1, numberOfStates=3,
+                              stateText=["In servizio", "Livello ridotto", "Guasto circuito"], statusFlags=FLAGS),
+        MultiStateValueObject(objectIdentifier=("multi-state-value", 11), objectName="CONV'L1", presentValue=1, numberOfStates=3,
                               stateText=["In marcia", "Ferma", "Inceppamento"], statusFlags=FLAGS),
     ]
-    for g in (1, 2):
+    for b in (1, 2):
         objects += [
-            BinaryValueObjectCmd(objectIdentifier=("binary-value", 10 + g), objectName=f"G{g}'Hvac'Cmd", presentValue="inactive",
+            BinaryValueObjectCmd(objectIdentifier=("binary-value", 10 + b), objectName=f"BAY{b}'Hvac'Cmd", presentValue="inactive",
                                  relinquishDefault="inactive", statusFlags=FLAGS),
-            BinaryInputObject(objectIdentifier=("binary-input", 10 + g), objectName=f"G{g}'Pca'Run", presentValue="inactive", statusFlags=FLAGS),
-            ai(20 + g, f"G{g}'Pca'Kw", 0.0, kw),
-            BinaryInputObject(objectIdentifier=("binary-input", 20 + g), objectName=f"G{g}'Gpu'Run", presentValue="inactive", statusFlags=FLAGS),
-            ai(30 + g, f"G{g}'Gpu'Kw", 0.0, kw),
-            BinaryInputObject(objectIdentifier=("binary-input", 30 + g), objectName=f"G{g}'Avail", presentValue="active", statusFlags=FLAGS),
+            BinaryInputObject(objectIdentifier=("binary-input", 10 + b), objectName=f"BAY{b}'Air'Run", presentValue="inactive", statusFlags=FLAGS),
+            ai(20 + b, f"BAY{b}'Air'Kw", 0.0, kw),
+            BinaryInputObject(objectIdentifier=("binary-input", 20 + b), objectName=f"BAY{b}'Pwr'Run", presentValue="inactive", statusFlags=FLAGS),
+            ai(30 + b, f"BAY{b}'Pwr'Kw", 0.0, kw),
+            BinaryInputObject(objectIdentifier=("binary-input", 30 + b), objectName=f"BAY{b}'Avail", presentValue="active", statusFlags=FLAGS),
         ]
     return Application.from_object_list(objects)
 
@@ -175,11 +175,11 @@ async def control(app, ahu, port):
             url = urlparse(target)
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             if url.path == "/state":
-                gates = {}
-                for g in (1, 2):
-                    bv = ahu.obj("binary-value", 10 + g)
-                    gates[f"G{g}"] = {"present_value": str(bv.presentValue), "priority": slots(bv)}
-                body = json.dumps({"gates": gates, "faults": [k for k, v in ahu.faults.items() if v]}) + "\n"
+                bays = {}
+                for b in (1, 2):
+                    bv = ahu.obj("binary-value", 10 + b)
+                    bays[f"BAY{b}"] = {"present_value": str(bv.presentValue), "priority": slots(bv)}
+                body = json.dumps({"bays": bays, "faults": [k for k, v in ahu.faults.items() if v]}) + "\n"
                 status = "200 OK"
             elif url.path == "/fault":
                 ahu.faults[q["name"]] = q.get("on", "1") == "1"
