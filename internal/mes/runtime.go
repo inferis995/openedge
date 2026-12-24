@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/intervals"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
@@ -86,15 +87,19 @@ func (r *Runtime) Kick() {
 
 // Start runs the runtime until ctx ends.
 func (r *Runtime) Start(ctx context.Context) {
-	r.reload(ctx, true)
-	go r.valueWorker(ctx)
+	bg.Guard("production orders", func() { r.reload(ctx, true) })
+	bg.Loop(ctx, "production values", r.valueWorker)
 	for i := 0; i < counterWorkers; i++ {
-		go r.counterWorker(ctx)
+		bg.Loop(ctx, "production counters", r.counterWorker)
 	}
-	go func() {
-		<-ctx.Done()
-		r.counterQ.close()
-	}()
+	bg.Loop(ctx, "production orders", r.follow)
+	<-ctx.Done()
+	r.counterQ.close()
+}
+
+// follow reads the configuration again when it changes and does the work of
+// every second.
+func (r *Runtime) follow(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	lastReload, lastLosses := time.Now(), time.Time{}
@@ -364,7 +369,20 @@ func (r *Runtime) valueWorker(ctx context.Context) {
 }
 
 func (r *Runtime) handleValue(ctx context.Context, m valueMsg) {
+	refs, actions := r.observe(m)
+	r.applyDetector(ctx, actions)
+	if !m.ok {
+		return
+	}
+	r.applyRefs(ctx, m, refs)
+}
+
+// observe takes a value in and answers which counters it is for and what the
+// detectors make of it. Here and below the lock is released by a defer: a
+// worker that panics is started again, and would wait for it for ever.
+func (r *Runtime) observe(m valueMsg) ([]counterRef, []detAction) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	refs := append([]counterRef(nil), r.counters[m.tag]...)
 	assets := append([]int(nil), r.runTags[m.tag]...)
 	chars := append([]int(nil), r.charTags[m.tag]...)
@@ -391,12 +409,7 @@ func (r *Runtime) handleValue(ctx context.Context, m valueMsg) {
 			}
 		}
 	}
-	r.mu.Unlock()
-	r.applyDetector(ctx, actions)
-	if !m.ok {
-		return
-	}
-	r.applyRefs(ctx, m, refs)
+	return refs, actions
 }
 
 // applyCounters applies a counter tag's reading to the running orders and
@@ -498,7 +511,14 @@ func (r *Runtime) OnMachineState(org, asset int, state string, at time.Time) {
 	if r == nil || state == "" || state == "unknown" {
 		return
 	}
+	if actions := r.observeState(org, asset, state, at); len(actions) > 0 {
+		bg.Go("downtime detector", func() { r.applyDetector(context.Background(), actions) })
+	}
+}
+
+func (r *Runtime) observeState(org, asset int, state string, at time.Time) []detAction {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	md := r.detectors[asset]
 	var actions []detAction
 	if md != nil && md.source == "state" && md.org == org {
@@ -506,10 +526,7 @@ func (r *Runtime) OnMachineState(org, asset int, state string, at time.Time) {
 			actions = append(actions, detAction{org, asset, act})
 		}
 	}
-	r.mu.Unlock()
-	if len(actions) > 0 {
-		go r.applyDetector(context.Background(), actions)
-	}
+	return actions
 }
 
 type detAction struct {
@@ -518,15 +535,19 @@ type detAction struct {
 }
 
 func (r *Runtime) tickDetectors(ctx context.Context, now time.Time) {
+	r.applyDetector(ctx, r.dueActions(now))
+}
+
+func (r *Runtime) dueActions(now time.Time) []detAction {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	var actions []detAction
 	for a, md := range r.detectors {
 		for _, act := range md.det.Tick(now) {
 			actions = append(actions, detAction{md.org, a, act})
 		}
 	}
-	r.mu.Unlock()
-	r.applyDetector(ctx, actions)
+	return actions
 }
 
 func (r *Runtime) applyDetector(ctx context.Context, actions []detAction) {
@@ -551,12 +572,23 @@ func (r *Runtime) applyDetector(ctx context.Context, actions []detAction) {
 // active a moment during a switchover, or several behind a balancer) the
 // first stored wins and the other is dropped.
 func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
-	type due struct {
-		org, id int
-		in      SampleInput
+	for _, d := range r.dueSamples(now) {
+		d := d
+		if _, err := r.Store.AddSample(ctx, d.org, d.id, &d.in, "auto", "auto"); err != nil && !errors.Is(err, ErrSlotTaken) {
+			log.Printf("[MES] characteristic %d sample: %v", d.id, err)
+		}
 	}
-	var list []due
+}
+
+type dueSample struct {
+	org, id int
+	in      SampleInput
+}
+
+func (r *Runtime) dueSamples(now time.Time) []dueSample {
+	var list []dueSample
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	for id, cs := range r.chars {
 		c := &cs.c
 		slot := SampleSlot(now, c.IntervalS)
@@ -573,7 +605,7 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 			vals := append([]float64(nil), cs.buf[len(cs.buf)-n:]...)
 			cs.buf = cs.buf[:0]
 			cs.slot = slot
-			list = append(list, due{c.OrgID, id, SampleInput{Values: vals, TakenAt: &at, Slot: &slot}})
+			list = append(list, dueSample{c.OrgID, id, SampleInput{Values: vals, TakenAt: &at, Slot: &slot}})
 		default:
 			cur, ok := cs.latest[*c.TagID]
 			if !ok {
@@ -606,16 +638,10 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 			if c.Chart != spc.C && (size <= 0 || defects > size) {
 				continue // nothing produced in the interval
 			}
-			list = append(list, due{c.OrgID, id, SampleInput{SampleSize: int(size), Defects: defects, TakenAt: &at, Slot: &slot}})
+			list = append(list, dueSample{c.OrgID, id, SampleInput{SampleSize: int(size), Defects: defects, TakenAt: &at, Slot: &slot}})
 		}
 	}
-	r.mu.Unlock()
-	for _, d := range list {
-		d := d
-		if _, err := r.Store.AddSample(ctx, d.org, d.id, &d.in, "auto", "auto"); err != nil && !errors.Is(err, ErrSlotTaken) {
-			log.Printf("[MES] characteristic %d sample: %v", d.id, err)
-		}
-	}
+	return list
 }
 
 // Module keys, as the catalog has them (internal/modules).

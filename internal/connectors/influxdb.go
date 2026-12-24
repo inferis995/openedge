@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
@@ -52,7 +53,7 @@ func NewInfluxDBConnector(db *sql.DB) *InfluxDBConnector {
 		client: netguard.NewClient(15 * time.Second),
 	}
 	c.reload()
-	go c.run()
+	bg.Loop(context.Background(), "influxdb", func(context.Context) { c.run() })
 	return c
 }
 
@@ -105,7 +106,7 @@ func (c *InfluxDBConnector) Write(tagID, orgID int, tagAlias string, value inter
 	c.mu.Unlock()
 
 	if len(buf) >= batchSize {
-		go c.flush()
+		bg.Go("influxdb", c.flush)
 	}
 }
 

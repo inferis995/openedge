@@ -17,6 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
@@ -203,7 +204,7 @@ func DeliverWebhookEvent(db *sql.DB, orgID int, event string, payload interface{
 	}
 
 	for _, h := range hooks {
-		go deliverWithRetry(db, h.id, h.url, h.secret, body)
+		bg.Go("webhook", func() { deliverWithRetry(db, h.id, h.url, h.secret, body) })
 	}
 }
 
@@ -225,7 +226,7 @@ func DeliverWebhookTo(db *sql.DB, orgID, webhookID int, event string, payload in
 	if err != nil {
 		return false
 	}
-	go deliverWithRetry(db, webhookID, url, secret, body)
+	bg.Go("webhook", func() { deliverWithRetry(db, webhookID, url, secret, body) })
 	return true
 }
 

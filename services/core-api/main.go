@@ -181,14 +181,14 @@ func main() {
 	db.BootstrapAdmin(database)
 
 	// Load EU scaling config once at startup, then refresh every 30 s.
-	go func() {
+	bg.Loop(context.Background(), "scaling cache", func(context.Context) {
 		loadScalingCache(database)
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
 		for range t.C {
 			loadScalingCache(database)
 		}
-	}()
+	})
 
 	// Comm_loss from the database clock (survives driver restarts): open and
 	// close silence events every 5 minutes.
@@ -333,7 +333,8 @@ func main() {
 	log.Println("Industrial Edge Middleware - core-api starting...")
 
 	// Create Gin router
-	router := gin.Default()
+	router := gin.New()
+	router.Use(gin.Logger(), recoverRequests())
 	// X-Forwarded-For only from our own proxies: otherwise every client picks
 	// its own IP, and the login rate limit with it.
 	if err := middleware.ConfigureTrustedProxies(router, middleware.TrustedProxies()); err != nil {
@@ -701,7 +702,7 @@ func main() {
 			// A predicted alarm goes where alarms go, once, when it becomes
 			// likely or almost certain.
 			forecastRunner.OnRisk = func(n forecast.RiskNotice) { announceForecastRisk(notifDispatcher, n) }
-			go forecastRunner.Start(context.Background())
+			bg.Loop(context.Background(), "forecast", forecastRunner.Start)
 		}
 		forecastHandler := handlers.NewForecastHandler(database, forecastRunner)
 		forecastGroup := api.Group("/forecast")
@@ -958,7 +959,7 @@ func main() {
 			// enough that nobody loses a night of production over it.
 			gwWatcher := gatewayhealth.NewWatcher(database, gatewayAnnouncer{d: notifDispatcher, db: database},
 				gatewayhealth.Config{Silence: 6 * time.Minute})
-			go gwWatcher.Run(context.Background(), 1*time.Minute)
+			bg.Loop(context.Background(), "gateway watch", func(ctx context.Context) { gwWatcher.Run(ctx, time.Minute) })
 
 			// And the database under all of it. Five minutes: none of the three
 			// things it looks for — a background job that stopped, a saturated
@@ -966,7 +967,7 @@ func main() {
 			// check itself takes a connection from the pool it is reporting on.
 			dbWatcher := dbhealth.NewWatcher(database, dbAnnouncer{d: notifDispatcher},
 				dbhealth.DefaultThresholds())
-			go dbWatcher.Run(context.Background(), 5*time.Minute)
+			bg.Loop(context.Background(), "database watch", func(ctx context.Context) { dbWatcher.Run(ctx, 5*time.Minute) })
 		}
 
 		config := api.Group("/config")
@@ -1002,7 +1003,7 @@ func main() {
 			},
 			MailConfigured: func() bool { return notifications.SMTPConfigured(database) },
 		}
-		go reportService.Start(context.Background())
+		bg.Loop(context.Background(), "scheduled reports", reportService.Start)
 		scheduledReports := handlers.NewScheduledReportsHandler(reportService)
 		reports := api.Group("/reports")
 		reports.Use(middleware.RequireAuth, middleware.OrganizationContext())
@@ -1191,7 +1192,7 @@ func main() {
 			pvGrp.POST("/templates/match", pvTemplates.Match)
 			pvGrp.POST("/templates/synoptic", middleware.RequireRole(models.RoleAdmin), pvTemplates.Synoptic)
 		}
-		go runNightFlowJob(database, nightFlowNode)
+		bg.Loop(context.Background(), "night flow", func(context.Context) { runNightFlowJob(database, nightFlowNode) })
 
 		// The Unified Namespace explorer and the machines' state (core):
 		// docs/adr/0001-unified-namespace.md, services/core-api/uns_explorer.go.
@@ -1310,7 +1311,7 @@ func main() {
 		// Cron worker OEE: ogni ora salva snapshot per profilo; a
 		// mezzanotte UTC aggrega in snapshot giornaliero. Ogni 5 minuti
 		// valuta le alert rules. Goroutine dedicata, niente cron lib.
-		go runOEECronWorker(database, oeeHandler, notifDispatcher)
+		bg.Loop(context.Background(), "oee snapshots", func(context.Context) { runOEECronWorker(database, oeeHandler, notifDispatcher) })
 
 		// The machines' state, OEE and shift on the namespace (_state, _oee).
 		startMachineEvents(database, unsPublisher, redisClient, oeeHandler)
@@ -1322,7 +1323,7 @@ func main() {
 		// the organizations that switched the module off.
 		energyService := newEnergyService(database, haNode)
 		energyService.Pub = unsPublisher
-		go energyService.Start(context.Background())
+		bg.Loop(context.Background(), "energy", energyService.Start)
 		energyHandler := handlers.NewEnergyHandler(energyService)
 		energyGrp := api.Group("/energy")
 		energyGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Energy))
@@ -1372,7 +1373,7 @@ func main() {
 		// The outbound policy of the connectors and webhooks
 		// (internal/netguard): outbound_block_private, read again every
 		// 30 s so a change made on another core-api applies here.
-		go netguard.Watch(context.Background(), database, 30*time.Second)
+		bg.Loop(context.Background(), "outbound policy", func(ctx context.Context) { netguard.Watch(ctx, database, 30*time.Second) })
 		// Custom fields and the item master (docs/modules/CUSTOM_FIELDS.md): before
 		// the MES and the CMMS, whose records carry them.
 		registerCustomFields(router, database)

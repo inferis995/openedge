@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 )
@@ -103,6 +105,16 @@ func newCloudClient(cfg *CloudMQTTConfig, commands *realtimeShards, db *sql.DB, 
 		})
 	})
 	return c
+}
+
+// recoverRequests answers 500 when a handler panics, and reports the panic
+// like those of the background work (see internal/bg): by route in the
+// counter, with the stack and without the request's headers in the log.
+func recoverRequests() gin.HandlerFunc {
+	return gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, r interface{}) {
+		bg.Recovered("http "+c.Request.Method+" "+c.FullPath(), r)
+		c.AbortWithStatus(http.StatusInternalServerError)
+	})
 }
 
 // newHTTPServer is the API's server.

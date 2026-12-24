@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -91,7 +92,7 @@ func registerSequences(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Cl
 	if d, err := time.ParseDuration(os.Getenv("OPENEDGE_SEQUENCES_TICK")); err == nil && d >= 100*time.Millisecond {
 		interval = d
 	}
-	go engine.Run(context.Background(), interval)
+	bg.Loop(context.Background(), "sequences", func(ctx context.Context) { engine.Run(ctx, interval) })
 }
 
 // sequenceWrite writes through the platform's write path, to a tag of the

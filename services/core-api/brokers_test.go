@@ -7,12 +7,16 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
@@ -215,5 +219,19 @@ func TestHTTPServerTimeouts(t *testing.T) {
 	defer func() { _ = res.Body.Close() }()
 	if body, err := io.ReadAll(res.Body); err != nil || len(body) != 6 {
 		t.Errorf("a long transfer was cut: %q %v", body, err)
+	}
+}
+
+// A handler that panics answers 500 and is counted under its route.
+func TestAPanicInAHandlerIsCounted(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(recoverRequests())
+	r.GET("/api/broken/:id", func(*gin.Context) { panic("boom") })
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/broken/7", nil))
+	n := testutil.ToFloat64(telemetry.PanicsRecovered.WithLabelValues("http GET /api/broken/:id"))
+	if w.Code != http.StatusInternalServerError || n != 1 {
+		t.Fatalf("answered %d, counted %v", w.Code, n)
 	}
 }

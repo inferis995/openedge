@@ -147,11 +147,12 @@ func publishWorkflowTransition(db *sql.DB, t *workflow.Transition) {
 		alarms.ActUnshelve: "alarm.unshelved", alarms.ActReturnToService: "alarm.unshelved", alarms.ActEscalate: "alarm.escalated",
 	}[t.Action]
 	if hook != "" {
-		go handlers.DeliverWebhookEvent(db, t.OrgID, hook, map[string]interface{}{
+		payload := map[string]interface{}{
 			"alarm_id": t.EventID, "tag_id": t.TagID, "state": t.State, "previous_state": t.Previous, "transition": t.Action,
 			"priority": t.Priority, "severity": t.Severity, "message": t.Message, "by": t.By, "comment": t.Comment,
 			"escalation_level": t.Level, "occurred_at": t.At.UTC(),
-		})
+		}
+		bg.Go("webhook", func() { handlers.DeliverWebhookEvent(db, t.OrgID, hook, payload) })
 	}
 }
 

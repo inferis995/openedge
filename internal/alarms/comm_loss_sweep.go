@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"log"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 )
 
 // StartCommLossSweep opens and closes comm_loss events from the database
@@ -19,7 +21,7 @@ import (
 // Both writers use the same open-row guard, so driver and sweep converge
 // instead of duplicating.
 func StartCommLossSweep(db *sql.DB, interval time.Duration, stop <-chan struct{}) {
-	go func() {
+	bg.Loop(context.Background(), "comm loss sweep", func(context.Context) {
 		t := time.NewTicker(interval)
 		defer t.Stop()
 		for {
@@ -32,7 +34,7 @@ func StartCommLossSweep(db *sql.DB, interval time.Duration, stop <-chan struct{}
 			case <-t.C:
 			}
 		}
-	}()
+	})
 }
 
 func commLossSweep(db *sql.DB) error {
