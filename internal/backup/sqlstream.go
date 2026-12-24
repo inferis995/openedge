@@ -203,6 +203,8 @@ func (f *sqlFilter) known(role string) bool {
 }
 
 // line handles one whole line.
+//
+//nolint:gocyclo // one rule per kind of line
 func (f *sqlFilter) line(line []byte) error {
 	if f.table != "" {
 		if bytes.Equal(bytes.TrimRight(line, "\r\n"), []byte(`\.`)) {

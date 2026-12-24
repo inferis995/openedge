@@ -185,7 +185,7 @@ func TestBackupNames(t *testing.T) {
 
 func TestNormalize(t *testing.T) {
 	t.Setenv("ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef")
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // what age-keygen makes
 	got, err := Normalize(map[string]string{
 		KeyEnabled: "true", KeySchedule: " 30 2 * * 1-5 ", KeyRetention: "7", KeyAgeRecipient: id.Recipient().String(), KeyTest: "weekly",
 		KeyS3Enabled: "true", KeyS3Bucket: "b", KeyS3Prefix: "/a/b/", KeyS3SecretKey: "s3cret", KeyS3Addressing: "",
@@ -365,5 +365,23 @@ func TestInspectSaysWhatIsWrong(t *testing.T) {
 	}
 	if _, err := Inspect(filepath.Join(dir, "missing"), ""); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("%v", err)
+	}
+}
+
+// A changed byte can turn the text into something the filter refuses: the
+// administrator must read that the file is damaged, not that it is suspect.
+func TestInspectSaysDamaged(t *testing.T) {
+	sql := []byte("--\n-- PostgreSQL database dump\n--\nCOPY public.tags (id) FROM PROGRAM 'x';\n-- PostgreSQL database dump complete\n")
+	whole := gz(t, sql)
+	broken := bytes.Clone(whole)
+	broken[len(broken)-6] ^= 0xff // the checksum
+	for want, content := range map[string][]byte{"refused": whole, "damaged": broken} {
+		path := filepath.Join(t.TempDir(), "x.sql.gz")
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := inspect(path, nil, nil, nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v, want %q", err, want)
+		}
 	}
 }

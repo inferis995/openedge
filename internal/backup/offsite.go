@@ -88,7 +88,7 @@ func (r *remote) upload(ctx context.Context, file, sum string, onPct func(int)) 
 	if onPct != nil {
 		opts.Progress = &meter{r: neverEnding{}, total: st.Size(), on: onPct}
 	}
-	if _, err := r.cl.FPutObject(ctx, r.s.Bucket, key, file, opts); err != nil {
+	if _, err = r.cl.FPutObject(ctx, r.s.Bucket, key, file, opts); err != nil {
 		return "", explainS3(err)
 	}
 	got, err := r.cl.StatObject(ctx, r.s.Bucket, key, minio.StatObjectOptions{})
@@ -209,7 +209,7 @@ func (r *remote) download(ctx context.Context, name, dst string, onPct func(int)
 func (r *remote) test(ctx context.Context) (deleteRefused bool, err error) {
 	key := r.key(fmt.Sprintf("openedge-connection-test-%d.txt", time.Now().UnixNano()))
 	body := []byte("OpenEdge backup: connection test\n")
-	if _, err := r.cl.PutObject(ctx, r.s.Bucket, key, bytes.NewReader(body), int64(len(body)),
+	if _, err = r.cl.PutObject(ctx, r.s.Bucket, key, bytes.NewReader(body), int64(len(body)),
 		minio.PutObjectOptions{ContentType: "text/plain", SendContentMd5: true}); err != nil {
 		return false, explainS3(err)
 	}

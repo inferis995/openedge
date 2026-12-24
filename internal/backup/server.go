@@ -226,12 +226,12 @@ func serverFree(ctx context.Context, d *sql.DB) (free int64, ok bool) {
 		return 0, false
 	}
 	defer func() { _ = conn.Close() }()
-	if _, err := conn.ExecContext(ctx, `CREATE TEMP TABLE oe_df (line text)`); err != nil {
+	if _, err = conn.ExecContext(ctx, `CREATE TEMP TABLE oe_df (line text)`); err != nil {
 		return 0, false
 	}
 	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), `DROP TABLE IF EXISTS oe_df`) }()
 	// The working directory of a backend is the data directory.
-	if _, err := conn.ExecContext(ctx, `COPY oe_df FROM PROGRAM 'df -Pk .'`); err != nil {
+	if _, err = conn.ExecContext(ctx, `COPY oe_df FROM PROGRAM 'df -Pk .'`); err != nil {
 		return 0, false
 	}
 	rows, err := conn.QueryContext(ctx, `SELECT line FROM oe_df`)

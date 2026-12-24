@@ -107,8 +107,8 @@ func (h *BackupHandler) answer(c *gin.Context, job *backup.Job, done <-chan stru
 func (h *BackupHandler) ExportBackup(c *gin.Context) {
 	_, by := recipesActor(c)
 	job, done, err := h.engine.Backup(backup.KindManual, by)
-	if job, ok := h.answer(c, job, done, err); ok {
-		h.send(c, job.Filename, by)
+	if ended, ok := h.answer(c, job, done, err); ok {
+		h.send(c, ended.Filename, by)
 	}
 }
 
@@ -116,8 +116,8 @@ func (h *BackupHandler) ExportBackup(c *gin.Context) {
 func (h *BackupHandler) RunBackupNow(c *gin.Context) {
 	_, by := recipesActor(c)
 	job, done, err := h.engine.Backup(backup.KindManual, by)
-	if job, ok := h.answer(c, job, done, err); ok {
-		c.JSON(http.StatusOK, gin.H{"status": "success", "filename": job.Filename, "size_bytes": job.SizeBytes, "job": job})
+	if ended, ok := h.answer(c, job, done, err); ok {
+		c.JSON(http.StatusOK, gin.H{"status": "success", "filename": ended.Filename, "size_bytes": ended.SizeBytes, "job": ended})
 	}
 }
 
@@ -125,8 +125,8 @@ func (h *BackupHandler) RunBackupNow(c *gin.Context) {
 func (h *BackupHandler) RunRestoreTest(c *gin.Context) {
 	_, by := recipesActor(c)
 	job, done, err := h.engine.Test(by)
-	if job, ok := h.answer(c, job, done, err); ok {
-		c.JSON(http.StatusOK, gin.H{"status": "success", "job": job})
+	if ended, ok := h.answer(c, job, done, err); ok {
+		c.JSON(http.StatusOK, gin.H{"status": "success", "job": ended})
 	}
 }
 

@@ -24,6 +24,7 @@ func parseRecipients(s string) ([]age.Recipient, error) {
 			return nil, errors.New("this is the private key: keep it off the server and enter the public one (age1…)")
 		}
 	}
+	//nolint:staticcheck // both kinds of key: age-keygen still makes the classic one
 	rs, err := age.ParseRecipients(strings.NewReader(strings.Join(keys, "\n")))
 	if err != nil {
 		return nil, errors.New("not an age public key (it starts with age1…, see age-keygen)")
@@ -64,12 +65,14 @@ func throwaway(rs []age.Recipient) (age.Recipient, age.Identity, error) {
 			if err != nil {
 				return nil, nil, err
 			}
-			return id.Recipient(), id, nil
+			to := id.Recipient()
+			return to, id, nil
 		}
 	}
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateX25519Identity() //nolint:staticcheck // the kind of key the recipients have
 	if err != nil {
 		return nil, nil, fmt.Errorf("generating the verification key: %w", err)
 	}
-	return id.Recipient(), id, nil
+	to := id.Recipient()
+	return to, id, nil
 }

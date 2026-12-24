@@ -49,7 +49,7 @@ type made struct {
 // disk — never the SQL in clear on it, never the whole of anything in memory —
 // under a hidden name, then read back from the disk to its last byte, and only
 // then given its name.
-func (e *Engine) dump(ctx context.Context, s Settings, progress func(phase string, pct int)) (*made, error) {
+func (e *Engine) dump(ctx context.Context, s *Settings, progress func(phase string, pct int)) (*made, error) {
 	if err := os.MkdirAll(e.Dir, 0o750); err != nil {
 		return nil, fmt.Errorf("creating the backup folder: %w", err)
 	}
@@ -257,7 +257,10 @@ func (e *Engine) lastSize(ctx context.Context) int64 {
 // Room says whether the backup folder can take n more bytes.
 func (e *Engine) Room(n int64) error {
 	free, err := FreeBytes(e.Dir)
-	if err != nil || n+minFree <= int64(min(free, 1<<62)) {
+	if err != nil {
+		return nil //nolint:nilerr // unknown is not insufficient
+	}
+	if n+minFree <= int64(min(free, 1<<62)) {
 		return nil
 	}
 	return fmt.Errorf("%w: the backup folder %s has %s free and the file needs %s",

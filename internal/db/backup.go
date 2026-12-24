@@ -74,7 +74,7 @@ func retireBackupSettings(ctx context.Context, db backupDB) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	var there bool
-	if err := tx.QueryRowContext(ctx, `SELECT to_regclass('backup_settings') IS NOT NULL`).Scan(&there); err != nil || !there {
+	if err = tx.QueryRowContext(ctx, `SELECT to_regclass('backup_settings') IS NOT NULL`).Scan(&there); err != nil || !there {
 		return err
 	}
 	var enabled bool

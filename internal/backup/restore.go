@@ -73,6 +73,8 @@ var ErrNoSpace = errors.New("not enough disk space")
 
 // load restores a backup into a new database and proves that it is good. The
 // live database is only read. On error the new database is dropped.
+//
+//nolint:gocyclo // the steps of docs/deploy/BACKUP.md, one after the other
 func (e *Engine) load(ctx context.Context, t *target) (rep *Report, err error) {
 	start := e.now()
 	report := t.progress
@@ -115,10 +117,10 @@ func (e *Engine) load(ctx context.Context, t *target) (rep *Report, err error) {
 
 	// 3. A new, empty database.
 	report(PhaseCreate, 0)
-	if err := e.dropLeftovers(ctx, admin); err != nil {
+	if err = e.dropLeftovers(ctx, admin); err != nil {
 		return rep, err
 	}
-	if err := e.createLike(ctx, admin, t.name); err != nil {
+	if err = e.createLike(ctx, admin, t.name); err != nil {
 		return rep, fmt.Errorf("creating the new database: %w", err)
 	}
 	defer func() {
@@ -244,6 +246,11 @@ func inspect(path string, ids []age.Identity, tee io.Writer, onPct func(int)) (*
 	defer func() { _ = o.Close() }()
 	info, err := newSQLFilter(o, nil).Run()
 	if err != nil {
+		// Garbage in the text may be a damaged file, and the checksum that
+		// says so comes at its end.
+		if _, derr := io.Copy(io.Discard, o); derr != nil {
+			return nil, fmt.Errorf("the file is damaged: %w", derr)
+		}
 		return nil, err
 	}
 	info.Encrypted = o.Encrypted

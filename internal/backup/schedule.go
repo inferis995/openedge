@@ -383,7 +383,7 @@ func (e *Engine) Overview(ctx context.Context) (*Overview, error) {
 		return nil, err
 	}
 	if s.Enabled {
-		if next, err := nextBackup(&s, last, Location()); err == nil && !next.IsZero() {
+		if next, nerr := nextBackup(&s, last, Location()); nerr == nil && !next.IsZero() {
 			o.NextRun = &next
 		}
 	}

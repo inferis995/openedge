@@ -149,7 +149,7 @@ func (e *Engine) lockName() string { return "backup:" + e.Conn.Database }
 
 // begin starts work in the background, or says ErrBusy. The returned channel
 // is closed when it is over.
-func (e *Engine) begin(j Job, limit time.Duration, work func(ctx context.Context) error) (*Job, <-chan struct{}, error) {
+func (e *Engine) begin(j *Job, limit time.Duration, work func(ctx context.Context) error) (*Job, <-chan struct{}, error) {
 	e.mu.Lock()
 	if e.job != nil && e.job.Status == StatusRunning {
 		e.mu.Unlock()
@@ -157,7 +157,7 @@ func (e *Engine) begin(j Job, limit time.Duration, work func(ctx context.Context
 	}
 	prev := e.job
 	j.Status, j.StartedAt, j.Node, j.done = StatusRunning, e.now(), e.Node, make(chan struct{})
-	e.job = &j
+	e.job = j
 	e.mu.Unlock()
 
 	giveUp := func(err error) (*Job, <-chan struct{}, error) {
@@ -177,7 +177,7 @@ func (e *Engine) begin(j Job, limit time.Duration, work func(ctx context.Context
 		defer cancel()
 		defer func() { _ = admin.Close() }()
 		got, err := cluster.Exclusive(ctx, admin, e.lockName(), func(ctx context.Context) {
-			id, ierr := e.insertRun(ctx, &j)
+			id, ierr := e.insertRun(ctx, j)
 			if ierr != nil {
 				started <- fmt.Errorf("the database does not accept the operation: %w", ierr)
 				return
@@ -274,8 +274,8 @@ func (e *Engine) Backup(kind, by string) (*Job, <-chan struct{}, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return e.begin(Job{Kind: kind, RequestedBy: by}, backupLimit, func(ctx context.Context) error {
-		_, err := e.backup(ctx, s, kind)
+	return e.begin(&Job{Kind: kind, RequestedBy: by}, backupLimit, func(ctx context.Context) error {
+		_, err := e.backup(ctx, &s, kind)
 		return err
 	})
 }
@@ -283,7 +283,7 @@ func (e *Engine) Backup(kind, by string) (*Job, <-chan struct{}, error) {
 // backup writes one file, catalogs it, copies it off site and removes what is
 // too old: in this order, so that nothing is deleted before its successor is
 // safe.
-func (e *Engine) backup(ctx context.Context, s Settings, kind string) (*made, error) {
+func (e *Engine) backup(ctx context.Context, s *Settings, kind string) (*made, error) {
 	e.CleanPartials()
 	m, err := e.dump(ctx, s, e.progress)
 	if err != nil {
@@ -301,7 +301,7 @@ func (e *Engine) backup(ctx context.Context, s Settings, kind string) (*made, er
 	}
 	var problems []string
 	if s.S3.Enabled {
-		if err := e.copyOffSite(ctx, &s); err != nil {
+		if err := e.copyOffSite(ctx, s); err != nil {
 			problems = append(problems, "the copy to the S3 storage failed: "+err.Error())
 		}
 	}
@@ -390,7 +390,7 @@ func (e *Engine) Restore(src Source, identity, by string) (*Job, <-chan struct{}
 		}
 		_ = o.Close()
 	}
-	return e.begin(Job{Kind: KindRestore, Filename: name, RequestedBy: by}, restoreLimit, func(ctx context.Context) error {
+	return e.begin(&Job{Kind: KindRestore, Filename: name, RequestedBy: by}, restoreLimit, func(ctx context.Context) error {
 		if src.File == "" {
 			defer func() { _ = os.Remove(path) }()
 		}
@@ -407,7 +407,7 @@ func (e *Engine) Restore(src Source, identity, by string) (*Job, <-chan struct{}
 func (e *Engine) restore(ctx context.Context, path, name string, ids []age.Identity) error {
 	rep, err := e.load(ctx, &target{
 		path: path, ids: ids, name: e.dbName(restoreInfix, e.now().In(Location())),
-		databaseBytes: e.catalogued(ctx, name), progress: e.progress,
+		databaseBytes: e.sizeOfSource(ctx, name), progress: e.progress,
 	})
 	e.update(func(j *Job) { j.Report = rep })
 	if err != nil {
@@ -434,7 +434,7 @@ func (e *Engine) restore(ctx context.Context, path, name string, ids []age.Ident
 	j.Report = rep
 	// The dump was taken while its own backup ran, and says so: that one ended
 	// well, or there would be no file.
-	if _, err := e.DB.ExecContext(ctx, `UPDATE backup_runs SET status = 'ok', finished_at = started_at, filename = $1, size_bytes = NULLIF($2, 0)
+	if _, err = e.DB.ExecContext(ctx, `UPDATE backup_runs SET status = 'ok', finished_at = started_at, filename = $1, size_bytes = NULLIF($2, 0)
 		WHERE status = 'running' AND kind IN ('scheduled', 'manual')`, name, j.SizeBytes); err != nil {
 		log.Printf("[BACKUP] recording the backup this database came from: %v", err)
 	}
@@ -491,8 +491,8 @@ func (e *Engine) Test(by string) (*Job, <-chan struct{}, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return e.begin(Job{Kind: KindTest, RequestedBy: by}, testLimit, func(ctx context.Context) error {
-		err := e.test(ctx, s)
+	return e.begin(&Job{Kind: KindTest, RequestedBy: by}, testLimit, func(ctx context.Context) error {
+		err := e.test(ctx, &s)
 		if err != nil && errors.Is(err, ErrNoSpace) {
 			return &skipped{reason: err.Error()}
 		}
@@ -503,7 +503,7 @@ func (e *Engine) Test(by string) (*Job, <-chan struct{}, error) {
 	})
 }
 
-func (e *Engine) test(ctx context.Context, s Settings) error {
+func (e *Engine) test(ctx context.Context, s *Settings) error {
 	name, ids := e.testable(ctx)
 	if name == "" {
 		m, err := e.backup(ctx, s, KindManual)
@@ -522,7 +522,7 @@ func (e *Engine) test(ctx context.Context, s Settings) error {
 	e.update(func(j *Job) { j.Filename, j.SizeBytes = name, st.Size() })
 	rep, err := e.load(ctx, &target{
 		path: path, ids: ids, test: true, name: e.dbName(testInfix, e.now().In(Location())),
-		databaseBytes: e.catalogued(ctx, name), progress: e.progress,
+		databaseBytes: e.sizeOfSource(ctx, name), progress: e.progress,
 	})
 	e.update(func(j *Job) { j.Report = rep })
 	if err != nil {

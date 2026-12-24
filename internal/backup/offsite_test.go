@@ -162,6 +162,7 @@ func storage(t *testing.T) (S3Settings, *fakeS3) {
 	return s, f
 }
 
+//nolint:gocyclo // one scenario against a storage, step by step
 func TestOffSiteStorage(t *testing.T) {
 	s, _ := storage(t)
 	ctx := context.Background()
@@ -169,19 +170,19 @@ func TestOffSiteStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if refused, err := r.test(ctx); err != nil || refused {
-		t.Fatalf("connection test: %v, delete refused: %v", err, refused)
+	if refused, terr := r.test(ctx); terr != nil || refused {
+		t.Fatalf("connection test: %v, delete refused: %v", terr, refused)
 	}
 
 	dir := t.TempDir()
 	name := FileName("industrial_edge", time.Now(), false)
 	path := filepath.Join(dir, name)
 	content := bytes.Repeat([]byte("history "), 1<<16)
-	if err := os.WriteFile(path, content, 0o600); err != nil {
+	if err = os.WriteFile(path, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum, _ := Checksum(path)
-	if _, err := r.upload(ctx, path, sum, nil); err != nil {
+	if _, err = r.upload(ctx, path, sum, nil); err != nil {
 		t.Fatal(err)
 	}
 	files, err := r.list(ctx)
@@ -288,11 +289,11 @@ func TestOffSiteNewestIsByName(t *testing.T) {
 	newest, older := FileName("db", now, false), FileName("db", now.Add(-48*time.Hour), false)
 	for _, name := range []string{newest, older} {
 		path := filepath.Join(t.TempDir(), name)
-		if err := os.WriteFile(path, []byte(name), 0o600); err != nil {
+		if err = os.WriteFile(path, []byte(name), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		sum, _ := Checksum(path)
-		if _, err := r.upload(ctx, path, sum, nil); err != nil {
+		if _, err = r.upload(ctx, path, sum, nil); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(1100 * time.Millisecond) // S3 dates have seconds
@@ -301,8 +302,8 @@ func TestOffSiteNewestIsByName(t *testing.T) {
 	if err != nil || len(files) != 2 || files[0].Name != newest {
 		t.Fatalf("%+v, %v", files, err)
 	}
-	if n, err := r.prune(ctx, now.AddDate(1, 0, 0), 24*time.Hour); err != nil || n != 1 {
-		t.Fatalf("pruned %d, %v", n, err)
+	if n, perr := r.prune(ctx, now.AddDate(1, 0, 0), 24*time.Hour); perr != nil || n != 1 {
+		t.Fatalf("pruned %d, %v", n, perr)
 	}
 	if files, err = r.list(ctx); err != nil || len(files) != 1 || files[0].Name != newest {
 		t.Errorf("left: %+v, %v", files, err)

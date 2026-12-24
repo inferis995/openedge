@@ -112,9 +112,9 @@ func (e *Engine) catalog(ctx context.Context, m *made, kind string) error {
 	return err
 }
 
-// catalogued is the size of the database a backup was made from, 0 when the
+// sizeOfSource is the size of the database a backup was made from, 0 when the
 // catalog does not know it.
-func (e *Engine) catalogued(ctx context.Context, name string) int64 {
+func (e *Engine) sizeOfSource(ctx context.Context, name string) int64 {
 	var n sql.NullInt64
 	_ = e.DB.QueryRowContext(ctx, `SELECT db_bytes FROM backup_catalog WHERE filename = $1`, name).Scan(&n)
 	return n.Int64

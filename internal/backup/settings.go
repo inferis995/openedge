@@ -118,6 +118,8 @@ func Location() *time.Location {
 // LoadSettings reads the settings. A value that cannot be read (there is a
 // validation on save, not on the database) falls back to its default rather
 // than turning the backup off.
+//
+//nolint:gocyclo // one case per setting
 func LoadSettings(ctx context.Context, db *sql.DB) (Settings, error) {
 	s := Settings{
 		Enabled: true, Schedule: DefaultSchedule, RetentionDays: DefaultRetention, Test: TestMonthly,
@@ -194,6 +196,8 @@ func invalid(format string, a ...any) error {
 // returns them as they are stored: trimmed, the S3 secret encrypted. An empty
 // secret is dropped (the page never receives the stored one, so an empty
 // field means "as it is"). Nothing is written when one of them is wrong.
+//
+//nolint:gocyclo // one rule per setting
 func Normalize(in map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(in))
 	for k, v := range in {

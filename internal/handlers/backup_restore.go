@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -126,7 +127,7 @@ func (h *BackupHandler) AppendUpload(c *gin.Context) {
 		return
 	}
 	defer func() { _ = f.Close() }()
-	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+	if _, err = f.Seek(offset, io.SeekStart); err != nil {
 		backupError(c, err)
 		return
 	}
@@ -227,7 +228,7 @@ func (h *BackupHandler) ImportRestore(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "A multipart form with a file field is required"})
 		return
 	}
-	if err := h.engine.Room(max(c.Request.ContentLength, 0)); err != nil {
+	if err = h.engine.Room(max(c.Request.ContentLength, 0)); err != nil {
 		backupError(c, err)
 		return
 	}
@@ -241,8 +242,8 @@ func (h *BackupHandler) ImportRestore(c *gin.Context) {
 		}
 	}()
 	for {
-		p, err := parts.NextPart()
-		if errors.Is(err, io.EOF) {
+		var p *multipart.Part
+		if p, err = parts.NextPart(); errors.Is(err, io.EOF) {
 			break
 		}
 		if err == nil {
@@ -274,8 +275,8 @@ func (h *BackupHandler) ImportRestore(c *gin.Context) {
 	_, by := recipesActor(c)
 	job, done, err := h.engine.Restore(backup.Source{Upload: path, Name: name}, identity, by)
 	keep = err == nil // the engine's now
-	if job, ok := h.answer(c, job, done, err); ok {
-		c.JSON(http.StatusOK, gin.H{"message": "Restore completed successfully", "job": job})
+	if ended, ok := h.answer(c, job, done, err); ok {
+		c.JSON(http.StatusOK, gin.H{"message": "Restore completed successfully", "job": ended})
 	}
 }
 

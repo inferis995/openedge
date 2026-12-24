@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -153,7 +154,7 @@ func TestTheBackupCanBeRestored(t *testing.T) {
 		t.Fatalf("the newest backup does not restore: %s %s %v", now.Job.Status, now.Job.Message, c)
 	}
 	var left int
-	if err := db.QueryRow(`SELECT count(*) FROM pg_database WHERE datname LIKE '%\_restoretest\_%'`).Scan(&left); err != nil || left != 0 {
+	if err := db.QueryRowContext(context.Background(), `SELECT count(*) FROM pg_database WHERE datname LIKE '%\_restoretest\_%'`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d temporary databases left (%v)", left, err)
 	}
 }

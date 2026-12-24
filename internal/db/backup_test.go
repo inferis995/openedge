@@ -12,6 +12,8 @@ import (
 // What the hidden table had in force must go on after the upgrade, once, and
 // never against what the administrator set on the page. Against a Postgres
 // (OPENEDGE_TEST_DSN), in a schema of its own.
+//
+//nolint:gocyclo // one scenario against Postgres, step by step
 func TestRetireBackupSettings(t *testing.T) {
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")
 	if dsn == "" {

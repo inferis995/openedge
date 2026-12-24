@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -33,7 +34,7 @@ func backupRouter(t *testing.T) (*BackupHandler, *gin.Engine, string) {
 
 func call(r http.Handler, method, url, body string) (int, map[string]any) {
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(method, url, strings.NewReader(body)))
+	r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), method, url, strings.NewReader(body)))
 	out := map[string]any{}
 	_ = json.Unmarshal(w.Body.Bytes(), &out)
 	return w.Code, out
@@ -106,7 +107,7 @@ func TestUploadLimit(t *testing.T) {
 func TestRestoreRequestIsNotQuoted(t *testing.T) {
 	_, r, _ := backupRouter(t)
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/start", strings.NewReader(`{"identity": AGE-SECRET-KEY-1XYZ}`)))
+	r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/start", strings.NewReader(`{"identity": AGE-SECRET-KEY-1XYZ}`)))
 	if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "AGE") {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}

@@ -57,7 +57,9 @@ func startBackups(api, system *gin.RouterGroup, database *sql.DB, cfg *db.Config
 	e.Start(ctx)
 
 	h := handlers.NewBackupHandler(database, e)
-	h.EnsureTimescaleDBStructures()
+	if err := h.EnsureTimescaleDBStructures(); err != nil {
+		log.Printf("Warning: TimescaleDB structures: %v", err)
+	}
 	admin := system.Group("", middleware.RequireGlobalAdmin())
 	admin.GET("/backup", h.ExportBackup)
 	admin.GET("/backup/status", h.Status)

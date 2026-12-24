@@ -89,26 +89,26 @@ func newRigAt(t *testing.T, extension string) *rig {
 	t.Cleanup(func() { _ = admin.Close() })
 	var version int
 	r := &rig{t: t}
-	if err := admin.QueryRowContext(ctx, `SELECT current_setting('server_version_num')::int / 10000,
+	if err = admin.QueryRowContext(ctx, `SELECT current_setting('server_version_num')::int / 10000,
 		EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb')`).Scan(&version, &r.timescale); err != nil {
 		t.Fatal(err)
 	}
 	for _, tool := range []string{"pg_dump", "psql"} {
-		out, err := exec.CommandContext(ctx, tool, "--version").Output()
-		if err != nil {
+		out, verr := exec.CommandContext(ctx, tool, "--version").Output()
+		if verr != nil {
 			t.Skipf("%s is not installed", tool)
 		}
-		if m := psqlVersion.FindSubmatch(out); m == nil || string(m[1]) < strconv.Itoa(version) {
+		if m := psqlVersion.FindSubmatch(out); len(m) < 2 || string(m[1]) < strconv.Itoa(version) {
 			t.Skipf("%s is older than the server: %s", tool, out)
 		}
 	}
-	if _, err := admin.ExecContext(ctx, `CREATE DATABASE `+c.Database+` TEMPLATE template0`); err != nil {
+	if _, err = admin.ExecContext(ctx, `CREATE DATABASE `+c.Database+` TEMPLATE template0`); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		rows, err := admin.QueryContext(ctx, `SELECT datname FROM pg_database WHERE starts_with(datname, $1)`, c.Database)
-		if err != nil {
-			t.Error(err)
+		rows, qerr := admin.QueryContext(ctx, `SELECT datname FROM pg_database WHERE starts_with(datname, $1)`, c.Database)
+		if qerr != nil {
+			t.Error(qerr)
 			return
 		}
 		var names []string
@@ -119,7 +119,7 @@ func newRigAt(t *testing.T, extension string) *rig {
 		}
 		_ = rows.Close()
 		for _, n := range names {
-			if _, err := admin.ExecContext(ctx, `DROP DATABASE `+quoteIdent(n)+` WITH (FORCE)`); err != nil {
+			if _, err = admin.ExecContext(ctx, `DROP DATABASE `+quoteIdent(n)+` WITH (FORCE)`); err != nil {
 				t.Error(err)
 			}
 		}
@@ -205,6 +205,7 @@ func (r *rig) databases() string {
 	return strings.TrimSpace(strings.Join(out, " "))
 }
 
+//nolint:gocyclo // one scenario against Postgres, step by step
 func TestBackupAndRestore(t *testing.T) {
 	r := newRig(t)
 	j := r.wait(r.e.Backup(KindManual, "admin"))
@@ -224,7 +225,7 @@ func TestBackupAndRestore(t *testing.T) {
 	history := r.count(`SELECT count(*) FROM tag_history`)
 	note := func() string {
 		var s string
-		if err := r.db.QueryRowContext(context.Background(), `SELECT notes FROM users WHERE username = 'admin'`).Scan(&s); err != nil {
+		if err = r.db.QueryRowContext(context.Background(), `SELECT notes FROM users WHERE username = 'admin'`).Scan(&s); err != nil {
 			t.Fatal(err)
 		}
 		return s
@@ -255,8 +256,8 @@ func TestBackupAndRestore(t *testing.T) {
 		t.Errorf("migrated %q before the swap, services told: %v", migrated, told)
 	}
 	// The dump holds the record of its own backup, still running.
-	if last, err := r.e.lastRun(context.Background(), `kind = 'manual'`); err != nil || last == nil || last.Status != StatusOK || last.Filename != list[0].Filename {
-		t.Errorf("after the restore the backup it came from is %+v (%v)", last, err)
+	if last, lerr := r.e.lastRun(context.Background(), `kind = 'manual'`); lerr != nil || last == nil || last.Status != StatusOK || last.Filename != list[0].Filename {
+		t.Errorf("after the restore the backup it came from is %+v (%v)", last, lerr)
 	}
 	if n := r.count(`SELECT count(*) FROM backup_runs WHERE kind = 'restore' AND status = 'ok' AND requested_by = 'admin'`); n != 1 {
 		t.Error("the restore is not recorded in the restored database")
@@ -450,11 +451,11 @@ func TestDamagedFilesLeaveTheLiveDatabaseAlone(t *testing.T) {
 
 func TestEncryptedBackup(t *testing.T) {
 	r := newRig(t)
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateX25519Identity() //nolint:staticcheck // what age-keygen makes
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := age.GenerateX25519Identity()
+	other, _ := age.GenerateX25519Identity() //nolint:staticcheck // what age-keygen makes
 	r.exec(`INSERT INTO global_settings (key, value) VALUES ('backup_age_recipient', '` + id.Recipient().String() + `')
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
 	j := r.wait(r.e.Backup(KindManual, ""))
@@ -516,7 +517,7 @@ func TestSwapWhileInUse(t *testing.T) {
 					return
 				default:
 				}
-				_, err := d.Exec(`INSERT INTO tag_history VALUES (NOW(), 1, 1)`)
+				_, err := d.ExecContext(context.Background(), `INSERT INTO tag_history VALUES (NOW(), 1, 1)`)
 				if err == nil && swapped.Load() {
 					after.Add(1)
 				}
@@ -547,11 +548,11 @@ func TestOneAtATime(t *testing.T) {
 	r := newRig(t)
 	other := &Engine{DB: r.db, Conn: r.e.Conn, Dir: r.e.Dir, Node: "b"}
 	// A lock of the table keeps pg_dump waiting.
-	tx, err := r.db.Begin()
+	tx, err := r.db.BeginTx(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(`LOCK TABLE users IN ACCESS EXCLUSIVE MODE`); err != nil {
+	if _, err = tx.ExecContext(context.Background(), `LOCK TABLE users IN ACCESS EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
 	_, done, err := r.e.Backup(KindManual, "")
@@ -571,6 +572,7 @@ func TestOneAtATime(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one scenario against Postgres, step by step
 func TestRetentionAndCatalog(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -648,7 +650,7 @@ func TestFollowRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = admin.Close() }()
-	if _, err := admin.ExecContext(ctx, `CREATE DATABASE `+quoteIdent(previous)+` TEMPLATE template0`); err != nil {
+	if _, err = admin.ExecContext(ctx, `CREATE DATABASE `+quoteIdent(previous)+` TEMPLATE template0`); err != nil {
 		t.Fatal(err)
 	}
 	service, err := r.e.Conn.open(previous)
