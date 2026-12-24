@@ -157,9 +157,9 @@ describe('NIS2 registers', () => {
             .mockResolvedValueOnce({ dry_run: true, rows: 2, created: 1, updated: 0, columns: ['name'], ignored: ['foo'], errors: [{ row: 3, name: 'X', error: 'country: two letters' }] })
             .mockResolvedValue({ dry_run: true, rows: 2, created: 2, updated: 0, columns: ['name'], ignored: null, errors: null });
         renderPage('/nis2?tab=suppliers');
-        fireEvent.click(await screen.findByRole('button', { name: 'Import CSV' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Import list' }));
         const dialog = await screen.findByRole('dialog');
-        const input = within(dialog).getByLabelText('CSV file');
+        const input = within(dialog).getByLabelText('CSV or Excel file');
         fireEvent.change(input, { target: { files: [new File(['name'], 'a.csv')] } });
         expect(await within(dialog).findByText(/country: two letters/)).toBeTruthy();
         expect((within(dialog).getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);

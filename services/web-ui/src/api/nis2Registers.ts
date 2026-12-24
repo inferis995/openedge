@@ -16,7 +16,7 @@ export type Category = 'high' | 'medium' | 'low' | 'minimal';
 
 export interface Catalog {
     version: string; updated: string; disclaimer: Text;
-    sources: { key: string; title: string; url?: string; note?: string; uncertain?: boolean }[];
+    sources: { key: string; title: string; url?: string; note?: Text; uncertain?: boolean }[];
     document_types: DocType[]; review_ref: Ref; relevance: Item[]; clauses: Item[]; role_groups: Item[]; categories: Item[];
     models: { key: number; title: Text; description: Text }[]; macro_ref: Ref; macro_areas: MacroArea[];
 }

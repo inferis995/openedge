@@ -224,7 +224,7 @@ function ImportDialog({ org, onClose }: { org: number; onClose: () => void }) {
     return (
         <RecordDialog title={t('nis2reg.sup.import')} description={t('nis2reg.sup.import_help')} manager pending={!file || !res || errors.length > 0 || apply.isPending} onClose={onClose}
             onSave={() => { if (file && res && errors.length === 0) apply.mutate(); }} saveLabel={t('nis2reg.sup.import_apply')}>
-            <Field label={t('nis2reg.sup.csv_file')} help={t('nis2reg.sup.csv_help')}>{(i) => <Input id={i} type="file" accept=".csv,text/csv" onChange={(e) => void check(e.target.files?.[0] ?? null)} />}</Field>
+            <Field label={t('nis2reg.sup.csv_file')} help={t('nis2reg.sup.csv_help')}>{(i) => <Input id={i} type="file" accept=".csv,.xlsx,text/csv" onChange={(e) => void check(e.target.files?.[0] ?? null)} />}</Field>
             {checking && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
             {res && <div role="status" className="space-y-1 text-sm">
                 <p>{t('nis2reg.sup.import_result', { rows: res.rows, created: res.created, updated: res.updated })}</p>

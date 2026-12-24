@@ -389,8 +389,8 @@ var (
 			return nrDownload("/suppliers/export"+qlQuery("columns", nrColumns, "lang", nrLang), "nis2-suppliers.csv")
 		}}
 
-	nrSuppliersImportCmd = &cobra.Command{Use: "suppliers-import <file.csv>", Args: cobra.ExactArgs(1),
-		Short: "Read suppliers from CSV: says what it would do; --apply writes them (all of them, or none if a row is wrong)",
+	nrSuppliersImportCmd = &cobra.Command{Use: "suppliers-import <file>", Args: cobra.ExactArgs(1),
+		Short: "Read suppliers from CSV or XLSX: says what it would do; --apply writes them (all of them, or none if a row is wrong)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			raw, err := nrUpload(nrBase+"/suppliers/import"+qlQuery("dry_run", strconv.FormatBool(!nrApply)), args[0])
 			if err != nil {
