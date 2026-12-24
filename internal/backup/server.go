@@ -67,6 +67,7 @@ func quoteIdent(s string) string { return pq.QuoteIdentifier(s) }
 
 // command prepares one of PostgreSQL's tools against db.
 func (c Conn) command(ctx context.Context, db, tool string, args ...string) *exec.Cmd {
+	// #nosec G204 -- one of the PostgreSQL tools, with the arguments of this package; no shell.
 	cmd := exec.CommandContext(ctx, tool, append([]string{"-h", c.Host, "-p", strconv.Itoa(c.Port), "-U", c.User, "-d", db, "-w"}, args...)...)
 	cmd.Env = append(os.Environ(), "PGPASSWORD="+c.Password, "PGAPPNAME=openedge-backup")
 	return cmd

@@ -47,7 +47,7 @@ func TestThePagesOfThisServerMayCallIt(t *testing.T) {
 	r.POST("/api/auth/login", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	call := func(method, origin, host string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/api/auth/login", nil)
+		req := httptest.NewRequestWithContext(t.Context(), method, "/api/auth/login", nil)
 		req.Host = host
 		if origin != "" {
 			req.Header.Set("Origin", origin)

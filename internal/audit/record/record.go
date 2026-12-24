@@ -147,6 +147,7 @@ func insert(db *sql.DB, r *Record) error {
 	if errors.As(err, &pe) && pe.Code == "42703" {
 		// The upgrade that adds the column has not succeeded yet: the
 		// organization goes in the details rather than the record nowhere.
+		// #nosec G202 -- both lists are constants of this package.
 		_, err = db.ExecContext(ctx, `INSERT INTO audit_logs (`+columns+`) VALUES (`+
 			strings.Replace(values, "$6", "jsonb_build_object('org_id', $9::int) || COALESCE($6::jsonb, '{}'::jsonb)", 1)+`)`, args...)
 	}

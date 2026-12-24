@@ -184,7 +184,7 @@ func (r *remote) download(ctx context.Context, name, dst string, onPct func(int)
 	if err != nil {
 		return explainS3(err)
 	}
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- a name this server made
 	if err != nil {
 		return err
 	}

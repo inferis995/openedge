@@ -555,6 +555,7 @@ func buildIndex(ctx context.Context, conn *sql.Conn, ix *indexBuild) error {
 		return err
 	}
 	if valid.Valid { // an earlier build was interrupted
+		// #nosec G202 -- an index of the list in this package.
 		drop := "DROP INDEX CONCURRENTLY IF EXISTS " + ix.name
 		if hyper {
 			drop = "DROP INDEX IF EXISTS " + ix.name
@@ -567,6 +568,7 @@ func buildIndex(ctx context.Context, conn *sql.Conn, ix *indexBuild) error {
 	if ix.unique {
 		unique = "UNIQUE "
 	}
+	// #nosec G202 -- an index of the list in this package.
 	stmt := "CREATE " + unique + "INDEX CONCURRENTLY IF NOT EXISTS " + ix.name + " ON " + ix.table + ix.rest
 	if hyper {
 		cols, where := splitWhere(ix.rest)

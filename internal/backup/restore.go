@@ -368,7 +368,8 @@ func setWorkers(ctx context.Context, d *sql.DB, on bool) {
 		WHERE p.proname = $1 AND n.nspname IN ('_timescaledb_functions', '_timescaledb_internal') ORDER BY 1 LIMIT 1`, fn).Scan(&schema); err != nil {
 		return
 	}
-	if _, err := d.ExecContext(ctx, `SELECT `+schema+`.`+fn+`()`); err != nil {
+	// #nosec G202 -- one of two function names, in the schema the catalog gives.
+	if _, err := d.ExecContext(ctx, `SELECT `+quoteIdent(schema)+`.`+quoteIdent(fn)+`()`); err != nil {
 		log.Printf("[BACKUP] %s: %v", fn, err)
 	}
 }

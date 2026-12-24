@@ -77,7 +77,7 @@ func writeChecksum(path, sum string) error {
 
 // readChecksum is the hash in the sidecar of a backup, empty without one.
 func readChecksum(path string) string {
-	b, err := os.ReadFile(path + extChecksum)
+	b, err := os.ReadFile(path + extChecksum) // #nosec G304 -- a file of the backup directory, found by its name in the list
 	if err != nil {
 		return ""
 	}
@@ -90,7 +90,7 @@ func readChecksum(path string) string {
 
 // Checksum is the SHA-256 of a file.
 func Checksum(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- a file of the backup directory, found by its name in the list
 	if err != nil {
 		return "", err
 	}

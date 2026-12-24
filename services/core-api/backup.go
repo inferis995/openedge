@@ -136,6 +136,7 @@ func restartIfWanted() {
 	}
 	self, err := os.Executable()
 	if err == nil {
+		// #nosec G204 G702 -- this same program, with the arguments it was started with.
 		err = syscall.Exec(self, os.Args, os.Environ())
 	}
 	// Still here: whoever supervises the process starts it (the restart

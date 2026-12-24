@@ -122,7 +122,7 @@ func (e *Engine) write(ctx context.Context, path string, recipients []age.Recipi
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- a name this server made
 	if err != nil {
 		return fmt.Errorf("creating the file: %w", err)
 	}
@@ -301,7 +301,7 @@ func probeWritable(dir string) error {
 }
 
 func syncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
+	if d, err := os.Open(dir); err == nil { // #nosec G304 -- the backup directory of the configuration
 		_ = d.Sync()
 		_ = d.Close()
 	}

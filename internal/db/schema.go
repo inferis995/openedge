@@ -201,7 +201,7 @@ func inRecovery(db *sql.DB) bool {
 // state of the process (Schema, /ready) is not about it and does not move. What
 // a run leaves for the background is done by the service that will open the
 // database, at its start.
-func MigrateOther(cfg Config) error {
+func MigrateOther(cfg Config) error { //nolint:gocritic // a copy is wanted: the caller's is not changed
 	cfg.SkipMigrations = true
 	other, err := Connect(cfg)
 	if err != nil {

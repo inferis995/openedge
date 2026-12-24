@@ -1673,7 +1673,7 @@ func main() {
 	// Start background DB metrics collector (updates gauges every minute).
 	telemetry.StartDBMetricsCollector(database)
 
-	// Hand ageing and compression to TimescaleDB where it is available, on the
+	// Hand aging and compression to TimescaleDB where it is available, on the
 	// configured window (internal/db/retention.go), at every start so that the
 	// policies always match the setting.
 	// Beside the start, not in it: it waits for locks on the history.

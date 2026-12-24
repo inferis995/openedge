@@ -40,17 +40,21 @@ func updateTimescale(connStr string) {
 	conn, err := sql.Open("postgres", strings.Replace(connStr,
 		"-c statement_timeout=30000", "-c statement_timeout=0 -c lock_timeout=60000", 1))
 	if err != nil {
+		// #nosec G706 -- versions out of the catalog.
 		log.Printf("[DB] Warning: TimescaleDB stays at %s: %v", installed, err)
 		return
 	}
 	defer func() { _ = conn.Close() }()
+	// #nosec G706 -- versions out of the catalog.
 	log.Printf("[DB] Updating the TimescaleDB extension: %s -> %s", installed, available)
 	if _, err := conn.ExecContext(ctx, `ALTER EXTENSION timescaledb UPDATE`); err != nil {
+		// #nosec G706 -- versions out of the catalog.
 		log.Printf("[DB] Warning: TimescaleDB stays at %s (the image has %s): %v. By hand: "+
 			"docker compose exec postgres psql -X -U <user> -d <database> -c 'ALTER EXTENSION timescaledb UPDATE'",
 			installed, available, err)
 		return
 	}
+	// #nosec G706 -- versions out of the catalog.
 	log.Printf("[DB] TimescaleDB is now %s", available)
 }
 
