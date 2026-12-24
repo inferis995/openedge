@@ -44,7 +44,9 @@ Una **risorsa** è una macchina (`assets`). Ogni macchina ha, in
 | contatori | `counters`: i tag dei buoni, del totale e degli scarti della macchina e il valore massimo del contatore. Con questi conta una fase che il piano sposta lì, o che non ha contatori suoi: quelli del ciclo valgono sulla macchina del ciclo, quelli dell'ordine sulla macchina dell'ordine |
 
 Cambiare i contatori di una macchina, o pubblicare un piano, aggiorna le fasi
-ancora in attesa: ognuna conta con i contatori della macchina su cui è.
+ancora in attesa: ognuna conta con i contatori della macchina su cui è. Un
+ordine o una fase che esce dal piano pubblicato perde le date che il piano gli
+aveva dato; restano quelle indicate insieme alla modifica.
 
 Il **tempo di lavoro** di una macchina nella finestra del piano sono i suoi
 turni, letti sull'orologio del suo sito (altrimenti della sua organizzazione,
@@ -258,11 +260,14 @@ openedge mes schedule pin|unpin <plan-id> <key>
 openedge mes schedule publish <plan-id>
 openedge mes schedule status
 openedge mes schedule compare <plan-a> <plan-b>
+openedge mes schedule machines
+openedge mes schedule counters <machine-id> [--good-tag 41] [--total-tag 0] [--scrap-tag 42] [--counter-max 65535]   # 0 toglie il contatore
 ```
 
 Strumenti MCP: `list_production_schedules`, `get_production_schedule`,
 `run_production_schedule`, `move_scheduled_operation`,
-`publish_production_schedule`, `get_schedule_status`.
+`publish_production_schedule`, `get_schedule_status`,
+`list_schedule_machines`, `set_machine_counters`.
 
 ## Test
 

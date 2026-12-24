@@ -141,7 +141,10 @@ Sulle **quantità inserite a mano**:
   identificativo con altre quantità risponde 409. Il pannello operatore e la
   pagina degli ordini lo usano: un inserimento a cui il server non ha
   risposto viene rimandato da solo finché risponde, e intanto un avviso lo
-  dice e i pulsanti restano fermi.
+  dice e i pulsanti di quell'ordine (altri pezzi, pausa, completamento)
+  restano fermi, anche uscendo dalla pagina e tornandoci. Ricaricare il
+  browser fa perdere l'inserimento in attesa: prima di ripeterlo si guarda
+  se nello storico dell'ordine c'è già.
 
 **OEE di un ordine** (`GET /api/production-orders/:id`): sul tempo in cui è
 stato in corso (i suoi tratti di marcia, pause escluse), i fermi
@@ -178,7 +181,8 @@ più cambiare. Cambiare l'ordine prima dell'avvio (la quantità, il ciclo)
 aggiorna le sue fasi sul posto: una fase che resta conserva la
 pianificazione, le macchine alternative, i campi personalizzati e la macchina
 scelta dal piano, salvo che il ciclo ne chieda un'altra: allora esce dal
-piano pubblicato e dalle bozze, e va pianificata di nuovo.
+piano pubblicato e dalle bozze, perde le date che il piano le aveva dato e va
+pianificata di nuovo.
 
 I **contatori di una fase** sono, nell'ordine: i suoi (`good_tag_id`, …),
 finché resta sulla macchina a cui appartengono; quelli dell'ordine, sulla
@@ -362,18 +366,23 @@ fatto un lotto), con un limite di profondità e i cicli interrotti. Ogni
 ordine raggiunto riporta i valori di processo della sua macchina durante
 l'esecuzione (i primi 50 ordini).
 
+La **quantità di un lotto** è quella ricevuta o prodotta in tutto: ciò che
+gli ordini ne consumano viene tolto da sé quando si controlla quanto ne
+resta. Zero vuol dire che non si sa quanta ce n'è.
+
 Un collegamento indica il lotto per `lot_id` o per codice. Un lotto
-**prodotto** con un codice nuovo viene creato; riempito in più volte, la sua
-quantità cresce di ciò che si aggiunge (quello che la qualità ha scartato, o
-una correzione al ribasso, non torna indietro). Un lotto **consumato** deve
-potersi usare:
+**prodotto** con un codice nuovo viene creato e contiene ciò che vi è stato
+prodotto, anche in più volte. Se invece il lotto era già registrato con una
+quantità, ciò che si produce prima la riempie, poi la fa crescere. Quello che
+la qualità ha scartato, o una correzione al ribasso, non torna indietro. Un
+lotto **consumato** deve potersi usare:
 
 | `code` | Perché è rifiutato |
 |---|---|
 | `lot_not_found` (400) | nessun lotto con questo codice: di solito è un errore di battitura. `"create_lot": true` lo crea, per il materiale mai ricevuto a sistema, con la quantità ricevuta in `lot_quantity` se la si conosce |
 | `lot_not_available` (409) | in quarantena, bloccato, consumato, scartato o reso |
 | `lot_expired` (409) | scaduto (l'ultimo giorno è valido), secondo la data dell'organizzazione |
-| `lot_quantity` (409) | ne resta meno di quanto indicato: se ce n'è di più si corregge la quantità del lotto (**Modifica** nella pagina). Un lotto con quantità 0, cioè sconosciuta, o in un'altra unità, non viene confrontato |
+| `lot_quantity` (409) | ne resta meno di quanto indicato: se ce n'è di più si corregge la quantità ricevuta o prodotta in tutto (**Modifica** nella pagina). Un lotto con quantità 0, cioè sconosciuta, o in un'altra unità, non viene confrontato |
 
 Un responsabile qualità o un amministratore può farlo consumare lo stesso
 indicando il motivo in `override` (non per un codice sconosciuto): il motivo
@@ -396,7 +405,7 @@ la sua disposizione (`409`, `lot_in_nc`). L'audit registra stato, quantità,
 scadenza e codice prima e dopo.
 
 Cancellare un collegamento toglie al lotto prodotto ciò che gli aveva
-aggiunto. Un collegamento, o un lotto con i suoi collegamenti, resta
+aggiunto, e così cancellare l'ordine che l'aveva prodotto. Un collegamento, o un lotto con i suoi collegamenti, resta
 leggibile nell'audit quando viene cancellato (lotto, ordine, quantità, chi lo
 aveva registrato); quelli registrati da un batch non si cancellano (`409`,
 `link_in_batch`).
@@ -992,7 +1001,7 @@ Ogni scrittura è registrata nell'audit (`mes.order.start`,
 openedge mes orders list [--status running,paused] [--machine 3]
 openedge mes orders create --code OP-1 --item ART-42 --qty 1200 --machine 3 --total-tag 41 --scrap-tag 42 --cycle 2.5
 openedge mes orders start|pause|resume|complete|close|release|reopen <id> [--reason …]
-openedge mes orders qty <id> --good 10 --scrap 2
+openedge mes orders qty <id> --good 10 --scrap 2 [--client-id turno-A-1]   # rimandato con lo stesso nome conta una volta sola
 openedge mes ops list <order-id>
 openedge mes ops start|pause|resume|complete <order-id> <operation-id>
 openedge mes ops qty <order-id> <operation-id> --good 10 --scrap 1
@@ -1001,6 +1010,10 @@ openedge mes downtime justify <event-id> --reason <reason-id> [--comment …]
 openedge mes downtime pareto [--by reason|machine|shift|category|loss] [--from … --to …]
 openedge mes downtime reasons
 openedge mes spc list | chart <id> | sample <id> --values 10.02,9.98,10.01
+openedge mes lots list [-q RESINA] [--kind raw|intermediate|finished]
+openedge mes lots consume <lot-code> --order <id> --qty 40 [--uom kg] [--create --received 500] [--override "…"]
+openedge mes lots produce <lot-code> --order <id> --qty 100 [--item ART-42] [--kind finished]
+openedge mes lots set <lot-id|lot-code> [--qty 500] [--status quarantine] [--expiry 2027-03-31] [--seen-status available] …
 openedge mes trace <lot-id|lot-code> [--backward]
 openedge mes erp list | presets | run <id> | import <id> orders.csv | export <id> [--mark]
 openedge mes erp create -f connettore.json   # anche con "config": {"preset": …} e "preset_params"
@@ -1012,7 +1025,7 @@ Strumenti MCP: `list_production_orders`, `get_production_order`,
 `add_operation_quantity`, `list_downtime`, `justify_downtime`,
 `get_downtime_pareto` (con MTBF/MTTR), `list_downtime_reasons`,
 `list_quality_characteristics`, `get_spc_chart`, `add_quality_sample`,
-`get_lot_trace`.
+`get_lot_trace`, `list_lots`, `record_lot_movement`, `update_lot`.
 
 ## Test
 

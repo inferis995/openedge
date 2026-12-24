@@ -32,7 +32,7 @@ connessione: è il comportamento corretto, non un bug da aggirare.
 | Impostazioni | `settings retain` · `settings publish-mode` · `settings write-max-age` |
 | GIS | `gateways position` · `areas boundary` |
 | Moduli | `orgs modules` |
-| MES | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes trace` · `mes erp` |
+| MES | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes lots` · `mes trace` · `mes erp` |
 | Edifici, aeroporto, manutenzione | `fdd faults` · `fdd equipment` · `airport flights` · `airport gates` · `airport chargeback` · `cmms work-orders` · `cmms kpis` |
 | Compliance | `compliance verify` · `compliance audit` · `compliance anchor` · `compliance signatures` · `compliance retention` · `compliance haccp` · `compliance validation-pack` |
 | MCP | `mcp`: vedere sotto |
