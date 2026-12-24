@@ -256,47 +256,67 @@ var (
 // or a redirection; closed is false when a quote goes on. <what> is one word,
 // [--what is optional] is read as if it were there, [an argument] is not.
 func shellWords(line string) (out []string, closed bool) {
-	var word strings.Builder
-	var quote rune
-	open := false
-	end := func() {
-		w := word.String()
-		forFlag := len(out) > 0 && strings.HasPrefix(out[len(out)-1], "--")
-		if open && (w != "…" || forFlag) { // otherwise: and so on
-			out = append(out, w)
-		}
-		word.Reset()
-		open = false
-	}
+	var s wordSplitter
 	skip := 0
 	for i, r := range line {
-		if i < skip {
+		if i < skip || s.quoted(r) {
 			continue
 		}
+		rest := line[i:]
 		switch {
-		case quote != 0 && r == quote:
-			quote = 0
-		case quote != 0:
-			word.WriteRune(r)
-		case r == '"' || r == '\'':
-			quote, open = r, true
-		case r == '<' && placeholder.MatchString(line[i:]):
-			skip, open = i+len(placeholder.FindString(line[i:])), true
-			word.WriteByte('1') // where a number is wanted too
-		case !open && optionalArg.MatchString(line[i:]):
-			skip = i + len(optionalArg.FindString(line[i:]))
-		case r == ' ' || r == '[' || r == ']':
-			end()
-		case r == '|' && open && !strings.HasPrefix(line[i+1:], " "): // start|stop
-			word.WriteRune(r)
-		case r == '#' && !open, r == '|', r == '>', r == ';', r == '&':
-			end()
-			return out, true
+		case placeholder.MatchString(rest):
+			skip = i + len(placeholder.FindString(rest))
+			s.add('1') // where a number is wanted too
+		case !s.open && optionalArg.MatchString(rest):
+			skip = i + len(optionalArg.FindString(rest))
+		case strings.ContainsRune(" []", r):
+			s.end()
+		case r == '|' && s.open && !strings.HasPrefix(rest, "| "): // start|stop
+			s.add(r)
+		case r == '#' && !s.open, strings.ContainsRune("|>;&", r):
+			s.end()
+			return s.words, true
 		default:
-			word.WriteRune(r)
-			open = true
+			s.add(r)
 		}
 	}
-	end()
-	return out, quote == 0
+	s.end()
+	return s.words, s.quote == 0
+}
+
+type wordSplitter struct {
+	words []string
+	word  strings.Builder
+	open  bool // a word has begun, perhaps an empty one ("")
+	quote rune
+}
+
+func (s *wordSplitter) add(r rune) {
+	s.word.WriteRune(r)
+	s.open = true
+}
+
+// quoted takes a quote, and what is inside one.
+func (s *wordSplitter) quoted(r rune) bool {
+	switch {
+	case s.quote != 0 && r == s.quote:
+		s.quote = 0
+	case s.quote != 0:
+		s.word.WriteRune(r)
+	case r == '"' || r == '\'':
+		s.quote, s.open = r, true
+	default:
+		return false
+	}
+	return true
+}
+
+func (s *wordSplitter) end() {
+	w := s.word.String()
+	forFlag := len(s.words) > 0 && strings.HasPrefix(s.words[len(s.words)-1], "--")
+	if s.open && (w != "…" || forFlag) { // otherwise: and so on
+		s.words = append(s.words, w)
+	}
+	s.word.Reset()
+	s.open = false
 }

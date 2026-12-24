@@ -366,7 +366,7 @@ func (h *HistoryHandler) Query(c *gin.Context) {
 
 // Analysis reports on some tags over a period.
 //
-// @Summary Analyse the history
+// @Summary Statistics of the history
 // @Description For each tag: average, standard deviation and percentiles weighted by time, extremes and when they were, change, counter increase, integral, slope, time in each state, time beyond each alarm threshold, part of the time with a usable value, longest silence. For several tags also how they move together (correlation, and the delay at which it is highest). The body of a POST can also have limits of its own, up to 20 for a tag: {"limits":{"12":[{"name":"warm","value":60,"above":true}]}}.
 // @Tags history
 // @Accept json
