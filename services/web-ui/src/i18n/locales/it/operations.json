@@ -164,7 +164,6 @@
     "duct_extract": "Ripresa"
   },
   "synopticsPage": {
-    "loading": "Caricamento sinottici…",
     "all": "Tutti i sinottici",
     "general": "Generali",
     "general_long": "Generali (senza linea)",
@@ -172,12 +171,7 @@
     "new": "Nuovo sinottico",
     "page_count_one": "{{count}} pagina",
     "page_count_other": "{{count}} pagine",
-    "add_here": "Aggiungi qui",
-    "empty": "Nessun sinottico in questo nodo.",
-    "empty_admin_hint": "Aggiungine uno con «Aggiungi qui».",
-    "widget_count_one": "{{count}} widget",
-    "widget_count_other": "{{count}} widget",
-    "view": "Apri",
+    "empty": "Qui non c'è ancora nessun sinottico",
     "name_placeholder": "es. Panoramica linea 1",
     "description": "Descrizione",
     "optional": "facoltativa",
@@ -187,7 +181,9 @@
     "create_open": "Crea e apri l'editor",
     "create_failed": "Impossibile creare il sinottico",
     "delete_failed": "Impossibile eliminare il sinottico",
-    "delete_linked": "I pulsanti di questi sinottici portano qui e non funzioneranno più: {{pages}}."
+    "delete_linked": "I pulsanti di questi sinottici portano qui e non funzioneranno più: {{pages}}.",
+    "toggle_areas": "Linee di {{name}}",
+    "where": "Sito e linea"
   },
   "synopticWidget": {
     "confirm_default": "Confermi?",

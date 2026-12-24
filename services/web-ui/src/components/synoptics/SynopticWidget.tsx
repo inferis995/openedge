@@ -508,6 +508,8 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
     const uncertainQuality = live !== undefined && live.quality === 1;
     const alarm = inAlarm ?? false;
     const blinkClass = alarm && cfg.blinkOnAlarm ? 'animate-pulse' : '';
+    // In a preview there is no reading: the symbol shows itself at work.
+    const levelColor = preview && n === null ? (cfg.color || PLANT.level) : resolveNumericColor(n, cfg, alarm, 'level');
 
     switch (widget.type) {
         case 'value': {
@@ -589,8 +591,8 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
             return (
                 <div className={cn('w-full h-full', blinkClass)}>
                     <GaugeSymbol value={n === null ? '–' : n.toFixed(dp(cfg.decimals ?? 1))}
-                        pct={n === null ? null : Math.max(0, Math.min(1, (n - min) / ((max - min) || 1)))}
-                        min={min} max={max} color={resolveNumericColor(n, cfg, alarm, 'level')}
+                        pct={n === null ? (preview ? 0.6 : null) : Math.max(0, Math.min(1, (n - min) / ((max - min) || 1)))}
+                        min={min} max={max} color={levelColor}
                         label={[widget.label, unit].filter(Boolean).join(', ')} cfg={cfg} />
                 </div>
             );
@@ -598,14 +600,13 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
         case 'tank':
         case 'silo': {
             const min = cfg.min ?? 0, max = cfg.max ?? 100;
-            const color = resolveNumericColor(n, cfg, alarm, 'level');
             const pct = n === null ? (preview ? 60 : 0) : ((n - min) / ((max - min) || 1)) * 100;
             const clamped = Math.max(0, Math.min(100, pct));
             return (
                 <div className={cn('w-full h-full flex flex-col', blinkClass)}>
                     <div className="flex-1 relative min-h-0">
-                        {widget.type === 'silo' ? <SiloSymbol pct={clamped} color={color} />
-                            : <TankSymbol pct={clamped} color={color} horizontal={cfg.tankOrientation === 'horizontal'} />}
+                        {widget.type === 'silo' ? <SiloSymbol pct={clamped} color={levelColor} />
+                            : <TankSymbol pct={clamped} color={levelColor} horizontal={cfg.tankOrientation === 'horizontal'} />}
                         {(cfg.showPercentage || cfg.showValue) && n !== null && (
                             <span className="absolute inset-0 flex items-center justify-center">
                                 <span className="rounded-sm bg-card px-1 font-mono text-sm font-semibold leading-tight text-card-foreground whitespace-nowrap">
@@ -784,14 +785,13 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
         }
         case 'bargraph': {
             const min = cfg.min ?? 0, max = cfg.max ?? 100;
-            const color = resolveNumericColor(n, cfg, alarm, 'level');
             const pct = Math.max(0, Math.min(100, n === null ? (preview ? 50 : 0) : ((n - min) / ((max - min) || 1)) * 100));
             const vertical = !!cfg.vertical;
             const text = cfg.showBarValue && n !== null ? `${n.toFixed(dp(cfg.decimals ?? 1))}${cfg.unit ? ` ${cfg.unit}` : ''}` : '';
             return (
                 <div className={cn('w-full h-full flex flex-col', blinkClass)}>
                     <div className="relative flex-1 min-h-0 overflow-hidden rounded-sm border-2" style={{ background: PLANT.body, borderColor: PLANT.line }}>
-                        <div className="absolute bottom-0 left-0" style={{ background: color, width: vertical ? '100%' : `${pct}%`, height: vertical ? `${pct}%` : '100%' }} />
+                        <div className="absolute bottom-0 left-0" style={{ background: levelColor, width: vertical ? '100%' : `${pct}%`, height: vertical ? `${pct}%` : '100%' }} />
                         {text && (
                             <span className="absolute inset-0 flex items-center justify-center">
                                 <span className={cn('rounded-sm bg-card px-1 font-mono text-xs font-semibold leading-tight whitespace-nowrap text-card-foreground', vertical && '-rotate-90')}>{text}</span>

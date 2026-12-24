@@ -164,7 +164,6 @@
     "duct_extract": "Extract"
   },
   "synopticsPage": {
-    "loading": "Loading synoptics…",
     "all": "All synoptics",
     "general": "General",
     "general_long": "General (no line)",
@@ -172,12 +171,7 @@
     "new": "New synoptic",
     "page_count_one": "{{count}} page",
     "page_count_other": "{{count}} pages",
-    "add_here": "Add here",
-    "empty": "No synoptics in this node.",
-    "empty_admin_hint": "Add one with “Add here”.",
-    "widget_count_one": "{{count}} widget",
-    "widget_count_other": "{{count}} widgets",
-    "view": "Open",
+    "empty": "No synoptic here yet",
     "name_placeholder": "e.g. Line 1 overview",
     "description": "Description",
     "optional": "optional",
@@ -187,7 +181,9 @@
     "create_open": "Create and open the editor",
     "create_failed": "Could not create the synoptic",
     "delete_failed": "Could not delete the synoptic",
-    "delete_linked": "Buttons on these synoptics lead here and will stop working: {{pages}}."
+    "delete_linked": "Buttons on these synoptics lead here and will stop working: {{pages}}.",
+    "toggle_areas": "Lines of {{name}}",
+    "where": "Site and line"
   },
   "synopticWidget": {
     "confirm_default": "Confirm?",
