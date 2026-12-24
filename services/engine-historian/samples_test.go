@@ -12,6 +12,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // What the history has of a sample that is not a plain good value: one nobody
@@ -30,7 +31,7 @@ func newFeed(s *HistorianService, deadband float64) *feed {
 }
 
 func (f *feed) sample(v interface{}, ts int64, q int) {
-	f.rows = append(f.rows, f.s.offer(f.tag, MQTTPayload{V: v, Ts: ts, Q: q}, "mqtt", ts)...)
+	f.rows = append(f.rows, f.s.offer(f.tag, MQTTPayload{V: v, Ts: ts, Q: q}, "mqtt", &message{At: ts})...)
 }
 
 // got is the rows as "value source", "-" for a gap and ~ after a value that is
@@ -171,7 +172,7 @@ func TestASampleFromTheFuture(t *testing.T) {
 		{"no time", 0, arrived, 0},
 	} {
 		before := s.history.health.redated.Load()
-		if got := s.sampleTime(f.tag, arrived, c.ts); got != c.want {
+		if got, _ := s.sampleTime(f.tag, arrived, c.ts); got != c.want {
 			t.Errorf("%s: stored at %+d ms from its arrival, want %+d", c.name, got-arrived, c.want-arrived)
 		}
 		if n := s.history.health.redated.Load() - before; n != c.isCounted {
@@ -179,7 +180,8 @@ func TestASampleFromTheFuture(t *testing.T) {
 		}
 	}
 
-	f.sample(20.0, s.sampleTime(f.tag, arrived, arrived+7200_000), 0)
+	redated, _ := s.sampleTime(f.tag, arrived, arrived+7200_000)
+	f.sample(20.0, redated, 0)
 	f.sample(20.0, arrived+1000, 0) // unchanged, not a late one to keep whatever it says
 	f.sample(21.0, arrived+2000, 0)
 	wantRows(t, "after a wrong clock", f.got(), "20 mqtt", "21 mqtt")
@@ -216,7 +218,7 @@ func TestAGatewayThatGoesAwayIsOneGapPerTag(t *testing.T) {
 	dead.sample(nil, now, 2)
 	lost := func(at int64) (rows []historyRow) {
 		for _, id := range []int{42, 43} {
-			rows = append(rows, s.endValue(gatewayTag{id: id, historized: true}, time.UnixMilli(at))...)
+			rows = append(rows, s.endValue(&TagInfo{ID: id, Historize: true}, time.UnixMilli(at))...)
 		}
 		return rows
 	}
@@ -245,7 +247,7 @@ func TestOnlyAChangeOfStatusIsAnEvent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	service := func() *HistorianService { s := offline(t); s.db = db; return s }
+	service := func() *HistorianService { s := offline(t); s.db, s.uns = db, uns.NewDirectory(db); return s }
 	s := service()
 	for i := range 20 {
 		send(s, i, "online")
@@ -294,7 +296,7 @@ func newDevice(t *testing.T) *device {
 	db := testSchema(t)
 	d.s.db, d.s.tags = db, newTagDirectory(db)
 	d.s.history = testWriter(db, nil)
-	d.s.events, d.s.deviceTagMap = make(chan func(), 10), map[string]map[int]bool{}
+	d.s.events = make(chan func(), 10)
 	d.s.send = func(topic string, payload []byte) error {
 		p, err := sparkplug.DecodePayloadProtobuf(payload)
 		if err != nil || len(p.Metrics) != 1 || p.Metrics[0].Value != true {

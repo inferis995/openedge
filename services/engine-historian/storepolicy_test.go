@@ -86,25 +86,37 @@ func (p *tape) late(arrives, taken float64, v interface{}, q int) *tape {
 	p.wait(arrives)
 	r := reading{at: at(taken).UnixMilli(), source: "mqtt"}
 	r.value, r.quality = usable(v, q, p.tag.DataType)
-	p.note(p.b.offer(p.tag, nil, r, at(arrives), models.DefaultHistorizeMaxIntervalS*time.Second))
+	p.b.hear(p.tag.ID, at(arrives).UnixMilli(), r.at)
+	p.note(p.b.offer(p.tag, nil, r, at(arrives), longest))
 	return p
 }
 
 // wait lets time pass.
 func (p *tape) wait(second float64) *tape {
-	p.note(p.b.due(at(second), false))
+	p.note(p.b.due(at(second)))
 	return p
 }
 
 func (p *tape) offline(second float64) *tape {
 	p.wait(second)
-	p.note(p.b.end(1, nil, at(second), sourceOffline))
+	return p.lost(second)
+}
+
+// lost is a link that was lost at some moment, now that everything else has
+// been played.
+func (p *tape) lost(second float64) *tape {
+	p.note(p.b.end(p.tag, nil, at(second), sourceOffline, longest))
+	return p
+}
+
+func (p *tape) stop() *tape {
+	p.note(p.b.all())
 	return p
 }
 
 func (p *tape) online(second float64) *tape {
 	p.wait(second + resumeAfter.Seconds())
-	p.note(p.b.resume(1, nil, at(second)))
+	p.note(p.b.resume(p.tag, nil, at(second)))
 	return p
 }
 
@@ -115,7 +127,10 @@ func (p *tape) is(want string) {
 	}
 }
 
-const hour = 3600
+const (
+	hour    = 3600
+	longest = models.DefaultHistorizeMaxIntervalS * time.Second // the installation's
+)
 
 // The question this began with: one message every eight hours.
 func TestATagThatIsReadEveryEightHours(t *testing.T) {
@@ -190,7 +205,7 @@ func TestNoMoreOftenThan(t *testing.T) {
 	play(t, tag(models.HistorizeOnChange)).read(0, 40, 0).read(0.3, 80, 0).read(0.6, nil, 2).read(0.7, 80, 0).is("0:40 0.3:80 0.6:x 0.7:80")
 	// Nor does a stop: what waits is stored.
 	p := play(t, tag(models.HistorizeOnChange)).read(0, 40, 0).read(0.5, 80, 0)
-	p.note(p.b.due(at(0.6), true))
+	p.stop()
 	p.is("0:40 0.5:80")
 }
 
@@ -316,8 +331,7 @@ func TestALinkThatIsLostForAMoment(t *testing.T) {
 // The event waited for the database, and the gateway was back meanwhile.
 func TestALinkLostInThePast(t *testing.T) {
 	p := play(t, &TagInfo{}).read(0, 5, 0).read(200, 6, 0)
-	p.note(p.b.end(1, nil, at(100), sourceOffline))
-	p.read(201, 6, 0).is("0:5 200:6 100:x")
+	p.lost(100).read(201, 6, 0).is("0:5 200:6 100:x")
 }
 
 // ── The switch ───────────────────────────────────────────────────────────────
@@ -325,18 +339,18 @@ func TestALinkLostInThePast(t *testing.T) {
 func TestSwitchingTheHistory(t *testing.T) {
 	p := play(t, &TagInfo{}).read(0, 5, 0)
 	live := reading{at: at(0).UnixMilli(), value: 5.0, source: "mqtt"}
-	p.note(p.b.end(1, nil, at(100), sourceOff))
-	p.note(p.b.end(1, nil, at(150), sourceOff))
-	p.note(p.b.begin(1, nil, live, at(200)))
-	p.note(p.b.begin(1, nil, live, at(250)))
+	p.note(p.b.end(p.tag, nil, at(100), sourceOff, longest))
+	p.note(p.b.end(p.tag, nil, at(150), sourceOff, longest))
+	p.note(p.b.begin(p.tag, nil, live, at(200)))
+	p.note(p.b.begin(p.tag, nil, live, at(250)))
 	p.read(300, 5, 0).is("0:5 100:x 200:5")
 	// Never stored before: it is its own reading, of its own time.
 	p = play(t, &TagInfo{})
-	p.note(p.b.begin(1, nil, live, at(200)))
+	p.note(p.b.begin(p.tag, nil, live, at(200)))
 	p.is("0:5")
 	// Switched off while its gateway was away: that does not bring it back.
 	p = play(t, &TagInfo{}).read(0, 5, 0).offline(50)
-	p.note(p.b.end(1, nil, at(100), sourceOff))
+	p.note(p.b.end(p.tag, nil, at(100), sourceOff, longest))
 	p.online(110).is("0:5 50:x")
 }
 
@@ -353,6 +367,34 @@ func (r *memStore) SetMany(values map[string]string, _ time.Duration) error {
 }
 
 func (r *memStore) Get(key string) (string, error) { return (&fakeCache{r.m}).Get(key) }
+
+func (r *memStore) SetFields(key string, fields map[string]string) error {
+	all := r.GetFields(key)
+	for f, v := range fields {
+		all[f] = v
+	}
+	return r.setFields(key, all)
+}
+
+func (r *memStore) DeleteFields(key string, fields []string) error {
+	all := r.GetFields(key)
+	for _, f := range fields {
+		delete(all, f)
+	}
+	return r.setFields(key, all)
+}
+
+func (r *memStore) GetFields(key string) map[string]string {
+	all := map[string]string{}
+	_ = json.Unmarshal([]byte(r.m[key]), &all)
+	return all
+}
+
+func (r *memStore) setFields(key string, all map[string]string) error {
+	b, err := json.Marshal(all)
+	r.m[key] = string(b)
+	return err
+}
 
 // Redis hears of a value after its row is safe, never before; the next process
 // goes on from there, and doubts it when the last one was killed.
@@ -386,14 +428,14 @@ func TestTheNextProcessGoesOnFromWhatWasStored(t *testing.T) {
 	}
 
 	// The gateway was away when the process stopped, and is back.
-	for _, r := range first.end(1, store, at(10), sourceOffline) {
+	for _, r := range first.end(tag, store, at(10), sourceOffline, 0) {
 		r.done(nil)
 	}
 	if err := first.save(store); err != nil {
 		t.Fatal(err)
 	}
 	p := play(t, &TagInfo{})
-	p.note(p.b.resume(1, store, at(20)))
+	p.note(p.b.resume(p.tag, store, at(20)))
 	p.is("20:5~")
 	// Rubbish costs no reading.
 	store.m[lastRowKey(1)] = "{not json"

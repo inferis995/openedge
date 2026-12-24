@@ -220,3 +220,42 @@ func (c *Client) SetMany(keyValues map[string]string, ttl time.Duration) error {
 	}
 	return nil
 }
+
+// SetFields sets fields of a hash.
+func (c *Client) SetFields(key string, fields map[string]string) error {
+	if err := c.client.HSet(c.ctx, key, fields).Err(); err != nil {
+		return fmt.Errorf("failed to set %d fields of %s: %w", len(fields), key, err)
+	}
+	return nil
+}
+
+// GetFields returns a hash whole: empty when there is none.
+func (c *Client) GetFields(key string) (map[string]string, error) {
+	fields, err := c.client.HGetAll(c.ctx, key).Result()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the fields of %s: %w", key, err)
+	}
+	return fields, nil
+}
+
+// DeleteFields removes fields from a hash.
+func (c *Client) DeleteFields(key string, fields []string) error {
+	if err := c.client.HDel(c.ctx, key, fields...).Err(); err != nil {
+		return fmt.Errorf("failed to delete %d fields of %s: %w", len(fields), key, err)
+	}
+	return nil
+}
+
+var replaceScript = redis.NewScript(`if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+return 1`)
+
+// Replace sets a key only while it still has a value, and says whether it had:
+// what somebody else has written meanwhile stays.
+func (c *Client) Replace(key, old, value string, ttl time.Duration) (bool, error) {
+	n, err := replaceScript.Run(c.ctx, c.client, []string{key}, old, value, ttl.Milliseconds()).Int()
+	if err != nil {
+		return false, fmt.Errorf("failed to replace key %s: %w", key, err)
+	}
+	return n == 1, nil
+}

@@ -26,7 +26,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/memlimit"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
-	"github.com/ralph/industrial-edge-middleware/internal/naming"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/spool"
@@ -77,8 +76,14 @@ type HistorianService struct {
 	// base has each tag's last row, which decides on its next (baseline.go,
 	// storepolicy.go).
 	base baselines
-	// links is each gateway's link as last heard of (link.go).
-	links links
+	// links is each gateway's link as last heard of (link.go), devices each
+	// Sparkplug device's (devices.go).
+	links   links
+	devices devices
+	// keepers are the goroutines that store rows by themselves.
+	keepers sync.WaitGroup
+	// standby: this is the server of a pair that is not storing.
+	standby atomic.Bool
 	// changed has the organizations whose tags changed (tagchanges.go).
 	changed orgSet
 
@@ -107,13 +112,6 @@ type HistorianService struct {
 	// calc evaluates the calculated tags and the rules (calc.go).
 	calc *calcService
 
-	// deviceTagMap tracks which tag IDs have been seen from each Sparkplug
-	// device.  Key = "groupID/edgeNodeID/deviceID", Value = the tag IDs, and
-	// whether each is historised.
-	// Used to mark tags offline on DDEATH/NDEATH without a DB query.
-	deviceTagMap   map[string]map[int]bool
-	deviceTagMapMu sync.RWMutex
-
 	// cloudMu guards cloudClient. Reconfiguration now runs off the MQTT
 	// dispatch goroutine (see handleSystemSettingsReload), so the pointer is
 	// written concurrently with the forwarding path reading it.
@@ -128,7 +126,9 @@ type HistorianService struct {
 	mode        models.PublishMode
 	cloudPrefix string
 	longest     time.Duration
-	kept        time.Duration // 0: for ever
+	kept        time.Duration  // 0: for ever
+	sources     map[int]source // by gateway
+	band        float64        // what is a change for the drivers, percent
 
 	redisDownAt atomic.Int64 // epoch ms of the last call Redis did not answer
 }
@@ -146,6 +146,8 @@ func (s *HistorianService) readSettings(ctx context.Context) {
 	prefix, prefixOK := read("cloud_mqtt_topic")
 	longest, longestOK := read("historian_max_interval_s")
 	days, daysOK := read("historian_retention_days")
+	band, bandOK := read("rbe_deadband_percent")
+	sources, sourcesOK := s.readSources(ctx)
 	if prefix != "" && !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
@@ -169,6 +171,63 @@ func (s *HistorianService) readSettings(ctx context.Context) {
 		n, _ := strconv.Atoi(days)
 		s.kept = time.Duration(max(n, 0)) * 24 * time.Hour
 	}
+	if bandOK {
+		s.band = defaultBand
+		if f, err := strconv.ParseFloat(band, 64); err == nil && f >= 0 {
+			s.band = f
+		}
+	}
+	if sourcesOK {
+		s.sources = sources
+	}
+}
+
+// defaultBand is what the drivers take for a change when the platform says
+// nothing (internal/settings).
+const defaultBand = 0.5
+
+// source is how a gateway's values are read.
+type source struct {
+	scanMs int64
+	// polled: a device that is asked, again and again, by a driver that sends
+	// on only what changed. When nothing comes the value is the same; from a
+	// device that sends when it likes (MQTT, LoRaWAN, a meter's radio) it is
+	// not known.
+	polled bool
+}
+
+func (s *HistorianService) readSources(ctx context.Context) (map[int]source, bool) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT id, COALESCE(driver_type, ''), COALESCE(scan_rate_ms, 1000) FROM gateways`)
+	if err != nil {
+		return nil, false
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[int]source{}
+	for rows.Next() {
+		var id int
+		var driver string
+		var g source
+		if err := rows.Scan(&id, &driver, &g.scanMs); err != nil {
+			return nil, false
+		}
+		switch strings.ToUpper(driver) {
+		case "S7", "MODBUS_TCP", "OPC_UA", "BACNET_IP", "KNX_IP", "MBUS", "SNMP", "ETHERNET_IP", "IEC_104", "DNP3":
+			g.polled = true
+		}
+		out[id] = g
+	}
+	return out, rows.Err() == nil
+}
+
+// sourced completes a tag with how the source of a value reads it.
+func (s *HistorianService) sourced(t *TagInfo, from string) {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	g := s.sources[t.GatewayID]
+	// Sparkplug sends only changes, by its specification.
+	t.ByException, t.ScanMs, t.SourceBand = g.polled || from == "sparkplug_b", g.scanMs, s.band
 }
 
 // storing is the installation's longest interval between two rows and how
@@ -241,6 +300,11 @@ type TagInfo struct {
 	MinIntervalMs     int
 	MaxIntervalS      int  // below 0: the installation's
 	Linear            bool // its trend goes straight from a reading to the next
+	// ByException: its source sends a value when it changes, by more than
+	// SourceBand percent, out of one it reads every ScanMs.
+	ByException bool
+	ScanMs      int64
+	SourceBand  float64
 	// Where the tag is, for the organization's forwards (internal/forward).
 	SiteID, AreaID, GatewayID int
 	Path                      string // site/area/gateway/alias, slugged
@@ -373,21 +437,22 @@ func main() {
 	defer stopAll()
 
 	service := &HistorianService{
-		mqttClient:   mqttClient,
-		redisClient:  redisClient,
-		db:           database,
-		shutdown:     make(chan struct{}),
-		events:       make(chan func(), 10000),
-		eventsDone:   make(chan struct{}),
-		cloudQueue:   make(chan cloudMessage, 10000),
-		deviceTagMap: make(map[string]map[int]bool),
-		tags:         newTagDirectory(database),
-		uns:          uns.NewDirectory(database),
-		history:      newHistoryWriter(database),
-		shards:       newShardPool(8, 25000),
-		forwards:     forward.NewManager(database),
-		longest:      models.DefaultHistorizeMaxIntervalS * time.Second,
+		mqttClient:  mqttClient,
+		redisClient: redisClient,
+		db:          database,
+		shutdown:    make(chan struct{}),
+		events:      make(chan func(), 10000),
+		eventsDone:  make(chan struct{}),
+		cloudQueue:  make(chan cloudMessage, 10000),
+		tags:        newTagDirectory(database),
+		uns:         uns.NewDirectory(database),
+		history:     newHistoryWriter(database),
+		shards:      newShardPool(8, 25000),
+		forwards:    forward.NewManager(database),
+		longest:     models.DefaultHistorizeMaxIntervalS * time.Second,
+		band:        defaultBand,
 	}
+	service.uns.Changed = service.changed.add
 	service.send = func(topic string, payload []byte) error { return mqttClient.PublishQuiet(topic, payload, 0, false) }
 	service.history.resolve = service.rowsOf
 	service.history.disk = openSpool()
@@ -415,17 +480,18 @@ func main() {
 	if err := redisClient.Connect(); err != nil {
 		log.Printf("[HISTORIAN] %v (retried in the background)", err)
 	}
+	service.followRole(ctx)
 	service.takeOverBaselines()
 
 	service.history.start()
-	service.wg.Add(3)
+	service.wg.Add(1)
 	go service.runEvents()
 	go service.runCloud()
-	go service.runTagChanges()
-	go func() {
-		defer service.wg.Done()
-		service.keepBaselines(service.shutdown)
-	}()
+	service.keepers.Go(service.runTagChanges)
+	service.keepers.Go(service.keepBaselines)
+	service.keepers.Go(service.keepLost)
+	// What was switched on or off while no process was there to see it.
+	service.changed.add(0)
 
 	// Calculated tags and rules: before the namespace's values.
 	service.calc = service.startCalc(ctx, mqttClient, &mqttCfg)
@@ -581,7 +647,8 @@ func (s *HistorianService) alarmOfOrg(topicOrg string, payload []byte) error {
 // clears a topic.
 func (s *HistorianService) dispatchDataMessage(d mqtt.Delivery) {
 	p, ok := decodeUNS(d.Topic, d.Payload)
-	if !ok {
+	if !ok || d.Retained && s.standby.Load() {
+		// On a standby server the broker's copies are of when it was active.
 		d.Ack()
 		return
 	}
@@ -659,7 +726,9 @@ func (s *HistorianService) handleDataMessage(m message, p unsPayload, tk *ticket
 		return
 	}
 	tagInfo := tagInfoOf(t)
-	p.Ts = s.sampleTime(tagInfo, m.At, p.Ts)
+	if !s.date(tagInfo, &m, &p.MQTTPayload) {
+		return
+	}
 	s.calc.observe(t.ID, p.V, p.Ts, p.Q)
 
 	// The organization's forwards (a MES, an energy platform) get it, if
@@ -678,7 +747,7 @@ func (s *HistorianService) handleDataMessage(m message, p unsPayload, tk *ticket
 	// The namespace topic as it is, under the cloud prefix.
 	s.toCloud(m.Topic, m.Payload)
 
-	s.keep(tagInfo, p.MQTTPayload, "mqtt", m.At, tk)
+	s.keep(tagInfo, p.MQTTPayload, "mqtt", &m, tk)
 }
 
 // unsRows is the row of a value that waited on disk (rowsOf).
@@ -692,50 +761,73 @@ func (s *HistorianService) unsRows(m message) ([]historyRow, error) {
 		return nil, err
 	}
 	tagInfo := tagInfoOf(t)
-	p.Ts = s.sampleTime(tagInfo, m.At, p.Ts)
-	return s.offer(tagInfo, p.MQTTPayload, "mqtt", m.At), nil
+	if !s.date(tagInfo, &m, &p.MQTTPayload) {
+		return nil, nil
+	}
+	return s.offer(tagInfo, p.MQTTPayload, "mqtt", &m), nil
+}
+
+// date gives a value the instant it was taken; false for one that says
+// nothing.
+//
+// The broker sends its copy of a topic again at every connection. When that
+// has no time of its own that can be used it would be a reading of this
+// moment, every time: a gateway that has been off for a month was read again
+// at each restart. If it is the last value known it was read then; if it was
+// lost with its gateway it still is; and otherwise it is news, which came
+// while nobody was here.
+func (s *HistorianService) date(t *TagInfo, m *message, p *MQTTPayload) bool {
+	timed := p.Ts != 0
+	at, own := s.sampleTime(t, m.At, p.Ts)
+	p.Ts = at
+	if !m.Retained || own && timed {
+		return true
+	}
+	cache := s.cacheOrRedis()
+	v, _ := usable(p.V, p.Q, t.DataType)
+	at, own, gone := s.base.known(t, cache, v)
+	if !own && !gone && v != nil {
+		if live, lost, ok := s.liveReading(t); live.value == v {
+			at, own, gone = live.at, ok, lost
+		}
+	}
+	if own {
+		p.Ts = at
+	}
+	return !gone
 }
 
 // keep queues for the history the rows a value makes, if any. The message it
 // came with is acknowledged once they are safe.
-func (s *HistorianService) keep(tagInfo *TagInfo, p MQTTPayload, source string, arrived int64, tk *ticket) {
-	rows := s.offer(tagInfo, p, source, arrived)
-	for i := range rows {
-		r := &rows[i]
-		stored := r.done
-		tk.hold()
-		r.done = func(err error) {
-			if stored != nil {
-				stored(err)
-			}
-			tk.release()
-		}
-		s.history.add(r)
-	}
+func (s *HistorianService) keep(tagInfo *TagInfo, p MQTTPayload, source string, m *message, tk *ticket) {
+	s.addHeld(s.offer(tagInfo, p, source, m), tk)
 }
 
-// offer is the rows a value of a tag, arrived at an instant (epoch ms), makes
-// in the history (storepolicy.go).
-func (s *HistorianService) offer(t *TagInfo, p MQTTPayload, source string, arrived int64) []historyRow {
+// offer is the rows a value of a tag makes in the history (storepolicy.go).
+func (s *HistorianService) offer(t *TagInfo, p MQTTPayload, source string, m *message) []historyRow {
+	if !m.Retained {
+		s.base.hear(t.ID, m.At, p.Ts)
+	}
 	if !t.Historize {
 		return nil
 	}
+	s.sourced(t, source)
 	r := reading{at: p.Ts, source: source}
 	r.value, r.quality = usable(p.V, p.Q, t.DataType)
 	if r.quality == bad && p.Q < bad && p.V != nil {
 		s.valueLog.printf("[HISTORIAN] tag %d (%s): %.80v is not a value it can have: stored as a bad reading", t.ID, t.DataType, p.V)
 	}
 	longest, _ := s.storing()
-	return s.base.offer(t, s.cacheOrRedis(), r, time.UnixMilli(arrived), longest)
+	return s.base.offer(t, s.cacheOrRedis(), r, time.UnixMilli(m.At), longest)
 }
 
 // sampleTime is the instant a reading was taken: the first of its times that
-// can be true, or else when it arrived.
-func (s *HistorianService) sampleTime(t *TagInfo, arrived int64, times ...int64) int64 {
+// can be true, or else when it arrived (own is false).
+func (s *HistorianService) sampleTime(t *TagInfo, arrived int64, times ...int64) (at int64, own bool) {
 	_, kept := s.storing()
-	at, own := uns.ReadingTime(time.UnixMilli(arrived), kept, times...)
+	at, own = uns.ReadingTime(time.UnixMilli(arrived), kept, times...)
 	if own {
-		return at
+		return at, true
 	}
 	s.history.health.redated.Add(1)
 	s.clockMu.Lock()
@@ -748,7 +840,7 @@ func (s *HistorianService) sampleTime(t *TagInfo, arrived int64, times ...int64)
 		log.Printf("[HISTORIAN] gateway %d: tag %d (%s) says a reading was taken at %d, which cannot be: it is stored at the time it arrived. The clock of the device, or its time zone here, is wrong",
 			t.GatewayID, t.ID, t.Alias, times[0])
 	}
-	return at
+	return at, false
 }
 
 // handleSystemSettingsReload triggered when the web-ui publishes to sys/command/settings-reload
@@ -945,15 +1037,7 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 	// in Redis so the trend shows N/A instead of stale data.
 	switch topicInfo.MessageType {
 	case sparkplug.MessageTypeDDEATH, sparkplug.MessageTypeNDEATH:
-		t.hold()
-		if !s.later(func() {
-			for id, historized := range s.deadTags(topicInfo) {
-				s.addAll(s.endValue(gatewayTag{id: id, historized: historized}, time.UnixMilli(m.At)))
-			}
-			t.release()
-		}) {
-			t.release()
-		}
+		s.handleDeath(topicInfo, m, t)
 		return
 	case sparkplug.MessageTypeDDATA, sparkplug.MessageTypeDBIRTH, sparkplug.MessageTypeNBIRTH, sparkplug.MessageTypeNDATA:
 		// A birth has the value of every metric: after a death it is where
@@ -969,10 +1053,10 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 		return
 	}
 
-	// Device key for tracking which tags belong to this device
-	deviceKey := fmt.Sprintf("%s/%s/%s", topicInfo.GroupID, topicInfo.EdgeNodeID, topicInfo.DeviceID)
-
-	m.Names = s.nameMetrics(topicInfo, deviceKey, sparkplugPayload.Metrics)
+	if topicInfo.MessageType == sparkplug.MessageTypeNBIRTH {
+		s.devices.born(nodeKey(topicInfo), sparkplugPayload.Metrics)
+	}
+	m.Names = s.nameMetrics(topicInfo, deviceKey(topicInfo), sparkplugPayload.Metrics)
 
 	// Process each metric - look up tags by alias directly
 	for i := range sparkplugPayload.Metrics {
@@ -983,7 +1067,7 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 		}
 		t.hold()
 		s.shards.run(key, func() {
-			s.handleMetric(resolve, topicInfo, deviceKey, metric, sparkplugPayload.Timestamp, m, t)
+			s.handleMetric(resolve, topicInfo, key, metric, sparkplugPayload.Timestamp, m, t)
 			t.release()
 		})
 	}
@@ -1024,14 +1108,14 @@ func (s *HistorianService) metricTag(topicInfo *sparkplug.TopicInfo, metric *spa
 	if metric.Name == "" {
 		return "", nil
 	}
-	return topicInfo.GroupID + "/" + topicInfo.EdgeNodeID + "/" + naming.Slug(metric.Name),
+	return metricKey(topicInfo, metric.Name),
 		func() (*TagInfo, error) {
 			return s.getTagInfoByAlias(metric.Name, topicInfo.GroupID, topicInfo.EdgeNodeID)
 		}
 }
 
 // handleMetric stores one Sparkplug metric (on its tag's worker).
-func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), topicInfo *sparkplug.TopicInfo, deviceKey string,
+func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), topicInfo *sparkplug.TopicInfo, key string,
 	metric *sparkplug.Metric, payloadTs int64, m message, tk *ticket) {
 	// The metric's tag, in the publishing edge node's scope.
 	tagInfo, err := resolve()
@@ -1045,7 +1129,7 @@ func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), topicI
 	}
 
 	// Track this tag under its device for DEATH handling
-	s.trackDeviceTag(deviceKey, tagInfo)
+	s.devices.saw(deviceKey(topicInfo), key, tagInfo, m.At)
 	mqttPayload, ok := s.metricSample(tagInfo, topicInfo, metric, payloadTs, m.At)
 	if !ok {
 		return
@@ -1060,7 +1144,7 @@ func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), topicI
 
 	// After the forwards, which get every value: what is not worth a row here
 	// may be there.
-	s.keep(tagInfo, mqttPayload, "sparkplug_b", m.At, tk)
+	s.keep(tagInfo, mqttPayload, "sparkplug_b", &m, tk)
 }
 
 // sparkplugRows is the rows of a Sparkplug message that waited on disk
@@ -1074,7 +1158,9 @@ func (s *HistorianService) sparkplugRows(m message) ([]historyRow, error) {
 	if err != nil {
 		return nil, nil //nolint:nilerr // the same
 	}
-	var rows []historyRow
+	// Which tags they are first, all of them: the database may be lost again
+	// half way, and what has been decided on is not decided twice.
+	tags := make([]*TagInfo, len(payload.Metrics))
 	for i := range payload.Metrics {
 		metric := &payload.Metrics[i]
 		if metric.Name == "" {
@@ -1088,11 +1174,17 @@ func (s *HistorianService) sparkplugRows(m message) ([]historyRow, error) {
 		if errors.Is(err, errUnavailable) {
 			return nil, err
 		}
-		if err != nil || tagInfo == nil {
+		if err == nil {
+			tags[i] = tagInfo
+		}
+	}
+	var rows []historyRow
+	for i, tagInfo := range tags {
+		if tagInfo == nil {
 			continue
 		}
-		if p, ok := s.metricSample(tagInfo, topicInfo, metric, payload.Timestamp, m.At); ok {
-			rows = append(rows, s.offer(tagInfo, p, "sparkplug_b", m.At)...)
+		if p, ok := s.metricSample(tagInfo, topicInfo, &payload.Metrics[i], payload.Timestamp, m.At); ok {
+			rows = append(rows, s.offer(tagInfo, p, "sparkplug_b", &m)...)
 		}
 	}
 	return rows, nil
@@ -1229,50 +1321,6 @@ func (s *HistorianService) broadcastRealtimeUpdate(orgID int, tagID int, payload
 	if err := s.redisClient.Publish(channel, string(messageJSON)); err != nil {
 		log.Printf("Failed to publish real-time update to Redis: %v", err)
 	}
-}
-
-// ── DEATH / OFFLINE helpers ──────────────────────────────────────────────
-
-// trackDeviceTag records that a tag ID was seen from a Sparkplug device.
-// Called during DDATA processing to build the device→tags mapping.
-func (s *HistorianService) trackDeviceTag(deviceKey string, t *TagInfo) {
-	s.deviceTagMapMu.Lock()
-	defer s.deviceTagMapMu.Unlock()
-	if s.deviceTagMap[deviceKey] == nil {
-		s.deviceTagMap[deviceKey] = make(map[int]bool)
-	}
-	s.deviceTagMap[deviceKey][t.ID] = t.Historize
-}
-
-// deadTags is every tag seen from what a DDEATH (a device) or an NDEATH (an
-// edge node and all its devices) announces the end of.
-//
-// NDEATH is a NODE-level topic (spBv1.0/{group}/NDEATH/{node}), so DeviceID is
-// empty. Building the usual "group/node/device" key produced "group/node/" —
-// which matches nothing in deviceTagMap, so an entire edge node dying marked
-// NOTHING offline: the dashboard kept showing its last values and the trend
-// drew a straight line across the outage, indistinguishable from a stable
-// process.
-func (s *HistorianService) deadTags(t *sparkplug.TopicInfo) map[int]bool {
-	key := fmt.Sprintf("%s/%s/%s", t.GroupID, t.EdgeNodeID, t.DeviceID)
-	node := t.MessageType == sparkplug.MessageTypeNDEATH
-	if node {
-		key = fmt.Sprintf("%s/%s/", t.GroupID, t.EdgeNodeID)
-	}
-	s.deviceTagMapMu.RLock()
-	defer s.deviceTagMapMu.RUnlock()
-	ids := map[int]bool{}
-	for k, tags := range s.deviceTagMap {
-		if k == key || node && strings.HasPrefix(k, key) {
-			for id, historized := range tags {
-				ids[id] = historized
-			}
-		}
-	}
-	// No DB fallback exists here: tags become known only once a value has
-	// been seen from the device (trackDeviceTag).
-	log.Printf("[HISTORIAN] Sparkplug %s received for %s — marking %d tags offline", t.MessageType, key, len(ids))
-	return ids
 }
 
 func getEnv(key, defaultValue string) string {

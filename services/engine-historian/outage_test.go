@@ -241,7 +241,7 @@ func TestARowOnDiskIsTheRow(t *testing.T) {
 		}
 	}
 	w := testWriter(nil, nil)
-	if got := w.decodeRows([][]byte{[]byte("1,2"), []byte("x,1,2,0,mqtt"), []byte("1,2,NaN,0,mqtt"), []byte("{"), []byte("1,2,,0,mqtt,\"x"), []byte("1,2,3,0,mqtt")}); len(got) != 1 {
+	if got := w.decodeRows([][]byte{[]byte("1,2"), []byte("x,1,2,0,,mqtt"), []byte("1,2,NaN,0,,mqtt"), []byte("{"), []byte("1,2,,0,,mqtt,\"x"), []byte("1,2,3,0,r,mqtt")}); len(got) != 1 {
 		t.Errorf("%d of 1 good line read", len(got))
 	}
 	if n := w.health.corrupt.Load(); n != 5 {
@@ -253,18 +253,6 @@ func TestARowOnDiskIsTheRow(t *testing.T) {
 // waits on disk as it came, and becomes its row later.
 func TestAValueWaitsForItsTagToBeKnown(t *testing.T) {
 	db := testSchema(t)
-	for _, q := range []string{ // what internal/uns reads besides
-		`ALTER TABLE gateways ADD COLUMN driver_type TEXT DEFAULT 'MODBUS_TCP'`,
-		`ALTER TABLE tags ADD COLUMN code TEXT DEFAULT '', ADD COLUMN scaling_enabled BOOL,
-			ADD COLUMN scaling_eu_min FLOAT8, ADD COLUMN scaling_eu_max FLOAT8, ADD COLUMN eu_decimals INT`,
-		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, area_id INT, name TEXT, line TEXT, equipment_type TEXT, description TEXT)`,
-		`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`,
-		`CREATE TABLE uns_topic_pins (tag_id INT, topic TEXT)`,
-	} {
-		if _, err := db.ExecContext(context.Background(), q); err != nil {
-			t.Fatal(err)
-		}
-	}
 	placed, err := uns.ResolveOrg(context.Background(), db, 1)
 	if err != nil || len(placed) != 2 {
 		t.Fatalf("%+v %v", placed, err)
@@ -315,7 +303,7 @@ func TestHealthAndMetrics(t *testing.T) {
 	h.connected = func() bool { return connected }
 	h.queue = func() (int, int) { return 3, 300 }
 	h.disk = testSpool(t, t.TempDir())
-	if err := h.disk.Append([]byte("1,2,3,0,mqtt")); err != nil {
+	if err := h.disk.Append([]byte("1,2,3,0,,mqtt")); err != nil {
 		t.Fatal(err)
 	}
 	ask := func() (int, string, []string) {

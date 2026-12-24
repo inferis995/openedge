@@ -77,6 +77,12 @@ func (h *health) ping(ok bool) {
 	h.dbUp = ok
 }
 
+func (h *health) databaseUp() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.dbUp
+}
+
 // problems lists what is wrong, nothing when the values are being stored.
 func (h *health) problems() []string {
 	var out []string
