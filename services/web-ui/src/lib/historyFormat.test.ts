@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import {
-    formatClock, formatDerived, formatDuration, formatFunction, formatInstant, formatNumber, formatValue, integralUnit, looksLikeCounter,
+    formatClock, formatDerived, formatDuration, formatFunction, formatInstant, formatNumber, formatValue, integralUnit, isoDay, looksLikeCounter,
     periodLabel, periodWords, readNumber, valueDecimals, withUnit, zoneDiffers,
 } from './historyFormat';
 
@@ -80,6 +80,9 @@ describe('times', () => {
         expect(formatInstant(at('2026-07-01T22:30:15Z'), ROME, 'en')).toBe('02/07/2026 00:30:15');
         expect(formatClock(at('2026-07-01T22:30:15.250Z'), 'UTC', 'it', 'ms')).toBe('22:30:15,250');
         expect(formatInstant(undefined, ROME, 'it')).toBe('–');
+        // Half past eleven at night in London is already tomorrow in Rome.
+        expect(isoDay(at('2026-12-31T23:30:00Z'), ROME)).toBe('2027-01-01');
+        expect(isoDay(at('2026-12-31T23:30:00Z'), 'America/New_York')).toBe('2026-12-31');
     });
     it('of a period are said once when the day is one', () => {
         expect(periodWords({ from: at('2026-12-24T05:00:00Z'), to: at('2026-12-24T13:00:00Z') }, ROME, 'it', t)).toBe('il 24/12/2026, dalle 06:00 alle 14:00');

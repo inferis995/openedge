@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { historyApi, type HistoryFunction, type HistoryTag } from '@/api/history';
-import { AlertTriangle, CheckCircle, ChevronDown, Download, Info, Loader2, X } from '@/components/icons';
+import { TagChips } from '@/components/history/TagChips';
+import { AlertTriangle, CheckCircle, ChevronDown, Download, Info, Loader2 } from '@/components/icons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -53,8 +54,6 @@ export function ExportDialog({ open, onOpenChange, ...rest }: ExportDialogProps)
 /** Asked the most; the others are behind "other functions". */
 const COMMON: HistoryFunction[] = ['average', 'min', 'max', 'last', 'increase', 'integral'];
 const OTHERS: HistoryFunction[] = ['first', 'delta', 'range', 'stddev', 'count', 'percent_good', 'sample_average'];
-/** Chips in sight before the list is opened. */
-const SOME = 12;
 
 /** How many good readings each tag has in the period, which is about how many rows they make. */
 async function countReadings(ids: number[], start: number | string, end: number | string, signal: AbortSignal): Promise<number[]> {
@@ -71,7 +70,6 @@ function ExportForm({ tags: given, period: asked, tz, onClose }: Omit<ExportDial
     const lang = i18n.language;
     const [now] = useState(() => Date.now());
     const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
-    const [allTags, setAllTags] = useState(false);
     // A shorter period, when the whole one did not fit in a file.
     const [shorter, setShorter] = useState<{ from: number; to: number } | null>(null);
     const period = shorter ? { start: shorter.from, end: shorter.to } : asked;
@@ -149,26 +147,8 @@ function ExportForm({ tags: given, period: asked, tz, onClose }: Omit<ExportDial
         <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); if (ready && !run.isPending) run.mutate(choice); }}>
             <fieldset disabled={run.isPending} className="grid gap-5 disabled:opacity-60">
                 <Section title={t('historyTools.export.tags', { count: ids.length })}>
-                    <ul className="flex flex-wrap gap-1.5">
-                        {(allTags ? tags : tags.slice(0, SOME)).map((g) => (
-                            <li key={g.id} className="inline-flex h-8 max-w-full items-center rounded-md border bg-muted pl-2.5 text-sm max-sm:h-11" title={g.path}>
-                                <span className="truncate">{g.name}</span>
-                                {g.unit && <span className="ml-1.5 text-muted-foreground">{g.unit}</span>}
-                                {tags.length > 1 ? (
-                                    <button type="button" className="grid h-full w-8 shrink-0 place-items-center text-muted-foreground hover:text-foreground max-sm:w-11"
-                                        aria-label={t('historyTools.export.remove_tag', { name: g.name })}
-                                        onClick={() => { run.reset(); setRemoved(new Set([...removed, g.id])); }}>
-                                        <X size={16} />
-                                    </button>
-                                ) : <span className="w-2.5" />}
-                            </li>
-                        ))}
-                        {!allTags && tags.length > SOME && (
-                            <li><Button type="button" variant="ghost" size="sm" onClick={() => setAllTags(true)}>
-                                {t('historyTools.export.other_tags', { count: tags.length - SOME })}
-                            </Button></li>
-                        )}
-                    </ul>
+                    <TagChips tags={tags} removeLabel={(name) => t('historyTools.export.remove_tag', { name })}
+                        onRemove={tags.length > 1 ? (id) => { run.reset(); setRemoved(new Set([...removed, id])); } : undefined} />
                 </Section>
 
                 <Section title={t('historyTools.period.title')}>

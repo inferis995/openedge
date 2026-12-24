@@ -380,6 +380,28 @@
       "older": "Più vecchie",
       "empty_cell": "Una cella vuota vuol dire che in quell'istante il tag non è stato letto: vale ancora la lettura precedente.",
       "before_gap": "All'inizio del periodo non c'erano dati, dal"
+    },
+    "choose": {
+      "title": "Scegli i tag",
+      "subtitle": "Fino a {{max}}. Si cercano per nome, indirizzo, unità o posizione.",
+      "search": "Cerca un tag",
+      "failed": "L'elenco dei tag non è stato caricato",
+      "none_found": "Nessun tag con “{{query}}”.",
+      "no_tags": "Non ci sono ancora tag.",
+      "not_stored": "storico spento",
+      "more_one": "C'è un altro tag: scrivi qualche lettera per trovarlo.",
+      "more_other": "Ci sono altri {{count}} tag: scrivi qualche lettera per trovarli.",
+      "picked_zero": "Nessun tag scelto",
+      "picked_one": "{{count}} tag scelto",
+      "picked_other": "{{count}} tag scelti",
+      "full_one": "{{count}} tag scelto: di più non ce ne stanno",
+      "full_other": "{{count}} tag scelti: di più non ce ne stanno",
+      "all_found": "Aggiungi i {{count}} trovati",
+      "none": "Togli tutti",
+      "confirm": "Usa questi tag",
+      "open": "Scegli i tag",
+      "change": "Cambia tag",
+      "remove": "Togli {{name}}"
     }
   },
   "historyStorage": {

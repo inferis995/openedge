@@ -380,6 +380,28 @@
       "older": "Older",
       "empty_cell": "An empty cell means that the tag was not read at that instant: the reading before it still holds.",
       "before_gap": "When the period began there was no data, since"
+    },
+    "choose": {
+      "title": "Choose the tags",
+      "subtitle": "Up to {{max}}. Search by name, address, unit or place.",
+      "search": "Search for a tag",
+      "failed": "The list of the tags did not load",
+      "none_found": "No tag with “{{query}}”.",
+      "no_tags": "There are no tags yet.",
+      "not_stored": "not stored",
+      "more_one": "There is one more tag: type some letters to find it.",
+      "more_other": "There are {{count}} more tags: type some letters to find them.",
+      "picked_zero": "No tag chosen",
+      "picked_one": "{{count}} tag chosen",
+      "picked_other": "{{count}} tags chosen",
+      "full_one": "{{count}} tag chosen: that is the most",
+      "full_other": "{{count}} tags chosen: that is the most",
+      "all_found": "Add the {{count}} found",
+      "none": "Clear all",
+      "confirm": "Use these tags",
+      "open": "Choose the tags",
+      "change": "Change tags",
+      "remove": "Remove {{name}}"
     }
   },
   "historyStorage": {

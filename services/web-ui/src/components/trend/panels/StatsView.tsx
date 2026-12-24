@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { InfoTip } from '@/components/verticals/kit';
 import { useColumnVisibility } from '@/hooks/useDataTable';
 import { copyText } from '@/lib/copyText';
-import { shortInstant, statistic, STATISTICS, toTabs, usefulStatistics } from '@/lib/historyAnalysis';
+import { shortInstant, statistic, STATISTICS, toTabs, usefulStatistics, type Statistic } from '@/lib/historyAnalysis';
 import { formatInstant, formatNumber, MISSING } from '@/lib/historyFormat';
 import { cn } from '@/lib/utils';
 import { PenName } from './PenName';
@@ -20,14 +20,17 @@ export interface ViewProps {
     onInstant?: (ms: number) => void;
 }
 
-/** A row per tag with its figures over the period. */
-export function StatsView({ report, color, tz, onInstant }: ViewProps) {
+/** What one looks at first. */
+const BRIEF: Statistic[] = ['min', 'average', 'max', 'percent_good', 'readings'];
+
+/** A row per tag with its figures over the period: all of them, or in brief. */
+export function StatsView({ report, color, tz, onInstant, brief }: ViewProps & { brief?: boolean }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
     const hours = t('historyTools.analysis.hours');
     const useful = usefulStatistics(report.tags, lang);
     const columns = useColumnVisibility('history-statistics', STATISTICS.map((id) => ({ id, label: t(`historyTools.analysis.stat.${id}.name`) })));
-    const shown = useful.filter((id) => columns.isVisible(id));
+    const shown = brief ? BRIEF : useful.filter((id) => columns.isVisible(id));
     const period = { from: report.start, to: report.end };
 
     const copy = async () => {
@@ -43,7 +46,7 @@ export function StatsView({ report, color, tz, onInstant }: ViewProps) {
 
     return (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            {!brief && <div className="flex flex-wrap items-center justify-end gap-2">
                 <InfoTip label={t('historyTools.analysis.meaning')} className="size-8">
                     <dl className="grid gap-2">
                         {shown.map((id) => (
@@ -56,7 +59,7 @@ export function StatsView({ report, color, tz, onInstant }: ViewProps) {
                 </InfoTip>
                 <ColumnVisibilityMenu {...columns} columns={columns.columns.filter((c) => (useful as string[]).includes(c.id))} />
                 <Button variant="outline" size="sm" onClick={() => void copy()}><Copy size={16} aria-hidden /> {t('historyTools.analysis.copy')}</Button>
-            </div>
+            </div>}
             <div className="rounded-lg border bg-card">
                 <Table>
                     <TableHeader>

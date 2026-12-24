@@ -116,6 +116,12 @@ function dateFormat(key: string, tz: string, lang: string, o: Intl.DateTimeForma
 export const formatDay = (ms: number, tz: string, lang: string) =>
     dateFormat('day', tz, lang, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(ms);
 
+/** 2026-12-24, as an address, a date field or the name of a file wants it. */
+export function isoDay(ms: number, tz: string): string {
+    const { year, month, day } = toWall(ms, tz);
+    return [String(year).padStart(4, '0'), String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+}
+
 /** 06:00, 06:00:12 or 06:00:12,250. Left out, seconds are shown when there are any. */
 export function formatClock(ms: number, tz: string, lang: string, precision?: 'minute' | 'second' | 'ms'): string {
     const p = precision ?? (ms % 60_000 === 0 ? 'minute' : 'second');
