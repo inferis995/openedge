@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
 
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
@@ -243,11 +242,6 @@ func diskState(key, path string, total, free uint64, open Level) State {
 	return s
 }
 
-var backupInterval = promauto.NewGauge(prometheus.GaugeOpts{
-	Name: "openedge_backup_interval_seconds",
-	Help: "The longest time between two backups in the configured schedule; 0 while unknown.",
-})
-
 // backup says whether the automatic backups are on and still being made. That
 // one has failed is said by the backup itself.
 func (cfg *Config) backup(ctx context.Context, _ Levels) []State {
@@ -267,7 +261,6 @@ func (cfg *Config) backup(ctx context.Context, _ Levels) []State {
 		return []State{s}
 	}
 	interval := scheduleInterval(schedule, time.Now())
-	backupInterval.Set(interval.Seconds())
 	return []State{backupState(strings.EqualFold(enabled, "true"), interval, lastBackup(), installed, time.Now())}
 }
 

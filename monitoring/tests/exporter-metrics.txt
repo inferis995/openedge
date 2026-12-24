@@ -57,6 +57,7 @@ traefik_tls_certs_not_after
 
 # engine-historian (HISTORIAN_METRICS_ADDR) and the backups of core-api
 openedge_backup_enabled
+openedge_backup_interval_seconds
 openedge_backup_last_run_failed
 openedge_backup_last_success_timestamp_seconds
 openedge_historian_db_up
