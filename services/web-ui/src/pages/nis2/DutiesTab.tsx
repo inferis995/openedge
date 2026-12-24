@@ -118,7 +118,7 @@ function DutyDialog({ org, manager, meta, duty: d, onClose }: { org: number; man
             after={<section className="space-y-2">
                 <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">{t('nis2reg.duty.receipts')}</h3>
                     {manager && <UploadButton label={t('nis2reg.add_file')} pending={attach.isPending} onFile={(x) => attach.mutate(x)} />}</div>
-                <FileList files={d.receipts} load={(x) => nis2RegistersApi.receipt(org, d, x.id)} onRemove={manager ? (x) => detach.mutate(x.id) : undefined} />
+                <FileList files={d.receipts} load={(x) => nis2RegistersApi.receipt(org, d, x.id)} onRemove={manager && d.status === 'todo' ? (x) => detach.mutate(x.id) : undefined} />
                 <p className="text-xs text-muted-foreground">{t('nis2reg.files_help')}</p>
             </section>}>
             <div className="grid gap-3 sm:grid-cols-2">

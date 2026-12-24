@@ -366,7 +366,7 @@ func (h *NIS2RegistersHandler) GetReceipt(c *gin.Context) {
 // (managers, while the duty is open).
 func (h *NIS2RegistersHandler) DeleteReceipt(c *gin.Context) {
 	org, id, a, ok := h.withID(c)
-	if !ok {
+	if !ok || !h.person(c, "a receipt is removed") {
 		return
 	}
 	key, occ := c.Param("key"), c.Param("occurrence")

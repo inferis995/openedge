@@ -27,7 +27,9 @@ import (
 //
 // Every table carries org_id and every query filters on it. Nothing deletes
 // these rows on a schedule. Idempotent.
-func MigrateNIS2Registers(ctx context.Context, db *sql.DB) {
+func MigrateNIS2Registers(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}) {
 	for _, q := range nis2RegisterTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: nis2 registers migration: %v", err)

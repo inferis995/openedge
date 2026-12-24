@@ -100,6 +100,7 @@ func TestNIS2RegistersHTTP(t *testing.T) {
 	g.GET("/duties", h.Duties)
 	g.PUT("/duties/:key/:occurrence", h.PutDuty)
 	g.POST("/duties/:key/:occurrence/receipts", h.AddReceipt)
+	g.DELETE("/duties/:key/:occurrence/receipts/:id", h.DeleteReceipt)
 	g.POST("/documents", h.SaveDocument)
 	g.GET("/documents/:id", h.Document)
 	g.PUT("/documents/:id", h.SaveDocument)
@@ -129,6 +130,7 @@ func TestNIS2RegistersHTTP(t *testing.T) {
 	body, ctype := filePart("ricevuta.txt", "prot")
 	f.want(f.call(alice, http.MethodPost, duty+"/receipts", body, append([]string{ctype}, mcp...)...), http.StatusForbidden, esign.CodeNotInteractive)
 	f.want(f.call(alice, http.MethodPost, duty+"/receipts", body, ctype), http.StatusCreated, "sha256")
+	f.want(f.call(alice, http.MethodDelete, duty+"/receipts/1", nil, mcp...), http.StatusForbidden, esign.CodeNotInteractive)
 	f.want(f.call(alice, http.MethodPut, duty, gin.H{"status": "done"}), http.StatusOK, `"done_by":"Alice Rossi"`)
 
 	f.approve(alice, bob, eve, mcp)
