@@ -34,13 +34,15 @@ export default function LotQualityBar({ lot }: { lot: Lot }) {
     const held = (open.data ?? []).length > 0;
     const quality = useIsQuality();
     const move = useMutation({
-        mutationFn: (status: string) => mesApi.saveLot({ id: lot.id, status, seen_status: lot.status }),
+        // The lot it was pressed on: offline it waits, and another one may be open by then.
+        mutationFn: (change: { id: number; status: string; seen_status: string }) => mesApi.saveLot(change),
         onError: (e) => showApiError(e, t('qnc.lot.failed')),
         // Refused, the lot is perhaps not in the state shown any more.
         onSettled: () => { rereadLots(qc); void qc.invalidateQueries({ queryKey: ['qnc-list'] }); },
     });
+    const to = (status: string) => move.mutate({ id: lot.id, status, seen_status: lot.status });
     const quarantine = async () => {
-        if (await confirmAction({ title: t('qnc.lot.quarantine_q', { code: lot.code }), description: nc ? t('qnc.lot.quarantine_hint') : undefined })) move.mutate('quarantine');
+        if (await confirmAction({ title: t('qnc.lot.quarantine_q', { code: lot.code }), description: nc ? t('qnc.lot.quarantine_hint') : undefined })) to('quarantine');
     };
     const status = lot.status ?? 'available';
     const inHold = status === 'quarantine' || status === 'blocked';
@@ -52,7 +54,7 @@ export default function LotQualityBar({ lot }: { lot: Lot }) {
             )}
             {inHold && !held && !quality && <span className="text-xs text-muted-foreground">{t('qnc.lot.quality_releases')}</span>}
             {inHold && !held && quality && (
-                <Button size="sm" variant="outline" className="gap-1" disabled={move.isPending} onClick={() => move.mutate('released')}><ShieldCheck className="h-4 w-4" aria-hidden />{t('qnc.lot.release')}</Button>
+                <Button size="sm" variant="outline" className="gap-1" disabled={move.isPending} onClick={() => to('released')}><ShieldCheck className="h-4 w-4" aria-hidden />{t('qnc.lot.release')}</Button>
             )}
             {nc && (open.data ?? []).map((n) => (
                 <Link key={n.id} className="underline" to={`/quality/nc?nc=${n.id}`}>{n.number}</Link>

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import i18n from '@/i18n';
 import { mesApi, type Lot, type LotLink, type OrderSummary, type ProductionOrder } from '@/api/mes';
 import { mesOperationsApi, type MachineOperations, type Operation } from '@/api/mesOperations';
+import { gs1Api } from '@/api/gs1';
 import { qualityApi } from '@/api/qualityNc';
 import { modulesApi } from '@/api/modules';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -235,6 +236,52 @@ describe('a lot that moves while its page is open', () => {
         vi.mocked(mesApi.lotsPage).mockImplementation(async () => ({ rows: [], next: undefined }) as never);
         fireEvent.click(await screen.findByRole('button', { name: 'Metti in quarantena' }));
         expect(await screen.findByText('Lo rilascia la qualità.')).toBeTruthy();
+    });
+
+    it('is read again when its label is scanned again', async () => {
+        await screen.findByRole('button', { name: 'Metti in quarantena' });
+        now = { ...now, status: 'quarantine' };
+        vi.spyOn(gs1Api, 'parse').mockImplementation(async () => ({ elements: [], hri: '(10)L-4', lot: { ...now } }) as never);
+        const box = screen.getByLabelText('Scansiona un codice GS1');
+        fireEvent.change(box, { target: { value: '(10)L-4' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        expect(await screen.findByText('Lo rilascia la qualità.')).toBeTruthy();
+    });
+
+    it('shows the dates given on its label, and the next change does not undo them', async () => {
+        const save = saving();
+        // Its article has no GTIN: the label says no more than the page.
+        vi.spyOn(gs1Api, 'lotLabel').mockRejectedValue({ isAxiosError: true, response: { status: 422, data: { error: 'no GTIN' } } });
+        const give = async (field: string, value: string) => {
+            fireEvent.click(screen.getByRole('button', { name: 'Etichetta GS1' }));
+            fireEvent.change(await screen.findByLabelText(field), { target: { value } });
+            fireEvent.click(screen.getByRole('button', { name: 'Salva date' }));
+        };
+        await give('Data di scadenza', '2027-01-31');
+        expect(await screen.findByText('2027-01-31')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+        await give('Data di produzione', '2026-12-01');
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+        expect(save.mock.calls[1][0]).toEqual({ id: 4, production_date: '2026-12-01' });
+    });
+
+    it('is the one put in quarantine, even if another one is open when the network is back', async () => {
+        const save = saving();
+        vi.spyOn(confirm, 'confirmAction').mockResolvedValue(true);
+        vi.mocked(mesApi.lotsPage).mockImplementation(async () => ({ rows: [{ ...now, id: 5, code: 'L-5' }], next: undefined }) as never);
+        fireEvent.change(screen.getByPlaceholderText(i18n.t('mes.trace.search')), { target: { value: 'L-5' } });
+        const other = await screen.findByRole('button', { name: /L-5/ });
+        onlineManager.setOnline(false);
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Metti in quarantena' }));
+            await waitFor(() => expect((screen.getByRole('button', { name: 'Metti in quarantena' }) as HTMLButtonElement).disabled).toBe(true));
+            fireEvent.click(other);
+            await screen.findByRole('heading', { name: 'L-5' });
+        } finally {
+            onlineManager.setOnline(true);
+        }
+        await waitFor(() => expect(save).toHaveBeenCalled());
+        expect(save.mock.calls[0][0]).toEqual({ id: 4, status: 'quarantine', seen_status: 'available' });
     });
 });
 

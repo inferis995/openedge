@@ -58,6 +58,11 @@ const TraceabilityPage = () => {
     // another search), and somebody else may have moved it.
     const { data: read } = useQuery({ queryKey: ['mes-lot', selected?.id], queryFn: () => mesApi.lot(selected?.id ?? 0), enabled: !!selected });
     const lot = selected && (read?.lot ?? lots.find((l) => l.id === selected.id) ?? selected);
+    // Opened again (a label scanned twice), it is read again.
+    const open = (l: Lot) => {
+        setSelected(l);
+        for (const key of ['mes-lot', 'mes-trace']) void qc.invalidateQueries({ queryKey: [key, l.id] });
+    };
     const levels = useMemo(() => traceLevels(trace?.nodes ?? []), [trace]);
     const [newLot, setNewLot] = useState<Partial<Lot> | null>(null);
     const [recording, setRecording] = useState(false);
@@ -81,7 +86,7 @@ const TraceabilityPage = () => {
             />
             <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
                 <div className="space-y-2">
-                    <Gs1ScanBox onLot={setSelected} />
+                    <Gs1ScanBox onLot={open} />
                     <div className="relative">
                         <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                         <Input className="pl-9" placeholder={t('mes.trace.search')} value={text} onChange={(e) => setText(e.target.value)} />
@@ -99,7 +104,7 @@ const TraceabilityPage = () => {
                     )}
                     <div className="max-h-[60vh] space-y-1 overflow-y-auto">
                         {lots.map((l) => (
-                            <button key={l.id} type="button" onClick={() => setSelected(l)}
+                            <button key={l.id} type="button" onClick={() => open(l)}
                                 aria-pressed={selected?.id === l.id} className={`min-h-11 w-full rounded-md border px-3 py-2 text-left text-sm ${selected?.id === l.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}>
                                 <div className="flex justify-between"><span className="font-medium">{l.code}</span><Badge variant="outline">{t(`mes.trace.kind.${l.kind}`)}</Badge></div>
                                 <div className="text-xs text-muted-foreground">{l.item} · {fmtNum(l.quantity, 2)} {l.uom} {l.supplier && `· ${l.supplier}`}</div>
