@@ -359,6 +359,13 @@ func (p *past) cutDays() {
 		x.ok = missing <= maxMissingHours
 		p.days[d] = x
 	}
+	p.days = recent(p.days)
+}
+
+// recent keeps the days habits are learned from; an older history serves the
+// totals only.
+func recent(days []day) []day {
+	return days[max(0, len(days)-MaxOutlookDays):]
 }
 
 // prepare turns daily amounts into days, spread evenly over their hours.
@@ -380,6 +387,7 @@ func (d *Days) prepare() (*past, string) {
 		}
 		p.days[i] = x
 	}
+	p.days = recent(p.days)
 	p.end = date.AddDate(0, 0, n)
 	if d.Now.Sub(p.end) > 3*hoursPerDay*time.Hour {
 		return nil, ReasonStale

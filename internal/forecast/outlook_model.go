@@ -226,16 +226,7 @@ func (h *habits) fitLine(days []day) {
 	h.drift = slope
 }
 
-// ahead is the usual change over n days starting from the weekday of first.
-func (h *habits) ahead(p *past, n int) float64 {
-	s := 0.0
-	for j := 0; j < n; j++ {
-		s += h.mean[p.weekdayAhead(j)]
-	}
-	return s
-}
-
-// error the model expects of itself over n days.
+// spreadOver is the error the model expects of itself over n days.
 func (h *habits) spreadOver(n float64) float64 {
 	kept := h.lasts * h.sigma
 	return math.Sqrt(n*kept*kept + n*n*h.doubt*h.doubt + h.jitter)

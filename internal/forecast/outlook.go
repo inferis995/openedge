@@ -152,8 +152,8 @@ type Outlook struct {
 	// every how many days.
 	Times     int      `json:"times,omitempty"`
 	EveryDays *float64 `json:"every_days,omitempty"`
-	// Low and High are the range it moved in (8 readings in 10... the 2nd and
-	// 98th percentile of the hourly values).
+	// Low and High are the range it moved in (the 2nd and 98th percentile of
+	// the hourly values).
 	Low  *float64 `json:"low,omitempty"`
 	High *float64 `json:"high,omitempty"`
 

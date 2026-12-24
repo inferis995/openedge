@@ -35,6 +35,9 @@ var (
 // advisoryLockKey keeps two core-api replicas from forecasting the same tags.
 const advisoryLockKey = 0x0E_F0_2E_CA
 
+// outlooksLockKey does the same for the outlooks.
+const outlooksLockKey = advisoryLockKey + 1
+
 // Runner forecasts the tags that are due, in batches, and stores the result in
 // tag_forecasts. One runs inside core-api.
 type Runner struct {
@@ -49,7 +52,16 @@ type Runner struct {
 	// OnRisk, when set, is told of every predicted alarm that has just become
 	// likely or almost certain (see RiskNotice).
 	OnRisk func(RiskNotice)
+	// Outlooks answers the questions people ask weeks ahead, and the ones other
+	// modules' data ask by themselves; OnOutlook, when set, is told of the
+	// answers that deserve a notification (see OutlookNotice).
+	Outlooks  *Outlooks
+	OnOutlook func(OutlookNotice)
+	lastAuto  time.Time
 }
+
+// AutomaticEvery is how often the automatic predictions are worked out again.
+const AutomaticEvery = 30 * time.Minute
 
 // NewRunner returns a runner with the statistical engine and, when url is not
 // empty, the model served there.
@@ -58,7 +70,7 @@ func NewRunner(db *sql.DB, url string) *Runner {
 	if url != "" {
 		engines = append(engines, NewRemote(url, "", 2*time.Minute))
 	}
-	return &Runner{DB: db, Engines: engines, Tick: time.Minute, Batch: 200, Now: time.Now}
+	return &Runner{DB: db, Engines: engines, Tick: time.Minute, Batch: 200, Now: time.Now, Outlooks: &Outlooks{DB: db}}
 }
 
 // Start runs until ctx is done.
@@ -76,6 +88,7 @@ func (r *Runner) Start(ctx context.Context) {
 		} else if n > 0 {
 			log.Printf("[FORECAST] %d tags forecast", n)
 		}
+		logOutlooks("outlooks", r.RunOutlooks(ctx))
 		select {
 		case <-ctx.Done():
 			return
@@ -86,29 +99,73 @@ func (r *Runner) Start(ctx context.Context) {
 
 // RunDue forecasts up to Batch tags whose turn has come. It does nothing (and
 // returns 0) when another replica holds the lock.
-func (r *Runner) RunDue(ctx context.Context) (int, error) {
+func (r *Runner) RunDue(ctx context.Context) (n int, err error) {
+	err = r.alone(ctx, advisoryLockKey, func() error {
+		tags, dueErr := r.dueTags(ctx, nil)
+		if dueErr != nil {
+			return dueErr
+		}
+		tags = r.skipUnchanged(ctx, tags)
+		n = len(tags)
+		return r.forecast(ctx, tags)
+	})
+	return n, err
+}
+
+// alone runs f unless another replica is running it: then it does nothing.
+func (r *Runner) alone(ctx context.Context, key int64, f func() error) error {
 	conn, err := r.DB.Conn(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer func() { _ = conn.Close() }()
 	var got bool
-	if err = conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1)`, advisoryLockKey).Scan(&got); err != nil {
-		return 0, err
+	if err = conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&got); err != nil {
+		return err
 	}
 	if !got {
-		return 0, nil
+		return nil
 	}
 	defer func() {
-		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, advisoryLockKey)
+		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, key)
 	}()
+	return f()
+}
 
-	tags, err := r.dueTags(ctx, nil)
-	if err != nil {
-		return 0, err
+// RunOutlooks answers the questions that are due and, every AutomaticEvery,
+// works out the automatic predictions.
+func (r *Runner) RunOutlooks(ctx context.Context) error {
+	if r.Outlooks == nil {
+		return nil
 	}
-	tags = r.skipUnchanged(ctx, tags)
-	return len(tags), r.forecast(ctx, tags)
+	return r.alone(ctx, outlooksLockKey, func() error {
+		off := modules.OrgsWithout(ctx, r.DB, modules.Forecast)
+		notices, err := r.Outlooks.RunDue(ctx, off)
+		for i := range notices {
+			r.tell(&notices[i])
+		}
+		if err != nil {
+			return err
+		}
+		if now := r.Now(); now.Sub(r.lastAuto) >= AutomaticEvery {
+			r.lastAuto = now
+			return r.Outlooks.RunAutomatic(ctx, off)
+		}
+		return nil
+	})
+}
+
+// tell hands a notice over; a channel that fails must not stop the runner.
+func (r *Runner) tell(n *OutlookNotice) {
+	if r.OnOutlook == nil {
+		return
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("[FORECAST] outlook notice: %v", p)
+		}
+	}()
+	r.OnOutlook(*n)
 }
 
 // skipUnchanged drops the due tags that have no reading newer than the one

@@ -359,8 +359,8 @@ func TestTotalBudget(t *testing.T) {
 		state  string
 	}{{1200, OutlookReached}, {2000, OutlookExpected}, {3000, OutlookNotExpected}} {
 		q.Budget = &c.budget
-		if o := d.Total(q); o.State != c.state {
-			t.Errorf("budget %.0f: %s (p %v), want %s", c.budget, o.State, *o.Probability, c.state)
+		if b := d.Total(q); b.State != c.state {
+			t.Errorf("budget %.0f: %s (p %v), want %s", c.budget, b.State, *b.Probability, c.state)
 		}
 	}
 	q.Budget = ptrTo(2000.0)
