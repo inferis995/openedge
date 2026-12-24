@@ -99,17 +99,13 @@ func (s *HistorianService) startCalc(ctx context.Context, mq *mqtt.Client, cfg *
 		})
 	}
 
-	if err := mq.Subscribe(calc.ReloadTopic, func(string, []byte) {
+	mq.Handle(calc.ReloadTopic, command(func(string, []byte) {
 		cs.engine.Reload()
 		go cs.syncEdges(ctx)
-	}); err != nil {
-		log.Printf("[CALC] subscribe %s: %v", calc.ReloadTopic, err)
-	}
+	}))
 	// An alarm rule of a calculated tag changed (core-api asks the gateway's
 	// "driver" to reload, which is us).
-	if err := mq.Subscribe("sys/command/reload/+", cs.handleGatewayReload); err != nil {
-		log.Printf("[CALC] subscribe sys/command/reload/+: %v", err)
-	}
+	mq.Handle("sys/command/reload/+", command(cs.handleGatewayReload))
 	go cs.heartbeat(ctx)
 	go cs.report(ctx)
 	return cs

@@ -133,7 +133,7 @@ func (d *tagDirectory) lookup(key, alias string, find func(*gatewayTags) (TagInf
 	}
 	if !ok {
 		if g.err != nil {
-			return nil, g.err
+			return nil, fmt.Errorf("%w: %v", errUnavailable, g.err)
 		}
 		return nil, fmt.Errorf("no tag %q on this gateway", alias)
 	}
