@@ -10,13 +10,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
-)
 
-// The quality of a value everywhere but at the edges of the platform.
-const (
-	qualityGood      = 0
-	qualityUncertain = 1
-	qualityBad       = 2
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 )
 
 // lastReading is the last thing the history says of a tag.
@@ -24,8 +19,8 @@ type lastReading struct {
 	// Value is a number, or the text of a STRING tag; nil when there has
 	// never been a usable one.
 	Value any
-	// Quality is that of the last reading. When it is bad, Value is the last
-	// usable value before it.
+	// Quality is that of the last reading: history.Good, Uncertain or Bad.
+	// When it is bad, Value is the last usable value before it.
 	Quality int
 	// At is when the last reading was made: of a bad one, since when nothing
 	// is known.
@@ -70,7 +65,7 @@ func lastReadings(ctx context.Context, db *sql.DB, tags []int64) (map[int]lastRe
 			return nil, err
 		}
 		if !usable {
-			r.Quality = qualityBad
+			r.Quality = history.Bad
 		}
 		switch {
 		case text.Valid:
@@ -87,7 +82,7 @@ func lastReadings(ctx context.Context, db *sql.DB, tags []int64) (map[int]lastRe
 // at best its quality is uncertain.
 func (r *lastReading) shadow(tag int) TagShadowResponse {
 	return TagShadowResponse{
-		TagID: tag, Value: r.Value, Quality: max(r.Quality, qualityUncertain), Ts: r.At.UnixMilli(), Source: "historic",
+		TagID: tag, Value: r.Value, Quality: max(r.Quality, history.Uncertain), Ts: r.At.UnixMilli(), Source: "historic",
 	}
 }
 
@@ -119,7 +114,7 @@ func liveShadows(ctx context.Context, db *sql.DB, store RedisClient, tags []tagR
 		}
 		// A silent device must not look alive.
 		if m, ok := stale[t.gateway]; ok && s.Ts > 0 && float64(now-s.Ts)/60000 >= m {
-			s.Quality, s.Source = qualityBad, "historic"
+			s.Quality, s.Source = history.Bad, "historic"
 		}
 		out[t.id] = s
 	}

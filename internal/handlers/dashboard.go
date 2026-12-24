@@ -22,6 +22,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/memo"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
@@ -629,7 +630,7 @@ func (h *DashboardHandler) tagsInError(ctx context.Context, sc dashScope) *float
 		for _, t := range tags {
 			if s, ok := live[t.id]; !ok {
 				rest = append(rest, int64(t.id))
-			} else if s.Quality != qualityGood {
+			} else if s.Quality != history.Good {
 				n++
 			}
 		}
@@ -638,7 +639,7 @@ func (h *DashboardHandler) tagsInError(ctx context.Context, sc dashScope) *float
 			return 0, err
 		}
 		for _, r := range last {
-			if r.Quality != qualityGood {
+			if r.Quality != history.Good {
 				n++
 			}
 		}
