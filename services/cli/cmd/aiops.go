@@ -1,156 +1,188 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
+	"io"
+	"net/url"
 	"strconv"
-	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 )
 
 var aiopsCmd = &cobra.Command{
 	Use:   "aiops",
-	Short: "AI-powered analytics and operations",
+	Short: "Anomalies and alarm digests",
 }
-
-var aiopsSummaryCmd = &cobra.Command{
-	Use:   "summary",
-	Short: "Get AI operations summary",
-	Run:   runAiopsSummary,
-}
-
-var aiopsAnomaliesCmd = &cobra.Command{
-	Use:   "anomalies",
-	Short: "Detect anomalies for a tag",
-	Run:   runAiopsAnomalies,
-}
-
-var aiopsDigestCmd = &cobra.Command{
-	Use:   "digest",
-	Short: "Get alarm digest grouped by type",
-	Run:   runAiopsDigest,
-}
-
-var (
-	aiopsHours      int
-	aiopsTagID      int
-	aiopsWindowHrs  int
-)
 
 func init() {
-	aiopsSummaryCmd.Flags().IntVar(&aiopsHours, "hours", 24, "Number of hours to include in summary")
-
-	aiopsAnomaliesCmd.Flags().IntVar(&aiopsTagID, "tag", 0, "Tag ID to analyze (required)")
-	aiopsAnomaliesCmd.Flags().IntVar(&aiopsWindowHrs, "window", 24, "Analysis window in hours")
-	_ = aiopsAnomaliesCmd.MarkFlagRequired("tag")
-
-	aiopsDigestCmd.Flags().IntVar(&aiopsHours, "hours", 24, "Number of hours to include in digest")
-
-	aiopsCmd.AddCommand(aiopsSummaryCmd)
-	aiopsCmd.AddCommand(aiopsAnomaliesCmd)
-	aiopsCmd.AddCommand(aiopsDigestCmd)
-}
-
-type AnomalyPoint struct {
-	Timestamp string      `json:"timestamp"`
-	Value     interface{} `json:"value"`
-	Score     float64     `json:"score"`
-	Type      string      `json:"type"`
-}
-
-type DigestEntry struct {
-	Severity string `json:"severity"`
-	TagCode  string `json:"tag_code"`
-	Count    int    `json:"count"`
-	LastSeen string `json:"last_seen"`
-}
-
-func runAiopsSummary(cmd *cobra.Command, args []string) {
-	client := GetClient()
-
-	path := "/api/aiops/summary?hours=" + strconv.Itoa(aiopsHours)
-
-	var summary map[string]interface{}
-	if err := client.Get(path, &summary); err != nil {
-		PrintError("%v", err)
+	var hours int
+	summary := &cobra.Command{
+		Use:   "summary",
+		Short: "What happened in the last hours: alarms, gateways, tags",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			data, err := GetClient().RawGet("/api/aiops/summary?hours=" + strconv.Itoa(hours))
+			if err != nil {
+				return err
+			}
+			if flagJSON {
+				return rawJSON(cmd.OutOrStdout(), data)
+			}
+			return rawJSON(cmd.OutOrStdout(), []byte(prettyJSON(data)))
+		},
 	}
-
-	data, _ := json.MarshalIndent(summary, "", "  ")
-	fmt.Println(string(data))
+	digest := &cobra.Command{
+		Use:   "digest",
+		Short: "Alarms of the last hours, the most recent first",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var d alarmDigest
+			data, err := fetchInto(cmd.Context(), GetClient(), "/api/aiops/alarms/digest?hours="+strconv.Itoa(hours), &d)
+			if err != nil {
+				return err
+			}
+			if flagJSON {
+				return rawJSON(cmd.OutOrStdout(), data)
+			}
+			printDigest(cmd.OutOrStdout(), &d)
+			return nil
+		},
+	}
+	for _, c := range []*cobra.Command{summary, digest} {
+		c.Flags().IntVar(&hours, "hours", 24, "How many hours back")
+	}
+	aiopsCmd.AddCommand(summary, digest, newAnomaliesCmd())
 }
 
-func runAiopsAnomalies(cmd *cobra.Command, args []string) {
-	client := GetClient()
+func newAnomaliesCmd() *cobra.Command {
+	var (
+		tag              string
+		window, baseline int
+	)
+	c := &cobra.Command{
+		Use:   "anomalies --tag <tag>",
+		Short: "When a tag was far from its usual values",
+		Long: `The parts of the last hours in which a tag was far from what it usually is,
+measured against its own baseline: the mean and the standard deviation of the
+days before.
 
-	path := fmt.Sprintf("/api/aiops/anomalies?tag_id=%d&window_hours=%d", aiopsTagID, aiopsWindowHrs)
-
-	var anomalies []AnomalyPoint
-	if err := client.Get(path, &anomalies); err != nil {
-		PrintError("%v", err)
+` + tagsHelp,
+		Example: "  openedge aiops anomalies --tag temperatura --window 72 --baseline 30",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, client := cmd.Context(), historyClient()
+			id, err := resolveTag(ctx, client, tag)
+			if err != nil {
+				return err
+			}
+			var a anomalies
+			data, err := fetchInto(ctx, client, anomaliesPath(id, window, baseline), &a)
+			if err != nil {
+				return err
+			}
+			if flagJSON {
+				return rawJSON(cmd.OutOrStdout(), data)
+			}
+			printAnomalies(cmd.OutOrStdout(), &a)
+			return nil
+		},
 	}
+	f := c.Flags()
+	f.StringVar(&tag, "tag", "", "The tag (required)")
+	f.IntVar(&window, "window", 0, "Hours to look at (default: 7 days)")
+	f.IntVar(&baseline, "baseline", 0, "Days the usual values are taken from (default 30)")
+	_ = c.MarkFlagRequired("tag")
+	return c
+}
 
-	if flagJSON {
-		data, _ := json.MarshalIndent(anomalies, "", "  ")
-		fmt.Println(string(data))
+func anomaliesPath(tagID, windowHours, baselineDays int) string {
+	q := url.Values{"tag_id": {strconv.Itoa(tagID)}}
+	setNumber(q, "window_hours", windowHours)
+	setNumber(q, "baseline_days", baselineDays)
+	return "/api/aiops/anomalies?" + q.Encode()
+}
+
+// anomalies is the answer of /api/aiops/anomalies.
+type anomalies struct {
+	TagID     int            `json:"tag_id"`
+	Alias     string         `json:"tag_alias"`
+	Mean      history.Number `json:"baseline_mean"`
+	StdDev    history.Number `json:"baseline_std_dev"`
+	Anomalies []struct {
+		Bucket    string         `json:"bucket"` // RFC 3339
+		Value     history.Number `json:"value"`
+		ZScore    history.Number `json:"z_score"`
+		Direction string         `json:"direction"`
+	} `json:"anomalies"`
+	Note string `json:"note"`
+}
+
+func printAnomalies(w io.Writer, a *anomalies) {
+	if a.Note != "" {
+		_, _ = fmt.Fprintf(w, "%s (tag %d): %s\n", a.Alias, a.TagID, a.Note)
 		return
 	}
-
-	if len(anomalies) == 0 {
-		PrintSuccess("No anomalies detected for tag %d in the last %d hours", aiopsTagID, aiopsWindowHrs)
+	_, _ = fmt.Fprintf(w, "%s (tag %d): usually %s, give or take %s\n", a.Alias, a.TagID, figure(a.Mean, 1), figure(a.StdDev, 1))
+	if len(a.Anomalies) == 0 {
+		_, _ = fmt.Fprintln(w, "Nothing out of the ordinary.")
 		return
 	}
+	t := newTable("FROM", ">VALUE", ">STD DEVIATIONS", "")
+	for _, x := range a.Anomalies {
+		t.row(x.Bucket, figure(x.Value, 1), figure(x.ZScore, 0), x.Direction)
+	}
+	t.write(w, "")
+}
 
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, ColorBold+"TIMESTAMP\tVALUE\tSCORE\tTYPE"+ColorReset)
-	for _, a := range anomalies {
-		scoreColor := ColorYellow
-		if a.Score > 0.8 {
-			scoreColor = ColorRed
+// alarmDigest is the answer of /api/aiops/alarms/digest.
+type alarmDigest struct {
+	PeriodHours int            `json:"period_hours"`
+	Fired       int            `json:"total_fired"`
+	Active      int            `json:"still_active"`
+	Cleared     int            `json:"cleared"`
+	BySeverity  map[string]int `json:"by_severity"`
+	Alarms      []struct {
+		Severity    string      `json:"severity"`
+		TagAlias    string      `json:"tag_alias"`
+		AlarmType   string      `json:"alarm_type"`
+		Message     string      `json:"message"`
+		Value       interface{} `json:"value_at_trigger"`
+		TriggerTime string      `json:"trigger_time"` // RFC 3339
+		Status      string      `json:"status"`
+		ClearTime   string      `json:"clear_time"`
+	} `json:"alarms"`
+}
+
+func printDigest(w io.Writer, d *alarmDigest) {
+	_, _ = fmt.Fprintf(w, "Last %d hours: %d alarms, %d still active, %d cleared (critical %d, warning %d, info %d)\n",
+		d.PeriodHours, d.Fired, d.Active, d.Cleared, d.BySeverity["critical"], d.BySeverity["warning"], d.BySeverity["info"])
+	if len(d.Alarms) == 0 {
+		return
+	}
+	t := newTable("SINCE", "SEVERITY", "TAG", "TYPE", ">VALUE", "STATUS", "LASTED", "MESSAGE")
+	for _, a := range d.Alarms {
+		value, lasted := "-", ""
+		if a.Value != nil {
+			value = fmt.Sprint(a.Value)
 		}
-		fmt.Fprintf(w, "%s\t%v\t%s%.3f%s\t%s\n",
-			a.Timestamp, a.Value,
-			scoreColor, a.Score, ColorReset,
-			a.Type)
+		from, err := time.Parse(time.RFC3339, a.TriggerTime)
+		if until, untilErr := time.Parse(time.RFC3339, a.ClearTime); err == nil && untilErr == nil {
+			lasted = lasting(until.Sub(from))
+		}
+		t.row(a.TriggerTime, severityText(a.Severity), a.TagAlias, a.AlarmType, value, a.Status, lasted, a.Message)
 	}
-	w.Flush()
+	t.write(w, "")
 }
 
-func runAiopsDigest(cmd *cobra.Command, args []string) {
-	client := GetClient()
-
-	path := "/api/aiops/alarms/digest?hours=" + strconv.Itoa(aiopsHours)
-
-	var digest []DigestEntry
-	if err := client.Get(path, &digest); err != nil {
-		PrintError("%v", err)
+func severityText(s string) string {
+	switch s {
+	case "critical":
+		return paint(ColorRed, s)
+	case "info":
+		return paint(ColorCyan, s)
 	}
-
-	if flagJSON {
-		data, _ := json.MarshalIndent(digest, "", "  ")
-		fmt.Println(string(data))
-		return
-	}
-
-	if len(digest) == 0 {
-		PrintSuccess("No alarms in the last %d hours", aiopsHours)
-		return
-	}
-
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, ColorBold+"SEVERITY\tTAG\tCOUNT\tLAST SEEN"+ColorReset)
-	for _, d := range digest {
-		severityColor := ColorYellow
-		switch d.Severity {
-		case "critical":
-			severityColor = ColorRed
-		case "info":
-			severityColor = ColorCyan
-		}
-		fmt.Fprintf(w, "%s%s%s\t%s\t%d\t%s\n",
-			severityColor, d.Severity, ColorReset,
-			d.TagCode, d.Count, d.LastSeen)
-	}
-	w.Flush()
+	return paint(ColorYellow, s)
 }

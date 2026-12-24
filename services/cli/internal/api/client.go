@@ -84,6 +84,7 @@ func (e *StatusError) details() string {
 	}
 	delete(rest, "error")
 	delete(rest, "code")
+	delete(rest, "tag_ids") // the message names them
 	if len(rest) == 0 {
 		return ""
 	}

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/config"
@@ -148,6 +147,9 @@ func annotateTool(name string) *mcpToolAnnotations {
 	if j := strings.Index(name, "_"); j > 0 {
 		verb = name[:j]
 	}
+	if readOnlyTools[name] {
+		verb = "get"
+	}
 	switch verb {
 	case "list", "get", "check", "detect", "test", "verify", "preview", "browse":
 		if notReadOnly[name] {
@@ -214,6 +216,8 @@ type mcpServer struct {
 	// codeAllowWrites lets execute call tools that change the plant. Off by
 	// default: inside execute the client cannot see, or confirm, each call.
 	codeAllowWrites bool
+	// inScript: the answer goes to a script of execute, not to the model.
+	inScript bool
 
 	// Set when the core API refused the caller's token. Over stdio this is
 	// nothing but a failed call; over HTTP it is the one failure the client can
@@ -281,13 +285,17 @@ func getMCPClient() (*api.Client, int) {
 		cfg.OrgID = flagOrg
 	}
 
+	if flagInsecure || os.Getenv("OPENEDGE_INSECURE") == "true" {
+		cfg.Insecure = true
+	}
+
 	if cfg.URL == "" {
 		log.Println("Warning: OPENEDGE_URL not set. Tool calls will fail.")
 	}
 
 	// Marked as the MCP server: the core API refuses any electronic
 	// signature on its requests.
-	return api.New(cfg.URL, cfg.Token, cfg.OrgID).AsClient("mcp"), cfg.OrgID
+	return api.NewWithOptions(cfg.URL, cfg.Token, cfg.OrgID, cfg.Insecure).AsClient("mcp"), cfg.OrgID
 }
 
 func (s *mcpServer) serve() {
@@ -531,7 +539,9 @@ func (s *mcpServer) instructions() string {
 		"Organization: every organization-scoped tool takes an optional org_id, sent as X-Organization-ID; " +
 		"without it the server's default organization applies. A global admin has no organization of its own: " +
 		"call list_organizations first and always pass org_id, otherwise some endpoints answer for every " +
-		"organization and others refuse. A stale or bad-quality value is never a good value. " +
+		"organization and others refuse. Quality is one scale: good (0), uncertain (1: an old or held value), bad (2: no usable value, a gap in the " +
+		"history); only a good value is said to be good. Times are ISO 8601 with their offset, days are the plant's. " +
+		"Averages over time come from query_history and analyze_history, weighted by time: never average rows yourself. " +
 		"The agent never signs: electronic signatures are refused to this client."
 	if s.mode == mcpModeCode || s.mode == mcpModeAll {
 		text += " Code mode: call search to find the operations you need (by keywords, or with JavaScript over " +
@@ -610,11 +620,13 @@ func buildClassicTools() []mcpTool {
 			}),
 		},
 		{
-			Name:        "get_tag_value",
-			Description: "Get the current value, quality, and timestamp for a tag",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
+			Name: "get_tag_value",
+			Description: "Last value of a tag, with its quality (good, uncertain, bad, or none when it never arrived), time, age and source: " +
+				"live, or historic when it was read from the history because nothing arrives any more.",
+			InputSchema: jsonSchema(map[string]interface{}{
 				"tag_id": propInt("The tag ID"),
-			}, []string{"tag_id"}),
+				"tag":    propStr("Its name or path, in place of tag_id"),
+			}),
 		},
 		{
 			Name:        "write_tag_value",
@@ -625,22 +637,11 @@ func buildClassicTools() []mcpTool {
 			}, []string{"tag_id", "value"}),
 		},
 		{
-			Name: "get_tag_history",
-			Description: "Get a tag's historical values over a period (default: the last 24 hours). " +
-				"Long periods come back aggregated; set interval and agg to choose the buckets.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"tag_id":   propInt("The tag ID"),
-				"from":     propStr("Start, RFC3339 e.g. 2026-11-13T08:00:00Z (optional: 24 h before the end)"),
-				"to":       propStr("End, RFC3339 (optional: now)"),
-				"interval": propStr("Bucket size: 1m, 5m, 1h or 1d (optional: chosen from the period)"),
-				"agg":      propStr("Aggregate per bucket: mean, min, max or last (optional: mean)"),
-			}, []string{"tag_id"}),
-		},
-		{
-			Name:        "get_tag_shadows",
-			Description: "Get tag shadows (latest known values, live or historic)",
+			Name: "get_tag_shadows",
+			Description: "Last value of many tags at once, with quality (good, uncertain, bad, none), time, age and source (live or historic), " +
+				"as get_tag_value answers for one.",
 			InputSchema: jsonSchema(map[string]interface{}{
-				"gateway_id": propInt("Filter by gateway ID (optional)"),
+				"gateway_id": propInt("Only the tags of this gateway (optional)"),
 			}),
 		},
 		{
@@ -704,16 +705,19 @@ func buildClassicTools() []mcpTool {
 			}),
 		},
 		{
-			Name:        "detect_anomalies",
-			Description: "Detect anomalies for a specific tag",
+			Name: "detect_anomalies",
+			Description: "When a tag was far from its usual values in the last window_hours: value, how many standard deviations from the mean, " +
+				"above or below. Usual is the mean and the standard deviation of the baseline_days before, in baseline_mean and baseline_std_dev; " +
+				"note says when there is not enough data to tell. Look at list_trend_notes and list_history_events before calling one a fault.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
-				"tag_id":       propInt("The tag ID to analyze"),
-				"window_hours": propInt("Analysis window in hours (optional, default 24)"),
+				"tag_id":        propInt("The tag ID to analyze"),
+				"window_hours":  propInt("Hours to look at (default 168, seven days)"),
+				"baseline_days": propInt("Days the usual values are taken from (default 30)"),
 			}, []string{"tag_id"}),
 		},
 		{
 			Name:        "get_alarm_digest",
-			Description: "Get alarm digest grouped by type and severity",
+			Description: "Alarms of the last hours: how many fired, are still active and cleared, by severity, and each one with its value and times",
 			InputSchema: jsonSchema(map[string]interface{}{
 				"hours": propInt("Number of hours to include (default 24)"),
 			}),
@@ -965,7 +969,7 @@ func buildClassicTools() []mcpTool {
 				"code":            propStr("Device address, e.g. 40001 for Modbus, DB10.DBX0.0 for S7, 1001/AI:3 for BACnet"),
 				"alias":           propStr("Human-readable name"),
 				"data_type":       propStr("INT, REAL, BOOL, DINT or STRING"),
-				"historize":       propBool("Record values to the historian (default false)"),
+				"historize":       propBool("Store its values in the history (default false); how is set_storage_settings"),
 				"scaling_enabled": propBool("Convert raw to engineering units"),
 				"scaling_raw_min": propAny("Raw range minimum, e.g. 0"),
 				"scaling_raw_max": propAny("Raw range maximum, e.g. 27648"),
@@ -1068,6 +1072,7 @@ func buildClassicTools() []mcpTool {
 	tools = append(tools, utilityTools()...)
 	tools = append(tools, equipmentTools()...)
 	tools = append(tools, unsTools()...)
+	tools = append(tools, historyTools()...)
 	tools = append(tools, moduleTools()...)
 	tools = append(tools, calcTools()...)
 	tools = append(tools, reportTools()...)
@@ -1191,7 +1196,7 @@ func (s *mcpServer) handlePromptsGet(req *jsonRPCRequest) *jsonRPCResponse {
 		org := arg("org_id")
 		text = "Trova le centraline mute dell'organization " + org + ": " +
 			"1) get_fleet_status per lo stato, 2) per ogni gateway offline get_tag_shadows " +
-			"e get_tag_history per datare l'ultimo dato reale. " +
+			"e get_history_range per datare l'ultimo dato reale, list_history_events per le interruzioni. " +
 			"Distingui 'mai contattato' da 'muto da una data': il secondo va in campo."
 	case "forecast-review":
 		org := arg("org_id")
@@ -1285,20 +1290,6 @@ func compactJSON(s string) string {
 	return buf.String()
 }
 
-// capOutput cuts a result at mcpMaxOutputBytes and says so, with what to do
-// instead, so the model narrows the request rather than trusting a fragment.
-func capOutput(s string) string {
-	if mcpMaxOutputBytes <= 0 || len(s) <= mcpMaxOutputBytes {
-		return s
-	}
-	cut := mcpMaxOutputBytes
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut] + fmt.Sprintf("\n\n[TRUNCATED: %d of %d bytes shown. Narrow the request (filters, limit, "+
-		"a shorter time range), or in code mode use execute to filter the data before it is returned.]", cut, len(s))
-}
-
 // orgArgHelp describes the org_id every organization-scoped tool takes.
 // The full explanation is in the server instructions, said once: repeated in
 // all 300 tools it was a third of the whole tools/list.
@@ -1372,6 +1363,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.unsTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.historyTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.moduleTool(name, args); ok {
@@ -1459,11 +1453,7 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return shapeTags(data, args)
 
 	case "get_tag_value":
-		tagID := intArg(args, "tag_id")
-		if tagID == 0 {
-			return "", fmt.Errorf("tag_id is required")
-		}
-		return s.toolGet(fmt.Sprintf("/api/tags/%d/current", tagID))
+		return s.toolTagValue(args)
 
 	case "write_tag_value":
 		tagID := intArg(args, "tag_id")
@@ -1481,13 +1471,6 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		body := map[string]interface{}{"value": value}
 		return s.toolPost(fmt.Sprintf("/api/tags/%d/write", tagID), body)
 
-	case "get_tag_history":
-		path, query, err := historyToolRequest(args, time.Now())
-		if err != nil {
-			return "", err
-		}
-		return s.toolGet(path + "?" + query.Encode())
-
 	case "get_opcua_certificate":
 		gwID := intArg(args, "gateway_id")
 		if gwID <= 0 {
@@ -1496,11 +1479,7 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return s.toolGet(fmt.Sprintf("/api/gateways/%d/opcua-certificate", gwID))
 
 	case "get_tag_shadows":
-		path := "/api/tags/shadows"
-		if gwID := intArg(args, "gateway_id"); gwID > 0 {
-			path += "?gateway_id=" + strconv.Itoa(gwID)
-		}
-		return s.toolGet(path)
+		return s.toolTagValues(intArg(args, "gateway_id"))
 
 	case "list_active_alarms":
 		path := "/api/alarms/active"
@@ -1585,11 +1564,7 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		if tagID == 0 {
 			return "", fmt.Errorf("tag_id is required")
 		}
-		windowHours := intArg(args, "window_hours")
-		if windowHours == 0 {
-			windowHours = 24
-		}
-		return s.toolGet(fmt.Sprintf("/api/aiops/anomalies?tag_id=%d&window_hours=%d", tagID, windowHours))
+		return s.toolGet(anomaliesPath(tagID, intArg(args, "window_hours"), intArg(args, "baseline_days")))
 
 	case "get_alarm_digest":
 		hours := intArg(args, "hours")
