@@ -144,8 +144,9 @@ dimensione o di durata dei proxy (nginx, Traefik, Caddy, Cloudflare) e se cade
 la connessione riprende da dove era arrivato: ci prova da solo per mezz'ora, poi
 si ferma e **Continua l'invio** lo riprende, finché la finestra resta aperta.
 Chiudere la finestra lo annulla; un riavvio di core-api durante l'invio lo fa
-ricominciare. Il limite è 100 GB (`BACKUP_UPLOAD_MAX_GB` nel `.env`). Per file molto grandi è più veloce copiarli
-nel volume, come sopra, e ripristinarli dall'elenco.
+ricominciare. Il limite è 100 GB (`BACKUP_UPLOAD_MAX_GB` nel `.env`). Per file
+molto grandi è più veloce copiarli nel volume, come sopra, e ripristinarli
+dall'elenco.
 
 `POST /api/system/restore` con il file in una sola richiesta funziona ancora, per
 gli script: con Traefik (`docker-compose.vps.yml`, Coolify) una richiesta deve

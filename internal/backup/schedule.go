@@ -161,15 +161,14 @@ func (e *Engine) closeInterrupted(ctx context.Context) {
 	}
 	defer func() { _ = admin.Close() }()
 	_, err = cluster.Exclusive(ctx, lock, e.lockName(), func(ctx context.Context) {
-		if err := e.failInterrupted(ctx); err != nil {
-			log.Printf("[BACKUP] closing the interrupted operations: %v", err)
-			return
+		ferr := e.failInterrupted(ctx)
+		if ferr == nil {
+			ferr = e.dropLeftovers(ctx, admin)
 		}
-		if err := e.dropLeftovers(ctx, admin); err != nil {
-			log.Printf("[BACKUP] removing what an interrupted restore left: %v", err)
-			return
+		if ferr != nil {
+			log.Printf("[BACKUP] closing the interrupted operations: %v", ferr)
 		}
-		e.tidied = true
+		e.tidied = ferr == nil
 	})
 	if err != nil {
 		log.Printf("[BACKUP] looking for interrupted operations: %v", err)

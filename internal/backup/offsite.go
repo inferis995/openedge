@@ -182,7 +182,7 @@ func (r *remote) download(ctx context.Context, name, dst string, onPct func(int)
 	if err != nil {
 		return explainS3(err)
 	}
-	if err := roomIn(filepath.Dir(dst), st.Size); err != nil {
+	if err = roomIn(filepath.Dir(dst), st.Size); err != nil {
 		return err
 	}
 	n, sum, err := Receive(dst, &meter{r: o, total: st.Size, on: onPct})

@@ -215,13 +215,20 @@ func TestRestoreScriptAndEngineTakeTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = admin.Close() }()
-	got, err := cluster.Exclusive(context.Background(), admin, r.e.lockName(), func(context.Context) {
-		cmd, out := r.script(t, "restore.sh", file, "--test")
-		if cmd.Run() == nil || !strings.Contains(out.String(), "right now") {
-			t.Errorf("scripts/restore.sh while the engine works: %s", out)
+	// Its session ends a moment after the script.
+	got := false
+	for end := time.Now().Add(10 * time.Second); !got && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		got, err = cluster.Exclusive(context.Background(), admin, r.e.lockName(), func(context.Context) {
+			cmd, out := r.script(t, "restore.sh", file, "--test")
+			if cmd.Run() == nil || !strings.Contains(out.String(), "right now") {
+				t.Errorf("scripts/restore.sh while the engine works: %s", out)
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-	})
-	if err != nil || !got {
-		t.Errorf("scripts/restore.sh did not give the lock back: %v", err)
+	}
+	if !got {
+		t.Error("scripts/restore.sh did not give the lock back")
 	}
 }

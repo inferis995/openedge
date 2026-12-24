@@ -20,19 +20,15 @@ const upload = (up: BackupUpload = { id: '', chunk: 0, sent: 0 }, onProgress = v
 };
 /** What is wrong for this long, from the second piece on. */
 const downFor = (ms: number, fault: () => Error) => {
-    const s = server({});
-    const works = vi.mocked(api.put).getMockImplementation()!;
     let since = 0;
-    vi.mocked(api.put).mockImplementation(async (...args) => {
-        if (s.size() >= 10) since ||= Date.now();
+    return server({}, (received) => {
+        if (received >= 10) since ||= Date.now();
         if (since && Date.now() - since < ms) throw fault();
-        return works(...args);
     });
-    return s;
 };
 
 /** The server's side of an upload: what it holds, and what goes wrong at which call. */
-const server = (faults: Record<number, () => never>) => {
+const server = (faults: Record<number, () => never>, check?: (received: number) => void) => {
     let received = 0;
     let calls = 0;
     const offsets: number[] = [];
@@ -40,6 +36,7 @@ const server = (faults: Record<number, () => never>) => {
         const offset = (config?.params as { offset: number }).offset;
         offsets.push(offset);
         faults[++calls]?.();
+        check?.(received);
         if (offset !== received) throw failure(409, { received });
         received += (body as Blob).size;
         return { data: { received } };
