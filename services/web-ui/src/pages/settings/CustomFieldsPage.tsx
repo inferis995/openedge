@@ -132,7 +132,7 @@ export default function CustomFieldsPage() {
                                         className={cn('flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors',
                                             e.key === selected ? 'bg-primary/10 font-medium' : 'hover:bg-muted')}>
                                         <span className="min-w-0">
-                                            <span className="block truncate">{name(e)}</span>
+                                            <span className="block">{name(e)}</span>
                                             {!e.enabled && <span className="block text-xs text-muted-foreground">{t('customFields.settings.module_off')}</span>}
                                         </span>
                                         <span className="text-muted-foreground">{e.fields}</span>
@@ -164,10 +164,10 @@ export default function CustomFieldsPage() {
                                                 onDragOver={(e) => e.preventDefault()} onDrop={(e) => onDrop(e, i)}
                                                 className={cn('flex items-start gap-3 px-4 py-3 text-sm', dragging === f.id && 'opacity-50')}>
                                                 <GripVertical className="mt-0.5 hidden size-4 shrink-0 cursor-grab text-muted-foreground sm:block" aria-hidden />
-                                                <div className="grid min-w-0 flex-1 gap-x-4 gap-y-1 sm:grid-cols-3">
+                                                <div className="grid min-w-0 flex-1 gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.95fr)_minmax(0,1.4fr)]">
                                                     <div className="min-w-0">
                                                         <p className="font-medium">{fieldLabel(f, lang)}</p>
-                                                        <p className="truncate font-mono text-xs text-muted-foreground">{f.key}</p>
+                                                        <p className="break-all font-mono text-xs text-muted-foreground">{f.key}</p>
                                                     </div>
                                                     <div className="min-w-0">
                                                         <p>{t(`customFields.type.${f.type}`)}{f.unit && <span className="text-muted-foreground"> ({f.unit})</span>}</p>

@@ -125,7 +125,7 @@ export default function WorkOrderDetail({ id }: { id: number }) {
             {w.allowed.some((a) => a !== 'assign') && (
                 <DialogFooter className="sm:items-center">
                     {can('cancel') && (
-                        <Button variant="ghost" className="text-destructive hover:text-destructive sm:mr-auto" disabled={!online || act.isPending} onClick={() => void cancel()}>
+                        <Button variant="ghost" className="text-destructive hover:text-destructive sm:-ml-3 sm:mr-auto" disabled={!online || act.isPending} onClick={() => void cancel()}>
                             {t('bld.cmms.action.cancel')}
                         </Button>
                     )}

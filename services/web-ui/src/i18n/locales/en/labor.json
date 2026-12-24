@@ -29,7 +29,7 @@
     "stop": "Stop",
     "stop_all": "Stop everything",
     "start_title": "Start",
-    "scan_placeholder": "Order, operation or work order code",
+    "scan_placeholder": "Scan or type the code",
     "scan_target_first": "Scan the order or the operation first, then pick the activity.",
     "badge_on_panel": "Badges are for the machine's shared panel.",
     "scan_failed": "Code not recognized",

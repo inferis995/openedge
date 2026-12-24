@@ -138,7 +138,7 @@ function useNote() {
         if (n === null || typeof n === 'string') return n ?? '';
         const { until, reason, ...rest } = n.params;
         const key = n.key === 'detail_forced' && reason ? 'detail_forced_why' : n.key;
-        return t(`auto.${key}`, { ...rest, reason, until: until && fmtWhen(until) });
+        return t(`auto.${key}`, { ...rest, count: rest.n === undefined ? undefined : Number(rest.n), reason, until: until && fmtWhen(until) });
     };
 }
 
@@ -165,7 +165,7 @@ function RunResults({ results, format }: { results: WriteResult[]; format: (v: P
             ))}
             {shown.map((x, i) => <span key={`g${i}`} className="block">{line(x)}</span>)}
             {good.length > shown.length && (
-                <button type="button" className="text-primary hover:underline" onClick={() => setAll(true)}>{t('auto.more_written', { n: good.length - shown.length })}</button>
+                <button type="button" className="text-primary hover:underline" onClick={() => setAll(true)}>{t('auto.more_written', { count: good.length - shown.length })}</button>
             )}
         </>
     );

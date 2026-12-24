@@ -142,9 +142,9 @@ function Register() {
         <div className="space-y-3">
             <Toolbar>
                 <div className="flex items-center gap-2 max-sm:w-full">
-                    <Input type="date" aria-label={t('lab.from')} value={from} onChange={(e) => setFrom(e.target.value)} className="min-w-0 flex-1 sm:w-40 sm:flex-none" />
+                    <Input type="date" aria-label={t('lab.from')} value={from} onChange={(e) => setFrom(e.target.value)} className="min-w-0 flex-1 max-sm:pl-2.5 max-sm:pr-1.5 sm:w-40 sm:flex-none" />
                     <span className="text-sm text-muted-foreground">{t('lab.to').toLowerCase()}</span>
-                    <Input type="date" aria-label={t('lab.to')} value={to} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 sm:w-40 sm:flex-none" />
+                    <Input type="date" aria-label={t('lab.to')} value={to} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 max-sm:pl-2.5 max-sm:pr-1.5 sm:w-40 sm:flex-none" />
                 </div>
                 <div className="flex flex-wrap gap-2 sm:ml-auto">
                     <Button variant="outline" disabled={exportCsv.isPending} onClick={() => exportCsv.mutate()}>{t('lab.export')}</Button>

@@ -83,7 +83,7 @@
         "release_blocked": "Chiudi prima le deviazioni aperte",
         "release_done": "Il record di batch è rilasciato",
         "release_failed": "Impossibile rilasciare il record",
-        "held_hint": "Batch sospeso, fasi in condizione sicura. Guarda le deviazioni, poi riprendi, arresta o annulla.",
+        "held_hint": "Batch sospeso, fasi in condizione sicura. Risolta la causa, riprendi; altrimenti arresta o annulla.",
         "tab": { "procedure": "Procedura", "formula": "Formula", "materials": "Materiali", "deviations": "Deviazioni", "record": "Record" },
         "parameter": "Parametro",
         "value": "Valore",

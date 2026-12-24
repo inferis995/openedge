@@ -283,7 +283,7 @@
             "sites_online": "Sites online",
             "n_of": "{{n}} of {{total}}"
         },
-        "now": "now",
+        "now": "Now",
         "fdd": {
             "help": "HVAC faults found by the rules and the learning detector, sorted by what they cost per hour in wasted energy.",
             "units_link": "Units and rules",
@@ -453,7 +453,7 @@
             "kpi": {
                 "backlog": "Orders open, assigned, in progress or on hold.",
                 "overdue": "Open orders past their due date.",
-                "preventive": "Preventive share = orders from a plan / completed orders. Above 60 % maintenance is under control.",
+                "preventive": "How many of the completed orders come from a plan. Above 60 % maintenance is under control.",
                 "cost": "Labour (hours by rate) plus the spare parts used in the completed orders."
             },
             "assets_help": "What has to be maintained, how often and how much it fails.",
@@ -573,8 +573,6 @@
             "steps_done": "{{done}} of {{total}} done",
             "start_first": "Start the job to tick the steps.",
             "group": {"now": "In progress", "late": "Overdue", "today": "Today", "later": "Coming up", "none": "No due date"},
-            "worked": "Working time",
-            "logged": "Hours logged",
             "less": "Half an hour less",
             "more": "Half an hour more",
             "start": "Start the job",

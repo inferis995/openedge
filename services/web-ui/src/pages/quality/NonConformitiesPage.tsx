@@ -128,7 +128,7 @@ export default function NonConformitiesPage() {
                                 {page.visible.map((n) => (
                                     <TableRow key={n.id} className="cursor-pointer" onClick={() => show(n.id)}>
                                         <TableCell className="whitespace-nowrap text-muted-foreground max-sm:hidden!">{n.number}</TableCell>
-                                        <TableCell className="min-w-56 max-sm:block! max-sm:text-left! max-sm:before:hidden!">
+                                        <TableCell className="min-w-48 max-sm:block! max-sm:text-left! max-sm:before:hidden!">
                                             <Link to={`?nc=${n.id}`} onClick={(e) => e.stopPropagation()} className="font-medium underline-offset-2 hover:underline max-sm:text-base max-sm:font-semibold">{n.title}</Link>
                                             {n.occurrences > 1 && <span className="ml-1.5 text-muted-foreground">{t('qnc.times', { n: n.occurrences })}</span>}
                                             <span className="block text-muted-foreground sm:hidden">{n.number}</span>
@@ -139,7 +139,7 @@ export default function NonConformitiesPage() {
                                         {vis('lot') && <TableCell className={n.lot_code ? 'whitespace-nowrap' : 'max-sm:hidden!'}>{n.lot_code || '—'}</TableCell>}
                                         {vis('qty') && <TableCell className="whitespace-nowrap text-right"><span>{fmtNum(n.qty_affected, 2)} <span className="text-muted-foreground">{n.uom}</span></span></TableCell>}
                                         {vis('owner') && <TableCell>{n.owner || <span className="text-muted-foreground">{t('qnc.nobody')}</span>}</TableCell>}
-                                        {vis('due') && <TableCell className={n.due_at ? 'whitespace-nowrap' : 'max-sm:hidden!'}><DueDate at={n.due_at} overdue={n.overdue} /></TableCell>}
+                                        {vis('due') && <TableCell className={n.due_at ? 'whitespace-nowrap' : 'max-sm:hidden!'}><DueDate at={n.due_at} overdue={n.overdue} inColumn /></TableCell>}
                                         {vis('source') && <TableCell>{t(`qnc.source.${n.source}`)}</TableCell>}
                                         {vis('cost') && <TableCell className="whitespace-nowrap text-right">{money(n.cost.total, k?.currency, lang)}</TableCell>}
                                         {customShown.map((d) => <TableCell key={d.key} className={isEmpty(n.custom?.[d.key]) ? 'max-sm:hidden!' : undefined}><CustomFieldValue def={d} value={n.custom?.[d.key]} lang={custom.lang} /></TableCell>)}

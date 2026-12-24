@@ -83,7 +83,7 @@
         "release_blocked": "Close the open deviations first",
         "release_done": "The batch record is released",
         "release_failed": "Could not release the record",
-        "held_hint": "Batch held, phases at their safe state. Look at the deviations, then restart, stop or abort.",
+        "held_hint": "Batch held, phases at their safe state. Once the cause is solved, restart it; otherwise stop or abort it.",
         "tab": { "procedure": "Procedure", "formula": "Formula", "materials": "Materials", "deviations": "Deviations", "record": "Record" },
         "parameter": "Parameter",
         "value": "Value",

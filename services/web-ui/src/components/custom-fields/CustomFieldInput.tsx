@@ -100,7 +100,7 @@ export function CustomFieldInput({ def, value, onChange, disabled, invalid, id, 
         case 'url':
             return <Input {...aria} className={ring} type="url" inputMode="url" placeholder="https://" value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />;
         case 'email':
-            return <Input {...aria} className={ring} type="email" inputMode="email" placeholder="nome@azienda.it" value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />;
+            return <Input {...aria} className={ring} type="email" inputMode="email" placeholder={t('customFields.email_placeholder')} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />;
     }
     return <Input {...aria} className={ring} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />;
 }

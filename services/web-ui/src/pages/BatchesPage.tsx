@@ -29,7 +29,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { BatchNow } from '@/components/batch/BatchNow';
 import { BatchStateBadge, CommandBar, ConfirmDialog, ProcedureView } from '@/components/batch/BatchParts';
 import { LoadState } from '@/components/batch/LoadState';
-import { eventText, outOf, rangeText, serverText, shown, typed } from '@/components/batch/text';
+import { eventText, outOf, rangeText, retryUnlessMissing, serverText, shown, typed } from '@/components/batch/text';
 import { cn } from '@/lib/utils';
 
 const FILTERS: { key: string; states: string }[] = [
@@ -267,6 +267,7 @@ function BatchDetail({ id }: { id: number }) {
     const { data: b, isLoading, error, refetch, dataUpdatedAt } = useQuery({
         queryKey: ['batch', id],
         queryFn: () => batchApi.batch(id),
+        retry: retryUnlessMissing,
         refetchInterval: (q) => (q.state.data && (ACTIVE as string[]).includes(q.state.data.status) ? 2_000 : 10_000),
     });
     const [confirming, setConfirming] = useState<PhaseRun | null>(null);
@@ -364,8 +365,8 @@ function FormulaTab({ b }: { b: Batch }) {
                                         {editable && !p.fixed
                                             ? <span className="inline-flex items-center gap-2"><Input className={cn('w-28 text-right', out && 'border-status-critical')} aria-invalid={out || undefined} value={v}
                                                 onChange={(e) => setValues((s) => ({ ...s, [p.key]: p.type === 'number' ? typed(e.target.value) : e.target.value }))} aria-label={p.name} />
-                                                <span className="min-w-12 text-left text-muted-foreground">{p.unit}</span></span>
-                                            : <span><span className="font-medium">{shown(p.value)}</span>{p.unit && <span className="text-muted-foreground"> {p.unit}</span>}</span>}
+                                                <span className="text-left text-muted-foreground sm:w-16">{p.unit}</span></span>
+                                            : <span className={cn(editable && 'sm:mr-[4.5rem] sm:pr-3')}><span className="font-medium">{shown(p.value)}</span>{p.unit && <span className="text-muted-foreground"> {p.unit}</span>}</span>}
                                     </TableCell>
                                     <TableCell className={cn('sm:pl-8', out && 'font-medium text-status-critical')}>{p.fixed ? t('batch.fixed') : rangeText(t, p.min, p.max, p.unit) || '–'}</TableCell>
                                     <TableCell>{p.source === 'override' ? <span className="font-medium">{t('batch.override', { value: [shown(p.default), p.unit].filter(Boolean).join(' ') })}</span> : <span className="text-muted-foreground">{t('batch.from_recipe')}</span>}</TableCell>

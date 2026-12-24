@@ -28,7 +28,7 @@ import { FormulaEditor, MaterialsEditor, ProcedureEditor } from '@/components/ba
 import { FormulaSheet, MaterialsSheet, ProcedureDocument } from '@/components/batch/RecipeDocument';
 import { NumInput } from '@/components/batch/NumInput';
 import { LoadState } from '@/components/batch/LoadState';
-import { serverText, typed } from '@/components/batch/text';
+import { retryUnlessMissing, serverText, typed } from '@/components/batch/text';
 import { useCan } from '@/components/batch/useCan';
 import { NewBatchDialog } from '@/pages/BatchesPage';
 import type { StatusTone } from '@/lib/status';
@@ -136,7 +136,7 @@ function RecipeDetail({ id }: { id: number }) {
     const [params, setParams] = useSearchParams();
     const canEdit = useCan('can_manage_recipes');
     const canRun = useCan('can_write_tags');
-    const { data, isLoading, error, refetch } = useQuery({ queryKey: ['batch-recipe', id], queryFn: () => batchApi.recipe(id) });
+    const { data, isLoading, error, refetch } = useQuery({ queryKey: ['batch-recipe', id], queryFn: () => batchApi.recipe(id), retry: retryUnlessMissing });
     const recipe = data?.recipe;
     const versions = recipe?.versions ?? [];
     const selected = Number(params.get('v')) || recipe?.latest?.version || 0;

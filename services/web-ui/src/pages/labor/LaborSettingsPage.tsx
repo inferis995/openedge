@@ -151,7 +151,7 @@ function Activities({ admin }: { admin: boolean }) {
                         {(q.data ?? []).map((a) => (
                             <TableRow key={a.id}>
                                 <TableCell className={a.active ? 'font-medium' : 'text-muted-foreground'}><span>{a.name}{!a.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
-                                <TableCell className="font-mono text-xs">{a.code}</TableCell>
+                                <TableCell><span className="font-mono text-xs">{a.code}</span></TableCell>
                                 <TableCell>{t(`lab.kind_name.${a.kind}`)}</TableCell><TableCell>{t(`lab.target.${a.target}`)}</TableCell>
                                 {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: a.name })} onClick={() => void remove(a)} /></TableCell>}
                             </TableRow>

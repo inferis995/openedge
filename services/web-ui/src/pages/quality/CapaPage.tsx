@@ -147,7 +147,7 @@ export default function CapaPage() {
                                             <TableCell className="whitespace-nowrap"><CapaStatusBadge status={c.status} /></TableCell>
                                             <TableCell>{t(`qnc.capa.kind.${c.kind}`)}</TableCell>
                                             <TableCell>{c.owner || <span className="text-muted-foreground">{t('qnc.nobody')}</span>}</TableCell>
-                                            <TableCell className={c.due_at ? 'whitespace-nowrap' : 'max-sm:hidden!'}><DueDate at={c.due_at} overdue={c.overdue} /></TableCell>
+                                            <TableCell className={c.due_at ? 'whitespace-nowrap' : 'max-sm:hidden!'}><DueDate at={c.due_at} overdue={c.overdue} inColumn /></TableCell>
                                             <TableCell className="whitespace-nowrap text-right">{c.actions_done + c.actions_open === 0 ? '—' : t('qnc.capa.n_of', { n: c.actions_done, of: c.actions_done + c.actions_open })}</TableCell>
                                             <TableCell className={c.ncs.length ? undefined : 'max-sm:hidden!'}>{c.ncs.map((n) => n.number).join(', ') || '—'}</TableCell>
                                         </TableRow>
