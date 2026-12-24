@@ -19,7 +19,8 @@ nel database non si leggono più.
 
 - L'orario è un'espressione cron a cinque campi nell'**ora del server**: il fuso è
   quello di `TZ` nel `.env` (`Europe/Rome` se non è impostato; UTC se core-api
-  gira senza `TZ`). La pagina mostra quale fuso sta usando.
+  gira senza `TZ`). La pagina mostra quale fuso sta usando. Un orario che il
+  passaggio all'ora legale salta (le 2:00) quella notte vale alle 3:00.
 - Un backup saltato perché il server era spento parte circa 5 minuti dopo
   l'avvio.
 - Un backup non riuscito viene ritentato dopo 30 minuti, poi dopo 2 ore, poi

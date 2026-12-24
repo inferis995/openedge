@@ -257,6 +257,36 @@ func TestNextBackup(t *testing.T) {
 	}
 }
 
+// The clocks go forward from 02:00 to 03:00 on 28 March 2027: that night too
+// has its backup, and one only.
+func TestNextBackupWhenTheClocksGoForward(t *testing.T) {
+	rome, err := time.LoadLocation("Europe/Rome")
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, c := range []struct{ schedule, last, want string }{
+		{"0 2 * * *", "2027-03-27 02:00", "2027-03-28 03:00"},
+		{"30 2 * * *", "2027-03-27 02:30", "2027-03-28 03:00"},
+		{"0 2 * * *", "2027-03-28 03:00", "2027-03-29 02:00"},
+		{"0 2 * * 0", "2027-03-21 02:00", "2027-03-28 03:00"},
+		{"0 2 * * 1", "2027-03-22 02:00", "2027-03-29 02:00"},
+		{"0 3 * * *", "2027-03-27 03:00", "2027-03-28 03:00"},
+		{"0 1,2,3 * * *", "2027-03-28 01:00", "2027-03-28 03:00"},
+		{"0 1,2,3 * * *", "2027-03-28 03:00", "2027-03-29 01:00"},
+		{"0 2 * * *", "2027-10-30 02:00", "2027-10-31 02:00"},
+	} {
+		last, _ := time.ParseInLocation("2006-01-02 15:04", c.last, rome)
+		s := Settings{Schedule: c.schedule, ChangedAt: last.AddDate(0, -1, 0)}
+		got, err := nextBackup(&s, []attempt{{last, true}}, rome)
+		if err != nil || got.In(rome).Format("2006-01-02 15:04") != c.want {
+			t.Errorf("%s, the last one %s: %v, %v, want %s", c.schedule, c.last, got, err, c.want)
+		}
+	}
+	if got := longestWait("0 2 * * *", time.Date(2027, 3, 20, 12, 0, 0, 0, rome), rome); got != 24*time.Hour {
+		t.Errorf("the longest wait of every night at 2: %v", got)
+	}
+}
+
 func TestLongestWait(t *testing.T) {
 	now := time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
 	for schedule, want := range map[string]time.Duration{

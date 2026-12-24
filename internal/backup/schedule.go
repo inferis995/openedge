@@ -43,9 +43,9 @@ func nextBackup(s *Settings, last []attempt, loc *time.Location) (time.Time, err
 		return time.Time{}, err
 	}
 	if len(last) == 0 || s.ChangedAt.After(last[0].at) {
-		return c.Next(s.ChangedAt, loc), nil
+		return nextRun(c, s.ChangedAt, loc), nil
 	}
-	next := c.Next(last[0].at, loc)
+	next := nextRun(c, last[0].at, loc)
 	failed := 0
 	for failed < len(last) && !last[failed].ok && last[failed].at.After(s.ChangedAt) {
 		failed++
@@ -56,6 +56,31 @@ func nextBackup(s *Settings, last []attempt, loc *time.Location) (time.Time, err
 		}
 	}
 	return next, nil
+}
+
+// nextRun is the schedule's next time after a given one. reports.Cron leaves out
+// a time that does not exist, 02:00 on the night the clocks go forward: a report
+// can wait for the next day, a weekly backup would wait another week. It is made
+// at the first minute there is.
+func nextRun(c *reports.Cron, after time.Time, loc *time.Location) time.Time {
+	next := c.Next(after, loc)
+	for t := after; ; {
+		_, change := t.In(loc).ZoneBounds()
+		if change.IsZero() || !change.Before(next) {
+			return next
+		}
+		before := change.Add(-time.Minute)
+		_, was := before.In(loc).Zone()
+		_, is := change.In(loc).Zone()
+		if is > was {
+			// As if the clocks had not moved.
+			lost := c.Next(before, time.FixedZone("", was))
+			if lost.Before(change.Add(time.Duration(is-was) * time.Second)) {
+				return change
+			}
+		}
+		t = change
+	}
 }
 
 // testDue says whether a restore test should run now. backup is when the next
@@ -384,9 +409,9 @@ func longestWait(schedule string, now time.Time, loc *time.Location) time.Durati
 		return 0
 	}
 	var longest time.Duration
-	at := c.Next(now, loc)
+	at := nextRun(c, now, loc)
 	for end := now.AddDate(0, 0, 35); !at.IsZero(); {
-		next := c.Next(at, loc)
+		next := nextRun(c, at, loc)
 		if next.IsZero() {
 			break
 		}
