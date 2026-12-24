@@ -22,11 +22,11 @@ import (
 // organization, the old records in id order, then the ones written while the
 // sealer was at work.
 
-const (
+// auditSealBatch is a batch; auditSealNow is how many old records are sealed
+// before the start-up goes on: more than these are left for after it.
+var (
 	auditSealBatch = 2000
-	// auditSealNow is how many old records are sealed before the start-up goes
-	// on; more than these are left for after it.
-	auditSealNow = 20000
+	auditSealNow   = 20000
 )
 
 // auditSealDDL runs before auditChainDDL, whose trigger reads the state.
