@@ -213,7 +213,7 @@ func main() {
 	defer func() { _ = redisClient.Disconnect() }()
 
 	// Silent tags, judged here too: it survives a driver's restart.
-	alarms.StartCommLossSweep(database, lastHeard(redisCurrent(redisClient)), 5*time.Minute, make(chan struct{}))
+	alarms.StartCommLossSweep(database, lastHeard(redisCurrent(redisClient)), plant.forAtLeast, 5*time.Minute, make(chan struct{}))
 
 	// Historian uses PostgreSQL (tag_history table) - no InfluxDB needed
 	log.Println("Using PostgreSQL for historian storage")
@@ -822,6 +822,8 @@ func main() {
 		// compete with the first for it.
 		haNode := cluster.FromEnv(database)
 		nightFlowNode = haNode
+		mqttClient.BeforeSubscribing(func() { plant.note(false) })
+		bg.Loop(context.Background(), "hearing watch", func(ctx context.Context) { plant.watch(ctx, mqttClient, haNode, 10*time.Second) })
 		haHandler = handlers.NewHAHandler(haNode)
 		// The alarm workflow: console, acknowledgements, shelving,
 		// escalations, on-call (docs/modules/ALARMS.md). Its worker runs on the
@@ -1800,28 +1802,11 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 		}
 	}
 
-	// Data freshness gates the dot the inventory paints: a driver that is
-	// connected to the broker but whose device has not sent anything within
-	// its stale_after_minutes is shown offline. Otherwise every gateway
-	// looks alive from the link alone and nobody notices a silent device.
-	// New gateways get a grace period of one stale window from creation.
 	if status == gatewayhealth.StatusOnline && db != nil {
-		var staleMin sql.NullFloat64
-		var refAgeMin sql.NullFloat64
-		qerr := db.QueryRowContext(context.Background(), `
-			SELECT (g.connection_config->>'stale_after_minutes')::float,
-			       EXTRACT(EPOCH FROM (NOW() - COALESCE(
-			           (SELECT MAX(h.time) FROM tag_history h
-			            JOIN tags t ON t.id = h.tag_id
-			            WHERE t.gateway_id = g.id AND h.value IS NOT NULL),
-			           g.created_at))) / 60
-			FROM gateways g WHERE g.id = $1`, gatewayID,
-		).Scan(&staleMin, &refAgeMin)
-		if qerr != nil {
-			log.Printf("[HEALTH] could not check data freshness of gateway %d: %v", gatewayID, qerr)
-		} else if staleMin.Valid && staleMin.Float64 > 0 && refAgeMin.Valid && refAgeMin.Float64 >= staleMin.Float64 {
-			log.Printf("[HEALTH] gateway %d driver online but no data for %.0f min (limit %.0f): reporting offline",
-				gatewayID, refAgeMin.Float64, staleMin.Float64)
+		silent, err := silentGateway(context.Background(), db, gatewayID, lastHeard(redisCurrent(redisClient)), plant)
+		if err != nil {
+			log.Printf("[HEALTH] %v", err)
+		} else if silent {
 			status = gatewayhealth.StatusOffline
 		}
 	}

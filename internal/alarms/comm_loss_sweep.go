@@ -24,12 +24,16 @@ import (
 // known. The history alone cannot tell: a value that does not change is not
 // stored again until its longest interval, a tag may not be stored at all,
 // and neither is silence.
-func StartCommLossSweep(db *sql.DB, heard func(tagID int) time.Time, interval time.Duration, stop <-chan struct{}) {
+//
+// listened says whether this process has been listening for at least that
+// long: without it nothing is known of the silence of a tag, and no event is
+// opened. One is closed all the same.
+func StartCommLossSweep(db *sql.DB, heard func(tagID int) time.Time, listened func(time.Duration) bool, interval time.Duration, stop <-chan struct{}) {
 	bg.Loop(context.Background(), "comm loss sweep", func(context.Context) {
 		t := time.NewTicker(interval)
 		defer t.Stop()
 		for {
-			if err := commLossSweep(db, heard); err != nil {
+			if err := commLossSweep(db, heard, listened); err != nil {
 				log.Printf("[ALARMS] comm_loss sweep: %v", err)
 			}
 			select {
@@ -41,7 +45,7 @@ func StartCommLossSweep(db *sql.DB, heard func(tagID int) time.Time, interval ti
 	})
 }
 
-func commLossSweep(db *sql.DB, heard func(tagID int) time.Time) error {
+func commLossSweep(db *sql.DB, heard func(tagID int) time.Time, listened func(time.Duration) bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
@@ -74,7 +78,8 @@ func commLossSweep(db *sql.DB, heard func(tagID int) time.Time) error {
 
 	now := time.Now().UTC()
 	for _, r := range rules {
-		since := now.Add(-time.Duration(r.delay) * time.Second)
+		delay := time.Duration(r.delay) * time.Second
+		since := now.Add(-delay)
 		// Never heard from: silence counts from the tag's creation, so a
 		// device mute since installation still alarms.
 		alive := heard(r.tagID).After(since) || r.created.Time.After(since)
@@ -97,6 +102,9 @@ func commLossSweep(db *sql.DB, heard func(tagID int) time.Time) error {
 				  AND clear_time IS NULL`, r.tagID, r.defID); err != nil {
 				return err
 			}
+			continue
+		}
+		if !listened(delay) {
 			continue
 		}
 		msg := r.msg

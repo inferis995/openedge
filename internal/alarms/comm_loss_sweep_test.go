@@ -24,9 +24,10 @@ func TestSilenceIsNotWhatWasNotStored(t *testing.T) {
 	d.Exec(`INSERT INTO tag_history (time, tag_id, value, source) VALUES (now() - INTERVAL '1 minute', 2, 5, 'held')`)
 	d.Put(3, now.Add(-2*time.Minute), 1) // nobody remembers, but it was stored
 	heard := map[int]time.Time{1: now.Add(-time.Minute), 2: now.Add(-2 * time.Hour)}
+	listening := time.Duration(0)
 	open := func() (tags []int) {
 		t.Helper()
-		if err := commLossSweep(d.DB, func(id int) time.Time { return heard[id] }); err != nil {
+		if err := commLossSweep(d.DB, func(id int) time.Time { return heard[id] }, func(d time.Duration) bool { return listening >= d }); err != nil {
 			t.Fatal(err)
 		}
 		rows, err := d.QueryContext(context.Background(), `SELECT tag_id FROM alarm_events WHERE clear_time IS NULL ORDER BY tag_id`)
@@ -43,11 +44,19 @@ func TestSilenceIsNotWhatWasNotStored(t *testing.T) {
 		}
 		return tags
 	}
+	// Just started, or the standby of a pair: it has not heard them because
+	// it was not listening.
+	listening = 59 * time.Minute
+	if got := open(); len(got) != 0 {
+		t.Fatalf("silent: %v, for a process that was not listening", got)
+	}
+	listening = time.Hour
 	for range 2 { // the second time finds them open
 		if got := open(); len(got) != 2 || got[0] != 2 || got[1] != 5 {
 			t.Fatalf("silent: %v, not 2 and 5", got)
 		}
 	}
+	listening = 0 // what is heard again is over in any case
 	heard[2] = time.Now()
 	if got := open(); len(got) != 1 || got[0] != 5 {
 		t.Fatalf("silent: %v, not 5 alone", got)
