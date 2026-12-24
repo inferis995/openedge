@@ -131,24 +131,24 @@ func (st *Store) Import(ctx context.Context, org int, recs []Record, f *Format, 
 	return st.importAll(ctx, org, recs, nil, f, source)
 }
 
-// importAll is Import, with the records that could not be read (bad) told in
+// importAll is Import, with the records that could not be read told in
 // the result.
-func (st *Store) importAll(ctx context.Context, org int, recs []Record, bad []error, f *Format, source string) (*ImportResult, error) {
+func (st *Store) importAll(ctx context.Context, org int, recs []Record, unread []error, f *Format, source string) (*ImportResult, error) {
 	s, err := st.GetSettings(ctx, org)
 	if err != nil {
 		return nil, err
 	}
-	res := &ImportResult{Records: len(recs) + len(bad)}
-	for _, e := range bad {
+	res := &ImportResult{Records: len(recs) + len(unread)}
+	for _, e := range unread {
 		res.fail("%v", e)
 	}
 	byID := map[string][]*Change{}
 	named := map[string]bool{}
 	var ids []string
 	for i, r := range recs {
-		c, err := r.Change(f, s.Location())
-		if err != nil {
-			res.fail("record %d: %v", i+1, err)
+		c, bad := r.Change(f, s.Location())
+		if bad != nil {
+			res.fail("record %d: %v", i+1, bad)
 			continue
 		}
 		id := c.Booking.ExternalID
@@ -164,7 +164,7 @@ func (st *Store) importAll(ctx context.Context, org int, recs []Record, bad []er
 		n := min(chunk, len(ids))
 		part := ids[:n]
 		ids = ids[n:]
-		if err := st.inTx(ctx, func(tx *sql.Tx) error { return importChunk(ctx, tx, org, part, byID, source, res) }); err != nil {
+		if err = st.inTx(ctx, func(tx *sql.Tx) error { return importChunk(ctx, tx, org, part, byID, source, res) }); err != nil {
 			return res, err
 		}
 	}

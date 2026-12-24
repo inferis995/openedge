@@ -536,6 +536,15 @@ func (r *Resource) validate() error {
 	if math.IsNaN(r.OnValue) || math.IsInf(r.OnValue, 0) || math.IsNaN(r.OffValue) || math.IsInf(r.OffValue, 0) {
 		return invalid("on_value and off_value are numbers")
 	}
+	if err := r.schedule(); err != nil {
+		return err
+	}
+	return offered(r.Services)
+}
+
+// schedule checks the fixed schedule: 05:00 to 23:00 of every day where none
+// is given.
+func (r *Resource) schedule() error {
 	if r.FixedStart == "" {
 		r.FixedStart = "05:00"
 	}
@@ -545,14 +554,6 @@ func (r *Resource) validate() error {
 	if !r.Fixed().Valid() {
 		return invalid("fixed_start and fixed_end are HH:MM")
 	}
-	if err := r.days(); err != nil {
-		return err
-	}
-	return offered(r.Services)
-}
-
-// days checks the fixed schedule's days, every one when none is given.
-func (r *Resource) days() error {
 	if len(r.FixedDays) == 0 {
 		r.FixedDays = []int{0, 1, 2, 3, 4, 5, 6}
 	}
@@ -817,13 +818,13 @@ type Action struct {
 // command that fails again as it did, tried at every round, stays one line;
 // fresh says it is a new one.
 func (st *Store) RecordAction(ctx context.Context, org int, r *Resource, on bool, reason string, booking *int64, ok bool, detail string,
-	at time.Time) (fresh bool, err error) {
+	at time.Time) (fresh bool, _ error) {
 	action := ModeOff
 	if on {
 		action = ModeOn
 	}
 	detail = truncate(detail, 500)
-	err = st.inTx(ctx, func(tx *sql.Tx) error {
+	err := st.inTx(ctx, func(tx *sql.Tx) error {
 		if !ok {
 			err := affected(tx.ExecContext(ctx, `UPDATE resource_actions SET attempts = attempts + 1, at = $4
 				WHERE id = (SELECT id FROM resource_actions WHERE resource_id = $1 AND org_id = $2 ORDER BY at DESC, id DESC LIMIT 1)

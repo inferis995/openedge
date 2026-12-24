@@ -518,8 +518,8 @@ func TestOverrideAndActions(t *testing.T) {
 	expect(t, "at its end", words(r.Mode, r.ModeUntil == nil), "auto true")
 	// The same failure at every round is one line, a new one another.
 	for i, detail := range []string{"no answer", "no answer", "no answer", "refused"} {
-		fresh, err := f.st.RecordAction(f.ctx, 1, r, true, "booking", nil, false, detail, f.when(8, i))
-		f.must(err)
+		fresh, failed := f.st.RecordAction(f.ctx, 1, r, true, "booking", nil, false, detail, f.when(8, i))
+		f.must(failed)
 		expect(t, fmt.Sprintf("failure %d is news", i), fresh, words(i == 0 || i == 3))
 	}
 	r, err = f.st.GetResource(f.ctx, 1, r.ID)

@@ -3,6 +3,7 @@ package resources
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -361,7 +362,7 @@ func TestUsageAndCharges(t *testing.T) {
 		air[i].Service = "AIR"
 	}
 	plug[0].Service = "PLUG"
-	sessions := append(air, plug...)
+	sessions := slices.Concat(air, plug)
 	expect(t, "attributed", words(len(sessions), sessions[0].Booking, sessions[1].Booking, sessions[2].Customer), "3 Consegna 1 Consegna 2 Rossi")
 	// A session no booking overlaps.
 	night := Attribute([]Session{{Resource: "BAIA1", Service: "AIR", Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour)}}, []calc.Sample{{Ts: ms(2), V: 1}}, bookings, 30*time.Minute)

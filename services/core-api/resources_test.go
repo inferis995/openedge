@@ -59,10 +59,20 @@ func TestResourcesAreCommandedForTheirBookings(t *testing.T) {
 	if got := log(2); got != "" {
 		t.Errorf("commands of an organization with the module off: %s", got)
 	}
-	// A failure that repeats at every round is in the audit log once.
-	var failures int
-	if err := b.db.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs WHERE action = 'tag.write' AND NOT success
-		AND details->>'error' = 'no broker'`).Scan(&failures); err != nil || failures != 2 {
-		t.Errorf("%d failures in the audit log, want 2 (%v)", failures, err)
+	// A failure that repeats at every round is in the audit log once. The log
+	// is written in the background: wait for the two, then for one too many.
+	audited := func() (n int) {
+		if err := b.db.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs WHERE action = 'tag.write' AND NOT success
+			AND details->>'error' = 'no broker'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for end := time.Now().Add(5 * time.Second); audited() < 2 && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := audited(); n != 2 {
+		t.Errorf("%d failures in the audit log, want 2", n)
 	}
 }
