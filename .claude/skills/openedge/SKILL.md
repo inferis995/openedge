@@ -138,7 +138,7 @@ Risposta:
     "name": "PLC-Serbatoio1",
     "area_id": 7,
     "driver_type": "MODBUS_TCP",
-    "connection_config": {"ip": "192.168.1.10", "port": 502},
+    "connection_config": {"ip_address": "192.168.1.10", "port": 502},
     "scan_rate_ms": 1000,
     "enabled": true,
     "connection_status": "online"

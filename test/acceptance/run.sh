@@ -758,7 +758,7 @@ check "rival: BACnet schedules refused" 403 "$(rapi GET "/gateways/$RBMS/bacnet/
 check "rival: schedule refresh refused" 403 "$(rapi POST "/gateways/$RBMS/bacnet/devices/2001/schedules/refresh")"
 check "rival: its BACnet points still listed" 200 "$(rapi GET "/gateways/$RBMS/bacnet/devices")"
 check "rival: its BACnet tag still read" "200 rival_supply_temp" "$(rapi GET "/tags/$RPOINT") $(json '["alias"]')"
-check "rival: history (trend) still answers" 200 "$(rapi GET "/history?tag_id=$RPOINT&start=$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)&end=$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+check "rival: history (trend) still answers" 200 "$(rapi GET "/history/query?tag_ids=$RPOINT&start=now-1h")"
 check "rival: trend views still answer" 200 "$(rapi GET /trend-views)"
 check "rival: synoptics still answer" 200 "$(rapi GET /synoptics)"
 check "rival: i3X still answers" 200 "$(rapi GET /i3x/v1/equipment)"
@@ -1051,7 +1051,8 @@ psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "INSERT INTO global_settings (key, v
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "UPDATE users SET email = 'operatore@acceptance.test' WHERE username = 'operatore'"
 # Yesterday in Rome, one reading every hour on a tag nothing else writes, a
 # reading the day before (the counter's start) and one today (outside the
-# period), and an alarm.
+# period), and an alarm. The tag holds each reading until the next one: what
+# the day is worth does not depend on today's reading.
 RTZ=Europe/Rome
 YDAY=$(python3 -c "import datetime, zoneinfo; print(datetime.datetime.now(zoneinfo.ZoneInfo('$RTZ')).date() - datetime.timedelta(days=1))")
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
@@ -1064,12 +1065,29 @@ psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
 	INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
 	VALUES (13, 'ACTIVE', 'HIGH', 'critical', 'Soglia superata (prova)', 1100, (TIMESTAMP '$YDAY 10:05') AT TIME ZONE '$RTZ')"
 # What the report must say, straight from the history.
+# By time: a value counts for as long as it lasted, and the day begins with
+# the one of the evening before.
+check "the tag of the report is a stair on trends" "200 1" "$(api PUT /history/storage '{"tag_ids":[13],"trend_line":"step"}') $(json '["updated"]')"
 read -r EXP_AVG EXP_MIN EXP_MAX EXP_LAST EXP_DELTA < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' -c "
-	WITH d AS (SELECT time, value FROM tag_history WHERE tag_id = 13
-		AND time >= TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' AND time < (TIMESTAMP '$YDAY' + INTERVAL '1 day') AT TIME ZONE '$RTZ')
-	SELECT avg(value), min(value), max(value), (array_agg(value ORDER BY time DESC))[1],
-		(array_agg(value ORDER BY time DESC))[1] - (SELECT value FROM tag_history WHERE tag_id = 13
-			AND time < TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' ORDER BY time DESC LIMIT 1) FROM d")
+	WITH day AS (SELECT TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' AS a, (TIMESTAMP '$YDAY' + INTERVAL '1 day') AT TIME ZONE '$RTZ' AS b),
+	held AS (SELECT greatest(time, a) AS since, lead(time, 1, b) OVER (ORDER BY time) AS until, value, a FROM tag_history, day WHERE tag_id = 13 AND time < b),
+	d AS (SELECT since, extract(epoch FROM until - since) AS secs, value FROM held WHERE until > a)
+	SELECT sum(value * secs) / sum(secs), min(value), max(value), (array_agg(value ORDER BY since DESC))[1],
+		(array_agg(value ORDER BY since DESC))[1] - (array_agg(value ORDER BY since))[1] FROM d")
+check "the history API says the same of that day" "True" \
+	"$(api GET "/history/query?tag_ids=13&start=yesterday&end=today&interval=1d&tz=$RTZ&functions=average,min,max,last,increase" > /dev/null
+	python3 -c "
+import json; c = json.load(open('$WORK/last.json'))['series'][0]['columns']
+print(all(abs(c[f][0] - x) < 1e-6 for f, x in zip(['average', 'min', 'max', 'last', 'increase'], [$EXP_AVG, $EXP_MIN, $EXP_MAX, $EXP_LAST, $EXP_DELTA])))")"
+"$WORK/cli" history query lora_tag --start yesterday --end today --interval 1d --tz "$RTZ" --functions average --json > "$WORK/cli-history.json" 2>&1
+check "so does the CLI, that finds the tag by name" "True" \
+	"$(python3 -c "import json; print(abs(json.load(open('$WORK/cli-history.json'))['series'][0]['columns']['average'][0] - $EXP_AVG) < 1e-6)")"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"query_history\",\"arguments\":{\"tags\":[\"lora_tag\"],\"start\":\"yesterday\",\"end\":\"today\",\"interval\":\"1d\",\"tz\":\"$RTZ\",\"functions\":[\"average\"]}}}" \
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-history.out" 2> "$WORK/mcp-history.log"
+check "and the MCP server" "True" "$(python3 -c "
+import json; r = json.loads(open('$WORK/mcp-history.out').read().splitlines()[1])['result']
+print(abs(json.loads(r['content'][0]['text'])['series'][0]['rows'][0][1] - $EXP_AVG) < 0.001)")"
 check "reports settings: the organization's time zone" 200 \
 	"$(api PUT /reports/settings "{\"timezone\":\"$RTZ\",\"retention_days\":30,\"link_threshold_kb\":5120,\"link_ttl_hours\":24}")"
 TPL='{"name":"Giornaliero","definition":{"title":"Report giornaliero","header":{"show_organization":true,"site_id":1},
