@@ -90,7 +90,7 @@ services:
 
   mosquitto:
     image: eclipse-mosquitto:2
-    mem_limit: ${MOSQUITTO_MEM_LIMIT:-256m}
+    mem_limit: ${MOSQUITTO_MEM_LIMIT:-512m}
     cpus: ${MOSQUITTO_CPUS:-1.0}
     pids_limit: 256
     security_opt:
@@ -118,6 +118,8 @@ services:
       - ./mosquitto/config:/mosquitto/config
       - ./mosquitto/data:/mosquitto/data
       - ./mosquitto/log:/mosquitto/log
+    # It writes its queues and retained values when it stops.
+    stop_grace_period: 30s
     healthcheck:
       # An AUTHENTICATED probe, on purpose. A plain TCP check reported this
       # broker healthy while it was refusing every single client — the dynsec
@@ -306,6 +308,7 @@ services:
       DB_USER: ${POSTGRES_USER:-industrial_user}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-}
       DRIVER_DB_MAX_OPEN_CONNS: ${DRIVER_DB_MAX_OPEN_CONNS:-}
+      SPOOL_MAX_BYTES: ${SPOOL_MAX_BYTES:-}
       DB_NAME: ${POSTGRES_DB:-industrial_edge}
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
@@ -383,6 +386,22 @@ services:
       MQTT_USERNAME: ${MQTT_ADMIN_USER:-core-api}
       MQTT_PASSWORD: ${MQTT_ADMIN_PASSWORD:-}
       SPARKPLUG_ENABLED: "true"
+      # While PostgreSQL cannot be written, values go to the volume below and
+      # from there to the database when it is back (.env.example).
+      HISTORIAN_SPOOL_MAX_BYTES: ${HISTORIAN_SPOOL_MAX_BYTES:-2147483648}
+      HISTORIAN_SPOOL_MAX_DAYS: ${HISTORIAN_SPOOL_MAX_DAYS:-7}
+    volumes:
+      - historian-spool:/var/lib/openedge/historian
+    # A stop writes what is in memory first, for at most 30 seconds.
+    stop_grace_period: 40s
+    healthcheck:
+      # Connected to the broker, and not failing to write for a minute. The
+      # same port has /metrics; it is not published.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9464/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -976,6 +995,9 @@ networks:
 
 volumes:
   pgdata:
+    driver: local
+  # Values waiting for PostgreSQL (engine-historian).
+  historian-spool:
     driver: local
   # The OT sensor's queue of batches not yet delivered (profile ot-sensor).
   ot-sensor-queue:
