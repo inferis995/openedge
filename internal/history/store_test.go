@@ -61,6 +61,8 @@ func testStore(t *testing.T) *fixture {
 	f.exec(`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`)
 	f.exec(`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`)
 	f.exec(`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT)`)
+	f.exec(`CREATE TABLE user_sites (user_id INT, site_id INT)`)
+	f.exec(`CREATE TABLE user_areas (user_id INT, area_id INT)`)
 	f.exec(`CREATE TABLE global_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, description TEXT)`)
 	f.exec(`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, code TEXT, alias TEXT, data_type TEXT, historize BOOL DEFAULT true,
 		eu_unit TEXT NOT NULL DEFAULT '', eu_decimals INT NOT NULL DEFAULT 2, value_labels JSONB, scaling_enabled BOOL NOT NULL DEFAULT false,
@@ -101,7 +103,7 @@ func (f *fixture) refresh() {
 
 func (f *fixture) tag(id int) *Tag {
 	f.t.Helper()
-	tags, missing, err := f.Tags(context.Background(), 1, []int{id})
+	tags, missing, err := f.Tags(context.Background(), Caller{Org: 1}, []int{id})
 	if err != nil || len(missing) > 0 {
 		f.t.Fatalf("tag %d: %v %v", id, missing, err)
 	}
@@ -123,7 +125,7 @@ func within(a, b, tol float64) bool {
 
 func TestTagsAreTheCallersOnly(t *testing.T) {
 	f := testStore(t)
-	tags, missing, err := f.Tags(context.Background(), 1, []int{6, 3, 1, 3, 99})
+	tags, missing, err := f.Tags(context.Background(), Caller{Org: 1}, []int{6, 3, 1, 3, 99})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,8 +135,17 @@ func TestTagsAreTheCallersOnly(t *testing.T) {
 	if tags[0].Line != Step || tags[1].Line != Linear || tags[1].Path != "Plant / Line / PLC" {
 		t.Fatalf("%+v %+v", tags[0], tags[1])
 	}
-	if all, _, _ := f.Tags(context.Background(), 0, []int{6, 1}); len(all) != 2 {
+	if all, _, _ := f.Tags(context.Background(), Caller{}, []int{6, 1}); len(all) != 2 {
 		t.Fatal("a global administrator sees both")
+	}
+	// A user of the first organization's other site.
+	f.exec(`INSERT INTO sites (org_id, name) VALUES (1, 'Other')`)
+	f.exec(`INSERT INTO user_sites (user_id, site_id) VALUES (7, 3)`)
+	if none, _, err := f.Tags(context.Background(), Caller{Org: 1, User: 7}, []int{1}); err != nil || len(none) != 0 {
+		t.Fatalf("a user limited to a site sees %v (%v)", none, err)
+	}
+	if one, _, _ := f.Tags(context.Background(), Caller{Org: 1, User: 8}, []int{1}); len(one) != 1 {
+		t.Fatal("a user without limits sees the organization's")
 	}
 }
 

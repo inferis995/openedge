@@ -1,0 +1,643 @@
+package history
+
+import (
+	"bufio"
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
+)
+
+// ExportQuery asks for a file.
+type ExportQuery struct {
+	Query         // Mode is Raw or Intervals
+	Format string // csv or xlsx
+	Layout string // wide: a column per tag; long: a row per tag and instant
+	// Labels writes the names of the states ("Running") in place of their
+	// numbers.
+	Labels bool
+
+	// Of a CSV file.
+	Separator rune // , ; or tab
+	Decimal   byte // . or ,
+	BOM       bool // so that Excel reads it as UTF-8
+	ISO       bool // times as 2026-12-24T18:00:00.000+01:00
+
+	Lang string // of the headings: it or en
+
+	// What the Info sheet says of who made it.
+	Org, User string
+}
+
+// Limits of a file.
+const (
+	MaxExportTags = 200
+	MaxCSVRows    = 5_000_000
+	MaxXLSXRows   = 1_000_000 // a sheet has 1,048,576
+	maxCells      = 20_000_000
+)
+
+// TooBig says why a file cannot be made, and how many rows it would have.
+type TooBig struct {
+	Rows, Max int64
+}
+
+func (e *TooBig) Error() string {
+	return fmt.Sprintf("the file would have about %d rows, more than the %d allowed: ask for a shorter period, fewer tags or a longer interval", e.Rows, e.Max)
+}
+
+// Check fills in what was left out and refuses what cannot be written.
+func (q *ExportQuery) Check() error {
+	switch q.Format {
+	case "":
+		q.Format = "csv"
+	case "csv", "xlsx":
+	default:
+		return fmt.Errorf("unknown format %q: use csv or xlsx", q.Format)
+	}
+	if q.Mode == "" || q.Mode == Auto {
+		q.Mode = Raw
+		if !q.Interval.IsZero() || len(q.Functions) > 0 {
+			q.Mode = Intervals
+		}
+	}
+	if q.Mode == Intervals && q.Interval.IsZero() {
+		return fmt.Errorf("an interval is required (15m, 1h, 1d)")
+	}
+	if err := q.Query.Check(); err != nil {
+		return err
+	}
+	switch q.Layout {
+	case "":
+		if q.Layout = "wide"; q.Mode == Raw {
+			q.Layout = "long"
+		}
+	case "wide", "long":
+	default:
+		return fmt.Errorf("unknown layout %q: use wide or long", q.Layout)
+	}
+	if q.Separator == 0 {
+		q.Separator = ','
+	}
+	if q.Decimal == 0 {
+		q.Decimal = '.'
+	}
+	if !strings.ContainsRune(",;\t", q.Separator) || q.Decimal != '.' && q.Decimal != ',' {
+		return fmt.Errorf("the separator is a comma, a semicolon or a tab, the decimal sign a point or a comma")
+	}
+	if rune(q.Decimal) == q.Separator {
+		return fmt.Errorf("the separator and the decimal sign cannot be the same")
+	}
+	if q.Lang != "it" {
+		q.Lang = "en"
+	}
+	return nil
+}
+
+// Done is what a file holds.
+type Done struct {
+	Rows     int64
+	Readings int64
+}
+
+// record is one row of a file: an instant and the values of its columns.
+type record struct {
+	at     int64
+	tag    int // of a long layout, its index; -1 in a wide one
+	cells  []cell
+	number int64
+}
+
+// cell is a value to write: a number, a name, or nothing.
+type cell struct {
+	v    float64
+	text string
+	kind byte // 0 nothing, 'n' number, 't' text, 'b' a bad reading
+}
+
+func numberCell(v float64) cell {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return cell{}
+	}
+	return cell{v: v, kind: 'n'}
+}
+
+// column of a file.
+type column struct {
+	title    string
+	decimals int // -1: as it is
+	numeric  bool
+}
+
+// sheet is where the rows go: a CSV file or a workbook.
+type sheet interface {
+	begin(columns []column) error
+	row(r *record) error
+}
+
+// words of the headings.
+var words = map[string]map[string]string{
+	"it": {
+		"time": "Data e ora", "offset": "UTC", "tag": "Tag", "path": "Posizione", "unit": "Unità", "value": "Valore", "state": "Stato", "quality": "Qualità",
+		"good": "buona", "uncertain": "incerta", "bad": "non valida",
+		"average": "media", "min": "minimo", "max": "massimo", "range": "escursione", "stddev": "dev. standard", "first": "iniziale", "last": "finale",
+		"delta": "variazione", "increase": "incremento", "integral": "integrale", "count": "letture", "percent_good": "% valida", "sample_average": "media delle letture",
+		"info": "Informazioni", "summary": "Riepilogo", "data": "Dati", "gaps": "Interruzioni", "chart": "Grafico",
+		"from": "Dal", "to": "Al", "zone": "Fuso orario", "content": "Contenuto", "raw": "Letture come sono state registrate",
+		"every": "Un valore ogni %s, calcolato pesando il tempo", "rows": "Righe", "readings": "Letture valide", "made": "Creato il", "by": "Creato da", "org": "Azienda",
+		"boundary": "La prima riga di ogni tag può essere anteriore al periodo: è l'ultima lettura prima dell'inizio, quella che dice quanto valeva il tag in quel momento.",
+		"opening":  "La prima riga dice quanto valeva ogni tag all'inizio del periodo. Una cella vuota è un istante in cui quel tag non ha avuto letture.",
+		"empty":    "Una cella vuota è un periodo senza valore valido.",
+		"address":  "Indirizzo", "type": "Tipo", "min_at": "Minimo il", "max_at": "Massimo il", "longest": "Silenzio più lungo (h)", "duration": "Durata (h)",
+	},
+	"en": {
+		"time": "Time", "offset": "UTC offset", "tag": "Tag", "path": "Location", "unit": "Unit", "value": "Value", "state": "State", "quality": "Quality",
+		"good": "good", "uncertain": "uncertain", "bad": "bad",
+		"average": "average", "min": "minimum", "max": "maximum", "range": "range", "stddev": "std. deviation", "first": "first", "last": "last",
+		"delta": "change", "increase": "increase", "integral": "integral", "count": "readings", "percent_good": "% good", "sample_average": "average of the readings",
+		"info": "Info", "summary": "Summary", "data": "Data", "gaps": "Gaps", "chart": "Chart",
+		"from": "From", "to": "To", "zone": "Time zone", "content": "Content", "raw": "Readings as they were stored",
+		"every": "One value every %s, weighted by time", "rows": "Rows", "readings": "Good readings", "made": "Created", "by": "Created by", "org": "Organization",
+		"boundary": "The first row of a tag may be earlier than the period: it is the last reading before it, which says what the value was when it began.",
+		"opening":  "The first row says what each tag was worth when the period began. An empty cell is an instant at which that tag had no reading.",
+		"empty":    "An empty cell is a time without a usable value.",
+		"address":  "Address", "type": "Type", "min_at": "Minimum at", "max_at": "Maximum at", "longest": "Longest silence (h)", "duration": "Duration (h)",
+	},
+}
+
+func (q *ExportQuery) word(k string) string { return words[q.Lang][k] }
+
+// headings are the tags' names, with their location, and then their address,
+// where two would be alike: a column has a name of its own.
+func headings(tags []*Tag) []string {
+	out := make([]string, len(tags))
+	for _, name := range []func(*Tag) string{
+		func(t *Tag) string { return t.Name },
+		func(t *Tag) string { return t.Path + " / " + t.Name },
+		func(t *Tag) string { return fmt.Sprintf("%s / %s (%s, %d)", t.Path, t.Name, t.Code, t.ID) },
+	} {
+		n := map[string]int{}
+		for i, t := range tags {
+			if out[i] == "" {
+				n[strings.ToLower(name(t))]++
+			}
+		}
+		for i, t := range tags {
+			if s := name(t); out[i] == "" && n[strings.ToLower(s)] == 1 {
+				out[i] = s
+			}
+		}
+	}
+	return out
+}
+
+// Export writes the file. Nothing is left out in silence: what does not fit
+// is an error before the first byte.
+func (s *Store) Export(ctx context.Context, w io.Writer, tags []*Tag, q ExportQuery) (Done, error) {
+	if err := q.Check(); err != nil {
+		return Done{}, err
+	}
+	if len(tags) == 0 || len(tags) > MaxExportTags {
+		return Done{}, fmt.Errorf("between 1 and %d tags", MaxExportTags)
+	}
+	if err := s.fits(ctx, tags, &q); err != nil {
+		return Done{}, err
+	}
+	if q.Format == "xlsx" {
+		return s.workbook(ctx, w, tags, &q)
+	}
+	out := &csvFile{w: bufio.NewWriterSize(w, 1<<16), q: &q, tags: tags, names: headings(tags)}
+	if q.BOM {
+		_, _ = out.w.WriteString("\ufeff")
+	}
+	done, err := s.write(ctx, out, tags, &q)
+	if err != nil {
+		return done, err
+	}
+	return done, out.w.Flush()
+}
+
+// fits refuses a file that would be too long. The number of readings is an
+// estimate (the rollups' counts, where there are rollups).
+func (s *Store) fits(ctx context.Context, tags []*Tag, q *ExportQuery) error {
+	most := int64(MaxCSVRows)
+	if q.Format == "xlsx" {
+		most = MaxXLSXRows
+	}
+	var rows int64
+	if q.Mode == Intervals {
+		b, err := q.Interval.Bounds(q.Start, q.End, q.Loc)
+		if err != nil {
+			return err
+		}
+		rows = int64(len(b) - 1)
+		if cells := rows * int64(len(tags)*len(q.Functions)); cells > maxCells {
+			return &TooBig{Rows: rows * int64(len(tags)), Max: maxCells / int64(len(tags)*len(q.Functions))}
+		}
+		if q.Layout == "long" {
+			rows *= int64(len(tags))
+		}
+	} else {
+		n, err := s.CountReadings(ctx, tags, q.Start, q.End)
+		if err != nil {
+			return err
+		}
+		rows = n
+	}
+	if rows > most {
+		return &TooBig{Rows: rows, Max: most}
+	}
+	return nil
+}
+
+func ids(tags []*Tag) pq.Int64Array {
+	out := make(pq.Int64Array, len(tags))
+	for i, t := range tags {
+		out[i] = int64(t.ID)
+	}
+	return out
+}
+
+// CountReadings is about how many readings some tags have in a window.
+func (s *Store) CountReadings(ctx context.Context, tags []*Tag, start, end time.Time) (int64, error) {
+	k, err := s.keeps(ctx)
+	if err != nil {
+		return 0, err
+	}
+	q := `SELECT count(*) FROM tag_history WHERE tag_id = ANY($1) AND time >= $2 AND time < $3`
+	switch d := end.Sub(start); {
+	case k.rollups && d >= 2*day:
+		q = `SELECT COALESCE(sum(sample_count), 0)::bigint FROM tag_history_1h WHERE tag_id = ANY($1) AND bucket >= $2 AND bucket < $3`
+	case k.rollups && d >= 2*time.Hour:
+		q = `SELECT COALESCE(sum(sample_count), 0)::bigint FROM tag_history_1m WHERE tag_id = ANY($1) AND bucket >= $2 AND bucket < $3`
+	}
+	var n int64
+	err = s.db.QueryRowContext(ctx, q, ids(tags), start, end).Scan(&n)
+	return n, err
+}
+
+func (s *Store) write(ctx context.Context, out sheet, tags []*Tag, q *ExportQuery) (Done, error) {
+	if q.Mode == Intervals {
+		return s.writeIntervals(ctx, out, tags, q)
+	}
+	return s.writeReadings(ctx, out, tags, q)
+}
+
+func (s *Store) writeIntervals(ctx context.Context, out sheet, tags []*Tag, q *ExportQuery) (Done, error) {
+	series, err := s.Query(ctx, tags, q.Query)
+	if err != nil {
+		return Done{}, err
+	}
+	var (
+		done  Done
+		names = headings(tags)
+		at    = func(sr *Series, f Function, i int) cell {
+			c := sr.Columns[string(f)]
+			if i >= len(c) {
+				return cell{}
+			}
+			if f == First || f == Last || f == Min || f == Max {
+				return sr.Tag.cell(c[i], sr.Texts, q.Labels)
+			}
+			return numberCell(c[i])
+		}
+		times []int64
+	)
+	for _, sr := range series {
+		if len(sr.Times) > len(times) {
+			times = sr.Times
+		}
+	}
+	if q.Layout == "wide" {
+		var cols []column
+		for i, t := range tags {
+			for _, f := range q.Functions {
+				title := names[i]
+				if u := f.Unit(t.Unit); u != "" {
+					title += " [" + u + "]"
+				}
+				if len(q.Functions) > 1 || f != Average {
+					title += " · " + q.word(string(f))
+				}
+				cols = append(cols, column{title: title, decimals: f.decimals(t), numeric: true})
+			}
+		}
+		if err := out.begin(cols); err != nil {
+			return done, err
+		}
+		r := &record{tag: -1, cells: make([]cell, len(cols))}
+		for i, t := range times {
+			r.at, r.cells = t, r.cells[:0]
+			for _, sr := range series {
+				for _, f := range q.Functions {
+					r.cells = append(r.cells, at(sr, f, i))
+				}
+			}
+			if err := out.row(r); err != nil {
+				return done, err
+			}
+			done.Rows++
+		}
+		return done, ctx.Err()
+	}
+	cols := []column{{title: q.word("path")}, {title: q.word("tag")}, {title: q.word("unit")}}
+	for _, f := range q.Functions {
+		cols = append(cols, column{title: q.word(string(f)), decimals: -1, numeric: true})
+	}
+	if err := out.begin(cols); err != nil {
+		return done, err
+	}
+	for i, t := range times {
+		for k, sr := range series {
+			r := &record{at: t, tag: k, cells: []cell{{text: sr.Path, kind: 't'}, {text: sr.Name, kind: 't'}, {text: sr.Unit, kind: 't'}}}
+			for _, f := range q.Functions {
+				r.cells = append(r.cells, at(sr, f, i))
+			}
+			if err := out.row(r); err != nil {
+				return done, err
+			}
+			done.Rows++
+		}
+	}
+	return done, ctx.Err()
+}
+
+// decimals to show a function's values of a tag with.
+func (f Function) decimals(t *Tag) int {
+	switch f {
+	case Count:
+		return 0
+	case PercentGood:
+		return 1
+	case Average, StdDev, Integral, SampleAverage:
+		return max(t.Decimals, 2)
+	}
+	return t.Decimals
+}
+
+// cell of a value of a tag: its name when it has one and names were asked for.
+func (t *Tag) cell(v float64, names []string, labels bool) cell {
+	if math.IsNaN(v) {
+		return cell{}
+	}
+	if t.Text() || labels {
+		if l := t.label(v, names); l != "" || t.Text() {
+			return cell{text: l, kind: 't'}
+		}
+	}
+	return numberCell(v)
+}
+
+// slice is about how many readings one statement returns: a file takes as
+// many as it needs, and none of them lives long.
+const slice = 200_000
+
+// eachReading goes through the readings of several tags in time order. The
+// texts of STRING tags are in x.
+func (s *Store) eachReading(ctx context.Context, tags []*Tag, start, end time.Time, x *texts, each func(i int, g *group) error) error {
+	index := make(map[int]int, len(tags))
+	for i, t := range tags {
+		index[t.ID] = i
+	}
+	n, err := s.CountReadings(ctx, tags, start, end)
+	if err != nil {
+		return err
+	}
+	lo, hi := start.UnixMilli(), end.UnixMilli()
+	step := max((hi-lo)*slice/max(n, slice), 1000)
+	for ; lo < hi; lo += step {
+		if err := func() error {
+			rows, err := s.db.QueryContext(ctx, `SELECT tag_id, `+rawColumns+` FROM tag_history
+				WHERE tag_id = ANY($1) AND time >= $2 AND time < $3 ORDER BY time, tag_id`, ids(tags), ts(lo), ts(min(lo+step, hi)))
+			if err != nil {
+				return err
+			}
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				i, g, err := scanTagged(rows, tags, index, x)
+				if err != nil {
+					return err
+				}
+				if err := each(i, &g); err != nil {
+					return err
+				}
+			}
+			return rows.Err()
+		}(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scanTagged(rows *sql.Rows, tags []*Tag, index map[int]int, x *texts) (int, group, error) {
+	var (
+		id, quality int
+		t           int64
+		v           sql.NullFloat64
+		text        sql.NullString
+	)
+	if err := rows.Scan(&id, &t, &v, &quality, &text); err != nil {
+		return 0, group{}, err
+	}
+	i := index[id]
+	return i, asGroup(tags[i], t, v, quality, text, x), nil
+}
+
+func (s *Store) writeReadings(ctx context.Context, out sheet, tags []*Tag, q *ExportQuery) (Done, error) {
+	var (
+		done  Done
+		x     texts
+		names = headings(tags)
+	)
+	// The reading each tag begins the period with.
+	first := make([]*group, len(tags))
+	for i, t := range tags {
+		b, err := s.before(ctx, t, q.Start.UnixMilli(), &x)
+		if err != nil {
+			return done, err
+		}
+		first[i] = b
+	}
+	value := func(i int, g *group) cell {
+		if math.IsNaN(g.last) {
+			return cell{kind: 'b'}
+		}
+		return tags[i].cell(g.last, x.names, q.Labels)
+	}
+
+	if q.Layout == "long" {
+		if err := out.begin([]column{{title: q.word("path")}, {title: q.word("tag")}, {title: q.word("unit")},
+			{title: q.word("value"), decimals: -1, numeric: true}, {title: q.word("state")}, {title: q.word("quality")}}); err != nil {
+			return done, err
+		}
+		emit := func(i int, g *group) error {
+			t := tags[i]
+			r := record{at: g.t1, tag: i, cells: []cell{{text: t.Path, kind: 't'}, {text: t.Name, kind: 't'}, {text: t.Unit, kind: 't'}, {}, {}, {kind: 't'}}}
+			switch {
+			case math.IsNaN(g.last):
+				r.cells[5].text = q.word("bad")
+			case g.uncertain > 0:
+				r.cells[5].text = q.word("uncertain")
+			default:
+				r.cells[5].text = q.word("good")
+			}
+			if !math.IsNaN(g.last) {
+				done.Readings++
+				if !t.Text() {
+					r.cells[3] = numberCell(g.last)
+				}
+				if l := t.label(g.last, x.names); l != "" {
+					r.cells[4] = cell{text: l, kind: 't'}
+				}
+			}
+			done.Rows++
+			return out.row(&r)
+		}
+		for i, g := range first {
+			if g != nil {
+				if err := emit(i, g); err != nil {
+					return done, err
+				}
+			}
+		}
+		return done, s.eachReading(ctx, tags, q.Start, q.End, &x, emit)
+	}
+
+	cols := make([]column, len(tags))
+	for i, t := range tags {
+		cols[i] = column{title: names[i], decimals: t.Decimals, numeric: !t.Text()}
+		if t.Unit != "" {
+			cols[i].title += " [" + t.Unit + "]"
+		}
+	}
+	if err := out.begin(cols); err != nil {
+		return done, err
+	}
+	// One row per instant, and another one when a tag has two readings in the
+	// same millisecond.
+	r := record{tag: -1, cells: make([]cell, len(tags))}
+	pending := false
+	flush := func() error {
+		if !pending {
+			return nil
+		}
+		done.Rows++
+		if err := out.row(&r); err != nil {
+			return err
+		}
+		clear(r.cells)
+		pending = false
+		return nil
+	}
+	// The values the period begins with, all in its first row.
+	r.at = q.Start.UnixMilli()
+	for i, g := range first {
+		if g != nil {
+			r.cells[i], pending = value(i, g), true
+		}
+	}
+	if err := flush(); err != nil {
+		return done, err
+	}
+	if err := s.eachReading(ctx, tags, q.Start, q.End, &x, func(i int, g *group) error {
+		if g.t0 != r.at || r.cells[i].kind != 0 {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		r.at, r.cells[i], pending = g.t0, value(i, g), true
+		if !math.IsNaN(g.last) {
+			done.Readings++
+		}
+		return nil
+	}); err != nil {
+		return done, err
+	}
+	return done, flush()
+}
+
+// csvFile writes comma separated values, or whatever separates them where the
+// file will be opened.
+type csvFile struct {
+	w     *bufio.Writer
+	q     *ExportQuery
+	tags  []*Tag
+	names []string
+	buf   []byte
+}
+
+func (f *csvFile) begin(cols []column) error {
+	line := []string{f.q.word("time") + " (" + f.q.Loc.String() + ")"}
+	if !f.q.ISO {
+		line = append(line, f.q.word("offset"))
+	}
+	for _, c := range cols {
+		line = append(line, c.title)
+	}
+	for i, s := range line {
+		if i > 0 {
+			_, _ = f.w.WriteRune(f.q.Separator)
+		}
+		f.buf = f.quoted(f.buf[:0], s)
+		_, _ = f.w.Write(f.buf)
+	}
+	_, err := f.w.WriteString("\r\n")
+	return err
+}
+
+func (f *csvFile) quoted(b []byte, s string) []byte {
+	s = csvsafe.Cell(s)
+	if !strings.ContainsAny(s, "\"\r\n") && !strings.ContainsRune(s, f.q.Separator) && s == strings.TrimSpace(s) {
+		return append(b, s...)
+	}
+	b = append(b, '"')
+	b = append(b, strings.ReplaceAll(s, `"`, `""`)...)
+	return append(b, '"')
+}
+
+func (f *csvFile) row(r *record) error {
+	b, t := f.buf[:0], time.UnixMilli(r.at).In(f.q.Loc)
+	if f.q.ISO {
+		b = t.AppendFormat(b, "2006-01-02T15:04:05.000Z07:00")
+	} else {
+		layout := "2006-01-02 15:04:05"
+		if f.q.Mode == Raw { // always, so that a column has one form
+			layout += string(rune(f.q.Decimal)) + "000"
+		}
+		b = t.AppendFormat(b, layout)
+		b = append(b, string(f.q.Separator)...)
+		b = t.AppendFormat(b, "-07:00")
+	}
+	for _, c := range r.cells {
+		b = append(b, string(f.q.Separator)...)
+		switch c.kind {
+		case 'n':
+			n := len(b)
+			b = strconv.AppendFloat(b, c.v, 'f', -1, 64)
+			if f.q.Decimal != '.' {
+				for ; n < len(b); n++ {
+					if b[n] == '.' {
+						b[n] = f.q.Decimal
+					}
+				}
+			}
+		case 't':
+			b = f.quoted(b, c.text)
+		case 'b':
+			b = f.quoted(b, f.q.word("bad"))
+		}
+	}
+	b = append(b, "\r\n"...)
+	f.buf = b
+	_, err := f.w.Write(b)
+	return err
+}

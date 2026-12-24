@@ -35,6 +35,7 @@ type Tag struct {
 	ID          int                `json:"id"`
 	OrgID       int                `json:"-"`
 	Name        string             `json:"name"`
+	Code        string             `json:"code"` // its address on the gateway
 	Path        string             `json:"path"` // site / area / gateway
 	DataType    string             `json:"data_type"`
 	Unit        string             `json:"unit"`
@@ -69,19 +70,31 @@ func LineOf(setting, dataType string, labels models.ValueLabels) Line {
 	return Step
 }
 
-// Tags loads tags in the order asked for. org is the caller's organization,
-// 0 for a global administrator. missing are the ones there are not, or that
-// are not the caller's: the two are not told apart.
-func (s *Store) Tags(ctx context.Context, org int, ids []int) (tags []*Tag, missing []int, err error) {
+// Caller is who asks: what they may see.
+type Caller struct {
+	Org  int // 0: every organization (a global administrator)
+	User int // limited to their sites and areas, when they have some; 0: not limited
+}
+
+// visible is the condition on a tag's area a and site s, given Org as $2 and
+// User as $3.
+const visible = `($2 = 0 OR s.org_id = $2)
+	AND ($3 = 0 OR (
+		(NOT EXISTS (SELECT 1 FROM user_sites u WHERE u.user_id = $3) OR EXISTS (SELECT 1 FROM user_sites u WHERE u.user_id = $3 AND u.site_id = s.id))
+		AND (NOT EXISTS (SELECT 1 FROM user_areas u WHERE u.user_id = $3) OR EXISTS (SELECT 1 FROM user_areas u WHERE u.user_id = $3 AND u.area_id = a.id))))`
+
+// Tags loads tags in the order asked for. missing are the ones there are not,
+// or that are not for the caller: the two are not told apart.
+func (s *Store) Tags(ctx context.Context, who Caller, ids []int) (tags []*Tag, missing []int, err error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT t.id, s.org_id, COALESCE(NULLIF(t.alias, ''), t.code), s.name || ' / ' || a.name || ' / ' || g.name,
+		SELECT t.id, s.org_id, COALESCE(NULLIF(t.alias, ''), t.code), t.code, s.name || ' / ' || a.name || ' / ' || g.name,
 		       t.data_type, COALESCE(t.eu_unit, ''), COALESCE(t.eu_decimals, 2), t.value_labels, COALESCE(t.historize, false),
 		       t.trend_line, t.scaling_enabled, t.scaling_eu_min, t.scaling_eu_max
 		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id
-		WHERE t.id = ANY($1) AND ($2 = 0 OR s.org_id = $2)`, pq.Array(ids), org)
+		WHERE t.id = ANY($1) AND `+visible, pq.Array(ids), who.Org, who.User)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -94,7 +107,7 @@ func (s *Store) Tags(ctx context.Context, org int, ids []int) (tags []*Tag, miss
 			scaled bool
 			lo, hi float64
 		)
-		if err := rows.Scan(&t.ID, &t.OrgID, &t.Name, &t.Path, &t.DataType, &t.Unit, &t.Decimals, &t.ValueLabels,
+		if err := rows.Scan(&t.ID, &t.OrgID, &t.Name, &t.Code, &t.Path, &t.DataType, &t.Unit, &t.Decimals, &t.ValueLabels,
 			&t.Historize, &line, &scaled, &lo, &hi); err != nil {
 			return nil, nil, err
 		}
@@ -383,15 +396,18 @@ func scanReading(rows interface{ Scan(...any) error }, tag *Tag, x *texts) (grou
 	if err := rows.Scan(&t, &v, &quality, &text); err != nil {
 		return group{}, err
 	}
+	return asGroup(tag, t, v, quality, text, x), nil
+}
+
+func asGroup(tag *Tag, t int64, v sql.NullFloat64, quality int, text sql.NullString, x *texts) group {
 	switch {
 	case quality >= Bad:
-		return badReading(t), nil
 	case tag.Text() && text.Valid:
-		return reading(t, x.of(text.String), quality == Uncertain), nil
+		return reading(t, x.of(text.String), quality == Uncertain)
 	case !tag.Text() && v.Valid && !math.IsNaN(v.Float64) && !math.IsInf(v.Float64, 0):
-		return reading(t, v.Float64, quality == Uncertain), nil
+		return reading(t, v.Float64, quality == Uncertain)
 	}
-	return badReading(t), nil
+	return badReading(t)
 }
 
 const rollupColumns = `
