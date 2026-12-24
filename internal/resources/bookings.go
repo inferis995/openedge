@@ -227,7 +227,9 @@ func importChunk(ctx context.Context, tx *sql.Tx, org int, ids []string, byID ma
 		if was == nil || !sameTimes(was, &next) {
 			next.From, next.To = next.Occupied(minutes(s.DefaultMin))
 		}
-		next.Source = source
+		if was == nil || source != Manual {
+			next.Source = source
+		}
 		if err := save(ctx, tx, org, &next); err != nil {
 			return err
 		}
@@ -254,6 +256,10 @@ func save(ctx context.Context, tx *sql.Tx, org int, b *Booking) error {
 		source = $17, updated_at = now() WHERE org_id = $1 AND external_id = $2`, args...)
 	return err
 }
+
+// Manual is the source of a booking entered by hand. One of another system
+// changed by hand keeps its own.
+const Manual = "manual"
 
 // Saved is a booking stored by hand.
 type Saved struct {

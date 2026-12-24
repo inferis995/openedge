@@ -329,7 +329,7 @@ func (h *ResourcesHandler) SaveBooking(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	b, err := h.Store.SaveBooking(ctx, org, rec, "manual")
+	b, err := h.Store.SaveBooking(ctx, org, rec, resources.Manual)
 	if err != nil {
 		h.fail(c, err)
 		return

@@ -281,22 +281,31 @@ func (c *Charge) close(order map[string]int) {
 
 // Charges adds the sessions up per customer and per booking, each service at
 // its rates (price: the organization's price per kWh). The sessions no
-// booking had come under customer "", last. Money is rounded once, on each
+// booking had come under customer "", last, and in place of the booking by
+// their resource. Money is rounded once, on each
 // line of a booking, so the bookings add up to the customers.
 func Charges(sessions []Session, services []Service, price float64) (byCustomer, byBooking []Charge) {
 	rate, order := map[string]*Service{}, map[string]int{}
 	for i := range services {
 		rate[services[i].Code], order[services[i].Code] = &services[i], i
 	}
-	bookings := map[int64]*Charge{}
-	var ids []int64
+	type key struct {
+		booking  int64
+		resource string // of use without a booking
+	}
+	bookings := map[key]*Charge{}
+	var keys []key // in the order of the sessions
 	for i := range sessions {
 		s := &sessions[i]
-		b := bookings[s.BookingID]
+		k := key{booking: s.BookingID}
+		if k.booking == 0 {
+			k.resource = s.Resource
+		}
+		b := bookings[k]
 		if b == nil {
 			b = &Charge{Customer: s.Customer, BookingID: s.BookingID, Booking: s.Booking, Resource: s.Resource, Lines: []ChargeLine{}}
-			bookings[s.BookingID] = b
-			ids = append(ids, s.BookingID) // in the order of the sessions
+			bookings[k] = b
+			keys = append(keys, k)
 		}
 		one := Usage{Sessions: 1, Hours: s.Hours, KWh: s.KWh}
 		name, p := s.Service, price
@@ -313,8 +322,8 @@ func Charges(sessions []Session, services []Service, price float64) (byCustomer,
 		b.line(s.Service, name).add(&one)
 	}
 	customers := map[string]*Charge{}
-	for _, id := range ids {
-		b := bookings[id]
+	for _, k := range keys {
+		b := bookings[k]
 		b.close(order)
 		c := customers[b.Customer]
 		if c == nil {
@@ -324,9 +333,7 @@ func Charges(sessions []Session, services []Service, price float64) (byCustomer,
 		for i := range b.Lines {
 			c.line(b.Lines[i].Service, b.Lines[i].Name).add(&b.Lines[i].Usage)
 		}
-		if id != 0 {
-			byBooking = append(byBooking, *b)
-		}
+		byBooking = append(byBooking, *b)
 	}
 	for _, c := range customers {
 		c.close(order)

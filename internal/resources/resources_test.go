@@ -364,12 +364,12 @@ func TestUsageAndCharges(t *testing.T) {
 	sessions := append(air, plug...)
 	expect(t, "attributed", words(len(sessions), sessions[0].Booking, sessions[1].Booking, sessions[2].Customer), "3 Consegna 1 Consegna 2 Rossi")
 	// A session no booking overlaps.
-	night := Attribute([]Session{{Service: "AIR", Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour)}}, []calc.Sample{{Ts: ms(2), V: 1}}, bookings, 30*time.Minute)
+	night := Attribute([]Session{{Resource: "BAIA1", Service: "AIR", Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour)}}, []calc.Sample{{Ts: ms(2), V: 1}}, bookings, 30*time.Minute)
 	expect(t, "at night, unattributed", words(night[0].Customer == "", night[0].BookingID), "true 0")
 	cheap := 0.1
 	byCustomer, byBooking := Charges(append(sessions, night...), []Service{{Code: "AIR", Name: "Aria", RatePerHour: 30},
 		{Code: "PLUG", Name: "Presa", RatePerHour: 20, PriceKWh: &cheap}}, 0.25)
-	if len(byCustomer) != 3 || len(byBooking) != 2 {
+	if len(byCustomer) != 3 || len(byBooking) != 3 {
 		t.Fatalf("by customer %+v by booking %+v", byCustomer, byBooking)
 	}
 	// Rossi: air 1.5 h 90 kWh → 22.5 + 45; plug 1 h 30 kWh at its own 0.1 →
@@ -379,6 +379,7 @@ func TestUsageAndCharges(t *testing.T) {
 	expect(t, "his plug", words(ro.Lines[1].Name, ro.Lines[1].Hours, ro.Lines[1].KWh, ro.Lines[1].EnergyCost, ro.Lines[1].Total), "Presa 1 30 3 23")
 	expect(t, "nobody's, last", words(byCustomer[2].Customer == "", byCustomer[2].Total), "true 30.25")
 	expect(t, "by booking, in time order", words(byBooking[0].Booking, byBooking[1].Booking), "Consegna 1 Consegna 2")
+	expect(t, "without one, by resource", words(byBooking[2].BookingID, byBooking[2].Resource, byBooking[2].Total), "0 BAIA1 30.25")
 }
 
 // A service that runs on across several bookings is cut at their edges: each
@@ -419,6 +420,9 @@ func TestChargesAddUp(t *testing.T) {
 			t.Errorf("a booking of %v is not its energy and time", b.Total)
 		}
 	}
+	// What nobody booked is told resource by resource.
+	_, byBooking = Charges([]Session{{Resource: "B1", Hours: 1}, {Resource: "B2", Hours: 1}, {Resource: "B1", Hours: 1}}, nil, 0.21)
+	expect(t, "without a booking", words(len(byBooking), byBooking[0].Resource, byBooking[0].Hours, byBooking[1].Resource), "2 B1 2 B2")
 	expect(t, "customer = its bookings", fmt.Sprintf("%.2f", byCustomer[0].Total), fmt.Sprintf("%.2f", sum))
 }
 

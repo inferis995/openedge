@@ -315,6 +315,20 @@ func TestSaveBooking(t *testing.T) {
 	expect(t, "deleted", err, ErrNotFound.Error())
 }
 
+// A booking of another system corrected by hand is still that system's: its
+// next reading will write it again.
+func TestAHandChangeKeepsTheSource(t *testing.T) {
+	f := newFix(t)
+	f.book("A1;b1;Rossi;;" + f.t0(8, 0) + ";;;")
+	b, err := f.st.SaveBooking(f.ctx, 1, Record{FExternalID: "A1", FCustomer: "Verdi"}, Manual)
+	f.must(err)
+	expect(t, "changed by hand", words(b.Customer, b.Source), "Verdi test")
+	b, err = f.st.SaveBooking(f.ctx, 1, Record{FStart: f.t0(9, 0)}, Manual)
+	f.must(err)
+	expect(t, "entered by hand", b.Source, "manual")
+	f.must(f.st.DeleteBooking(f.ctx, 1, b.ID))
+}
+
 func TestRenameTakesTheBookingsAlong(t *testing.T) {
 	f := newFix(t)
 	r := f.resource(&Resource{Code: "S1", CommandTagID: intp(1)})
