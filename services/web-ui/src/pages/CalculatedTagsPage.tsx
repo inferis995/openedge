@@ -108,6 +108,8 @@ const CalculatedTagsPage = () => {
                 alias: draft.alias.trim(), unit: draft.unit.trim(), decimals, expression: draft.expression,
                 trigger: draft.trigger, period_ms: draft.trigger === 'periodic' ? periodMs ?? 0 : 0,
                 description: draft.description, enabled: draft.enabled, historize: draft.historize,
+                // Set on the page of what is stored: left out, the server would take it as 0.
+                deadband: editing?.deadband,
             };
             if (editing) return calcApi.update(editing.tag_id, body);
             return calcApi.create({ ...body, area_id: draft.area_id ?? undefined });

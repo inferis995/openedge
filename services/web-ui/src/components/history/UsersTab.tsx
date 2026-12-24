@@ -30,7 +30,7 @@ export function UsersTab({ span, tz }: { span: { from: number; to: number }; tz:
     const [action, setAction] = useState('');
     const { data, error, isPlaceholderData, refetch } = useQuery({
         queryKey: ['history', 'users', orgId, span.from, span.to, action],
-        queryFn: () => auditApi.getLogs({ start: new Date(span.from).toISOString(), end: new Date(span.to).toISOString(), action: action || undefined, limit: MOST }),
+        queryFn: ({ signal }) => auditApi.getLogs({ start: new Date(span.from).toISOString(), end: new Date(span.to).toISOString(), action: action || undefined, limit: MOST }, signal),
         placeholderData: keepPreviousData, staleTime: 30_000, retry: 1,
     });
     const rows = data ?? [];
