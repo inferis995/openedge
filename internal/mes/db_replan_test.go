@@ -291,7 +291,7 @@ func TestOutOfThePlanWithoutItsDates(t *testing.T) {
 	st, conn := planStore(t)
 	ctx := context.Background()
 	on := func(asset int, name string) *json.RawMessage {
-		r := json.RawMessage(fmt.Sprintf(`[{"step":%d,"operation":"%s","asset_id":%d}]`, len(name), name, asset))
+		r := json.RawMessage(fmt.Sprintf(`[{"step":%d,"operation":%q,"asset_id":%d}]`, len(name), name, asset))
 		return &r
 	}
 	due, _ := time.Parse(time.RFC3339, "2026-12-20T00:00:00Z")

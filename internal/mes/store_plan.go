@@ -354,26 +354,8 @@ func makeOperations(ctx context.Context, q querier, o *Order, steps, before []Ro
 		st, m := &steps[i], match[i]
 		asset := st.AssetID
 		if m != nil {
-			was := &RoutingStep{}
-			if m.position <= len(before) {
-				was = &before[m.position-1]
-				if sameInt(st.AssetID, was.AssetID) && st.WorkCenter == was.WorkCenter {
-					asset = m.asset
-				}
-			}
-			if !sameInt(asset, m.asset) || (asset == nil && st.WorkCenter != was.WorkCenter) {
-				if err = unplan(ctx, q, m.id); err != nil {
-					return err
-				}
-			}
-			if !sameInt(asset, m.asset) || !sameInt(st.AssetID, was.AssetID) {
-				// Neither its machine nor the one its routing named is an
-				// alternative of it.
-				if _, err = q.ExecContext(ctx, `UPDATE production_order_operations SET
-					alt_asset_ids = array_remove(array_remove(alt_asset_ids, $2::int), $3::int) WHERE id = $1`,
-					m.id, nullInt(asset), nullInt(was.AssetID)); err != nil {
-					return err
-				}
+			if asset, err = keepMachine(ctx, q, m, st, before); err != nil {
+				return err
 			}
 		}
 		qty := o.Quantity
@@ -445,6 +427,31 @@ func clearPlan(ctx context.Context, q querier, order int64, in *OrderInput) erro
 	_, err := q.ExecContext(ctx, `UPDATE production_orders SET planned_start = CASE WHEN $2 THEN planned_start END,
 		planned_end = CASE WHEN $3 THEN planned_end END WHERE id = $1`, order, in.PlannedStart != nil, in.PlannedEnd != nil)
 	return err
+}
+
+// keepMachine answers the machine an operation is on after its step changed
+// (before is what the routing was): the one the plan chose, unless the step
+// asks for another; then it leaves the plan.
+func keepMachine(ctx context.Context, q querier, m *madeOperation, st *RoutingStep, before []RoutingStep) (*int, error) {
+	asset, was := st.AssetID, &RoutingStep{}
+	if m.position <= len(before) {
+		was = &before[m.position-1]
+		if sameInt(st.AssetID, was.AssetID) && st.WorkCenter == was.WorkCenter {
+			asset = m.asset
+		}
+	}
+	if !sameInt(asset, m.asset) || (asset == nil && st.WorkCenter != was.WorkCenter) {
+		if err := unplan(ctx, q, m.id); err != nil {
+			return nil, err
+		}
+	}
+	if sameInt(asset, m.asset) && sameInt(st.AssetID, was.AssetID) {
+		return asset, nil
+	}
+	// Neither its machine nor the one its routing named is an alternative of it.
+	_, err := q.ExecContext(ctx, `UPDATE production_order_operations SET
+		alt_asset_ids = array_remove(array_remove(alt_asset_ids, $2::int), $3::int) WHERE id = $1`, m.id, nullInt(asset), nullInt(was.AssetID))
+	return asset, err
 }
 
 // clearOperations removes the operations no step is, and frees the
