@@ -254,7 +254,8 @@ curl -s "$URL/api/history/query?tag_ids=1&start=yesterday&end=today&interval=8h&
 ```
 
 - I tempi sono millisecondi dall'epoca; `times[i]` è l'inizio dell'intervallo
-  `i`, o l'istante della lettura. `null` in una colonna: non è noto.
+  `i`, o l'istante della lettura. `columns` ha una lista per funzione; con le
+  letture una sola, `value`. `null` in una colonna: non è noto.
 - `quality` (0 buona, 1 incerta, 2 cattiva) c'è quando qualche lettura non è
   buona; `texts` per i tag STRING.
 - `before` è l'ultima lettura prima del periodo: il valore con cui comincia.
