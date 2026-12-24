@@ -1,11 +1,19 @@
 # /etc/keepalived/keepalived.conf on both servers (docs/deploy/HIGH_AVAILABILITY.md).
 # The virtual address is what users, edge boxes and DNS use. state BACKUP
 # and nopreempt on both: a repaired server does not take the address back.
+global_defs {
+    script_user root
+    enable_script_security
+}
+
 vrrp_script openedge_alive {
-    # The server can serve (core-api up), whatever its role: the standby
-    # must be eligible to take over.
-    script "/usr/bin/curl -sf -o /dev/null http://127.0.0.1:8081/health"
-    interval 2
+    # The server can serve, whatever its role: core-api answers and its database is
+    # a working standby or a primary that can write. Needs script_user root (or a user
+    # of the docker group) in global_defs. Three failures in a row, about 15 seconds,
+    # so that a restart of the database does not move the plant.
+    script "/opt/openedge/deploy/ha/ha-check.sh"
+    interval 5
+    timeout 10
     fall 3
     rise 2
 }
