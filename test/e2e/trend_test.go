@@ -180,16 +180,18 @@ func TestTrendFitsTheChartAndKeepsTheExtremes(t *testing.T) {
 	org := &apiClient{t: t, token: admin.token, orgID: fmt.Sprintf("%d", fx.org.ID)}
 	mq := mqttConnect(t, "e2e-trend-points-"+uniqueSuffix())
 
-	// 120 readings 5 s apart over the last 10 minutes, one of them a spike.
+	// 600 readings a second apart, one of them a spike: more than the 500 any
+	// chart is given as they are.
+	const readings = 600
 	start := time.Now().Add(-11 * time.Minute).Truncate(time.Minute)
-	for i := 0; i < 120; i++ {
+	for i := 0; i < readings; i++ {
 		v := 10.0 + float64(i%3)*0.1 // changes every sample: the historian keeps them all
-		if i == 60 {
+		if i == readings/2 {
 			v = 99
 		}
 		publish(t, mq, fx.dataTopic, map[string]interface{}{
 			"tag_id": fx.tagID, "org_id": fx.org.ID, "v": v,
-			"ts": start.Add(time.Duration(i) * 5 * time.Second).UnixMilli(), "q": 0,
+			"ts": start.Add(time.Duration(i) * time.Second).UnixMilli(), "q": 0,
 		})
 	}
 
@@ -212,9 +214,9 @@ func TestTrendFitsTheChartAndKeepsTheExtremes(t *testing.T) {
 
 	// Wait for the historian to have all of them.
 	deadline := time.Now().Add(30 * time.Second)
-	for len(ask(1000).values()) < 120 {
+	for len(ask(1000).values()) < readings {
 		if time.Now().After(deadline) {
-			t.Fatalf("only %d of 120 readings reached tag_history", len(ask(1000).values()))
+			t.Fatalf("only %d of %d readings reached tag_history", len(ask(1000).values()), readings)
 		}
 		time.Sleep(time.Second)
 	}
@@ -226,8 +228,8 @@ func TestTrendFitsTheChartAndKeepsTheExtremes(t *testing.T) {
 
 	// Room for 10: intervals, fewer than the readings, the spike in a max.
 	b := ask(10).Series[0]
-	if n := len(b.Times); b.Mode != "interval" || n >= 120 || n < 5 {
-		t.Fatalf("mode %s, %d values for 10 points over 120 readings", b.Mode, n)
+	if n := len(b.Times); b.Mode != "interval" || n >= readings || n < 5 {
+		t.Fatalf("mode %s, %d values for 10 points over %d readings", b.Mode, n, readings)
 	}
 	spike := false
 	for _, v := range b.Columns["max"] {
