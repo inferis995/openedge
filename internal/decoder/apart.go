@@ -23,7 +23,8 @@ import (
 
 const (
 	apartKey = "OPENEDGE_DECODER_APART"
-	// apartMemory is all the process can have: a decoder needs a few MB.
+	// apartMemory is what the process can take for the script, besides what it
+	// has when it starts: a decoder needs a few MB.
 	apartMemory = 512 << 20
 	// apartTime is for the process to start too; the script has its own limit.
 	apartTime = 15 * time.Second
@@ -54,7 +55,8 @@ func init() {
 	if os.Getenv(apartKey) == "" {
 		return
 	}
-	limit := syscall.Rlimit{Cur: apartMemory, Max: apartMemory}
+	most := ownMemory() + apartMemory
+	limit := syscall.Rlimit{Cur: most, Max: most}
 	if err := syscall.Setrlimit(syscall.RLIMIT_DATA, &limit); err != nil {
 		fmt.Fprintln(os.Stderr, "limiting the memory:", err)
 		os.Exit(1)
@@ -69,6 +71,16 @@ func init() {
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+// ownMemory is the memory the process has already, as the limit counts it: a
+// few MB, or hundreds in a program built to look for data races.
+func ownMemory() uint64 {
+	status, _ := os.ReadFile("/proc/self/status")
+	_, data, _ := strings.Cut(string(status), "VmData:")
+	data, _, _ = strings.Cut(data, "kB")
+	kb, _ := strconv.ParseUint(strings.TrimSpace(data), 10, 40)
+	return kb << 10
 }
 
 func (j *job) run() (a answer) {
@@ -138,8 +150,8 @@ func apart(ctx context.Context, j *job) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	cmd := exec.CommandContext(ctx, self) //nolint:gosec // this same program
-	cmd.Env = []string{apartKey + "=1"}
+	cmd := exec.CommandContext(ctx, self)               //nolint:gosec // this same program
+	cmd.Env = []string{apartKey + "=1", "GOMAXPROCS=2"} // each thread has a stack of its own
 	var out, problems bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(in), &limited{&out, maxAnswer}, &limited{&problems, 4096}
 	var a answer
@@ -155,7 +167,8 @@ func apart(ctx context.Context, j *job) (Result, error) {
 		return Result{Samples: a.Samples, Logs: a.Logs}, nil
 	case ctx.Err() != nil:
 		return Result{}, errors.New("decoder stopped: time limit exceeded")
-	case strings.Contains(first, "memory") || strings.Contains(first, "makeslice") || strings.Contains(first, "allocate"):
+	case strings.Contains(first, "memory") || strings.Contains(first, "makeslice") || strings.Contains(first, "allocate") ||
+		strings.Contains(first, "pthread_create"): // no room for the stack of a thread
 		return Result{}, fmt.Errorf("decoder stopped: the script asks for more than the %d MB of memory it can have", apartMemory>>20)
 	default:
 		return Result{}, fmt.Errorf("decoder stopped: %w: %s", err, first)
