@@ -13,7 +13,7 @@ ARG COMMIT=
 ARG BUILD_DATE=
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-X github.com/ralph/industrial-edge-middleware/internal/version.Version=${VERSION} -X github.com/ralph/industrial-edge-middleware/internal/version.Commit=${COMMIT} -X github.com/ralph/industrial-edge-middleware/internal/version.Date=${BUILD_DATE}" -o ot-sensor ./services/ot-sensor
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 # OS security patches published since the base tag was built.
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata

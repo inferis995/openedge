@@ -2255,6 +2255,12 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Dependencies
 
+- Updates of December 2026: Traefik v3.8.3 (`docker-compose.vps.yml`),
+  `gin-contrib/cors` v1.7.12, `klauspost/compress` v1.21.0, `signintech/gopdf`
+  v0.40.0; in the web UI the patch and minor releases of axios, mqtt.js,
+  i18next, MapLibre, TanStack Query and Table, react-hook-form, zustand and
+  Vite; in the forecaster numpy 2.5.5, huggingface_hub 2.8.0 and urllib3
+  2.8.1; Alpine 3.25 under the OT sensor.
 - `github.com/gopacket/gopacket` v1.8.1 (BSD-3-Clause): the passive OT
   sensor's frame decoding, pcap/pcapng reading and AF_PACKET capture, pure Go.
 
