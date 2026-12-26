@@ -202,19 +202,24 @@ type LotEffect struct {
 // scrapped (or returned, when all of it went back); a lot whose remaining
 // quantity is used as it is is released; one with rework or repair to do
 // stays in quarantine until the NC closes. otherOpen: another open NC holds
-// the lot, which then is not released. A lot already consumed by an order
-// is not there any more: the disposition is recorded (its cost), the lot
-// stays consumed — released, it could be consumed a second time — and what
-// it went into is found with the genealogy forward.
+// the lot, which then is not released. A lot already consumed by an order,
+// scrapped or returned is not there any more: the disposition is recorded
+// (its cost), the lot stays as it is — released, it could be consumed a
+// second time — and what it went into is found with the genealogy forward.
+// A lot of quantity 0 is
+// one nobody gave a quantity to: it is scrapped (or returned) when nothing
+// of what was found is kept.
 func PlanLotEffect(lotQty float64, lotStatus string, lines []Line, otherOpen bool) LotEffect {
 	t := Totals(lines)
 	e := LotEffect{QtyBefore: lotQty, StatusBefore: lotStatus}
-	if lotStatus == lotConsumed {
-		e.QtyAfter, e.StatusAfter = lotQty, lotConsumed
+	switch lotStatus {
+	case lotConsumed, lotScrapped, lotReturned:
+		e.QtyAfter, e.StatusAfter = lotQty, lotStatus
 		return e
 	}
 	removed := t[DecScrap] + t[DecReturn]
-	if removed > lotQty {
+	unknown := lotQty <= eps
+	if removed > lotQty && !unknown {
 		// More than the lot holds left it: what it held is what goes.
 		f := lotQty / removed
 		e.Scrapped, e.Returned = t[DecScrap]*f, t[DecReturn]*f
@@ -224,7 +229,7 @@ func PlanLotEffect(lotQty float64, lotStatus string, lines []Line, otherOpen boo
 	}
 	e.QtyAfter = math.Max(0, lotQty-removed)
 	switch {
-	case e.QtyAfter <= eps && removed > eps:
+	case removed > eps && e.QtyAfter <= eps && (!unknown || t[DecUseAsIs]+t[DecRework]+t[DecRepair] <= eps):
 		e.StatusAfter = lotScrapped
 		if e.Scrapped <= eps {
 			e.StatusAfter = lotReturned

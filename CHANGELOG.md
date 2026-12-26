@@ -72,7 +72,84 @@ How this file is kept (docs/development/RELEASES.md):
   server also declares the `prompts` capability, so clients see the five
   guided prompts.
 
+- **CLI: a refusal is said once.** Most commands printed the API's error
+  twice, with the whole usage in between; the usage now appears only when the
+  command itself was written wrongly.
+- **MES: pieces are counted once.** A counter read as zero for a moment (a
+  link that drops) no longer counts everything it shows a second time: a drop
+  counts as a reset only when the next reading advances from it. A counter
+  corrected down on the machine by up to a tenth adds nothing. With the total
+  counter alone, scrap entered by hand comes out of the good pieces instead of
+  adding to the total. A quantity sent again with the same `client_id` is
+  recorded once; the operator panel and the order's page send it again by
+  themselves until the server answers, say so, and hold that order's buttons
+  meanwhile.
+
+- **MES: one job per machine, also when two people start at the same moment.**
+  The second start answers 409.
+
+- **MES: a lot in quarantine stays there.** Saving a lot's notes, or its dates
+  from the label dialog, no longer makes it available: a change of a lot keeps
+  every field it does not name.
+
+- **MES: a lot holds what is in it.** One filled in several times holds the sum,
+  and deleting a movement, or the order that made it, takes its pieces out
+  again. A lot made while it was being consumed no longer holds just what was
+  consumed: it has the quantity received, asked when it is made, or an unknown
+  one (0). A lot's quantity (received or made in all), unit and item can now
+  be corrected on the Traceability page. What quality scrapped of it stays
+  scrapped when a movement is deleted and recorded again. An order whose
+  movements a batch recorded can no longer be deleted.
+
+- **Quality: a disposition is applied to its lot once.** Two approvals at the
+  same moment took the scrap out twice; an action on a non-conformity that
+  changed meanwhile is now refused (409).
+
+- **Batches: an order made in several batches is no longer completed by the
+  first.** It is completed when its complete batches made its quantity and none
+  is left, and a batch stopped or aborted no longer pauses it while another
+  runs.
+
+- **MES: changing an order before its start keeps its plan.** Its operations
+  keep the planned times, the alternative machines, their custom fields and
+  the machine the plan chose; before, they were made again from the routing.
+  An operation its routing gives to another machine leaves the plan, with the
+  dates the plan gave it; so does an order without a routing, and what the next
+  plan has no place for. The end an ERP sends of an order already planned is
+  its due date: it no longer overwrites the plan's dates, nor is it refused
+  when the order is planned late.
+
+- **Planning: an operation published on another machine counts with that
+  machine's counters**, not with those of the machine it left, and the machine
+  it left becomes one of its alternatives. The materials check no longer
+  counts what an order consumed already, nor expired lots.
+
 ### Changed (action may be needed)
+
+- **MES: a lot is checked before it is consumed.** Consuming a lot in
+  quarantine, blocked, used up or expired, or more than it has left, is
+  refused (409, `code` `lot_not_available`, `lot_expired`, `lot_quantity`), and
+  so is a code nobody received (400, `lot_not_found`): an integration that
+  relied on the lot being made on the way sends `"create_lot": true`. Quality
+  managers and administrators can record it all the same with the reason in
+  `override`. Batches check the expiry date and what is left too.
+
+- **MES: only quality releases a lot.** Taking a lot out of quarantine, blocked,
+  scrapped or returned needs the quality manager role or an administrator
+  (403), and a lot held by an open non-conformity leaves with its disposition
+  (409). So does changing what a held lot is (its code, item, kind, quantity,
+  unit or dates) and giving an expired lot more time. A link recorded by a
+  batch can no longer be deleted, nor can its lot.
+
+- **Batches: some orders are completed by hand.** An order whose quantity is in
+  another unit than its batches, or not reached yet, no longer completes by
+  itself; a batch of a completed or closed order is refused.
+
+- **Planning: give the machines their counters** (Planning, Machines:
+  *Counters*) if the plan may move operations between machines. An operation
+  moved to a machine without counters is counted by hand. Operations moved
+  before the upgrade and not started yet get the right counters when the
+  machine is given its own, or when a plan is published again.
 
 - **A reverse proxy on another machine must be listed in `TRUSTED_PROXIES`.**
   The client's address (login and API limits, audit log) is now the one that
@@ -131,6 +208,13 @@ How this file is kept (docs/development/RELEASES.md):
   checked in CI; `/swagger` serves it as before.
 
 ### Added
+
+- **MES: the lots and the machines' counters from the CLI and the MCP server.**
+  `openedge mes lots list|consume|produce|set` and `openedge mes schedule
+  machines|counters`; MCP tools `list_lots`, `record_lot_movement`,
+  `update_lot`, `list_schedule_machines` and `set_machine_counters` (311 tools
+  in all). `--client-id`, or `client_id`, names the pieces entered by hand:
+  sent again, they are recorded once.
 
 - **MCP code mode** (`openedge mcp --mode code`; docs/reference/MCP.md).
   Two tools instead of about 300: `search` finds operations in the catalog,

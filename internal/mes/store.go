@@ -20,12 +20,29 @@ var (
 )
 
 // ValidationError is a request the store refuses as invalid (400).
-type ValidationError struct{ Msg string }
+type ValidationError struct {
+	Msg string
+	// Code says which refusal it is, for a client ("" for most).
+	Code string
+}
 
 func (e *ValidationError) Error() string { return e.Msg }
 
 func invalid(format string, a ...interface{}) error {
 	return &ValidationError{Msg: fmt.Sprintf(format, a...)}
+}
+
+// ErrorCode is the code of a refusal of the store, "" when it has none.
+func ErrorCode(err error) string {
+	var v *ValidationError
+	var c *ConflictError
+	switch {
+	case errors.As(err, &v):
+		return v.Code
+	case errors.As(err, &c):
+		return c.Code
+	}
+	return ""
 }
 
 // IsValidation reports a ValidationError.

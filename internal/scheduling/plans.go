@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/mes"
 )
 
 // Plan states.
@@ -259,6 +261,17 @@ func (s *Store) allConflicts(ctx context.Context, m *Model, asg []Assignment, co
 
 // writeOps replaces a plan's operations (in batches: thousands of rows).
 func (s *Store) writeOps(ctx context.Context, tx *sql.Tx, org int, plan int64, m *Model, asg []Assignment) error {
+	// Its orders first, as whoever publishes or changes them does.
+	orders := make([]int64, 0, len(asg))
+	for _, a := range asg {
+		if oi := m.Ops[a.Key]; oi != nil {
+			orders = append(orders, oi.OrderID)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT id FROM production_orders WHERE id = ANY($1)
+		OR id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id = $2) ORDER BY id FOR KEY SHARE`, pq.Array(orders), plan); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sched_plan_ops WHERE plan_id = $1`, plan); err != nil {
 		return err
 	}
@@ -686,7 +699,15 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 	if _, err = s.planRow(ctx, tx, org, id, true); err != nil {
 		return nil, err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE sched_plans SET status = 'archived', updated_at = NOW() WHERE org_id = $1 AND status = 'published'`, org); err != nil {
+	var last int64 // the plan it takes the place of
+	if err = tx.QueryRowContext(ctx, `UPDATE sched_plans SET status = 'archived', updated_at = NOW()
+		WHERE org_id = $1 AND status = 'published' RETURNING id`, org).Scan(&last); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	// The orders of both before their operations, as whatever counts or
+	// changes them does.
+	if _, err = tx.ExecContext(ctx, `SELECT id FROM production_orders WHERE org_id = $1
+		AND id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id IN ($2, $3)) ORDER BY id FOR UPDATE`, org, id, last); err != nil {
 		return nil, err
 	}
 	// The ERP's due date survives the planned end the plan writes.
@@ -699,8 +720,13 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 		      WHERE p.order_id = o.id AND p.plan_id <> $2)`, org, id); err != nil {
 		return nil, err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE production_order_operations op SET planned_start = p.start_at, planned_end = p.end_at,
-		asset_id = CASE WHEN op.status IN ('pending','ready') THEN p.asset_id ELSE op.asset_id END, updated_at = NOW()
+	if err = leavePlan(ctx, tx, last, id); err != nil {
+		return nil, err
+	}
+	if err = moveToPlan(ctx, tx, org, id); err != nil {
+		return nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE production_order_operations op SET planned_start = p.start_at, planned_end = p.end_at, updated_at = NOW()
 		FROM sched_plan_ops p WHERE p.plan_id = $1 AND p.operation_id = op.id AND op.org_id = $2`, id, org); err != nil {
 		return nil, err
 	}
@@ -721,6 +747,56 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 	}
 	row, err := s.planRow(ctx, s.DB, org, id, false)
 	return &row, err
+}
+
+// leavePlan takes the dates a plan gave from what did not start and has no
+// place in the next one.
+func leavePlan(ctx context.Context, tx *sql.Tx, last, next int64) error {
+	for _, q := range []string{
+		`UPDATE production_order_operations op SET planned_start = NULL, planned_end = NULL, updated_at = NOW()
+			WHERE op.status IN ('pending','ready') AND op.id IN (SELECT operation_id FROM sched_plan_ops WHERE plan_id = $1)
+			AND NOT EXISTS (SELECT 1 FROM sched_plan_ops p WHERE p.plan_id = $2 AND p.operation_id = op.id)`,
+		`UPDATE production_orders o SET planned_start = NULL, planned_end = NULL, updated_at = NOW()
+			WHERE o.status IN ('planned','released') AND o.id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id = $1)
+			AND NOT EXISTS (SELECT 1 FROM sched_plan_ops p WHERE p.plan_id = $2 AND p.order_id = o.id)`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, last, next); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// moveToPlan puts the operations not yet started on the machines the plan
+// chose. The machine one leaves becomes an alternative of it (the next plan
+// may bring it back), and it counts with those of the machine it goes to.
+func moveToPlan(ctx context.Context, tx *sql.Tx, org int, plan int64) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE production_order_operations op SET alt_asset_ids =
+			CASE WHEN op.asset_id IS NULL THEN array_remove(op.alt_asset_ids, p.asset_id)
+			ELSE array_append(array_remove(array_remove(op.alt_asset_ids, p.asset_id), op.asset_id), op.asset_id) END
+		FROM sched_plan_ops p WHERE p.plan_id = $1 AND p.operation_id = op.id AND op.org_id = $2
+		  AND op.status IN ('pending','ready') AND op.asset_id IS DISTINCT FROM p.asset_id`, plan, org); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT op.id, p.asset_id FROM sched_plan_ops p JOIN production_order_operations op ON op.id = p.operation_id
+		WHERE p.plan_id = $1 AND op.org_id = $2 AND op.status IN ('pending','ready')`, plan, org)
+	if err != nil {
+		return err
+	}
+	to := map[int64]int{}
+	for rows.Next() {
+		var op int64
+		var asset int
+		if err = rows.Scan(&op, &asset); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		to[op] = asset
+	}
+	if err = rows.Err(); err != nil || len(to) == 0 {
+		return err
+	}
+	return mes.MoveOperations(ctx, tx, org, to)
 }
 
 // Comparison is two plans side by side.

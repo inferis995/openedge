@@ -5,6 +5,7 @@ import { AlertTriangle, Copy, Printer } from 'lucide-react';
 import { gs1Api, type Gs1Label } from '@/api/gs1';
 import { mesApi, type Lot } from '@/api/mes';
 import { formatApiError, showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { rereadLots } from '@/lib/lots';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,20 +31,11 @@ export default function Gs1LabelDialog({ target, onClose }: { target: Target; on
         retry: false,
     });
     const lot = target.kind === 'lot' ? (label?.lot ?? target.lot) : null;
-    const [dates, setDates] = useState({ production: lot?.production_date ?? '', expiry: lot?.expiry_date ?? '' });
+    // Only the dates typed here: the others are the lot's, and stay as they are on the server.
+    const [typed, setTyped] = useState<{ production_date?: string; expiry_date?: string }>({});
     const saveDates = useMutation({
-        // The other fields as they are; custom values untouched (absent).
-        mutationFn: () => {
-            if (!lot) throw new Error('no lot');
-            const { custom: _custom, ...rest } = lot;
-            void _custom;
-            return mesApi.saveLot({ ...rest, production_date: dates.production, expiry_date: dates.expiry });
-        },
-        onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: ['mes-lots'] });
-            void qc.invalidateQueries({ queryKey: ['gs1-label'] });
-            showApiSuccess(t('gs1.dates_saved'));
-        },
+        mutationFn: (change: { id: number } & typeof typed) => mesApi.saveLot(change),
+        onSuccess: () => { rereadLots(qc); showApiSuccess(t('gs1.dates_saved')); },
         onError: (e) => showApiError(e, t('gs1.dates_failed')),
     });
     const title = target.kind === 'article' ? (label?.article?.name || target.code) : (label?.article?.name || target.lot.item);
@@ -65,10 +57,10 @@ export default function Gs1LabelDialog({ target, onClose }: { target: Target; on
                 {lot && (
                     <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         <div className="grid gap-1.5"><Label htmlFor="gs1-made">{t('gs1.production_date')}</Label>
-                            <Input id="gs1-made" type="date" value={dates.production} onChange={(e) => setDates({ ...dates, production: e.target.value })} /></div>
+                            <Input id="gs1-made" type="date" value={typed.production_date ?? lot.production_date ?? ''} onChange={(e) => setTyped({ ...typed, production_date: e.target.value })} /></div>
                         <div className="grid gap-1.5"><Label htmlFor="gs1-exp">{t('gs1.expiry_date')}</Label>
-                            <Input id="gs1-exp" type="date" value={dates.expiry} onChange={(e) => setDates({ ...dates, expiry: e.target.value })} /></div>
-                        <Button variant="outline" disabled={saveDates.isPending} onClick={() => saveDates.mutate()}>{t('gs1.save_dates')}</Button>
+                            <Input id="gs1-exp" type="date" value={typed.expiry_date ?? lot.expiry_date ?? ''} onChange={(e) => setTyped({ ...typed, expiry_date: e.target.value })} /></div>
+                        <Button variant="outline" disabled={saveDates.isPending || Object.keys(typed).length === 0} onClick={() => saveDates.mutate({ id: lot.id, ...typed })}>{t('gs1.save_dates')}</Button>
                     </div>
                 )}
                 {problem ? (

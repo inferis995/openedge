@@ -41,6 +41,13 @@ Una **risorsa** è una macchina (`assets`). Ogni macchina ha, in
 | efficienza | % della velocità standard: tempo ciclo ÷ efficienza |
 | centro di lavoro | le macchine dello stesso centro di lavoro sono alternative per le fasi di quel centro |
 | attiva | esclusa dalla pianificazione (una fase in corso la mantiene comunque) |
+| contatori | `counters`: i tag dei buoni, del totale e degli scarti della macchina e il valore massimo del contatore. Con questi conta una fase che il piano sposta lì, o che non ha contatori suoi: quelli del ciclo valgono sulla macchina del ciclo, quelli dell'ordine sulla macchina dell'ordine |
+
+Cambiare i contatori di una macchina, o pubblicare un piano, aggiorna le fasi
+ancora in attesa: ognuna conta con i contatori della macchina su cui è. Un
+ordine o una fase che esce dal piano pubblicato (perché cambia macchina o
+ciclo, o perché il piano nuovo non gli trova posto) perde le date che il piano
+gli aveva dato; restano quelle indicate insieme alla modifica.
 
 Il **tempo di lavoro** di una macchina nella finestra del piano sono i suoi
 turni, letti sull'orologio del suo sito (altrimenti della sua organizzazione,
@@ -100,12 +107,14 @@ ciò che ha prodotto per ultimo.
 
 Ogni ordine ha una **priorità** (1 la più alta … 9, predefinita 5), una
 **data di consegna** (`due_at`; la fine pianificata dall'ERP finché non è
-stato pubblicato alcun piano, poi mantenuta come data di consegna) e una
-**data di rilascio** (`release_at`, nulla inizia prima), modificate nella
+stato pubblicato alcun piano, poi mantenuta come data di consegna: una fine
+nuova inviata dall'ERP, o indicata da sola, sposta la consegna e non le date
+del piano) e una **data di rilascio** (`release_at`, nulla inizia prima), modificate nella
 scheda Ordini, dall'API, dalla CLI. I **materiali** facoltativi
 (`sched_order_materials`: item e quantità) sono verificati rispetto ai lotti
-disponibili (disponibili o rilasciati, meno quanto consumato) nell'ordine in
-cui il piano avvia gli ordini: una mancanza è un **avviso**, mai un blocco
+disponibili (disponibili o rilasciati, non scaduti, meno quanto consumato)
+nell'ordine in cui il piano avvia gli ordini; ciò che un ordine ha già
+consumato non gli serve più. Una mancanza è un **avviso**, mai un blocco
 (il modulo `traceability` gestisce i lotti).
 
 ## Lo scheduler
@@ -174,9 +183,11 @@ massimo uno per organizzazione), **archiviato** (pubblicato in precedenza).
   entrambi.
 - **Pubblica** una bozza: rifiutato finché ha errori o pianifica lavoro in
   quello che ora è il passato (ricalcolarla); il piano pubblicato prima viene
-  archiviato; ogni fase riceve `planned_start`/`planned_end` (e una non
-  ancora avviata la macchina scelta dal piano), ogni ordine il suo primo
-  inizio e la sua ultima fine. Il pannello operatore mostra la coda della
+  archiviato; ogni fase riceve `planned_start`/`planned_end`, ogni ordine il
+  suo primo inizio e la sua ultima fine. Una fase non ancora avviata va sulla
+  macchina scelta dal piano e conta con i contatori di quella; la macchina
+  che lascia diventa una sua alternativa, così un piano successivo può
+  riportarcela. Il pannello operatore mostra la coda della
   macchina (`GET /machines/:id/queue`), `…/{machine}/_order` del namespace
   riporta `planned_start` e `planned_end` per l'ordine e la sua fase.
 - **Ripianifica da adesso**: una bozza dal piano pubblicato — le sue fasi
@@ -222,7 +233,7 @@ quando è spento).
 |---|---|---|
 | GET | `/me` | membri: `can_plan` |
 | GET, PUT | `/settings` | membri, admin |
-| GET | `/resources` · PUT `/resources/:asset_id` | membri · pianificatori |
+| GET | `/resources` · PUT `/resources/:asset_id` (`counters` assente: invariati) | membri · pianificatori |
 | GET, PUT | `/setup-matrix` (l'intera matrice) | membri, pianificatori |
 | GET, POST | `/blocks` · DELETE `/blocks/:id` | membri, pianificatori · pianificatori |
 | PUT | `/orders/:id` `{priority, due_at, release_at, clear_due, clear_release}` | pianificatori |
@@ -251,11 +262,14 @@ openedge mes schedule pin|unpin <plan-id> <key>
 openedge mes schedule publish <plan-id>
 openedge mes schedule status
 openedge mes schedule compare <plan-a> <plan-b>
+openedge mes schedule machines
+openedge mes schedule counters <machine-id> [--good-tag 41] [--total-tag 0] [--scrap-tag 42] [--counter-max 65535]   # 0 toglie il contatore
 ```
 
 Strumenti MCP: `list_production_schedules`, `get_production_schedule`,
 `run_production_schedule`, `move_scheduled_operation`,
-`publish_production_schedule`, `get_schedule_status`.
+`publish_production_schedule`, `get_schedule_status`,
+`list_schedule_machines`, `set_machine_counters`.
 
 ## Test
 

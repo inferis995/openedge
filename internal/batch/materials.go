@@ -99,7 +99,8 @@ type MaterialInput struct {
 }
 
 // RecordMaterial records a lot consumed or produced by the batch. The lot
-// of an input must exist, be of the material's article and be available;
+// of an input must exist, be of the material's article and be there to use
+// (not held, not expired, enough of it: mes.AddLink checks it);
 // an output's lot is made when its code is new. The link goes through the
 // batch's production order, so the genealogy (docs/modules/MES.md) walks it.
 func (s *Store) RecordMaterial(ctx context.Context, org int, id int64, in *MaterialInput, by Actor) (*Batch, error) { //nolint:gocyclo // the lot found or made, each rule of a material, then the record
@@ -160,9 +161,6 @@ func (s *Store) RecordMaterial(ctx context.Context, org int, id int64, in *Mater
 		if lot == nil {
 			return nil, invalidCode("lot_not_found", "lot %s is not in the warehouse: receive it first (Tracciabilità)", lotName(in))
 		}
-		if lot.Status == "quarantine" || lot.Status == "blocked" || lot.Status == "consumed" {
-			return nil, conflict("lot_not_available", "lot %s is %s", lot.Code, lot.Status)
-		}
 	} else {
 		link.Kind = mes.LinkProduced
 		link.LotKind = m.LotKind
@@ -180,6 +178,10 @@ func (s *Store) RecordMaterial(ctx context.Context, org int, id int64, in *Mater
 	}
 	lv, err := s.MES.AddLink(ctx, org, link, by.Name)
 	if err != nil {
+		var refused *mes.ConflictError
+		if errors.As(err, &refused) {
+			return nil, conflict(refused.Code, "%s", refused.Msg)
+		}
 		if mes.IsValidation(err) {
 			return nil, invalid("%v", err)
 		}
