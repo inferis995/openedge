@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!--
+  Where an imported HTML page of a synoptic runs (src/components/synoptics/
+  HtmlWidget.tsx). The application's Content-Security-Policy refuses inline
+  scripts, and a frame made with srcdoc inherits it; this page has a policy of
+  its own (nginx.conf), which allows them inside a sandbox without the
+  application's origin: no session, no storage, no API.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.type !== 'oe-document') return;
+    document.open();
+    document.write(String(e.data.html));
+    document.close();
+  });
+  window.parent.postMessage({ type: 'oe-frame-ready' }, '*');
+})();
+</script>
+</head>
+<body></body>
+</html>

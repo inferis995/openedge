@@ -3,13 +3,14 @@ package assessment
 import (
 	"bytes"
 	"context"
-	"encoding/csv"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 // Exports of an assessment: CSV of the answers and of the gaps, a workbook
@@ -207,29 +208,16 @@ func GapsCSV(x *Export) []byte {
 func writeCSV(head []string, rows [][]string, lang string) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("\xef\xbb\xbf")
-	w := csv.NewWriter(&buf)
+	w := csvsafe.NewWriter(&buf)
 	if lang != "en" {
 		w.Comma = ';'
 	}
 	_ = w.Write(head)
 	for _, r := range rows {
-		for i := range r {
-			r[i] = csvSafe(r[i])
-		}
 		_ = w.Write(r)
 	}
 	w.Flush()
 	return buf.Bytes()
-}
-
-// csvSafe keeps a cell from being read as a formula by a spreadsheet.
-func csvSafe(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-		if _, err := strconv.ParseFloat(s, 64); err != nil {
-			return "'" + s
-		}
-	}
-	return s
 }
 
 // XLSX is the workbook: summary, domains, security levels, gaps,
@@ -257,7 +245,7 @@ func XLSX(x *Export) ([]byte, error) {
 			for i, v := range row {
 				c, _ := excelize.CoordinatesToCellName(i+1, r+2)
 				if s, ok := v.(string); ok {
-					v = csvSafe(s)
+					v = csvsafe.Cell(s)
 				}
 				_ = f.SetCellValue(name, c, v)
 			}
