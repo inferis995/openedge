@@ -72,7 +72,14 @@ func Listen(ctx context.Context, cfg *Config, state func(error), telegram func(F
 	}
 }
 
-func open(ctx context.Context, cfg *Config) (io.ReadWriteCloser, error) {
+// port is a receiver: a serial port, or a TCP connection.
+type port interface {
+	Read([]byte) (int, error)
+	Write([]byte) (int, error)
+	Close() error
+}
+
+func open(ctx context.Context, cfg *Config) (port, error) {
 	if cfg.Device != "" {
 		p, err := serial.Open(&serial.Config{Address: cfg.Device, BaudRate: cfg.Baud, DataBits: 8, StopBits: 1, Parity: "N", Timeout: poll})
 		if err != nil {

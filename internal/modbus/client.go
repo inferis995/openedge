@@ -59,7 +59,9 @@ type Client struct {
 
 // link is a connection whose reads and writes end.
 type link interface {
-	io.ReadWriteCloser
+	Read([]byte) (int, error)
+	Write([]byte) (int, error)
+	Close() error
 	SetDeadline(time.Time) error
 }
 

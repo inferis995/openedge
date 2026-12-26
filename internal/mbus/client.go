@@ -47,7 +47,11 @@ type Client struct {
 	stop context.CancelFunc
 
 	mu   sync.Mutex
-	conn io.ReadWriteCloser
+	conn interface { // a serial port, or a TCP connection
+		Read([]byte) (int, error)
+		Write([]byte) (int, error)
+		Close() error
+	}
 	// late: something may still arrive that answers an earlier request.
 	late bool
 	// selected: a meter may still answer at the address of the selected one.

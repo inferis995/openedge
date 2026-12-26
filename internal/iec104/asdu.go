@@ -346,7 +346,8 @@ func EncodeASDU(a *ASDU, loc *time.Location) ([]byte, error) {
 	if a.Test {
 		cot |= 0x80
 	}
-	b := []byte{byte(a.Type), byte(len(a.Objects)), cot, a.Originator, byte(a.CA), byte(a.CA >> 8)}
+	b := []byte{byte(a.Type), byte(len(a.Objects)), cot, a.Originator}
+	b = binary.LittleEndian.AppendUint16(b, a.CA)
 	for i := range a.Objects {
 		o := &a.Objects[i]
 		if o.IOA > 0xffffff {
