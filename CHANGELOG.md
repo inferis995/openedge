@@ -424,6 +424,12 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **The licenses of what OpenEdge contains.** Every release carries
+  `THIRD_PARTY_NOTICES.txt`, with the text of the license of each Go module and
+  npm package; core-api's image has the first, the web interface serves the
+  second (`/third-party-notices.txt`). A dependency under a license that would
+  bind who installs OpenEdge (GPL, AGPL, SSPL) no longer passes the checks.
+
 - **Servers without internet**: `make offline-bundle RELEASE=4.0.0` puts a
   release in one file, images included, and `install.sh` inside it installs
   OpenEdge, or updates the installation that is there with the usual backup,

@@ -358,7 +358,7 @@ test: test-go test-frontend
 
 ## Run Go tests with race detector
 test-go:
-	JWT_SECRET=local-test-secret-key-minimum-32-chars go test -race ./internal/... ./services/...
+	JWT_SECRET=local-test-secret-key-minimum-32-chars go test -race ./internal/... ./services/... ./scripts/...
 
 ## Run end-to-end acceptance tests against a RUNNING stack.
 ## Start it first (make start), then: make test-e2e

@@ -106,7 +106,7 @@ jobs:
         # ./test/... carries the deployment-configuration checks. They need no
         # stack, so running them here rather than in the e2e job reports a
         # broken production template in seconds instead of ten minutes.
-        run: go test -race ./internal/... ./services/... ./test/...
+        run: go test -race ./internal/... ./services/... ./scripts/... ./test/...
 
   # ── Writes reach the PLCs ────────────────────────────────────────────────────
   # The real core-api and the Modbus, S7 and OPC UA drivers, as processes,
@@ -231,6 +231,11 @@ jobs:
         # Moby DAEMON advisories have no fixed version in any release, and this
         # project only uses the client half. Every other finding still fails.
         run: ./scripts/govulncheck-gate.sh
+
+      # A dependency under a license that would bind whoever installs OpenEdge
+      # (GPL, AGPL, SSPL, …) is a decision, not a side effect of an update.
+      - name: Licenses of the dependencies
+        run: go run ./scripts/notices -npm services/web-ui -check
 
   # ── Known vulnerabilities: lockfiles and the images we ship ─────────────────
   # govulncheck and the npm audit gate (frontend-lint) judge Go and npm by

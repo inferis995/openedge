@@ -20,6 +20,14 @@ revisore (job "Vulnerability Scan"). Ogni rilascio pubblica gli SBOM
 CycloneDX di ciò che pubblichiamo, così un cliente può eseguire lo
 stesso controllo su ciò che ha installato (docs/development/RELEASES.md).
 
+La stessa CI controlla le **licenze** (`go run ./scripts/notices -npm
+services/web-ui -check`, job "Go Vulnerability Scan"): sono accettate quelle
+che chiedono solo di riportare il loro testo (MIT, BSD, Apache-2.0, ISC, …) e
+MPL-2.0 / EPL-2.0. Una dipendenza GPL, AGPL, SSPL, o senza licenza, fa fallire
+la pull request: o si sostituisce, o si aggiunge la sua licenza all'elenco in
+`scripts/notices/main.go` spiegando perché. I testi escono con ogni rilascio
+(`THIRD_PARTY_NOTICES.txt`).
+
 Lo strato dei container è quello che sorprende: una CVE di OpenSSL
 nell'immagine di runtime non compare in nessun manifesto, quindi un progetto
 può essere verde sia su `go.sum` sia su `package-lock.json` e distribuire

@@ -441,6 +441,9 @@ jobs:
           npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev \
             --output-format JSON --output-file "../../sbom/openedge-${VERSION}-web-ui-npm.cdx.json"
 
+      - name: Licenses of what is shipped and is not ours
+        run: go run ./scripts/notices -npm services/web-ui -o sbom/THIRD_PARTY_NOTICES.txt
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-source
@@ -475,7 +478,7 @@ jobs:
         run: |
           set -euo pipefail
           ls -l
-          sha256sum -- *.json > SHA256SUMS
+          sha256sum -- *.json THIRD_PARTY_NOTICES.txt > SHA256SUMS
           # Keyless: the certificate names this workflow at this tag. Verify
           # with the command in docs/development/RELEASES.md.
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
@@ -528,7 +531,8 @@ jobs:
           \`\`\`
 
           SBOMs (CycloneDX): one per image, one for the Go modules, one for the
-          npm packages. \`SHA256SUMS\` lists them; \`SHA256SUMS.sigstore.json\`
+          npm packages. The licenses of both: \`THIRD_PARTY_NOTICES.txt\`.
+          \`SHA256SUMS\` lists them; \`SHA256SUMS.sigstore.json\`
           is its signature.
           EOF
 
@@ -543,5 +547,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist/*.cdx.json
+            dist/THIRD_PARTY_NOTICES.txt
             dist/SHA256SUMS
             dist/SHA256SUMS.sigstore.json

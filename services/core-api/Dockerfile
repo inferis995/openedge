@@ -17,6 +17,8 @@ ARG COMMIT=
 ARG BUILD_DATE=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -ldflags="-X github.com/ralph/industrial-edge-middleware/internal/version.Version=${VERSION} -X github.com/ralph/industrial-edge-middleware/internal/version.Commit=${COMMIT} -X github.com/ralph/industrial-edge-middleware/internal/version.Date=${BUILD_DATE}" -a -installsuffix cgo -o core-api ./services/core-api
+# The licenses of the Go modules in the images: this one carries them for all.
+RUN go run ./scripts/notices -o THIRD_PARTY_NOTICES.txt
 
 # Runtime stage
 # Deliberately held at 3.24 while the other images move to 3.25.
@@ -60,6 +62,7 @@ RUN apk add --no-cache ca-certificates tzdata wget postgresql16-client age && \
 
 COPY --from=builder --chown=openedge:openedge /app/core-api .
 COPY --chown=openedge:openedge migrations ./migrations
+COPY --from=builder /app/LICENSE /app/THIRD_PARTY_NOTICES.txt ./
 
 USER openedge
 
