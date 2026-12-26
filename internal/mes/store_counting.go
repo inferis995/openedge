@@ -168,20 +168,18 @@ func (s *Store) settle(ctx context.Context, tx *sql.Tx, k counted, id int64) err
 			return err
 		}
 	}
-	return k.sync(ctx, tx, id, tags)
+	return s.sync(ctx, tx, k, id, tags)
 }
 
 // sync sets a job's good and scrap to its sums: more scrap than pieces
-// counted yet leaves no good piece.
-func (k counted) sync(ctx context.Context, tx *sql.Tx, id int64, tags *counterTags) error {
+// counted yet leaves no good piece. What changed goes to the quarter of an
+// hour it was made in.
+func (s *Store) sync(ctx context.Context, tx *sql.Tx, k counted, id int64, tags *counterTags) error {
 	good, scrap, err := k.sums(ctx, tx, id, tags)
 	if err != nil {
 		return err
 	}
-	//nolint:gosec // G202: the names of tables and columns are this file's constants
-	_, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = $2, scrap_qty = $3, updated_at = NOW() WHERE id = $1`,
-		id, math.Max(0, good), math.Max(0, scrap))
-	return err
+	return s.setQuantities(ctx, tx, k, id, math.Max(0, good), math.Max(0, scrap), 0)
 }
 
 // sums adds what a job's counters accumulated (two counters give the third,
@@ -241,7 +239,7 @@ func (s *Store) ApplyCounter(ctx context.Context, r CounterReading) (bool, error
 	if !Counting(status) {
 		return false, nil
 	}
-	changed, err := countedOrder.count(ctx, tx, r.OrderID, r.Role, r.TagID, r.Value)
+	changed, err := s.count(ctx, tx, countedOrder, r.OrderID, r.Role, r.TagID, r.Value)
 	if err != nil {
 		return false, err
 	}
@@ -250,7 +248,7 @@ func (s *Store) ApplyCounter(ctx context.Context, r CounterReading) (bool, error
 
 // count applies a reading to a counting job and syncs its quantities. A tag
 // that is not the role's (any more) counts nothing.
-func (k counted) count(ctx context.Context, tx *sql.Tx, id int64, role string, tag int, value float64) (bool, error) {
+func (s *Store) count(ctx context.Context, tx *sql.Tx, k counted, id int64, role string, tag int, value float64) (bool, error) {
 	tags, err := k.tags(ctx, tx, id)
 	if err != nil {
 		return false, err
@@ -262,7 +260,7 @@ func (k counted) count(ctx context.Context, tx *sql.Tx, id int64, role string, t
 	if err != nil || !changed {
 		return false, err
 	}
-	return true, k.sync(ctx, tx, id, tags)
+	return true, s.sync(ctx, tx, k, id, tags)
 }
 
 // OperationCounterReading is a value of one of a running operation's
@@ -296,7 +294,7 @@ func (s *Store) ApplyOperationCounter(ctx context.Context, r OperationCounterRea
 	if status != OpRunning {
 		return orderID, false, nil
 	}
-	changed, err := countedOperation.count(ctx, tx, r.OperationID, r.Role, r.TagID, r.Value)
+	changed, err := s.count(ctx, tx, countedOperation, r.OperationID, r.Role, r.TagID, r.Value)
 	if err != nil {
 		return orderID, false, err
 	}
@@ -314,19 +312,28 @@ type QuantityInput struct {
 	Good   float64 `json:"good"`
 	Scrap  float64 `json:"scrap"`
 	Reason string  `json:"reason"`
+	// Rework: how many of the good pieces were good only after being worked
+	// again. Alone (good and scrap 0) it is about pieces already counted.
+	Rework float64 `json:"rework"`
+	// DefectID is why the pieces were scrapped: a code of the quality
+	// catalog (ScrapReasons).
+	DefectID int `json:"defect_id"`
 	// ClientID names the entry (optional): sent again with the same id,
 	// because the answer was lost, it is recorded once.
 	ClientID string `json:"client_id"`
 }
 
 func (in *QuantityInput) check() error {
-	for _, v := range []float64{in.Good, in.Scrap} {
+	for _, v := range []float64{in.Good, in.Scrap, in.Rework} {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return invalid("give good and/or scrap pieces")
 		}
 	}
-	if in.Good == 0 && in.Scrap == 0 {
+	if in.Good == 0 && in.Scrap == 0 && in.Rework == 0 {
 		return invalid("give good and/or scrap pieces")
+	}
+	if in.DefectID != 0 && in.Scrap == 0 {
+		return invalid("defect_id says why pieces were scrapped: give the scrap")
 	}
 	in.ClientID = strings.TrimSpace(in.ClientID)
 	if len(in.ClientID) > 100 {
@@ -370,7 +377,7 @@ func (s *Store) recordRouted(ctx context.Context, org int, o *Order, in *Quantit
 		return nil, err
 	}
 	if op == 0 {
-		if o.Status == StatusClosed {
+		if o.Status == StatusClosed || o.Status == StatusCancelled {
 			return nil, errNotCounting
 		}
 		if op, err = s.quantityTarget(ctx, org, o); err != nil {
@@ -449,6 +456,9 @@ func (s *Store) enter(ctx context.Context, org int, orderID, opID int64, in *Qua
 	if opID > 0 {
 		k, id = countedOperation, opID
 	}
+	if err = s.checkDefect(ctx, tx, org, in.DefectID); err != nil {
+		return false, err
+	}
 	haveGood, haveScrap, refused, err := lockQuantities(ctx, tx, org, orderID, opID)
 	if err != nil {
 		return false, err
@@ -467,7 +477,7 @@ func (s *Store) enter(ctx context.Context, org int, orderID, opID int64, in *Qua
 	if haveGood+good < 0 || haveScrap+scrap < 0 {
 		return false, invalid("the correction would take the quantities below zero")
 	}
-	if tags.totalOnly() {
+	if tags.totalOnly() && (good != 0 || scrap != 0) {
 		if good == 0 {
 			// The pieces are counted as good: the scrap is out of them, also
 			// of those the counter has still to show.
@@ -484,11 +494,11 @@ func (s *Store) enter(ctx context.Context, org int, orderID, opID int64, in *Qua
 		return false, err
 	}
 	if tags.totalOnly() {
-		err = k.sync(ctx, tx, id, tags)
+		if err = s.setQuantities(ctx, tx, k, id, haveGood, haveScrap, in.Rework); err == nil {
+			err = s.sync(ctx, tx, k, id, tags)
+		}
 	} else {
-		//nolint:gosec // G202: the names of tables and columns are this file's constants
-		_, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = good_qty + $2, scrap_qty = scrap_qty + $3, updated_at = NOW()
-			WHERE id = $1`, id, good, scrap)
+		err = s.setQuantities(ctx, tx, k, id, haveGood+good, haveScrap+scrap, in.Rework)
 	}
 	if err != nil {
 		return false, err
@@ -513,13 +523,16 @@ func lockQuantities(ctx context.Context, tx *sql.Tx, org int, orderID, opID int6
 		return 0, 0, nil, notFound(err)
 	}
 	if opID == 0 {
-		if status == StatusClosed || status == StatusPlanned || status == StatusReleased {
+		if status == StatusClosed || status == StatusCancelled || waiting(status) {
 			refused = errNotCounting
 		}
 		return good, scrap, refused, nil
 	}
 	if status == StatusClosed {
 		refused = invalid("the order is closed: its quantities are final")
+	}
+	if status == StatusCancelled {
+		refused = invalid("the order is cancelled")
 	}
 	err = tx.QueryRowContext(ctx, `SELECT status, good_qty, scrap_qty FROM production_order_operations WHERE id = $1 AND order_id = $2 FOR UPDATE`,
 		opID, orderID).Scan(&status, &good, &scrap)
@@ -548,9 +561,10 @@ func entryRecorded(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64
 	}
 	var order int64
 	var op sql.NullInt64
-	var good, scrap float64
-	err := tx.QueryRowContext(ctx, `SELECT order_id, operation_id, good_delta, scrap_delta FROM order_events WHERE org_id = $1 AND client_id = $2`,
-		org, in.ClientID).Scan(&order, &op, &good, &scrap)
+	var good, scrap, rework float64
+	var defect sql.NullInt64
+	err := tx.QueryRowContext(ctx, `SELECT order_id, operation_id, good_delta, scrap_delta, rework_delta, defect_id FROM order_events WHERE org_id = $1 AND client_id = $2`,
+		org, in.ClientID).Scan(&order, &op, &good, &scrap, &rework, &defect)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -558,7 +572,7 @@ func entryRecorded(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64
 		return false, err
 	}
 	same := in.Good == 0 || good == in.Good || (workedOut && good > in.Good)
-	if order != orderID || op.Int64 != opID || scrap != in.Scrap || !same {
+	if order != orderID || op.Int64 != opID || scrap != in.Scrap || rework != in.Rework || int(defect.Int64) != in.DefectID || !same {
 		return false, &ConflictError{Msg: "client_id " + in.ClientID + " is of another entry: give each entry its own"}
 	}
 	return true, nil
@@ -566,7 +580,10 @@ func entryRecorded(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64
 
 func recordEntry(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64, good, scrap float64, in *QuantityInput, by string,
 	shift int, at time.Time) error {
-	var op, client interface{}
+	var op, client, defect interface{}
+	if in.DefectID > 0 {
+		defect = in.DefectID
+	}
 	if opID > 0 {
 		op = opID
 	}
@@ -574,8 +591,8 @@ func recordEntry(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64, 
 		client = in.ClientID
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, operation_id, kind, good_delta, scrap_delta, source, reason, by_user,
-		shift_id, at, client_id) VALUES ($1,$2,$3,'quantity',$4,$5,'manual',$6,$7,$8,$9,$10)`,
-		org, orderID, op, good, scrap, in.Reason, by, nullInt(&shift), at, client)
+		shift_id, at, client_id, rework_delta, defect_id) VALUES ($1,$2,$3,'quantity',$4,$5,'manual',$6,$7,$8,$9,$10,$11,$12)`,
+		org, orderID, op, good, scrap, in.Reason, by, nullInt(&shift), at, client, in.Rework, defect)
 	if pqUnique(err) {
 		// The same entry on another order at the same moment.
 		return &ConflictError{Msg: "client_id " + in.ClientID + " is of another entry: give each entry its own"}

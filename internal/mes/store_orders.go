@@ -34,23 +34,25 @@ type Order struct {
 	Status          string          `json:"status"`
 	Good            float64         `json:"good_qty"`
 	Scrap           float64         `json:"scrap_qty"`
-	GoodTagID       *int            `json:"good_tag_id,omitempty"`
-	TotalTagID      *int            `json:"total_tag_id,omitempty"`
-	ScrapTagID      *int            `json:"scrap_tag_id,omitempty"`
-	CounterMax      float64         `json:"counter_max"`
-	IdealCycleS     float64         `json:"ideal_cycle_s"`
-	PlannedStart    *time.Time      `json:"planned_start,omitempty"`
-	PlannedEnd      *time.Time      `json:"planned_end,omitempty"`
-	StartedAt       *time.Time      `json:"started_at,omitempty"`
-	CompletedAt     *time.Time      `json:"completed_at,omitempty"`
-	ClosedAt        *time.Time      `json:"closed_at,omitempty"`
-	Source          string          `json:"source"`
-	ConnectorID     *int            `json:"connector_id,omitempty"`
-	ExternalRef     string          `json:"external_ref,omitempty"`
-	Notes           string          `json:"notes"`
-	CreatedBy       string          `json:"created_by,omitempty"`
-	CreatedAt       time.Time       `json:"created_at"`
-	UpdatedAt       time.Time       `json:"updated_at"`
+	// Rework are the good pieces that had to be worked again.
+	Rework       float64    `json:"rework_qty"`
+	GoodTagID    *int       `json:"good_tag_id,omitempty"`
+	TotalTagID   *int       `json:"total_tag_id,omitempty"`
+	ScrapTagID   *int       `json:"scrap_tag_id,omitempty"`
+	CounterMax   float64    `json:"counter_max"`
+	IdealCycleS  float64    `json:"ideal_cycle_s"`
+	PlannedStart *time.Time `json:"planned_start,omitempty"`
+	PlannedEnd   *time.Time `json:"planned_end,omitempty"`
+	StartedAt    *time.Time `json:"started_at,omitempty"`
+	CompletedAt  *time.Time `json:"completed_at,omitempty"`
+	ClosedAt     *time.Time `json:"closed_at,omitempty"`
+	Source       string     `json:"source"`
+	ConnectorID  *int       `json:"connector_id,omitempty"`
+	ExternalRef  string     `json:"external_ref,omitempty"`
+	Notes        string     `json:"notes"`
+	CreatedBy    string     `json:"created_by,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 	// Progress is good over the ordered quantity, %.
 	Progress float64 `json:"progress"`
 	// Operations is how many operations its routing has: 0, the order runs
@@ -81,13 +83,18 @@ type OrderEvent struct {
 	By         string    `json:"by,omitempty"`
 	ShiftID    *int      `json:"shift_id,omitempty"`
 	At         time.Time `json:"at"`
+	// Defect is why the pieces were scrapped (the quality catalog's name).
+	ReworkDelta float64 `json:"rework_delta,omitempty"`
+	DefectID    *int    `json:"defect_id,omitempty"`
+	Defect      string  `json:"defect,omitempty"`
+	OperationID *int64  `json:"operation_id,omitempty"`
 }
 
 const orderCols = `o.id, o.org_id, o.code, o.item, o.item_description, o.quantity, o.uom, o.asset_id,
 	COALESCE(a.name, ''), o.line, o.routing, o.status, o.good_qty, o.scrap_qty, o.good_tag_id, o.total_tag_id,
 	o.scrap_tag_id, o.counter_max, o.ideal_cycle_s, o.planned_start, o.planned_end, o.started_at, o.completed_at,
 	o.closed_at, o.source, o.connector_id, o.external_ref, o.notes, o.created_by, o.created_at, o.updated_at,
-	(SELECT COUNT(*) FROM production_order_operations x WHERE x.order_id = o.id), o.custom`
+	(SELECT COUNT(*) FROM production_order_operations x WHERE x.order_id = o.id), o.custom, o.rework_qty`
 
 const orderFrom = ` FROM production_orders o LEFT JOIN assets a ON a.id = o.asset_id `
 
@@ -99,7 +106,7 @@ func scanOrder(sc interface{ Scan(...interface{}) error }) (*Order, error) {
 	if err := sc.Scan(&o.ID, &o.OrgID, &o.Code, &o.Item, &o.ItemDescription, &o.Quantity, &o.UOM, &asset,
 		&o.AssetName, &o.Line, &routing, &o.Status, &o.Good, &o.Scrap, &good, &total, &scrap, &o.CounterMax,
 		&o.IdealCycleS, &ps, &pe, &st, &co, &cl, &o.Source, &conn, &o.ExternalRef, &o.Notes, &o.CreatedBy,
-		&o.CreatedAt, &o.UpdatedAt, &o.Operations, &custom); err != nil {
+		&o.CreatedAt, &o.UpdatedAt, &o.Operations, &custom, &o.Rework); err != nil {
 		return nil, err
 	}
 	o.Custom = customfields.Decode(custom)
@@ -527,6 +534,9 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 	if err != nil {
 		return nil, err
 	}
+	if o.Status == StatusCancelled {
+		return nil, invalid("the order is cancelled: reopen it to change it")
+	}
 	notStarted := waiting(o.Status)
 	if !notStarted {
 		if in.Code != nil || in.Item != nil || in.AssetID != nil || in.GoodTagID != nil || in.TotalTagID != nil ||
@@ -738,8 +748,9 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 	now time.Time) (string, string, []opTransitionEvent, error) {
 	var from string
 	var asset sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT status, asset_id FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`,
-		id, org).Scan(&from, &asset); err != nil {
+	var started sql.NullTime
+	if err := tx.QueryRowContext(ctx, `SELECT status, asset_id, started_at FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`,
+		id, org).Scan(&from, &asset, &started); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", "", nil, ErrNotFound
 		}
@@ -749,7 +760,13 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 	if err != nil {
 		return "", "", nil, invalid("%s", err.Error())
 	}
-	if action == ActionComplete || action == ActionClose {
+	if action == ActionCancel && strings.TrimSpace(reason) == "" {
+		return "", "", nil, codedInvalid("reason_required", "say why the order is cancelled")
+	}
+	if from == StatusCancelled && !started.Valid {
+		to = StatusPlanned
+	}
+	if action == ActionComplete || action == ActionClose || action == ActionCancel {
 		// An order a batch runs (docs/modules/BATCH.md) ends with its batch: the
 		// engine completes it once the batch has ended.
 		// (No batches table: a database the batch module never touched.)
@@ -782,6 +799,12 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 			return "", "", nil, err
 		}
 	}
+	if routed && from == StatusCancelled {
+		// Its operations kept their state: those in hand need their machine.
+		if err = s.operationsFree(ctx, tx, org, id); err != nil {
+			return "", "", nil, err
+		}
+	}
 	set, withTime := statusColumns(to, action)
 	args := []interface{}{id, to}
 	if withTime {
@@ -791,6 +814,11 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 		return "", "", nil, err
 	}
 	if to == StatusRunning && !routed {
+		if action == ActionStart {
+			if err = machineTags(ctx, tx, id); err != nil {
+				return "", "", nil, err
+			}
+		}
 		// Each start (and resume) counts from the counters' value now: what
 		// the machine counted before, or while the order was paused, is not
 		// the order's. Without a current value the next reading is the start.
@@ -808,9 +836,14 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 		VALUES ($1, $2, 'status', $3, $4, $5, $6, $7, $8, $9)`, org, id, from, to, source, reason, by, nullInt(&shift), now); err != nil {
 		return "", "", nil, err
 	}
+	if to == StatusCancelled {
+		if err = unplanOrder(ctx, tx, id); err != nil {
+			return "", "", nil, err
+		}
+	}
 	var events []opTransitionEvent
 	if routed {
-		if events, err = s.operationsFollow(ctx, tx, org, id, action, to, by, reason, now); err != nil {
+		if events, err = s.operationsFollow(ctx, tx, org, id, action, from, to, by, reason, now); err != nil {
 			return "", "", nil, err
 		}
 	}
@@ -832,11 +865,15 @@ func operationsCompleted(ctx context.Context, tx *sql.Tx, id int64) error {
 
 // operationsFollow is what an order's move does to its routing: released or
 // started, its first stage is ready; paused, its running operations pause.
-func (s *Store) operationsFollow(ctx context.Context, tx *sql.Tx, org int, id int64, action, to, by, reason string,
+func (s *Store) operationsFollow(ctx context.Context, tx *sql.Tx, org int, id int64, action, from, to, by, reason string,
 	now time.Time) ([]opTransitionEvent, error) {
 	switch {
 	case to == StatusReleased || (to == StatusRunning && action == ActionStart):
 		return s.advanceOperations(ctx, tx, org, id, by, now)
+	case to == StatusCancelled:
+		return s.cancelOperations(ctx, tx, org, id, by, reason, now)
+	case from == StatusCancelled && to == StatusPaused:
+		return tellOperations(ctx, tx, id, ActionReopen)
 	case action == ActionPause:
 		return s.pauseOperations(ctx, tx, org, id, by, reason, now)
 	}
@@ -898,7 +935,8 @@ func machineFree(ctx context.Context, tx *sql.Tx, org, asset int, id int64) erro
 		return err
 	}
 	err = tx.QueryRowContext(ctx, `SELECT o.code || ' ' || op.name FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
-		WHERE op.asset_id = $1 AND op.org_id = $2 AND op.order_id <> $3 AND op.status IN ('running','paused') LIMIT 1`, asset, org, id).Scan(&other)
+		WHERE op.asset_id = $1 AND op.org_id = $2 AND op.order_id <> $3 AND op.status IN ('running','paused')
+		AND o.status <> 'cancelled' LIMIT 1`, asset, org, id).Scan(&other)
 	if err == nil {
 		return &ConflictError{Msg: "operation " + other + " is active on this machine: pause or complete it first"}
 	}
@@ -937,7 +975,8 @@ func (e *ConflictError) Error() string { return e.Msg }
 
 // OrderEvents lists an order's history, oldest first.
 func (s *Store) OrderEvents(ctx context.Context, org int, id int64) ([]OrderEvent, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, kind, from_status, to_status, good_delta, scrap_delta, source, reason, by_user, shift_id, at
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, kind, from_status, to_status, good_delta, scrap_delta, source, reason, by_user, shift_id, at,
+			rework_delta, defect_id, COALESCE((SELECT d.name FROM quality_defect_codes d WHERE d.id = defect_id), ''), operation_id
 		FROM order_events WHERE order_id = $1 AND org_id = $2 ORDER BY at, id`, id, org)
 	if err != nil {
 		return nil, err
@@ -946,11 +985,15 @@ func (s *Store) OrderEvents(ctx context.Context, org int, id int64) ([]OrderEven
 	out := []OrderEvent{}
 	for rows.Next() {
 		var e OrderEvent
-		var sh sql.NullInt64
-		if err := rows.Scan(&e.ID, &e.Kind, &e.FromStatus, &e.ToStatus, &e.GoodDelta, &e.ScrapDelta, &e.Source, &e.Reason, &e.By, &sh, &e.At); err != nil {
+		var sh, defect, op sql.NullInt64
+		if err := rows.Scan(&e.ID, &e.Kind, &e.FromStatus, &e.ToStatus, &e.GoodDelta, &e.ScrapDelta, &e.Source, &e.Reason, &e.By, &sh, &e.At,
+			&e.ReworkDelta, &defect, &e.Defect, &op); err != nil {
 			return nil, err
 		}
-		e.ShiftID = intPtr(sh)
+		e.ShiftID, e.DefectID = intPtr(sh), intPtr(defect)
+		if op.Valid {
+			e.OperationID = &op.Int64
+		}
 		out = append(out, e)
 	}
 	return out, rows.Err()

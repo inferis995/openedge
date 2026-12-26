@@ -31,6 +31,7 @@ type Operation struct {
 	Status      string     `json:"status"`
 	Good        float64    `json:"good_qty"`
 	Scrap       float64    `json:"scrap_qty"`
+	Rework      float64    `json:"rework_qty"`
 	GoodTagID   *int       `json:"good_tag_id,omitempty"`
 	TotalTagID  *int       `json:"total_tag_id,omitempty"`
 	ScrapTagID  *int       `json:"scrap_tag_id,omitempty"`
@@ -51,7 +52,7 @@ type Operation struct {
 const opCols = `op.id, op.order_id, o.code, op.position, op.seq, op.stage, op.name, op.work_center, op.asset_id, COALESCE(a.name, ''),
 	op.setup_time_s, op.run_time_s, op.quantity, op.status, op.good_qty, op.scrap_qty, op.good_tag_id, op.total_tag_id,
 	op.scrap_tag_id, op.counter_max, op.external_ref, op.started_at, op.completed_at,
-	op.stage = (SELECT MAX(x.stage) FROM production_order_operations x WHERE x.order_id = op.order_id), op.custom`
+	op.stage = (SELECT MAX(x.stage) FROM production_order_operations x WHERE x.order_id = op.order_id), op.custom, op.rework_qty`
 
 const opFrom = ` FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
 	LEFT JOIN assets a ON a.id = op.asset_id `
@@ -63,7 +64,7 @@ func scanOperation(sc interface{ Scan(...interface{}) error }) (*Operation, erro
 	var custom []byte
 	if err := sc.Scan(&op.ID, &op.OrderID, &op.OrderCode, &op.Position, &op.Seq, &op.Stage, &op.Name, &op.WorkCenter, &asset,
 		&op.AssetName, &op.SetupS, &op.RunS, &op.Quantity, &op.Status, &op.Good, &op.Scrap, &good, &total, &scrap, &op.CounterMax,
-		&op.ExternalRef, &st, &co, &op.Last, &custom); err != nil {
+		&op.ExternalRef, &st, &co, &op.Last, &custom, &op.Rework); err != nil {
 		return nil, err
 	}
 	op.Custom = customfields.Decode(custom)
@@ -128,6 +129,7 @@ func (s *Store) currentOperation(ctx context.Context, org int, orderID int64) *O
 // running first), nil for none.
 func (s *Store) OperationOn(ctx context.Context, org, asset int) (*Operation, error) {
 	list, err := s.queryOperations(ctx, s.DB, `WHERE op.org_id = $1 AND op.asset_id = $2 AND op.status IN ('running','paused')
+		AND o.status <> 'cancelled'
 		ORDER BY CASE op.status WHEN 'running' THEN 0 ELSE 1 END, op.id DESC LIMIT 1`, org, asset)
 	if err != nil || len(list) == 0 {
 		return nil, err
@@ -277,7 +279,8 @@ func operationMachineFree(ctx context.Context, tx *sql.Tx, org, asset int, order
 	}
 	var other string
 	err := tx.QueryRowContext(ctx, `SELECT o.code || ' ' || op.name FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
-		WHERE op.asset_id = $1 AND op.org_id = $2 AND op.id <> $3 AND op.status IN ('running','paused') LIMIT 1`, asset, org, opID).Scan(&other)
+		WHERE op.asset_id = $1 AND op.org_id = $2 AND op.id <> $3 AND op.status IN ('running','paused')
+		AND o.status <> 'cancelled' LIMIT 1`, asset, org, opID).Scan(&other)
 	if err == nil {
 		return &ConflictError{Msg: "operation " + other + " is active on this machine: pause or complete it first"}
 	}
@@ -317,7 +320,7 @@ func (s *Store) ApplyOperationAction(ctx context.Context, org int, orderID, opID
 		return nil, err
 	}
 	events := []opTransitionEvent{{op: opID, from: from, to: to, event: action}}
-	more, orderAction, err := s.followRouting(ctx, tx, org, orderID, orderStatus, to, by, now)
+	more, orderAction, err := s.followRouting(ctx, tx, org, orderID, opID, orderStatus, from, to, by, now)
 	if err != nil {
 		return nil, err
 	}
@@ -355,10 +358,15 @@ func (s *Store) lockOperation(ctx context.Context, tx *sql.Tx, org int, orderID,
 	if to, err = OpTransition(from, action); err != nil {
 		return "", "", "", invalid("%s", err.Error())
 	}
-	if to == OpRunning && (orderStatus == StatusCompleted || orderStatus == StatusClosed) {
+	if orderStatus == StatusCancelled || (to == OpRunning && (orderStatus == StatusCompleted || orderStatus == StatusClosed)) {
 		return "", "", "", invalid("the order is %s: reopen it first", orderStatus)
 	}
-	if to == OpRunning && !OpActive(from) && asset.Valid {
+	if action == ActionReopen {
+		if err = operationReopens(ctx, tx, orderStatus, orderID, opID); err != nil {
+			return "", "", "", err
+		}
+	}
+	if OpActive(to) && !OpActive(from) && asset.Valid {
 		if err = operationMachineFree(ctx, tx, org, int(asset.Int64), orderID, opID); err != nil {
 			return "", "", "", err
 		}
@@ -376,8 +384,11 @@ func (s *Store) moveOperation(ctx context.Context, tx *sql.Tx, org int, orderID,
 	case OpCompleted:
 		set = ", completed_at = $2"
 	}
+	if from == OpCompleted {
+		set = ", completed_at = NULL"
+	}
 	args := []interface{}{opID}
-	if set != "" {
+	if set != "" && from != OpCompleted {
 		args = append(args, now)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE production_order_operations SET status = '`+to+`', updated_at = NOW()`+set+` WHERE id = $1`, args...); err != nil {
@@ -402,11 +413,13 @@ func (s *Store) moveOperation(ctx context.Context, tx *sql.Tx, org int, orderID,
 // followRouting is what an operation's move does to the rest: a completed
 // stage makes the next ready; the order starts (or resumes) with its first
 // running operation and completes with its last (the action it answers).
-func (s *Store) followRouting(ctx context.Context, tx *sql.Tx, org int, orderID int64, orderStatus, to, by string,
+func (s *Store) followRouting(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64, orderStatus, from, to, by string,
 	now time.Time) ([]opTransitionEvent, string, error) {
 	switch {
 	case to == OpRunning && (orderStatus == StatusPlanned || orderStatus == StatusReleased):
 		return nil, ActionStart, nil
+	case from == OpCompleted:
+		return s.stageBack(ctx, tx, org, orderID, opID, orderStatus, by, now)
 	case to == OpRunning && orderStatus == StatusPaused:
 		return nil, ActionResume, nil
 	case to != OpCompleted:

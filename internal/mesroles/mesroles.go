@@ -5,7 +5,12 @@
 //   - quality_manager: disposes non-conformities, runs CAPA, keeps the
 //     defect catalog;
 //   - labor_supervisor: sees and corrects the labor entries of an area (or
-//     of the whole organization, without an area).
+//     of the whole organization, without an area);
+//   - production_manager: orders and stops of an area: creates, corrects,
+//     cancels, closes (docs/modules/MES.md);
+//   - planner: creates, changes and cancels the orders of an area;
+//   - production_viewer: reads the orders and the stops of an area, touches
+//     none.
 //
 // The administrators of an organization have every role everywhere. The
 // rows live in mes_user_roles; every query filters on the organization.
@@ -22,10 +27,19 @@ import (
 const (
 	QualityManager  = "quality_manager"
 	LaborSupervisor = "labor_supervisor"
+
+	ProductionManager = "production_manager"
+	Planner           = "planner"
+	ProductionViewer  = "production_viewer"
 )
 
 // Valid reports whether r is a role.
-func Valid(r string) bool { return r == QualityManager || r == LaborSupervisor }
+func Valid(r string) bool { return r == QualityManager || r == LaborSupervisor || Production(r) }
+
+// Production reports whether r is a role on orders and stops.
+func Production(r string) bool {
+	return r == ProductionManager || r == Planner || r == ProductionViewer
+}
 
 // Assignment is one role of one user, over an area or the organization.
 type Assignment struct {
@@ -133,7 +147,7 @@ var ErrInvalid = errors.New("invalid")
 // Add gives a user a role (idempotent).
 func Add(ctx context.Context, db *sql.DB, org, userID int, role string, area *int) (int, error) {
 	if !Valid(role) {
-		return 0, fmt.Errorf("%w: role: quality_manager or labor_supervisor", ErrInvalid)
+		return 0, fmt.Errorf("%w: unknown role", ErrInvalid)
 	}
 	var ok bool
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND org_id = $2)`, userID, org).Scan(&ok); err != nil {

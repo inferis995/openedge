@@ -33,13 +33,14 @@ var opTransitions = map[string]map[string]string{
 	ActionPause:    {OpRunning: OpPaused},
 	ActionResume:   {OpPaused: OpRunning},
 	ActionComplete: {OpRunning: OpCompleted, OpPaused: OpCompleted},
+	ActionReopen:   {OpCompleted: OpPaused},
 }
 
 // OpTransition returns the state an action leads an operation to.
 func OpTransition(from, action string) (string, error) {
 	t, ok := opTransitions[action]
 	if !ok {
-		return "", fmt.Errorf("unknown operation action %q (start, pause, resume, complete)", action)
+		return "", fmt.Errorf("unknown operation action %q (start, pause, resume, complete, reopen)", action)
 	}
 	to, ok := t[from]
 	if !ok {

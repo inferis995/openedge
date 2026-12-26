@@ -26,10 +26,13 @@ const (
 	StatusPaused    = "paused"
 	StatusCompleted = "completed"
 	StatusClosed    = "closed"
+	// StatusCancelled is an order that is not made (any more): what it made is
+	// kept, it holds no machine and no ERP hears of it.
+	StatusCancelled = "cancelled"
 )
 
 // Statuses in lifecycle order.
-var Statuses = []string{StatusPlanned, StatusReleased, StatusRunning, StatusPaused, StatusCompleted, StatusClosed}
+var Statuses = []string{StatusPlanned, StatusReleased, StatusRunning, StatusPaused, StatusCompleted, StatusClosed, StatusCancelled}
 
 // Order actions.
 const (
@@ -39,7 +42,10 @@ const (
 	ActionResume   = "resume"
 	ActionComplete = "complete"
 	ActionClose    = "close"
-	ActionReopen   = "reopen" // a completed order back to paused (quantities to fix)
+	// ActionReopen takes a completed order back to paused (quantities to fix),
+	// a cancelled one to where it was: planned if it never started.
+	ActionReopen = "reopen"
+	ActionCancel = "cancel" // with a reason
 )
 
 var transitions = map[string]map[string]string{
@@ -49,7 +55,9 @@ var transitions = map[string]map[string]string{
 	ActionResume:   {StatusPaused: StatusRunning},
 	ActionComplete: {StatusRunning: StatusCompleted, StatusPaused: StatusCompleted},
 	ActionClose:    {StatusCompleted: StatusClosed},
-	ActionReopen:   {StatusCompleted: StatusPaused},
+	ActionReopen:   {StatusCompleted: StatusPaused, StatusCancelled: StatusPaused},
+	ActionCancel: {StatusPlanned: StatusCancelled, StatusReleased: StatusCancelled, StatusRunning: StatusCancelled,
+		StatusPaused: StatusCancelled},
 }
 
 // ErrTransition is an action the order's state does not allow.
@@ -59,7 +67,7 @@ var ErrTransition = errors.New("transition not allowed")
 func Transition(from, action string) (string, error) {
 	t, ok := transitions[action]
 	if !ok {
-		return "", fmt.Errorf("unknown action %q (release, start, pause, resume, complete, close, reopen)", action)
+		return "", fmt.Errorf("unknown action %q (release, start, pause, resume, complete, close, reopen, cancel)", action)
 	}
 	to, ok := t[from]
 	if !ok {

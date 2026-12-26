@@ -34,6 +34,8 @@ var Documents = map[string]string{
 	"custom_kpis":     `SELECT id, to_jsonb(x) FROM custom_kpis x WHERE id = ANY($1)`,
 	"downtime_detectors": `SELECT d.id, jsonb_build_object('run_tag_id', d.run_tag_id, 'state_tag_id', a.state_tag_id, 'area_id', a.area_id)
 		FROM downtime_detectors d JOIN assets a ON a.id = d.asset_id WHERE d.id = ANY($1)`,
+	"downtime_events": `SELECT e.id, jsonb_build_object('area_id', a.area_id) FROM downtime_events e
+		JOIN assets a ON a.id = e.asset_id WHERE e.id = ANY($1)`,
 	"recipes":           `SELECT recipe_id, jsonb_agg(to_jsonb(x)) FROM recipe_values x WHERE recipe_id = ANY($1) GROUP BY 1`,
 	"sequences":         `SELECT id, definition FROM sequences WHERE id = ANY($1)`,
 	"sequence_runs":     `SELECT r.id, s.definition FROM sequence_runs r JOIN sequences s ON s.id = r.sequence_id WHERE r.id = ANY($1)`,

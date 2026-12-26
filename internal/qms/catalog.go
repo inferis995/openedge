@@ -90,11 +90,11 @@ func (s *Store) SaveDefect(ctx context.Context, org, id int, d *Defect) (*Defect
 	return d, nil
 }
 
-// DeleteDefect deletes a code no NC uses; a code in use is deactivated.
+// DeleteDefect deletes a code no NC and no scrap uses; a code in use is deactivated.
 func (s *Store) DeleteDefect(ctx context.Context, org, id int) (bool, error) {
 	var used bool
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM quality_nc_defects d JOIN quality_defect_codes c ON c.id = d.defect_id
-		WHERE c.id = $1 AND c.org_id = $2)`, id, org).Scan(&used); err != nil {
+		WHERE c.id = $1 AND c.org_id = $2) OR EXISTS (SELECT 1 FROM order_events e WHERE e.defect_id = $1 AND e.org_id = $2)`, id, org).Scan(&used); err != nil {
 		return false, err
 	}
 	var res sql.Result

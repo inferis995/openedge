@@ -342,7 +342,7 @@ func (s *Store) checkTarget(ctx context.Context, org int, a *Activity, in *Clock
 			JOIN production_orders o ON o.id = op.order_id WHERE op.id = $1 AND op.org_id = $2`, *t.op, org).Scan(&order, &asset, &status, &ostatus); err != nil {
 			return nil, invalid("operation %d is not an operation of this organization", *t.op)
 		}
-		if status == "completed" || ostatus == "completed" || ostatus == "closed" {
+		if status == "completed" || ostatus == "completed" || ostatus == "closed" || ostatus == "cancelled" {
 			return nil, invalid("the operation is %s: nothing is clocked on it any more", map[bool]string{true: "completed", false: ostatus}[status == "completed"])
 		}
 		if t.order != nil && *t.order != order {
@@ -361,7 +361,7 @@ func (s *Store) checkTarget(ctx context.Context, org int, a *Activity, in *Clock
 			Scan(&asset, &status); err != nil {
 			return nil, invalid("order %d is not an order of this organization", *t.order)
 		}
-		if t.op == nil && (status == "completed" || status == "closed") {
+		if t.op == nil && (status == "completed" || status == "closed" || status == "cancelled") {
 			return nil, invalid("the order is %s: nothing is clocked on it any more", status)
 		}
 		if t.asset == nil && asset.Valid {

@@ -365,6 +365,7 @@ func MigrateMES(ctx context.Context, db Execer) {
 			log.Printf("Warning: MES migration: %v", err)
 		}
 	}
+	migrateMESDaily(ctx, db)
 	// Widened checks: order events of operations, SAP, Dynamics and Odoo connectors.
 	widenCheck(ctx, db, "order_events", "order_events_kind_check", "'operation'",
 		`CHECK (kind IN ('status','quantity','note','operation'))`)

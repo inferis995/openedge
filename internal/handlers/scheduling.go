@@ -19,6 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/memo"
+	"github.com/ralph/industrial-edge-middleware/internal/mesroles"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/scheduling"
 )
@@ -66,7 +67,12 @@ func (h *SchedulingHandler) canPlan(c *gin.Context, org int) bool {
 		return true
 	}
 	uid, _ := middleware.GetUserID(c)
-	return h.Store.IsPlanner(c.Request.Context(), org, uid)
+	if h.Store.IsPlanner(c.Request.Context(), org, uid) {
+		return true
+	}
+	// A plan is of the whole plant: a role over one area is not enough.
+	a, err := mesroles.AccessOf(c.Request.Context(), h.Store.DB, org, uid, false)
+	return err == nil && a.May(mesroles.Plan, nil)
 }
 
 // RequirePlanner lets through administrators and the organization's planners.

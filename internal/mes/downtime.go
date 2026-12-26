@@ -52,8 +52,9 @@ type DetectorAction struct {
 	Close bool
 	At    time.Time
 	State string
-	// MicroStop: a stop shorter than the minimum ended (nothing to record).
+	// MicroStop: a stop shorter than the minimum, begun at Since, ended.
 	MicroStop bool
+	Since     time.Time
 }
 
 // Restore tells the detector an event is already open (found in the
@@ -93,7 +94,7 @@ func (d *Detector) Observe(running bool, state string, at time.Time) []DetectorA
 		d.open = false
 		return append(out, DetectorAction{Close: true, At: at})
 	}
-	return append(out, DetectorAction{MicroStop: true, At: at})
+	return append(out, DetectorAction{MicroStop: true, Since: d.stopAt, At: at})
 }
 
 // Tick opens the event of a stop that reached the minimum duration by now.

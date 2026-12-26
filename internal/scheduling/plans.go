@@ -1031,7 +1031,7 @@ func (s *Store) Queue(ctx context.Context, org, asset int, now time.Time, limit 
 		JOIN production_orders o ON o.id = p.order_id
 		LEFT JOIN production_order_operations op ON op.id = p.operation_id
 		WHERE p.org_id = $1 AND p.asset_id = $2 AND p.end_at > $3
-		  AND COALESCE(op.status, o.status) NOT IN ('completed','closed')
+		  AND COALESCE(op.status, o.status) NOT IN ('completed','closed') AND o.status <> 'cancelled'
 		ORDER BY p.start_at, p.op_key LIMIT $4`, org, asset, now, limit)
 	if err != nil {
 		return nil, err
