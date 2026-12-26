@@ -14,20 +14,13 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// wsTimings shortens a connection's timings for one test.
-func wsTimings(t *testing.T, ping, pong, write time.Duration) {
-	t.Helper()
-	p, o, w := wsPingEvery, wsPongWait, wsWriteTimeout
-	wsPingEvery, wsPongWait, wsWriteTimeout = ping, pong, write
-	t.Cleanup(func() { wsPingEvery, wsPongWait, wsWriteTimeout = p, o, w })
-}
-
 // wsServe is a server that streams feed to its one client, and closes ended
 // when it has let go of it.
-func wsServe(t *testing.T, feed <-chan *redis.Message) (url string, ended <-chan struct{}) {
+func wsServe(t *testing.T, timings wsTimings, feed <-chan *redis.Message) (url string, ended <-chan struct{}) {
 	t.Helper()
 	done := make(chan struct{})
 	h := NewRealtimeHandler(nil, nil)
+	h.timings = timings
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := h.newUpgrader()
 		conn, err := u.Upgrade(w, r, nil)
@@ -50,9 +43,8 @@ func value(tag, v int, pad string) *redis.Message {
 // with two writers the library panics ("concurrent write to websocket
 // connection") and the race detector complains.
 func TestWebSocketHasOneWriter(t *testing.T) {
-	wsTimings(t, time.Millisecond, 5*time.Second, 5*time.Second)
 	feed := make(chan *redis.Message)
-	url, ended := wsServe(t, feed)
+	url, ended := wsServe(t, wsTimings{ping: time.Millisecond, pong: 5 * time.Second, write: 5 * time.Second}, feed)
 	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -118,9 +110,8 @@ func TestWebSocketHasOneWriter(t *testing.T) {
 // A client that stops reading must not hold up whoever produces the values,
 // and is closed when a write has been stuck for the write timeout.
 func TestWebSocketSlowClient(t *testing.T) {
-	wsTimings(t, 50*time.Millisecond, 10*time.Second, 500*time.Millisecond)
 	feed := make(chan *redis.Message)
-	url, ended := wsServe(t, feed)
+	url, ended := wsServe(t, wsTimings{ping: 50 * time.Millisecond, pong: 10 * time.Second, write: 500 * time.Millisecond}, feed)
 	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -147,13 +138,12 @@ func TestWebSocketSlowClient(t *testing.T) {
 // A client that closes, and one that vanishes without closing, free what
 // they hold even when there is nothing to send them.
 func TestWebSocketGoneClient(t *testing.T) {
-	wsTimings(t, 50*time.Millisecond, 300*time.Millisecond, time.Second)
 	for name, leave := range map[string]func(*websocket.Conn){
 		"closes": func(c *websocket.Conn) { _ = c.Close() },
 		// Nobody reads, so nobody answers the pings either.
 		"vanishes": func(*websocket.Conn) {},
 	} {
-		url, ended := wsServe(t, make(chan *redis.Message))
+		url, ended := wsServe(t, wsTimings{ping: 50 * time.Millisecond, pong: 300 * time.Millisecond, write: time.Second}, make(chan *redis.Message))
 		conn, _, err := websocket.DefaultDialer.Dial(url, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -201,7 +191,7 @@ func TestWebSocketOutbox(t *testing.T) {
 // server's own IP, or behind HTTPS on the plant's network, they never came.
 func TestWebSocketFromTheServersOwnPages(t *testing.T) {
 	feed := make(chan *redis.Message)
-	url, _ := wsServe(t, feed)
+	url, _ := wsServe(t, wsDefaults, feed)
 	own := "http" + strings.TrimPrefix(url, "ws")
 	conn, _, err := websocket.DefaultDialer.Dial(url, http.Header{"Origin": {own}})
 	if err != nil {
