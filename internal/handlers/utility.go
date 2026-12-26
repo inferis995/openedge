@@ -556,6 +556,10 @@ func (h *UtilityHandler) UpdateDistrict(c *gin.Context) {
 			night_end_min = $7, bucket_min = $8, mnf_threshold_m3h = $9, time_zone = $10, net_tag_id = $11 WHERE id = $1`,
 		d.ID, req.Name, pq.Array(int64s(req.Inputs)), pq.Array(int64s(req.Outputs)), req.Measure, *req.NightStart,
 		*req.NightEnd, *req.BucketMin, req.Threshold, req.TimeZone, netTag); err != nil {
+		if strings.Contains(err.Error(), "duplicate key") {
+			c.JSON(http.StatusConflict, gin.H{"error": "a district with this name exists"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the district"})
 		return
 	}
@@ -952,6 +956,10 @@ func (h *UtilityHandler) UpdatePlant(c *gin.Context) {
 			power_unit = $7, irradiance_tag_id = $8, export_tag_id = $9, export_unit = $10, threshold_wm2 = $11 WHERE id = $1`,
 		p.ID, p.Name, p.PeakKWp, p.EnergyTagID, p.EnergyUnit, p.PowerTagID, p.PowerUnit, p.IrradianceTagID,
 		p.ExportTagID, p.ExportUnit, p.ThresholdWm2); err != nil {
+		if strings.Contains(err.Error(), "duplicate key") {
+			c.JSON(http.StatusConflict, gin.H{"error": "a plant with this name exists"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the plant"})
 		return
 	}

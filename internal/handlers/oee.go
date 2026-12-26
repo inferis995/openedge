@@ -206,9 +206,9 @@ func (h *OEEHandler) measureLines(ctx context.Context, org *int, now time.Time) 
 		if legacyErr != nil || cfg == nil {
 			return out, legacyErr
 		}
-		m, err := h.oeeAt(ctx, cfg, now)
-		if err != nil {
-			return nil, err
+		m, measureErr := h.oeeAt(ctx, cfg, now)
+		if measureErr != nil {
+			return nil, measureErr
 		}
 		s := cfg.live(&m)
 		out.legacy = &s

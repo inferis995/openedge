@@ -186,6 +186,7 @@ var readingPosts = map[string]bool{
 	"/api/engineering/haystack/preview":           true,
 	"/api/engineering/rename/preview":             true,
 	"/api/engineering/delete/preview":             true,
+	"/api/i3x/v1/properties/values":               true,
 }
 
 // ReadsOnly reports whether a request changes nothing, by its method and the

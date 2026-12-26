@@ -1399,6 +1399,7 @@ func (h *I3XHandler) AcknowledgeAlarm(c *gin.Context) {
 // Returns current values for up to 500 properties in a single request.
 // Request body: {"ids": ["tag-1", "tag-42", ...]}.
 func (h *I3XHandler) BatchReadProperties(c *gin.Context) {
+	audit.Skip(c) // a POST that changes nothing
 	var req struct {
 		IDs []string `json:"ids" binding:"required"`
 	}

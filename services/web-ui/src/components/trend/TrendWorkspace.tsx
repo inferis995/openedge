@@ -19,7 +19,7 @@ import { limitLines, onChart, useLimits, useTrendMarks } from '@/hooks/useTrendM
 import { useSettled, useTrendStats } from '@/hooks/useTrendStats';
 import { namedPens, useTrendTags } from '@/hooks/useTrendTags';
 import { useTrendView } from '@/hooks/useTrendView';
-import { copyText } from '@/lib/clipboard';
+import { copyText } from '@/lib/copyText';
 import { serverNow } from '@/lib/serverClock';
 import { isState } from '@/lib/trendData';
 import { formatInstant, formatValue, formatWindow, zoneOf } from '@/lib/trendFormat';

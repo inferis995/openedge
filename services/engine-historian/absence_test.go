@@ -144,6 +144,35 @@ func TestTheServerWasOff(t *testing.T) {
 	p.rows("from the gateway's memory", 1, "0:5(0,mqtt) 103:6(0,mqtt) 103.001:-(2,offline) 500:6(0,mqtt) 1015:6(1,held)")
 }
 
+// A program that publishes its values itself never says how it is, and its
+// values are not left waiting for that.
+func TestWhichGatewaysNeverSpeak(t *testing.T) {
+	p := newPlant(t)
+	silent := func() string {
+		t.Helper()
+		all, silent, err := p.s.allGateways(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := ""
+		for _, k := range all {
+			out += fmt.Sprintf("%d/%d:%t ", k.org, k.gateway, silent[k])
+		}
+		return out
+	}
+	if got := silent(); got != "1/1:true 2/2:true " {
+		t.Errorf("before anything was heard: %s", got)
+	}
+	p.say("sys/health/1/1", []byte("online"), false).settled()
+	if got := silent(); got != "1/1:false 2/2:true " {
+		t.Errorf("one has spoken: %s", got)
+	}
+	p.again()
+	if got := silent(); got != "1/1:false 2/2:true " {
+		t.Errorf("it had, to the process before: %s", got)
+	}
+}
+
 // A gateway that has said nothing since is news when it does.
 func TestAGatewayNotHeardOfSince(t *testing.T) {
 	var l links

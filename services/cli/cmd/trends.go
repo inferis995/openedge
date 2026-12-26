@@ -255,9 +255,9 @@ func viewData(ctx context.Context, client *api.Client, v *trendView, params url.
 			q[k] = value
 		}
 		setAll(q, "line", line)
-		answer, _, err := client.Fetch(ctx, http.MethodGet, "/api/history/query?"+q.Encode(), nil)
-		if err != nil {
-			return nil, nil, err
+		answer, _, fetchErr := client.Fetch(ctx, http.MethodGet, "/api/history/query?"+q.Encode(), nil)
+		if fetchErr != nil {
+			return nil, nil, fetchErr
 		}
 		answers = append(answers, answer)
 	}

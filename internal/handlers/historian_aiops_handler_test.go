@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -147,9 +148,12 @@ func TestAIopsAnomalies(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	a := r.Anomalies[0]
-	if a.Statistic != "max" || strings.Join(a.Statistics, " ") != "max" || a.Value != 95 || a.Direction != "high" ||
-		a.Bucket != "2026-05-20T08:00:00+02:00" || a.Until != "2026-05-20T09:00:00+02:00" || !strings.HasPrefix(a.At, "2026-05-20T08:00:") || a.ZScore == nil || *a.ZScore < 10 {
+	if a.ZScore == nil || *a.ZScore < 10 || !strings.HasPrefix(a.At, "2026-05-20T08:00:") {
 		t.Errorf("%+v", a)
+	}
+	if got, want := strings.Join(append(a.Statistics, a.Statistic, fmt.Sprint(a.Value), a.Direction, a.Bucket, a.Until), " "),
+		"max max 95 high 2026-05-20T08:00:00+02:00 2026-05-20T09:00:00+02:00"; got != want {
+		t.Errorf("the anomaly is %q, wanted %q", got, want)
 	}
 	if u := r.Baseline.Usual["max"]; u == nil || u.Median < 66 || u.Median > 71 {
 		t.Errorf("the usual highest value: %+v", u)

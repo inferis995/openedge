@@ -131,7 +131,7 @@ func (p *presence) save(now time.Time, sure bool) {
 // writeSafely replaces a small file: after a power cut there is the old one or
 // the new one, whole.
 func writeSafely(path, text string) error {
-	f, err := os.OpenFile(path+".new", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(path+".new", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) //nolint:gosec // in the spool's directory, from the configuration
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func (s *HistorianService) markAbsence(from, to time.Time) bool {
 func (s *HistorianService) wasOff(from, to time.Time) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	gateways, err := s.allGateways(ctx)
+	gateways, silent, err := s.allGateways(ctx)
 	if err != nil {
 		return err
 	}
@@ -241,8 +241,11 @@ func (s *HistorianService) wasOff(from, to time.Time) error {
 			}
 			s.addAll(s.endValue(t, at))
 		}
-		// One that has not been heard of since is taken up when it is.
-		if since, ok := s.links.backSince(k, to.UnixMilli()); ok {
+		// One that has not been heard of since is taken up when it is, unless
+		// it never says how it is: a program that publishes its values itself.
+		if silent[k] {
+			s.resumeLater(k, to.UnixMilli())
+		} else if since, ok := s.links.backSince(k, to.UnixMilli()); ok {
 			back := message{Topic: topics.Health(k.org, k.gateway), Payload: []byte(gatewayhealth.StatusOnline), At: since}
 			if err := s.recordEvent(back); err != nil {
 				s.eventLog.printf("[HISTORIAN] gateway %d is back: %v", k.gateway, err)
@@ -274,21 +277,29 @@ func (l *links) backSince(k linkKey, instant int64) (int64, bool) {
 	return was.since, true
 }
 
-func (s *HistorianService) allGateways(ctx context.Context) ([]linkKey, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.org_id, g.id FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id ORDER BY g.id`)
+// allGateways is every organization's; silent has those whose link was never
+// heard of.
+func (s *HistorianService) allGateways(ctx context.Context) (all []linkKey, silent map[linkKey]bool, err error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT s.org_id, g.id, NOT EXISTS (SELECT 1 FROM system_events e WHERE e.gateway_id = g.id)
+		FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id ORDER BY g.id`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var out []linkKey
+	silent = map[linkKey]bool{}
 	for rows.Next() {
 		var k linkKey
-		if err := rows.Scan(&k.org, &k.gateway); err != nil {
-			return nil, err
+		var never bool
+		if err := rows.Scan(&k.org, &k.gateway, &never); err != nil {
+			return nil, nil, err
 		}
-		out = append(out, k)
+		all = append(all, k)
+		if _, known := s.links.get(k); never && !known {
+			silent[k] = true
+		}
 	}
-	return out, rows.Err()
+	return all, silent, rows.Err()
 }
 
 // storedWithin is each tag's last row between two instants.

@@ -15,7 +15,7 @@ const SRC = join(ROOT, 'src');
 // pen, drawn as they picked it.
 const COLOUR_IS_DATA = [
     'components/synoptics/', 'pages/SynopticEditorPage.tsx', 'types/', 'lib/color.ts', 'hooks/useChartTheme.ts',
-    'hooks/useOrgTheme.ts', 'components/icons/', 'components/historian/PenPanel.tsx',
+    'hooks/useOrgTheme.ts', 'components/icons/',
 ];
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 

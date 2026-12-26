@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import i18n from '@/i18n';
+import { formatLocale } from '@/lib/historyFormat';
 import { useThemeStore } from '@/stores/useThemeStore';
 
 /** The colours a chart needs, from the design tokens of the theme on screen. */
@@ -80,10 +82,12 @@ export function chartBase(c: ChartTheme) {
 
 /** An axis styled for the theme; merge with the axis' own settings. */
 export function themedAxis<T extends object>(c: ChartTheme, axis: T): T {
+    // ECharts writes 1,500 in every language.
+    const number = 'type' in axis && axis.type === 'value' ? { formatter: (v: number) => v.toLocaleString(formatLocale(i18n.language)) } : {};
     const a = axis as { axisLabel?: object; axisLine?: object; splitLine?: object; nameTextStyle?: object };
     return {
         ...axis,
-        axisLabel: { color: c.muted, fontSize: 13, ...a.axisLabel },
+        axisLabel: { color: c.muted, fontSize: 13, ...number, ...a.axisLabel },
         axisLine: { lineStyle: { color: c.grid }, ...a.axisLine },
         splitLine: { lineStyle: { color: c.grid }, ...a.splitLine },
         nameTextStyle: { color: c.muted, fontSize: 13, ...a.nameTextStyle },
