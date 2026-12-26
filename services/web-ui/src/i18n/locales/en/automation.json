@@ -101,7 +101,6 @@
         "override_hint": "The value is written at once. The schedule holds until the end, then resumes. The override is kept in the audit log.",
         "override_partial": "Override recorded, but some writes failed: see the log",
         "override_title": "Override \"{{name}}\"",
-        "pick_org": "Select an organization first.",
         "priority": "Priority",
         "problem_bad_time": "Invalid time: {{at}}.",
         "problem_duplicate": "Two changes at the same time: {{at}}.",

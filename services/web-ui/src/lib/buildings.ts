@@ -31,7 +31,8 @@ export function money(v: number | null | undefined, lang: string, currency = 'EU
 /** A number with at most `dec` decimals, or a dash. */
 export function num(v: number | null | undefined, lang: string, dec = 1): string {
     if (v === null || v === undefined || Number.isNaN(v)) return '–';
-    return v.toLocaleString(lang, { maximumFractionDigits: dec });
+    // Less than half of the last decimal is zero, not "-0".
+    return (Math.abs(v) < 0.5 * 10 ** -dec ? 0 : v).toLocaleString(lang, { maximumFractionDigits: dec });
 }
 
 export const PRIORITY_ORDER: WOPriority[] = ['urgent', 'high', 'medium', 'low'];

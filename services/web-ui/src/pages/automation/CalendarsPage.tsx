@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from '@/components/icons';
 
 import { automationApi, type AutomationCalendar, type CalendarEntry, type EntryKind } from '@/api/automation';
+import { PickOrg } from '@/components/buildings/common';
 import { AddRow, FormSection, MissingNote } from '@/components/sequences/common';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
@@ -210,7 +211,7 @@ export default function CalendarsPage() {
     const [editing, setEditing] = useState<AutomationCalendar | null | undefined>(undefined);
     const [year, setYear] = useState(new Date().getFullYear());
     const list = useQuery({ queryKey: ['automation-calendars', selectedOrgId], queryFn: automationApi.calendars, enabled: !!selectedOrgId });
-    if (!selectedOrgId) return <EmptyState icon={CalendarDays} title={t('auto.calendars_title')} description={t('auto.pick_org')} />;
+    if (!selectedOrgId) return <PickOrg title={t('auto.calendars_title')} />;
     const rows = list.data ?? [];
     const create = isAdmin && <Button onClick={() => setEditing(null)}><Plus size={16} />{t('auto.new_calendar')}</Button>;
     return (

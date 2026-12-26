@@ -13,6 +13,7 @@ import { Field } from '@/components/ui/field';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { gatewayText } from '@/lib/forecastUi';
 import { cn } from '@/lib/utils';
 import { ExpressionView } from './ExpressionView';
 import { formatFigure } from './format';
@@ -26,7 +27,7 @@ function useTagOptions(excludeTagId?: number) {
         for (const tg of tags) count.set((tg.alias ?? '').toLowerCase(), (count.get((tg.alias ?? '').toLowerCase()) ?? 0) + 1);
         return tags.filter((tg) => tg.id !== excludeTagId).map((tg) => ({
             ref: tagReference(tg.alias ?? '', tg.id, (count.get((tg.alias ?? '').toLowerCase()) ?? 0) <= 1),
-            label: `${tg.alias || tg.code}${tg.gateway_name ? ` (${tg.gateway_name})` : ''}`,
+            label: `${tg.alias || tg.code}${tg.gateway_name ? ` (${gatewayText(tg.gateway_name)})` : ''}`,
             unit: (tg as { eu_unit?: string }).eu_unit ?? '',
         }));
     }, [tags, excludeTagId]);

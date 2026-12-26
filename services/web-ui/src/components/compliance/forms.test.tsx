@@ -3,10 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { complianceApi, haccpApi, type Deviation } from '@/api/compliance';
+import { complianceApi, haccpApi, type CCP, type Deviation } from '@/api/compliance';
 import i18n from '@/i18n';
 import CorrectiveDialog from './CorrectiveDialog';
 import LegalHolds from './LegalHolds';
+import VerificationDialog from './VerificationDialog';
 
 vi.mock('@/components/automation/common', () => ({
     TagsField: ({ onChange }: { onChange: (ids: number[]) => void }) => <button type="button" onClick={() => onChange([12])}>pick tag</button>,
@@ -42,5 +43,19 @@ describe('compliance forms', () => {
         fireEvent.change(screen.getByLabelText('Dati'), { target: { value: 'all' } });
         fireEvent.click(screen.getByRole('button', { name: 'Metti il blocco' }));
         await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Verifica', data_class: 'all', tag_ids: [] })));
+    });
+
+    it('wants to know what was wrong with a check that failed', async () => {
+        const add = vi.spyOn(haccpApi, 'addVerification').mockResolvedValue({});
+        const onClose = vi.fn();
+        render(wrap(<VerificationDialog ccps={[{ id: 1, name: 'A' }, { id: 2, name: 'B' }] as CCP[]} point={2} onClose={onClose} />));
+        const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Registra la verifica' });
+        expect(save.disabled).toBe(false);
+        fireEvent.change(screen.getByLabelText('Esito'), { target: { value: 'not_ok' } });
+        expect(save.disabled).toBe(true);
+        fireEvent.change(screen.getByLabelText('Nota'), { target: { value: 'segna 2 °C in più' } });
+        fireEvent.click(save);
+        await waitFor(() => expect(add).toHaveBeenCalledWith({ ccp_id: 2, kind: 'record_review', result: 'not_ok', note: 'segna 2 °C in più' }));
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
     });
 });

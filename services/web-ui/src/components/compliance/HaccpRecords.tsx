@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ClipboardCheck } from '@/components/icons';
+import { AlertTriangle, ClipboardCheck, Plus } from '@/components/icons';
 
 import { haccpApi, type HACCPRecord } from '@/api/compliance';
 import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { DataTablePagination } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterChip, Toolbar } from '@/components/ui/filters';
@@ -19,6 +20,7 @@ import { fmtTime, fmtWhen } from '@/lib/mesFormat';
 import { fmtLimits, fmtReading, fmtSpan } from './haccpText';
 import PrintSheet from './PrintSheet';
 import { usePrinting } from './usePrinting';
+import VerificationDialog from './VerificationDialog';
 
 const None = () => <span className="text-muted-foreground">–</span>;
 
@@ -30,6 +32,7 @@ export default function HaccpRecords() {
     const [point, setPoint] = useState('');
     const [onlyOut, setOnlyOut] = useState(false);
     const [gapsOpen, setGapsOpen] = useState(false);
+    const [verifying, setVerifying] = useState(false);
     const { data: list, isLoading, error, refetch } = useQuery({ queryKey: ['haccp-records'], queryFn: () => haccpApi.records(), refetchInterval: 30_000 });
     const { data: gaps = [] } = useQuery({ queryKey: ['haccp-gaps'], queryFn: haccpApi.gaps });
     const { data: vers = [] } = useQuery({ queryKey: ['haccp-verifications'], queryFn: haccpApi.verifications });
@@ -114,9 +117,9 @@ export default function HaccpRecords() {
                     </div>
                 </QueryState>
             </div>
-            {vers.length > 0 && (
-                <Section title={t('haccp.verifications')}>
-                    <div className="rounded-lg border bg-card">
+            {ccps.length > 0 && (
+                <Section title={t('haccp.verifications')} description={t('haccp.ver.help')} actions={<Button size="sm" variant="outline" onClick={() => setVerifying(true)}><Plus className="size-4" aria-hidden /> {t('haccp.ver.new')}</Button>}>
+                    {vers.length === 0 ? <p className="rounded-lg border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('haccp.ver.none')}</p> : <div className="rounded-lg border bg-card">
                         <Table>
                             <TableHeader><TableRow>
                                 <TableHead>{t('compliance.when')}</TableHead><TableHead>{t('haccp.ccp')}</TableHead><TableHead>{t('haccp.kind_label')}</TableHead>
@@ -135,9 +138,10 @@ export default function HaccpRecords() {
                                 ))}
                             </TableBody>
                         </Table>
-                    </div>
+                    </div>}
                 </Section>
             )}
+            {verifying && <VerificationDialog ccps={ccps} point={point ? Number(point) : undefined} onClose={() => setVerifying(false)} />}
             {printing && <PrintSheet title={t('compliance.record_type.haccp_log')} facts={[[t('haccp.ccp'), point ? nameOf(Number(point)) : t('haccp.all_points')], [t('haccp.tab.records'), shown.length], [t('haccp.gaps_label'), gaps.length]]}>{table(shown)}</PrintSheet>}
         </div>
     );

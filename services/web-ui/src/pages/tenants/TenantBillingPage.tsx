@@ -100,7 +100,7 @@ function StatementView({ st }: { st: Statement }) {
                                             </span>
                                             {/* A phone has two figures per item: how much and what it costs. */}
                                             <span className="block text-xs text-muted-foreground sm:hidden">
-                                                {[l.band && bandName(t, l.band), t('tb.quantity_at', { q: `${num(l.quantity)} ${l.unit ?? ''}`.trim(), price: num(l.price, 5) })].filter(Boolean).join(', ')}
+                                                {[l.band && bandName(t, l.band), t('tb.quantity_at', { q: `${num(l.quantity)} ${l.unit ?? ''}`.trim(), price: num(l.price, 5) }), `${t('tb.vat')} ${l.vat_pct} %`].filter(Boolean).join(', ')}
                                             </span>
                                             {l.estimated && <StatusBadge tone="warning" dot={false}>{t('tb.estimated')}</StatusBadge>}
                                         </div>
@@ -252,17 +252,17 @@ export default function TenantBillingPage() {
                                 <SelectContent>{CYCLES.map((c) => <SelectItem key={c} value={c}>{t(`tb.cycle_${c}`)}</SelectItem>)}</SelectContent>
                             </Select>
                         </Field>
-                        <div className="grid gap-x-4 gap-y-3 max-sm:w-full sm:grid-cols-2">
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-3 max-sm:w-full">
                             <Field label={t('tb.from')} htmlFor="tb-from"><Input id="tb-from" type="date" className="min-w-0 sm:w-40" value={from} onChange={(e) => {
                                 setFrom(e.target.value);
                                 if (cycle !== 'custom' && e.target.value) setTo(periodOf(cycle, e.target.value).to);
                             }} /></Field>
                             <Field label={t('tb.to')} htmlFor="tb-to"><Input id="tb-to" type="date" className="min-w-0 sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
                         </div>
-                        <div className="flex flex-wrap gap-2 max-sm:flex-row-reverse max-sm:justify-end xl:ml-auto">
+                        <div className="flex flex-wrap gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2 xl:ml-auto">
                             <Button variant="outline" onClick={() => void csv()}><Download size={16} aria-hidden />{t('tb.csv')}</Button>
                             <Button variant="outline" disabled={!ready || doPreview.isPending} onClick={() => doPreview.mutate()}>{t('tb.preview')}</Button>
-                            {isAdmin && <Button disabled={!ready || generate.isPending} onClick={() => generate.mutate()}>{t('tb.generate')}</Button>}
+                            {isAdmin && <Button className="max-sm:order-first max-sm:col-span-2" disabled={!ready || generate.isPending} onClick={() => generate.mutate()}>{t('tb.generate')}</Button>}
                         </div>
                         {!site && <p className="basis-full text-sm text-muted-foreground">{t('tb.need_site')}</p>}
                     </div>

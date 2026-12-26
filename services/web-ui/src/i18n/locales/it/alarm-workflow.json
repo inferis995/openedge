@@ -175,7 +175,8 @@
             "none_fleeting": "Nessun allarme fugace nel periodo.",
             "stale_desc": "Se resta sempre acceso non avvisa più: va risolto, oppure la soglia va cambiata.",
             "none_stale": "Nessun allarme è attivo da troppo tempo.",
-            "none_period": "Nessun allarme nel periodo."
+            "none_period": "Nessun allarme nel periodo.",
+            "fleeting_total": "Nel periodo: {{n}}."
         },
         "esc": {
             "title": "Escalation e reperibilità",

@@ -6,6 +6,7 @@ import type { TFunction } from 'i18next';
 import { AlertTriangle, CalendarClock, Pencil, Plus, Trash2 } from '@/components/icons';
 
 import { automationApi, type ProgramException, type ProgramValue, type Schedule } from '@/api/automation';
+import { PickOrg } from '@/components/buildings/common';
 import { DayPlan, WeekInWords, type PlanRow } from '@/components/automation/DayPlan';
 import { RunsTable, ValueInput } from '@/components/automation/common';
 import { ScheduleEditor } from '@/components/automation/ScheduleEditor';
@@ -27,6 +28,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
+import { livePoll } from '@/lib/livePoll';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { previewDays, programValues, RUN_TONE, weekBlocks, WEEKDAYS, zonedNow } from '@/lib/automation';
 import { confirmAction } from '@/lib/confirm';
@@ -62,7 +64,7 @@ function useWhen() {
 function WeekSection({ s, fmt }: { s: Schedule; fmt: (v: ProgramValue | null | undefined) => string }) {
     const { t, i18n } = useTranslation();
     const [view, setView] = useState<'week' | 'next'>('week');
-    const preview = useQuery({ queryKey: ['automation-preview', s.id], queryFn: () => automationApi.preview(s.id), refetchInterval: 60_000 });
+    const preview = useQuery({ queryKey: ['automation-preview', s.id], queryFn: () => automationApi.preview(s.id), refetchInterval: livePoll(60_000) });
     const now = zonedNow(s.zone);
     const values = programValues(s);
     // 1 January 2024 is a Monday.
@@ -222,8 +224,8 @@ function ScheduleDetail({ id }: { id: number }) {
     const isAdmin = useAuthStore((st) => st.isAdmin());
     const [editing, setEditing] = useState(false);
     const [overriding, setOverriding] = useState(false);
-    const q = useQuery({ queryKey: ['automation-schedule', id], queryFn: () => automationApi.schedule(id), refetchInterval: 15_000 });
-    const runs = useQuery({ queryKey: ['automation-runs', 'schedule', id], queryFn: () => automationApi.runs({ kind: 'schedule', ref_id: id, limit: 50 }), refetchInterval: 15_000 });
+    const q = useQuery({ queryKey: ['automation-schedule', id], queryFn: () => automationApi.schedule(id), refetchInterval: livePoll(15_000) });
+    const runs = useQuery({ queryKey: ['automation-runs', 'schedule', id], queryFn: () => automationApi.runs({ kind: 'schedule', ref_id: id, limit: 50 }), refetchInterval: livePoll(15_000) });
     const { data: tags = [] } = useOrgTags();
     const refresh = () => {
         qc.invalidateQueries({ queryKey: ['automation-schedule', id] });
@@ -371,8 +373,8 @@ export default function SchedulesPage() {
     const { selectedOrgId } = useNavigationStore();
     const isAdmin = useAuthStore((st) => st.isAdmin());
     const [creating, setCreating] = useState(false);
-    const list = useQuery({ queryKey: ['automation-schedules', selectedOrgId], queryFn: automationApi.schedules, enabled: !!selectedOrgId && !id, refetchInterval: 15_000 });
-    if (!selectedOrgId) return <EmptyState icon={CalendarClock} title={t('auto.schedules_title')} description={t('auto.pick_org')} />;
+    const list = useQuery({ queryKey: ['automation-schedules', selectedOrgId], queryFn: automationApi.schedules, enabled: !!selectedOrgId && !id, refetchInterval: livePoll(15_000) });
+    if (!selectedOrgId) return <PickOrg title={t('auto.schedules_title')} />;
     if (id) return <ScheduleDetail id={Number(id)} />;
     const rows = list.data ?? [];
     const create = isAdmin && <Button onClick={() => setCreating(true)}><Plus size={16} />{t('auto.new_schedule')}</Button>;

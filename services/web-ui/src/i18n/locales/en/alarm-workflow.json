@@ -175,7 +175,8 @@
             "none_fleeting": "No fleeting alarm in the period.",
             "stale_desc": "An alarm that is always on warns nobody: solve it or change its threshold.",
             "none_stale": "No alarm has been active for too long.",
-            "none_period": "No alarm in the period."
+            "none_period": "No alarm in the period.",
+            "fleeting_total": "In the period: {{n}}."
         },
         "esc": {
             "title": "Escalation and on-call",

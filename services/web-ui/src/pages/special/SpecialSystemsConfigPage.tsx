@@ -10,6 +10,7 @@ import { ListDetail, PickOrg } from '@/components/buildings/common';
 import { Choice, Group } from '@/components/buildings/form';
 import { SiteSelect } from '@/components/buildings/SiteSelect';
 import { useOrgSites } from '@/components/buildings/useOrgSites';
+import { MissingNote } from '@/components/sequences/common';
 import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -30,6 +31,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { livePoll } from '@/lib/livePoll';
 import { POINT_STATES, SYSTEM_KINDS, safeLink } from '@/lib/specialSystems';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -150,6 +152,7 @@ function SystemEditor({ initial, onClose }: { initial: SpecialSystem; onClose: (
                     </Group>
                 </div>
                 <DialogFooter>
+                    <MissingNote fields={[!s.name.trim() && t('ss.name'), !s.site_id && t('ss.site')]} />
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button disabled={!s.name.trim() || !s.site_id || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
                 </DialogFooter>
@@ -201,6 +204,7 @@ function PointEditor({ initial, cameras, onClose }: { initial: Point; cameras: C
                     </Group>
                 </div>
                 <DialogFooter>
+                    <MissingNote fields={[!(p.name.trim() || p.code.trim()) && t('ss.name')]} />
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button disabled={!(p.name.trim() || p.code.trim()) || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
                 </DialogFooter>
@@ -252,7 +256,7 @@ function SystemDetail({ id, isAdmin, cameras, onEdit }: { id: number; isAdmin: b
     const { t } = useTranslation();
     const qc = useQueryClient();
     const { data: tags = [] } = useOrgTags();
-    const q = useQuery({ queryKey: ['special-system', id], queryFn: () => specialSystemsApi.system(id), refetchInterval: 10_000 });
+    const q = useQuery({ queryKey: ['special-system', id], queryFn: () => specialSystemsApi.system(id), refetchInterval: livePoll(10_000) });
     const [point, setPoint] = useState<Point | null>(null);
     const [trying, setTrying] = useState(false);
     const command = useMutation({ mutationFn: (key: string) => specialSystemsApi.command(id, key), onSuccess: () => showApiSuccess(t('ss.command_sent')), onError: (e) => showApiError(e) });
@@ -369,10 +373,10 @@ function SystemsTab({ site, setSite, isAdmin, cameras }: { site: number; setSite
                                 <TableHeader><TableRow><TableHead>{t('ss.system')}</TableHead><TableHead className="text-right">{t('ss.points')}</TableHead></TableRow></TableHeader>
                                 <TableBody>
                                     {rows.map((s) => (
-                                        <TableRow key={s.id} className={cn('cursor-pointer', s.id === shown.id && 'xl:bg-muted')} onClick={() => setPicked(s.id ?? null)}>
+                                        <TableRow key={s.id} className={cn('cursor-pointer', s.id === shown.id && 'xl:bg-primary/8 xl:hover:bg-primary/8')} onClick={() => setPicked(s.id ?? null)}>
                                             <TableCell>
-                                                <button type="button" className="text-left" aria-pressed={s.id === shown.id} onClick={(e) => { e.stopPropagation(); setPicked(s.id ?? null); }}>
-                                                    <span className="font-semibold">{s.name}</span>
+                                                <button type="button" className="group text-left" aria-pressed={s.id === shown.id} onClick={(e) => { e.stopPropagation(); setPicked(s.id ?? null); }}>
+                                                    <span className="font-medium group-hover:underline">{s.name}</span>
                                                     <span className="block text-xs text-muted-foreground">{t(`ss.kind.${s.kind}`)}{!s.enabled && `, ${t('ss.disabled_system').toLowerCase()}`}</span>
                                                 </button>
                                             </TableCell>
@@ -463,6 +467,7 @@ function CamerasTab({ site, setSite, isAdmin }: { site: number; setSite: (id: nu
                             <Field className="sm:col-span-2" label={t('ss.stream_url')} htmlFor="cam-stream" optional hint={t('ss.stream_hint')}><Input id="cam-stream" type="url" className="font-mono" placeholder="rtsp://" value={c.stream_url} onChange={(e) => setC({ ...c, stream_url: e.target.value })} /></Field>
                         </div>
                         <DialogFooter>
+                            <MissingNote fields={[!c.name.trim() && t('ss.name'), !c.site_id && t('ss.site')]} />
                             <Button variant="outline" onClick={() => setC(null)}>{t('common.cancel')}</Button>
                             <Button disabled={!c.name.trim() || !c.site_id || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
                         </DialogFooter>

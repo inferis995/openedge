@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Clapperboard, History, Pencil, Play, Plus, Trash2 } from '@/components/icons';
 
 import { automationApi, type ProgramValue, type Scene, type SceneStep, type ValueType } from '@/api/automation';
+import { PickOrg } from '@/components/buildings/common';
 import { RunsTable, TagPicker, ValueInput } from '@/components/automation/common';
 import { useOrgTags } from '@/components/automation/useOrgTags';
 import { AddRow, FormSection, MissingNote, SwitchLine } from '@/components/sequences/common';
@@ -18,6 +19,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton, QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { livePoll } from '@/lib/livePoll';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { fmtWhen } from '@/lib/mesFormat';
@@ -191,8 +193,8 @@ export default function ScenesPage() {
     const isAdmin = useAuthStore((st) => st.isAdmin());
     const [editing, setEditing] = useState<Scene | null | undefined>(undefined);
     const [logOf, setLogOf] = useState<Scene | null>(null);
-    const list = useQuery({ queryKey: ['automation-scenes', selectedOrgId], queryFn: automationApi.scenes, enabled: !!selectedOrgId, refetchInterval: 15_000 });
-    if (!selectedOrgId) return <EmptyState icon={Clapperboard} title={t('auto.scenes_title')} description={t('auto.pick_org')} />;
+    const list = useQuery({ queryKey: ['automation-scenes', selectedOrgId], queryFn: automationApi.scenes, enabled: !!selectedOrgId, refetchInterval: livePoll(15_000) });
+    if (!selectedOrgId) return <PickOrg title={t('auto.scenes_title')} />;
     const rows = list.data ?? [];
     const create = isAdmin && <Button onClick={() => setEditing(null)}><Plus size={16} />{t('auto.new_scene')}</Button>;
     return (
@@ -207,7 +209,7 @@ export default function ScenesPage() {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t('auto.name')}</TableHead><TableHead>{t('auto.writes')}</TableHead><TableHead>{t('auto.log_status')}</TableHead>
-                                    <TableHead>{t('auto.on_deactivate')}</TableHead><TableHead />
+                                    <TableHead>{t('auto.on_deactivate')}</TableHead><TableHead aria-label={t('common.actions')} />
                                 </TableRow>
                             </TableHeader>
                             <TableBody>{rows.map((s) => <SceneRow key={s.id} s={s} isAdmin={isAdmin} onEdit={() => setEditing(s)} onLog={() => setLogOf(s)} />)}</TableBody>

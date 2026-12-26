@@ -229,7 +229,7 @@ export default function AlarmKpiPage() {
 
                     <PointTable title={t('alarmwf.kpi.chattering_list')} description={t('alarmwf.kpi.chattering_desc')} rows={k.chattering} empty={t('alarmwf.kpi.none_chattering')}
                         extra={{ label: t('alarmwf.kpi.max_in_window'), value: (p) => (p.max_in_window === undefined ? '–' : num(p.max_in_window)) }} />
-                    <PointTable title={t('alarmwf.kpi.fleeting_list')} description={t('alarmwf.kpi.fleeting_desc')} rows={k.fleeting} empty={t('alarmwf.kpi.none_fleeting')} />
+                    <PointTable title={t('alarmwf.kpi.fleeting_list')} description={`${t('alarmwf.kpi.fleeting_desc')} ${t('alarmwf.kpi.fleeting_total', { n: num(k.fleeting_count) })}`} rows={k.fleeting} empty={t('alarmwf.kpi.none_fleeting')} />
                     <PointTable title={t('alarmwf.kpi.stale_list')} description={t('alarmwf.kpi.stale_desc')} rows={k.stale} empty={t('alarmwf.kpi.none_stale')}
                         extra={{ label: t('alarmwf.kpi.since'), value: (p) => when(p.since) }} />
 

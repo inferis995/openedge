@@ -640,7 +640,7 @@
         text-align: left;
         white-space: normal;
     }
-    table.responsive-table tbody td[data-card="title"] .text-muted-foreground {
+    table.responsive-table tbody td[data-card="title"] .text-muted-foreground:not(.text-xs) {
         font-size: 0.875rem;
         font-weight: 400;
     }

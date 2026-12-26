@@ -290,8 +290,8 @@ function RiskCell({ tag }: { tag: ForecastOverviewTag }) {
 function StatusCell({ tag }: { tag: ForecastOverviewTag }) {
     const { t } = useTranslation();
     const s = shownStatus(tag.status, tag.stable);
-    if (s === 'error') return <StatusBadge tone="warning">{t('forecast.status_error')}</StatusBadge>;
-    return <span className={cn(tag.status !== 'ok' && 'text-muted-foreground')}>{t(`forecast.status_${s}`)}</span>;
+    if (s === 'error') return <span title={tag.reason}><StatusBadge tone="warning">{t('forecast.status_error')}</StatusBadge></span>;
+    return <span title={tag.reason} className={cn(tag.status !== 'ok' && 'text-muted-foreground')}>{t(`forecast.status_${s}`)}</span>;
 }
 
 /** How much better than repeating the last value, as a bar: 0 to 100%. */

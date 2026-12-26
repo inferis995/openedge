@@ -101,7 +101,6 @@
         "override_hint": "Il valore viene scritto subito. Il programma si ferma fino alla scadenza, poi riprende. La forzatura resta nel registro delle attività.",
         "override_partial": "Forzatura registrata, ma alcune scritture non sono riuscite: vedi il registro",
         "override_title": "Forza «{{name}}»",
-        "pick_org": "Seleziona prima un'organizzazione.",
         "priority": "Priorità",
         "problem_bad_time": "Orario non valido: {{at}}.",
         "problem_duplicate": "Due cambi alla stessa ora: {{at}}.",

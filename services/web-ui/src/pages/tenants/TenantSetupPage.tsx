@@ -25,13 +25,13 @@ import { useOrgTags } from '@/components/automation/useOrgTags';
 import { PickOrg } from '@/components/buildings/common';
 import { Choice, Group } from '@/components/buildings/form';
 import { SiteSelect } from '@/components/buildings/SiteSelect';
+import { MissingNote } from '@/components/sequences/common';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { toLocalInput } from '@/lib/buildings';
 import { confirmAction } from '@/lib/confirm';
 import { fmtDay, fmtWhen } from '@/lib/mesFormat';
 import { money, sharesTotal } from '@/lib/tenantBilling';
-import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { bandName } from './bandName';
@@ -51,8 +51,11 @@ function UtilitySelect({ value, onChange }: { value: Utility; onChange: (u: Util
     return <Choice label={t('tb.utility_label')} value={value} onChange={(v) => onChange(v as Utility)} items={UTILITIES.map((u) => ({ value: u, label: t(`tb.utility.${u}`) }))} />;
 }
 
-function EditDialog({ title, description, onClose, onSave, saving, valid = true, children }: {
-    title: string; description?: string; onClose: () => void; onSave: () => void; saving: boolean; valid?: boolean; children: ReactNode;
+function EditDialog({ title, description, onClose, onSave, saving, missing = [], valid = true, children }: {
+    title: string; description?: string; onClose: () => void; onSave: () => void; saving: boolean;
+    /** What is still to be filled in, by name. */
+    missing?: (string | false)[];
+    valid?: boolean; children: ReactNode;
 }) {
     const { t } = useTranslation();
     return (
@@ -61,8 +64,9 @@ function EditDialog({ title, description, onClose, onSave, saving, valid = true,
                 <DialogHeader><DialogTitle>{title}</DialogTitle>{description && <DialogDescription>{description}</DialogDescription>}</DialogHeader>
                 <div className="grid gap-5">{children}</div>
                 <DialogFooter>
+                    <MissingNote fields={missing} />
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button disabled={!valid || saving} onClick={onSave}>{t('common.save')}</Button>
+                    <Button disabled={!valid || missing.some(Boolean) || saving} onClick={onSave}>{t('common.save')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -151,7 +155,7 @@ function TenantsTab({ site, setSite, isAdmin }: TabProps) {
         <ListShell site={site} setSite={setSite} query={list} icon={Users} empty={t('tb.no_tenants')} emptyHint={t('tb.no_tenants_hint')} addLabel={t('tb.new_tenant')}
             add={isAdmin ? () => setE({ site_id: site, name: '', vat_number: '', fiscal_code: '', contact_name: '', email: '', phone: '', address: '', contract_from: '', contract_to: '', billing_cycle: 'monthly', notes: '', active: true }) : undefined}
             dialog={e && (
-                <EditDialog title={e.id ? t('tb.edit_tenant') : t('tb.new_tenant')} onClose={() => setE(null)} onSave={() => save.mutate(e)} saving={save.isPending} valid={!!e.name.trim() && !!e.site_id}>
+                <EditDialog title={e.id ? t('tb.edit_tenant') : t('tb.new_tenant')} onClose={() => setE(null)} onSave={() => save.mutate(e)} saving={save.isPending} missing={[!e.name.trim() && t('tb.name'), !e.site_id && t('tb.site')]}>
                     <Group title={t('tb.group_company')}>
                         <Field label={t('tb.name')} htmlFor="tn-name"><Input id="tn-name" value={e.name} onChange={(ev) => set({ name: ev.target.value })} /></Field>
                         <Field label={t('tb.site')}><SiteSelect value={e.site_id} onChange={(v) => set({ site_id: v })} className="w-full" /></Field>
@@ -206,7 +210,7 @@ function UnitsTab({ site, setSite, isAdmin }: TabProps) {
         <ListShell site={site} setSite={setSite} query={list} icon={DoorOpen} empty={t('tb.no_units')} emptyHint={t('tb.no_units_hint')} addLabel={t('tb.new_unit')}
             add={isAdmin ? () => setE({ site_id: site, tenant_id: null, name: '', floor: '', area_m2: 0, notes: '' }) : undefined}
             dialog={e && (
-                <EditDialog title={e.id ? t('tb.edit_unit') : t('tb.new_unit')} onClose={() => setE(null)} onSave={() => save.mutate(e)} saving={save.isPending} valid={!!e.name.trim() && !!e.site_id}>
+                <EditDialog title={e.id ? t('tb.edit_unit') : t('tb.new_unit')} onClose={() => setE(null)} onSave={() => save.mutate(e)} saving={save.isPending} missing={[!e.name.trim() && t('tb.name'), !e.site_id && t('tb.site')]}>
                     <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                         <Field label={t('tb.name')} htmlFor="un-name"><Input id="un-name" value={e.name} onChange={(ev) => setE({ ...e, name: ev.target.value })} /></Field>
                         <Field label={t('tb.site')}><SiteSelect value={e.site_id} onChange={(v) => setE({ ...e, site_id: v, tenant_id: v === e.site_id ? e.tenant_id : null })} className="w-full" /></Field>
@@ -331,8 +335,8 @@ function MetersTab({ site, setSite, isAdmin }: TabProps) {
                                 <TableCell className="font-medium">{m.name}</TableCell>
                                 <TableCell><div>{m.utility ? t(`tb.utility.${m.utility}`) : <Missing />}{!!m.utility && !m.configured && <span className="block text-xs text-muted-foreground">{t('tb.default')}</span>}</div></TableCell>
                                 <TableCell><div>{m.tag_id ? tagName(m.tag_id) : t('tb.manual_only')}{!!m.tag_id && <span className="block text-xs text-muted-foreground">{t(`energy.meters.modes.${m.mode}`, { defaultValue: m.mode })}</span>}</div></TableCell>
-                                <TableCell className={cn('text-right', m.multiplier === 1 && 'max-sm:hidden!')}>{m.multiplier.toLocaleString(i18n.language)}</TableCell>
-                                <TableCell className={cn('text-right', !m.rollover_at && 'max-sm:hidden!')}>{m.rollover_at ? m.rollover_at.toLocaleString(i18n.language) : <Missing />}</TableCell>
+                                <TableCell className="text-right">{m.multiplier.toLocaleString(i18n.language)}</TableCell>
+                                <TableCell className="text-right">{m.rollover_at ? m.rollover_at.toLocaleString(i18n.language) : <Missing />}</TableCell>
                                 <TableCell className="text-right"><RowActions label={m.name} actions={actions} /></TableCell>
                             </TableRow>
                         );
@@ -371,7 +375,6 @@ function RulesTab({ site, setSite, isAdmin }: TabProps) {
     const pctText = (v: number) => `${v.toLocaleString(i18n.language, { maximumFractionDigits: 2 })} %`;
     const toggle = (ids: number[], id: number) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
     const shares = e ? sharesTotal(e.shares) : { total: 0, ok: true };
-    const valid = !!e && !!e.name.trim() && !!e.site_id && e.plus.length > 0 && (e.method !== 'shares' || shares.ok);
     // The filter above the list may show every site: a rule takes only what is on its own.
     const siteMeters = (meters.data ?? []).filter((m) => !e?.site_id || m.site_id === e.site_id);
     const siteTenants = (tenants.data ?? []).filter((x) => !e?.site_id || x.site_id === e.site_id);
@@ -379,7 +382,8 @@ function RulesTab({ site, setSite, isAdmin }: TabProps) {
         <ListShell site={site} setSite={setSite} query={list} icon={Percent} empty={t('tb.no_rules')} emptyHint={t('tb.rules_hint')} addLabel={t('tb.new_rule')}
             add={isAdmin ? () => setE({ site_id: site, name: '', utility: 'electricity', plus: [], minus: [], method: 'shares', shares: [], tenant_ids: [], include_vacant: false, enabled: true, notes: '' }) : undefined}
             dialog={e && (
-                <EditDialog title={e.id ? t('tb.edit_rule') : t('tb.new_rule')} description={t('tb.rules_hint')} onClose={() => setE(null)} onSave={() => save.mutate(e)} saving={save.isPending} valid={valid}>
+                <EditDialog title={e.id ? t('tb.edit_rule') : t('tb.new_rule')} description={t('tb.rules_hint')} onClose={() => setE(null)} onSave={() => save.mutate(e)} saving={save.isPending} valid={e.method !== 'shares' || shares.ok}
+                    missing={[!e.name.trim() && t('tb.name'), !e.site_id && t('tb.site'), e.plus.length === 0 && t('tb.plus')]}>
                     <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                         <Field label={t('tb.name')} htmlFor="rl-name" className="sm:col-span-2"><Input id="rl-name" value={e.name} onChange={(ev) => setE({ ...e, name: ev.target.value })} /></Field>
                         <Field label={t('tb.site')}><SiteSelect value={e.site_id} onChange={(v) => setE(v === e.site_id ? e : { ...e, site_id: v, plus: [], minus: [], shares: [], tenant_ids: [] })} className="w-full" /></Field>
@@ -468,7 +472,7 @@ function TariffsTab({ isAdmin, site, setSite }: TabProps) {
         <ListShell site={site} setSite={setSite} query={query} icon={Receipt} empty={t('tb.no_tariffs')} emptyHint={t('tb.no_tariffs_hint')} addLabel={t('tb.new_tariff')}
             add={isAdmin ? () => setE({ site_id: site || null, name: '', utility: 'electricity', calendar: 'it-arera-f123', holiday_calendar_id: null, prices: { F1: 0, F2: 0, F3: 0 }, fixed_monthly: 0, vat_pct: 22, valid_from: '', valid_to: '', currency: 'EUR' }) : undefined}
             dialog={e && (
-                <EditDialog title={e.id ? t('tb.edit_tariff') : t('tb.new_tariff')} onClose={() => setE(null)} onSave={() => save.mutate(e)} saving={save.isPending} valid={!!e.name.trim()}>
+                <EditDialog title={e.id ? t('tb.edit_tariff') : t('tb.new_tariff')} onClose={() => setE(null)} onSave={() => save.mutate(e)} saving={save.isPending} missing={[!e.name.trim() && t('tb.name')]}>
                     <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                         <Field label={t('tb.name')} htmlFor="tf-name" className="sm:col-span-2"><Input id="tf-name" value={e.name} onChange={(ev) => setE({ ...e, name: ev.target.value })} /></Field>
                         <Field label={t('tb.utility_label')}><UtilitySelect value={e.utility} onChange={(u) => setE({ ...e, utility: u })} /></Field>

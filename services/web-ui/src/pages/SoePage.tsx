@@ -26,6 +26,7 @@ import { InfoTip } from '@/components/verticals/kit';
 import { useSites } from '@/hooks/useSites';
 import { showApiError } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
+import { gatewayText } from '@/lib/forecastUi';
 import { driverLabel } from '@/lib/gatewayDrivers';
 import { formatDelta, formatMicro, isoToLocalInput, localInputToIso } from '@/lib/soe';
 import { severityPriority } from '@/lib/status';
@@ -44,7 +45,7 @@ const EventText = ({ e }: { e: SoeEvent }) => {
     if (e.kind === 'alarm') {
         return (
             <span className="inline-flex items-center gap-1.5">
-                <PriorityMark level={severityPriority(e.severity)} active={e.transition === 'raise'} label={e.severity} className="size-[1.125rem]" />
+                <PriorityMark level={severityPriority(e.severity)} active={e.transition === 'raise'} label={t(`alarmsPage.severity_${(e.severity || '').toLowerCase()}`, { defaultValue: e.severity })} className="size-[1.125rem]" />
                 {t(`soe.transition.${e.transition}`)}{e.message ? `: ${e.message}` : ''}
             </span>
         );
@@ -175,7 +176,7 @@ export default function SoePage() {
                                                             <TableCell>
                                                                 <div className="min-w-0">
                                                                     <div className={e.first_out ? 'font-semibold' : undefined}>{e.tag}</div>
-                                                                    <div className="text-xs text-muted-foreground">{[e.gateway, e.site].filter(Boolean).join(', ')}</div>
+                                                                    <div className="text-xs text-muted-foreground">{[e.gateway && gatewayText(e.gateway), e.site].filter(Boolean).join(', ')}</div>
                                                                 </div>
                                                             </TableCell>
                                                             <TableCell className={e.first_out ? 'font-semibold' : undefined}><span><EventText e={e} /></span></TableCell>
@@ -248,7 +249,7 @@ function SoeTags() {
                                     {rows.map((tg) => (
                                         <TableRow key={tg.id}>
                                             <TableCell className="font-medium">{tg.alias || <span className="font-mono">{tg.code}</span>}</TableCell>
-                                            <TableCell>{tg.gateway}</TableCell>
+                                            <TableCell>{gatewayText(tg.gateway)}</TableCell>
                                             <TableCell>{driverLabel(tg.protocol)}</TableCell>
                                             <TableCell>{t(tg.source_time ? 'soe.device' : 'soe.received')}</TableCell>
                                             <TableCell className="text-right">

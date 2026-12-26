@@ -75,7 +75,7 @@ export function ProductionSection({ tags, tagsError, onRetryTags }: {
                                     <TableBody>
                                         {totals.map(tg => (
                                             <TableRow key={tg.tag_id}>
-                                                <TableCell data-label={t('forecast.col_tag')}>
+                                                <TableCell>
                                                     <div className="min-w-0">
                                                         <div className="break-words font-medium">{tg.alias}</div>
                                                         <div className="text-xs text-muted-foreground">{tg.site_name}, {gatewayText(tg.gateway_name)}</div>
@@ -84,7 +84,7 @@ export function ProductionSection({ tags, tagsError, onRetryTags }: {
                                                 {cols.map(c => {
                                                     const p = tg.periods?.find(x => x.period === c);
                                                     return (
-                                                        <TableCell key={c} data-label={t(`forecast.period_${c}`)} className="text-right">
+                                                        <TableCell key={c} className="text-right">
                                                             {p ? <PeriodValue p={p} kind={tg.kind} unit={tg.unit} compact /> : <span className="text-muted-foreground">–</span>}
                                                         </TableCell>
                                                     );
@@ -133,7 +133,7 @@ function OeeTable({ rows }: { rows: OEEForecast[] }) {
                             const below = !!o.oee && o.target_oee > 0 && o.oee.q50 < o.target_oee;
                             return (
                                 <TableRow key={o.profile_id}>
-                                    <TableCell data-label={t('forecast.oee_profile')}>
+                                    <TableCell>
                                         <div className="min-w-0">
                                             <div className="font-medium">{o.name}</div>
                                             <div className="text-xs text-muted-foreground">
@@ -142,7 +142,7 @@ function OeeTable({ rows }: { rows: OEEForecast[] }) {
                                             </div>
                                         </div>
                                     </TableCell>
-                                    <TableCell data-label={t('forecast.oee_expected')} className="whitespace-nowrap text-right">
+                                    <TableCell className="whitespace-nowrap text-right">
                                         {o.oee ? (
                                             <div>
                                                 <div className={cn('text-base font-semibold', below && 'text-status-warning')}>{pct(o.oee.q50)}</div>
@@ -153,11 +153,11 @@ function OeeTable({ rows }: { rows: OEEForecast[] }) {
                                     <TableCell className="max-sm:hidden" aria-hidden>
                                         {o.oee && <RangeBar value={o.oee.q50} target={o.target_oee > 0 ? o.target_oee : undefined} tone={below ? 'warning' : 'neutral'} />}
                                     </TableCell>
-                                    <TableCell data-label={t('forecast.oee_target')} className="whitespace-nowrap text-right text-muted-foreground"><span>{o.target_oee > 0 ? pct(o.target_oee) : dash}</span></TableCell>
-                                    <TableCell data-label={t('forecast.oee_availability')} className="whitespace-nowrap text-right"><span>{factor(o.availability, o.missing.includes('run_time'))}</span></TableCell>
-                                    <TableCell data-label={t('forecast.oee_performance')} className="whitespace-nowrap text-right"><span>{factor(o.performance)}</span></TableCell>
-                                    <TableCell data-label={t('forecast.oee_quality')} className="whitespace-nowrap text-right"><span>{factor(o.quality, o.missing.includes('good'))}</span></TableCell>
-                                    <TableCell data-label={t('forecast.oee_pieces')} className="whitespace-nowrap text-right">
+                                    <TableCell className="whitespace-nowrap text-right text-muted-foreground"><span>{o.target_oee > 0 ? pct(o.target_oee) : dash}</span></TableCell>
+                                    <TableCell className="whitespace-nowrap text-right"><span>{factor(o.availability, o.missing.includes('run_time'))}</span></TableCell>
+                                    <TableCell className="whitespace-nowrap text-right"><span>{factor(o.performance)}</span></TableCell>
+                                    <TableCell className="whitespace-nowrap text-right"><span>{factor(o.quality, o.missing.includes('good'))}</span></TableCell>
+                                    <TableCell className="whitespace-nowrap text-right">
                                         {o.produced ? (
                                             <div>
                                                 <div>{n(o.produced.q50)}</div>

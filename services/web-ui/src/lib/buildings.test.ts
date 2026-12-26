@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FddFault } from '@/api/buildings';
-import { activeCost, duration, isActive, openSteps, parseRoles, sortFaults } from './buildings';
+import { activeCost, duration, isActive, num, openSteps, parseRoles, sortFaults } from './buildings';
 
 const t0 = Date.parse('2026-06-10T08:00:00Z');
 const iso = (h: number) => new Date(t0 + h * 3600_000).toISOString();
@@ -29,5 +29,11 @@ describe('work orders and forms', () => {
         expect(duration(0.25)).toBe('15 min');
         expect(duration(2)).toBe('2 h');
         expect(duration(2.5)).toBe('2 h 30 min');
+    });
+    it('writes a number, and what rounds to nothing as zero', () => {
+        expect(num(1.26, 'en')).toBe('1.3');
+        expect(num(-0.04, 'en')).toBe('0');
+        expect(num(-0.05, 'en')).toBe('-0.1');
+        expect(num(undefined, 'en')).toBe('–');
     });
 });

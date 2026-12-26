@@ -29,7 +29,9 @@ import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
 import { TagPicker } from '@/components/automation/common';
 import { PickOrg } from '@/components/buildings/common';
 import { SiteSelect } from '@/components/buildings/SiteSelect';
+import { MissingNote } from '@/components/sequences/common';
 import { usePagination } from '@/hooks/useDataTable';
+import { livePoll } from '@/lib/livePoll';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { fmtWhen } from '@/lib/mesFormat';
@@ -141,6 +143,7 @@ function SpaceEditor({ initial, onClose }: { initial: Space; onClose: () => void
                     <label className="flex items-center gap-3 border-t pt-4 text-sm"><Switch checked={s.enabled} onCheckedChange={(v) => set({ enabled: v })} />{t('occ.enabled')}</label>
                 </div>
                 <DialogFooter>
+                    <MissingNote fields={[!s.name.trim() && t('occ.name'), !s.site_id && t('tb.site'), s.sources.some((x) => !x.tag_id) && t('occ.source_tag')]} />
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button disabled={!s.name.trim() || !s.site_id || save.isPending || s.sources.some((x) => !x.tag_id)} onClick={() => {
                         if (s.schedule_id && override.trim() !== '') {
@@ -164,8 +167,8 @@ export default function OccupancyPage() {
     const isAdmin = useAuthStore((st) => st.isAdmin());
     const [site, setSite] = useState(0);
     const [editing, setEditing] = useState<Space | null>(null);
-    const spaces = useQuery({ queryKey: ['occupancy-spaces', selectedOrgId, site], queryFn: () => occupancyApi.spaces(site || undefined), enabled: !!selectedOrgId, refetchInterval: 10_000 });
-    const events = useQuery({ queryKey: ['occupancy-events', selectedOrgId], queryFn: () => occupancyApi.events(), enabled: !!selectedOrgId, refetchInterval: 15_000 });
+    const spaces = useQuery({ queryKey: ['occupancy-spaces', selectedOrgId, site], queryFn: () => occupancyApi.spaces(site || undefined), enabled: !!selectedOrgId, refetchInterval: livePoll(10_000) });
+    const events = useQuery({ queryKey: ['occupancy-events', selectedOrgId], queryFn: () => occupancyApi.events(), enabled: !!selectedOrgId, refetchInterval: livePoll(15_000) });
     const del = useMutation({ mutationFn: (id: number) => occupancyApi.deleteSpace(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['occupancy-spaces'] }), onError: (e) => showApiError(e) });
     const pager = usePagination(events.data ?? [], 10);
     if (!selectedOrgId) return <PickOrg title={t('occ.title')} />;
@@ -257,8 +260,9 @@ export default function OccupancyPage() {
                                                         <TableCell className="whitespace-nowrap">{fmtWhen(e.at)}</TableCell>
                                                         <TableCell className="font-medium">{e.space}</TableCell>
                                                         <TableCell><StatusBadge tone={e.occupied ? 'good' : 'neutral'}>{t(e.occupied ? 'occ.state.occupied' : 'occ.state.vacant')}</StatusBadge></TableCell>
-                                                        <TableCell className="text-right">{e.count}</TableCell>
-                                                        <TableCell className={cn('text-muted-foreground', !automationText(e.detail) && 'max-sm:hidden!')}>{automationText(e.detail) || '–'}</TableCell>
+                                                        {/* A sensor of presence says that somebody is there, not how many. */}
+                                                        <TableCell className="text-right">{e.occupied && !e.count ? <span className="text-muted-foreground">–</span> : e.count}</TableCell>
+                                                        <TableCell className="text-muted-foreground">{automationText(e.detail) || '–'}</TableCell>
                                                     </TableRow>
                                                 ))}
                                             </TableBody>

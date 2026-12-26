@@ -24,6 +24,7 @@ import { gatewaysApi } from '@/api/gateways';
 import { ListDetail, PickOrg } from '@/components/buildings/common';
 import FddRuleDialog from '@/components/buildings/FddRuleDialog';
 import { useFddNames } from '@/components/buildings/useFddNames';
+import { MissingNote } from '@/components/sequences/common';
 import { MachineSelect, TagSelect } from '@/components/mes/common';
 import { confirmAction } from '@/lib/confirm';
 import { persistenceParts } from '@/lib/fddParams';
@@ -154,6 +155,7 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
                 </section>
                 <label className="flex items-center gap-3 border-t pt-4 text-sm"><Switch checked={learning} onCheckedChange={setLearning} />{t('bld.fdd.learning')}</label>
                 <DialogFooter>
+                    <MissingNote fields={[!name && t('bld.name')]} />
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button onClick={() => save.mutate()} disabled={!name || save.isPending}>{t('bld.save')}</Button>
                 </DialogFooter>
@@ -291,7 +293,7 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                                 <TableRow key={r.id}>
                                     <TableCell title={r.condition} className={cn('font-medium', !r.enabled && 'text-muted-foreground')}>{name}</TableCell>
                                     <TableCell>{status(r)}</TableCell>
-                                    <TableCell className="whitespace-nowrap text-right max-sm:hidden!"><span>{num(p.value, lang)} <span className="text-muted-foreground">{t(p.unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds')}</span></span></TableCell>
+                                    <TableCell className="whitespace-nowrap text-right"><span>{num(p.value, lang)} <span className="text-muted-foreground">{t(p.unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds')}</span></span></TableCell>
                                     <TableCell><Switch checked={r.enabled} disabled={!isAdmin} aria-label={t('vx.fdd.toggle_rule', { name })} onCheckedChange={(v) => update.mutate({ key: r.rule_key, s: { enabled: v } })} /></TableCell>
                                     <TableCell className="text-right">
                                         <Button size="sm" variant="ghost" onClick={() => setRuleOpen(r)}>{isAdmin ? t('vx.fdd.params') : t('vx.fdd.view')}</Button>

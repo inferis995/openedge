@@ -97,6 +97,7 @@
         "cell": "{{day}} {{from}}–{{to}}: {{value}}",
         "cell_pct": "occupied {{pct}} %",
         "of_seats": "{{pct}} % of the seats",
-        "uncounted": "Present, not counted"
+        "uncounted": "Present, not counted",
+        "source_tag": "the tag of a source"
     }
 }

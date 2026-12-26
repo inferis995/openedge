@@ -5,9 +5,10 @@ import { X } from '@/components/icons';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SearchInput } from '@/components/ui/filters';
 import type { TagWithHierarchy } from '@/types/trend';
+import { gatewayText } from '@/lib/forecastUi';
 import { tagLabel } from './shared';
 
-const placeOf = (x: TagWithHierarchy) => [x.site_name, x.gateway_name].filter(Boolean).join(', ');
+const placeOf = (x: TagWithHierarchy) => [x.site_name, x.gateway_name && gatewayText(x.gateway_name)].filter(Boolean).join(', ');
 
 /**
  * Picks tags: the chosen ones (removable), a search box and the tags to add.

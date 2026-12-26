@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ScrollText } from '@/components/icons';
 
 import { automationApi, type Run } from '@/api/automation';
+import { PickOrg } from '@/components/buildings/common';
 import { RunsTable } from '@/components/automation/common';
 import { DataTablePagination } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -11,6 +12,7 @@ import { Segmented, Toolbar } from '@/components/ui/filters';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { usePagination } from '@/hooks/useDataTable';
+import { livePoll } from '@/lib/livePoll';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
 const NONE: Run[] = [];
@@ -25,10 +27,10 @@ export default function AutomationLogPage() {
         queryKey: ['automation-runs', 'all', kind, selectedOrgId],
         queryFn: () => automationApi.runs({ kind: kind === 'all' ? undefined : kind, limit: 300 }),
         enabled: !!selectedOrgId,
-        refetchInterval: 15_000,
+        refetchInterval: livePoll(15_000),
     });
     const pager = usePagination(runs.data ?? NONE, 50);
-    if (!selectedOrgId) return <EmptyState icon={ScrollText} title={t('auto.log_title')} description={t('auto.pick_org')} />;
+    if (!selectedOrgId) return <PickOrg title={t('auto.log_title')} />;
     return (
         <div className="space-y-4">
             <PageHeader title={t('auto.log_title')} description={t('auto.log_hint')}

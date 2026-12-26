@@ -400,13 +400,17 @@ function OnCallTab({ admin }: { admin: boolean }) {
     const [edit, setEdit] = useState<ScheduleDraft | null>(null);
     const [replace, setReplace] = useState<OnCallSchedule | null>(null);
     const fmt = (s?: string) => (s ? new Date(s).toLocaleString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–');
+    const reload = () => {
+        void qc.invalidateQueries({ queryKey: ['alarm-schedules'] });
+        void qc.invalidateQueries({ queryKey: ['alarm-oncall-now'] });
+    };
     const removeSchedule = async (s: OnCallSchedule) => {
         if (!(await confirmAction({ title: t('alarmwf.oncall.delete_title'), description: s.name, confirmLabel: t('common.delete'), destructive: true }))) return;
-        try { await alarmWorkflowApi.deleteSchedule(s.id); void qc.invalidateQueries({ queryKey: ['alarm-schedules'] }); } catch (e) { showApiError(e); }
+        try { await alarmWorkflowApi.deleteSchedule(s.id); reload(); } catch (e) { showApiError(e); }
     };
     const removeOverride = async (s: OnCallSchedule, id: number, name: string) => {
         if (!(await confirmAction({ title: t('alarmwf.oncall.delete_override'), description: name, confirmLabel: t('common.delete'), destructive: true }))) return;
-        try { await alarmWorkflowApi.deleteOverride(s.id, id); void qc.invalidateQueries({ queryKey: ['alarm-schedules'] }); } catch (e) { showApiError(e); }
+        try { await alarmWorkflowApi.deleteOverride(s.id, id); reload(); } catch (e) { showApiError(e); }
     };
     const create = admin && <Button onClick={() => setEdit(emptySchedule())}><Plus size={16} /> {t('alarmwf.oncall.new')}</Button>;
     return (

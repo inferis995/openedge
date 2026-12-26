@@ -464,6 +464,7 @@
     "records_report": "HACCP register in the reports",
     "no_records": "No records",
     "no_records_hint": "The probes' readings and those taken by hand appear here.",
+    "ver": { "new": "Record a check", "title": "Check on a control point", "help": "Probe calibrations, record reviews and observations: the proof that the control works.", "why": "Write in the note what was wrong.", "save": "Record the check", "saved": "Check recorded", "failed": "The check was not recorded", "none": "No checks recorded" },
     "ver_kind": {"record_review": "Record review", "calibration": "Calibration", "observation": "Observation", "other": "Other"},
     "ver_result": {"ok": "Passed", "not_ok": "Failed"}
   }

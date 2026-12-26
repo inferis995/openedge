@@ -128,7 +128,7 @@
         "transition": {
             "raise": "Allarme",
             "clear": "Rientro",
-            "ack": "Riconosciuto"
+            "ack": "Confermato"
         },
         "export_failed": "Esportazione non riuscita",
         "tags_title": "Punti registrati",

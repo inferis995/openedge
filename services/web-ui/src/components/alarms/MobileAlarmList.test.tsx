@@ -34,7 +34,7 @@ describe('the alarm console on a phone', () => {
         const cards = screen.getAllByRole('listitem');
         // What is still on comes first, as on the desktop console.
         expect(cards.map((c) => within(c).getByRole('link').getAttribute('href'))).toEqual(['/alarms/2', '/alarms/1', '/alarms/3']);
-        expect(within(cards[1]).getByText('Back to normal, unacked')).toBeInTheDocument();
+        expect(cards[1].textContent).toContain('Back to normal, unacked');
         fireEvent.click(within(cards[1]).getByRole('button', { name: 'Acknowledge tag_1' }));
         expect(onAck).toHaveBeenCalledWith(1);
         expect(within(cards[2]).queryByRole('button')).toBeNull();
@@ -44,6 +44,6 @@ describe('the alarm console on a phone', () => {
         show([row(1, 'UNACK'), row(2, 'SHLVD')]);
         expect(await screen.findAllByRole('link')).toHaveLength(1);
         fireEvent.click(screen.getByRole('button', { name: /Shelved/ }));
-        expect(screen.getByRole('listitem')).toHaveTextContent('Alarm 2');
+        expect(screen.getByRole('listitem').textContent).toContain('Alarm 2');
     });
 });

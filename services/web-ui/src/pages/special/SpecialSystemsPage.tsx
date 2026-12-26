@@ -18,6 +18,7 @@ import { Section } from '@/components/verticals/kit';
 import { PickOrg } from '@/components/buildings/common';
 import { SiteSelect } from '@/components/buildings/SiteSelect';
 import { usePagination } from '@/hooks/useDataTable';
+import { livePoll } from '@/lib/livePoll';
 import { fmtWhen } from '@/lib/mesFormat';
 import { SYSTEM_KINDS, safeLink } from '@/lib/specialSystems';
 import { cn } from '@/lib/utils';
@@ -70,7 +71,7 @@ function PointsTable({ rows, urgent }: { rows: PointView[]; urgent?: boolean }) 
                             <TableCell><div><span className="font-semibold">{p.name || p.code}</span>{p.location && <span className="block text-muted-foreground">{p.location}</span>}</div></TableCell>
                             <TableCell><div>{p.system}<span className="block text-xs text-muted-foreground">{t(`ss.kind.${p.system_kind}`)}</span></div></TableCell>
                             <TableCell className="whitespace-nowrap">{fmtWhen(p.since)}</TableCell>
-                            <TableCell className={cn(!p.camera && 'max-sm:hidden!')}>{p.camera ? <CameraLinks cam={p.camera} /> : <span className="text-muted-foreground">–</span>}</TableCell>
+                            <TableCell>{p.camera ? <CameraLinks cam={p.camera} /> : <span className="text-muted-foreground">–</span>}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
@@ -90,6 +91,8 @@ function SystemWindow({ s }: { s: Dashboard['systems'][number] }) {
     const total = states.reduce((n, x) => n + x.n, 0);
     const lamps = states.flatMap((x) => Array.from({ length: x.n }, () => x.k));
     const kind = t(`ss.kind.${s.kind}`);
+    // Two panels of the same kind are told apart by who made them.
+    const about = [s.name !== kind && kind, s.vendor].filter(Boolean).join(', ');
     const edge = s.worst === 'alarm' ? 'border-l-signal-critical' : s.worst === 'fault' ? 'border-l-signal-warning' : 'border-l-transparent';
     return (
         <div className="min-w-0">
@@ -97,7 +100,7 @@ function SystemWindow({ s }: { s: Dashboard['systems'][number] }) {
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                         <h3 className="break-words font-semibold leading-snug">{s.name}</h3>
-                        {s.name !== kind && <p className="text-sm text-muted-foreground">{kind}</p>}
+                        {about && <p className="break-words text-sm text-muted-foreground">{about}</p>}
                     </div>
                     <StatusBadge tone={s.enabled ? panelTone(s.worst) : 'neutral'} pulse={s.worst === 'alarm'} className="mt-0.5 text-sm">{s.enabled ? t(`ss.state_${s.worst}`) : t('ss.disabled_system')}</StatusBadge>
                 </div>
@@ -121,7 +124,7 @@ export default function SpecialSystemsPage() {
     const isAdmin = useAuthStore((st) => st.isAdmin());
     const [site, setSite] = useState(0);
     const dash = useQuery({ queryKey: ['special-dashboard', selectedOrgId, site], queryFn: () => specialSystemsApi.dashboard(site || undefined),
-        enabled: !!selectedOrgId, refetchInterval: 5_000 });
+        enabled: !!selectedOrgId, refetchInterval: livePoll(5_000) });
     const d = dash.data;
     const pager = usePagination(d?.recent ?? [], 10);
     if (!selectedOrgId) return <PickOrg title={t('ss.title')} />;
@@ -166,8 +169,8 @@ export default function SpecialSystemsPage() {
                                                             {e.text && e.state !== 'normal' && <span className="block text-xs text-muted-foreground">{e.text}</span>}
                                                         </div>
                                                     </TableCell>
-                                                    <TableCell className="text-muted-foreground max-sm:hidden!">{t(`ss.state_${e.prev}`)}</TableCell>
-                                                    <TableCell className="text-muted-foreground max-sm:hidden!">{t(`ss.src_${e.source}`, { defaultValue: e.source })}</TableCell>
+                                                    <TableCell className="text-muted-foreground">{t(`ss.state_${e.prev}`)}</TableCell>
+                                                    <TableCell className="text-muted-foreground">{t(`ss.src_${e.source}`, { defaultValue: e.source })}</TableCell>
                                                 </TableRow>
                                             ))}
                                         </TableBody>

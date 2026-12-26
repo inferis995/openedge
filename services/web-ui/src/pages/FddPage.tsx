@@ -123,6 +123,8 @@ export default function FddPage() {
         queryFn: () => fddApi.faults(all ? undefined : 'active'),
         enabled: !!selectedOrgId,
         refetchInterval: livePoll(15_000),
+        // From "active" to "all" the page stays where it is; of another organization nothing is kept.
+        placeholderData: (prev, q) => (q?.queryKey[1] === selectedOrgId ? prev : undefined),
     });
     if (!selectedOrgId) return <PickOrg title={t('bld.fdd.title')} />;
     const lang = i18n.language;

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SearchInput } from '@/components/ui/filters';
+import { gatewayText } from '@/lib/forecastUi';
 import { useCalcTags, type CalcTag } from './useCalcTags';
 
 /** The tags to choose from, by search: inside a popover, one press picks. */
@@ -31,7 +32,7 @@ export function TagList({ onPick, excludeTagId }: { onPick: (tag: CalcTag) => vo
                             <span className="min-w-0">
                                 <span className="block truncate font-medium">{tg.alias || tg.code}</span>
                                 <span className="block truncate text-xs text-muted-foreground">
-                                    {[tg.site_name, tg.area_name, tg.gateway_name].filter(Boolean).join(', ')}
+                                    {[tg.site_name, tg.area_name, tg.gateway_name && gatewayText(tg.gateway_name)].filter(Boolean).join(', ')}
                                 </span>
                             </span>
                             <span className="shrink-0 text-right text-xs text-muted-foreground">

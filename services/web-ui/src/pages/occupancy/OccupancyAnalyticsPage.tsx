@@ -111,10 +111,10 @@ export default function OccupancyAnalyticsPage() {
                 breadcrumbs={[{ label: t('occ.title'), to: '/occupancy' }, { label: t('occ.analytics_title') }]} />
             <Toolbar>
                 <SiteSelect value={site} onChange={setSite} allowAll className="w-full sm:w-52" />
-                <div className="flex items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
-                    <Input type="date" aria-label={t('tb.from')} className="sm:w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
-                    <span className="text-sm text-muted-foreground max-sm:hidden">{t('occ.to')}</span>
-                    <Input type="date" aria-label={t('occ.to')} className="sm:w-40" value={last} onChange={(e) => setLast(e.target.value)} />
+                <div className="flex items-center gap-2 text-sm text-muted-foreground max-sm:w-full">
+                    <Input type="date" aria-label={t('tb.from')} className="w-40 text-foreground max-sm:min-w-0 max-sm:flex-1" value={from} onChange={(e) => setFrom(e.target.value)} />
+                    <span>{t('occ.to')}</span>
+                    <Input type="date" aria-label={t('occ.to')} className="w-40 text-foreground max-sm:min-w-0 max-sm:flex-1" value={last} onChange={(e) => setLast(e.target.value)} />
                 </div>
                 {from >= to && <p role="alert" className="text-sm font-medium text-status-critical">{t('occ.bad_period')}</p>}
             </Toolbar>
@@ -140,7 +140,7 @@ export default function OccupancyAnalyticsPage() {
                                                 <TableCell className="text-right"><div><Figure v={u.peak_count} />{u.peak_util_pct !== null && <span className="block text-xs text-muted-foreground">{t('occ.of_seats', { pct: fmtNum(u.peak_util_pct) })}</span>}</div></TableCell>
                                                 <TableCell className="text-right"><Figure v={u.person_hours} /></TableCell>
                                                 <TableCell className="text-right"><Figure v={u.no_show_h} unit="h" /></TableCell>
-                                                <TableCell className={cn('text-right', u.kwh_per_occupant === undefined && 'max-sm:hidden!')}><Figure v={u.kwh_per_occupant} unit="kWh" /></TableCell>
+                                                <TableCell className="text-right"><Figure v={u.kwh_per_occupant} unit="kWh" /></TableCell>
                                             </TableRow>
                                         ))}
                                     </TableBody>
