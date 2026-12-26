@@ -362,6 +362,34 @@ func TestNotes(t *testing.T) {
 	a.ok(boss, "DELETE", one, nil, nil)
 }
 
+func TestTheLongestIntervalOfTheInstallation(t *testing.T) {
+	a := newHistoryAPI(t)
+	a.Exec(`ALTER TABLE global_settings ADD COLUMN updated_at TIMESTAMPTZ`)
+	a.r.PUT("/api/system/settings", NewSystemHandler(a.DB.DB, nil, nil).UpdateSettings)
+	longest := func() int {
+		var got struct {
+			MaxInterval int `json:"default_max_interval_s"`
+		}
+		a.ok(boss, "GET", "/api/history/storage?limit=1", nil, &got)
+		return got.MaxInterval
+	}
+	for _, want := range []int{3600, 0} {
+		a.ok(global, "PUT", "/api/system/settings", map[string]any{"historian_max_interval_s": want}, nil)
+		if got := longest(); got != want {
+			t.Errorf("stored every %d s, asked for %d", got, want)
+		}
+	}
+	for _, wrong := range []int{-1, 31_536_001} {
+		if w := a.do(global, "PUT", "/api/system/settings", map[string]any{"historian_max_interval_s": wrong}); w.Code != http.StatusBadRequest {
+			t.Errorf("%d taken: %d %s", wrong, w.Code, w.Body)
+		}
+	}
+	// What else the request says of the history is refused before anything is stored.
+	if w := a.do(global, "PUT", "/api/system/settings", map[string]any{"historian_max_interval_s": 60, "historian_retention_days": 10}); w.Code != http.StatusConflict || longest() != 0 {
+		t.Errorf("half stored: %d %s, every %d s", w.Code, w.Body, longest())
+	}
+}
+
 func TestStorageSettings(t *testing.T) {
 	a := newHistoryAPI(t)
 	a.Put(1, time.Now().Add(-time.Hour), 1)
