@@ -217,7 +217,7 @@ func (p *pdfWriter) header() error {
 		p.font(false, 8)
 		p.color(muted)
 		p.text(pdfMargin, p.y, width, fmt.Sprintf("%s %s (%s)", p.doc.word("Generato il", "Generated"),
-			p.doc.GeneratedAt.Format("02/01/2006 15:04"), p.doc.Zone), gopdf.Left)
+			p.doc.generated("02/01/2006 15:04"), p.doc.Zone), gopdf.Left)
 		p.y += 14
 	} else {
 		p.font(true, 11)
@@ -228,7 +228,7 @@ func (p *pdfWriter) header() error {
 		p.color(muted)
 		p.text(pdfMargin, p.y, width, fmt.Sprintf("%s %s – %s (%s) · %s %s",
 			p.doc.word("Dal", "From"), p.doc.From.Format("02/01/2006 15:04"), p.doc.To.Format("02/01/2006 15:04"), p.doc.Zone,
-			p.doc.word("generato il", "generated"), p.doc.GeneratedAt.Format("02/01/2006 15:04")), gopdf.Left)
+			p.doc.word("generato il", "generated"), p.doc.generated("02/01/2006 15:04")), gopdf.Left)
 		p.y += 14
 	}
 	if p.y < top+50 {

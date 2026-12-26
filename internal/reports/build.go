@@ -165,6 +165,15 @@ func (d *Document) word(it, en string) string {
 	return it
 }
 
+// generated is when the document was made, by the clock its period is told in.
+func (d *Document) generated(layout string) string {
+	t := d.GeneratedAt
+	if loc, err := time.LoadLocation(d.Zone); err == nil && d.Zone != "" {
+		t = t.In(loc)
+	}
+	return t.Format(layout)
+}
+
 // AggregateLabel is the column heading of an aggregate.
 func AggregateLabel(agg, lang string) string {
 	it := map[string]string{AggAvg: "Media", AggMin: "Min", AggMax: "Max", AggLast: "Ultimo", AggSum: "Somma", AggCount: "Campioni", AggDelta: "Consumo", AggIntegral: "Integrale (·h)"}

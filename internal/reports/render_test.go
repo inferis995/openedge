@@ -3,6 +3,7 @@ package reports
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -351,6 +352,30 @@ func TestLongNumbersAreNotCut(t *testing.T) {
 		if !strings.Contains(text, s) {
 			t.Errorf("%s is not in the PDF:\n%s", s, text)
 		}
+	}
+}
+
+// The hour it was made is of the zone that is written next to it, whatever the
+// server's clock says.
+func TestGeneratedByTheClockOfTheDocument(t *testing.T) {
+	doc := &Document{Title: "x", Language: "it", Zone: "Europe/Rome", GeneratedAt: time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC)}
+	for _, hide := range []bool{false, true} {
+		doc.HidePeriod = hide
+		if text := pdfText(t, doc); !strings.Contains(text, "01/01/2027 00:30") {
+			t.Errorf("period hidden %v:\n%s", hide, text)
+		}
+	}
+	data, err := RenderXLSX(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if rows, _ := f.GetRows("Report"); !strings.Contains(fmt.Sprint(rows), "2027-01-01 00:30") {
+		t.Errorf("workbook %v", rows)
 	}
 }
 

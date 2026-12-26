@@ -149,7 +149,7 @@ func (x *xlsxWriter) header() {
 		{x.doc.word("Dal", "From"), x.doc.From.Format("2006-01-02 15:04")},
 		{x.doc.word("Al", "To"), x.doc.To.Format("2006-01-02 15:04")},
 		{x.doc.word("Fuso orario", "Time zone"), x.doc.Zone},
-		{x.doc.word("Generato il", "Generated"), x.doc.GeneratedAt.Format("2006-01-02 15:04")},
+		{x.doc.word("Generato il", "Generated"), x.doc.generated("2006-01-02 15:04")},
 	} {
 		x.set(1, kv[0], bold)
 		x.set(2, kv[1], 0)

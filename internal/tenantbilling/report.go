@@ -86,12 +86,18 @@ func readingCells(r *Reading, loc *time.Location, lang string) (value, taken rep
 	return num(r.Value, 3, lang), reports.Cell{Text: r.At.In(loc).Format("02/01/2006 15:04") + " (" + src + ")"}
 }
 
+// zoneOf is the time zone a statement was worked out in.
+func zoneOf(name string) *time.Location {
+	loc, err := time.LoadLocation(name)
+	if err != nil || name == "" {
+		return reports.ServerZone()
+	}
+	return loc
+}
+
 // Document is a statement as a report document, ready for the PDF.
 func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
-	loc, err := time.LoadLocation(st.Zone)
-	if err != nil || st.Zone == "" {
-		loc = reports.ServerZone()
-	}
+	loc := zoneOf(st.Zone)
 	title := KindName(st.Kind, lang)
 	if st.Number != "" {
 		title += " " + st.Number
@@ -103,7 +109,7 @@ func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
 	if from, to, err := PeriodBounds(st.PeriodFrom, st.PeriodTo, loc); err == nil {
 		doc.From, doc.To = from, to
 	}
-	doc.Blocks = append(doc.Blocks, headerBlock(st, lang), meterBlock(st, loc, lang), linesBlock(st, lang), totalsBlock(st, lang))
+	doc.Blocks = append(doc.Blocks, headerBlock(st, loc, lang), meterBlock(st, loc, lang), linesBlock(st, lang), totalsBlock(st, lang))
 	if len(st.Warnings) > 0 || st.Estimated {
 		text := ""
 		if st.Estimated {
@@ -117,7 +123,7 @@ func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
 	return doc
 }
 
-func headerBlock(st *Statement, lang string) reports.Block {
+func headerBlock(st *Statement, loc *time.Location, lang string) reports.Block {
 	t := &st.Tenant
 	rows := [][2]string{
 		{word(lang, "Inquilino", "Tenant"), t.Name},
@@ -128,7 +134,7 @@ func headerBlock(st *Statement, lang string) reports.Block {
 		{word(lang, "Periodo", "Period"), dayText(st.PeriodFrom, lang) + " – " + dayText(st.PeriodTo, lang)},
 	}
 	if st.Number != "" && st.IssuedAt != nil {
-		rows = append(rows, [2]string{word(lang, "Emesso il", "Issued on"), st.IssuedAt.Format("02/01/2006")})
+		rows = append(rows, [2]string{word(lang, "Emesso il", "Issued on"), st.IssuedAt.In(loc).Format("02/01/2006")})
 	}
 	if st.RefID != nil {
 		rows = append(rows, [2]string{word(lang, "Rettifica del rendiconto", "Corrects statement"), "#" + strconv.Itoa(*st.RefID)})

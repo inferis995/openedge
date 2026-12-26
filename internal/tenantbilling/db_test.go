@@ -242,6 +242,11 @@ func TestStatementLifecycle(t *testing.T) {
 	if err != nil || cn.Kind != KindCreditNote || cn.Totals.Total != -24.4 {
 		t.Fatalf("adjustment: %v %+v", err, cn)
 	}
+	// Half past midnight of the new year in Rome.
+	cn, err = st.Issue(ctx, 1, cn.ID, "admin", time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC))
+	if err != nil || cn.Number != "NC-2027-0001" || !strings.Contains(text(cn, "it"), "Emesso il | 01/01/2027") {
+		t.Fatalf("issued at the turn of the year: %v %+v", err, cn)
+	}
 
 	var buf bytes.Buffer
 	list, _ := st.ListStatements(ctx, 1, &StatementFilter{Status: StatusIssued})
