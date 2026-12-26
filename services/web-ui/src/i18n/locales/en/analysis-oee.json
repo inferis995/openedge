@@ -23,6 +23,7 @@
     "downtime": "Downtime",
     "pieces_produced": "Pieces produced",
     "pieces_good": "Good pieces",
+    "good_of": "{{good}} of {{checked}} checked",
     "last_7_days": "Last 7 days",
     "why_off_shift": "Off shift",
     "why_no_data": "No data",

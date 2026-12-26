@@ -119,8 +119,12 @@ type OEESnapshot struct {
 	DowntimeMinutes float64  `json:"downtime_minutes"`
 	Coverage        *float64 `json:"coverage"`
 
-	PiecesProduced      *float64 `json:"pieces_produced"`
-	PiecesGood          *float64 `json:"pieces_good"`
+	PiecesProduced *float64 `json:"pieces_produced"`
+	PiecesGood     *float64 `json:"pieces_good"`
+	// PiecesChecked are the produced pieces it is known how many were good
+	// of, which the quality is about: with several lines, or a counter that
+	// was away, not all of them.
+	PiecesChecked       *float64 `json:"pieces_checked"`
 	TargetPiecesPerHour float64  `json:"target_pieces_per_hour,omitempty"`
 }
 

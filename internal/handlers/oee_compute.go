@@ -168,6 +168,10 @@ func (m *oeeMeasure) snapshot() OEESnapshot {
 	if m.Availability != sourceNone {
 		s.Coverage = percent(m.Known, m.Planned)
 	}
+	if s.Quality != nil {
+		judged := m.Judged
+		s.PiecesChecked = &judged
+	}
 	if capped(s.Performance) {
 		s.Notes = append(s.Notes, noteAboveTarget)
 	}

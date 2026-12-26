@@ -206,12 +206,34 @@ func TestQualityIsAboutTheSamePieces(t *testing.T) {
 	near(t, "produced", s.PiecesProduced, 200)
 	near(t, "good", s.PiecesGood, 98)
 	near(t, "quality", s.Quality, 98)
+	near(t, "checked", s.PiecesChecked, 100)
 	// Back at eleven, the counter tells of all of them.
 	f.Put(goodTag, day("11:00"), 197)
 	f.Put(producedTag, day("11:00"), 200)
 	s = f.over(oeeConfig{ProducedTagID: producedTag, GoodTagID: goodTag, TargetPPH: 60}, day("06:00"), day("12:00"))
 	near(t, "good, when the counter is back", s.PiecesGood, 197)
 	near(t, "quality, when the counter is back", s.Quality, 98.5)
+	// Next to a line without a counter of good pieces.
+	f.Put(runTag, day("05:00"), 100)
+	f.Put(runTag, day("11:59"), 400)
+	cfgs := []oeeConfig{{ProducedTagID: producedTag, GoodTagID: goodTag}, {ProducedTagID: runTag}}
+	var of []oeeMeasure
+	for i := range cfgs {
+		cfgs[i].OrgID = 1
+		m, err := f.h.measure(context.Background(), &cfgs[i], []history.Window{{From: day("06:00"), To: day("12:00")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		of = append(of, m[0])
+	}
+	both := lines(of)
+	s = both.snapshot()
+	near(t, "good of both lines", s.PiecesGood, 197)
+	near(t, "checked of both lines", s.PiecesChecked, 200)
+	near(t, "quality of both lines", s.Quality, 98.5)
+	if *s.PiecesProduced < 400 {
+		t.Errorf("produced by both lines: %v", *s.PiecesProduced)
+	}
 }
 
 // The planned time is the window less the union of what is not planned: a

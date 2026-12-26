@@ -129,6 +129,8 @@ export interface OEEFigures {
     coverage: number | null;
     pieces_produced: number | null;
     pieces_good: number | null;
+    /** The produced pieces it is known how many were good of: the quality is about these. */
+    pieces_checked: number | null;
     notes: OEENote[];
 }
 

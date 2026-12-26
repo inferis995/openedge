@@ -69,6 +69,12 @@ export function oeeRemarks(o: Pick<OEESnapshot, 'coverage' | 'notes' | 'oee' | '
     return [...(partly ? ['coverage' as const] : []), ...(o.notes ?? [])];
 }
 
+/** How many pieces the good ones are out of, when it is known for part of the produced ones only. */
+export function partlyChecked(o: Pick<OEEFigures, 'pieces_produced' | 'pieces_checked'>): number | null {
+    if (!o.pieces_checked || o.pieces_produced === null) return null;
+    return o.pieces_checked < 0.99 * o.pieces_produced ? o.pieces_checked : null;
+}
+
 export interface OEETrendPoint extends Record<'oee' | OEEFactor, number | null> {
     at: number;
     /** null: a stretch the history says nothing about, such as a night without a shift. */
