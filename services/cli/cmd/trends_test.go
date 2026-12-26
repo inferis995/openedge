@@ -111,6 +111,12 @@ func TestTrendsCommands(t *testing.T) {
 	if _, err = try(t, newTrendsSaveCmd(), "Other", "1", "--range", "9h"); err == nil || !strings.Contains(err.Error(), "lastweek") {
 		t.Errorf("a period that is not there: %v", err)
 	}
+	if out, err = try(t, newTrendsRenameCmd(), "boiler room", "Boilers"); err != nil || !strings.Contains(out, `"Boiler room" is now "Boilers"`) {
+		t.Errorf("%q %v", out, err)
+	}
+	if last := core.sent[len(core.sent)-1]; last != `{"id":4,"name":"Boilers"}` {
+		t.Errorf("a new name sends %s", last)
+	}
 	core.reply["DELETE /api/trend-views/4"] = answerJSON(map[string]string{})
 	if out, err = try(t, newTrendsDeleteCmd(), "4"); err != nil || !strings.Contains(out, "Boiler room") {
 		t.Errorf("%q %v", out, err)

@@ -26,7 +26,7 @@ import (
 
 // mcpHistoryTimeout is under mcpWriteTimeout: an answer that comes later has
 // nobody waiting for it.
-const mcpHistoryTimeout = 100 * time.Second
+var mcpHistoryTimeout = 100 * time.Second
 
 const (
 	toolRows    = 100  // rows of a tag when nothing is said, for a chart's question
@@ -90,8 +90,8 @@ func historyReadTools() []mcpTool {
 				"time with a usable value: say it when it is low. With several tags also their correlation and the delay at which it is highest.",
 			InputSchema: jsonSchemaRequired(withPeriod("24 hours before the end", map[string]interface{}{
 				"tags":      propTags(),
-				"above":     propAny("Array of values: also the time above each (needs a token that may write)"),
-				"below":     propAny("Array of values: also the time below each (needs a token that may write)"),
+				"above":     propAny("Array of values: also the time above each"),
+				"below":     propAny("Array of values: also the time below each"),
 				"line":      propStr("linear or step between two readings, in place of the tag's own"),
 				"histogram": propBool("Also the hours spent in each band of values"),
 			}), []string{"tags"}),
@@ -155,6 +155,13 @@ func historyReadTools() []mcpTool {
 				"trend_line":      propStr("How trends join two readings: auto, linear or step"),
 			}),
 		},
+		{
+			Name: "set_history_max_interval",
+			Description: "After how many seconds a value that does not change is stored again, for every tag of the installation that has no max_interval_s " +
+				"of its own (global administrators; 600 when nobody changed it, see get_storage_settings). For some tags only use set_storage_settings. " +
+				"Confirm with the user: shorter takes more disk in every organization.",
+			InputSchema: jsonSchemaRequired(map[string]interface{}{"seconds": propInt("Up to a year; 0: only the changes are stored")}, []string{"seconds"}),
+		},
 	}
 }
 
@@ -198,7 +205,7 @@ func trendTools() []mcpTool {
 		{
 			Name: "save_trend_view",
 			Description: "Save a trend view that everybody in the organization can open on the trend page: some tags over a period by name, or a fixed one. " +
-				"A name that is taken is refused unless replace is true.",
+				"A name that is taken is refused unless replace is true. With view and name it only gives a saved view another name.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":    propStr("Name, up to 100 characters"),
 				"tags":    propTags(),
@@ -209,6 +216,7 @@ func trendTools() []mcpTool {
 				"live":    propBool("Follow the new readings"),
 				"query":   propStr("In place of the rest: the address of the trend page after /trend?"),
 				"replace": propBool("Replace the view with this name"),
+				"view":    propStr("Rename this one (its name or id) to name, with no other argument"),
 			}, []string{"name"}),
 		},
 		{
@@ -244,21 +252,22 @@ func knownArguments(name string, args askedArgs) error {
 // historyTool runs one of historyTools.
 func (s *mcpServer) historyTool(name string, args map[string]interface{}) (string, bool, error) {
 	run, ok := map[string]func(context.Context, *api.Client, askedArgs) (interface{}, error){
-		"query_history":        s.toolQueryHistory,
-		"analyze_history":      toolAnalyzeHistory,
-		"export_history":       toolExportHistory,
-		"get_history_range":    toolHistoryRange,
-		"list_history_events":  toolHistoryEvents,
-		"get_storage_settings": toolStorageSettings,
-		"set_storage_settings": toolSetStorage,
-		"list_trend_notes":     toolListNotes,
-		"save_trend_note":      toolSaveNote,
-		"delete_trend_note":    toolDeleteNote,
-		"list_trend_views":     toolListViews,
-		"get_trend_view":       toolGetView,
-		"save_trend_view":      toolSaveView,
-		"delete_trend_view":    toolDeleteView,
-		"get_trend_data":       s.toolTrendData,
+		"query_history":            s.toolQueryHistory,
+		"analyze_history":          toolAnalyzeHistory,
+		"export_history":           toolExportHistory,
+		"get_history_range":        toolHistoryRange,
+		"list_history_events":      toolHistoryEvents,
+		"get_storage_settings":     toolStorageSettings,
+		"set_storage_settings":     toolSetStorage,
+		"set_history_max_interval": toolSetMaxInterval,
+		"list_trend_notes":         toolListNotes,
+		"save_trend_note":          toolSaveNote,
+		"delete_trend_note":        toolDeleteNote,
+		"list_trend_views":         toolListViews,
+		"get_trend_view":           toolGetView,
+		"save_trend_view":          toolSaveView,
+		"delete_trend_view":        toolDeleteView,
+		"get_trend_data":           s.toolTrendData,
 	}[name]
 	if !ok {
 		return "", false, nil

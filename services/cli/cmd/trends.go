@@ -299,12 +299,12 @@ func joinAnswers(answers [][]byte, ids []int) ([]byte, error) {
 func init() {
 	c := &cobra.Command{
 		Use:   "trends",
-		Short: "Saved trend views: list, show, save, delete, and their data",
+		Short: "Saved trend views: list, show, save, rename, delete, and their data",
 		Long: `The views saved on the trend page: some tags, a period, a comparison, scales.
-Everybody in the organization opens them; a view is replaced or deleted by who
-saved it, or by an administrator.`,
+Everybody in the organization opens them; a view is replaced, renamed or
+deleted by who saved it, or by an administrator.`,
 	}
-	c.AddCommand(newTrendsListCmd(), newTrendsShowCmd(), newTrendsSaveCmd(), newTrendsDeleteCmd(), newTrendsDataCmd())
+	c.AddCommand(newTrendsListCmd(), newTrendsShowCmd(), newTrendsSaveCmd(), newTrendsRenameCmd(), newTrendsDeleteCmd(), newTrendsDataCmd())
 	rootCmd.AddCommand(c)
 }
 
@@ -518,6 +518,38 @@ func composeView(ctx context.Context, client *api.Client, ids []int, rng string,
 func saveView(ctx context.Context, client *api.Client, name, query string, replace bool) ([]byte, error) {
 	data, _, err := client.Fetch(ctx, http.MethodPost, "/api/trend-views", map[string]interface{}{"name": name, "query": query, "replace": replace})
 	return data, err
+}
+
+func newTrendsRenameCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "rename <name|id> <new name>",
+		Short:   "Give a view another name",
+		Example: "  openedge trends rename \"Boiler room\" \"Boilers\"",
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, client := cmd.Context(), historyClient()
+			row, err := findView(ctx, client, args[0])
+			if err != nil {
+				return err
+			}
+			if err = renameView(ctx, client, row, args[1]); err != nil {
+				return err
+			}
+			if flagJSON {
+				return rawJSON(cmd.OutOrStdout(), []byte(fmt.Sprintf(`{"id":%d}`, row.ID)))
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "View %q is now %q\n", row.Name, args[1])
+			return err
+		},
+	}
+}
+
+func renameView(ctx context.Context, client *api.Client, row *trendViewRow, name string) error {
+	_, _, err := client.Fetch(ctx, http.MethodPost, "/api/trend-views", map[string]interface{}{"id": row.ID, "name": name})
+	if api.ErrorCode(err) == "name_taken" {
+		return fmt.Errorf("there is a view named %q already: choose another name, or delete that one", name)
+	}
+	return err
 }
 
 func newTrendsDeleteCmd() *cobra.Command {

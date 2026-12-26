@@ -1050,6 +1050,7 @@ func buildClassicTools() []mcpTool {
 	tools = append(tools, equipmentTools()...)
 	tools = append(tools, unsTools()...)
 	tools = append(tools, historyTools()...)
+	tools = append(tools, oeeWriteTools()...)
 	tools = append(tools, moduleTools()...)
 	tools = append(tools, calcTools()...)
 	tools = append(tools, reportTools()...)
@@ -1343,6 +1344,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.unsTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.oeeWriteTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.historyTool(name, args); ok {

@@ -640,6 +640,41 @@ func TestHistoryRetentionAsksBeforeDeleting(t *testing.T) {
 	}
 }
 
+func TestHowOftenASteadyValueIsStored(t *testing.T) {
+	core := newHistoryCore(t)
+	saved := map[string]string{}
+	core.reply["GET /api/system/settings"] = func(w http.ResponseWriter, r *http.Request) { answerJSON(saved)(w, r) }
+	core.reply["PUT /api/system/settings"] = answerJSON(map[string]string{"message": "saved"})
+	if out, err := try(t, newHistoryMaxIntervalCmd()); err != nil || !strings.Contains(out, "after 10 min.") {
+		t.Errorf("nobody changed it: %q %v", out, err)
+	}
+	if _, err := try(t, newHistoryMaxIntervalCmd(), "30m"); err == nil || !strings.Contains(err.Error(), "did not take it") {
+		t.Errorf("a server that leaves it aside: %v", err)
+	}
+	core.reply["PUT /api/system/settings"] = func(w http.ResponseWriter, _ *http.Request) {
+		var body map[string]int
+		_ = json.Unmarshal([]byte(core.sent[len(core.sent)-1]), &body)
+		saved["historian_max_interval_s"] = strconv.Itoa(body["historian_max_interval_s"])
+		_, _ = w.Write([]byte(`{}`))
+	}
+	for given, want := range map[string]string{"30m": "1800", "never": "0", "1h": "3600"} {
+		if _, err := try(t, newHistoryMaxIntervalCmd(), given); err != nil || saved["historian_max_interval_s"] != want {
+			t.Errorf("%s: saved %v, %v", given, saved, err)
+		}
+	}
+	for _, wrong := range []string{"default", "often", "1500ms"} {
+		if _, err := try(t, newHistoryMaxIntervalCmd(), wrong); err == nil {
+			t.Errorf("%s is accepted", wrong)
+		}
+	}
+	var got map[string]int
+	askTool(t, "set_history_max_interval", map[string]interface{}{"seconds": 0}, &got)
+	if saved["historian_max_interval_s"] != "0" {
+		t.Errorf("saved %v", saved)
+	}
+	toolError(t, "set_history_max_interval", nil)
+}
+
 func TestLengthsAndFiguresAsAPersonWritesThem(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		0: "0 s", 250 * time.Millisecond: "250 ms", 1001 * time.Millisecond: "1 s", 26300 * time.Millisecond: "26.3 s", 90 * time.Second: "1 min 30 s",

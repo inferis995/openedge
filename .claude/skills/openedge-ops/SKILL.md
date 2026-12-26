@@ -1175,8 +1175,10 @@ subito, senza riavvii):
 | Dati rari: analisi, pesate, letture a turno, sensori a batteria | ogni messaggio | `openedge history storage set <tag>... --mode all` |
 | Segnali veloci: vibrazioni, correnti a 100 ms | un campione per intervallo | `openedge history storage set <tag>... --mode interval --min-interval 1s` |
 
-Una misura ferma viene salvata comunque ogni 10 minuti (`--max-interval`): è la
-prova che lo strumento era vivo, e costa poco. Un tag che trasmette ogni otto
+Una misura ferma viene salvata comunque ogni 10 minuti: è la prova che lo
+strumento era vivo, e costa poco. Il tempo si cambia per un tag con
+`--max-interval`, per tutta l'installazione con `openedge settings
+history-max-interval 30m`. Un tag che trasmette ogni otto
 ore non ha bisogno di niente: ogni suo messaggio viene salvato.
 
 ### Quanto spazio
@@ -1591,6 +1593,8 @@ openedge history stats 42 --start yesterday --end today
 openedge history export 42 43 --start 2026-12-01 --end 2027-01-01 --lang it -o dicembre.csv
 openedge history storage list --gateway 2      # come viene salvato ogni tag, letture al giorno, ultima lettura
 openedge settings history-retention            # giorni conservati (admin globale)
+openedge settings history-max-interval         # ogni quanto si salva un valore fermo (admin globale)
+openedge oee recompute --from 2026-12-01 --to 2026-12-15   # rifà lo storico OEE dopo una correzione
 
 # Allarmi
 openedge alarms list --active

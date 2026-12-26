@@ -215,7 +215,7 @@ DELETE /api/history/notes/:id
 GET    /api/history/storage               # Come viene salvato ogni tag, letture in 24 ore, ultima lettura
 PUT    /api/history/storage               # Modifica, fino a 1000 tag insieme (amministratori)
 GET    /api/trend-views                   # Viste salvate del trend
-POST   /api/trend-views                   # Salva una vista
+POST   /api/trend-views                   # Salva una vista; con id cambia il nome di una che c'è
 DELETE /api/trend-views/:id               # (autore o amministratore)
 ```
 
@@ -224,15 +224,15 @@ nell'indirizzo, o con `POST` e un corpo JSON con gli **stessi nomi**, per
 elenchi di tag troppo lunghi per un indirizzo. In queste, in `range` e in
 `notes` un nome sconosciuto è un errore `400`: un parametro scritto male non
 dà una risposta plausibile e sbagliata. `events`, `storage` e `trend-views` lo
-ignorano: controllare i nomi. Un token di sola lettura (`openedge:read`) può usare solo le
-`GET`.
+ignorano: controllare i nomi. Un token di sola lettura (`openedge:read`) può
+usare tutte le `GET`, e le `POST` di `query`, `analysis` ed `export`.
 
 ### Periodo
 
 | Parametro | Valori |
 |---|---|
 | `start`, `end` | RFC 3339 (`2026-12-24T18:00:00+01:00`); una data o un'ora locale (`2026-12-24`, `2026-12-24 18:00`); `now`, `now-8h`, `today`, `yesterday`, `today-7d`, `now-1mo`. Predefiniti: `end` = adesso, `start` = 24 ore prima della fine |
-| `tz` | fuso IANA delle ore locali e dei giorni. Predefinito: quello del sito se i tag sono di un solo sito, altrimenti dell'organizzazione. Per `events` e `notes`, che non hanno tag, è UTC |
+| `tz` | fuso IANA delle ore locali e dei giorni. Predefinito: quello del sito se i tag sono di un solo sito, altrimenti dell'organizzazione. Per `events` e `notes`, che non hanno tag, quello dell'organizzazione, o quello che i suoi siti hanno in comune, o UTC |
 
 In un indirizzo il `+` del fuso va scritto `%2B`. L'inizio è compreso, la
 fine no.
@@ -341,7 +341,9 @@ trend, `body` fino a 2000 caratteri.
 Una vista è `{"name": "Forno 1", "query": "pens=1,9&range=8h&lay=pen"}`: un
 nome fino a 100 caratteri e la parte dell'indirizzo della pagina Trend dopo il
 `?`. Se il nome esiste già la risposta è `409` con `code: "name_taken"`;
-`"replace": true` la sostituisce.
+`"replace": true` la sostituisce. `{"id": 7, "name": "Forno A"}` dà un altro
+nome a una vista e non tocca il resto. Una vista la cambiano e la eliminano il
+suo autore e gli amministratori.
 
 ### Errori
 
@@ -356,6 +358,7 @@ Il corpo è sempre `{"error": "…", "code": "…"}`.
 | `tags_not_found` | 403 | tag inesistenti o di un'altra organizzazione, elencati in `tag_ids` |
 | `too_much` | 422 | troppi valori in una risposta: meno tag o periodo più breve |
 | `file_too_big` | 422 | `rows` e `max` dicono quante righe sarebbero: un intervallo, meno tag, o `csv` |
+| `not_kept` | 422 | solo per i file: il periodo comincia prima di `since` (millisecondi), da quando si conservano letture così fitte; prima ci sono valori ogni `interval` o più |
 | `busy` | 503 | altri due file in preparazione: riprovare dopo `Retry-After` |
 | `name_taken` | 409 | solo per le viste |
 | `read_failed` | 500 | il motivo è nel log di core-api |
@@ -363,7 +366,11 @@ Il corpo è sempre `{"error": "…", "code": "…"}`.
 La durata dello storico è `historian_retention_days` in `PUT
 /api/system/settings`; accorciarla cancella dati e chiede
 `"confirm_retention_reduction": true` (altrimenti `409`,
-`retention_reduction_unconfirmed`).
+`retention_reduction_unconfirmed`). `historian_max_interval_s`, nella stessa
+richiesta, è ogni quanti secondi si salva un valore che non cambia per i tag
+senza un `max_interval_s` proprio: 600 se nessuno l'ha cambiato, 0 = mai, al
+massimo 31.536.000. Le due impostazioni valgono per tutta l'installazione e le
+cambia solo un amministratore globale.
 
 
 ## Endpoint standard

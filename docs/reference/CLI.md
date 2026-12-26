@@ -28,14 +28,14 @@ In uno script o in CI le variabili `OPENEDGE_URL`, `OPENEDGE_TOKEN`,
 | Sessione | `login` · `logout` · `whoami` · `version` · `config show` · `config set` · `config reset` |
 | Tag | `tags list` · `tags get` · `tags shadows` · `tags write` · `tags release` · `tags import` · `tags history` (lo stesso di `history query`) |
 | Storico | `history query` · `history stats` · `history export` · `history range` · `history events` · `history notes` · `history storage` (sotto) |
-| Trend | `trends list` · `trends show` · `trends save` · `trends delete` · `trends data` |
+| Trend | `trends list` · `trends show` · `trends save` · `trends rename` · `trends delete` · `trends data` |
 | Tag calcolati e regole | `calc` · `rules` · `interlocks` · `sequences` · `automation` |
 | Allarmi | `alarms list` · `alarms console` · `alarms ack` · `alarms shelve` · `alarms kpi` · `alarms oncall` · `soe` |
 | Impianto | `orgs` · `sites` · `areas` · `gateways` · `boxes` · `equipment` · `synoptics` · `uns` · `decoders` · `engineering` · `custom-fields` |
 | Flotta e server | `fleet status` · `fleet restart` · `fleet update` · `health` · `diagnostics` · `system problems` · `system schema` · `system notifications` · `system ha` |
 | Backup | `system backups` · `system backup-now` (il ripristino resta a una persona: [BACKUP.md](../deploy/BACKUP.md)) |
-| Impostazioni | `settings history-retention` · `settings retain` · `settings publish-mode` · `settings write-max-age` · `users` · `modules` · `maintenance` · `shifts` |
-| Report e analisi | `reports` · `aiops summary` · `aiops anomalies` · `aiops digest` · `forecast` · `oee-profiles` |
+| Impostazioni | `settings history-retention` · `settings history-max-interval` · `settings retain` · `settings publish-mode` · `settings write-max-age` · `users` · `modules` · `maintenance` · `shifts` |
+| Report e analisi | `reports` · `aiops summary` · `aiops anomalies` · `aiops digest` · `forecast` · `oee-profiles` · `oee recompute` |
 | MES e qualità | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes trace` · `mes erp` · `batch` · `articles` · `labor` · `shift-log` · `nc` · `capa` · `cmms` |
 | Energia, edifici, utility | `energy` · `tenants` · `fdd` · `occupancy` · `special-systems` · `utility` · `airport` |
 | Compliance e sicurezza OT | `compliance` · `assessment` · `ot` · `incidents` · `nis2` · `siem` |
@@ -88,10 +88,17 @@ openedge history notes add "Filtro cambiato" --tag temperatura --at "2026-12-24 
 openedge history notes list --start now-7d
 openedge trends save "Forno 1" temperatura livello --range 8h
 openedge trends data "Forno 1"
+openedge trends rename "Forno 1" "Forno A"
 
 # quanto dura lo storico (giorni; 0 = per sempre)
 openedge settings history-retention
 openedge settings history-retention 730
+
+# ogni quanto salvare un valore che non cambia, per i tag che non hanno un tempo proprio
+openedge settings history-max-interval 5m
+
+# rifare le ore dell'OEE dopo aver corretto un profilo, un turno o un fermo
+openedge oee recompute --from 2026-12-01 --to 2026-12-15
 ```
 
 Quando le letture sono più di quelle mostrate il comando lo dice e scrive il

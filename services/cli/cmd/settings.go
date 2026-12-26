@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -18,7 +19,7 @@ var settingsCmd = &cobra.Command{
 }
 
 func init() {
-	settingsCmd.AddCommand(newWriteMaxAgeCmd(), newRetainCmd(), newPublishModeCmd(), newHistoryRetentionCmd())
+	settingsCmd.AddCommand(newWriteMaxAgeCmd(), newRetainCmd(), newPublishModeCmd(), newHistoryRetentionCmd(), newHistoryMaxIntervalCmd())
 	rootCmd.AddCommand(settingsCmd)
 }
 
@@ -192,6 +193,68 @@ and changes nothing until it is repeated with --delete-older.`,
 	}
 	c.Flags().BoolVar(&confirm, "delete-older", false, "Accept that readings older than the new period are deleted")
 	return c
+}
+
+func newHistoryMaxIntervalCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "history-max-interval [length|never]",
+		Short: "Show or set how often a value that does not change is stored (global administrators)",
+		Long: `A value that does not change is stored again after this long, when a reading
+arrives, so that it is not mistaken for silence: 10 minutes if nobody changed
+it. It is for all the tags that have no --max-interval of their own
+(openedge history storage set). Shorter takes more room; never stores only
+the changes, and a stopped sensor then looks like a steady one.`,
+		Example: "  openedge settings history-max-interval\n  openedge settings history-max-interval 30m",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client := GetClient()
+			if len(args) == 0 {
+				return showSetting(cmd, client, func(s map[string]interface{}) string { return steadyText(settingOr(s, maxIntervalSetting, "600")) })
+			}
+			v, err := longest(args[0])
+			if err != nil {
+				return usageError{err}
+			}
+			seconds, ok := v.(int)
+			if !ok {
+				return badUsage("a length of time (30m, 1h) or never: the installation has no other default")
+			}
+			if err := setHistoryMaxInterval(client, seconds); err != nil {
+				return err
+			}
+			PrintSuccess("%s", steadyText(strconv.Itoa(seconds)))
+			return nil
+		},
+	}
+}
+
+const maxIntervalSetting = "historian_max_interval_s"
+
+// setHistoryMaxInterval saves it and looks at what was saved: a server that
+// does not have the setting leaves it aside and answers that all is well.
+func setHistoryMaxInterval(client *api.Client, seconds int) error {
+	if err := saveSettings(client, map[string]interface{}{maxIntervalSetting: seconds}); err != nil {
+		return err
+	}
+	s, err := platformSettings(client)
+	if err != nil {
+		return err
+	}
+	if settingOr(s, maxIntervalSetting, "600") != strconv.Itoa(seconds) {
+		return errors.New("the server did not take it: it is of a release that does not have this setting")
+	}
+	return nil
+}
+
+func steadyText(seconds string) string {
+	n, err := strconv.Atoi(seconds)
+	switch {
+	case err != nil:
+		return "A value that does not change is stored again after " + seconds + " seconds."
+	case n == 0:
+		return "Only changes are stored: a value that does not change is not stored again."
+	}
+	return "A value that does not change is stored again after " + lasting(time.Duration(n)*time.Second) + "."
 }
 
 func keptFor(days string) string {

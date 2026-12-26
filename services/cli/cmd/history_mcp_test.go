@@ -348,9 +348,16 @@ func TestTrendNotesAndViewsTools(t *testing.T) {
 	if sent := core.sent[len(core.sent)-1]; !strings.Contains(sent, `"query":"pens=1\u0026range=8h"`) {
 		t.Errorf("sent %s", sent)
 	}
+	askTool(t, "save_trend_view", map[string]interface{}{"view": "boiler room", "name": "Boilers"}, &got)
+	if sent := core.sent[len(core.sent)-1]; sent != `{"id":4,"name":"Boilers"}` || got["was"] != "Boiler room" {
+		t.Errorf("another name: sent %s, answered %v", sent, got)
+	}
+	if msg := toolError(t, "save_trend_view", map[string]interface{}{"view": 4, "name": "Boilers", "live": true}); !strings.Contains(msg, "leave out live") {
+		t.Errorf("a name and a change together: %s", msg)
+	}
 }
 
-// A token that may only read is refused any POST: the read operations are GET.
+// The history's tools that change nothing say so, and only ask.
 func TestReadOnlyHistoryToolsOnlyRead(t *testing.T) {
 	core := newHistoryCore(t)
 	withViews(core, handlers.TrendView{ID: 4, Name: "v", Query: "pens=1"})
