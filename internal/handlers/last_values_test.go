@@ -79,9 +79,6 @@ func TestLastReadings(t *testing.T) {
 // whose gateway is away is not good.
 func TestRepublishRetained(t *testing.T) {
 	d := historytest.New(t)
-	d.Exec(`CREATE TABLE uns_topic_pins (tag_id INT, topic TEXT)`)
-	d.Exec(`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`)
-	d.Exec(`CREATE TABLE assets (id INT, org_id INT, area_id INT, name TEXT, line TEXT, equipment_type TEXT, description TEXT)`)
 	now := time.Now().Truncate(time.Second)
 	d.Put(1, now.Add(-2*time.Hour), 42)
 	d.Bad(1, now.Add(-time.Hour))
