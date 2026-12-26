@@ -21,6 +21,7 @@ import { ForecastRiskList } from '@/components/forecast/ForecastRisks';
 import { MachinesSection } from '@/components/forecast/MachinesSection';
 import { ProductionSection } from '@/components/forecast/ProductionSection';
 import { SetupGuide } from '@/components/forecast/SetupGuide';
+import { UpcomingSection } from '@/components/forecast/UpcomingSection';
 import { TagForecastTab } from '@/components/tags/TagForecastTab';
 import { InfoTip, Section } from '@/components/verticals/kit';
 import { useChartTheme } from '@/hooks/useChartTheme';
@@ -46,8 +47,9 @@ const STATUSES: ForecastStatus[] = ['ok', 'unreliable', 'learning', 'pending', '
 const TREND_PEN = '0074b9';
 
 /**
- * Forecasts, for the organization: where every tag is going, how far that can
- * be trusted, and the settings that shape them, level by level.
+ * Forecasts, for the organization: what is coming in dates and amounts, where
+ * every tag is going and how far that can be trusted, and the settings that
+ * shape them, level by level.
  */
 export default function ForecastsPage() {
     const { t } = useTranslation();
@@ -79,6 +81,7 @@ export default function ForecastsPage() {
     const guide = <SetupGuide steps={steps} onTab={setTab} />;
     // One entry per tab, in the order shown; the first one is the default.
     const tabs: { id: string; label: string; content: ReactNode }[] = [
+        { id: 'upcoming', label: t('outlook.tab'), content: <UpcomingSection key={selectedOrgId} /> },
         {
             id: 'tags', label: t('forecast.tab_tags'), content: (
                 <QueryState isLoading={isLoading} error={data ? undefined : error} errorTitle={t('forecast.load_failed')} onRetry={() => void refetch()}>

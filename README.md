@@ -79,7 +79,7 @@ attivano per organizzazione ([catalogo dei moduli](docs/reference/MODULES.md)).
 | **Edifici / BMS** | [Diagnostica guasti HVAC](docs/modules/BUILDINGS.md) · [occupazione degli spazi](docs/modules/OCCUPANCY.md) · [risorse e prenotazioni](docs/modules/RESOURCES.md) · [sistemi speciali](docs/modules/SPECIAL_SYSTEMS.md), calendari e apparecchi BACnet |
 | **Energia** | [ISO 50001: contatori, tariffe, EnPI, CO₂, picchi](docs/modules/ENERGY.md) |
 | **Utility** | [Telecontrollo, reti idriche, rinnovabili](docs/modules/UTILITY.md) |
-| **Analisi avanzata** | [Previsioni dei tag e salute delle macchine](docs/modules/FORECASTING.md) |
+| **Analisi avanzata** | [Previsioni dei tag, salute delle macchine, cosa è in arrivo nelle prossime settimane](docs/modules/FORECASTING.md) |
 | **Compliance** | [Audit trail, firme elettroniche, conservazione, HACCP](docs/modules/COMPLIANCE.md) |
 | **Sicurezza OT e NIS2** | [Assessment](docs/modules/ASSESSMENT.md) · [asset e zone](docs/modules/OT_ASSETS.md) · [IDS](docs/modules/OT_IDS.md) · [rischio](docs/modules/OT_RISK.md) · [incidenti](docs/modules/NIS2_INCIDENTS.md) · [registri NIS2](docs/modules/NIS2_REGISTERS.md) · [SIEM](docs/modules/SIEM.md) |
 

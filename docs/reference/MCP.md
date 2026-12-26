@@ -34,7 +34,8 @@ baseline) e la valutazione del rischio OT (rischi per zona e condotto,
 minacce, mappa di calore e SL-T suggerito, azioni di trattamento; il server
 MCP non accetta mai un rischio), i tempi di lavoro degli operatori, i batch
 ISA-88 (ricette master e loro versioni, batch, comandi, conferme di fase,
-materiali, deviazioni, il batch record), previsioni e macchine, turni e
+materiali, deviazioni, il batch record), previsioni e macchine, le domande
+sulle settimane avanti e cosa è in arrivo, turni e
 manutenzione, report programmati, energia (contatori e bilancio, EnPI e
 baseline, previsione dei picchi, CO₂, tariffe), il pacchetto Compliance
 (verifica della catena di audit, audit trail, firme e azioni che ne
