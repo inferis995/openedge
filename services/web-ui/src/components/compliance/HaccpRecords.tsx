@@ -40,7 +40,7 @@ export default function HaccpRecords() {
     const shown = useMemo(() => (onlyOut ? ofPoint.filter((r) => !r.within) : ofPoint), [ofPoint, onlyOut]);
     const pager = usePagination(shown, 50);
 
-    const result = (r: HACCPRecord) => (r.within ? <StatusBadge tone="good">{t('haccp.within')}</StatusBadge> : <StatusBadge tone="critical">{t('haccp.out')}</StatusBadge>);
+    const result = (r: HACCPRecord) => (printing ? <span className={r.within ? undefined : 'font-semibold'}>{t(r.within ? 'haccp.within' : 'haccp.out')}</span> : r.within ? <StatusBadge tone="good">{t('haccp.within')}</StatusBadge> : <StatusBadge tone="critical">{t('haccp.out')}</StatusBadge>);
 
     const table = (rows: HACCPRecord[]) => (
         <Table>

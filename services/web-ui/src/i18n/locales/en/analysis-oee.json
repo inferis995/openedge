@@ -298,7 +298,8 @@
     "shift": "Shift",
     "duration": "Length",
     "next_day": "the next day",
-    "remove_operator": "Remove {{name}} from the shift"
+    "remove_operator": "Remove {{name}} from the shift",
+    "create": "Create shift"
   },
   "maintenancePage": {
     "saved": "Window saved",

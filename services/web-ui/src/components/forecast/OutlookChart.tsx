@@ -40,7 +40,7 @@ export function OutlookChart({ answer, unit, now, compact, className }: {
 
     return (
         <figure className={cn('min-w-0', className)}>
-            <div className={cn('relative touch-pan-y text-blue-600 dark:text-blue-400', compact ? 'h-24' : 'h-52')}
+            <div className={cn('relative touch-pan-y text-chart-1', compact ? 'h-24' : 'h-52')}
                 role="img" aria-label={label}
                 onPointerMove={e => {
                     const r = e.currentTarget.getBoundingClientRect();
@@ -66,7 +66,7 @@ export function OutlookChart({ answer, unit, now, compact, className }: {
                 {mark && <Dot at={mark} className="size-2.5 bg-foreground" />}
                 {near && <Dot at={{ x: x(near.t), y: y(near.v ?? near.q50 ?? 0) }} className="size-2.5 bg-current" />}
                 {target !== undefined && (
-                    <span className={cn('pointer-events-none absolute left-0 rounded-sm bg-card/80 px-1 text-[11px] leading-4 tabular-nums text-muted-foreground', y(target) < 15 ? 'translate-y-0.5' : '-translate-y-full')}
+                    <span className={cn('pointer-events-none absolute left-0 rounded-sm bg-card/80 px-1 text-xs tabular-nums text-muted-foreground', y(target) < 15 ? 'translate-y-0.5' : '-translate-y-full')}
                         style={{ top: `${y(target)}%` }}>{exactly(target, unit, lang)}</span>
                 )}
                 {near && (
@@ -77,7 +77,7 @@ export function OutlookChart({ answer, unit, now, compact, className }: {
                     </div>
                 )}
             </div>
-            <figcaption className="relative mt-1 h-4 text-[11px] text-muted-foreground" aria-hidden="true">
+            <figcaption className="relative mt-1 h-5 text-xs text-muted-foreground" aria-hidden="true">
                 <span className="absolute left-0">{x(joint) > 18 || !past.length ? day(t0) : ''}</span>
                 {x(joint) > 2 && x(joint) < 80 && <span className="absolute -translate-x-1/2" style={{ left: `${x(joint)}%` }}>{t('outlook.today')}</span>}
                 <span className="absolute right-0">{ahead.length > 0 || now - t1 > 2 * 86400e3 ? day(t1) : t('outlook.today')}</span>

@@ -298,7 +298,8 @@
     "shift": "Turno",
     "duration": "Durata",
     "next_day": "del giorno dopo",
-    "remove_operator": "Togli {{name}} dal turno"
+    "remove_operator": "Togli {{name}} dal turno",
+    "create": "Crea turno"
   },
   "maintenancePage": {
     "saved": "Finestra salvata",

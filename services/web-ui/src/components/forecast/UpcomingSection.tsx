@@ -4,19 +4,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
-    Bell, BellRing, CalendarClock, ChevronRight, ClipboardList, MoreHorizontal, Package, Pencil, Plus, Trash2, TrendingDown, Wrench, Zap,
+    Bell, BellRing, CalendarClock, ChevronRight, ClipboardList, Package, Pencil, Plus, Trash2, Wrench, Zap,
     type IconType,
 } from '@/components/icons';
 import { outlookApi, type Coming, type ComingSource, type Question } from '@/api/outlook';
 import type { RiskLikelihood } from '@/api/forecast';
 import { AskDialog } from '@/components/forecast/AskDialog';
 import { OutlookAnswer, TrustBadge } from '@/components/forecast/OutlookAnswer';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { Section } from '@/components/verticals/kit';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useNow } from '@/hooks/useNow';
 import { showApiError } from '@/lib/api-error-handler';
@@ -60,14 +60,8 @@ export function UpcomingSection() {
 
     return (
         <div className="space-y-8">
-            <section className="space-y-3">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="space-y-1">
-                        <h2 className="text-base font-semibold">{t('outlook.questions_title')}</h2>
-                        <p className="max-w-2xl text-sm text-muted-foreground">{t('outlook.questions_intro')}</p>
-                    </div>
-                    <Button className="shrink-0 gap-1.5" onClick={() => setDialog({})}><Plus className="size-4" />{t('outlook.ask')}</Button>
-                </div>
+            <Section title={t('outlook.questions_title')} description={t('outlook.questions_intro')}
+                actions={<Button onClick={() => setDialog({})}><Plus size={16} />{t('outlook.ask')}</Button>}>
                 {failed && <ErrorState title={t('forecast.failed')} error={failed.error} onRetry={() => void failed.refetch()} />}
                 {questions.isLoading && <PageSkeleton variant="cards" rows={1} />}
                 {questions.data?.length === 0 && <Examples onPick={start => setDialog({ start })} />}
@@ -76,39 +70,31 @@ export function UpcomingSection() {
                         {questions.data.map(q => <QuestionCard key={q.id} q={q} now={now} onEdit={() => setDialog({ edit: q })} />)}
                     </div>
                 )}
-            </section>
-
-            {energy.length > 0 && (
-                <section className="space-y-3">
-                    <div className="space-y-1">
-                        <h2 className="text-base font-semibold">{t('outlook.energy_title')}</h2>
-                        <p className="max-w-2xl text-sm text-muted-foreground">{t('outlook.energy_intro')}</p>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                        {energy.map(c => <EnergyTile key={c.ref_id} c={c} now={now} />)}
-                    </div>
-                </section>
-            )}
+            </Section>
 
             {upcoming.data && (
-                <section className="space-y-3">
-                    <div className="space-y-1">
-                        <h2 className="text-base font-semibold">{t('outlook.auto_title')}</h2>
-                        <p className="max-w-2xl text-sm text-muted-foreground">{t('outlook.auto_intro')}</p>
-                    </div>
-                    {dated.length === 0 && <EmptyState icon={CalendarClock} title={t('outlook.auto_empty')} description={t('outlook.auto_empty_hint')} className="rounded-lg border border-dashed" />}
+                <Section title={t('outlook.auto_title')} description={t('outlook.auto_intro')}>
+                    {dated.length === 0 && <Card><EmptyState icon={CalendarClock} title={t('outlook.auto_empty')} description={t('outlook.auto_empty_hint')} /></Card>}
                     {BUCKETS.map(b => {
                         const list = dated.filter(c => bucketOf(c.due, now) === b);
                         return list.length > 0 && (
                             <div key={b}>
-                                <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{t(`outlook.bucket_${b}`)}</h3>
+                                <h3 className="mb-1.5 text-sm font-medium text-muted-foreground">{t(`outlook.bucket_${b}`)}</h3>
                                 <ul className="divide-y rounded-lg border bg-card">
                                     {list.map(c => <ComingRow key={`${c.source}:${c.ref_id}:${c.tag_id ?? ''}`} c={c} now={now} />)}
                                 </ul>
                             </div>
                         );
                     })}
-                </section>
+                </Section>
+            )}
+
+            {energy.length > 0 && (
+                <Section title={t('outlook.energy_title')} description={t('outlook.energy_intro')}>
+                    <ul className="divide-y rounded-lg border bg-card">
+                        {energy.map(c => <EnergyRow key={c.ref_id} c={c} now={now} />)}
+                    </ul>
+                </Section>
             )}
 
             {dialog && <AskDialog key={dialog.edit?.id ?? 'new'} start={dialog.start} edit={dialog.edit} onClose={close} />}
@@ -116,28 +102,28 @@ export function UpcomingSection() {
     );
 }
 
-const EXAMPLES: { key: string; icon: IconType; start: Partial<Draft> }[] = [
-    { key: 'empty', icon: TrendingDown, start: { kind: 'reach' } },
-    { key: 'service', icon: Wrench, start: { kind: 'reach' } },
-    { key: 'month', icon: Zap, start: { kind: 'total', period: 'month' } },
+const EXAMPLES: { key: string; start: Partial<Draft> }[] = [
+    { key: 'empty', start: { kind: 'reach' } },
+    { key: 'service', start: { kind: 'reach' } },
+    { key: 'month', start: { kind: 'total', period: 'month' } },
 ];
 
 /** Nothing asked yet: what sort of questions there are. */
 function Examples({ onPick }: { onPick: (start: Partial<Draft>) => void }) {
     const { t } = useTranslation();
     return (
-        <div className="grid gap-3 md:grid-cols-3">
-            {EXAMPLES.map(({ key, icon: Icon, start }) => (
+        <Card className="grid divide-y overflow-hidden md:grid-cols-3 md:divide-x md:divide-y-0">
+            {EXAMPLES.map(({ key, start }) => (
                 <button key={key} type="button" onClick={() => onPick(start)}
-                    className="flex items-start gap-3 rounded-lg border border-dashed bg-card p-4 text-left transition-colors hover:border-foreground/40 hover:bg-muted/50">
-                    <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                    <span className="space-y-1">
+                    className="flex items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:-outline-offset-2">
+                    <span className="min-w-0 flex-1 space-y-1">
                         <span className="block text-sm font-medium">{t(`outlook.example_${key}`)}</span>
                         <span className="block text-xs text-muted-foreground">{t(`outlook.example_${key}_hint`)}</span>
                     </span>
+                    <ChevronRight size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
                 </button>
             ))}
-        </div>
+        </Card>
     );
 }
 
@@ -162,21 +148,14 @@ function QuestionCard({ q, now, onEdit }: { q: Question; now: number; onEdit: ()
             <header className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                     <h3 className="text-sm font-medium">{q.name || words}</h3>
-                    <p className="truncate text-xs text-muted-foreground">{[q.name && words, q.place].filter(Boolean).join(' · ')}</p>
+                    <p className="truncate text-xs text-muted-foreground">{[q.name && words, q.place].filter(Boolean).join(', ')}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     {q.notify && <span title={t('outlook.notifying')} className="p-1 text-muted-foreground"><BellRing className="size-4" /><span className="sr-only">{t('outlook.notifying')}</span></span>}
-                    {mine && (
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="size-7" aria-label={t('outlook.actions', { name: q.name || words })}><MoreHorizontal className="size-4" /></Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={onEdit}><Pencil className="mr-2 size-4" />{t('outlook.edit')}</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => setRemoving(true)}><Trash2 className="mr-2 size-4" />{t('outlook.remove')}</DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    )}
+                    {mine && <RowActions label={t('outlook.actions', { name: q.name || words })} actions={[
+                        { id: 'edit', label: t('outlook.edit'), icon: Pencil, onSelect: onEdit },
+                        { id: 'remove', label: t('outlook.remove'), icon: Trash2, destructive: true, separatorBefore: true, onSelect: () => setRemoving(true) },
+                    ]} />}
                 </div>
             </header>
             {q.answer
@@ -223,12 +202,12 @@ function ComingRow({ c, now }: { c: Coming; now: number }) {
                     <Icon className={cn('mt-0.5 size-4 shrink-0 text-muted-foreground', c.attention && 'text-status-warning')} />
                     <span className="min-w-0">
                         <span className="block text-sm font-medium">{title}</span>
-                        <span className="block text-xs text-muted-foreground">{(Array.isArray(detail) ? detail : [detail]).filter(Boolean).join(' · ')}</span>
+                        <span className="block text-xs text-muted-foreground">{(Array.isArray(detail) ? detail : [detail]).filter(Boolean).join(', ')}</span>
                     </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0">
-                    {late !== undefined && late >= 1 && <Badge variant="warning">{t('outlook.row_late', { value: lateText(late, lang) })}</Badge>}
-                    {late !== undefined && late <= -1 && <Badge variant="success">{t('outlook.row_in_time')}</Badge>}
+                    {late !== undefined && late >= 1 && <StatusBadge tone="warning">{t('outlook.row_late', { value: lateText(late, lang) })}</StatusBadge>}
+                    {late !== undefined && late <= -1 && <StatusBadge tone="good">{t('outlook.row_in_time')}</StatusBadge>}
                     {likelihood && <StatusBadge tone={RISK_TONE[likelihood]}>{t(`forecast.risk_${likelihood}`)}</StatusBadge>}
                     <TrustBadge trust={c.trust} />
                 </span>
@@ -247,7 +226,7 @@ const lateText = (hours: number, lang: string) => (hours < 48
     : new Intl.NumberFormat(lang, { style: 'unit', unit: 'day', unitDisplay: 'long', maximumFractionDigits: 0 }).format(hours / 24));
 
 /** A main meter at the end of the month: quantity, and what it will cost. */
-function EnergyTile({ c, now }: { c: Coming; now: number }) {
+function EnergyRow({ c, now }: { c: Coming; now: number }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
     if (!c.answer) return null;
@@ -255,16 +234,19 @@ function EnergyTile({ c, now }: { c: Coming; now: number }) {
     const cost = c.facts?.cost as { q50?: number } | undefined;
     const currency = typeof c.facts?.currency === 'string' ? c.facts.currency : 'EUR';
     return (
-        <Link to={linkOf(c)} className="block rounded-lg border bg-card p-4 transition-colors hover:bg-muted/50">
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0"><p className="truncate text-sm font-medium">{c.title}</p><p className="truncate text-xs text-muted-foreground">{c.subject}</p></div>
+        <li>
+            <Link to={linkOf(c)} className="flex flex-col gap-2 p-3 transition-colors hover:bg-muted/50 sm:flex-row sm:items-center sm:gap-4 sm:px-4">
+                <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{[c.title, c.subject].filter(Boolean).join(', ')}</span>
+                    {told.details.map(d => <span key={d} className="block text-xs text-muted-foreground">{d}</span>)}
+                </span>
                 <TrustBadge trust={c.trust} />
-            </div>
-            <p className="mt-3 text-xl font-semibold tabular-nums">{told.headline}</p>
-            {cost?.q50 !== undefined && (
-                <p className="text-sm tabular-nums">{t('outlook.about_cost', { value: money(cost.q50, currency, lang) })}</p>
-            )}
-            <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">{told.details.map(d => <li key={d}>{d}</li>)}</ul>
-        </Link>
+                <span className="sm:w-52 sm:text-right">
+                    <span className="block text-lg font-semibold tabular-nums">{told.headline}</span>
+                    {cost?.q50 !== undefined && <span className="block text-xs text-muted-foreground">{t('outlook.about_cost', { value: money(cost.q50, currency, lang) })}</span>}
+                </span>
+                <ChevronRight className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
+            </Link>
+        </li>
     );
 }

@@ -43,21 +43,19 @@ export default function RetentionArchives() {
                     {list.length === 0 ? <EmptyState icon={ArchiveIcon} title={t('compliance.archives.empty')} description={t('compliance.archives.empty_hint')} /> : (
                         <Table>
                             <TableHeader><TableRow>
-                                <TableHead className="text-right">{t('compliance.audit.seq')}</TableHead><TableHead>{t('compliance.when')}</TableHead><TableHead>{t('compliance.retention.class')}</TableHead><TableHead>{t('compliance.archives.up_to')}</TableHead>
-                                <TableHead className="text-right">{t('compliance.archives.rows')}</TableHead><TableHead className="text-right">{t('compliance.archives.deleted')}</TableHead><TableHead className="text-right">{t('compliance.archives.size')}</TableHead>
-                                <TableHead>{t('compliance.archives.sha')}</TableHead><TableHead />
+                                <TableHead className="text-right">{t('compliance.audit.seq')}</TableHead><TableHead>{t('compliance.when')}</TableHead><TableHead>{t('compliance.retention.class')}</TableHead>
+                                <TableHead className="text-right">{t('compliance.archives.rows')}</TableHead><TableHead className="text-right">{t('compliance.archives.deleted')}</TableHead>
+                                <TableHead>{t('compliance.archives.file')}</TableHead><TableHead />
                             </TableRow></TableHeader>
                             <TableBody>
                                 {list.map((a) => (
                                     <TableRow key={a.id}>
                                         <TableCell className="text-right">{a.id}</TableCell>
                                         <TableCell className="sm:whitespace-nowrap">{fmtTime(a.created_at)}</TableCell>
-                                        <TableCell>{t(`compliance.class.${a.data_class}`)}</TableCell>
-                                        <TableCell>{a.range_to ? fmtDay(a.range_to) : <span className="text-muted-foreground">–</span>}</TableCell>
+                                        <TableCell><div>{t(`compliance.class.${a.data_class}`)}{a.range_to && <span className="block text-xs text-muted-foreground">{t('compliance.archives.up_to', { day: fmtDay(a.range_to) })}</span>}</div></TableCell>
                                         <TableCell className="text-right">{num(a.rows)}</TableCell>
                                         <TableCell className="text-right">{num(a.deleted_rows)}</TableCell>
-                                        <TableCell className="text-right">{formatBytes(a.size_bytes)}</TableCell>
-                                        <TableCell><Hash value={a.sha256} /></TableCell>
+                                        <TableCell><div>{formatBytes(a.size_bytes)}<span className="block"><Hash value={a.sha256} /></span></div></TableCell>
                                         <TableCell>
                                             <RowActions label={t('compliance.archives.name', { id: a.id })} actions={[
                                                 { id: 'verify', label: t('compliance.archives.verify'), icon: ShieldCheck, onSelect: () => void verify(a.id) },

@@ -282,7 +282,8 @@
       "filter_none": "No question with this filter.",
       "closed_review": "Under review: the answers do not change unless the assessment is reopened.",
       "closed_frozen": "Signed off: the answers do not change any more.",
-      "comments_none": "Comments"
+      "comments_none": "Comments",
+      "offline_idle": "Offline"
     },
     "act": {
       "title": "Remediation actions",

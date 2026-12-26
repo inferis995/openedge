@@ -282,7 +282,8 @@
       "filter_none": "Nessuna domanda con questo filtro.",
       "closed_review": "In revisione: le risposte non cambiano finché l'assessment non viene riaperto.",
       "closed_frozen": "Firmato: le risposte non cambiano più.",
-      "comments_none": "Commenti"
+      "comments_none": "Commenti",
+      "offline_idle": "Offline"
     },
     "act": {
       "title": "Azioni di rientro",

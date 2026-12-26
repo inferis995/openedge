@@ -78,7 +78,7 @@ const HaccpReadingPage = () => {
                 </div>
                 {out && <Alert variant="destructive" id="haccp-out" className="text-base font-medium"><AlertTriangle /><p>{t('haccp.reading.will_deviate')}</p></Alert>}
                 <div className="grid gap-2">
-                    <Label htmlFor="haccp-note" className="text-base">{t('haccp.reading.note')}</Label>
+                    <Label htmlFor="haccp-note" className="text-base">{t('haccp.note')} <span className="font-normal text-muted-foreground">({t('common.optional')})</span></Label>
                     <Input id="haccp-note" className="h-12 text-base" value={note} onChange={(e) => setNote(e.target.value)} />
                 </div>
                 <Button type="submit" className="h-16 w-full text-lg" disabled={v === null || save.isPending || !online}>{save.isPending ? t('haccp.reading.saving') : t('haccp.reading.save')}</Button>

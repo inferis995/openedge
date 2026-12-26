@@ -8,7 +8,6 @@
     "save_failed": "Salvataggio non riuscito",
     "status": "Stato",
     "name": "Nome",
-    "enabled": "Attivo",
     "sign": {
       "title": "Firma elettronica",
       "subtitle": "{{action}}. Per firmare scrivi di nuovo le tue credenziali.",
@@ -170,7 +169,6 @@
       "tab": "Firme",
       "none": "Nessuna firma",
       "signer": "Firmatario",
-      "local": "Ora locale",
       "action": "Azione",
       "release_recipe": "Rilascia la ricetta (firma)",
       "recipe_released": "Ricetta rilasciata con firma",
@@ -280,10 +278,10 @@
       "help": "Prima di cancellare, ogni politica scrive qui i dati in un file firmato, con l'elenco dei file e la loro impronta.",
       "empty_hint": "Il primo compare quando una politica archivia dei dati.",
       "name": "Archivio n. {{id}}",
-      "up_to": "Dati fino al",
+      "up_to": "fino al {{day}}",
       "deleted": "Righe cancellate",
-      "size": "Dimensione",
-      "sha": "Impronta"
+      "sha": "Impronta",
+      "file": "File e impronta"
     },
     "proofs": {
       "tab": "Prove di integrità",
@@ -393,7 +391,6 @@
     },
     "new": "Nuovo punto critico",
     "kind_label": "Tipo",
-    "tag": "Tag",
     "every": "Frequenza",
     "delete_confirm": "Eliminare «{{name}}»?",
     "ccp": "Punto critico",
@@ -421,7 +418,6 @@
       "out": "{{name}}: lettura registrata, fuori limite. Serve un'azione correttiva.",
       "failed": "Lettura non registrata",
       "will_deviate": "Fuori dai limiti: registrando si apre una deviazione.",
-      "note": "Nota (facoltativa)",
       "save": "Registra",
       "one": "Lettura",
       "all_points": "Tutti i punti",

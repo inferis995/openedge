@@ -311,7 +311,7 @@ const ShiftsPage = () => {
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setEditorOpen(false)}>{t('common.cancel')}</Button>
                         <Button onClick={() => saveMutation.mutate()} disabled={!name.trim() || saveMutation.isPending}>
-                            {saveMutation.isPending ? t('shiftsPage.saving') : (editingId !== null ? t('common.save') : t('common.create'))}
+                            {saveMutation.isPending ? t('shiftsPage.saving') : (editingId !== null ? t('common.save') : t('shiftsPage.create'))}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

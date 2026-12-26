@@ -32,7 +32,7 @@ export default function HaccpOverview({ onAction, onNew }: { onAction: (d: Devia
     if (data.points.length === 0) {
         return (
             <div className="rounded-lg border bg-card">
-                <EmptyState icon={Thermometer} title={t('haccp.empty')} description={t('haccp.empty_hint')} action={onNew && <Button onClick={onNew}>{t('haccp.new')}</Button>} />
+                <EmptyState icon={Thermometer} title={t('haccp.empty')} description={t('haccp.empty_hint')} action={onNew && <Button variant="outline" onClick={onNew}>{t('haccp.new')}</Button>} />
             </div>
         );
     }

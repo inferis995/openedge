@@ -406,7 +406,7 @@ function SyncState({ sync, online, waiting }: { sync: { pending: number; sending
     const { t } = useTranslation();
     return (
         <span role="status" aria-live="polite" data-testid="sync-state" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            {!online || sync.failing ? <><CloudOff className="size-4 text-status-warning" aria-hidden /><span className="text-foreground">{t('asm.iv.offline', { count: waiting })}</span></>
+            {!online || sync.failing ? <><CloudOff className="size-4 text-status-warning" aria-hidden /><span className="text-foreground">{waiting > 0 ? t('asm.iv.offline', { count: waiting }) : t('asm.iv.offline_idle')}</span></>
                 : sync.sending ? <><Loader2 className="size-4 animate-spin" aria-hidden />{t('asm.iv.saving')}</>
                     : waiting > 0 ? t('asm.iv.waiting', { count: waiting })
                         : <><Check className="size-4" aria-hidden /><span className="max-sm:sr-only">{t('asm.iv.saved')}</span></>}

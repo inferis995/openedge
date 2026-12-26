@@ -55,7 +55,7 @@ function SignatureForm() {
                 </DialogHeader>
                 <DetailList>
                     <DetailItem label={t('compliance.sign.signer')}><strong className="font-semibold">{printed}</strong> <span className="text-muted-foreground">({user?.username})</span></DetailItem>
-                    {request.record_type && <DetailItem label={t('compliance.sign.record')}>{recordName(request.record_type, t)} {request.record_id && t('compliance.audit.id_n', { id: request.record_id })}</DetailItem>}
+                    {request.record_type && <DetailItem label={t('compliance.sign.record')}>{recordName(request.record_type, t)} {request.record_id !== 'current' && request.record_id}</DetailItem>}
                     {request.record_hash && <DetailItem label={t('compliance.sign.hash')}><Hash value={request.record_hash} full /></DetailItem>}
                 </DetailList>
                 {request.two_person && <Alert variant="info"><Info /><p>{t('compliance.sign.two_person')}</p></Alert>}
@@ -65,9 +65,6 @@ function SignatureForm() {
                             {request.meanings.map((m) => <option key={m} value={m}>{t(`compliance.meaning.${m}`)}</option>)}
                         </NativeSelect>
                     </Field>
-                    <Field label={t('compliance.sign.reason')} htmlFor="sig-reason" optional>
-                        <Textarea id="sig-reason" rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
-                    </Field>
                     <Field label={t('compliance.sign.password')} htmlFor="sig-password">
                         <PasswordInput id="sig-password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
                     </Field>
@@ -76,6 +73,9 @@ function SignatureForm() {
                             <Input id="sig-totp" className="w-40" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totp} onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))} />
                         </Field>
                     )}
+                    <Field label={t('compliance.sign.reason')} htmlFor="sig-reason" optional>
+                        <Textarea id="sig-reason" rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+                    </Field>
                     <FormError>{request.error}</FormError>
                     <p className="text-sm text-muted-foreground">{t('compliance.sign.statement', { name: printed, meaning: meaning ? t(`compliance.meaning.${meaning}`) : '' })}</p>
                     <DialogFooter>

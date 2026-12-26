@@ -97,7 +97,7 @@ export default function SignaturesList({ recordType, recordId, compact, empty }:
                                 <span className="block text-xs text-muted-foreground">{utc(s.signed_at)} UTC</span>
                             </div>
                         </TableCell>
-                        {!recordType && <TableCell>{recordName(s.record_type, t)} {s.record_id}{s.current === false && <StatusBadge tone="warning" className="ml-2">{t('compliance.signatures.changed')}</StatusBadge>}</TableCell>}
+                        {!recordType && <TableCell>{recordName(s.record_type, t)} {s.record_id !== 'current' && s.record_id}{s.current === false && <StatusBadge tone="warning" className="ml-2">{t('compliance.signatures.changed')}</StatusBadge>}</TableCell>}
                         <TableCell>{actionName(s.action)}</TableCell>
                         <TableCell className="max-w-64">{s.reason || <None />}</TableCell>
                         <TableCell>{paper ? <span className="font-mono">{s.record_hash.slice(0, 16)}</span> : <Hash value={s.record_hash} />}</TableCell>

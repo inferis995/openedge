@@ -41,7 +41,7 @@ export default function HaccpPoints({ edit, setEdit, onNew }: { edit: Partial<CC
             <p className="max-w-[80ch] text-sm text-muted-foreground">{t('vx.ccp.help')}</p>
             <QueryState isLoading={isLoading} error={list.length ? undefined : error} onRetry={() => void refetch()}>
                 <div className="rounded-lg border bg-card">
-                    {list.length === 0 ? <EmptyState icon={Thermometer} title={t('haccp.empty')} description={t('haccp.empty_hint')} action={onNew && <Button onClick={onNew}>{t('haccp.new')}</Button>} /> : <>
+                    {list.length === 0 ? <EmptyState icon={Thermometer} title={t('haccp.empty')} description={t('haccp.empty_hint')} action={onNew && <Button variant="outline" onClick={onNew}>{t('haccp.new')}</Button>} /> : <>
                         <ul className="divide-y sm:hidden">
                             {list.map((c) => (
                                 <li key={c.id} className="flex items-start gap-2 py-3 pl-4 pr-2 text-sm">

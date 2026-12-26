@@ -8,7 +8,6 @@
     "save_failed": "Could not save",
     "status": "Status",
     "name": "Name",
-    "enabled": "Enabled",
     "sign": {
       "title": "Electronic signature",
       "subtitle": "{{action}}. Enter your credentials again to sign.",
@@ -170,7 +169,6 @@
       "tab": "Signatures",
       "none": "No signatures",
       "signer": "Signer",
-      "local": "Local time",
       "action": "Action",
       "release_recipe": "Release the recipe (sign)",
       "recipe_released": "Recipe released with a signature",
@@ -280,10 +278,10 @@
       "help": "Before deleting, each policy writes the data here in a signed file, with the list of the files and their fingerprints.",
       "empty_hint": "The first appears when a policy archives some data.",
       "name": "Archive no. {{id}}",
-      "up_to": "Data up to",
+      "up_to": "up to {{day}}",
       "deleted": "Deleted rows",
-      "size": "Size",
-      "sha": "Fingerprint"
+      "sha": "Fingerprint",
+      "file": "File and fingerprint"
     },
     "proofs": {
       "tab": "Integrity proofs",
@@ -393,7 +391,6 @@
     },
     "new": "New control point",
     "kind_label": "Kind",
-    "tag": "Tag",
     "every": "Frequency",
     "delete_confirm": "Delete \"{{name}}\"?",
     "ccp": "Control point",
@@ -421,7 +418,6 @@
       "out": "{{name}}: reading recorded, out of limits. A corrective action is needed.",
       "failed": "Reading not recorded",
       "will_deviate": "Out of limits: recording it opens a deviation.",
-      "note": "Note (optional)",
       "save": "Record",
       "one": "Reading",
       "all_points": "All points",

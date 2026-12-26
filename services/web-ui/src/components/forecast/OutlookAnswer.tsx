@@ -35,7 +35,7 @@ export function OutlookAnswer({ kind, answer, unit, now, compact }: {
             {!!answer.skipped && (
                 <p className="text-xs text-muted-foreground">
                     {t(answer.direction === 'up' ? 'outlook.skipped_drops' : 'outlook.skipped_rises', {
-                        count: answer.skipped, when: answer.last_skipped ? dayText(answer.last_skipped, lang, now) : '—',
+                        count: answer.skipped, when: answer.last_skipped ? dayText(answer.last_skipped, lang, now) : '–',
                     })}
                 </p>
             )}
