@@ -78,7 +78,10 @@ misuratore aveva un valore: il tempo di un gateway scollegato non è portata
 zero, è ignoto. Le portate sono integrate nel tempo
 ([HISTORIAN.md](HISTORIAN.md#come-si-calcola)); i totalizzatori contano il
 loro incremento, con azzeramenti e giri del registro. Nulla è contato oltre
-adesso.
+adesso, e il tempo dopo l'ultima lettura di un totalizzatore non è ancora
+contato per nessun misuratore: con un data logger che trasmette una volta al
+giorno, ingressi e uscite sono confrontati sulle stesse ore, e `coverage` dice
+quante. Senza dati le cifre sono `null`, non zero.
 
 **Portata minima notturna (MNF).** Tra `night_start_min` e `night_end_min`
 (02:00-04:00 per impostazione predefinita, nel fuso del distretto) quasi
