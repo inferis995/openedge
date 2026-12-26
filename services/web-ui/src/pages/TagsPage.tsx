@@ -35,7 +35,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
-import TagHistoryChart from '@/components/TagHistoryChart';
+import { HistoryChart } from '@/components/trend/HistoryChart';
 import TagImportDialog from '@/components/tags/TagImportDialog';
 import { TagFormDialog } from '@/components/tags/page/TagFormDialog';
 import { OpcUaBrowseDialog } from '@/components/tags/page/OpcUaBrowseDialog';
@@ -695,7 +695,7 @@ const TagsPage = () => {
                     <DialogHeader>
                         <DialogTitle>{historyTag?.alias}</DialogTitle>
                     </DialogHeader>
-                    {historyTag && <TagHistoryChart tagId={historyTag.id} tagName={historyTag.alias} height={220} />}
+                    {historyTag && <HistoryChart tagId={historyTag.id} name={historyTag.alias} height={260} />}
                 </DialogContent>
             </Dialog>
         </div>

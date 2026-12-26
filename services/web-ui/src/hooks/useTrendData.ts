@@ -1,281 +1,202 @@
-import { useMemo, useCallback } from 'react';
-import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { historyApi } from '@/api/history';
-import { tagsApi } from '@/api/tags';
-import {
-    TagWithHierarchy,
-    TrendDataPoint,
-    TimeRange,
-    AggregationType,
-    getAutoInterval,
-    calculateTimeRange,
-    TagHierarchyResponse,
-    OrganizationHierarchy,
-    SiteHierarchy,
-} from '@/types/trend';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import axios from 'axios';
+import { historyApi, historyErrorCode, type HistoryAnswer, type HistoryTag, type Line } from '@/api/history';
+import { Stage, type Window } from '@/components/trend/chart/stage';
+import { heardClock, serverNow } from '@/lib/serverClock';
+import { comparison, type Comparison } from '@/lib/trendCompare';
+import { joined, laidOver, renewed, traceOf } from '@/lib/trendData';
+import { CALENDAR, resolvePeriod, type TrendPeriod } from '@/lib/trendPeriod';
+import type { Compare } from '@/lib/trendView';
 
-interface UseTrendDataOptions {
-    tagIds: number[];
-    timeRange: TimeRange;
-    aggregation: AggregationType;
-    liveMode: boolean;
-    autoRefreshInterval?: number;
-    enabled?: boolean;
+export type LiveBatch = ReadonlyMap<number, { value: unknown; timestamp: number; quality: number }>;
+
+export interface TrendQuestion {
+    orgId: number | null | undefined;
+    pens: { id: number; line?: Line }[];
+    period: TrendPeriod;
+    live: boolean;
+    compare?: Compare;
+    /** How many the chart can show: its width. 0: not known yet. */
+    points: number;
+    /** The plant's zone, until an answer says it. */
+    tz?: string;
+    /** How far beyond now the chart goes, for a forecast. */
+    ahead?: number;
 }
 
-interface UseTrendDataResult {
-    // Data
-    historyData: Map<number, TrendDataPoint[]>;
-    tags: TagWithHierarchy[];
-    hierarchy: TagHierarchyResponse | null;
-
-    // Status
-    isLoading: boolean;
-    isError: boolean;
-    error: Error | null;
-
-    // Actions
-    refresh: () => void;
+export interface TrendData {
+    stage: Stage;
+    /** The plant's zone; undefined until it is known. */
+    tz: string | undefined;
+    tags: ReadonlyMap<number, HistoryTag>;
+    /** What the values on screen are the answer to. */
+    answer: HistoryAnswer | undefined;
+    error: unknown;
+    /** There is nothing on screen yet. */
+    loading: boolean;
+    fetching: boolean;
+    refetch: () => void;
+    /** The instant of the other period under one of this; null without one. */
+    under: ((t: number) => number) | null;
+    /** Tags that are not there any more, or not for this user. */
+    missing: number[];
+    /** To be told by the live channel (LiveFeed). */
+    feed: { onBatch: (b: LiveBatch) => void; onConnected: (on: boolean) => void };
+    connected: boolean;
 }
 
-// Fetch tag hierarchy
-export const useTagHierarchy = () => {
-    return useQueries({
-        queries: [
-            {
-                queryKey: ['tagHierarchy'],
-                queryFn: async (): Promise<TagHierarchyResponse> => {
-                    try {
-                        return await tagsApi.getHierarchy();
-                    } catch {
-                        // Fallback: build from flat list
-                        const flatTags = await tagsApi.getAllWithHierarchy();
-                        return buildHierarchyFromFlat(flatTags);
-                    }
-                },
-                staleTime: 60000, // 1 minute
-            },
-        ],
+const NO_TAGS: ReadonlyMap<number, HistoryTag> = new Map();
+
+/** Tags whose straight line, or steps, were chosen by hand are asked apart: the server averages by it. */
+export async function ask(pens: TrendQuestion['pens'], w: Window, points: number, signal?: AbortSignal): Promise<HistoryAnswer> {
+    const by = new Map<Line | undefined, number[]>();
+    for (const p of pens) by.set(p.line, [...(by.get(p.line) ?? []), p.id]);
+    const asked = Date.now();
+    const answers = await Promise.all([...by].map(([line, tag_ids]) =>
+        historyApi.query({ tag_ids, start: Math.round(w.from), end: Math.round(w.to), mode: 'auto', points, line }, signal)));
+    heardClock(answers[0].now, asked, Date.now());
+    return joined(answers);
+}
+
+/** The live channel may be away this long before the page says so. */
+const SILENCE = 5000;
+
+/** How often a live window is asked again, for the intervals to stay right. */
+export const renewal = (span: number) => Math.min(600_000, Math.max(60_000, span / 500));
+
+/** The readings of a trend: asked for, kept up to date, and followed live. */
+export function useTrendData({ orgId, pens, period, live, compare = 'off', points, tz: given, ahead = 0 }: TrendQuestion): TrendData {
+    const [stage] = useState(() => new Stage());
+    const [connected, setConnected] = useState(true);
+    const listening = useRef(false);
+
+    const who = pens.map(p => `${p.id}${p.line ? `:${p.line}` : ''}`).sort().join();
+    const when = 'preset' in period ? period.preset : `${period.from}-${period.to}`;
+    const calendar = 'preset' in period && (CALENDAR as readonly string[]).includes(period.preset);
+
+    // Today begins at the plant's midnight, and only the server knows whose these tags are.
+    const zone = useQuery({
+        queryKey: ['trend-zone', orgId, who],
+        queryFn: ({ signal }) => ask(pens, { from: Date.now() - 1000, to: Date.now() }, 1, signal).then(a => a.tz),
+        enabled: !!orgId && pens.length > 0 && (calendar || compare !== 'off'),
+        staleTime: Infinity, retry: 1,
     });
-};
 
-// Build hierarchy from flat tag list (fallback)
-const buildHierarchyFromFlat = (tags: TagWithHierarchy[]): TagHierarchyResponse => {
-    const orgMap = new Map<number, { id: number; name: string; sites: Map<number, SiteHierarchy> }>();
+    const span = 'preset' in period ? 0 : period.to - period.from;
+    const query = useQuery({
+        queryKey: ['trend', orgId, who, when, live, points],
+        queryFn: ({ signal }) => ask(pens, resolvePeriod(period, serverNow(), zone.data ?? given ?? 'UTC'), points, signal),
+        enabled: !!orgId && pens.length > 0 && points > 0 && (!calendar || !!zone.data || !!zone.error),
+        placeholderData: keepPreviousData,
+        staleTime: 15_000, refetchOnWindowFocus: false, refetchOnReconnect: true,
+        refetchInterval: q => (live ? renewal(q.state.data ? q.state.data.end - q.state.data.start : span) : false),
+        retry: (n, e) => n < 2 && !historyErrorCode(e),
+    });
+    const { data, refetch } = query;
+    const answer = pens.length ? data : undefined;
+    const tz = answer?.tz ?? zone.data ?? given;
 
-    tags.forEach(tag => {
-        if (!tag.org_id || !tag.org_name) return;
+    // ── The other period ────────────────────────────────────────────────────
+    const other = useQuery({
+        queryKey: ['trend-other', orgId, who, when, live, points, compare, tz],
+        queryFn: async ({ signal }): Promise<{ answer: HistoryAnswer; shift: Comparison } | null> => {
+            const now = serverNow();
+            const w = resolvePeriod(period, now, tz as string);
+            const shift = comparison(compare, w, period, now, tz as string);
+            if (!shift) return null;
+            // A little further: live, this period goes on until it is asked again.
+            const more = live ? renewal(w.to - w.from) * 1.5 : 0;
+            return { answer: await ask(pens, { from: shift.from, to: Math.min(now, shift.to + more) }, points, signal), shift };
+        },
+        enabled: compare !== 'off' && !!orgId && pens.length > 0 && points > 0 && !!tz,
+        placeholderData: (old, q) => (q?.queryKey[6] === compare ? old : undefined),
+        staleTime: 15_000, refetchOnWindowFocus: false,
+        refetchInterval: q => (live && q.state.data ? renewal(q.state.data.answer.end - q.state.data.answer.start) : false),
+        retry: (n, e) => n < 2 && !historyErrorCode(e),
+    });
+    const overlaid = compare === 'off' || !pens.length ? null : other.data ?? null;
 
-        if (!orgMap.has(tag.org_id)) {
-            orgMap.set(tag.org_id, {
-                id: tag.org_id,
-                name: tag.org_name,
-                sites: new Map(),
-            });
+    // ── On the stage ────────────────────────────────────────────────────────
+    const place = useCallback(() => {
+        if (stage.held) return;
+        if (!('preset' in period)) stage.look({ from: period.from, to: period.to });
+        else if (!live && answer) stage.look({ from: answer.start, to: answer.end + ahead });
+        else if (!calendar || tz) {
+            const w = resolvePeriod(period, serverNow(), tz ?? 'UTC');
+            stage.look({ from: w.from, to: w.to + ahead });
         }
+    }, [stage, period, live, answer, calendar, tz, ahead]);
+    useEffect(place, [place]);
 
-        let org = orgMap.get(tag.org_id);
-        if (!org) {
-            org = {
-                id: tag.org_id,
-                name: tag.org_name,
-                sites: new Map(),
-            };
-            orgMap.set(tag.org_id, org);
-        }
+    useEffect(() => {
+        const old = stage.traces;
+        stage.show(new Map((answer?.series ?? []).map(s => {
+            const line = pens.find(p => p.id === s.id)?.line;
+            return [s.id, renewed(traceOf(s, answer as HistoryAnswer, line), live ? old.get(s.id) : undefined, (answer as HistoryAnswer).now)];
+        })), live, serverNow());
+        // Only a new answer: pens are the ones it was asked for.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [answer, stage, live]);
 
-        if (tag.site_id && tag.site_name) {
-            if (!org.sites.has(tag.site_id)) {
-                org.sites.set(tag.site_id, {
-                    id: tag.site_id,
-                    name: tag.site_name,
-                    areas: [],
-                });
-            }
+    useEffect(() => {
+        stage.lay(new Map((overlaid?.answer.series ?? []).map(s => [
+            s.id, laidOver(traceOf(s, overlaid?.answer as HistoryAnswer, pens.find(p => p.id === s.id)?.line), overlaid?.shift.place ?? (t => t)),
+        ])), overlaid?.shift.under ?? null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [overlaid, stage]);
 
-            let site = org.sites.get(tag.site_id);
-            if (!site) {
-                site = {
-                    id: tag.site_id,
-                    name: tag.site_name,
-                    areas: [],
-                };
-                org.sites.set(tag.site_id, site);
-            }
+    // ── Time passes ─────────────────────────────────────────────────────────
+    const again = useCallback(() => { void refetch(); }, [refetch]);
+    useEffect(() => {
+        const w = stage.window;
+        const every = live ? Math.min(5000, Math.max(500, (w.to - w.from) / 1500)) : 10_000;
+        let last = Date.now();
+        const id = setInterval(() => {
+            if (document.hidden) return;
+            const slept = Date.now() - last > every + 5000;
+            last = Date.now();
+            if (slept && live) again();
+            stage.tick(serverNow(), live && listening.current);
+            place();
+            stage.changed();
+        }, every);
+        let hidden = 0;
+        const seen = () => {
+            if (document.hidden) { hidden = Date.now(); return; }
+            // While it was hidden the browser gave out few of the values.
+            if (live && hidden && Date.now() - hidden > 2000) again();
+            last = Date.now();
+        };
+        document.addEventListener('visibilitychange', seen);
+        return () => { clearInterval(id); document.removeEventListener('visibilitychange', seen); };
+    }, [stage, live, place, again]);
 
-            if (tag.area_id && tag.area_name) {
-                let area = site.areas.find(a => a.id === tag.area_id);
-                if (!area) {
-                    area = {
-                        id: tag.area_id,
-                        name: tag.area_name,
-                        gateways: [],
-                    };
-                    site.areas.push(area);
-                }
+    const updated = query.dataUpdatedAt;
+    const updatedAt = useRef(updated);
+    useEffect(() => { updatedAt.current = updated; }, [updated]);
+    const silent = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => () => clearTimeout(silent.current), []);
+    const onConnected = useCallback((on: boolean) => {
+        clearTimeout(silent.current);
+        // Opening it takes a moment, and so does opening it again: only a silence is worth a warning.
+        if (on) setConnected(true); else silent.current = setTimeout(() => setConnected(false), SILENCE);
+        if (listening.current === on) return;
+        listening.current = on;
+        if (!on) stage.lost(serverNow());
+        // What came between the answer and the channel's opening.
+        else if (updatedAt.current && Date.now() - updatedAt.current > 1500) again();
+    }, [stage, again]);
+    const onBatch = useCallback((b: LiveBatch) => { if (stage.receive(b)) stage.changed(); }, [stage]);
 
-                if (tag.gateway_id && tag.gateway_name) {
-                    let gateway = area.gateways.find(g => g.id === tag.gateway_id);
-                    if (!gateway) {
-                        gateway = {
-                            id: tag.gateway_id,
-                            name: tag.gateway_name,
-                            driver_type: 'Unknown',
-                            tags: [],
-                        };
-                        area.gateways.push(gateway);
-                    }
-                    gateway.tags.push(tag);
-                }
-            }
-        }
-    });
-
-    const organizations: OrganizationHierarchy[] = Array.from(orgMap.values()).map(org => ({
-        id: org.id,
-        name: org.name,
-        sites: Array.from(org.sites.values()),
-    }));
-
-    return { organizations };
-};
-
-export const useTrendData = (options: UseTrendDataOptions): UseTrendDataResult => {
-    const {
-        tagIds,
-        timeRange,
-        aggregation,
-        liveMode,
-        autoRefreshInterval = 10000,
-        enabled = true,
-    } = options;
-
-    const queryClient = useQueryClient();
-
-    // Calculate actual date range
-    const { start, end } = useMemo(() => {
-        if (timeRange.preset === 'custom' && timeRange.customStart && timeRange.customEnd) {
-            // Ensure custom dates are Date objects (they might be strings from JSON/store)
-            const startDate = timeRange.customStart instanceof Date
-                ? timeRange.customStart
-                : new Date(timeRange.customStart);
-            const endDate = timeRange.customEnd instanceof Date
-                ? timeRange.customEnd
-                : new Date(timeRange.customEnd);
-
-            // Validate dates
-            if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-                console.warn('Invalid custom dates, falling back to 1h range');
-                return calculateTimeRange('1h');
-            }
-
-            return { start: startDate, end: endDate };
-        }
-        return calculateTimeRange(timeRange.preset);
-    }, [timeRange]);
-
-    // Calculate auto interval
-    const interval = useMemo(() => {
-        return getAutoInterval(start, end);
-    }, [start, end]);
-
-    // Query historical data for each tag
-    const historyQueries = useQueries({
-        queries: tagIds.map(tagId => ({
-            queryKey: ['history', tagId, start.toISOString(), end.toISOString(), aggregation, interval],
-            queryFn: async () => {
-                const response = await historyApi.query({
-                    tag_id: tagId,
-                    start: start.toISOString(),
-                    end: end.toISOString(),
-                    agg: aggregation,
-                    interval,
-                });
-                return { tagId, data: response };
-            },
-            enabled: enabled && tagIds.includes(tagId),
-            staleTime: 5000,
-            refetchInterval: liveMode && timeRange.preset !== 'custom' ? autoRefreshInterval : 0,
-        })),
-    });
-
-    // Fetch all tags with hierarchy
-    const tagsQuery = useQueries({
-        queries: [
-            {
-                queryKey: ['tagsWithHierarchy'],
-                queryFn: (): Promise<TagWithHierarchy[]> => tagsApi.getAllWithHierarchy(),
-                staleTime: 60000,
-            },
-        ],
-    });
-
-    // Fetch hierarchy
-    const hierarchyQuery = useQueries({
-        queries: [
-            {
-                queryKey: ['tagHierarchy'],
-                queryFn: async (): Promise<TagHierarchyResponse> => {
-                    try {
-                        return await tagsApi.getHierarchy();
-                    } catch {
-                        const flatTags = await tagsApi.getAllWithHierarchy();
-                        return buildHierarchyFromFlat(flatTags);
-                    }
-                },
-                staleTime: 60000,
-            },
-        ],
-    });
-
-    // Build history data map
-    const historyData = useMemo(() => {
-        const map = new Map<number, TrendDataPoint[]>();
-        historyQueries.forEach(query => {
-            if (query.data) {
-                map.set(query.data.tagId, query.data.data);
-            }
-        });
-        return map;
-    }, [historyQueries]);
-
-    // Get tags list
-    const tags = useMemo(() => {
-        return tagsQuery[0].data || [];
-    }, [tagsQuery]);
-
-    // Get hierarchy
-    const hierarchy = useMemo(() => {
-        return hierarchyQuery[0].data || null;
-    }, [hierarchyQuery]);
-
-    // Loading state
-    const isLoading = historyQueries.some(q => q.isLoading) || tagsQuery[0].isLoading;
-
-    // Error state
-    const isError = historyQueries.some(q => q.isError) || tagsQuery[0].isError;
-    const error = historyQueries.find(q => q.error)?.error || tagsQuery[0].error || null;
-
-    // Refresh function
-    // Invalidation refetches. A counter in the query key, bumped through a ref,
-    // only changed the key on some later render and fetched a second time.
-    const refresh = useCallback(() => {
-        tagIds.forEach(tagId => {
-            queryClient.invalidateQueries({
-                queryKey: ['history', tagId],
-            });
-        });
-    }, [queryClient, tagIds]);
-
+    const tags = useMemo(() => (answer ? new Map<number, HistoryTag>(answer.series.map(s => [s.id, s])) : NO_TAGS), [answer]);
+    const missing = useMemo(() => {
+        const e = query.error;
+        return axios.isAxiosError(e) && historyErrorCode(e) === 'tags_not_found' ? (e.response?.data as { tag_ids?: number[] }).tag_ids ?? [] : [];
+    }, [query.error]);
     return {
-        historyData,
-        tags,
-        hierarchy,
-        isLoading,
-        isError,
-        error: error as Error | null,
-        refresh,
+        stage, tz, tags, answer, error: pens.length ? query.error : null,
+        loading: pens.length > 0 && !answer && !query.error, fetching: query.isFetching,
+        refetch: again, under: overlaid?.shift.under ?? null, missing, feed: { onBatch, onConnected }, connected,
     };
-};
-
-export default useTrendData;
+}

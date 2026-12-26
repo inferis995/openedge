@@ -41,6 +41,9 @@ describe('alarm detail', () => {
         wrap(<AlarmDetailPage />, '/alarms/42', '/alarms/:id');
         await screen.findByText('pressione_linea');
         expect(screen.getByText('9.50 bar')).toBeTruthy();
+        const trend = new URL(screen.getByRole('link', { name: 'Open in the trend' }).getAttribute('href') ?? '', 'http://x');
+        expect(trend.searchParams.get('pens')).toBe('13~c1.t');
+        expect(Date.parse(trend.searchParams.get('from') ?? '')).toBeLessThan(Date.parse(alarm.trigger_time));
         fireEvent.change(screen.getByLabelText('Comment (optional)'), { target: { value: 'valvola chiusa a mano' } });
         fireEvent.click(screen.getByRole('button', { name: /ack/i }));
         await waitFor(() => expect(ack).toHaveBeenCalledWith(42, 'valvola chiusa a mano'));

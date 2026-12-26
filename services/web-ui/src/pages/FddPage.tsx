@@ -18,6 +18,7 @@ import { activeCost, apiError, duration, money, num, sortFaults } from '@/lib/bu
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { PageHeader } from '@/components/ui/page-header';
+import { trendUrl } from '@/lib/trendView';
 
 // Diagnostica HVAC: the faults the rules (and the learning detector) found,
 // the active ones by hourly energy cost; one click opens a work order.
@@ -35,7 +36,6 @@ function FaultDialog({ fault, onClose, cmmsOn }: { fault: FddFault; onClose: () 
         },
         onError: e => toast.error(apiError(e)),
     });
-    const tags = fault.evidence.tags.map(x => x.tag_id).join(',');
     return (
         <Dialog open onOpenChange={o => !o && onClose()}>
             <DialogContent className="max-w-2xl">
@@ -72,7 +72,7 @@ function FaultDialog({ fault, onClose, cmmsOn }: { fault: FddFault; onClose: () 
                                 expected: num(fault.evidence.finding.expected, i18n.language, 2), z: num(fault.evidence.finding.z, i18n.language, 1),
                             })}</p>
                         )}
-                        <Link className="text-xs underline" to={`/trend?tags=${tags}&from=${encodeURIComponent(fault.evidence.from)}`}>{t('bld.fdd.open_trend')}</Link>
+                        <Link className="text-xs underline" to={trendUrl({ pens: fault.evidence.tags.map(x => x.tag_id), period: { from: fault.evidence.from } })}>{t('bld.fdd.open_trend')}</Link>
                     </div>
                     <div className="flex justify-end gap-2">
                         {fault.work_order_id

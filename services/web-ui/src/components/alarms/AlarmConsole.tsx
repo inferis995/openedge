@@ -18,6 +18,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PriorityMark, type PriorityLevel } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { StatusTone } from '@/lib/status';
+import { AlarmTrendLink } from '@/components/alarms/AlarmTrendLink';
 import { useRealtime } from '@/hooks/useRealtime';
 import { showApiError } from '@/lib/api-error-handler';
 import { timeAgo } from '@/lib/relativeTime';
@@ -207,7 +208,7 @@ export default function AlarmConsole() {
                             <TableHead className="w-24 text-right">{t('alarmwf.col_value')}</TableHead>
                             <TableHead className="w-32">{t('alarmwf.col_raised')}</TableHead>
                             <TableHead className="w-40">{t('alarmwf.col_response')}</TableHead>
-                            <TableHead className="w-44 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                            <TableHead className="w-56 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -250,6 +251,7 @@ export default function AlarmConsole() {
                                     ) : r.state !== 'OOSRV' && (
                                         <IconButton size="sm" icon={Archive} label={t('alarmwf.shelve')} onClick={() => setShelveFor([r.id])} />
                                     )}
+                                    <AlarmTrendLink iconOnly tagId={r.tag_id} from={r.raised_at} to={r.cleared_at} />
                                     <IconButton size="sm" icon={Info} label={t('alarmwf.details')} onClick={() => setDetailId(r.id)} />
                                 </TableCell>
                             </TableRow>

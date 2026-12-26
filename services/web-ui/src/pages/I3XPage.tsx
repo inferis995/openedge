@@ -41,7 +41,7 @@ import {
 } from '@/api/i3x';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from 'sonner';
-import TagHistoryChart from '@/components/TagHistoryChart';
+import { HistoryChart } from '@/components/trend/HistoryChart';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
@@ -234,11 +234,13 @@ function EquipmentTree({
 }
 
 
-/** The history of a property is that of its tag: the i3X address of one is "tag-" and the tag's number. */
+/** A property is a tag: its history is the one of every other page. */
 function PropertyHistoryPanel({ property }: { property: I3XProperty }) {
+    const tagId = Number(property.id.replace(/^tag-/, ''));
+    if (!Number.isSafeInteger(tagId) || tagId <= 0) return null;
     return (
         <div className="border-t bg-muted/30 p-4">
-            <TagHistoryChart tagId={Number(property.id.replace(/^tag-/, ''))} tagName={property.name} />
+            <HistoryChart tagId={tagId} name={property.name} />
         </div>
     );
 }
