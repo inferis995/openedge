@@ -40,6 +40,11 @@ func TestTagsCommands(t *testing.T) {
 		c.SetOut(nil)
 		wants(t, b.String(), "temperatura  40001  REAL  63.63 °C  good  3 h ago  live", "In marcia (1)  uncertain  2 h ago  historian", "40009  INT  -  none  never")
 	}
+	var last []tagValue
+	askTool(t, "get_tag_shadows", map[string]interface{}{}, &last)
+	if len(last) != 3 || last[1].GatewayID != 4 || last[1].State != "In marcia" || last[2].Quality != "none" {
+		t.Errorf("answered %+v", last)
+	}
 	c, _, _ := rootCmd.Find([]string{"tags", "get"})
 	var b strings.Builder
 	c.SetOut(&b)

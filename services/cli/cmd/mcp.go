@@ -610,7 +610,7 @@ func buildClassicTools() []mcpTool {
 		},
 		{
 			Name: "get_tag_shadows",
-			Description: "Last value of many tags at once, with quality (good, uncertain, bad, none), time, age and source (live or historic), " +
+			Description: "Last value of many tags at once, with gateway, quality (good, uncertain, bad, none), time, age and source (live or historic), " +
 				"as get_tag_value answers for one.",
 			InputSchema: jsonSchema(map[string]interface{}{
 				"gateway_id": propInt("Only the tags of this gateway (optional)"),
