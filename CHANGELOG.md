@@ -35,8 +35,9 @@ How this file is kept (docs/development/RELEASES.md):
 - **The web pages have a Content Security Policy** and the usual protective
   headers: scripts only from OpenEdge itself. Imported HTML widgets keep
   working, in a frame of their own without access to the session. The
-  interface's font is now part of the application: browsers no longer ask
-  Google Fonts for it, which also makes it right on a plant without internet.
+  interface's fonts are now part of the application: browsers no longer ask
+  Google Fonts for them, which also makes them right on a plant without
+  internet.
 
 - **Exports are text to a spreadsheet.** In every CSV, what a spreadsheet would
   read as a formula gets an apostrophe in front, also where a program with
@@ -65,6 +66,18 @@ How this file is kept (docs/development/RELEASES.md):
   the logs or in the errors of a notification.
 
 ### Fixed
+
+- **Seen while the pages were made again.** A site can be deleted. An alarm
+  raised by a rule carries the tag's value, and a rule keeps its template when
+  it is saved. The service no longer stops when a live update and a keep-alive
+  leave at the same moment. A step of a sequence that failed or timed out is
+  logged once. A calculated tag no longer counts as a connection without
+  encryption, and LoRaWAN gateways show their server's address. Evidence files
+  of an incident ask before they are deleted, and a download that fails says
+  so. The figures at the top of the incidents no longer follow the filter. A
+  room whose sensor only says whether somebody is there shows no degree of
+  use instead of 0%. A page that could not read its data keeps the message in
+  sight while it tries again.
 
 - **PDF report tables no longer cut a name or a header when there is room.**
   Every column after the first had the same width; when something would be
@@ -435,6 +448,23 @@ How this file is kept (docs/development/RELEASES.md):
   checked in CI; `/swagger` serves it as before.
 
 ### Changed
+
+- **A new look, on the web and on the phone.** Every page, dialog, wall screen,
+  document and mail was drawn again with one set of colours, icons, buttons and
+  words. Panels are neutral, as on a control room screen (ISA-101): colour is
+  left for what asks for somebody (IEC 60073), and a state always has a word or
+  a shape beside its colour. The fonts (Sofia Sans, Iosevka) come with the
+  application. On a phone tables become cards, the actions of a row are in one
+  menu and nothing scrolls sideways. Light and dark follow the device or the
+  choice of the user. The logo is new too.
+
+- **Synoptics: redrawn symbols and a new editor**, with the palette, the page
+  and the properties side by side. Drawings that exist keep their layout and
+  the colours chosen in them; what had no colour of its own takes the new ones.
+
+- **The rules of the interface are written and checked**: tokens, components
+  and words are in [docs/development/UI.md](docs/development/UI.md), and
+  `npm run lint` refuses a colour, a size or a control outside of them.
 
 - **The interface opens faster.** The first visit downloads 0.46 MB instead of
   1.7: each page, chart library and language is loaded when it is shown.

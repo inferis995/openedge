@@ -33,7 +33,7 @@ export function ChargesTable({ report }: { report: ChargesReport }) {
     );
     return (
         <div className="overflow-x-auto rounded-md border">
-            {/* Not a Table, which on a phone makes a card of each row: a customer and what is under it stay together. */}
+            {/* design-ok: not a Table, which on a phone makes a card of each row: a customer and what is under it stay together. */}
             <table className="w-full text-sm">
                 <TableHeader>
                     <TableRow>
