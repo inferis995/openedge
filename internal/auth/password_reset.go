@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -71,7 +72,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, emailOrUsername stri
 		host = "localhost:3000"
 	}
 	resetURL := fmt.Sprintf("https://%s/reset-password?token=%s", host, token)
-	go notifications.SendPasswordResetEmail(s.db, email, username, resetURL)
+	bg.Go("password reset email", func() { notifications.SendPasswordResetEmail(s.db, email, username, resetURL) })
 }
 
 // ResetPassword validates the token and updates the user's password.

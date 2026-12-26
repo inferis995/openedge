@@ -17,7 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
-	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
@@ -51,11 +51,9 @@ func (h *WebhooksHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid organization id"})
 		return
 	}
-	if !middleware.IsGlobalAdmin(c) {
-		if cOrgID, ok := middleware.GetOrganizationID(c); !ok || cOrgID != orgID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
-			return
-		}
+	if !ownOrganization(c, orgID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 
 	var req struct {
@@ -110,11 +108,9 @@ func (h *WebhooksHandler) List(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid organization id"})
 		return
 	}
-	if !middleware.IsGlobalAdmin(c) {
-		if cOrgID, ok := middleware.GetOrganizationID(c); !ok || cOrgID != orgID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
-			return
-		}
+	if !ownOrganization(c, orgID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 
 	rows, err := h.db.QueryContext(c.Request.Context(), `
@@ -149,11 +145,9 @@ func (h *WebhooksHandler) Delete(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
 		return
 	}
-	if !middleware.IsGlobalAdmin(c) {
-		if cOrgID, ok := middleware.GetOrganizationID(c); !ok || cOrgID != orgID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
-			return
-		}
+	if !ownOrganization(c, orgID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 
 	res, err := h.db.ExecContext(c.Request.Context(),
@@ -191,6 +185,9 @@ func DeliverWebhookEvent(db *sql.DB, orgID int, event string, payload interface{
 			hooks = append(hooks, h)
 		}
 	}
+	if err = rows.Err(); err != nil {
+		slog.Error("reading the webhooks: some may not be called", "org", orgID, "err", err)
+	}
 
 	if len(hooks) == 0 {
 		return
@@ -207,7 +204,7 @@ func DeliverWebhookEvent(db *sql.DB, orgID int, event string, payload interface{
 	}
 
 	for _, h := range hooks {
-		go deliverWithRetry(db, h.id, h.url, h.secret, body)
+		bg.Go("webhook", func() { deliverWithRetry(db, h.id, h.url, h.secret, body) })
 	}
 }
 
@@ -229,7 +226,7 @@ func DeliverWebhookTo(db *sql.DB, orgID, webhookID int, event string, payload in
 	if err != nil {
 		return false
 	}
-	go deliverWithRetry(db, webhookID, url, secret, body)
+	bg.Go("webhook", func() { deliverWithRetry(db, webhookID, url, secret, body) })
 	return true
 }
 

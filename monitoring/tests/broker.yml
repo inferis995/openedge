@@ -1,0 +1,81 @@
+# See host.yml for how these tests are written.
+rule_files: [../alert.rules.yml]
+evaluation_interval: 1m
+
+tests:
+  # The exporter answers all along and repeats the last uptime it was told.
+  - name: the broker stops
+    interval: 1m
+    input_series:
+      - series: 'up{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '1x30'
+      - series: 'broker_uptime{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '100+60x9 640x20'
+      - series: 'openedge_mqtt_connected{job="openedge-api", instance="core-api:8081"}'
+        values: '1x9 0x20'
+    promql_expr_test:
+      - expr: &firing sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 9m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 12m
+        exp_samples: [{labels: '{alertname="MQTTBrokerDown"}', value: 1}]
+      - expr: *firing
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{alertname="MQTTBrokerDown"}', value: 1}
+          - {labels: '{alertname="CoreAPIDisconnectedFromBroker"}', value: 1}
+
+  - name: the monitoring starts with the broker already down
+    interval: 1m
+    input_series:
+      - series: 'up{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '1x30'
+      - series: 'openedge_mqtt_connected{job="openedge-api", instance="core-api:8081"}'
+        values: '0x30'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 2m
+        exp_samples: [{labels: '{alertname="MQTTBrokerDown"}', value: 1}]
+
+  # A restart is not an outage, and a refused core-api is not a broker down.
+  - name: the broker restarts, then refuses core-api
+    interval: 1m
+    input_series:
+      - series: 'broker_uptime{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '6000+60x9 10+60x30'
+      - series: 'openedge_mqtt_connected{job="openedge-api", instance="core-api:8081"}'
+        values: '1x19 0x20'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 12m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="CoreAPIDisconnectedFromBroker"}', value: 1}]
+
+  - name: messages dropped
+    interval: 1m
+    input_series:
+      - series: 'broker_publish_messages_dropped{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '7x20 8+5x20'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 20m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 35m
+        exp_samples: [{labels: '{alertname="MQTTMessagesDropped"}', value: 1}]
+
+  - name: broker memory
+    interval: 1m
+    input_series:
+      - series: 'broker_heap_current{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '60e6x20 230e6x20'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 20m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="MQTTBrokerMemoryHigh"}', value: 1}]

@@ -77,6 +77,7 @@ della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 | | `ot_assets` | | `/api/ot-assets` | `/ot/assets`, `/ot/vulnerabilities`, `/settings/modules/ot-assets` |
 | | `ot_zones` | `ot_assets` | `/api/ot-zones` | `/ot/zones` |
 | | `nis2_incidents` | | `/api/incidents` | `/incidents`, `/settings/modules/nis2`, il pulsante *Crea incidente* di un allarme ([NIS2_INCIDENTS.md](../modules/NIS2_INCIDENTS.md)) |
+| | `nis2_registers` | | `/api/nis2-registers` | `/nis2` ([NIS2_REGISTERS.md](../modules/NIS2_REGISTERS.md)) |
 | | `siem_export` | | `/api/siem` | `/settings/modules/siem` ([SIEM.md](../modules/SIEM.md)) |
 | | `ot_ids` | `ot_assets` | `/api/ot-ids` | `/ot/ids`, `/settings/modules/ot-ids` ([OT_IDS.md](../modules/OT_IDS.md)) |
 | | `ot_risk` | `ot_zones` | `/api/ot-risk` | `/ot/risk`, `/settings/modules/ot-risk` ([OT_RISK.md](../modules/OT_RISK.md)) |
@@ -99,7 +100,10 @@ firmate quando `esignature` è attivo. `assessment` non richiede nulla: la sua
 chiusura è una firma elettronica quando `esignature` è attivo, altrimenti una
 semplice approvazione. `nis2_incidents` non richiede nulla: un incidente si
 collega a un assessment e le sue azioni condividono la tabella
-`remediation_actions` dell'assessment, entrambe facoltative. `siem_export`
+`remediation_actions` dell'assessment, entrambe facoltative. `nis2_registers`
+non richiede nulla: contatti, canali e livelli di servizio li legge dalle
+impostazioni degli incidenti, gli asset da `ot_assets` e la firma da
+`esignature`, quando ci sono. `siem_export`
 non richiede nulla: legge l'audit trail e gli allarmi del core. `ot_zones`
 richiede `ot_assets`: una zona contiene gli asset dell'inventario e la sua
 conformità legge i loro flussi; le zone degli assessment fanno riferimento
@@ -173,7 +177,8 @@ così segnalibri e link nelle e-mail continuano a funzionare.
   batch dei suoi sensori vengono rifiutati (403 `module_disabled`); i moduli di
   assessment e di rischio non hanno job (le loro route e le sezioni del
   rapporto rispondono che sono disattivati); nessun avviso di scadenza NIS2
-  viene inviato senza `nis2_incidents`; le destinazioni SIEM di
+  viene inviato senza `nis2_incidents`, né delle scadenze dei registri senza
+  `nis2_registers`; le destinazioni SIEM di
   un'organizzazione non accodano nulla senza `siem_export` (le destinazioni di
   piattaforma dell'amministratore globale continuano a riceverne gli eventi). I
   job del core girano sempre. L'audit trail stesso è concatenato dal database

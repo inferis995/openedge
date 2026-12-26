@@ -87,6 +87,7 @@ check "the signature: Giulia Ferri, approved, on the NC's disposition" "1 approv
 	"$(psqlq "SELECT count(*), max(meaning) FROM esign_signatures WHERE org_id = 2 AND action = 'nc.disposition' AND record_id = '$NC'" | tr '|' ' ')"
 check "closed: the rework done, the lot released" "200 closed released" \
 	"$(api POST "/nc/$NC/actions" '{"action":"close","note":"10 rilavorati e controllati"}') $(json '["status"]') $(psqlq "SELECT status FROM lots WHERE id = $LOT")"
+audited "org_id = 2 AND action = 'quality.nc.approve'"
 check "audited: the disposition approved with its signature, the lot's effect" "1" \
 	"$(psqlq "SELECT count(*) FROM audit_logs WHERE org_id = 2 AND action = 'quality.nc.approve' AND details->>'signature_id' IS NOT NULL AND details->'lot_effect'->>'status_after' = 'quarantine'")"
 check "the NC on the namespace: opened, occurrence, approved" "True True True" \
@@ -118,6 +119,7 @@ check "the 8D report (PDF, report registry): the eight disciplines, the NC, the 
 	"$("$BACNET_PY" -c "
 import pypdf; t = ' '.join(p.extract_text() for p in pypdf.PdfReader('$WORK/8d.pdf').pages)
 print('D1' in t and 'D8' in t, 'L-ACC-200' in t, 'Stampo usurato' in t, 'Sostituire lo stampo' in t, 'Stampo S-12' in t)" 2>&1)"
+audited "org_id = 2 AND action = 'report.generate' AND details->>'capa_id' = '$CAPA'"
 check "the report's generation is audited with its hash" 1 \
 	"$(psqlq "SELECT count(*) FROM audit_logs WHERE org_id = 2 AND action = 'report.generate' AND details->>'capa_id' = '$CAPA' AND length(details->>'sha256') = 64")"
 
@@ -210,6 +212,7 @@ check "the operator cannot correct, not even their own" 403 \
 check "a correction needs its reason" 400 "$(api PUT "/labor/entries/$OPE_ENTRY" '{"reason":"x"}')"
 check "corrected by the administrator with a reason: started 30 minutes earlier" "200 1800 True" \
 	"$(api GET "/labor/entries/$OPE_ENTRY" > /dev/null; E=$(json '["entry"]["end_at"]'); api PUT "/labor/entries/$OPE_ENTRY" "{\"reason\":\"timbratura di entrata dimenticata\",\"start_at\":\"$(python3 -c "import datetime as d; print((d.datetime.fromisoformat('$E'.replace('Z', '+00:00')) - d.timedelta(minutes=30)).isoformat())")\"}") $(python3 -c "import json; print(round(json.load(open('$WORK/last.json'))['elapsed_s']))") $(json '["corrected"]')"
+audited "org_id = 2 AND action = 'labor.entry.correct' AND details->>'entry_id' = '$OPE_ENTRY'"
 check "the correction kept with its reason, before and after; audited" "1 timbratura di entrata dimenticata 1" \
 	"$(psqlq "SELECT count(*), max(reason) FROM labor_entry_changes WHERE entry_id = $OPE_ENTRY AND before IS NOT NULL AND after IS NOT NULL" | tr '|' ' ') $(psqlq "SELECT count(*) FROM audit_logs WHERE org_id = 2 AND action = 'labor.entry.correct' AND details->>'entry_id' = '$OPE_ENTRY'")"
 check "the record of corrections is append-only" 1 \

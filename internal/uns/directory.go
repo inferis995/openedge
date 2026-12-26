@@ -3,10 +3,12 @@ package uns
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sort"
 	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
@@ -49,12 +51,19 @@ func NewDirectory(db *sql.DB) *Directory {
 // Check returns the tag a value on topic is for, when the topic is that
 // tag's own.
 func (d *Directory) Check(tagID int, topic string) (*Tag, bool) {
+	t, _ := d.Find(tagID, topic)
+	return t, t != nil
+}
+
+// Find is Check for a caller that must tell "not this tag's topic" (nil, no
+// error: the value is to be refused) from "the database could not be asked"
+// (an error: the value is to be kept, and asked about again).
+func (d *Directory) Find(tagID int, topic string) (*Tag, error) {
 	org, ok := topics.OrgOf(topic)
 	if !ok || tagID <= 0 {
-		return nil, false
+		return nil, nil
 	}
-	t, ok := d.lookup(org, tagID, func(t *Tag) bool { return t.Topic == topic })
-	return t, ok
+	return d.lookup(org, tagID, func(t *Tag) bool { return t.Topic == topic })
 }
 
 // ByTopic returns the tag whose value topic is topic.
@@ -63,17 +72,14 @@ func (d *Directory) ByTopic(topic string) (*Tag, bool) {
 	if !ok {
 		return nil, false
 	}
-	var found *Tag
-	_, ok = d.lookupWith(org, func(o *orgTags) *Tag {
-		found = o.byTopic[topic]
-		return found
-	}, func(*Tag) bool { return true }, nil)
-	return found, ok && found != nil
+	t, _ := d.lookupWith(org, func(o *orgTags) *Tag { return o.byTopic[topic] }, func(*Tag) bool { return true }, nil)
+	return t, t != nil
 }
 
 // Tag returns a tag of an organization by id.
 func (d *Directory) Tag(orgID, tagID int) (*Tag, bool) {
-	return d.lookup(orgID, tagID, func(*Tag) bool { return true })
+	t, _ := d.lookup(orgID, tagID, func(*Tag) bool { return true })
+	return t, t != nil
 }
 
 // Org returns every tag of an organization, placed, by id (a copy): what the
@@ -81,7 +87,7 @@ func (d *Directory) Tag(orgID, tagID int) (*Tag, bool) {
 // Loaded the first time, then refreshed in the background like the lookups.
 func (d *Directory) Org(orgID int) []Tag {
 	var out []Tag
-	d.lookupWith(orgID, func(o *orgTags) *Tag {
+	_, _ = d.lookupWith(orgID, func(o *orgTags) *Tag {
 		out = make([]Tag, 0, len(o.byID))
 		for _, t := range o.byID {
 			out = append(out, *t)
@@ -103,17 +109,17 @@ func (d *Directory) Invalidate(orgID int) {
 	delete(d.orgs, orgID)
 }
 
-func (d *Directory) lookup(org, tagID int, good func(*Tag) bool) (*Tag, bool) {
+func (d *Directory) lookup(org, tagID int, good func(*Tag) bool) (*Tag, error) {
 	return d.lookupWith(org, func(o *orgTags) *Tag { return o.byID[tagID] }, good,
-		func() bool { return d.exists(org, tagID) })
+		func() (bool, error) { return d.exists(org, tagID) })
 }
 
 // exists says whether a tag of the organization has this id in the
 // database: one indexed query, what a value naming a tag the map does not
 // have costs before it is refused.
-func (d *Directory) exists(org, tagID int) bool {
+func (d *Directory) exists(org, tagID int) (bool, error) {
 	if d.DB == nil {
-		return false
+		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -121,7 +127,10 @@ func (d *Directory) exists(org, tagID int) bool {
 	err := d.DB.QueryRowContext(ctx, `
 		SELECT 1 FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id WHERE t.id = $1 AND s.org_id = $2`, tagID, org).Scan(&one)
-	return err == nil
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // lookupWith finds a tag in the organization's map, reloading it when the
@@ -131,7 +140,10 @@ func (d *Directory) exists(org, tagID int) bool {
 // refused for the seconds after the last load — a value that changes rarely
 // would not come again. A value for a tag that does not exist costs one
 // indexed query, never a reload.
-func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag) bool, known func() bool) (*Tag, bool) {
+//
+// The error is not nil only for a tag that was not found and could not be
+// looked for.
+func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag) bool, known func() (bool, error)) (*Tag, error) {
 	d.mu.Lock()
 	if d.orgs == nil {
 		d.orgs = map[int]*orgTags{}
@@ -152,7 +164,9 @@ func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag
 	case now.Sub(o.loaded) > d.TTL && !o.refreshing:
 		o.refreshing = true
 		go func() {
-			m, err := d.load(org)
+			var m map[int]*Tag
+			err := errors.New("the tag directory could not be read")
+			bg.Guard("tag directory", func() { m, err = d.load(org) })
 			o.mu.Lock()
 			defer o.mu.Unlock()
 			o.apply(m, err)
@@ -164,14 +178,20 @@ func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag
 		d.loadLocked(o, org)
 		t = find(o)
 	}
-	if t == nil && known != nil && known() {
-		d.loadLocked(o, org)
-		t = find(o)
+	if t == nil && o.err == nil && known != nil {
+		there, err := known()
+		if err != nil {
+			return nil, err
+		}
+		if there {
+			d.loadLocked(o, org)
+			t = find(o)
+		}
 	}
 	if t == nil || !good(t) {
-		return nil, false
+		return nil, o.err
 	}
-	return t, true
+	return t, nil
 }
 
 func (d *Directory) loadLocked(o *orgTags, org int) {

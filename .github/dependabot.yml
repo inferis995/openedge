@@ -144,12 +144,17 @@ updates:
       - dependency-name: "alpine"
         versions: [">= 3.25"]
 
-  # ── The images of others in the compose files ─────────────────────────────
+  # ── The images the server runs next to ours ───────────────────────────────
   #
-  # Broker, database, cache, proxy, monitoring. Every one of them is exposed to
-  # the plant's network or to the internet, and nothing offered their updates.
+  # The database, the broker, the cache, the proxies and the monitoring, pinned
+  # in the compose files as ${VARIABLE:-image:version}. This is what makes a pin
+  # safe: without it nobody would hear of a fix in the broker. One PR for all of
+  # them, with those of the edge boxes (internal/handlers/edgebox), because
+  # test/config wants the two the same.
   - package-ecosystem: docker-compose
-    directory: /
+    directories:
+      - /
+      - /internal/handlers/edgebox
     schedule:
       interval: weekly
       day: monday
@@ -162,6 +167,13 @@ updates:
       compose-images:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # Redis 8 changed licence and redis-stack is folded into it: a decision, not
+      # a bump. TimescaleDB keeps its -pg16 suffix, so PostgreSQL does not move.
+      - dependency-name: "redis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redis/redis-stack"
+        update-types: ["version-update:semver-major"]
 
   # ── Forecaster (Python) ───────────────────────────────────────────────────
   - package-ecosystem: pip

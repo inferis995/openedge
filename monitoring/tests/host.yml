@@ -1,0 +1,141 @@
+# Unit tests of ../alert.rules.yml (promtool test rules, `make monitoring-check`).
+#
+# Each check lists EVERY alert firing at that moment, so a test also proves that
+# nothing else fires. The healthy side matters as much as the failure: an alert
+# that cries wolf is one nobody reads.
+rule_files: [../alert.rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: a disk that fills up, next to file systems that do not count
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '100x60'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '20x19 14x19 4x19'
+      - series: 'node_filesystem_size_bytes{mountpoint="/run", device="tmpfs", fstype="tmpfs"}'
+        values: '100x60'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/run", device="tmpfs", fstype="tmpfs"}'
+        values: '0x60'
+    promql_expr_test:
+      - expr: &firing sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 19m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 22m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="DiskSpaceLow"}', value: 1}]
+      - expr: *firing
+        eval_time: 50m
+        exp_samples:
+          - {labels: '{alertname="DiskSpaceLow"}', value: 1}
+          - {labels: '{alertname="DiskSpaceCritical"}', value: 1}
+    # The text an operator reads.
+    alert_rule_test:
+      - alertname: DiskSpaceLow
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: {severity: warning, mountpoint: /, device: /dev/sda1, fstype: ext4}
+            exp_annotations:
+              summary: "Disk space below 15% on /"
+              description: "14% of / (/dev/sda1) is free. When it is full the database stops and history is lost."
+              runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#diskspacelow"
+
+  - name: the disk that will be full, the slow one and the one receiving a backup
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '100000x180'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '35000-100x180'
+      - series: 'node_filesystem_size_bytes{mountpoint="/data", device="/dev/sdb1", fstype="xfs"}'
+        values: '100000x180'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/data", device="/dev/sdb1", fstype="xfs"}'
+        values: '35000-1x180'
+      - series: 'node_filesystem_size_bytes{mountpoint="/backups", device="/dev/sdc1", fstype="ext4"}'
+        values: '100000x180'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/backups", device="/dev/sdc1", fstype="ext4"}'
+        values: '90000-100x180'
+    promql_expr_test:
+      - expr: sum by (alertname, mountpoint) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 30m
+        exp_samples: []
+      - expr: sum by (alertname, mountpoint) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 2h
+        exp_samples: [{labels: '{alertname="DiskWillFillSoon", mountpoint="/"}', value: 1}]
+
+  - name: a disk that lost 5 GB to an update and does not grow
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '240e9x1200'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '80e9x720 80e9-0.5e9x10 75e9x470'
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertstate="firing", alertname!="Watchdog"}[1200m])
+        eval_time: 1200m
+        exp_samples: []
+
+  - name: inodes, and a file system that has none to count
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_files{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '1000x40'
+      - series: 'node_filesystem_files_free{mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '500x10 50x30'
+      - series: 'node_filesystem_files{mountpoint="/data", device="/dev/sdb1", fstype="btrfs"}'
+        values: '0x40'
+      - series: 'node_filesystem_files_free{mountpoint="/data", device="/dev/sdb1", fstype="btrfs"}'
+        values: '0x40'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 10m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="DiskInodesLow"}', value: 1}]
+
+  - name: memory
+    interval: 1m
+    input_series:
+      - series: node_memory_MemTotal_bytes
+        values: '100x40'
+      - series: node_memory_MemAvailable_bytes
+        values: '20x9 5x30'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 15m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="HighMemoryUsage"}', value: 1}]
+
+  - name: a clock nobody corrects
+    interval: 1m
+    input_series:
+      - series: node_timex_sync_status
+        values: '1x9 0x60'
+      - series: node_timex_maxerror_seconds
+        values: '0.5x9 16x60'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 20m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 50m
+        exp_samples: [{labels: '{alertname="ClockNotSynchronised"}', value: 1}]
+
+  - name: an NTP client that corrects the clock without telling the kernel
+    interval: 1m
+    input_series:
+      - series: node_timex_sync_status
+        values: '0x60'
+      - series: node_timex_maxerror_seconds
+        values: '0.2x60'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 1h
+        exp_samples: []

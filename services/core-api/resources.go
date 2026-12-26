@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -216,6 +217,7 @@ func (b *bookedResources) pull(ctx context.Context) {
 func (b *bookedResources) pullOne(ctx context.Context, c *resources.Connector) (res *resources.ImportResult, err error) {
 	defer func() {
 		if p := recover(); p != nil {
+			bg.Recovered("resources-pull", p)
 			err = fmt.Errorf("reading it: %v", p)
 		}
 	}()

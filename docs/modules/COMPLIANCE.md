@@ -104,24 +104,98 @@ byte per ogni record salvato.
 - Quando il ruolo di database del server non è un superuser, all'avvio
   rinuncia anche a `UPDATE` e `TRUNCATE` su `audit_logs`. Il deployment
   raccomandato va oltre — l'applicazione non dovrebbe essere proprietaria
-  delle sue tabelle:
-
-  ```sql
-  -- as the database owner, once
-  CREATE ROLE openedge_app LOGIN PASSWORD '…';
-  GRANT CONNECT ON DATABASE openedge TO openedge_app;
-  GRANT USAGE ON SCHEMA public TO openedge_app;
-  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO openedge_app;
-  GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO openedge_app;
-  REVOKE UPDATE, TRUNCATE ON audit_logs, esign_signatures, haccp_records,
-         haccp_corrective_actions, haccp_verifications, audit_anchors FROM openedge_app;
-  ```
-
-  (le migrazioni girano allora come proprietario, il server come
-  `openedge_app`).
+  delle sue tabelle: [Il server con un ruolo suo](#il-server-con-un-ruolo-suo).
 - Un superuser o il proprietario della tabella può comunque disattivare un
   trigger. È a questo che servono la verifica e le ancore: a quel livello
   una modifica non viene impedita, viene **rilevata**.
+
+### Il server con un ruolo suo
+
+Il server lavora come `openedge_app`, che legge e scrive ma non può cambiare
+una tabella né disattivarne i trigger; le migrazioni girano come il ruolo
+proprietario delle tabelle.
+
+1. Creare il ruolo, una volta, come proprietario. Non servono altri permessi:
+
+   ```bash
+   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+   ```
+
+   ```sql
+   CREATE ROLE openedge_app LOGIN PASSWORD '…';
+   ```
+
+2. Scrivere la sua password nel `.env` (`OPENEDGE_APP_PASSWORD=…`) e dare i
+   due ruoli ai servizi in `docker-compose.override.yml`, che gli
+   aggiornamenti non toccano (dove i file di compose si passano con `-f`, va
+   aggiunto anche questo):
+
+   ```yaml
+   services:
+     core-api:
+       environment: &ruoli
+         DB_USER: openedge_app
+         DB_PASSWORD: ${OPENEDGE_APP_PASSWORD}
+         DB_MIGRATION_USER: ${POSTGRES_USER:-industrial_user}
+         DB_MIGRATION_PASSWORD: ${POSTGRES_PASSWORD}
+     driver-manager:
+       environment: *ruoli
+     engine-historian:
+       environment: &server
+         DB_USER: openedge_app
+         DB_PASSWORD: ${OPENEDGE_APP_PASSWORD}
+     # solo con il profilo "servers"
+     # protocol-server:
+     #   environment: *server
+   ```
+
+3. `docker compose up -d`, e controllare che `GET /ready` risponda 200.
+
+`DB_MIGRATION_USER` si usa per le migrazioni e per la durata dello storico,
+che PostgreSQL lascia cambiare solo al proprietario, e per i backup: il
+salvataggio, il ripristino e la sua prova; per nient'altro. A ogni
+avvio dà a `openedge_app` i permessi sulle tabelle su cui non ne ha ancora:
+tutte la prima volta, quelle nuove dopo un aggiornamento. Sulle tabelle in sola
+aggiunta (`audit_logs`, firme, registrazioni HACCP, ancore) non dà `UPDATE`. I
+driver ricevono solo `openedge_app`.
+
+Se manca, o se non riesce a entrare, il server prova con il proprio ruolo. Il
+proprietario può avere già eseguito le migrazioni di questa versione da un
+altro servizio: allora si parte. Altrimenti lo schema risulta *incompleto*
+([DEPLOYMENT.md](../deploy/DEPLOYMENT.md#schema-del-database-e-migrazioni)) e
+`/ready` dice che cosa manca:
+
+| `/ready` | che cosa fare |
+|---|---|
+| `the role that owns the tables has not completed the migrations of …` | dare `DB_MIGRATION_USER` e `DB_MIGRATION_PASSWORD` al servizio, o correggerli: il log dice se la password è rifiutata |
+| `the database role of this service has no access to part of the tables of …` | lo stesso, oppure ripetere i `GRANT` qui sotto |
+
+La password del proprietario resta così nell'ambiente di core-api: la
+separazione ferma una query, non chi è entrato nel server. Per non dargliela si
+lascia `driver-manager` con il ruolo proprietario (nessuna riga
+nell'override), che esegue le stesse migrazioni, si tolgono a core-api le due
+righe `DB_MIGRATION_…` e i permessi si danno a mano, una volta, come
+proprietario:
+
+```sql
+GRANT USAGE ON SCHEMA public TO openedge_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO openedge_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO openedge_app;
+-- the tables a future version will create
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO openedge_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+       GRANT USAGE, SELECT ON SEQUENCES TO openedge_app;
+REVOKE UPDATE, TRUNCATE ON audit_logs, esign_signatures, haccp_records,
+       haccp_corrective_actions, haccp_verifications, audit_anchors FROM openedge_app;
+```
+
+In questo caso i driver usano il ruolo di `driver-manager`, e la durata dello
+storico scelta nelle impostazioni non si applica: resta quella impostata prima.
+`openedge_app` non può creare un database: il backup funziona, ma il ripristino
+si fa con `scripts/restore.sh`, che lavora come proprietario, e la prova di
+ripristino mensile va disattivata ([BACKUP.md](../deploy/BACKUP.md)); dopo il
+ripristino i permessi si ridanno come sopra.
 
 ### Verifica
 
@@ -198,12 +272,37 @@ chiave pubblica che portano, e il cambiamento è visibile
 ### Storico precedente alla catena
 
 Il primo avvio di una versione con il pacchetto sigilla le righe già
-presenti in `audit_logs`, in un'unica transazione con la tabella bloccata:
-per ogni organizzazione un **record di genesi** (`audit.genesis`, dettagli
-`{"note": "pre-existing", "pre_existing_rows": N}`) alla sequenza 1, poi le
-vecchie righe in ordine di id, marcate `pre_existing`. Nulla viene perso; da
-quel momento le vecchie righe sono protette quanto le nuove. La catena prova
-che non sono cambiate **dall'aggiornamento**, non prima.
+presenti in `audit_logs`: per ogni organizzazione un **record di genesi**
+(`audit.genesis`, dettagli `{"note": "pre-existing", "pre_existing_rows": N}`)
+alla sequenza 1, poi le vecchie righe in ordine di id, marcate `pre_existing`.
+Nulla viene perso; da quel momento le vecchie righe sono protette quanto le
+nuove. La catena prova che non sono cambiate **dall'aggiornamento**, non prima.
+
+Un log corto è sigillato prima che il server sia pronto. Uno lungo (oltre
+20.000 record) prosegue in background a lotti di 2.000, ciascuno in una
+transazione breve: il server intanto lavora e registra, un riavvio riprende da
+dove era arrivato (un milione di record: circa un minuto). I record nuovi si
+accodano sempre dopo i vecchi della loro organizzazione. Finché non è finita,
+la verifica copre ciò che è già sigillato, la pagina lo dice e l'export
+risponde 503 invece di dare un file incompleto.
+
+**Aggiornamenti interrotti.** Con alcune pre-release (4.0.0-rc.1) un log molto
+lungo faceva fallire questa parte, e da allora i record venivano rifiutati dal
+database. L'avvio di questa versione ripara la catena e lascia in ogni
+organizzazione un record **`audit.gap`**: dice che fino a lì può mancare
+qualcosa. Le righe perse sono nel log del server, con il prefisso `[AUDIT]`.
+Se invece è questa versione a non riuscire subito (per esempio perché un
+backup tiene bloccata la tabella), i record sono salvati lo stesso, la catena
+li sigilla al tentativo riuscito e non c'è nessun `audit.gap`.
+
+### Quando un record non si può scrivere
+
+La scrittura viene ritentata per circa un minuto, con l'ora dell'azione e non
+quella del tentativo. Se non riesce, il record intero finisce nel log del
+server (`AUDIT RECORD NOT STORED`, in JSON), la metrica
+`openedge_audit_write_failures_total` aumenta e nella pagina Sicurezza compare
+un evento critico `audit_write_failed` (al massimo uno all'ora), inoltrato
+anche al SIEM se è configurato.
 
 ### Visualizzazione ed export
 
@@ -236,7 +335,7 @@ Firme elettroniche → Azioni con firma**,
 | `batch.release` | il batch record elettronico fino al rilascio (lunghezza e hash di testa); regola dei quattro occhi: non chi ha avviato il batch | **richiesta**, regola dei quattro occhi attiva |
 | `haccp.corrective_action` | la deviazione e l'azione intrapresa | **richiesta** |
 | `assessment.approve` | l'approvazione di un assessment di sicurezza OT: framework, zone, lo SHA-256 delle sue risposte, conformità e carenze ([ASSESSMENT.md](ASSESSMENT.md)); regola dei quattro occhi disponibile (non il lead assessor) | **richiesta** |
-| `record.approve` | un report, il registro HACCP di un giorno, il pacchetto di convalida, una revisione degli accessi… | **richiesta**, regola dei quattro occhi attiva |
+| `record.approve` | un report, il registro HACCP di un giorno, il pacchetto di convalida, una revisione degli accessi, un documento dei registri NIS2 ([NIS2_REGISTERS.md](NIS2_REGISTERS.md))… | **richiesta**, regola dei quattro occhi attiva |
 | `access_review.sign` | l'istantanea della revisione | **richiesta** |
 
 Ogni impostazione elenca i **significati** consentiti (approvato,
@@ -478,7 +577,7 @@ certificazione**. Può essere approvato con una firma elettronica
 | 11.200(a) — due componenti, entrambi a ogni firma | password (e TOTP con MFA) inserite a ogni firma | OQ-02, OQ-03 | |
 | 11.200(a)(2), 11.300 — solo i legittimi titolari; controlli su codici/password | riautenticazione per firma, blocco, nessuna firma dal server MCP, da chiavi API o token delegati; politica delle password, età massima, MFA, revisione degli accessi | OQ-03, OQ-05 | gestire token persi e codici di recupero; rivedere gli eventi di sicurezza |
 | Annex 11 §7.1 — sicurezza dei dati e controlli di accuratezza | prove di integrità dello storico, verifica della catena, checksum degli archivi | OQ-07, OQ-12 | sicurezza fisica |
-| Annex 11 §7.2 — backup | `scripts/backup.sh`; verificare la catena dopo un ripristino | | pianificare i backup, testare i ripristini |
+| Annex 11 §7.2 — backup | [backup automatici](../deploy/BACKUP.md) verificati, prova di ripristino periodica registrata; verificare la catena dopo un ripristino | | pianificare i backup, controllare gli esiti delle prove |
 | Annex 11 §11 — valutazione periodica | revisioni degli accessi, storico delle verifiche | | valutare periodicamente il sistema |
 | Annex 11 §12.4 — identità e orario delle modifiche dei dati | audit trail con utente, organizzazione, orario e route | OQ-07 | |
 | Annex 11 §16 — continuità operativa | attivo/standby ([HIGH_AVAILABILITY.md](../deploy/HIGH_AVAILABILITY.md)) | | definire e testare la continuità |

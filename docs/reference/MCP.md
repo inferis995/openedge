@@ -22,7 +22,10 @@ conformità e CAPA, assessment di sicurezza OT (NIS2, IEC 62443: framework,
 risposte in blocco, punteggi e carenze, rapporti, azioni di rientro; il server
 MCP non li firma mai), incidenti NIS2 (registrazione, scadenze, bozze delle
 notifiche, risposte sulla significatività, azioni, KPI; il server MCP non
-registra mai un invio né decide la significatività), destinazioni SIEM e il
+registra mai un invio né decide la significatività), i registri NIS2
+(adempimenti, documenti, fornitori, formazione, servizi), lo stato del server
+(autocontrollo, backup, schema del database, notifiche; una copia si può far
+partire, il ripristino resta a una persona), destinazioni SIEM e il
 loro stato, l'inventario degli asset OT (sincronizzazione, importazioni CSV e
 Zeek, advisory CSAF, vulnerabilità da confermare, azioni di rientro, zone,
 condotti e conformità, la fase di identificazione), l'IDS passivo

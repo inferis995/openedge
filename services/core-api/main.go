@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -18,14 +17,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	_ "github.com/ralph/industrial-edge-middleware/docs/reference/api"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/connectors"
@@ -42,7 +42,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
-	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 	"github.com/ralph/industrial-edge-middleware/internal/push"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
@@ -99,6 +98,10 @@ func loadScalingCache(database *sql.DB) {
 			continue
 		}
 		newEntries[id] = cfg
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[scaling] cache load error (keeping the current one): %v", err)
+		return
 	}
 
 	// Delete stale entries.
@@ -157,12 +160,16 @@ func main() {
 		Database: dbName,
 	}
 
+	// Answering from here on: "starting", until the router below is complete.
+	front := openFrontDoor(getEnv("PORT", "8080"))
+
 	database, err := db.Connect(cfg)
 	if err != nil {
 		slog.Error("failed to connect to database", "error", err)
 		os.Exit(1)
 	}
 	defer database.Close()
+	refuseNewerSchema()
 	database.SetMaxOpenConns(25)
 	database.SetMaxIdleConns(10)
 	database.SetConnMaxLifetime(5 * time.Minute)
@@ -173,21 +180,17 @@ func main() {
 	// — usually driver-manager, whose container has no
 	// OPENEDGE_INITIAL_ADMIN_PASSWORD, so the default password was used no
 	// matter what the operator configured.
-	db.BootstrapAdmin(database)
+	db.WhenSchemaReady(func() { db.BootstrapAdmin(database) })
 
 	// Load EU scaling config once at startup, then refresh every 30 s.
-	go func() {
+	bg.Loop(context.Background(), "scaling cache", func(context.Context) {
 		loadScalingCache(database)
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
 		for range t.C {
 			loadScalingCache(database)
 		}
-	}()
-
-	// Comm_loss from the database clock (survives driver restarts): open and
-	// close silence events every 5 minutes.
-	alarms.StartCommLossSweep(database, 5*time.Minute, make(chan struct{}))
+	})
 
 	// Load Redis configuration (needed before MQTT for health tracking)
 	redisHost := getEnv("REDIS_HOST", "localhost")
@@ -202,18 +205,10 @@ func main() {
 		DB:       redisDB,
 	}
 
+	// Kept whether or not Redis answers now: it may start after this process,
+	// and restart later. Until it does, what needs it fails at once.
 	redisClient := redis.NewClient(redisCfg)
-	if err := redisClient.Connect(); err != nil {
-		slog.Warn("failed to connect to Redis — realtime queries unavailable", "error", err)
-		redisClient = nil
-	} else {
-		slog.Info("Redis connected")
-		defer func() {
-			if redisClient != nil {
-				redisClient.Disconnect()
-			}
-		}()
-	}
+	defer func() { _ = redisClient.Disconnect() }()
 
 	// Historian uses PostgreSQL (tag_history table) - no InfluxDB needed
 	log.Println("Using PostgreSQL for historian storage")
@@ -236,153 +231,103 @@ func main() {
 		KeepAlive:     30 * time.Second,
 	}
 
+	// Everything core-api wants from the broker is declared here, before
+	// connecting (which happens last, once the handlers have what they need):
+	// the client subscribes on every connection, the first one whenever it
+	// comes. Subscribing only after a successful first connect left a core-api
+	// started before its broker deaf until somebody restarted it.
+	//
+	// So there is no error to handle at each Subscribe: what the broker does
+	// not grant is logged, asked for again, and shown by /ready and by
+	// openedge_mqtt_subscriptions_pending.
 	mqttClient := mqtt.NewClient(mqttCfg)
-	if err := mqttClient.Connect(); err != nil {
-		slog.Warn("failed to connect to MQTT broker — reload commands unavailable", "error", err)
-	} else {
-		slog.Info("MQTT connected")
-		defer mqttClient.Disconnect(250)
+	defer mqttClient.Disconnect(250)
 
-		// Subscribe to gateway health status updates
-		if err := mqttClient.Subscribe(topics.HealthFilter, func(topic string, payload []byte) {
+	// What arrives is worked on by queues of its own kind, never where it is
+	// received: see realtimeShards.
+	liveValues := newRealtimeShards("live values", 8, 10000)
+	alarmEvents := newRealtimeShards("alarms", 4, 5000)
+	commands := newRealtimeShards("commands", 1, 1000)
+	health := newRealtimeShards("gateway health", 2, 5000)
+
+	// Gateway health status updates
+	_ = mqttClient.Subscribe(topics.HealthFilter, func(topic string, payload []byte) {
+		health.run(topic[strings.LastIndexByte(topic, '/')+1:], func() {
 			handleGatewayHealthUpdate(topic, payload, redisClient, database)
-		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to gateway health topic — edge status tracking disabled", "error", err)
-		} else {
-			log.Println("Subscribed to gateway health status updates")
-		}
+		})
+	})
 
-		// The Unified Namespace: values (one tag's on one worker, tags in
-		// parallel, each checked to be the topic's own tag), and the write
-		// requests of the logins an administrator allowed to write.
-		owners = uns.NewDirectory(database)
-		liveShards := newRealtimeShards(8, 10000)
-		if err := mqttClient.SubscribeRetained(topics.UNSFilter, func(topic string, payload []byte, retained bool) {
-			handleUNSMessage(topic, payload, retained, liveShards, redisClient, database, mqttClient)
-		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to the namespace — all tag values will be lost", "error", err)
-		} else {
-			log.Println("Subscribed to the Unified Namespace")
-		}
-
-		// The retained part of the namespace (metadata, cleared topics)
-		// follows the configuration.
-		startUNSSync(database, mqttClient, redisClient)
-		// The rules' actions (engine-historian judges, core-api acts).
-		startRuleActions(database, mqttClient)
-		handlersHook(database)
-
-		// Subscribe to Alarm updates
-		if err := mqttClient.Subscribe("sys/alarms/#", func(topic string, payload []byte) {
-			handleAlarmEvent(topic, payload, database)
-		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to alarms topic — alarm events will not be persisted", "error", err)
-		} else {
-			log.Println("Subscribed to alarm events")
-		}
-
-		// Sparkplug B commands (DCMD) of every organization: carried out on the
-		// same path as the namespace's _set (the values themselves are the
-		// historian's to read).
-		if err := mqttClient.SubscribeRetained(sparkplugCommandFilter, func(topic string, payload []byte, retained bool) {
-			handleSparkplugCommand(topic, payload, retained, database, mqttClient)
-		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to Sparkplug commands — DCMD writes ignored", "error", err)
-		} else {
-			log.Println("Subscribed to Sparkplug B commands")
-		}
-
-		// Subscribe to write commands from external sources (cloud, mobile apps, etc.)
-		if err := mqttClient.Subscribe("sys/write/#", func(topic string, payload []byte) {
-			// Any login of the organization can publish here, the edge
-			// installer's included: only organizations the platform
-			// administrator enabled accept writes this way
-			// (handlers.MQTTWriteOrgsSetting, System > MQTT).
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			org, ok := handlers.MQTTWriteAllowed(ctx, database, topic)
-			cancel()
-			if !ok {
-				log.Printf("[WRITE CMD] REJECTED write on %q: organization %d does not accept writes over MQTT (System > MQTT)", topic, org)
-				audit.LogSystem(database, fmt.Sprintf("mqtt:org-%d", org), audit.Entry{
-					Action: "tag.write", Success: false,
-					Details: map[string]interface{}{"topic": topic, "error": "writes over MQTT not enabled for this organization"},
-				})
+	// The Unified Namespace: values (one tag's on one worker, tags in
+	// parallel, each checked to be the topic's own tag), and the write
+	// requests of the logins an administrator allowed to write.
+	owners = uns.NewDirectory(database)
+	_ = mqttClient.SubscribeRetained(topics.UNSFilter, func(topic string, payload []byte, retained bool) {
+		handleUNSMessage(topic, payload, retained, liveValues, commands, redisClient, database, mqttClient)
+	})
+	// The broker keeps every measure's last value: reading them again is how
+	// the live values recover from a Redis that lost them, or from a time when
+	// they came faster than they could be handled.
+	rereadValues := func() { mqttClient.Refresh(topics.UNSFilter, topics.HealthFilter) }
+	bg.Go("live values watch", func() { liveValues.watchDrops(30*time.Second, nil, rereadValues) })
+	bg.Loop(context.Background(), "redis watch", func(ctx context.Context) {
+		redisClient.Watch(ctx, func(up bool, err error) {
+			if !up {
+				telemetry.RedisConnected.Set(0)
+				slog.Warn("Redis is not reachable — live values and realtime updates are suspended until it is", "error", err)
 				return
 			}
-			handleWriteCommand(topic, payload, database, mqttClient, "mqtt")
-		}); err != nil {
-			log.Printf("Warning: Failed to subscribe to write command topic: %v", err)
-		} else {
-			log.Println("Subscribed to write commands from external sources")
-		}
+			telemetry.RedisConnected.Set(1)
+			slog.Info("Redis connected")
+			rereadValues()
+		})
+	})
 
-		// Subscribe to edge manager heartbeats: sys/edge/{org_id}/ping
-		// Edge manager publishes every 30 s; we store the timestamp in Redis
-		// with a 90 s TTL so the edge-status endpoint can detect offline edges.
-		if err := mqttClient.Subscribe("sys/edge/#", func(topic string, payload []byte) {
-			// topic format: sys/edge/{org_id}/ping
-			parts := strings.Split(topic, "/")
-			if len(parts) == 4 && parts[3] == "ping" {
-				handlers.HandleEdgePing(context.Background(), parts[2], redisClient)
-			}
-		}); err != nil {
-			log.Printf("Warning: Failed to subscribe to edge ping topic: %v", err)
-		} else {
-			log.Println("Subscribed to edge heartbeats")
-		}
-	}
+	// Comm_loss across driver restarts: silences opened and closed every 5
+	// minutes.
+	startCommLossSweep(database, mqttClient)
 
-	// Connect to cloud MQTT broker for receiving write commands from cloud
-	// This is a SECOND connection specifically for cloud broker
-	cloudConfig := getCloudMQTTConfig(database)
+	// The retained part of the namespace (metadata, cleared topics)
+	// follows the configuration.
+	startUNSSync(database, mqttClient, redisClient)
+	// The rules' actions (engine-historian judges, core-api acts).
+	startRuleActions(database, mqttClient)
+	handlersHook(database)
+
+	// Alarm events: one rule's in order, rules in parallel.
+	_ = mqttClient.Subscribe("sys/alarms/#", func(topic string, payload []byte) {
+		alarmEvents.run(alarmKey(payload), func() { handleAlarmEvent(topic, payload, database) })
+	})
+
+	// Sparkplug B commands (DCMD) of every organization: carried out on the
+	// same path as the namespace's _set (the values themselves are the
+	// historian's to read).
+	_ = mqttClient.SubscribeRetained(sparkplugCommandFilter, func(topic string, payload []byte, retained bool) {
+		commands.run("", func() { handleSparkplugCommand(topic, payload, retained, database, mqttClient) })
+	})
+
+	// Write commands from external sources (cloud, mobile apps, etc.)
+	_ = mqttClient.Subscribe("sys/write/#", func(topic string, payload []byte) {
+		commands.run("", func() { handleMQTTWrite(topic, payload, database, mqttClient) })
+	})
+
+	// Edge manager heartbeats: sys/edge/{org_id}/ping
+	// Edge manager publishes every 30 s; we store the timestamp in Redis
+	// with a 90 s TTL so the edge-status endpoint can detect offline edges.
+	_ = mqttClient.Subscribe("sys/edge/#", func(topic string, payload []byte) {
+		// topic format: sys/edge/{org_id}/ping
+		parts := strings.Split(topic, "/")
+		if len(parts) == 4 && parts[3] == "ping" {
+			health.run(parts[2], func() { handlers.HandleEdgePing(context.Background(), parts[2], redisClient) })
+		}
+	})
+
+	// A SECOND connection, for the write commands that come from the cloud
+	// broker. It follows its own broker: that one being down changes nothing
+	// here, and it is there again when the broker is.
 	var cloudMqttClient *mqtt.Client
-	if cloudConfig != nil {
-		log.Printf("[CLOUD MQTT] Connecting to cloud broker: %s:%d", cloudConfig.Host, cloudConfig.Port)
-
-		cloudMqttCfg := mqtt.Config{
-			Host:          cloudConfig.Host,
-			Port:          cloudConfig.Port,
-			Scheme:        mqtt.SchemeForPort(cloudConfig.Port),
-			ClientID:      fmt.Sprintf("core-api-cloud-%d", time.Now().Unix()),
-			CleanSession:  true,
-			AutoReconnect: true,
-			KeepAlive:     30 * time.Second,
-			Username:      cloudConfig.Username,
-			Password:      cloudConfig.Password,
-		}
-
-		cloudMqttClient = mqtt.NewClient(cloudMqttCfg)
-		if err := cloudMqttClient.Connect(); err != nil {
-			log.Printf("[CLOUD MQTT] Failed to connect to cloud broker: %v", err)
-			log.Println("[CLOUD MQTT] Cloud write commands will not be available")
-			cloudMqttClient = nil
-		} else {
-			log.Println("[CLOUD MQTT] Connected to cloud broker successfully")
-			defer cloudMqttClient.Disconnect(250)
-
-			// Subscribe to write commands from cloud broker
-			cloudWriteTopic := fmt.Sprintf("%s/sys/write/#", cloudConfig.Prefix)
-			if err := cloudMqttClient.Subscribe(cloudWriteTopic, func(topic string, payload []byte) {
-				// {prefix}/sys/write/{org_id}/... -> sys/write/{org_id}/...
-				cleanTopic := strings.TrimPrefix(topic, cloudConfig.Prefix+"/")
-				log.Printf("[CLOUD MQTT] Received write command from cloud: %s -> %s", topic, cleanTopic)
-				// The organization comes from a topic anybody on the cloud
-				// broker can choose: only those the platform administrator
-				// enabled accept writes from it (handlers.CloudWriteOrgsSetting).
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				org, ok := handlers.CloudWriteAllowed(ctx, database, cleanTopic)
-				cancel()
-				if !ok {
-					log.Printf("[CLOUD MQTT] REJECTED write on %q: organization %d does not accept writes from the cloud broker (System > Cloud sync)", topic, org)
-					return
-				}
-				handleWriteCommand(cleanTopic, payload, database, mqttClient, "cloud")
-			}); err != nil {
-				log.Printf("[CLOUD MQTT] Failed to subscribe to cloud write topic: %v", err)
-			} else {
-				log.Printf("[CLOUD MQTT] Subscribed to cloud write commands: %s", cloudWriteTopic)
-			}
-		}
+	if cloudConfig := getCloudMQTTConfig(database); cloudConfig != nil {
+		cloudMqttClient = newCloudClient(cloudConfig, commands, database, mqttClient)
+		defer cloudMqttClient.Disconnect(250)
 	} else {
 		log.Println("[CLOUD MQTT] Cloud sync disabled, cloud broker connection skipped")
 	}
@@ -390,7 +335,8 @@ func main() {
 	log.Println("Industrial Edge Middleware - core-api starting...")
 
 	// Create Gin router
-	router := gin.Default()
+	router := gin.New()
+	router.Use(gin.Logger(), recoverRequests())
 	// X-Forwarded-For only from our own proxies: otherwise every client picks
 	// its own IP, and the login rate limit with it.
 	if err := middleware.ConfigureTrustedProxies(router, middleware.TrustedProxies()); err != nil {
@@ -400,6 +346,9 @@ func main() {
 	// Request metrics — registered first so the observed latency includes every
 	// other middleware, which is what a client actually waits for.
 	router.Use(middleware.Metrics())
+	// No change to the configuration while the upgrade of the database is
+	// incomplete (schema.go).
+	router.Use(schemaGate())
 
 	// A change to the plant's configuration asks the Unified Namespace sync
 	// for a pass: metadata republished, topics of what moved or went cleared.
@@ -425,23 +374,13 @@ func main() {
 		c.Next()
 	})
 
-	// CORS — origins loaded from ALLOWED_ORIGINS env var (comma-separated).
-	// Default covers localhost dev ports only; set explicitly for production.
+	// The pages this server serves may call it whatever address they were opened
+	// with; ALLOWED_ORIGINS (comma-separated) adds the ones served elsewhere.
 	allowedOrigins := []string{"http://localhost:3000", "http://127.0.0.1:3000"}
 	if raw := os.Getenv("ALLOWED_ORIGINS"); raw != "" {
 		allowedOrigins = strings.Split(raw, ",")
-		for i, o := range allowedOrigins {
-			allowedOrigins[i] = strings.TrimSpace(o)
-		}
 	}
-	router.Use(cors.New(cors.Config{
-		AllowOrigins:     allowedOrigins,
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "X-Organization-ID"},
-		ExposeHeaders:    []string{"Content-Length", pagecursor.Header},
-		AllowCredentials: true,
-		MaxAge:           12 * time.Hour,
-	}))
+	router.Use(middleware.CORS(allowedOrigins))
 
 	// Wire up Mosquitto Dynamic Security client (requires MQTT_USERNAME to be the admin user)
 	var dynsecClient *mqtt.DynsecClient
@@ -449,13 +388,18 @@ func main() {
 		dynsecClient = mqtt.NewDynsecClient(mqttClient)
 		slog.Info("Mosquitto Dynamic Security client ready")
 		// Every organization's broker roles follow its sites and gateways, and
-		// are rebuilt once at start-up — so roles made by an older, wider ACL
-		// builder are corrected on the first restart. See MQTTRoleReconciler.
-		go handlers.NewMQTTRoleReconciler(database, dynsecClient).Run(context.Background(), time.Minute)
+		// what the broker has is checked at every connection — so roles made
+		// by an older, wider ACL builder are corrected on the first restart.
+		// See MQTTRoleReconciler.
+		reconciler := handlers.NewMQTTRoleReconciler(database, dynsecClient)
+		bg.Loop(context.Background(), "mqtt roles", func(ctx context.Context) { reconciler.Run(ctx, time.Minute) })
+		// A broker just reached may have lost its logins, or be another one.
+		mqttClient.OnConnected(reconciler.Kick)
 	}
 
 	// Health check handler (declared early — used both in unauthenticated /health routes and inside api group)
 	healthH := handlers.NewHealthHandler(database, redisClient)
+	healthH.Broker = func() string { return brokerProblem(mqttClient) }
 
 	// Create handlers with MQTT client and Redis client
 	orgsHandler := handlers.NewOrganizationsHandler(database, mqttClient, dynsecClient)
@@ -475,12 +419,7 @@ func main() {
 
 	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr)
 	mqttClientsHandler := handlers.NewMQTTExternalClientsHandler(database, dynsecClient)
-	// Typed-nil guard: a nil *redis.Client inside the interface would pass
-	// the nil check and panic on first Get — attach only when connected.
-	if redisClient != nil {
-		systemHandler.SetRedisClient(redisClient)
-	}
-	notificationsHandler := handlers.NewNotificationsHandler(notifDispatcher)
+	systemHandler.SetRedisClient(redisClient)
 	diagnosticsHandler := handlers.NewDiagnosticsHandler(database, redisClient)
 
 	// Create auth service and handler
@@ -519,6 +458,7 @@ func main() {
 	pushService := push.NewService(pushCtx, database)
 	pushCancel()
 	notifDispatcher.SetPush(pushService)
+	notificationsHandler := handlers.NewNotificationsHandler(notifDispatcher)
 
 	// Create users handler
 	usersHandler := handlers.NewUsersHandler(database)
@@ -540,7 +480,7 @@ func main() {
 	router.GET("/.well-known/openid-configuration", oauthHandler.Metadata)
 
 	oauth := router.Group("/oauth")
-	oauth.Use(middleware.GlobalRateLimit())
+	oauth.Use(middleware.GlobalRateLimit(), middleware.MaxBody(1<<20))
 	{
 		// Registration is open by specification. The login limiter caps how
 		// fast a stranger can fill the table.
@@ -564,7 +504,7 @@ func main() {
 		// Auth endpoints (public)
 		auth := api.Group("/auth")
 		{
-			auth.POST("/login", middleware.LoginRateLimit(), authHandler.Login)
+			auth.POST("/login", middleware.LoginRateLimit(), middleware.MaxBody(1<<20), authHandler.Login)
 		}
 		// Which applications the signed-in user has granted access to, and how
 		// to take it back. A consent screen that can be answered but never
@@ -758,7 +698,7 @@ func main() {
 			// A predicted alarm goes where alarms go, once, when it becomes
 			// likely or almost certain.
 			forecastRunner.OnRisk = func(n forecast.RiskNotice) { announceForecastRisk(notifDispatcher, n) }
-			go forecastRunner.Start(context.Background())
+			bg.Loop(context.Background(), "forecast", forecastRunner.Start)
 		}
 		forecastHandler := handlers.NewForecastHandler(database, forecastRunner)
 		forecastGroup := api.Group("/forecast")
@@ -971,37 +911,17 @@ func main() {
 			// Operator-facing "is my SMTP / Telegram setup actually working?"
 			// button — returns per-channel success/error.
 			system.POST("/notifications/test", middleware.RequireGlobalAdmin(), notificationsHandler.SendTest)
+			system.GET("/notifications/status", middleware.RequireGlobalAdmin(), notificationsHandler.Status)
 			// Hardware + service health snapshot. Used by the System /
 			// Diagnostics page so an operator can see disk fill, CPU load,
 			// link errors and the postgres/redis ping in one place.
 			system.GET("/diagnostics", diagnosticsHandler.Get)
+			// The state of the database schema: what the last upgrades did.
+			system.GET("/schema", middleware.RequireGlobalAdmin(), handlers.SchemaStatus(database))
 
-			// Backup & Restore
-			backupHandler := handlers.NewBackupHandler(database, mqttClient)
-			// A failed backup has to reach the operator, not just the log.
-			backupHandler.SetNotifier(notifDispatcher)
-			system.GET("/backup", middleware.RequireGlobalAdmin(), backupHandler.ExportBackup)
-			system.POST("/restore", middleware.RequireGlobalAdmin(), backupHandler.ImportRestore)
-			system.POST("/restore/restart", middleware.RequireGlobalAdmin(), backupHandler.PostRestore)
-
-			// Automatic backup settings
-			backupHandler.EnsureTimescaleDBStructures()
-			// Answered at startup rather than at three in the morning by a
-			// backup that is not there.
-			backupHandler.CheckBackupPathWritable()
-			system.GET("/backup/settings", middleware.RequireGlobalAdmin(), backupHandler.GetBackupSettings)
-			system.PUT("/backup/settings", middleware.RequireGlobalAdmin(), backupHandler.UpdateBackupSettings)
-			system.GET("/backup/list", middleware.RequireGlobalAdmin(), backupHandler.ListBackups)
-			system.GET("/backup/files/:filename", middleware.RequireGlobalAdmin(), backupHandler.DownloadBackup)
-			system.DELETE("/backup/files/:filename", middleware.RequireGlobalAdmin(), backupHandler.DeleteBackup)
-			system.GET("/backup/catalog", middleware.RequireGlobalAdmin(), backupHandler.GetCatalog)
-			system.GET("/backup/audit", middleware.RequireGlobalAdmin(), backupHandler.GetAudit)
-			// Runs the scheduled backup on demand: the only way to find out
-			// whether the unattended one works without waiting for the night.
-			system.POST("/backup/run", middleware.RequireGlobalAdmin(), backupHandler.RunBackupNow)
-
-			// Start backup scheduler
-			go startBackupScheduler(backupHandler)
+			// Backup & Restore. A failed backup reaches the operator, not just
+			// the log.
+			startBackups(api, system, database, &cfg, haNode, mqttClient, notifDispatcher)
 
 			// Watch the gateways. The drivers have always published their link
 			// state on sys/health/{id}; until now the only thing that read it
@@ -1012,9 +932,9 @@ func main() {
 			// so every ten to thirty seconds, so this is more than a dozen
 			// missed messages — far too many to be a slow broker, and short
 			// enough that nobody loses a night of production over it.
-			gwWatcher := gatewayhealth.NewWatcher(database, gatewayAnnouncer{d: notifDispatcher},
+			gwWatcher := gatewayhealth.NewWatcher(database, gatewayAnnouncer{d: notifDispatcher, db: database},
 				gatewayhealth.Config{Silence: 6 * time.Minute})
-			go gwWatcher.Run(context.Background(), 1*time.Minute)
+			bg.Loop(context.Background(), "gateway watch", func(ctx context.Context) { gwWatcher.Run(ctx, time.Minute) })
 
 			// And the database under all of it. Five minutes: none of the three
 			// things it looks for — a background job that stopped, a saturated
@@ -1022,7 +942,11 @@ func main() {
 			// check itself takes a connection from the pool it is reporting on.
 			dbWatcher := dbhealth.NewWatcher(database, dbAnnouncer{d: notifDispatcher},
 				dbhealth.DefaultThresholds())
-			go dbWatcher.Run(context.Background(), 5*time.Minute)
+			bg.Loop(context.Background(), "database watch", func(ctx context.Context) { dbWatcher.Run(ctx, 5*time.Minute) })
+
+			// And the server itself: database, broker, Redis, historian, disks,
+			// backups, clock.
+			startSelfCheck(system, database, mqttClient, redisClient, haNode, notifDispatcher)
 		}
 
 		config := api.Group("/config")
@@ -1058,7 +982,7 @@ func main() {
 			},
 			MailConfigured: func() bool { return notifications.SMTPConfigured(database) },
 		}
-		go reportService.Start(context.Background())
+		bg.Loop(context.Background(), "scheduled reports", reportService.Start)
 		scheduledReports := handlers.NewScheduledReportsHandler(reportService)
 		reports := api.Group("/reports")
 		reports.Use(middleware.RequireAuth, middleware.OrganizationContext())
@@ -1247,7 +1171,7 @@ func main() {
 			pvGrp.POST("/templates/match", pvTemplates.Match)
 			pvGrp.POST("/templates/synoptic", middleware.RequireRole(models.RoleAdmin), pvTemplates.Synoptic)
 		}
-		go runNightFlowJob(database, nightFlowNode)
+		bg.Loop(context.Background(), "night flow", func(context.Context) { runNightFlowJob(database, nightFlowNode) })
 
 		// The Unified Namespace explorer and the machines' state (core):
 		// docs/adr/0001-unified-namespace.md, services/core-api/uns_explorer.go.
@@ -1366,12 +1290,10 @@ func main() {
 		// Cron worker OEE: ogni ora salva snapshot per profilo; a
 		// mezzanotte UTC aggrega in snapshot giornaliero. Ogni 5 minuti
 		// valuta le alert rules. Goroutine dedicata, niente cron lib.
-		go runOEECronWorker(database, oeeHandler, notifDispatcher)
+		bg.Loop(context.Background(), "oee snapshots", func(context.Context) { runOEECronWorker(database, oeeHandler, notifDispatcher) })
 
 		// The machines' state, OEE and shift on the namespace (_state, _oee).
-		if unsClient != nil {
-			startMachineEvents(database, quietPublisher{unsClient}, redisClient, oeeHandler)
-		}
+		startMachineEvents(database, unsPublisher, redisClient, oeeHandler)
 
 		// The Energia pack (internal/energy, docs/modules/ENERGY.md): meter tree and
 		// balance, carriers and factors, tariffs, EnPIs and baselines, CO₂,
@@ -1379,10 +1301,8 @@ func main() {
 		// alarm, the …/_energy summaries) run on the active server and skip
 		// the organizations that switched the module off.
 		energyService := newEnergyService(database, haNode)
-		if unsClient != nil {
-			energyService.Pub = unsClient
-		}
-		go energyService.Start(context.Background())
+		energyService.Pub = unsPublisher
+		bg.Loop(context.Background(), "energy", energyService.Start)
 		energyHandler := handlers.NewEnergyHandler(energyService)
 		energyGrp := api.Group("/energy")
 		energyGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Energy))
@@ -1432,7 +1352,7 @@ func main() {
 		// The outbound policy of the connectors and webhooks
 		// (internal/netguard): outbound_block_private, read again every
 		// 30 s so a change made on another core-api applies here.
-		go netguard.Watch(context.Background(), database, 30*time.Second)
+		bg.Loop(context.Background(), "outbound policy", func(ctx context.Context) { netguard.Watch(ctx, database, 30*time.Second) })
 		// Custom fields and the item master (docs/modules/CUSTOM_FIELDS.md): before
 		// the MES and the CMMS, whose records carry them.
 		registerCustomFields(router, database)
@@ -1468,6 +1388,7 @@ func main() {
 		registerAssessment(router, database, reportService) // NIS2 / IEC 62443 assessments, Sicurezza OT pack (docs/modules/ASSESSMENT.md)
 		// NIS2 incidents and the SIEM export, Sicurezza OT pack (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md).
 		registerNIS2(router, database, reportService, haNode)
+		registerNIS2Registers(router, database, reportService, haNode)
 		// OT asset inventory, vulnerabilities, zones and conduits (docs/modules/OT_ASSETS.md).
 		registerOTAssets(router, database, mqttClient, reportService)
 		registerOTIDSRisk(router, database, reportService) // passive IDS and risk assessment (docs/modules/OT_IDS.md, docs/modules/OT_RISK.md)
@@ -1757,16 +1678,20 @@ func main() {
 	// Start background DB metrics collector (updates gauges every minute).
 	telemetry.StartDBMetricsCollector(database)
 
-	// Hand ageing and compression to TimescaleDB where it is available, on the
+	// Hand aging and compression to TimescaleDB where it is available, on the
 	// configured window (internal/db/retention.go), at every start so that the
 	// policies always match the setting.
-	if days, err := db.ApplyHistorianRetention(context.Background(), database); err != nil {
-		slog.Error("history retention left as it is: the configured window could not be read", "error", err)
-	} else {
-		slog.Info("history retention applied", "days", days)
-	}
+	// Beside the start, not in it: it waits for locks on the history.
+	go db.WhenSchemaReady(func() {
+		if days, err := db.ApplyHistorianRetention(context.Background(), database); err != nil {
+			slog.Error("history retention left as it is: the configured window could not be read", "error", err)
+		} else {
+			slog.Info("history retention applied", "days", days)
+		}
+	})
 	db.StartHistorianRetentionWorker(database)
 	db.StartOAuthCleanupWorker(database)
+	db.StartTagBandLearner(database)
 
 	// Start InfluxDB v2 push connector (no-op if influx_enabled=false in settings).
 	influxWriter = connectors.NewInfluxDBConnector(database)
@@ -1778,20 +1703,14 @@ func main() {
 	// keepalived and load balancers (docs/deploy/HIGH_AVAILABILITY.md).
 	router.GET("/health/ha", haHandler.Role)
 
-	// Start server with graceful shutdown
-	port := getEnv("PORT", "8080")
-	srv := &http.Server{
-		Addr:    ":" + port,
-		Handler: router,
+	// Last, now that whoever handles the messages is ready for them. In the
+	// background: the API does not wait for a broker.
+	bg.Go("mqtt connect", func() { connectBroker("MQTT", mqttClient) })
+	if cloudMqttClient != nil {
+		bg.Go("cloud mqtt connect", func() { connectBroker("cloud MQTT", cloudMqttClient) })
 	}
 
-	// Start server in a goroutine
-	go func() {
-		log.Printf("Starting server on port %s", port)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Failed to start server: %v", err)
-		}
-	}()
+	srv := front.open(router)
 
 	// Wait for interrupt signal for graceful shutdown
 	quit := make(chan os.Signal, 1)
@@ -1808,7 +1727,10 @@ func main() {
 		log.Printf("Server forced to shutdown: %v", err)
 	}
 
+	record.Flush(5 * time.Second)
+
 	log.Println("Server exited")
+	restartIfWanted()
 }
 
 func getEnv(key, defaultValue string) string {
@@ -1939,7 +1861,7 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 
 // handleDataUpdate processes tag data updates from MQTT
 // Payload: TagPayload JSON
-func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
+func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *redis.Client) {
 	if redisClient == nil {
 		return
 	}
@@ -1999,7 +1921,7 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 	// A sample older than the current value (a batch of past readings, a late
 	// message) is history only: it must not replace what the screens show.
 	// When it arrived, and the time it carries: the remote sites view.
-	arrivals.Observe(update.TagID, update.Timestamp)
+	noteArrival(&update, retained)
 	key := fmt.Sprintf("realtime:%d", update.TagID)
 	if olderThanStored(redisClient, key, update.Timestamp) {
 		return
@@ -2153,17 +2075,22 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			flow = workflow.Raised{Annunciated: true}
 		}
 	}
-	announced := flow.Hidden == "" && flow.Annunciated
+	// Once per alarm, whoever gets to it first (alarm_attend.go).
+	first := event.Status != "ACTIVE" || attendAlarm(db, insertedID)
+	announced := first && flow.Hidden == "" && flow.Annunciated
 
-	// Fan-out to email / Telegram / ... — non-blocking; the dispatcher
-	// runs the actual send in a goroutine and applies its own rate-
-	// limiting + severity filter. Tag alias falls back to a synthetic
+	// Fan-out to email / Telegram / ... — the dispatcher queues it for its
+	// channels' workers and applies its own rate-limiting + severity filter. Tag alias falls back to a synthetic
 	// "tag #<id>" so the notification is still readable when the driver
 	// didn't include the alias.
 	if notifDispatcher != nil && announced {
 		alias := event.TagAlias
 		if alias == "" {
 			alias = fmt.Sprintf("tag #%d", event.TagID)
+		}
+		org := flow.OrgID
+		if org == 0 {
+			org = tagOrganization(db, event.TagID)
 		}
 		notifDispatcher.Dispatch(notifications.Event{
 			AlarmID: insertedID,
@@ -2178,13 +2105,14 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			Value:        event.ValueAtTrigger,
 			Description:  event.Message,
 			OccurredAt:   eventTime.UTC(),
+			OrgID:        org,
 		})
 	}
 
 	// Deliver webhook events for alarm.active / alarm.cleared to all
 	// subscribed org webhooks. Resolve org_id from tag→gateway join;
 	// failures are logged but never block the alarm pipeline.
-	go func() {
+	bg.Go("alarm fan-out", func() {
 		var orgID int
 		if err := db.QueryRow(
 			// Gateways have no org_id: the organization is the site's. This
@@ -2214,6 +2142,9 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 		if event.Status == "CLEARED" {
 			whEvent = "alarm.cleared"
 		}
+		if !first {
+			return
+		}
 		handlers.DeliverWebhookEvent(db, orgID, whEvent, map[string]interface{}{
 			"alarm_id":         insertedID,
 			"tag_id":           event.TagID,
@@ -2225,7 +2156,7 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			"threshold":        event.Threshold,
 			"occurred_at":      eventTime.UTC(),
 		})
-	}()
+	})
 }
 
 // handleWriteCommand handles write commands from external sources (cloud, mobile apps, etc.)
@@ -2368,6 +2299,10 @@ type writeTarget struct {
 // caller issued it, so a write that sat in a queue upstream expires like any
 // other.
 func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value interface{}, issuedAt int64, via string, orgID int, topic string) error {
+	if err := refuseIncomplete(via); err != nil {
+		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
+		return err
+	}
 	auditFailure := func(details map[string]interface{}) {
 		if !tag.QuietFailure {
 			audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: details})
@@ -2440,30 +2375,16 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	return nil
 }
 
-// startBackupScheduler runs a background goroutine that checks for scheduled backups
-func startBackupScheduler(backupHandler *handlers.BackupHandler) {
-	ticker := time.NewTicker(1 * time.Hour) // Check every hour
-	defer ticker.Stop()
-
-	log.Println("[BACKUP-SCHEDULER] Started - checking every hour")
-
-	for range ticker.C {
-		// The error is already logged, audited and notified inside; what must
-		// not happen again is what happened here before, which was discarding
-		// it entirely and leaving the scheduler looking like it had succeeded.
-		if err := backupHandler.RunScheduledBackup(); err != nil {
-			log.Printf("[BACKUP-SCHEDULER] backup failed: %v", err)
-		}
-	}
-}
-
 // gatewayAnnouncer turns a gateway going down into the same kind of message an
 // alarm produces, on the same channels.
 //
 // It exists so internal/gatewayhealth never has to know that notifications
 // exist: what decides and what delivers stay apart, and the watcher can be
 // tested without a broker.
-type gatewayAnnouncer struct{ d *notifications.Dispatcher }
+type gatewayAnnouncer struct {
+	d  *notifications.Dispatcher
+	db *sql.DB
+}
 
 func (a gatewayAnnouncer) GatewayDown(gatewayID int, name, reason string) {
 	a.dispatch("critical", fmt.Sprintf("Gateway %q NON RAGGIUNGIBILE — %s. "+
@@ -2478,6 +2399,14 @@ func (a gatewayAnnouncer) dispatch(severity, description string, gatewayID int) 
 	if a.d == nil {
 		return
 	}
+	// Its organization's maintenance windows silence it, nobody else's.
+	var org int
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.db.QueryRowContext(ctx, `SELECT s.org_id FROM gateways g JOIN areas a ON a.id = g.area_id
+		JOIN sites s ON s.id = a.site_id WHERE g.id = $1`, gatewayID).Scan(&org); err != nil {
+		log.Printf("[GATEWAY] organization of gateway %d: %v", gatewayID, err)
+	}
 	a.d.Dispatch(notifications.Event{
 		AlarmID: 0, // synthetic: there is no row in alarm_events
 		// The channels render this field as the subject line, so it carries
@@ -2487,7 +2416,7 @@ func (a gatewayAnnouncer) dispatch(severity, description string, gatewayID int) 
 		Status:      "ACTIVE",
 		Description: description,
 		OccurredAt:  time.Now().UTC(),
-		OrgID:       0,
+		OrgID:       org,
 	})
 }
 
@@ -2597,6 +2526,11 @@ func getCloudMQTTConfig(db *sql.DB) *CloudMQTTConfig {
 	err = db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_password'").Scan(&password)
 	if err != nil {
 		password = ""
+	}
+	// Stored encrypted (SystemHandler.upsertSetting), except by an old version
+	// or without an ENCRYPTION_KEY.
+	if plain, decErr := crypto.Decrypt(password); decErr == nil {
+		password = plain
 	}
 
 	err = db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_topic'").Scan(&topic)

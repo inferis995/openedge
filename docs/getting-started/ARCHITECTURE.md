@@ -59,7 +59,9 @@ flowchart LR
    ([ADR 0002](../adr/0002-sparkplug-on-every-driver.md)).
 2. **engine-historian** scrive lo storico (hypertable e continuous aggregate di
    TimescaleDB), valuta i tag calcolati e le regole
-   ([CALCULATED_TAGS.md](../modules/CALCULATED_TAGS.md)).
+   ([CALCULATED_TAGS.md](../modules/CALCULATED_TAGS.md)). Conferma un valore al
+   broker solo quando è salvato; senza database lo tiene sul proprio disco
+   ([Quando si ferma un pezzo](../deploy/HIGH_AVAILABILITY.md#quando-si-ferma-un-pezzo)).
 3. **core-api** tiene i valori live in Redis, li invia ai browser via
    WebSocket, gestisce il flusso degli allarmi, OEE, MES, energia e gli altri
    moduli, ed espone le API REST, i3X e il server OAuth per i client MCP.
@@ -100,7 +102,7 @@ internal/      pacchetti Go condivisi: handlers, db (tutte le migrazioni), topic
 migrations/    schema di base per un database NUOVO (vedere migrations/README.md)
 docs/          questa documentazione
 deploy/        cloud-init per VPS, configurazione Traefik per Coolify, script HA
-monitoring/    Prometheus, Alertmanager, Grafana, Loki, Promtail (profilo "monitoring")
+monitoring/    Prometheus, Alertmanager, Grafana, Loki, Alloy (profilo "monitoring")
 mosquitto/ postgres/ caddy/   configurazione dei servizi
 scripts/       backup/ripristino, aggiornamento, preflight, controlli dipendenze, seed demo
 windows/       servizio Windows, chiosco e menu di gestione

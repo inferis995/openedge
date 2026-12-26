@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
@@ -109,14 +110,14 @@ func (h *InvitesHandler) Create(c *gin.Context) {
 
 	// Send invite email in background — failure is non-fatal; the caller
 	// still gets the token so they can share the link manually.
-	go func() {
+	bg.Go("invite email", func() {
 		host := os.Getenv("PUBLIC_HOST")
 		if host == "" {
 			host = "localhost:3000"
 		}
 		inviteURL := fmt.Sprintf("https://%s/accept-invite?token=%s", host, token)
 		notifications.SendInviteEmail(h.db, req.Email, inviteURL)
-	}()
+	})
 
 	c.JSON(http.StatusCreated, InviteResponse{
 		ID:        id,

@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -13,7 +12,7 @@ import (
 // compare-and-set, so an event is written once with several core-api),
 // the engine's heartbeat (a gap is a start or a failover), and the
 // execution log. Every table carries org_id. Idempotent.
-func MigrateAutomation(ctx context.Context, db *sql.DB) {
+func MigrateAutomation(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS automation_calendars (
 			id          SERIAL PRIMARY KEY,

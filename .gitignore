@@ -111,9 +111,8 @@ services/engine-historian/engine-historian
 services/driver-manager/driver-manager
 
 # Backup files (keep directory, exclude content)
-backups/*.zip
-backups/*.sql
-backups/*.sql.gz
+backups/*
+!backups/.gitkeep
 
 # Release archives (keep folder, exclude content)
 release-*/openedge-*.tar.gz

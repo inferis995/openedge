@@ -116,6 +116,15 @@ api() { # api METHOD PATH [BODY] -> prints HTTP status
 		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
 }
 json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1)"; }
+# The API answers before its audit record is stored: wait for it (5 s at most)
+# before a check that reads it.
+audited() { # audited "condition on audit_logs"
+	for _ in $(seq 20); do
+		[ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT EXISTS (SELECT 1 FROM audit_logs WHERE $1)")" = t ] && return 0
+		sleep 0.25
+	done
+	return 0
+}
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
@@ -193,7 +202,7 @@ env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" 
 	OPENEDGE_HACCP_TICK_SECONDS=2 OPENEDGE_AUDIT_ANCHOR_DIR="$WORK/anchors" \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
-for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/health > /dev/null && break; sleep 1; done
+for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/ready > /dev/null && break; sleep 1; done
 
 echo "== plant"
 TOKEN=$(curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
@@ -667,7 +676,7 @@ mosquitto_passwd -b -c "$WORK/ext.passwd" mes mes-secret-2026 > /dev/null
 PIDS+=($!)
 # The historian sends the forwards (and from here on keeps the history).
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 ENCRYPTION_KEY=acceptance-encryption-key-32byte \
-	"$WORK/engine-historian" > "$WORK/historian.log" 2>&1 &
+	HISTORIAN_SPOOL_DIR="$WORK/historian-spool" "$WORK/engine-historian" > "$WORK/historian.log" 2>&1 &
 PIDS+=($!)
 sleep 3
 check "a forward to this server itself is refused" 400 "$(api POST /organizations/2/mqtt-forwards \

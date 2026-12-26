@@ -129,14 +129,15 @@ func bucketValueColumn(agg string, avg, min, max, last string) string {
 }
 
 // bucketsFromRaw groups tag_history into buckets. A bucket whose rows are all
-// offline markers (NULL value) comes back as a gap; an empty bucket is absent.
+// offline markers (NULL value) comes back as a gap; an empty bucket is absent,
+// unless the tag was offline when it began: an outage is one row, at its start.
 func (h *HistoryHandler) bucketsFromRaw(ctx context.Context, tagID int, start, end time.Time, bucket time.Duration, agg string) ([]HistoryDataPoint, error) {
 	valueExpr := bucketValueColumn(agg, "AVG(value)", "MIN(value)", "MAX(value)",
 		"(array_agg(value ORDER BY time DESC) FILTER (WHERE value IS NOT NULL))[1]")
 	// #nosec G201 -- valueExpr is one of four fixed expressions above.
 	query := fmt.Sprintf(`
 		SELECT EXTRACT(EPOCH FROM date_bin($4::interval, time, $2::timestamptz))::BIGINT * 1000 AS ts,
-		       %s AS val, MIN(value), MAX(value), COUNT(value)
+		       %s AS val, MIN(value), MAX(value), COUNT(value), (array_agg(value IS NULL ORDER BY time DESC))[1]
 		FROM tag_history
 		WHERE tag_id = $1 AND time >= $2 AND time <= $3
 		GROUP BY 1 ORDER BY 1`, valueExpr)
@@ -154,7 +155,7 @@ func (h *HistoryHandler) bucketsFromAggregate(ctx context.Context, tagID int, st
 	// valueExpr one of four fixed expressions above.
 	query := fmt.Sprintf(`
 		SELECT EXTRACT(EPOCH FROM date_bin($4::interval, bucket, $2::timestamptz))::BIGINT * 1000 AS ts,
-		       %s AS val, MIN(min_value), MAX(max_value), SUM(sample_count)
+		       %s AS val, MIN(min_value), MAX(max_value), SUM(sample_count), (array_agg(last_value IS NULL ORDER BY bucket DESC))[1]
 		FROM %s
 		WHERE tag_id = $1 AND bucket >= $2 AND bucket <= $3
 		GROUP BY 1 ORDER BY 1`, valueExpr, table)
@@ -169,13 +170,23 @@ func (h *HistoryHandler) scanBuckets(ctx context.Context, query, source string, 
 	defer func() { _ = rows.Close() }()
 
 	var out []HistoryDataPoint
+	var next int64   // the bucket after the last one read
+	var offline bool // and whether the tag was offline at the end of that one
+	gap := func(until int64) {
+		if offline && next < until {
+			out = append(out, HistoryDataPoint{Timestamp: next, Source: source, Quality: 1})
+		}
+	}
 	for rows.Next() {
 		var ts int64
 		var val, lo, hi sql.NullFloat64
 		var count sql.NullInt64
-		if err := rows.Scan(&ts, &val, &lo, &hi, &count); err != nil {
+		var off bool
+		if err := rows.Scan(&ts, &val, &lo, &hi, &count, &off); err != nil {
 			return nil, fmt.Errorf("scan bucket: %w", err)
 		}
+		gap(ts)
+		next, offline = ts+bucket.Milliseconds(), off
 		p := HistoryDataPoint{Timestamp: ts, Source: source, SampleCount: count.Int64}
 		if val.Valid {
 			v, mn, mx := val.Float64, lo.Float64, hi.Float64
@@ -185,5 +196,6 @@ func (h *HistoryHandler) scanBuckets(ctx context.Context, query, source string, 
 		}
 		out = append(out, p)
 	}
+	gap(end.UnixMilli())
 	return out, rows.Err()
 }

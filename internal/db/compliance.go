@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -23,10 +22,8 @@ const AuditGenesisHash = "000000000000000000000000000000000000000000000000000000
 // verify a chain.
 //
 // Rows written before this migration are sealed once, in id order, after a
-// genesis record of their organization marked "pre-existing", in the same
-// transaction that installs the triggers, with the table locked so that no
-// row slips in between.
-func MigrateCompliance(ctx context.Context, db *sql.DB) {
+// genesis record of their organization marked "pre-existing" (audit_seal.go).
+func MigrateCompliance(ctx context.Context, db Execer) {
 	if err := migrateAuditChain(ctx, db); err != nil {
 		log.Printf("[DB] compliance: audit chain: %v", err)
 	}
@@ -38,7 +35,10 @@ func MigrateCompliance(ctx context.Context, db *sql.DB) {
 	// Append-only records: signatures, HACCP records, corrective actions and
 	// verifications are never changed nor removed; a correction is a new
 	// record. A database owner can still bypass this (docs/modules/COMPLIANCE.md).
-	for _, t := range []string{"esign_signatures", "haccp_records", "haccp_corrective_actions", "haccp_verifications", "audit_anchors"} {
+	for _, t := range appendOnly {
+		if t == "audit_logs" {
+			continue // has triggers of its own
+		}
 		q := `DO $$ BEGIN
 			IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = '` + t + `_append_only' AND tgrelid = '` + t + `'::regclass) THEN
 				CREATE TRIGGER ` + t + `_append_only BEFORE UPDATE OR DELETE ON ` + t + `
@@ -60,8 +60,9 @@ func firstLine(s string) string {
 	return s
 }
 
-// auditChainDDL creates the columns, the functions and the head table. It
-// runs inside the sealing transaction.
+// auditChainDDL is what makes audit_logs a chain. It runs in one transaction
+// with the table locked (installAuditChain), and only when something in it is
+// not there yet or has changed.
 var auditChainDDL = []string{
 	`ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS org_id INT`,
 	`ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS chain_seq BIGINT`,
@@ -127,14 +128,28 @@ var auditChainDDL = []string{
 	EXCEPTION WHEN OTHERS THEN
 		RETURN NULL;
 	END $$`,
+	// While the old rows are being sealed a new record waits for its place in
+	// the chain, which comes after theirs: it is stored at once, unsealed, and
+	// the sealer reaches it. The lock on audit_seal_state makes the sealer's
+	// last step wait for the records being written, so none is left behind.
 	`CREATE OR REPLACE FUNCTION audit_chain_insert() RETURNS trigger LANGUAGE plpgsql AS $$
-	DECLARE k int; h_seq bigint; h_hash text;
+	DECLARE k int; h_seq bigint; h_hash text; complete boolean;
 	BEGIN
 		IF NEW.org_id IS NULL THEN
 			NEW.org_id := audit_infer_org(NEW.user_id, NEW.username, NEW.details);
 		END IF;
 		IF NEW.created_at IS NULL THEN NEW.created_at := CURRENT_TIMESTAMP; END IF;
 		NEW.pre_existing := COALESCE(NEW.pre_existing, false);
+		IF current_setting('openedge.audit_seal', true) IS DISTINCT FROM 'on' THEN
+			SELECT done INTO complete FROM audit_seal_state WHERE id = 1;
+			IF NOT COALESCE(complete, true) THEN
+				SELECT done INTO complete FROM audit_seal_state WHERE id = 1 FOR KEY SHARE;
+				IF NOT complete THEN
+					NEW.chain_seq := NULL; NEW.prev_hash := NULL; NEW.hash := NULL; NEW.pre_existing := false;
+					RETURN NEW;
+				END IF;
+			END IF;
+		END IF;
 		k := COALESCE(NEW.org_id, 0);
 		INSERT INTO audit_chain_heads (chain_org, seq, hash) VALUES (k, 0, repeat('0', 64)) ON CONFLICT DO NOTHING;
 		SELECT seq, hash INTO h_seq, h_hash FROM audit_chain_heads WHERE chain_org = k FOR UPDATE;
@@ -145,7 +160,7 @@ var auditChainDDL = []string{
 		RETURN NEW;
 	END $$`,
 	// UPDATE is refused, except sealing a row written before the chain
-	// existed (once, by this migration). DELETE is refused, except the purge
+	// existed (once, by the sealer). DELETE is refused, except the purge
 	// of an archived prefix of a chain (internal/compliance/retention), which
 	// moves purged_through_seq first and leaves its own record behind.
 	`CREATE OR REPLACE FUNCTION audit_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -181,76 +196,6 @@ var auditChainDDL = []string{
 			CREATE TRIGGER audit_logs_no_truncate BEFORE TRUNCATE ON audit_logs FOR EACH STATEMENT EXECUTE FUNCTION audit_no_truncate();
 		END IF;
 	END $$`,
-	`CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_logs_chain ON audit_logs ((COALESCE(org_id, 0)), chain_seq)`,
-	`CREATE INDEX IF NOT EXISTS idx_audit_logs_org_time ON audit_logs (org_id, created_at DESC)`,
-	// Seals the rows written before the chain: per organization a genesis
-	// record marked pre-existing, then the old rows in id order.
-	`CREATE OR REPLACE FUNCTION audit_seal_legacy() RETURNS bigint LANGUAGE plpgsql AS $$
-	DECLARE k int; cnt bigint; r audit_logs%ROWTYPE; h_seq bigint; h_hash text; n bigint := 0;
-	BEGIN
-		PERFORM set_config('openedge.audit_seal', 'on', true);
-		UPDATE audit_logs SET org_id = audit_infer_org(user_id, username, details) WHERE hash IS NULL AND org_id IS NULL;
-		FOR k, cnt IN SELECT COALESCE(org_id, 0), count(*) FROM audit_logs WHERE hash IS NULL GROUP BY 1 ORDER BY 1 LOOP
-			IF NOT EXISTS (SELECT 1 FROM audit_chain_heads WHERE chain_org = k) THEN
-				INSERT INTO audit_logs (org_id, username, action, ip_address, user_agent, details, success)
-				VALUES (NULLIF(k, 0), 'system', 'audit.genesis', '0.0.0.0', 'openedge/migration',
-					jsonb_build_object('note', 'pre-existing', 'pre_existing_rows', cnt), true);
-			END IF;
-			FOR r IN SELECT * FROM audit_logs WHERE hash IS NULL AND COALESCE(org_id, 0) = k ORDER BY id LOOP
-				SELECT seq, hash INTO h_seq, h_hash FROM audit_chain_heads WHERE chain_org = k FOR UPDATE;
-				r.pre_existing := true;
-				r.chain_seq := h_seq + 1;
-				r.prev_hash := h_hash;
-				r.hash := audit_hash(r);
-				UPDATE audit_logs SET pre_existing = true, chain_seq = r.chain_seq, prev_hash = r.prev_hash, hash = r.hash
-				WHERE id = r.id;
-				UPDATE audit_chain_heads SET seq = r.chain_seq, hash = r.hash, updated_at = NOW() WHERE chain_org = k;
-				n := n + 1;
-			END LOOP;
-		END LOOP;
-		RETURN n;
-	END $$`,
-}
-
-func migrateAuditChain(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	// No row may be written between installing the triggers and sealing the
-	// old rows; a few milliseconds at every start once the trail is sealed.
-	if _, err := tx.ExecContext(ctx, `LOCK TABLE audit_logs IN SHARE ROW EXCLUSIVE MODE`); err != nil {
-		return err
-	}
-	for _, q := range auditChainDDL {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return err
-		}
-	}
-	var sealed int64
-	if err := tx.QueryRowContext(ctx, `SELECT audit_seal_legacy()`).Scan(&sealed); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	if sealed > 0 {
-		log.Printf("[DB] compliance: %d pre-existing audit records sealed into the hash chain", sealed)
-	}
-	// A server role that is not a superuser also gives up UPDATE and
-	// TRUNCATE on the table (DELETE stays, for the archived purge): the
-	// triggers are the protection, the privileges a second one. The owner
-	// or a superuser can grant them back, which is what the external
-	// anchoring is for (docs/modules/COMPLIANCE.md).
-	if _, err := db.ExecContext(ctx, `DO $$ BEGIN
-		IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
-			EXECUTE 'REVOKE UPDATE, TRUNCATE ON audit_logs FROM ' || quote_ident(current_user);
-		END IF;
-	END $$`); err != nil {
-		log.Printf("[DB] compliance: revoking UPDATE on audit_logs: %v", err)
-	}
-	return nil
 }
 
 var complianceTables = []string{

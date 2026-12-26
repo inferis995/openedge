@@ -1,0 +1,76 @@
+// Reads the containers' logs from Docker's own files and sends them to Loki.
+//
+// From the files and not from the Docker socket: who has the socket is root on
+// the server. The container's name is in each line because docker-compose.yml
+// sets the log option tag: "{{.Name}}" on every service, and driver-manager on
+// the drivers it starts.
+
+logging {
+	level = "warn"
+}
+
+local.file_match "containers" {
+	path_targets = [{
+		__path__ = "/var/lib/docker/containers/*/*-json.log",
+		job      = "docker",
+	}]
+}
+
+loki.source.file "containers" {
+	targets    = local.file_match.containers.targets
+	forward_to = [loki.process.docker.receiver]
+
+	// A container restarted while Alloy was off: read what it wrote.
+	tail_from_end = false
+}
+
+loki.process "docker" {
+	forward_to = [loki.write.local.receiver]
+
+	// {"log":"…","stream":"stdout","attrs":{"tag":"openedge-core-api"},"time":"…"}
+	stage.json {
+		expressions = {
+			output = "log",
+			stream = "stream",
+			time   = "time",
+			name   = "attrs.tag",
+		}
+	}
+
+	stage.timestamp {
+		source = "time"
+		format = "RFC3339Nano"
+	}
+
+	// A container that is not OpenEdge's has no tag: its id, from the file's name.
+	stage.regex {
+		source     = "filename"
+		expression = "/containers/(?P<id>[0-9a-f]{12})"
+	}
+
+	stage.template {
+		source   = "container_name"
+		template = "{{ if .name }}{{ .name }}{{ else }}{{ .id }}{{ end }}"
+	}
+
+	stage.labels {
+		values = {
+			container_name = "",
+			stream         = "",
+		}
+	}
+
+	stage.label_drop {
+		values = ["filename"]
+	}
+
+	stage.output {
+		source = "output"
+	}
+}
+
+loki.write "local" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

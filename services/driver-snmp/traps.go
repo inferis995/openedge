@@ -344,6 +344,11 @@ func (d *Driver) syncTrapStates() {
 			open[id] = true
 		}
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("%s trap alarms: %v", logPrefix, err)
+		_ = rows.Close()
+		return
+	}
 	_ = rows.Close()
 	now := time.Now()
 	for _, p := range list {

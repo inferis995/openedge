@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/cmms"
@@ -165,14 +166,7 @@ func (b *buildings) every(name string, period time.Duration, fn func(context.Con
 	for range t.C {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		if b.active(ctx) {
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						log.Printf("[BUILDINGS] %s: %v", name, r)
-					}
-				}()
-				fn(ctx)
-			}()
+			bg.Guard(name, func() { fn(ctx) })
 		}
 		cancel()
 	}

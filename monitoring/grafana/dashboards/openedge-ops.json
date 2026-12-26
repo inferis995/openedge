@@ -5,6 +5,10 @@
   "timezone": "browser",
   "refresh": "30s",
   "schemaVersion": 38,
+  "templating": {"list": [
+    {"name":"container","label":"Container (logs)","type":"query","datasource":"Loki","query":"label_values(container_name)","refresh":2,"sort":1,
+     "current":{"text":"openedge-core-api","value":"openedge-core-api"}}
+  ]},
   "panels": [
     {
       "id": 1, "type": "stat", "title": "API Status",
@@ -16,20 +20,20 @@
     {
       "id": 2, "type": "stat", "title": "API Request Rate",
       "gridPos": {"x":4,"y":0,"w":4,"h":4},
-      "targets": [{"expr":"sum(rate(http_requests_total{job=\"openedge-api\"}[5m]))","legendFormat":"req/s"}],
+      "targets": [{"expr":"sum(rate(openedge_http_requests_total{job=\"openedge-api\"}[5m]))","legendFormat":"req/s"}],
       "fieldConfig": {"defaults":{"unit":"reqps","color":{"mode":"thresholds"},"thresholds":{"steps":[{"value":0,"color":"green"},{"value":50,"color":"yellow"},{"value":100,"color":"red"}]}}}
     },
     {
       "id": 3, "type": "stat", "title": "API p99 Latency",
       "gridPos": {"x":8,"y":0,"w":4,"h":4},
-      "targets": [{"expr":"histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job=\"openedge-api\"}[5m])) by (le))","legendFormat":"p99"}],
+      "targets": [{"expr":"histogram_quantile(0.99, sum(rate(openedge_http_request_duration_seconds_bucket{job=\"openedge-api\"}[5m])) by (le))","legendFormat":"p99"}],
       "fieldConfig": {"defaults":{"unit":"s","color":{"mode":"thresholds"},"thresholds":{"steps":[{"value":0,"color":"green"},{"value":0.5,"color":"yellow"},{"value":2,"color":"red"}]}}}
     },
     {
       "id": 4, "type": "stat", "title": "DB Connections",
       "gridPos": {"x":12,"y":0,"w":4,"h":4},
-      "targets": [{"expr":"pg_stat_activity_count{datname=\"industrial_edge\"}","legendFormat":"connections"}],
-      "fieldConfig": {"defaults":{"unit":"short","color":{"mode":"thresholds"},"thresholds":{"steps":[{"value":0,"color":"green"},{"value":15,"color":"yellow"},{"value":20,"color":"red"}]}}}
+      "targets": [{"expr":"sum(pg_stat_activity_count) / max(pg_settings_max_connections - pg_settings_superuser_reserved_connections)","legendFormat":"of the limit"}],
+      "fieldConfig": {"defaults":{"unit":"percentunit","color":{"mode":"thresholds"},"thresholds":{"steps":[{"value":0,"color":"green"},{"value":0.6,"color":"yellow"},{"value":0.8,"color":"red"}]}}}
     },
     {
       "id": 5, "type": "stat", "title": "Redis Memory",
@@ -40,16 +44,16 @@
     {
       "id": 6, "type": "stat", "title": "MQTT Clients",
       "gridPos": {"x":20,"y":0,"w":4,"h":4},
-      "targets": [{"expr":"mosquitto_clients_connected","legendFormat":"connected"}],
+      "targets": [{"expr":"broker_clients_connected","legendFormat":"connected"}],
       "fieldConfig": {"defaults":{"unit":"short","color":{"mode":"fixed","fixedColor":"blue"}}}
     },
     {
       "id": 7, "type": "timeseries", "title": "API Request Rate & Errors",
       "gridPos": {"x":0,"y":4,"w":12,"h":8},
       "targets": [
-        {"expr":"sum(rate(http_requests_total{job=\"openedge-api\",code=~\"2..\"}[5m]))","legendFormat":"2xx (success)"},
-        {"expr":"sum(rate(http_requests_total{job=\"openedge-api\",code=~\"5..\"}[5m]))","legendFormat":"5xx (errors)"},
-        {"expr":"sum(rate(http_requests_total{job=\"openedge-api\",code=~\"4..\"}[5m]))","legendFormat":"4xx (client errors)"}
+        {"expr":"sum(rate(openedge_http_requests_total{job=\"openedge-api\",status=~\"2..\"}[5m]))","legendFormat":"2xx (success)"},
+        {"expr":"sum(rate(openedge_http_requests_total{job=\"openedge-api\",status=~\"5..\"}[5m]))","legendFormat":"5xx (errors)"},
+        {"expr":"sum(rate(openedge_http_requests_total{job=\"openedge-api\",status=~\"4..\"}[5m]))","legendFormat":"4xx (client errors)"}
       ],
       "fieldConfig": {"defaults":{"unit":"reqps"},"overrides":[{"matcher":{"id":"byName","options":"5xx (errors)"},"properties":[{"id":"color","value":{"mode":"fixed","fixedColor":"red"}}]}]}
     },
@@ -57,9 +61,9 @@
       "id": 8, "type": "timeseries", "title": "API Latency Percentiles",
       "gridPos": {"x":12,"y":4,"w":12,"h":8},
       "targets": [
-        {"expr":"histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{job=\"openedge-api\"}[5m])) by (le))","legendFormat":"p50"},
-        {"expr":"histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"openedge-api\"}[5m])) by (le))","legendFormat":"p95"},
-        {"expr":"histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job=\"openedge-api\"}[5m])) by (le))","legendFormat":"p99"}
+        {"expr":"histogram_quantile(0.50, sum(rate(openedge_http_request_duration_seconds_bucket{job=\"openedge-api\"}[5m])) by (le))","legendFormat":"p50"},
+        {"expr":"histogram_quantile(0.95, sum(rate(openedge_http_request_duration_seconds_bucket{job=\"openedge-api\"}[5m])) by (le))","legendFormat":"p95"},
+        {"expr":"histogram_quantile(0.99, sum(rate(openedge_http_request_duration_seconds_bucket{job=\"openedge-api\"}[5m])) by (le))","legendFormat":"p99"}
       ],
       "fieldConfig": {"defaults":{"unit":"s"},"overrides":[{"matcher":{"id":"byName","options":"p99"},"properties":[{"id":"color","value":{"mode":"fixed","fixedColor":"red"}}]}]}
     },
@@ -67,9 +71,9 @@
       "id": 9, "type": "timeseries", "title": "PostgreSQL Connections & Queries",
       "gridPos": {"x":0,"y":12,"w":12,"h":8},
       "targets": [
-        {"expr":"pg_stat_activity_count{datname=\"industrial_edge\"}","legendFormat":"Active connections"},
-        {"expr":"rate(pg_stat_database_xact_commit{datname=\"industrial_edge\"}[5m])","legendFormat":"Commits/s"},
-        {"expr":"rate(pg_stat_database_xact_rollback{datname=\"industrial_edge\"}[5m])","legendFormat":"Rollbacks/s"}
+        {"expr":"sum by (state) (pg_stat_activity_count) > 0","legendFormat":"Connections {{state}}"},
+        {"expr":"sum(rate(pg_stat_database_xact_commit[5m]))","legendFormat":"Commits/s"},
+        {"expr":"sum(rate(pg_stat_database_xact_rollback[5m]))","legendFormat":"Rollbacks/s"}
       ],
       "fieldConfig": {"defaults":{"unit":"short"}}
     },
@@ -87,15 +91,26 @@
       "id": 11, "type": "timeseries", "title": "MQTT Messages/s",
       "gridPos": {"x":0,"y":20,"w":12,"h":8},
       "targets": [
-        {"expr":"rate(mosquitto_messages_received_total[5m])","legendFormat":"Received/s"},
-        {"expr":"rate(mosquitto_messages_sent_total[5m])","legendFormat":"Sent/s"}
+        {"expr":"rate(broker_messages_received[5m])","legendFormat":"Received/s"},
+        {"expr":"rate(broker_messages_sent[5m])","legendFormat":"Sent/s"}
       ],
       "fieldConfig": {"defaults":{"unit":"short"}}
     },
     {
-      "id": 12, "type": "logs", "title": "Container Logs (core-api)",
+      "id": 13, "type": "timeseries", "title": "Historian: values stored and lost",
       "gridPos": {"x":12,"y":20,"w":12,"h":8},
-      "targets": [{"expr":"{container_name=\"openedge-core-api\"}","legendFormat":""}],
+      "targets": [
+        {"expr":"rate(openedge_historian_rows_written_total[5m])","legendFormat":"Stored/s"},
+        {"expr":"sum by (reason) (rate(openedge_historian_rows_dropped_total[5m]))","legendFormat":"Lost/s ({{reason}})"},
+        {"expr":"openedge_historian_queue_length / openedge_historian_queue_capacity","legendFormat":"Queue"}
+      ],
+      "fieldConfig": {"defaults":{"unit":"short"},"overrides":[{"matcher":{"id":"byName","options":"Queue"},"properties":[{"id":"unit","value":"percentunit"},{"id":"custom.axisPlacement","value":"right"}]}]}
+    },
+    {
+      "id": 12, "type": "logs", "title": "Logs: $container",
+      "gridPos": {"x":0,"y":28,"w":24,"h":10},
+      "datasource": "Loki",
+      "targets": [{"expr":"{container_name=\"$container\"}","legendFormat":""}],
       "options": {"dedupStrategy":"none","enableLogDetails":true,"showTime":true}
     }
   ],

@@ -3,11 +3,13 @@
 // each. Called as functions, not rendered as components: the router reads
 // <Route> elements (fragments included) among its children.
 import { Route } from 'react-router-dom';
-import OtAssetsPage from '@/pages/ot/OtAssetsPage';
-import OtAssetDetailPage from '@/pages/ot/OtAssetDetailPage';
-import OtVulnerabilitiesPage from '@/pages/ot/OtVulnerabilitiesPage';
-import OtZonesPage from '@/pages/ot/OtZonesPage';
-import OtSettingsPage from '@/pages/ot/OtSettingsPage';
+import { lazyPage } from '@/lib/lazyPage';
+
+const OtAssetsPage = lazyPage(() => import('@/pages/ot/OtAssetsPage'));
+const OtAssetDetailPage = lazyPage(() => import('@/pages/ot/OtAssetDetailPage'));
+const OtVulnerabilitiesPage = lazyPage(() => import('@/pages/ot/OtVulnerabilitiesPage'));
+const OtZonesPage = lazyPage(() => import('@/pages/ot/OtZonesPage'));
+const OtSettingsPage = lazyPage(() => import('@/pages/ot/OtSettingsPage'));
 
 /** The operational pages, inside the main layout. */
 export function otAssetsRoutes() {

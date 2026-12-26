@@ -28,7 +28,8 @@ connessione: è il comportamento corretto, non un bug da aggirare.
 | Organizzazioni | `orgs list` · `orgs get` · `orgs invite` |
 | Flotta | `fleet status` · `fleet restart` · `fleet update` |
 | Analisi | `aiops summary` · `aiops anomalies` · `aiops digest` |
-| Diagnostica | `health` · `diagnostics` |
+| Diagnostica | `health` · `diagnostics` · `system problems` · `system schema` · `system notifications` · `system ha` |
+| Backup | `system backups` · `system backup-now` (il ripristino resta a una persona: [BACKUP.md](../deploy/BACKUP.md)) |
 | Impostazioni | `settings retain` · `settings publish-mode` · `settings write-max-age` |
 | GIS | `gateways position` · `areas boundary` |
 | Moduli | `orgs modules` |
@@ -36,6 +37,7 @@ connessione: è il comportamento corretto, non un bug da aggirare.
 | Edifici, manutenzione | `fdd faults` · `fdd equipment` · `cmms work-orders` · `cmms kpis` |
 | Risorse e prenotazioni | `resources list` · `resources plan` · `resources mode` · `resources save` · `resources actions` · `resources bookings` · `resources services` · `resources connectors` · `resources charges` · `resources savings` · `resources kpis` |
 | Compliance | `compliance verify` · `compliance audit` · `compliance anchor` · `compliance signatures` · `compliance retention` · `compliance haccp` · `compliance validation-pack` |
+| Sicurezza OT e NIS2 | `assessment` · `incidents` · `nis2 summary` · `nis2 deadlines` · `nis2 duties` · `nis2 suppliers-import` · `nis2 report` |
 | MCP | `mcp`: vedere sotto |
 
 Ogni percorso chiamato dalla CLI viene confrontato con le route che il server

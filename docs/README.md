@@ -16,8 +16,11 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 
 | | |
 |---|---|
-| [Installazione](deploy/DEPLOYMENT.md) | On-prem (Linux, Windows), TLS, VPS con Traefik, Coolify, monitoraggio |
-| [Alta affidabilità](deploy/HIGH_AVAILABILITY.md) | Una coppia attivo/standby con replica in streaming |
+| [Installazione](deploy/DEPLOYMENT.md) | On-prem (Linux, Windows), TLS, VPS con Traefik, Coolify |
+| [Monitoraggio e avvisi](deploy/MONITORING.md) | Chi viene avvisato quando qualcosa si rompe, e cosa fare per ogni avviso |
+| [Alta affidabilità](deploy/HIGH_AVAILABILITY.md) | Una coppia attivo/standby con replica in streaming; dove aspettano i valori quando il broker o il database si fermano |
+| [Disaster recovery](deploy/DISASTER_RECOVERY.md) | Ricostruire un server perso, tornare indietro da un aggiornamento, la prova mensile di ripristino (evidenza NIS2) |
+| [Backup e ripristino](deploy/BACKUP.md) | Backup automatici, cifratura, copia remota S3, ripristino, prova di ripristino |
 | [Checklist di go-live](deploy/GO-LIVE.md) | Cosa verificare prima che un impianto vada in produzione |
 | [Guida per l'operatore](deploy/ONPREM_OPERATOR_GUIDE.md) | Il riferimento da 10 minuti per il reparto |
 
@@ -33,7 +36,7 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 | Utility | [Telecontrollo, acqua, rinnovabili](modules/UTILITY.md) · [Sequenza eventi (SOE)](modules/SOE.md) |
 | Analisi avanzata | [Previsioni](modules/FORECASTING.md) |
 | Compliance | [Audit trail, firme elettroniche, conservazione, HACCP](modules/COMPLIANCE.md) |
-| Sicurezza OT e NIS2 | [Assessment](modules/ASSESSMENT.md) · [Asset OT e zone](modules/OT_ASSETS.md) · [IDS passivo](modules/OT_IDS.md) · [Valutazione del rischio](modules/OT_RISK.md) · [Incidenti NIS2](modules/NIS2_INCIDENTS.md) · [Esportazione SIEM](modules/SIEM.md) |
+| Sicurezza OT e NIS2 | [Assessment](modules/ASSESSMENT.md) · [Asset OT e zone](modules/OT_ASSETS.md) · [IDS passivo](modules/OT_IDS.md) · [Valutazione del rischio](modules/OT_RISK.md) · [Incidenti NIS2](modules/NIS2_INCIDENTS.md) · [Registri NIS2](modules/NIS2_REGISTERS.md) · [Esportazione SIEM](modules/SIEM.md) |
 
 ## Driver
 
@@ -66,4 +69,5 @@ IEC 60870-5-104, DNP3.
 | [Collaudo del rilascio](development/RELEASE-ACCEPTANCE.md) | Il giro di collaudo on-prem |
 | [Sicurezza delle dipendenze](development/DEPENDENCY-SECURITY.md) | Tenere aggiornate le dipendenze |
 | [Prestazioni del MES](development/MES_PERFORMANCE.md) | Misure alla scala di un grande stabilimento |
+| [Nessun valore perso](deploy/HIGH_AVAILABILITY.md#la-prova) | `test/load/outage.sh`: carico con guasti veri, ogni valore contato |
 | [Impianto dimostrativo](../scripts/demo/README.md) | Popolare un impianto realistico per demo e screenshot |

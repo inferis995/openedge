@@ -5,107 +5,26 @@ import LoginPage from '@/pages/LoginPage';
 import RequireAuth from '@/components/RequireAuth';
 import RequireAdmin from '@/components/RequireAdmin';
 
-import OrganizationsPage from '@/pages/OrganizationsPage';
-import ForecastsPage from '@/pages/ForecastsPage';
-import RemoteSitesPage from '@/pages/RemoteSitesPage';
-import WaterPage from '@/pages/WaterPage';
-import PvPage from '@/pages/PvPage';
-import UNSExplorerPage from '@/pages/UNSExplorerPage';
-import DashboardPage from '@/pages/DashboardPage';
-import SetupWizardPage from '@/pages/SetupWizardPage';
-import SitesPage from '@/pages/SitesPage';
-import AreasPage from '@/pages/AreasPage';
-import GatewaysPage from '@/pages/GatewaysPage';
-import MapPage from '@/pages/MapPage';
-import InventoryPage from '@/pages/InventoryPage';
-import TagsPage from '@/pages/TagsPage';
-import TrendPage from '@/pages/TrendPage';
-import HistoryPage from '@/pages/HistoryPage';
-import MqttMonitorPage from '@/pages/MqttMonitorPage';
-import AlarmsPage from '@/pages/AlarmsPage';
-import AlarmKpiPage from '@/pages/AlarmKpiPage';
-import AlarmEscalationPage from '@/pages/AlarmEscalationPage';
-import UsersPage from '@/pages/UsersPage';
-import RecipesPage from '@/pages/RecipesPage';
 import { batchRoutes } from '@/batchRoutes';
 import { sequencesRoutes } from '@/sequencesRoutes';
 import { engineeringRoutes } from '@/engineeringRoutes';
 import { shiftLogSoeRoutes } from '@/shiftLogSoeRoutes';
 import { automationRoutes } from '@/automationRoutes';
 import { tenantsOccupancySpecialRoutes } from '@/tenantsOccupancySpecialRoutes';
-import DiagnosticsPage from '@/pages/DiagnosticsPage';
-import ReportsPage from '@/pages/ReportsPage';
-import ShiftsPage from '@/pages/ShiftsPage';
-import MaintenancePage from '@/pages/MaintenancePage';
-import CustomKPIsPage from '@/pages/CustomKPIsPage';
-import CalculatedTagsPage from '@/pages/CalculatedTagsPage';
-import RulesPage from '@/pages/RulesPage';
-import OEEProfilesPage from '@/pages/OEEProfilesPage';
-import ProductionOrdersPage from '@/pages/ProductionOrdersPage';
-import ArticlesPage from '@/pages/ArticlesPage';
-import SchedulingPage from '@/pages/SchedulingPage';
-import SchedulingSettingsPage from '@/pages/settings/SchedulingSettingsPage';
-import CustomFieldsPage from '@/pages/settings/CustomFieldsPage';
-import FddPage from '@/pages/FddPage';
-import FddEquipmentPage from '@/pages/FddEquipmentPage';
-import ResourcesPage from '@/pages/ResourcesPage';
-import ResourceBookingsPage from '@/pages/ResourceBookingsPage';
-import ResourceChargesPage from '@/pages/ResourceChargesPage';
-import CmmsPage from '@/pages/CmmsPage';
-import CmmsAssetsPage from '@/pages/CmmsAssetsPage';
-import CmmsPartsPage from '@/pages/CmmsPartsPage';
-import MobileWorkOrdersPage from '@/pages/MobileWorkOrdersPage';
-import DowntimePage from '@/pages/DowntimePage';
-import SPCPage from '@/pages/SPCPage';
-import TraceabilityPage from '@/pages/TraceabilityPage';
 import { qualityLaborRoutes, qualityLaborSettingsRoutes } from '@/routes/qualityLaborRoutes';
 import { assessmentRoutes, assessmentSettingsRoutes } from '@/routes/assessmentRoutes';
 import { incidentRoutes, incidentSettingsRoutes } from '@/routes/incidentRoutes';
 import { otAssetsRoutes, otAssetsSettingsRoutes } from '@/routes/otAssetsRoutes';
 import { otIdsRiskRoutes, otIdsRiskSettingsRoutes } from '@/routes/otIdsRiskRoutes';
-import ErpConnectorsPage from '@/pages/ErpConnectorsPage';
-import AuditTrailPage from '@/pages/AuditTrailPage';
-import SignaturesPage from '@/pages/SignaturesPage';
-import RetentionPage from '@/pages/RetentionPage';
-import ValidationPackPage from '@/pages/ValidationPackPage';
-import HaccpPage from '@/pages/HaccpPage';
-import HaccpReadingPage from '@/pages/HaccpReadingPage';
-import OperatorPanelPage from '@/pages/OperatorPanelPage';
-import OEEKioskPage from '@/pages/OEEKioskPage';
-import TvSynopticsPage from '@/pages/TvSynopticsPage';
-import I3XPage, { I3XSettingsPage } from '@/pages/I3XPage';
-import ProtocolServersPage from '@/pages/ProtocolServersPage';
-import SynopticsPage from '@/pages/SynopticsPage';
-import SynopticEditorPage from '@/pages/SynopticEditorPage';
-import AcceptInvitePage from '@/pages/AcceptInvitePage';
-import AuditPage from '@/pages/AuditPage';
-import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
-import ResetPasswordPage from '@/pages/ResetPasswordPage';
-import ProfilePage from '@/pages/ProfilePage';
-import ConnectedAppsPage from '@/pages/ConnectedAppsPage';
-import FleetPage from '@/pages/FleetPage';
-import SecurityPage from '@/pages/SecurityPage';
-import InfrastructurePage from '@/pages/InfrastructurePage';
-import ReleasesPage from '@/pages/ReleasesPage';
 import NotFoundPage from '@/pages/NotFoundPage';
-import PrivacyPage from '@/pages/PrivacyPage';
-import TermsPage from '@/pages/TermsPage';
 import { CookieBanner } from '@/components/CookieBanner';
 import PwaChrome from '@/components/pwa/PwaChrome';
-import MobileHomePage from '@/pages/MobileHomePage';
-import FavoritesPage from '@/pages/FavoritesPage';
-import AlarmDetailPage from '@/pages/AlarmDetailPage';
-import EnergyDashboardPage from '@/pages/EnergyDashboardPage';
-import EnergyMetersPage from '@/pages/EnergyMetersPage';
-import EnergySettingsPage from '@/pages/EnergySettingsPage';
 import SettingsLayout from '@/pages/settings/SettingsLayout';
 import { LEGACY_SETTINGS_REDIRECTS } from '@/pages/settings/redirects';
-import {
-    AccessSettings, LegacyOrgSettingsRedirect, LegacySystemRedirect, ModulesSettings, MqttForwardsSettings,
-    MqttLoginsSettings, OrganizationSettings, OrgSection, SystemSection,
-} from '@/pages/settings/sections';
 
-import { useEffect, useState, useRef } from 'react';
+import { PageErrorBoundary } from '@/components/ErrorBoundary';
+import PageLoading from '@/components/PageLoading';
+import { Suspense, useEffect, useState, useRef } from 'react';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useTrendStore } from '@/stores/useTrendStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -116,6 +35,97 @@ import { useSparkplugListener } from '@/hooks/useSparkplugListener';
 import { useOrgTheme } from '@/hooks/useOrgTheme';
 import { Loader2 } from 'lucide-react';
 import i18n from '@/i18n';
+import { lazyPage } from '@/lib/lazyPage';
+
+const OrganizationsPage = lazyPage(() => import('@/pages/OrganizationsPage'));
+const ForecastsPage = lazyPage(() => import('@/pages/ForecastsPage'));
+const RemoteSitesPage = lazyPage(() => import('@/pages/RemoteSitesPage'));
+const WaterPage = lazyPage(() => import('@/pages/WaterPage'));
+const PvPage = lazyPage(() => import('@/pages/PvPage'));
+const UNSExplorerPage = lazyPage(() => import('@/pages/UNSExplorerPage'));
+const DashboardPage = lazyPage(() => import('@/pages/DashboardPage'));
+const SetupWizardPage = lazyPage(() => import('@/pages/SetupWizardPage'));
+const SitesPage = lazyPage(() => import('@/pages/SitesPage'));
+const AreasPage = lazyPage(() => import('@/pages/AreasPage'));
+const GatewaysPage = lazyPage(() => import('@/pages/GatewaysPage'));
+const MapPage = lazyPage(() => import('@/pages/MapPage'));
+const InventoryPage = lazyPage(() => import('@/pages/InventoryPage'));
+const TagsPage = lazyPage(() => import('@/pages/TagsPage'));
+const TrendPage = lazyPage(() => import('@/pages/TrendPage'));
+const HistoryPage = lazyPage(() => import('@/pages/HistoryPage'));
+const MqttMonitorPage = lazyPage(() => import('@/pages/MqttMonitorPage'));
+const AlarmsPage = lazyPage(() => import('@/pages/AlarmsPage'));
+const AlarmKpiPage = lazyPage(() => import('@/pages/AlarmKpiPage'));
+const AlarmEscalationPage = lazyPage(() => import('@/pages/AlarmEscalationPage'));
+const UsersPage = lazyPage(() => import('@/pages/UsersPage'));
+const RecipesPage = lazyPage(() => import('@/pages/RecipesPage'));
+const DiagnosticsPage = lazyPage(() => import('@/pages/DiagnosticsPage'));
+const ReportsPage = lazyPage(() => import('@/pages/ReportsPage'));
+const ShiftsPage = lazyPage(() => import('@/pages/ShiftsPage'));
+const MaintenancePage = lazyPage(() => import('@/pages/MaintenancePage'));
+const CustomKPIsPage = lazyPage(() => import('@/pages/CustomKPIsPage'));
+const CalculatedTagsPage = lazyPage(() => import('@/pages/CalculatedTagsPage'));
+const RulesPage = lazyPage(() => import('@/pages/RulesPage'));
+const OEEProfilesPage = lazyPage(() => import('@/pages/OEEProfilesPage'));
+const ProductionOrdersPage = lazyPage(() => import('@/pages/ProductionOrdersPage'));
+const ArticlesPage = lazyPage(() => import('@/pages/ArticlesPage'));
+const SchedulingPage = lazyPage(() => import('@/pages/SchedulingPage'));
+const SchedulingSettingsPage = lazyPage(() => import('@/pages/settings/SchedulingSettingsPage'));
+const CustomFieldsPage = lazyPage(() => import('@/pages/settings/CustomFieldsPage'));
+const FddPage = lazyPage(() => import('@/pages/FddPage'));
+const FddEquipmentPage = lazyPage(() => import('@/pages/FddEquipmentPage'));
+const ResourcesPage = lazyPage(() => import('@/pages/ResourcesPage'));
+const ResourceBookingsPage = lazyPage(() => import('@/pages/ResourceBookingsPage'));
+const ResourceChargesPage = lazyPage(() => import('@/pages/ResourceChargesPage'));
+const CmmsPage = lazyPage(() => import('@/pages/CmmsPage'));
+const CmmsAssetsPage = lazyPage(() => import('@/pages/CmmsAssetsPage'));
+const CmmsPartsPage = lazyPage(() => import('@/pages/CmmsPartsPage'));
+const MobileWorkOrdersPage = lazyPage(() => import('@/pages/MobileWorkOrdersPage'));
+const DowntimePage = lazyPage(() => import('@/pages/DowntimePage'));
+const SPCPage = lazyPage(() => import('@/pages/SPCPage'));
+const TraceabilityPage = lazyPage(() => import('@/pages/TraceabilityPage'));
+const ErpConnectorsPage = lazyPage(() => import('@/pages/ErpConnectorsPage'));
+const AuditTrailPage = lazyPage(() => import('@/pages/AuditTrailPage'));
+const SignaturesPage = lazyPage(() => import('@/pages/SignaturesPage'));
+const RetentionPage = lazyPage(() => import('@/pages/RetentionPage'));
+const ValidationPackPage = lazyPage(() => import('@/pages/ValidationPackPage'));
+const HaccpPage = lazyPage(() => import('@/pages/HaccpPage'));
+const HaccpReadingPage = lazyPage(() => import('@/pages/HaccpReadingPage'));
+const OperatorPanelPage = lazyPage(() => import('@/pages/OperatorPanelPage'));
+const OEEKioskPage = lazyPage(() => import('@/pages/OEEKioskPage'));
+const TvSynopticsPage = lazyPage(() => import('@/pages/TvSynopticsPage'));
+const I3XPage = lazyPage(() => import('@/pages/I3XPage'));
+const I3XSettingsPage = lazyPage(() => import('@/pages/I3XPage'), 'I3XSettingsPage');
+const ProtocolServersPage = lazyPage(() => import('@/pages/ProtocolServersPage'));
+const SynopticsPage = lazyPage(() => import('@/pages/SynopticsPage'));
+const SynopticEditorPage = lazyPage(() => import('@/pages/SynopticEditorPage'));
+const AcceptInvitePage = lazyPage(() => import('@/pages/AcceptInvitePage'));
+const AuditPage = lazyPage(() => import('@/pages/AuditPage'));
+const ForgotPasswordPage = lazyPage(() => import('@/pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazyPage(() => import('@/pages/ResetPasswordPage'));
+const ProfilePage = lazyPage(() => import('@/pages/ProfilePage'));
+const ConnectedAppsPage = lazyPage(() => import('@/pages/ConnectedAppsPage'));
+const FleetPage = lazyPage(() => import('@/pages/FleetPage'));
+const SecurityPage = lazyPage(() => import('@/pages/SecurityPage'));
+const InfrastructurePage = lazyPage(() => import('@/pages/InfrastructurePage'));
+const ReleasesPage = lazyPage(() => import('@/pages/ReleasesPage'));
+const PrivacyPage = lazyPage(() => import('@/pages/PrivacyPage'));
+const TermsPage = lazyPage(() => import('@/pages/TermsPage'));
+const MobileHomePage = lazyPage(() => import('@/pages/MobileHomePage'));
+const FavoritesPage = lazyPage(() => import('@/pages/FavoritesPage'));
+const AlarmDetailPage = lazyPage(() => import('@/pages/AlarmDetailPage'));
+const EnergyDashboardPage = lazyPage(() => import('@/pages/EnergyDashboardPage'));
+const EnergyMetersPage = lazyPage(() => import('@/pages/EnergyMetersPage'));
+const EnergySettingsPage = lazyPage(() => import('@/pages/EnergySettingsPage'));
+const AccessSettings = lazyPage(() => import('@/pages/settings/sections'), 'AccessSettings');
+const LegacyOrgSettingsRedirect = lazyPage(() => import('@/pages/settings/sections'), 'LegacyOrgSettingsRedirect');
+const LegacySystemRedirect = lazyPage(() => import('@/pages/settings/sections'), 'LegacySystemRedirect');
+const ModulesSettings = lazyPage(() => import('@/pages/settings/sections'), 'ModulesSettings');
+const MqttForwardsSettings = lazyPage(() => import('@/pages/settings/sections'), 'MqttForwardsSettings');
+const MqttLoginsSettings = lazyPage(() => import('@/pages/settings/sections'), 'MqttLoginsSettings');
+const OrganizationSettings = lazyPage(() => import('@/pages/settings/sections'), 'OrganizationSettings');
+const OrgSection = lazyPage(() => import('@/pages/settings/sections'), 'OrgSection');
+const SystemSection = lazyPage(() => import('@/pages/settings/sections'), 'SystemSection');
 
 /** The home page: the dashboard, or the assessments for an assessor whose
  *  menu holds only those (the dashboard's data would answer 403). */
@@ -141,10 +151,32 @@ const LayoutWrapper = () => {
     }
     return (
         <MainLayout>
-            <Outlet />
+            <PageErrorBoundary resetKey={location.pathname}>
+                <Suspense fallback={<PageLoading />}>
+                    <Outlet />
+                </Suspense>
+            </PageErrorBoundary>
         </MainLayout>
     );
 };
+
+/** The wall displays: nobody is there to press a button. */
+const KioskWrapper = () => (
+    <PageErrorBoundary resetKey={useLocation().pathname} retryEvery={30_000}>
+        <Suspense fallback={<PageLoading />}>
+            <Outlet />
+        </Suspense>
+    </PageErrorBoundary>
+);
+
+/** The pages without the menu: login, invitation, password, privacy. */
+const PublicWrapper = () => (
+    <PageErrorBoundary resetKey={useLocation().pathname}>
+        <Suspense fallback={<PageLoading />}>
+            <Outlet />
+        </Suspense>
+    </PageErrorBoundary>
+);
 
 function App() {
     const { selectedOrgId, setSelectedOrgId } = useNavigationStore();
@@ -207,17 +239,21 @@ function App() {
         <Routes>
             <Route path="/login" element={<LoginPage />} />
             {/* Public routes — no auth required */}
-            <Route path="/accept-invite" element={<AcceptInvitePage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="/terms" element={<TermsPage />} />
+            <Route element={<PublicWrapper />}>
+                <Route path="/accept-invite" element={<AcceptInvitePage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/privacy" element={<PrivacyPage />} />
+                <Route path="/terms" element={<TermsPage />} />
+            </Route>
 
             {/* TV/Kiosk mode — full-screen senza sidebar/header. Resta
                 sotto RequireAuth ma fuori dal LayoutWrapper. */}
             <Route element={<RequireAuth />}>
-                <Route path="/tv/oee" element={<OEEKioskPage />} />
-                <Route path="/tv/synoptics" element={<TvSynopticsPage />} />
+                <Route element={<KioskWrapper />}>
+                    <Route path="/tv/oee" element={<OEEKioskPage />} />
+                    <Route path="/tv/synoptics" element={<TvSynopticsPage />} />
+                </Route>
             </Route>
 
             <Route element={<RequireAuth />}>

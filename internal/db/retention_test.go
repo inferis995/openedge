@@ -34,26 +34,9 @@ type retentionDB struct {
 
 func newRetentionDB(t *testing.T) *retentionDB {
 	t.Helper()
-	dsn := os.Getenv("OPENEDGE_TEST_DSN")
-	if dsn == "" {
-		t.Skip("OPENEDGE_TEST_DSN not set")
-	}
-	db, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := timescaleTestDB(t)
 	r := &retentionDB{T: t, db: db, ctx: context.Background()}
-	var available bool
-	if err := db.QueryRowContext(r.ctx,
-		`SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb')`).Scan(&available); err != nil {
-		t.Fatal(err)
-	}
-	if !available {
-		t.Skip("this Postgres has no TimescaleDB")
-	}
 	for _, q := range []string{
-		`CREATE EXTENSION IF NOT EXISTS timescaledb`,
 		`DROP MATERIALIZED VIEW IF EXISTS tag_history_1h`,
 		`DROP MATERIALIZED VIEW IF EXISTS tag_history_1m`,
 		`DROP TABLE IF EXISTS tag_history, global_settings CASCADE`,
@@ -172,4 +155,119 @@ func TestHistorianRetentionAgainstTimescale(t *testing.T) {
 	if err := SetHistorianRetention(r.ctx, r.db, 3651); err == nil {
 		t.Error("a window over the maximum was accepted")
 	}
+}
+
+// A value that arrives days late, from an edge box that was cut off, reaches
+// the rollups the charts read; and widening their refresh never costs a rollup
+// the stretch whose samples the retention has deleted.
+func TestLateValuesReachTheRollups(t *testing.T) {
+	db := timescaleTestDB(t)
+	ctx := context.Background()
+	exec := func(q string, args ...interface{}) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	job := func(view string) (id int) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `
+			SELECT j.job_id FROM timescaledb_information.jobs j JOIN timescaledb_information.continuous_aggregates ca
+			  ON j.hypertable_name IN (ca.view_name, ca.materialization_hypertable_name)
+			WHERE ca.view_name = $1 AND j.proc_name = 'policy_refresh_continuous_aggregate'`, view).Scan(&id); err != nil {
+			t.Fatalf("policy of %s: %v", view, err)
+		}
+		return id
+	}
+	buckets := func(view string, daysAgo int) (n int) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM `+view+`
+			WHERE bucket >= date_trunc('day', now()) - make_interval(days => $1) AND bucket < date_trunc('day', now()) - make_interval(days => $1 - 1)`,
+			daysAgo).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, q := range []string{
+		`DROP TABLE IF EXISTS tag_history, global_settings CASCADE`,
+		`CREATE TABLE global_settings (key TEXT PRIMARY KEY, value TEXT, description TEXT, updated_at TIMESTAMPTZ DEFAULT NOW())`,
+		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT, value DOUBLE PRECISION)`,
+		`SELECT create_hypertable('tag_history', 'time', chunk_time_interval => INTERVAL '1 day')`,
+		`INSERT INTO tag_history SELECT date_trunc('day', now()) - make_interval(days => d) + interval '3 hours', 1, d FROM generate_series(1, 60) d`,
+	} {
+		exec(q)
+	}
+	t.Cleanup(func() { exec(`DROP TABLE IF EXISTS tag_history, global_settings CASCADE`) })
+	for _, a := range []struct{ view, bucket, start, end, every string }{
+		{"tag_history_1m", "1 minute", "2 hours", "1 minute", "1 minute"},
+		{"tag_history_1h", "1 hour", "1 day", "1 hour", "5 minutes"},
+		{"tag_history_1d", "1 day", "7 days", "1 day", "1 hour"},
+	} { // as migrations/20250308_schema.sql makes them
+		exec(`CREATE MATERIALIZED VIEW ` + a.view + ` WITH (timescaledb.continuous) AS SELECT time_bucket('` + a.bucket +
+			`', time) AS bucket, tag_id, avg(value) AS avg_value FROM tag_history GROUP BY 1, 2 WITH NO DATA`)
+		exec(`CALL refresh_continuous_aggregate('` + a.view + `', NULL, now() - INTERVAL '1 day')`)
+		exec(`SELECT add_continuous_aggregate_policy('` + a.view + `', start_offset => INTERVAL '` + a.start + `', end_offset => INTERVAL '` +
+			a.end + `', schedule_interval => INTERVAL '` + a.every + `')`)
+		// Run by the test, not when the scheduler feels like it.
+		exec(`SELECT alter_job($1, scheduled => false)`, job(a.view))
+	}
+
+	if err := SetHistorianRetention(ctx, db, 365); err != nil {
+		t.Fatal(err)
+	}
+	// Ten days late.
+	exec(`INSERT INTO tag_history SELECT date_trunc('day', now()) - INTERVAL '10 days' + INTERVAL '12 hours' + make_interval(mins => m), 1, 7 FROM generate_series(0, 119) m`)
+	for _, v := range []string{"tag_history_1m", "tag_history_1h", "tag_history_1d"} {
+		exec(`CALL run_job($1)`, job(v))
+	}
+	if m, h := buckets("tag_history_1m", 10), buckets("tag_history_1h", 10); m != 121 || h != 3 {
+		t.Errorf("120 minutes of late values: %d one-minute and %d one-hour buckets on that day, want 121 and 3", m, h)
+	}
+	var avg float64
+	if err := db.QueryRowContext(ctx, `SELECT avg_value FROM tag_history_1d WHERE bucket = date_trunc('day', now()) - INTERVAL '10 days'`).Scan(&avg); err != nil || avg < 7 || avg > 7.1 {
+		t.Errorf("the day's average is %v (%v), want that of the late values too", avg, err)
+	}
+
+	// Five days of samples: the older ones go, their hours and days stay,
+	// also when the window is made longer again.
+	for _, days := range []int{5, 365} {
+		if err := SetHistorianRetention(ctx, db, days); err != nil {
+			t.Fatal(err)
+		}
+		exec(`SELECT drop_chunks('tag_history', INTERVAL '5 days')`)
+		for _, v := range []string{"tag_history_1h", "tag_history_1d"} {
+			exec(`CALL run_job($1)`, job(v))
+			if n := buckets(v, 10); n == 0 {
+				t.Errorf("retention %d days: %s lost the day whose samples were deleted", days, v)
+			}
+		}
+	}
+}
+
+// timescaleTestDB is the test server's database with TimescaleDB on; a plain
+// Postgres skips.
+func timescaleTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := os.Getenv("OPENEDGE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("OPENEDGE_TEST_DSN not set")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := context.Background()
+	var available bool
+	if err := db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb')`).Scan(&available); err != nil {
+		t.Fatal(err)
+	}
+	if !available {
+		t.Skip("this Postgres has no TimescaleDB")
+	}
+	if _, err := db.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS timescaledb`); err != nil {
+		t.Fatal(err)
+	}
+	return db
 }

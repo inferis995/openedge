@@ -5,7 +5,10 @@ Modulo `nis2_incidents` del pacchetto **Sicurezza OT e NIS2**
 incidenti di un'organizzazione con la tempistica di notifica dell'art. 23
 della Direttiva (UE) 2022/2555 (NIS2) e dell'art. 25 del D.Lgs. 138/2024, le
 bozze di ciascuna notifica, il registro di ciò che è stato inviato, le azioni
-di risposta e le lezioni apprese.
+di risposta e le lezioni apprese. Segue anche i due obblighi che
+accompagnano un incidente e non riguardano il CSIRT: la notifica al Garante
+quando sono coinvolti **dati personali** (GDPR art. 33) e l'**avviso ai
+destinatari dei servizi**.
 
 > **Cosa non è.** OpenEdge calcola le scadenze dal record e prepara le
 > bozze; **non** decide se un incidente è significativo (lo decide una
@@ -24,7 +27,9 @@ route e il job degli avvisi in
 [`services/cli/cmd/nis2.go`](../../services/cli/cmd/nis2.go), UI in
 **Sicurezza OT › Incidenti NIS2** e **Impostazioni › Moduli › Incidenti
 NIS2**. L'esportazione SIEM, l'altro modulo del pacchetto di questo blocco, è
-descritta in [SIEM.md](SIEM.md).
+descritta in [SIEM.md](SIEM.md); i registri da mostrare ad ACN (adempimenti,
+documenti, fornitori, formazione, servizi) in
+[NIS2_REGISTERS.md](NIS2_REGISTERS.md).
 
 ## Chi fa cosa
 
@@ -73,7 +78,8 @@ all'organizzazione; l'etichetta resta se l'asset viene rimosso),
 **impatto** (servizi interrotti, utenti coinvolti, durata, estensione
 geografica, perdita economica stimata, impatto transfrontaliero con gli
 Stati membri, sicurezza delle persone, se si sospetta un atto illecito o
-malevolo), **IoC** (ip, dominio, url, hash, file, email, account, processo,
+malevolo, la classe nella tassonomia dell'ACN, i **dati personali** coinvolti,
+i **destinatari dei servizi** da informare), **IoC** (ip, dominio, url, hash, file, email, account, processo,
 altro), la valutazione di significatività, la cronologia, i file di
 evidenza (fino a 50 MB: foto, PDF, Office, zip, testo, CSV, log, JSON,
 pcap/pcapng, evtx — HTML, SVG ed eseguibili rifiutati; i file forensi sono
@@ -125,6 +131,11 @@ viene validata (chiavi, entrambe le lingue, nessun duplicato). Gli incidenti
 mantengono le loro chiavi; una chiave che non esiste più viene mostrata come
 tale.
 
+L'ACN ha una **tassonomia propria** (TC-ACN), usata sul suo portale. Il
+campo *Classe secondo l'ACN* dell'incidente (`impact.acn_class`, testo
+libero) la riporta nelle bozze accanto alla categoria, così non la si traduce
+a mano mentre il tempo scorre.
+
 ## Significatività
 
 Art. 23(3) della Direttiva: un incidente è significativo se **(a)** ha
@@ -138,8 +149,19 @@ sì / no / non so su:
 | Gruppo | Criteri | Fonte | Certezza |
 |---|---|---|---|
 | Direttiva | grave perturbazione operativa; perdita finanziaria; danno considerevole ad altri | Dir. (UE) 2022/2555 art. 23(3)(a)–(b) | verificati sul testo |
-| ACN | **IS-1** perdita di riservatezza verso l'esterno dei dati digitali del soggetto; **IS-2** perdita di integrità con impatto esterno; **IS-3** violazione dei livelli di servizio attesi definiti dal soggetto (misura DE.CM-01); **IS-4** (solo soggetti essenziali) un ulteriore incidente di base dell'allegato 4 | determinazione ACN n. 164179/2025, allegati 3 (importanti) e 4 (essenziali) "incidenti significativi di base"; determinazioni successive (ad es. n. 379887 del 19.12.2025, n. 379907/2025) | ***da verificare***: formulazione parafrasata; contenuto di IS-4 non verificato; verificare gli allegati in vigore |
-| Guida | perdita finanziaria diretta superiore a € 500 000 o al 5 % del fatturato; decesso o danno considerevole alla salute; accesso non autorizzato riuscito, sospettato malevolo, in grado di causare una grave perturbazione | Regolamento di esecuzione (UE) 2024/2690 art. 3 | vincolante solo per i tipi di soggetto del suo art. 1 (DNS, cloud, data center, MSP/MSSP…); **soglie *da verificare*** |
+| ACN | evidenza di: **IS-1** perdita di riservatezza, verso l'esterno, di dati digitali di proprietà o sotto il controllo, anche parziale, del soggetto; **IS-2** perdita di integrità degli stessi, con impatto verso l'esterno; **IS-3** violazione dei livelli di servizio attesi (definiti dal soggetto, misura DE.CM-01); **IS-4** (solo soggetti essenziali) accesso non autorizzato, o con abuso dei privilegi concessi, a quei dati, anche sulla base dei parametri definiti dal soggetto (DE.CM-01) | determinazione ACN n. 379907/2025, allegati 3 (importanti) e 4 (essenziali), applicabile dal 15.01.2026 al posto della n. 164179/2025 | verificati sulla *Guida alla lettura* dell'ACN |
+| Guida | perdita finanziaria diretta superiore a € 500 000 o al 5 % del fatturato; uscita di segreti commerciali; decesso o danno considerevole alla salute; accesso non autorizzato riuscito, sospettato malevolo, in grado di causare una grave perturbazione | Regolamento di esecuzione (UE) 2024/2690 art. 3(1)(a)–(e) | vincolante solo per i tipi di soggetto del suo art. 1 (DNS, cloud, data center, MSP/MSSP…) |
+
+**Quando parte il tempo.** Dall'*evidenza*: elementi oggettivi da cui risulta
+che un incidente è avvenuto. Non serve conoscerne la causa. L'orario di presa
+di conoscenza è quello.
+
+**Livelli di servizio e parametri di accesso.** IS-3 e IS-4 si giudicano su
+soglie che l'organizzazione stabilisce *prima* dell'incidente. Si scrivono in
+*Impostazioni › Moduli › Incidenti NIS2 › Livelli di servizio attesi*
+(`service_levels`: servizio o accesso, che cosa si misura, soglia — per
+esempio «Linea 2, fermo, oltre 30 minuti» o «amministratori, accesso, fuori
+dall'orario di lavoro») e l'aiuto le mostra accanto alle due domande.
 
 Il suggerimento: un *sì* a un criterio vincolante → *probabilmente
 significativo*; un criterio vincolante ancora senza risposta, o un *sì* solo
@@ -150,14 +172,14 @@ e nella cronologia. Finché non si decide il tempo scorre: le scadenze
 decorrono dalla presa di conoscenza, non dalla decisione. Registrare un
 invio su un incidente non ancora valutato lo rende significativo (notificarlo
 equivale a trattarlo come tale). Un incidente giudicato non significativo non
-ha scadenze; non può essere giudicato tale dopo che è stata registrata una
-notifica.
+ha scadenze verso il CSIRT; non può essere giudicato tale dopo che è stata
+registrata una notifica al CSIRT. La notifica al Garante e l'avviso ai
+destinatari non dicono nulla sulla significatività.
 
 ## La tempistica di notifica
 
-Art. 23(4) della Direttiva (art. 25 D.Lgs. 138/2024; ***numerazione dei
-commi dell'art. 25 da verificare***), a partire da quando il soggetto **è
-venuto a conoscenza** dell'incidente significativo:
+Art. 23(4) della Direttiva e art. 25 c. 5 del D.Lgs. 138/2024, a partire da
+quando il soggetto **è venuto a conoscenza** dell'incidente significativo:
 
 | Fase | Scadenza | Fonte |
 |---|---|---|
@@ -165,7 +187,20 @@ venuto a conoscenza** dell'incidente significativo:
 | **Notifica dell'incidente** (*notifica*) | entro **72 ore** dalla presa di conoscenza; aggiorna la pre-notifica, valutazione iniziale (gravità, impatto), IoC ove disponibili | art. 23(4)(b) |
 | **Relazione intermedia** | **su richiesta** del CSIRT (o dell'autorità competente): aggiornamenti pertinenti sullo stato — dovuta entro la data richiesta (registrata con *Registra la richiesta*) | art. 23(4)(c) |
 | **Relazione finale** | entro **un mese dall'invio della notifica dell'incidente**: descrizione dettagliata (gravità, impatto), tipo di minaccia o causa radice, misure di attenuazione applicate e in corso, impatto transfrontaliero | art. 23(4)(d) |
-| **Relazione sui progressi** | se l'incidente è **ancora in corso** quando è dovuta la relazione finale: una relazione sui progressi in quel momento, e la relazione finale **entro un mese dalla fine della gestione** | art. 23(4)(e); nome italiano e comma ***da verificare*** |
+| **Relazione mensile sui progressi** | se l'incidente è **ancora in corso** quando è dovuta la relazione finale: una relazione in quel momento e poi **una ogni mese** finché la gestione non finisce, e la relazione finale **entro un mese dalla fine della gestione** | art. 23(4)(e) (una sola relazione); art. 25 c. 5 lett. e) (mensile) |
+
+Accanto a queste, due comunicazioni che non vanno al CSIRT:
+
+| Comunicazione | Scadenza | Quando |
+|---|---|---|
+| **Notifica al Garante** (`gdpr`) | entro **72 ore** da quando si è venuti a conoscenza della violazione dei dati personali (GDPR art. 33(1)); oltre le 72 ore vanno indicati i motivi del ritardo | *Dati personali coinvolti* = sì. Vale **anche se l'incidente non è significativo** per la NIS2 (un portatile rubato con i cedolini). Se è improbabile un rischio per le persone (*sì, ma senza rischio*) non si notifica, ma il perché va documentato: il campo è obbligatorio. Se il rischio è elevato vanno informati anche gli interessati (art. 34) |
+| **Avviso ai destinatari dei servizi** (`recipients`) | **senza ingiustificato ritardo**, senza una data fissa | *Destinatari da informare* = sì, per un incidente significativo che può ripercuotersi sui servizi: se opportuno e possibile e **sentito prima il CSIRT Italia**, o quando lo ordina l'ACN |
+
+Finché alle due domande non si risponde, le due voci compaiono come *da
+valutare*: è il promemoria che la domanda va fatta. La violazione dei dati può
+emergere più tardi dell'incidente: *Violazione dei dati conosciuta il*
+(`impact.personal_data_aware_at`) le dà il suo conteggio, che non si può più
+spostare dopo aver registrato la notifica al Garante.
 
 Come vengono calcolate le date (`internal/nis2/deadlines.go`):
 
@@ -189,10 +224,24 @@ Come vengono calcolate le date (`internal/nis2/deadlines.go`):
   corso* e diventa dovuta (e scaduta) se l'incidente è ancora in gestione a
   quella data; la relazione finale attende allora la fine della gestione
   (*Fine della gestione*, registrata quando lo stato passa a ripristinato o
-  chiuso).
+  chiuso). Se dopo il ripristino l'incidente torna in gestione, quella data si
+  toglie e la serie delle relazioni riprende.
+- **Chiudere un incidente non annulla ciò che resta da inviare**: se è
+  significativo, o ha violato dati personali, le scadenze ancora aperte restano
+  in elenco e i promemoria continuano. Si fermano archiviandolo (*non è un
+  incidente*).
+- Le **relazioni sui progressi** sono una al mese, contate tutte dalla
+  notifica (il 31 gennaio dà 28 febbraio, 31 marzo, 30 aprile): sono elencate
+  quelle già dovute e la prossima. Una relazione risponde al mese in cui è
+  inviata; inviata dopo mesi saltati, risponde a tutti, in ritardo, perché dice
+  a che punto si è ora. Una seconda relazione nello stesso mese non vale per
+  il mese dopo. La serie finisce con la fine della gestione o con la relazione
+  finale.
 - Stati: *pending*, *overdue*, *met* (inviata in tempo: conta il primo invio
   di una fase), *late*, *waiting* (la sua data dipende da qualcosa non ancora
-  avvenuto), *condition* (la relazione sui progressi prima della sua data).
+  avvenuto), *condition* (dovuta solo se: la relazione sui progressi prima
+  della sua data, il Garante e i destinatari finché non si è risposto),
+  *to_send* (da inviare senza ritardo, senza una data fissa).
   La **prossima scadenza** è quella scaduta o in attesa che scade per prima.
 
 La presa di conoscenza non può cambiare una volta registrata una notifica
@@ -208,7 +257,8 @@ soglie dell'organizzazione prima di ogni scadenza richiesta (predefinite
 una scadenza passa. Ogni avviso parte una sola volta per scadenza e soglia,
 qualunque server lo invii (`incident_deadline_alerts`); quando più soglie
 sono raggiunte insieme (un incidente registrato 23 ore dopo la presa di
-conoscenza) viene inviato solo il più urgente. Canali: e-mail tramite il
+conoscenza) viene inviato solo il più urgente. Anche i mesi di relazioni sui
+progressi saltati insieme danno un solo avviso. Canali: e-mail tramite il
 relay SMTP della piattaforma agli indirizzi dei referenti, Web Push sui loro
 telefoni, e Telegram, Slack, Teams, PagerDuty come configurati in
 *Impostazioni › Notifiche* (un canale non configurato non è un errore).
@@ -222,8 +272,10 @@ allarmi), non l'e-mail.
 La pagina dell'incidente si apre sulla fase da preparare ora, con la sua
 scadenza e il conto alla rovescia, a cosa serve la fase, e la **bozza**:
 l'identità del soggetto (ragione sociale, tipo di soggetto NIS2, settore e
-sottosettore, **codice identificativo ACN**, partita IVA, punto di contatto
-— *Impostazioni › Moduli › Incidenti NIS2*) e i campi richiesti dalla fase,
+sottosettore, **codice identificativo ACN**, partita IVA, punto di contatto,
+**referente CSIRT** e sostituti — la persona che l'ACN chiede di designare per
+i rapporti con il CSIRT, determinazione n. 333017/2025 — *Impostazioni ›
+Moduli › Incidenti NIS2*) e i campi richiesti dalla fase,
 compilati dal record. I campi obbligatori lasciati vuoti sono marcati
 **MANCANTE** e contati; la pagina avvisa quando l'identità
 dell'organizzazione è incompleta. Ogni fase può essere scelta dalla striscia
@@ -234,6 +286,8 @@ delle scadenze.
 | Pre-notifica | **riferimento, titolo, presa di conoscenza, rilevamento, breve descrizione, sospetto di atto illecito o malevolo, possibile impatto transfrontaliero**; categoria preliminare, servizi e sistemi coinvolti |
 | Notifica | **descrizione e aggiornamento, atto malevolo, impatto transfrontaliero, gravità, impatto, categoria e tipo, servizi e sistemi coinvolti**; causa radice se nota, IoC ove disponibili, misure adottate |
 | Intermedia / sui progressi | **stato, aggiornamenti pertinenti dall'ultima notifica** (la cronologia), **impatto aggiornato, misure applicate e in corso**; fine prevista (sui progressi) |
+| Garante | **violazione conosciuta il, natura della violazione, categorie e numero di interessati e di dati, probabili conseguenze, misure, DPO o altro contatto**; motivi del ritardo (**obbligatori** oltre le 72 ore) — GDPR art. 33(3) |
+| Destinatari | **che cosa è successo, servizi coinvolti, destinatari, che cosa possono fare**; misure |
 | Finale | **descrizione dettagliata, gravità, impatto, tipo di minaccia, causa radice, misure di attenuazione applicate, impatto transfrontaliero**; misure in corso, fine della gestione, IoC, lezioni apprese |
 
 La bozza è disponibile in **PDF** (registro dei report, modello
@@ -247,8 +301,8 @@ verificare***.
 
 ### Registrare un invio
 
-Dopo l'invio sul portale ACN (o via PEC, e-mail, telefono), un gestore lo
-registra: fase, lingua, **orario di invio**, **numero di protocollo**,
+Dopo l'invio sul portale ACN (o su quello del Garante, o via PEC, e-mail,
+telefono), un gestore lo registra: fase, lingua, **orario di invio**, **numero di protocollo**,
 canale, nota (`POST /api/incidents/{id}/reports`). In un'unica transazione:
 
 - la bozza **così com'è ora** e l'invio sono congelati come JSON canonico
@@ -306,7 +360,7 @@ dell'assessment e `RequireModule(nis2_incidents)`.
 | Metodo | Percorso | Chi | Cosa |
 |---|---|---|---|
 | GET | `/me`, `/meta` | membri | ruolo; tassonomia, criteri, fasi, stati |
-| GET / PUT | `/settings` | membri / gestori | identità, avvisi, tassonomia (`reset_taxonomy`) |
+| GET / PUT | `/settings` | membri / gestori | identità, referente CSIRT (`csirt_*`), `dpo_contact`, `service_levels`, avvisi, tassonomia (`reset_taxonomy`) |
 | GET / PUT / DELETE | `/team[/:user_id]` | membri / gestori | `{officer, contact}` |
 | GET | `/people`, `/kpis` | membri | |
 | POST | `/significance/suggest` | membri | la lettura delle risposte da parte dell'aiuto |
@@ -339,6 +393,12 @@ openedge incidents deadlines 12
 openedge incidents significance 12 --answer op_disruption=yes --answer financial_loss=unknown --decide yes --rationale "linea ferma"
 openedge incidents draft 12 --stage early_warning --lang it --format pdf -o prenotifica.pdf
 openedge incidents submitted 12 --stage early_warning --protocol CSIRT-2026-0042 --at "2026-12-08 18:05"
+openedge incidents update 12 --personal-data yes --personal-data-note "42 dipendenti: cedolini"   # parte il conteggio verso il Garante
+openedge incidents submitted 12 --stage gdpr --protocol GPDP-0042
+openedge incidents update 12 --personal-data-consequences "Furto d'identità"
+openedge incidents update 12 --recipients yes --recipients-who "Clienti del portale ordini" --recipients-advice "Cambiare la password"
+openedge incidents update 12 --resolved "2026-12-20 18:00"        # finiscono le relazioni mensili
+openedge incidents settings --set csirt_name="Mario Rossi" --set csirt_email=csirt@azienda.example --service-levels livelli.json
 openedge incidents action-add 12 "Isolare la stazione di ingegneria" --phase containment --owner 7
 openedge incidents kpis
 ```
@@ -364,16 +424,14 @@ scartati, e la route degli invii rifiuta le richieste marcate
   l'invio.
 - Nessuna integrazione con il portale ACN (nessuna API pubblica): bozze da
   copiare o allegare, invii registrati a mano.
-- Gli incidenti significativi di base ACN, la numerazione dei commi
-  dell'art. 25 D.Lgs. 138/2024, il nome italiano della relazione sui
-  progressi, le soglie del Regolamento di esecuzione 2024/2690, la revisione
-  di RSIT e i campi del modulo del portale sono ***da verificare*** (vedi
-  sopra).
+- La revisione di RSIT, i valori della tassonomia TC-ACN (campo libero) e i
+  campi del modulo del portale ACN sono ***da verificare*** (vedi sopra).
 - I regimi settoriali che si applicano al posto della NIS2 o in aggiunta a
   essa (DORA per i soggetti finanziari, il Perimetro di sicurezza nazionale
-  cibernetica, le violazioni di dati personali GDPR da notificare al Garante
-  entro 72 ore) non sono modellati: un incidente che è anche una violazione
-  di dati personali richiede una propria notifica.
+  cibernetica) non sono modellati.
+- Il registro delle violazioni di dati personali (GDPR art. 33(5)) comprende
+  anche violazioni che non sono incidenti informatici: qui ci sono quelle
+  registrate come incidenti.
 - La UI inserisce gli asset coinvolti come testo; per ora il riferimento a
   un asset dell'inventario (`asset_id`) si imposta tramite API, CLI e MCP.
 - Le evidenze sono conservate nel database: dimensionarle nei backup.
@@ -382,8 +440,9 @@ scartati, e la route degli invii rifiuta le richieste marcate
 
 - `internal/nis2`: la tempistica (24/72 h a cavallo di entrambi i cambi
   dell'ora legale, mesi limitati a fine mese e su due calendari, ogni stato,
-  relazioni finali e sui progressi per un incidente in corso o risolto,
-  intermedia su richiesta), soglie degli avvisi, l'aiuto alla significatività
+  relazioni finali e mensili sui progressi per un incidente in corso o
+  risolto, intermedia su richiesta), il Garante e i destinatari (anche per un
+  incidente non significativo, con il loro conteggio), soglie degli avvisi, l'aiuto alla significatività
   (vincolante, guida, solo essenziali), la tassonomia, le bozze (campi
   mancanti, entrambe le lingue, IoC) e i KPI (esercitazioni escluse); su
   Postgres (`OPENEDGE_TEST_DSN`): chi gestisce e chi segnala, un assessor

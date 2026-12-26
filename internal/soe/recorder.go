@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
@@ -43,7 +44,7 @@ func NewRecorder(db *sql.DB) *Recorder {
 // Start loads the soe tags now and every refresh, and writes until ctx ends.
 func (r *Recorder) Start(ctx context.Context, refresh time.Duration) {
 	r.Reload(ctx)
-	go func() {
+	bg.Loop(ctx, "soe tags", func(ctx context.Context) {
 		t := time.NewTicker(refresh)
 		defer t.Stop()
 		for {
@@ -54,8 +55,8 @@ func (r *Recorder) Start(ctx context.Context, refresh time.Duration) {
 				r.Reload(ctx)
 			}
 		}
-	}()
-	go r.write(ctx)
+	})
+	bg.Loop(ctx, "soe recorder", r.write)
 }
 
 // Reload reads which tags are soe, of which organization.
@@ -74,6 +75,11 @@ func (r *Recorder) Reload(ctx context.Context) {
 			return
 		}
 		tags[id] = org
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[SOE] loading the soe tags: %v", err)
+		_ = rows.Close()
+		return
 	}
 	_ = rows.Close()
 	on := map[int]bool{}

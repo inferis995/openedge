@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,16 +19,17 @@ import (
 // assessment-executive and assessment-technical put them together, and
 // GET /api/assessments/{id}/report.pdf fills them for one assessment.
 const (
-	SectionOverview = "assessment_overview"
-	SectionSummary  = "assessment_summary"
-	SectionDomains  = "assessment_domains"
-	SectionSL       = "assessment_sl"
-	SectionGaps     = "assessment_gaps"
-	SectionRoadmap  = "assessment_roadmap"
-	SectionDelta    = "assessment_delta"
-	SectionMethod   = "assessment_method"
-	SectionAnswers  = "assessment_answers"
-	SectionEvidence = "assessment_evidence"
+	SectionOverview     = "assessment_overview"
+	SectionSummary      = "assessment_summary"
+	SectionDomains      = "assessment_domains"
+	SectionRequirements = "assessment_requirements"
+	SectionSL           = "assessment_sl"
+	SectionGaps         = "assessment_gaps"
+	SectionRoadmap      = "assessment_roadmap"
+	SectionDelta        = "assessment_delta"
+	SectionMethod       = "assessment_method"
+	SectionAnswers      = "assessment_answers"
+	SectionEvidence     = "assessment_evidence"
 
 	TemplateExecutive = "assessment-executive"
 	TemplateTechnical = "assessment-technical"
@@ -38,7 +40,7 @@ type Params struct {
 	AssessmentID int64 `json:"assessment_id"`
 	// Limit: at most this many gaps (gaps, roadmap); 0 all.
 	Limit int `json:"limit,omitempty"`
-	// Brief: the executive form (overview, method).
+	// Brief: the executive form (overview, requirements, method).
 	Brief bool `json:"brief,omitempty"`
 }
 
@@ -56,8 +58,9 @@ func paramsOf(s *reports.Section) (Params, error) {
 }
 
 // TemplateFor is a shipped template filled for one assessment in a
-// language.
-func TemplateFor(key string, id int64, lang string) (*reports.Definition, bool) {
+// language. The section of the baseline requirements is left out of an
+// assessment that has none.
+func TemplateFor(key string, a *Assessment, lang string) (*reports.Definition, bool) {
 	d, ok := reports.ShippedTemplates[key]
 	if !ok {
 		return nil, false
@@ -69,8 +72,11 @@ func TemplateFor(key string, id int64, lang string) (*reports.Definition, bool) 
 	for i := range def.Sections {
 		var p Params
 		_ = json.Unmarshal(def.Sections[i].Params, &p)
-		p.AssessmentID = id
+		p.AssessmentID = a.ID
 		def.Sections[i].Params, _ = json.Marshal(p)
+	}
+	if !slices.ContainsFunc(a.Frameworks, func(f FrameworkInfo) bool { return f.Measures > 0 }) {
+		def.Sections = slices.DeleteFunc(def.Sections, func(s reports.Section) bool { return s.Type == SectionRequirements })
 	}
 	return &def, true
 }
@@ -243,6 +249,7 @@ func init() {
 	reg(SectionOverview, "copertina, perimetro, metodo e firme", "cover, scope, method and sign-off", renderOverview)
 	reg(SectionSummary, "sintesi per la direzione", "executive summary", renderSummary)
 	reg(SectionDomains, "punteggi per dominio", "scores per domain", renderDomains)
+	reg(SectionRequirements, "misure di base ACN, requisito per requisito", "ACN baseline measures, requirement by requirement", renderRequirements)
 	reg(SectionSL, "livelli di sicurezza per zona (SL-A/SL-T)", "security levels per zone (SL-A/SL-T)", renderSL)
 	reg(SectionGaps, "carenze per rischio", "gaps by risk", renderGaps)
 	reg(SectionRoadmap, "piano di rientro", "remediation roadmap", renderRoadmap)
@@ -261,6 +268,7 @@ func init() {
 		Sections: []reports.Section{
 			sec(SectionOverview, "Perimetro e metodo", Params{Brief: true}),
 			sec(SectionSummary, "Sintesi", Params{}),
+			sec(SectionRequirements, "Misure di base ACN", Params{Brief: true}),
 			sec(SectionSL, "Livelli di sicurezza", Params{}),
 			sec(SectionGaps, "Principali carenze", Params{Limit: 10}),
 			sec(SectionRoadmap, "Piano di rientro", Params{Limit: 5}),
@@ -276,6 +284,7 @@ func init() {
 			sec(SectionMethod, "Metodo", Params{}),
 			sec(SectionSummary, "Sintesi", Params{}),
 			sec(SectionDomains, "Punteggi per dominio", Params{}),
+			sec(SectionRequirements, "Misure di base ACN", Params{}),
 			sec(SectionSL, "Livelli di sicurezza", Params{}),
 			sec(SectionGaps, "Carenze", Params{}),
 			sec(SectionRoadmap, "Piano di rientro", Params{}),
@@ -318,7 +327,11 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 	}
 	var fw []string
 	for _, f := range d.fws {
-		fw = append(fw, f.Name.In(d.lang)+" ("+f.Version+")")
+		x := f.Name.In(d.lang) + " (" + f.Version + ")"
+		if f.EntityType != "" {
+			x += " — " + entityName(f.EntityType, d.lang)
+		}
+		fw = append(fw, x)
 	}
 	rows = append(rows, []string{env.Word("Riferimenti", "Frameworks"), strings.Join(fw, "; ")})
 	if a.PreviousNumber != "" {
@@ -369,6 +382,13 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 		b.Text = a.Method
 	}
 	return b, nil
+}
+
+func entityName(t, lang string) string {
+	if t == EntityEssential {
+		return word(lang, "requisiti dei soggetti essenziali", "requirements for essential entities")
+	}
+	return word(lang, "requisiti dei soggetti importanti", "requirements for important entities")
 }
 
 // ExecutiveText is the summary in words, from the figures.
@@ -438,6 +458,19 @@ func ExecutiveText(r *Result, a *Assessment, lang string) string {
 		fmt.Fprintf(&sb, w(" Il piano prevede %d interventi rapidi (circa %s giorni/uomo) e un impegno complessivo stimato di %s giorni/uomo.",
 			" The plan has %d quick wins (about %s person-days) and an estimated total effort of %s person-days."),
 			q.Gaps, reports.FormatNumber(q.EffortDays, 0, lang), reports.FormatNumber(r.EffortDays, 0, lang))
+	}
+	for fi := range r.Frameworks {
+		if q := r.Frameworks[fi].Requirements; q != nil {
+			fmt.Fprintf(&sb, w(" %s: requisiti soddisfatti %d su %d.", " %s: requirements met %d out of %d."), r.Frameworks[fi].Name.In(lang), q.Met, q.Total)
+		}
+	}
+	if a != nil {
+		// What a score does not mean goes wherever the score does.
+		for i := range a.Frameworks {
+			if n := a.Frameworks[i].ScoreNote.In(lang); n != "" {
+				sb.WriteString(" " + n)
+			}
+		}
 	}
 	if a != nil && a.Status != StatusFrozen {
 		sb.WriteString(w(" Documento in bozza: l'assessment non è ancora firmato.", " Draft document: the assessment is not signed off yet."))
@@ -544,6 +577,120 @@ func renderDomains(_ context.Context, env *reports.SectionEnv, d *reportData, _ 
 		b.Chart = ch
 	}
 	return b, nil
+}
+
+// renderRequirements is the ACN baseline as its annex lays it out: measure,
+// requirement, status, evidence, in the annex's order, with the count of the
+// requirements met. Brief: one row per category.
+func renderRequirements(ctx context.Context, env *reports.SectionEnv, d *reportData, p Params) (reports.Block, error) {
+	b := reports.Block{Title: env.Word("Misure di base ACN, requisito per requisito", "ACN baseline measures, requirement by requirement")}
+	if p.Brief {
+		b.Title = env.Word("Misure di base ACN", "ACN baseline measures")
+	}
+	list, err := (&Store{DB: env.DB}).ListEvidence(ctx, env.OrgID, d.a.ID)
+	if err != nil {
+		return b, err
+	}
+	files := map[string][]string{}
+	for i := range list {
+		e := &list[i]
+		files[e.Framework+"|"+e.QuestionID] = append(files[e.Framework+"|"+e.QuestionID], e.Filename)
+	}
+	var text []string
+	for i, f := range d.fws {
+		n := d.res.Frameworks[i].Requirements
+		if n == nil {
+			continue
+		}
+		text = append(text, fmt.Sprintf(env.Word("%s: requisiti soddisfatti %d su %d (%s). In parte: %d; non soddisfatti: %d; dichiarati non applicabili: %d; da valutare: %d.",
+			"%s: requirements met %d out of %d (%s). Partly met: %d; not met: %d; declared not applicable: %d; to be assessed: %d."),
+			f.Name.In(d.lang), n.Met, n.Total, entityName(f.EntityType, d.lang), n.Partly, n.NotMet, n.NA, n.Open))
+		if p.Brief {
+			b.Tables = append(b.Tables, requirementsByDomain(env, d, f))
+		} else {
+			b.Tables = append(b.Tables, requirementsTable(env, d, f, files))
+		}
+		if x := f.TextNote.In(d.lang); x != "" && !p.Brief {
+			text = append(text, x)
+		}
+	}
+	if len(text) == 0 {
+		b.Text = env.Word("Questo assessment non usa il catalogo delle misure di base ACN.", "This assessment does not use the ACN baseline catalog.")
+		return b, nil
+	}
+	text = append(text, env.Word("È un'autovalutazione: lo stato è quello dichiarato nell'intervista e le evidenze sono quelle allegate. Non è una certificazione né un'attestazione di conformità al D.Lgs. 138/2024.",
+		"This is a self-assessment: the status is the one declared in the interview and the evidence is what was attached. It is neither a certification nor a statement of conformity with D.Lgs. 138/2024."))
+	b.Text = strings.Join(text, "\n")
+	return b, nil
+}
+
+func requirementsByDomain(env *reports.SectionEnv, d *reportData, f *Framework) reports.Table {
+	t := reports.Table{Caption: f.Name.In(d.lang), Columns: []string{env.Word("Categoria", "Category"), env.Word("Requisiti", "Requirements"),
+		env.Word("Soddisfatti", "Met"), env.Word("In parte", "Partly"), env.Word("Non soddisfatti", "Not met"), "N/A", env.Word("Da valutare", "To assess")}}
+	by := map[string]*Requirements{}
+	for i := range f.Questions {
+		q := &f.Questions[i]
+		if q.Measure == "" {
+			continue
+		}
+		if by[q.Domain] == nil {
+			by[q.Domain] = &Requirements{}
+		}
+		by[q.Domain].add(q, d.answers[AnswerKey(f.Key, q.ID, 0)])
+	}
+	num := func(n int) reports.Cell { v := float64(n); return numCell(&v, 0, d.lang) }
+	for _, dom := range f.Domains {
+		if n := by[dom.Key]; n != nil {
+			t.Rows = append(t.Rows, []reports.Cell{cell(dom.Key + " " + dom.Name.In(d.lang)), num(n.Total), num(n.Met), num(n.Partly), num(n.NotMet), num(n.NA), num(n.Open)})
+		}
+	}
+	return t
+}
+
+func requirementsTable(env *reports.SectionEnv, d *reportData, f *Framework, files map[string][]string) reports.Table {
+	t := reports.Table{Caption: f.Name.In(d.lang), Text: true, Wrap: true, Columns: []string{env.Word("Misura", "Measure"), env.Word("Requisito", "Requirement"),
+		env.Word("Stato", "Status"), env.Word("Evidenza", "Evidence")}}
+	measure := ""
+	for i := range f.Questions {
+		q := &f.Questions[i]
+		if q.Measure == "" {
+			continue
+		}
+		m := q.Measure
+		if m != measure {
+			m += "\n" + f.MeasureName(q.Measure, d.lang)
+		}
+		measure = q.Measure
+		st, ev := requirementStatus(env, q, d.answers[AnswerKey(f.Key, q.ID, 0)]), files[f.Key+"|"+q.ID]
+		parts := reports.CutParts(q.ID[strings.LastIndex(q.ID, "-")+1:]+". "+q.Text.In(d.lang), reports.WrappedCell)
+		if len(ev) == 0 {
+			ev = []string{env.Word("non allegata", "none attached")}
+		}
+		// A row holds six lines: a requirement longer than that goes on in
+		// the next rows, so the act's text is printed whole.
+		for j, x := range parts {
+			row := []reports.Cell{cell(""), cell(x), cell(""), cell("")}
+			if j == 0 {
+				row = []reports.Cell{cell(m), cell(x), cell(st), cell(strings.Join(ev, "\n"))}
+			}
+			t.Rows = append(t.Rows, row)
+		}
+	}
+	return t
+}
+
+func requirementStatus(env *reports.SectionEnv, q *Question, a *Answer) string {
+	switch {
+	case a == nil || a.Skipped || a.Value == "":
+		return env.Word("Da valutare", "To be assessed")
+	case a.Value == ValueNA:
+		return env.Word("Non applicabile", "Not applicable")
+	case satisfied(q, a):
+		return env.Word("Soddisfatto", "Met")
+	case a.Value == ValueNo:
+		return env.Word("Non soddisfatto", "Not met")
+	}
+	return env.Word("In parte", "Partly met")
 }
 
 func renderSL(_ context.Context, env *reports.SectionEnv, d *reportData, _ Params) (reports.Block, error) {

@@ -34,6 +34,13 @@ fi
 # ── 2. Install Docker ─────────────────────────────────────────────────────────
 if ! command -v docker &>/dev/null; then
   step "Installing Docker"
+  # Docker keeps a container's log for ever by default. The compose files rotate
+  # theirs; this covers every other container started on this server. Before the
+  # install, so that Docker starts with it.
+  if [ ! -e /etc/docker/daemon.json ]; then
+    mkdir -p /etc/docker
+    echo '{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}' > /etc/docker/daemon.json
+  fi
   curl -fsSL https://get.docker.com | sh
   systemctl enable --now docker
   info "Docker installed"
@@ -168,6 +175,8 @@ fi
 # ── 7. Install systemd service ────────────────────────────────────────────────
 step "Installing systemd service"
 COMPOSE_CMD="docker compose -f docker-compose.yml -f docker-compose.vps.yml"
+# So that a command written without the files is about this stack too.
+grep -q '^COMPOSE_FILE=' .env || echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml' >> .env
 cat > /etc/systemd/system/openedge-cloud.service << EOF
 [Unit]
 Description=OpenEdge Cloud Stack
@@ -194,7 +203,7 @@ info "Systemd service openedge-cloud installed and enabled"
 
 # ── 7b. Preflight ─────────────────────────────────────────────────────────────
 step "Checking the configuration is fit for production"
-if ! bash scripts/preflight.sh .env; then
+if ! bash scripts/preflight.sh .env --cloud; then
   error "Fix the problems above and run this script again."
 fi
 
@@ -209,14 +218,14 @@ $COMPOSE_CMD up -d
 step "Waiting for services to be healthy"
 sleep 10
 ATTEMPTS=0
-until curl -fsSL "https://${PUBLIC_HOST}/health" &>/dev/null || [ $ATTEMPTS -ge 30 ]; do
+until curl -fsSL "https://${PUBLIC_HOST}/ready" &>/dev/null || [ $ATTEMPTS -ge 30 ]; do
   sleep 3
   ATTEMPTS=$((ATTEMPTS+1))
   echo -n "."
 done
 echo ""
 
-if curl -fsSL "https://${PUBLIC_HOST}/health" &>/dev/null; then
+if curl -fsSL "https://${PUBLIC_HOST}/ready" &>/dev/null; then
   info "Health check passed"
 else
   warn "Health check failed — check logs: docker compose -f docker-compose.yml -f docker-compose.vps.yml logs"

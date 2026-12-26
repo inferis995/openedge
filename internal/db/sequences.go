@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -13,7 +12,7 @@ import (
 // state machine (state, with the definition it started with), the engines
 // working the runs (their heartbeat tells a stopped one), and the logs.
 // Idempotent: run at every start from runAutoMigrations.
-func MigrateSequences(ctx context.Context, db *sql.DB) {
+func MigrateSequences(ctx context.Context, db Execer) {
 	for _, q := range sequenceTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("[DB] sequences: %v\n%s", err, firstLine(q))

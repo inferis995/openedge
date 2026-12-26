@@ -90,25 +90,68 @@ func (s *Store) Location(ctx context.Context, org int) *time.Location {
 
 // Settings are the organization's identity and the module's settings.
 type Settings struct {
-	OrgID          int        `json:"org_id"`
-	OrgName        string     `json:"org_name"`
-	LegalName      string     `json:"legal_name"`
-	EntityType     string     `json:"entity_type"` // essential | important | not_in_scope | ""
-	Sector         string     `json:"sector"`
-	Subsector      string     `json:"subsector"`
-	ACNCode        string     `json:"acn_code"`
-	VATNumber      string     `json:"vat_number"`
-	ContactName    string     `json:"contact_name"`
-	ContactEmail   string     `json:"contact_email"`
-	ContactPhone   string     `json:"contact_phone"`
-	Language       string     `json:"language"`
-	AlertHours     []int      `json:"alert_hours"`
-	AlertChannels  []string   `json:"alert_channels"`
-	AlertOverdue   bool       `json:"alert_overdue"`
-	Taxonomy       *Taxonomy  `json:"taxonomy"`
-	TaxonomyCustom bool       `json:"taxonomy_custom"`
-	UpdatedBy      string     `json:"updated_by,omitempty"`
-	UpdatedAt      *time.Time `json:"updated_at,omitempty"`
+	OrgID        int    `json:"org_id"`
+	OrgName      string `json:"org_name"`
+	LegalName    string `json:"legal_name"`
+	EntityType   string `json:"entity_type"` // essential | important | not_in_scope | ""
+	Sector       string `json:"sector"`
+	Subsector    string `json:"subsector"`
+	ACNCode      string `json:"acn_code"`
+	VATNumber    string `json:"vat_number"`
+	ContactName  string `json:"contact_name"`
+	ContactEmail string `json:"contact_email"`
+	ContactPhone string `json:"contact_phone"`
+	// The CSIRT referent: the person ACN asks each entity to name for the
+	// contacts and the notifications with the CSIRT, with substitutes
+	// (determinazione ACN 333017/2025).
+	CSIRTName        string `json:"csirt_name"`
+	CSIRTEmail       string `json:"csirt_email"`
+	CSIRTPhone       string `json:"csirt_phone"`
+	CSIRTSubstitutes string `json:"csirt_substitutes"`
+	// DPOContact: whom the data protection authority asks (GDPR Art. 33(3)(b)).
+	DPOContact string `json:"dpo_contact"`
+	// ServiceLevels: what the organization expects of its services, and what
+	// counts as an abnormal access (measure DE.CM-01): without them IS-3 and
+	// IS-4 cannot be judged.
+	ServiceLevels  []ServiceLevel `json:"service_levels"`
+	Language       string         `json:"language"`
+	AlertHours     []int          `json:"alert_hours"`
+	AlertChannels  []string       `json:"alert_channels"`
+	AlertOverdue   bool           `json:"alert_overdue"`
+	Taxonomy       *Taxonomy      `json:"taxonomy"`
+	TaxonomyCustom bool           `json:"taxonomy_custom"`
+	UpdatedBy      string         `json:"updated_by,omitempty"`
+	UpdatedAt      *time.Time     `json:"updated_at,omitempty"`
+}
+
+// ServiceLevel is a threshold the organization set in advance to say when an
+// incident is significant.
+type ServiceLevel struct {
+	Kind      string `json:"kind"`      // service (IS-3) | access (IS-4)
+	Name      string `json:"name"`      // the service, or whose access to what
+	Measure   string `json:"measure"`   // what is measured: time stopped, queries in an hour…
+	Threshold string `json:"threshold"` // beyond which it is a breach
+}
+
+func checkServiceLevels(list []ServiceLevel) ([]ServiceLevel, error) {
+	if len(list) > 100 {
+		return nil, invalid("service_levels: at most 100")
+	}
+	out := make([]ServiceLevel, 0, len(list))
+	for i, l := range list {
+		if l.Kind == "" {
+			l.Kind = "service"
+		}
+		if !oneOf(l.Kind, []string{"service", "access"}) {
+			return nil, invalid("service_levels[%d].kind: service or access", i)
+		}
+		l.Name, l.Measure, l.Threshold = strings.TrimSpace(l.Name), strings.TrimSpace(l.Measure), strings.TrimSpace(l.Threshold)
+		if l.Name == "" || l.Threshold == "" || len(l.Name) > 200 || len(l.Measure) > 200 || len(l.Threshold) > 200 {
+			return nil, invalid("service_levels[%d]: name and threshold are required, 200 characters at most", i)
+		}
+		out = append(out, l)
+	}
+	return out, nil
 }
 
 // AlertChannelNames are the channels a deadline warning can take.
@@ -125,21 +168,24 @@ func (st *Settings) Name() string {
 
 // GetSettings reads the settings (defaults when never saved).
 func (s *Store) GetSettings(ctx context.Context, org int) (*Settings, error) {
-	st := &Settings{OrgID: org, Language: "it", AlertHours: []int{6, 1}, AlertChannels: []string{"email", "push"}, AlertOverdue: true}
+	st := &Settings{OrgID: org, Language: "it", AlertHours: []int{6, 1}, AlertChannels: []string{"email", "push"}, AlertOverdue: true,
+		ServiceLevels: []ServiceLevel{}}
 	if err := s.DB.QueryRowContext(ctx, `SELECT name FROM organizations WHERE id = $1`, org).Scan(&st.OrgName); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	var tax []byte
+	var tax, levels []byte
 	var hours pq.Int64Array
 	var chans pq.StringArray
 	var at time.Time
 	err := s.DB.QueryRowContext(ctx, `SELECT legal_name, entity_type, sector, subsector, acn_code, vat_number, contact_name, contact_email,
-		contact_phone, language, alert_hours, alert_channels, alert_overdue, taxonomy, updated_by, updated_at FROM nis2_settings WHERE org_id = $1`, org).
+		contact_phone, language, alert_hours, alert_channels, alert_overdue, taxonomy, updated_by, updated_at,
+		csirt_name, csirt_email, csirt_phone, csirt_substitutes, dpo_contact, service_levels FROM nis2_settings WHERE org_id = $1`, org).
 		Scan(&st.LegalName, &st.EntityType, &st.Sector, &st.Subsector, &st.ACNCode, &st.VATNumber, &st.ContactName, &st.ContactEmail,
-			&st.ContactPhone, &st.Language, &hours, &chans, &st.AlertOverdue, &tax, &st.UpdatedBy, &at)
+			&st.ContactPhone, &st.Language, &hours, &chans, &st.AlertOverdue, &tax, &st.UpdatedBy, &at,
+			&st.CSIRTName, &st.CSIRTEmail, &st.CSIRTPhone, &st.CSIRTSubstitutes, &st.DPOContact, &levels)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		st.Taxonomy = ParseTaxonomy(nil)
@@ -152,6 +198,9 @@ func (s *Store) GetSettings(ctx context.Context, org int) (*Settings, error) {
 		st.AlertHours = append(st.AlertHours, int(h))
 	}
 	st.AlertChannels = []string(chans)
+	if json.Unmarshal(levels, &st.ServiceLevels) != nil || st.ServiceLevels == nil {
+		st.ServiceLevels = []ServiceLevel{}
+	}
 	st.Taxonomy = ParseTaxonomy(tax)
 	st.TaxonomyCustom = len(tax) > 0 && string(tax) != "null"
 	st.UpdatedAt = &at
@@ -161,21 +210,27 @@ func (s *Store) GetSettings(ctx context.Context, org int) (*Settings, error) {
 // SettingsInput changes the settings: nil leaves a field as it is; a
 // taxonomy of null goes back to the shipped one (ResetTaxonomy).
 type SettingsInput struct {
-	LegalName     *string   `json:"legal_name"`
-	EntityType    *string   `json:"entity_type"`
-	Sector        *string   `json:"sector"`
-	Subsector     *string   `json:"subsector"`
-	ACNCode       *string   `json:"acn_code"`
-	VATNumber     *string   `json:"vat_number"`
-	ContactName   *string   `json:"contact_name"`
-	ContactEmail  *string   `json:"contact_email"`
-	ContactPhone  *string   `json:"contact_phone"`
-	Language      *string   `json:"language"`
-	AlertHours    *[]int    `json:"alert_hours"`
-	AlertChannels *[]string `json:"alert_channels"`
-	AlertOverdue  *bool     `json:"alert_overdue"`
-	Taxonomy      *Taxonomy `json:"taxonomy"`
-	ResetTaxonomy bool      `json:"reset_taxonomy"`
+	LegalName        *string         `json:"legal_name"`
+	EntityType       *string         `json:"entity_type"`
+	Sector           *string         `json:"sector"`
+	Subsector        *string         `json:"subsector"`
+	ACNCode          *string         `json:"acn_code"`
+	VATNumber        *string         `json:"vat_number"`
+	ContactName      *string         `json:"contact_name"`
+	ContactEmail     *string         `json:"contact_email"`
+	ContactPhone     *string         `json:"contact_phone"`
+	CSIRTName        *string         `json:"csirt_name"`
+	CSIRTEmail       *string         `json:"csirt_email"`
+	CSIRTPhone       *string         `json:"csirt_phone"`
+	CSIRTSubstitutes *string         `json:"csirt_substitutes"`
+	DPOContact       *string         `json:"dpo_contact"`
+	ServiceLevels    *[]ServiceLevel `json:"service_levels"`
+	Language         *string         `json:"language"`
+	AlertHours       *[]int          `json:"alert_hours"`
+	AlertChannels    *[]string       `json:"alert_channels"`
+	AlertOverdue     *bool           `json:"alert_overdue"`
+	Taxonomy         *Taxonomy       `json:"taxonomy"`
+	ResetTaxonomy    bool            `json:"reset_taxonomy"`
 }
 
 // SaveSettings writes the settings (managers only).
@@ -207,7 +262,10 @@ func (s *Store) SaveSettings(ctx context.Context, org int, in *SettingsInput, a 
 		name string
 	}{{&cur.LegalName, in.LegalName, 200, "legal_name"}, {&cur.Sector, in.Sector, 120, "sector"}, {&cur.Subsector, in.Subsector, 120, "subsector"},
 		{&cur.ACNCode, in.ACNCode, 80, "acn_code"}, {&cur.VATNumber, in.VATNumber, 40, "vat_number"}, {&cur.ContactName, in.ContactName, 120, "contact_name"},
-		{&cur.ContactEmail, in.ContactEmail, 200, "contact_email"}, {&cur.ContactPhone, in.ContactPhone, 40, "contact_phone"}} {
+		{&cur.ContactEmail, in.ContactEmail, 200, "contact_email"}, {&cur.ContactPhone, in.ContactPhone, 40, "contact_phone"},
+		{&cur.CSIRTName, in.CSIRTName, 120, "csirt_name"}, {&cur.CSIRTEmail, in.CSIRTEmail, 200, "csirt_email"},
+		{&cur.CSIRTPhone, in.CSIRTPhone, 40, "csirt_phone"}, {&cur.CSIRTSubstitutes, in.CSIRTSubstitutes, 400, "csirt_substitutes"},
+		{&cur.DPOContact, in.DPOContact, 300, "dpo_contact"}} {
 		if err := set(f.dst, f.src, f.max, f.name); err != nil {
 			return nil, err
 		}
@@ -246,6 +304,11 @@ func (s *Store) SaveSettings(ctx context.Context, org int, in *SettingsInput, a 
 	if in.AlertOverdue != nil {
 		cur.AlertOverdue = *in.AlertOverdue
 	}
+	if in.ServiceLevels != nil {
+		if cur.ServiceLevels, err = checkServiceLevels(*in.ServiceLevels); err != nil {
+			return nil, err
+		}
+	}
 	var tax interface{}
 	if cur.TaxonomyCustom {
 		raw, _ := json.Marshal(cur.Taxonomy)
@@ -266,15 +329,19 @@ func (s *Store) SaveSettings(ctx context.Context, org int, in *SettingsInput, a 
 		hours = append(hours, int64(h))
 	}
 	if _, err := s.DB.ExecContext(ctx, `INSERT INTO nis2_settings (org_id, legal_name, entity_type, sector, subsector, acn_code, vat_number,
-		contact_name, contact_email, contact_phone, language, alert_hours, alert_channels, alert_overdue, taxonomy, updated_by, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NOW())
+		contact_name, contact_email, contact_phone, language, alert_hours, alert_channels, alert_overdue, taxonomy, updated_by, updated_at,
+		csirt_name, csirt_email, csirt_phone, csirt_substitutes, dpo_contact, service_levels)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NOW(),$17,$18,$19,$20,$21,$22)
 		ON CONFLICT (org_id) DO UPDATE SET legal_name = EXCLUDED.legal_name, entity_type = EXCLUDED.entity_type, sector = EXCLUDED.sector,
 		subsector = EXCLUDED.subsector, acn_code = EXCLUDED.acn_code, vat_number = EXCLUDED.vat_number, contact_name = EXCLUDED.contact_name,
 		contact_email = EXCLUDED.contact_email, contact_phone = EXCLUDED.contact_phone, language = EXCLUDED.language,
 		alert_hours = EXCLUDED.alert_hours, alert_channels = EXCLUDED.alert_channels, alert_overdue = EXCLUDED.alert_overdue,
-		taxonomy = EXCLUDED.taxonomy, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+		taxonomy = EXCLUDED.taxonomy, updated_by = EXCLUDED.updated_by, updated_at = NOW(), csirt_name = EXCLUDED.csirt_name,
+		csirt_email = EXCLUDED.csirt_email, csirt_phone = EXCLUDED.csirt_phone, csirt_substitutes = EXCLUDED.csirt_substitutes,
+		dpo_contact = EXCLUDED.dpo_contact, service_levels = EXCLUDED.service_levels`,
 		org, cur.LegalName, cur.EntityType, cur.Sector, cur.Subsector, cur.ACNCode, cur.VATNumber, cur.ContactName, cur.ContactEmail,
-		cur.ContactPhone, cur.Language, hours, pq.StringArray(cur.AlertChannels), cur.AlertOverdue, tax, a.Username); err != nil {
+		cur.ContactPhone, cur.Language, hours, pq.StringArray(cur.AlertChannels), cur.AlertOverdue, tax, a.Username,
+		cur.CSIRTName, cur.CSIRTEmail, cur.CSIRTPhone, cur.CSIRTSubstitutes, cur.DPOContact, jsonOf(cur.ServiceLevels)); err != nil {
 		return nil, err
 	}
 	return s.GetSettings(ctx, org)
@@ -453,11 +520,17 @@ func (s *Store) complete(ctx context.Context, x *Incident, loc *time.Location) e
 		return err
 	}
 	x.Deadlines = x.timeline(subs, loc, s.now())
-	if x.Open() {
+	if x.Open() || x.owes() {
 		x.Next = Next(x.Deadlines)
 	}
 	x.Timezone = loc.String()
 	return nil
+}
+
+// owes tells that closing the incident does not end what has to be sent: it
+// was significant, or it breached personal data.
+func (x *Incident) owes() bool {
+	return x.Status == StatusClosed && (x.Significant != nil && *x.Significant || x.Impact.PersonalData == AnsYes)
 }
 
 // timeline works the reporting deadlines of an incident out.
@@ -465,8 +538,14 @@ func (x *Incident) timeline(subs []Submission, loc *time.Location, now time.Time
 	if x.Status == StatusDismissed {
 		return []Deadline{}
 	}
-	return Timeline(&TimelineInput{AwareAt: x.AwareAt, ResolvedAt: x.ResolvedAt, IntermediateDue: x.IntermediateDueAt,
+	ds := Timeline(&TimelineInput{AwareAt: x.AwareAt, ResolvedAt: x.ResolvedAt, IntermediateDue: x.IntermediateDueAt,
 		Submissions: subs, Significant: x.Significant, Loc: loc, Now: now})
+	breach := x.AwareAt
+	if x.Impact.PersonalDataAwareAt != nil {
+		breach = *x.Impact.PersonalDataAwareAt
+	}
+	return append(ds, Duties(&DutiesInput{BreachAwareAt: breach, PersonalData: x.Impact.PersonalData, RecipientsNotice: x.Impact.RecipientsNotice,
+		Significant: x.Significant, Submissions: subs, Now: now})...)
 }
 
 func (s *Store) submissions(ctx context.Context, org int, id int64) ([]Submission, error) {
@@ -888,6 +967,13 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Act
 		if *in.Status == StatusDismissed && strings.TrimSpace(in.Note) == "" {
 			return nil, nil, invalid("say why the incident is dismissed (note)")
 		}
+		// Back to work after the recovery: it was not over, and the monthly
+		// reports and the final one count from the end that is still to come.
+		if ended := x.Status == StatusRecovered || x.Status == StatusClosed; ended && *in.Status != StatusRecovered &&
+			*in.Status != StatusClosed && *in.Status != StatusDismissed && in.ResolvedAt == nil && x.ResolvedAt != nil {
+			x.ResolvedAt = nil
+			changed = append(changed, "resolved_at")
+		}
 		x.Status = *in.Status
 		changed = append(changed, "status")
 		switch x.Status {
@@ -922,6 +1008,10 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Act
 		changed = append(changed, "affected")
 	}
 	if in.Impact != nil {
+		if pd := x.Impact; pd.PersonalData != "" && notified(cur.Reports, StageGDPR) && (in.Impact.PersonalData != pd.PersonalData ||
+			!sameTime(in.Impact.PersonalDataAwareAt, pd.PersonalDataAwareAt)) {
+			return nil, nil, &StateError{Msg: "the personal data breach was already notified counting from this: it cannot change"}
+		}
 		x.Impact = *in.Impact
 		changed = append(changed, "impact")
 	}
@@ -982,6 +1072,30 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Act
 	return out, changed, err
 }
 
+func notified(reports []ReportRef, stage string) bool {
+	for i := range reports {
+		if reports[i].Stage == stage {
+			return true
+		}
+	}
+	return false
+}
+
+// reportedToCSIRT says whether a report went to the CSIRT: an incident the
+// organization reported is one it judged significant.
+func reportedToCSIRT(reports []ReportRef) bool {
+	for i := range reports {
+		if ToCSIRT(reports[i].Stage) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameTime(a, b *time.Time) bool {
+	return a == nil && b == nil || a != nil && b != nil && a.Equal(*b)
+}
+
 // Delete removes an incident (administrators). An incident with reports
 // recorded as sent is kept: it is evidence of what was notified.
 func (s *Store) Delete(ctx context.Context, org int, id int64, a *Actor) error {
@@ -1038,7 +1152,7 @@ func (s *Store) SetSignificance(ctx context.Context, org int, id int64, in *Sign
 	if len(in.Rationale) > 4000 {
 		return nil, invalid("rationale: at most 4000 characters")
 	}
-	if in.Significant != nil && !*in.Significant && len(cur.Reports) > 0 {
+	if in.Significant != nil && !*in.Significant && reportedToCSIRT(cur.Reports) {
 		return nil, &StateError{Msg: "reports were already recorded as sent: the incident cannot be judged not significant now"}
 	}
 	st, err := s.GetSettings(ctx, org)

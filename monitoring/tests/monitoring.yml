@@ -1,0 +1,63 @@
+# See host.yml for how these tests are written.
+rule_files: [../alert.rules.yml]
+evaluation_interval: 1m
+
+tests:
+  # Renewed 30 days ahead when all is well: 14 and 3 days are both failures.
+  - name: a certificate that is not renewed
+    interval: 1m
+    input_series:
+      - series: 'traefik_tls_certs_not_after{job="traefik", cn="plant.example.com"}'
+        values: '1213200x180'
+      - series: 'traefik_tls_certs_not_after{job="traefik", cn="old.example.com"}'
+        values: '262800x180'
+      - series: 'traefik_tls_certs_not_after{job="traefik", cn="fine.example.com"}'
+        values: '7776000x180'
+    promql_expr_test:
+      - expr: sum by (alertname, cn) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 55m
+        exp_samples: []
+      - expr: sum by (alertname, cn) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 150m
+        exp_samples:
+          - {labels: '{alertname="CertificateExpiringSoon", cn="plant.example.com"}', value: 1}
+          - {labels: '{alertname="CertificateExpiringSoon", cn="old.example.com"}', value: 1}
+          - {labels: '{alertname="CertificateAlmostExpired", cn="old.example.com"}', value: 1}
+
+  - name: an exporter that is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '1x9 0x30'
+      - series: 'up{job="redis", instance="redis-exporter:9121"}'
+        values: '1x40'
+    promql_expr_test:
+      - expr: &firing sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 15m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MonitoringTargetDown"}', value: 1}]
+
+  - name: a channel that refuses the alerts
+    interval: 1m
+    input_series:
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager", integration="email", receiver_name="operators", reason="other"}'
+        values: '0x9 0+1x30'
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager", integration="slack", receiver_name="operators", reason="other"}'
+        values: '0x40'
+    promql_expr_test:
+      - expr: sum by (alertname, integration) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 10m
+        exp_samples: []
+      - expr: sum by (alertname, integration) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="AlertsNotDelivered", integration="email"}', value: 1}]
+
+  # Its silence is what the service at ALERTMANAGER_HEARTBEAT_URL waits for.
+  - name: the watchdog always fires
+    interval: 1m
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 1m
+        exp_samples: [{labels: 'ALERTS{alertname="Watchdog", alertstate="firing", severity="none"}', value: 1}]

@@ -116,11 +116,11 @@ func (p *pagerDutyChannel) Send(ctx context.Context, e *Event) error {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("pagerduty post: %w", err)
+		return fmt.Errorf("pagerduty post: %w", withoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("pagerduty returned %d", resp.StatusCode)
+		return refused(resp.StatusCode, "pagerduty returned %d", resp.StatusCode)
 	}
 	return nil
 }

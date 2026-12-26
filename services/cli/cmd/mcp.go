@@ -1097,12 +1097,14 @@ func buildClassicTools() []mcpTool {
 	tools = append(tools, batchTools()...)
 	tools = append(tools, assessmentTools()...)
 	tools = append(tools, nis2Tools()...)
+	tools = append(tools, nis2RegisterTools()...)
 	tools = append(tools, otAssetTools()...)
 	tools = append(tools, otIDSRiskTools()...)
 	tools = append(tools, sequenceTools()...)
 	tools = append(tools, engineeringTools()...)
 	tools = append(tools, shiftLogTools()...)
 	tools = append(tools, protocolServerTools()...)
+	tools = append(tools, serverStateTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1318,7 +1320,8 @@ func capOutput(s string) string {
 const orgArgHelp = "Organization ID (optional; default: the server's organization)"
 
 // Tools that are not about one organization.
-var orgFreeTools = map[string]bool{"list_organizations": true, "check_health": true, "get_fleet_status": true, "list_module_catalog": true}
+var orgFreeTools = map[string]bool{"list_organizations": true, "check_health": true, "get_fleet_status": true, "list_module_catalog": true,
+	"get_server_state": true, "run_backup": true}
 
 // addOrgArg gives an organization-scoped tool its optional org_id.
 func addOrgArg(t *mcpTool) {
@@ -1435,6 +1438,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 	if out, ok, err := s.nis2Tool(name, args); ok {
 		return out, err
 	}
+	if out, ok, err := s.nis2RegisterTool(name, args); ok {
+		return out, err
+	}
 	if out, ok, err := s.otAssetTool(name, args); ok {
 		return out, err
 	}
@@ -1451,6 +1457,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.protocolServerTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.serverStateTool(name, args); ok {
 		return out, err
 	}
 	switch name {

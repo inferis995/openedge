@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/backup"
 	"github.com/ralph/industrial-edge-middleware/internal/commands"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
@@ -245,6 +246,11 @@ func (h *SystemHandler) GetSettings(c *gin.Context) {
 			settings[key] = value
 		}
 	}
+	// A form with some of its fields empty would be saved that way.
+	if err = rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch settings"})
+		return
+	}
 
 	// The outbound policy in force, also when only the environment set it
 	// (OPENEDGE_OUTBOUND_BLOCK_PRIVATE): what the settings page shows.
@@ -363,7 +369,12 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 
-	// First of all, so that a refused retention leaves nothing half saved.
+	// First of all, so that a refused value leaves nothing half saved.
+	backupSettings, err := backup.Normalize(req.Backup)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if !h.updateRetention(c, &req) {
 		return
 	}
@@ -596,7 +607,9 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	if err := h.applyPrefixedSettings(c, "notif_", req.Notifications); err != nil {
 		return
 	}
-	if err := h.applyPrefixedSettings(c, "backup_", req.Backup); err != nil {
+	if err := backup.SaveSettings(c.Request.Context(), h.db, backupSettings); err != nil {
+		log.Printf("[SETTINGS] saving the backup settings: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update the backup settings"})
 		return
 	}
 	if err := h.applyPrefixedSettings(c, "kpi_target_", req.KPITargets); err != nil {
@@ -780,6 +793,10 @@ func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 			continue
 		}
 		published++
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "reading the tags failed part way: run it again"})
+		return
 	}
 	log.Printf("[SYSTEM] republish-retained: published=%d skipped=%d failed=%d", published, skipped, failed)
 	c.JSON(http.StatusOK, gin.H{

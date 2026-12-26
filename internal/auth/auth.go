@@ -14,6 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -412,6 +413,11 @@ func (s *Service) CompleteMFALogin(ctx context.Context, mfaToken, code, ipAddres
 					break
 				}
 			}
+			qErr = rows.Err()
+		}
+		if qErr != nil && usedID == 0 {
+			// The code may be good: not a failed attempt.
+			return nil, fmt.Errorf("reading the recovery codes: %w", qErr)
 		}
 		if usedID == 0 {
 			newCount := s.registerFailedLogin(ctx, user, failedLoginCount, ipAddress)
@@ -539,24 +545,15 @@ const PasswordChangeClaim = "pwd_change"
 
 // logAudit writes an audit log entry to the database
 func (s *Service) logAudit(userID *int, username, action, ipAddress, userAgent string, details map[string]interface{}, success bool) {
-	if ipAddress == "" {
-		ipAddress = "0.0.0.0"
-	}
-
 	var detailsJSON []byte
 	if details != nil {
 		detailsJSON, _ = json.Marshal(details)
 	}
-
-	query := `INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
-	          VALUES ($1, $2, $3, $4, $5, $6, $7)`
-
-	// Use background goroutine for logging to not block the request
-	go func() {
-		if _, err := s.db.Exec(query, userID, username, action, ipAddress, userAgent, detailsJSON, success); err != nil {
-			log.Printf("[AUDIT] Failed to write audit log for user %s action %s: %v", username, action, err)
-		}
-	}()
+	r := record.Record{Username: username, Action: action, IP: ipAddress, UserAgent: userAgent, Details: detailsJSON, Success: success}
+	if userID != nil {
+		r.UserID = *userID
+	}
+	record.Write(s.db, r)
 }
 
 // Logout logs the logout event

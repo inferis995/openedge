@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 	"time"
 )
@@ -15,7 +14,7 @@ import (
 // the page, not every row of the organization sorted. Idempotent; run after
 // the modules' own tables exist. It has its own deadline: on a large
 // existing database the first start builds them (seconds each).
-func MigrateMESPerformance(db *sql.DB) {
+func MigrateMESPerformance(db Execer) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	for _, q := range []string{

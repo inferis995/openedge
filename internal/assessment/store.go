@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
 // Errors a handler turns into status codes.
@@ -305,6 +307,22 @@ func (s *Store) FrameworkFor(ctx context.Context, org int, key string) (*Framewo
 	return c, nil
 }
 
+// EntityType is the organization's entity type as its NIS2 profile records
+// it (nis2_settings, module nis2_incidents): important or essential, empty
+// when nobody recorded it or the organization is out of scope.
+func (s *Store) EntityType(ctx context.Context, org int) (string, error) {
+	var there bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT to_regclass('nis2_settings') IS NOT NULL`).Scan(&there); err != nil || !there {
+		return "", err
+	}
+	var t string
+	err := s.DB.QueryRowContext(ctx, `SELECT entity_type FROM nis2_settings WHERE org_id = $1`, org).Scan(&t)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !ValidEntity(t) {
+		return "", nil
+	}
+	return t, err
+}
+
 // ---- assessments -----------------------------------------------------------
 
 // FrameworkInfo is a framework as an assessment uses it.
@@ -314,6 +332,13 @@ type FrameworkInfo struct {
 	Name       Text   `json:"name"`
 	ZoneScoped bool   `json:"zone_scoped"`
 	Questions  int    `json:"questions"`
+	// EntityType the questions were chosen for (a catalog whose questions
+	// depend on it: acn_base).
+	EntityType string `json:"entity_type,omitempty"`
+	// Measures counts the measures of a baseline (acn_base); 0 elsewhere.
+	Measures int `json:"measures,omitempty"`
+	// ScoreNote: what the framework's score does not measure.
+	ScoreNote Text `json:"score_note,omitzero"`
 	// Latest is the version shipped now (a re-assessment uses it).
 	Latest string `json:"latest"`
 }
@@ -400,7 +425,11 @@ type CreateInput struct {
 	Zones      []ZoneInput `json:"zones"`
 	// SLTarget is the level of the default zone when a zone-scoped
 	// framework is chosen without zones.
-	SLTarget   int      `json:"sl_target"`
+	SLTarget int `json:"sl_target"`
+	// EntityType (important, essential) picks the questions of a framework
+	// that depends on it (acn_base). Empty: the organization's own
+	// (EntityType), important when that is not recorded either.
+	EntityType string   `json:"entity_type"`
 	Scope      Scope    `json:"scope"`
 	Method     string   `json:"method"`
 	Language   string   `json:"language"`
@@ -429,6 +458,9 @@ func (in *CreateInput) normalize() error {
 			return invalid("framework %q twice", k)
 		}
 		seen[k] = true
+	}
+	if in.EntityType != "" && !ValidEntity(in.EntityType) {
+		return invalid("entity_type: important or essential")
 	}
 	if in.Language != "en" {
 		in.Language = "it"
@@ -530,6 +562,17 @@ func (s *Store) Create(ctx context.Context, org int, in *CreateInput, a *Actor) 
 		f, err := s.FrameworkFor(ctx, org, k)
 		if err != nil {
 			return nil, err
+		}
+		if f.EntityScoped() {
+			if in.EntityType == "" {
+				if in.EntityType, err = s.EntityType(ctx, org); err != nil {
+					return nil, err
+				}
+			}
+			if in.EntityType == "" {
+				in.EntityType = EntityImportant
+			}
+			f = f.ForEntity(in.EntityType)
 		}
 		zoneScoped = zoneScoped || f.ZoneScoped
 		fws = append(fws, f)
@@ -747,7 +790,8 @@ func (s *Store) frameworkInfos(ctx context.Context, org int, id int64) ([]Framew
 	}
 	out := make([]FrameworkInfo, 0, len(fws))
 	for _, f := range fws {
-		fi := FrameworkInfo{Key: f.Key, Version: f.Version, Name: f.Name, ZoneScoped: f.ZoneScoped, Questions: len(f.Questions)}
+		fi := FrameworkInfo{Key: f.Key, Version: f.Version, Name: f.Name, ZoneScoped: f.ZoneScoped, Questions: len(f.Questions),
+			EntityType: f.EntityType, Measures: len(f.Measures), ScoreNote: f.ScoreNoteNow()}
 		if cur, ok := Get(f.Key); ok {
 			fi.Latest = cur.Version
 		}
@@ -1518,4 +1562,26 @@ func (s *Store) Dashboard(ctx context.Context, orgs []int) ([]OrgOverview, error
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// EvidenceModules lists the modules, among those the frameworks' evidence
+// links name, that are on for the organization. A key this build does not
+// know is off: Enabled would answer true for it.
+func (s *Store) EvidenceModules(ctx context.Context, org int, fws []*Framework) []string {
+	on := map[string]bool{}
+	out := []string{}
+	for _, f := range fws {
+		for i := range f.Questions {
+			for _, e := range f.Questions[i].OpenEdgeEvidence {
+				if _, seen := on[e.Module]; seen || e.Module == "" {
+					continue
+				}
+				on[e.Module] = modules.Valid(e.Module) && modules.Enabled(ctx, s.DB, org, e.Module)
+				if on[e.Module] {
+					out = append(out, e.Module)
+				}
+			}
+		}
+	}
+	return out
 }

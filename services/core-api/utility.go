@@ -11,6 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
@@ -24,6 +25,21 @@ import (
 // arrivals remembers when each tag's last value reached core-api, and the
 // time the value carried.
 var arrivals = &utility.ArrivalTracker{}
+
+// goodArrivals remembers the same of the trustworthy values only: the sign of
+// life the comm_loss rules wait for.
+var goodArrivals = &utility.ArrivalTracker{}
+
+func noteArrival(v *models.TagPayload, retained bool) {
+	note := (*utility.ArrivalTracker).Observe
+	if retained {
+		note = (*utility.ArrivalTracker).Kept
+	}
+	note(arrivals, v.TagID, v.Timestamp)
+	if v.Quality == 0 && v.Value != nil {
+		note(goodArrivals, v.TagID, v.Timestamp)
+	}
+}
 
 // nightFlowNode is the HA node: only the active server evaluates nights.
 var nightFlowNode *cluster.Node

@@ -86,16 +86,21 @@ Queste azioni sono distruttive: fare prima un'istantanea
 
 ```bash
 make backup-now                                     # backup al volo
-make backup-to-usb USB=/media/usbkey                # copia l'ultimo backup su USB
-make restore BACKUP=./backups/openedge-...dump      # ripristino (distruttivo!)
-make update                                         # aggiornamento sicuro (istantanea+pull+controllo salute)
+make backup-full                                    # tutto il necessario per rifare il server, cifrato
+make backup-to-usb USB=/media/usbkey                # copia gli ultimi backup su USB
+make restore-list                                   # i backup presenti
+make restore-test BACKUP=<file>                     # il backup si ripristina? (non cambia nulla)
+make restore BACKUP=<file>                          # ripristino; make restore-undo per annullarlo
 make update-check                                   # mostra cosa cambierebbe un aggiornamento
+make update                                         # aggiorna; se la nuova versione non va, torna indietro
+make update-rollback                                # torna alla versione di prima
 sudo systemctl status openedge                      # lo stack è in esecuzione?
 sudo journalctl -u openedge -f                      # segue i log (Linux/systemd)
 sudo systemctl restart openedge                     # riavvia tutto
 ```
 
-Per l'equivalente su Windows vedere `windows/README.md`.
+Per l'equivalente su Windows vedere `windows/README.md`. Backup automatici e
+ripristino dall'interfaccia: [BACKUP.md](BACKUP.md).
 
 ### Dietro un reverse proxy aziendale, o dentro un portale
 
@@ -113,6 +118,23 @@ Due impostazioni nel file `.env`, da applicare con `docker compose up -d web-ui 
 - `FRAME_ANCESTORS`: serve se un altro sito (intranet, pagina di un chiosco)
   mostra OpenEdge dentro una propria pagina, per esempio
   `https://intranet.example.com`. Senza, quel riquadro resta vuoto.
+
+---
+
+### Password di esempio ancora in uso
+
+Se `make update` avvisa che `POSTGRES_PASSWORD` o `MQTT_ADMIN_PASSWORD` è quella di
+esempio, chiunque la conosce: sta nel codice pubblico. Non basta cambiarla in `.env`,
+perché quella vera è dentro il database e dentro il broker:
+
+```bash
+NUOVA=$(openssl rand -hex 16); echo "$NUOVA"
+docker compose exec postgres psql -U industrial_user -d industrial_edge -c "ALTER ROLE industrial_user PASSWORD '$NUOVA'"
+docker compose exec mosquitto sh -c 'mosquitto_ctrl -h localhost -u "$MQTT_ADMIN_USER" -P "$MQTT_ADMIN_PASSWORD" dynsec setClientPassword "$MQTT_ADMIN_USER" "$1"' sh "$NUOVA"
+nano .env                # POSTGRES_PASSWORD e MQTT_ADMIN_PASSWORD: la stessa NUOVA
+docker compose up -d     # riavvia ciò che le usa
+docker rm -f $(docker ps -q --filter 'name=^driver-')   # i driver ripartono da soli con la nuova
+```
 
 ---
 
@@ -181,11 +203,14 @@ Per un PC touchscreen fisso su cui l'operatore non deve mai vedere il desktop.
 |---|---|
 | La UI mostra "Services starting up..." per più di 2 minuti | `sudo journalctl -u openedge -f` (Linux) o i log dei container (Windows). Di solito Postgres si sta inizializzando. |
 | I tag risultano "stale" (non aggiornati) | Pagina Diagnostica → verificare che il container driver-manager sia attivo. Poi controllare il topic di salute MQTT del gateway in Monitor MQTT. |
+| I valori live si muovono ma i grafici storici sono fermi | `docker compose exec engine-historian wget -qO- http://127.0.0.1:9464/health` dice che cosa manca (broker o database). I valori intanto sono sul disco e vengono scritti quando il database torna. |
 | Il caricamento di una ricetta risulta "fallito" | La pubblicazione MQTT verso il gateway non è riuscita. Verificare che il broker sia attivo (Diagnostica) e che il container del driver del gateway sia in esecuzione. |
 | Gli allarmi non arrivano per e-mail | Impostazioni → Notifiche → "Invia una prova". L'errore per canale dice esattamente cosa non va (autenticazione, host, destinatario). |
-| Il container di backup è fermo | Controllare `docker compose ps`: probabilmente le credenziali del DB in `.env` non coincidono con quelle con cui è stato inizializzato Postgres. |
+| L'ultimo backup non è riuscito | Impostazioni → Sistema → Backup: la pagina dice perché (di solito lo spazio sul disco). Risolto il problema, **Fai un backup ora**. Vedere [BACKUP.md](BACKUP.md). |
 | Il disco si riempie in fretta | Diagnostica → scheda Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare **Durata dello storico** (`historian_retention_days`) in Impostazioni → Sistema. |
-| Aggiornamento fallito, UI irraggiungibile | `make restore BACKUP=./backups/openedge-pre-update-...dump`. L'istantanea pre-aggiornamento ha preso il nome al momento dell'aggiornamento. |
+| Dopo un aggiornamento qualcosa non va | `make update-rollback`: torna alla versione di prima, senza perdere dati. Se l'aggiornamento non è partito, l'ha già fatto da solo. |
+| Server perso, o database rovinato | [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), un passo alla volta. |
+| Dopo un aggiornamento le modifiche sono rifiutate ("the upgrade of the database … is incomplete") | Diagnostica → scheda Schema del database: dice quali istruzioni sono fallite e perché. L'aggiornamento viene ritentato da solo; di solito basta che finisca ciò che blocca il database (un backup in corso). Vedere [DEPLOYMENT.md](DEPLOYMENT.md), "Schema del database e migrazioni". |
 | L'operatore ha dimenticato la password | Amministrazione → Utenti → reset. In modalità on-prem non c'è il reset via e-mail (di proposito: SMTP non è garantito). |
 
 ---

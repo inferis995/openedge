@@ -27,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	_ "github.com/lib/pq" // the peer's database
+	database "github.com/ralph/industrial-edge-middleware/internal/db"
 )
 
 // Roles.
@@ -65,7 +65,7 @@ func FromEnv(db *sql.DB) *Node {
 	}
 	n := &Node{DB: db, Mode: strings.ToLower(strings.TrimSpace(os.Getenv("OPENEDGE_HA_MODE"))), Name: name}
 	if dsn := strings.TrimSpace(os.Getenv("OPENEDGE_HA_PEER_DSN")); dsn != "" && n.Mode == "replica" {
-		if peer, err := sql.Open("postgres", dsn); err == nil {
+		if peer, err := database.Open(dsn); err == nil {
 			peer.SetMaxOpenConns(2)
 			peer.SetConnMaxLifetime(time.Minute)
 			n.Peer = peer

@@ -56,9 +56,18 @@ func newTagDirectory(db *sql.DB) *tagDirectory {
 // byNode finds a tag from a Sparkplug metric: the group is the slugged
 // organization and site, the edge node the slugged area and gateway.
 func (d *tagDirectory) byNode(alias, group, node string) (*TagInfo, error) {
-	key := "s\x00" + group + "\x00" + node
 	want := strings.ToLower(strings.TrimSpace(alias))
-	find := func(g *gatewayTags) (TagInfo, bool) { info, ok := g.byLower[want]; return info, ok }
+	return d.ofNode(group, node, want, func(g *gatewayTags) (TagInfo, bool) { info, ok := g.byLower[want]; return info, ok })
+}
+
+// knowsNode says whether an edge node is a gateway of the platform, with tags.
+func (d *tagDirectory) knowsNode(group, node string) bool {
+	_, err := d.ofNode(group, node, "", func(g *gatewayTags) (TagInfo, bool) { return TagInfo{}, len(g.byID) > 0 })
+	return err == nil
+}
+
+func (d *tagDirectory) ofNode(group, node, want string, find func(*gatewayTags) (TagInfo, bool)) (*TagInfo, error) {
+	key := "s\x00" + group + "\x00" + node
 	return d.lookup(key, want, find, func(ctx context.Context) ([]int, error) {
 		slug := naming.SQL("%s")
 		return d.gatewayIDs(ctx, fmt.Sprintf(`
@@ -133,7 +142,7 @@ func (d *tagDirectory) lookup(key, alias string, find func(*gatewayTags) (TagInf
 	}
 	if !ok {
 		if g.err != nil {
-			return nil, g.err
+			return nil, fmt.Errorf("%w: %v", errUnavailable, g.err)
 		}
 		return nil, fmt.Errorf("no tag %q on this gateway", alias)
 	}

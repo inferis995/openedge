@@ -6,6 +6,7 @@
         "fail_refused": "{{host}} risponde, ma sulla porta {{port}} non c'è nessun broker (connessione rifiutata).",
         "fail_timeout": "Nessuna risposta da {{host}}:{{port}}: un firewall blocca la porta, o l'indirizzo è sbagliato.",
         "fail_tls": "Il broker vuole un'altra cifratura: TLS non riuscito o non richiesto.",
+        "fail_password_needed": "L'indirizzo o il nome utente non è quello salvato, quindi la password salvata non è stata inviata: inseriscila per fare la prova.",
         "fail_auth": "Il broker ha rifiutato nome utente o password.",
         "fail_error": "Connessione non riuscita.",
         "tls_hint": "La cifratura TLS si usa automaticamente sulla porta 8883. Se il broker la richiede su un'altra porta, usa la 8883.",

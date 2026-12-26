@@ -83,7 +83,7 @@ func TestCoreAndPacks(t *testing.T) {
 		PackAnalytics:  {Forecast},
 		PackEnergy:     {Energy, TenantBilling},
 		PackCompliance: {DataIntegrity, ESignature, HACCP},
-		PackOTSecurity: {Assessment, NIS2Incidents, SIEMExport, OTAssets, OTZones, OTIDS, OTRisk},
+		PackOTSecurity: {Assessment, NIS2Incidents, NIS2Registers, SIEMExport, OTAssets, OTZones, OTIDS, OTRisk},
 	}
 	for pack, keys := range want {
 		if got := PackModules(pack); !reflect.DeepEqual(got, keys) {
@@ -185,6 +185,8 @@ func TestOwnerOfRoute(t *testing.T) {
 	cases := map[string]string{
 		"/api/oee/profiles/:id":                                      OEE,
 		"/api/custom-kpis":                                           KPIs,
+		"/api/nis2-registers/duties/:key/:occurrence":                NIS2Registers,
+		"/api/incidents/:id":                                         NIS2Incidents,
 		"/api/equipment/templates":                                   Equipment,
 		"/api/gateways/:id/bacnet/devices/:device/schedules":         Schedules,
 		"/api/gateways/:id/bacnet/devices/:device/schedules/refresh": Schedules,

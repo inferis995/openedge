@@ -71,7 +71,11 @@ rispondono 404.
    obiettivo (SL-T 1–4, per IEC 62443), perimetro (siti, aree, linee, una
    descrizione), lingua dei report (it/en), lead assessor e assessor. Ogni
    framework è **copiato** nell'assessment così com'è ora, con le domande
-   proprie dell'organizzazione.
+   proprie dell'organizzazione. Per il catalogo delle misure di base ACN si
+   sceglie anche il **tipo di soggetto** (importante o essenziale): è
+   proposto quello del profilo NIS2 dell'organizzazione
+   ([NIS2_INCIDENTS.md](NIS2_INCIDENTS.md)), importante se il profilo non lo
+   indica, e nell'assessment entrano solo i requisiti di quel tipo.
 2. **Intervista** (`/assessments/{id}/interview`): una domanda alla volta —
    vedi [L'intervista](#lintervista).
 3. **Revisione**: *Invia in revisione* blocca le risposte; *Riapri* lo
@@ -144,7 +148,13 @@ riunioni:
   stata data sul dispositivo; una risposta più vecchia di quella già sul
   server non viene applicata e torna come conflitto (vince l'ultima risposta
   data);
-- la fotocamera (`capture`) per le foto di quadri, etichette, schermate.
+- la fotocamera (`capture`) per le foto di quadri, etichette, schermate;
+- per un requisito ACN, il codice e il titolo della misura sopra il testo
+  dell'allegato e **Evidenze in OpenEdge**: le pagine della piattaforma in cui
+  l'evidenza potrebbe trovarsi (inventario degli asset, incidenti, analisi
+  del rischio, backup…), solo dei moduli attivi per l'organizzazione. Sono un
+  promemoria: non rispondono alla domanda. Un assessor esterno, che in quelle
+  pagine non può entrare, ne vede il nome senza collegamento.
 
 ## Punteggio
 
@@ -168,6 +178,12 @@ più basso. Una risposta può portare una maturità anche su una domanda
 sì/parziale/no (mostrata, usata nell'indicatore di maturità). Le domande
 applicabili di una zona IEC 62443-3-3 sono quelle fino al suo SL-T: a una
 zona SL 2 non vengono chiesti i miglioramenti di SL 3 e SL 4.
+
+Per il catalogo ACN il dato da guardare non è la percentuale, che è una media
+pesata nostra, ma il conteggio dei **requisiti soddisfatti** (*sì*, o maturità
+≥ 4) sul totale del tipo di soggetto (87 o 116), con quelli parziali, non
+soddisfatti, non applicabili e ancora da valutare contati a parte
+(`requirements` nel punteggio del framework).
 
 Le stime di impegno sono stime di pianificazione da confermare con il
 cliente, non preventivi.
@@ -202,15 +218,49 @@ nazionali.
 | Fonte | Uso | Certezza |
 |---|---|---|
 | Direttiva (UE) 2022/2555, GU L 333 del 27.12.2022 | art. 2, 3, 12, 20(1)–(2), 21(1)–(4), 23(1), 23(3), 23(4)(a)–(d) | verificati sul testo |
-| D.Lgs. 4 settembre 2024, n. 138 | art. 23 (organi di amministrazione), 24 (misure di gestione del rischio), 25 (notifica degli incidenti) | articoli verificati; **numerazione dei commi da verificare**; art. 7 (registrazione annuale sulla piattaforma ACN), art. 3 e allegati: **marcati come incerti** |
-| Determinazioni ACN sulle specifiche di base (n. 164179/2025; n. 379907/2025, applicabile dal 15 gennaio 2026) | misure di base per i soggetti importanti (allegato 1) ed essenziali (allegato 2), incidenti significativi di base (allegati 3–4) | **non riprodotte**: i codici dei singoli requisiti vanno verificati sugli allegati in vigore; il riferimento agli allegati 3–4 è marcato come incerto |
+| D.Lgs. 4 settembre 2024, n. 138 | art. 23 (organi di amministrazione), 24 (misure di gestione del rischio), 25 (notifica degli incidenti) | articoli verificati; art. 7 (c. 1, 4 e 7) e art. 30 (c. 1), il calendario annuale degli adempimenti chiesto da `NIS2-S-02`, verificati sul testo vigente; **numerazione dei commi degli altri articoli da verificare**; art. 3 e allegati **marcati come incerti** |
+| Determinazioni ACN sulle specifiche di base (n. 164179/2025; n. 379907/2025, applicabile dal 15 gennaio 2026) | misure di base per i soggetti importanti (allegato 1) ed essenziali (allegato 2), incidenti significativi di base (allegati 3–4) | i requisiti degli allegati 1 e 2 sono nel catalogo `acn_base` (sotto), non in questo; il riferimento agli allegati 3–4 è marcato come incerto |
 | Framework Nazionale per la Cybersecurity e la Data Protection (2025) / NIST CSF 2.0 | categorie (GV.OC, GV.RM, GV.RR, GV.PO, GV.OV, GV.SC, ID.AM, ID.RA, ID.IM, PR.AA, PR.AT, PR.DS, PR.PS, PR.IR, DE.CM, DE.AE, RS.MA, RS.AN, RS.CO, RC.RP, RC.CO) | solo a livello di categoria |
 | Regolamento di esecuzione (UE) 2024/2690 | sezioni dell'allegato come guida di buona pratica | vincolante solo per i tipi di soggetto del suo art. 1; **numeri di sezione da verificare** |
 
-Quattro domande portano un riferimento incerto; le note del catalogo e i
-report lo segnalano. Formulazione, guida e rientro sono nostri, scritti per
+Tre domande portano un riferimento incerto; le note del catalogo e i
+report lo segnalano. Il punteggio di questo catalogo **non misura** il
+rispetto delle misure di base ACN, e i report e le pagine lo dicono accanto
+alla percentuale. Formulazione, guida e rientro sono nostri, scritti per
 un'organizzazione industriale (PLC, SCADA, accesso remoto dei costruttori,
 backup dei programmi).
+
+### Misure di sicurezza di base ACN (`acn_base`, 116 requisiti)
+
+Le misure degli allegati 1 e 2 alla determinazione ACN n. 379907/2025, **una
+domanda per requisito**: 87 requisiti in 37 misure per i soggetti importanti,
+116 in 43 misure per gli essenziali. L'allegato 2 contiene tutti i requisiti
+dell'allegato 1 con lo stesso numero e lo stesso testo: ogni domanda indica a
+chi si applica (`applies_to`) e l'assessment prende solo quelle del suo tipo
+di soggetto. L'id è la misura con il numero del punto: `ACN-GV.PO-01-1` è il
+punto 1 della misura GV.PO-01.
+
+| Che cosa | Da dove viene |
+|---|---|
+| Testo italiano dei requisiti, titoli delle misure, tipo di soggetto | gli allegati pubblicati da ACN ([allegato 1 v2](https://www.acn.gov.it/portale/documents/d/guest/allegato-1-v2), [allegato 2 v2](https://www.acn.gov.it/portale/documents/d/guest/allegato-2-v2), PDF del 19 dicembre 2025), riportati alla lettera, refusi compresi; letti da una copia pubblica che ne registra indirizzo ACN e SHA-256 |
+| Conteggi, misure dei soli essenziali, documenti da approvare | controllati anche sulla guida alla lettura di ACN (v2.0) |
+| Testo inglese | traduzione nostra, non ufficiale: fa fede solo l'italiano |
+| Indicazioni, evidenze attese, interventi, pesi, impegno e costo | nostri, pensati per un'azienda con impianti industriali |
+| Articolato della determinazione | **da verificare** (letti gli allegati e la guida, non gli articoli) |
+
+**Come controllare un requisito.** Scaricare l'allegato da ACN e confrontarne
+lo SHA-256 con quello scritto in testa a
+[`acn_base.yaml`](../../internal/assessment/catalogs/acn_base.yaml): se è lo
+stesso file, il punto *n* della misura *X* deve coincidere parola per parola
+con la domanda `ACN-X-n`
+(`openedge assessment frameworks acn_base` le elenca). Se è diverso, ACN ha
+pubblicato una nuova versione: va riletta e il catalogo aggiornato insieme
+alla sua `version`. Un test tiene l'impronta di tutti i testi citati: nessuno
+può cambiarne uno per sbaglio.
+
+I termini per attuare le misure sono nelle note del catalogo. Compilare
+questo catalogo è un'autovalutazione: non è una certificazione né
+un'attestazione di conformità.
 
 ### IEC 62443-3-3 (`iec62443_3_3`, 100 domande, per zona)
 
@@ -232,9 +282,9 @@ dichiarazioni dell'intervistato, da verificare in un assessment completo.
 
 ## Report ed export
 
-Tramite il registro dei report ([REPORTS.md](REPORTS.md)): dieci tipi di
+Tramite il registro dei report ([REPORTS.md](REPORTS.md)): undici tipi di
 sezione (`assessment_overview`, `assessment_summary`, `assessment_domains`,
-`assessment_sl`, `assessment_gaps`, `assessment_roadmap`,
+`assessment_requirements`, `assessment_sl`, `assessment_gaps`, `assessment_roadmap`,
 `assessment_delta`, `assessment_method`, `assessment_answers`,
 `assessment_evidence`, con `params {"assessment_id": n, "limit": n,
 "brief": bool}`) e due modelli forniti:
@@ -246,6 +296,12 @@ sezione (`assessment_overview`, `assessment_summary`, `assessment_domains`,
 - **`assessment-technical`** — il report tecnico: tutto, con le fonti, ogni
   carenza, e gli allegati di tutte le risposte (riferimenti, risposta, note,
   numero di evidenze) e delle evidenze (file, domanda, dimensione, SHA-256).
+
+Con il catalogo delle misure di base ACN entrambi hanno la sezione
+`assessment_requirements`: quanti requisiti sono soddisfatti sul totale del
+tipo di soggetto e, nel report tecnico, la tabella misura › requisito › stato
+› evidenza; in quello direzionale il conteggio per categoria. Senza quel
+catalogo la sezione non compare.
 
 Entrambi hanno il nome e il logo dell'organizzazione in copertina
 (impostazioni dell'organizzazione), una riga di stato (bozza o approvato, da
@@ -298,7 +354,7 @@ Tutto sotto `/api/assessments`, `RequireAuth`, il contesto di organizzazione
 
 | Metodo | Percorso | Chi | Cosa |
 |---|---|---|---|
-| GET | `/me` | tutti | ruolo, permesso di scrittura nell'organizzazione, le organizzazioni in cui il chiamante può lavorare |
+| GET | `/me` | tutti | ruolo, permesso di scrittura nell'organizzazione, le organizzazioni in cui il chiamante può lavorare, `entity_type` del profilo NIS2 |
 | GET | `/frameworks`, `/frameworks/:key` | tutti | cataloghi (con le domande dell'organizzazione) |
 | GET | `/dashboard?scope=all` | tutti | per cliente |
 | GET | `/snapshots/verify` | tutti | la catena delle istantanee |
@@ -306,9 +362,9 @@ Tutto sotto `/api/assessments`, `RequireAuth`, il contesto di organizzazione
 | GET / POST / PUT / DELETE | `/custom-questions[/:cid]` | tutti / chi scrive | le domande dell'organizzazione |
 | GET | `/people` | tutti | a chi si può assegnare un'azione |
 | GET / POST / PUT / DELETE | `/actions[/:aid]` | tutti / chi scrive / chi scrive e responsabile / chi scrive | azioni di rientro |
-| GET / POST | `` | tutti / chi scrive | elenco, creazione |
+| GET / POST | `` | tutti / chi scrive | elenco, creazione (`entity_type`: `important` o `essential`, per `acn_base`; altrimenti quello del profilo NIS2) |
 | GET / PUT / DELETE | `/:id` | tutti / chi scrive / admin | cancellazione solo se non congelato |
-| GET | `/:id/interview` | tutti | assessment, framework, zone, risposte, punteggio in una chiamata |
+| GET | `/:id/interview` | tutti | assessment, framework, zone, risposte, punteggio e `evidence_modules` (i moduli attivi le cui pagine possono contenere evidenze) in una chiamata |
 | PUT | `/:id/answers` | chi scrive | `{answers: [{framework, question_id, zone_id, value, maturity, notes, flagged, skipped, client_at}]}`, al massimo 500 |
 | GET | `/:id/score`, `/:id/gaps`, `/:id/delta`, `/:id/snapshot` | tutti | |
 | POST | `/:id/actions` | chi scrive | azioni dalle carenze `{keys, owner_id, min_risk}` |
@@ -323,8 +379,9 @@ Tutto sotto `/api/assessments`, `RequireAuth`, il contesto di organizzazione
 ## CLI e MCP
 
 ```bash
-openedge assessment frameworks [nis2|iec62443_3_3|quickcheck]
+openedge assessment frameworks [nis2|acn_base|iec62443_3_3|quickcheck]
 openedge assessment create --title "NIS2 Nola" --frameworks nis2,iec62443_3_3 --zone "Cella robot:2" --zone "Rete di controllo:3"
+openedge assessment create --title "Misure di base ACN" --frameworks acn_base --entity essential   # senza --entity: il profilo NIS2
 openedge assessment answer 12 -f answers.csv          # framework;question_id;zone;value;maturity;notes (or JSON)
 openedge assessment answer 12 --question NIS2-GOV-01 --value no --notes "nessuna delibera"
 openedge assessment score 12 | gaps 12 | delta 13
@@ -338,8 +395,8 @@ openedge assessment assessors | assign 9 | verify
 Nulla nella CLI approva: l'approvazione si fa nella web UI.
 
 Strumenti MCP: `list_assessment_frameworks`, `list_assessments`,
-`create_assessment`, `answer_assessment_questions` (zone per nome),
-`get_assessment_score` (con `delta`), `list_assessment_gaps`,
+`create_assessment` (con `entity_type`), `answer_assessment_questions` (zone
+per nome), `get_assessment_score` (con `delta`), `list_assessment_gaps`,
 `export_assessment_report` (pdf/xlsx nell'archivio con un link; json; csv),
 `create_remediation_actions`, `list_remediation_actions`. **Il server MCP
 non approva né congela mai**: nessuno strumento lo fa, una `signature` negli
@@ -351,9 +408,10 @@ richieste marcate `X-OpenEdge-Client: mcp`.
 - Gli indicatori valgono quanto le risposte: interviste ed evidenze
   campionarie, non un audit tecnico di ogni dispositivo.
 - Lo SL-A è una stima dalle risposte, non una certificazione IEC 62443.
-- Il catalogo NIS2 mappa il recepimento italiano e le determinazioni ACN al
-  livello indicato sopra; la conformità a livello di requisito alle
-  determinazioni va verificata sui loro allegati in vigore.
+- Il catalogo NIS2 mappa il recepimento italiano al livello indicato sopra. I
+  requisiti di base ACN, uno per uno, sono nel catalogo `acn_base`, che
+  riporta gli allegati nella versione indicata in testa al file: se ACN li
+  aggiorna, il catalogo va aggiornato.
 - Le classi di impegno e costo sono ordini di grandezza per la
   pianificazione.
 - I file delle evidenze sono conservati nel database (come gli allegati di
@@ -362,7 +420,9 @@ richieste marcate `X-OpenEdge-Client: mcp`.
 ## Test
 
 - `internal/assessment`: caricamento e validazione dei cataloghi (e uno
-  danneggiato che non la supera), domande personalizzate; formule di
+  danneggiato che non la supera), domande personalizzate; il catalogo ACN
+  (37/87 e 43/116, numerazione senza buchi, l'impronta dei testi citati, i
+  collegamenti alle evidenze verso pagine esistenti); formule di
   punteggio, senza risposta e saltate, SL-A per FR e zona, delta; la forma
   canonica dell'istantanea e la catena di hash (un'istantanea modificata,
   rimossa o con hash ricalcolato viene trovata); su Postgres
@@ -381,8 +441,9 @@ richieste marcate `X-OpenEdge-Client: mcp`.
   patch e coda in uscita (`src/lib/assessment.test.ts`); la pagina
   dell'intervista — risposte da tastiera con salvataggio automatico, coda in
   uscita offline inviata quando torna la rete, apertura dal dispositivo,
-  sola lettura quando congelato
-  (`src/pages/assessment/InterviewPage.test.tsx`).
+  sola lettura quando congelato, misura ed evidenze in OpenEdge dei soli
+  moduli attivi (`src/pages/assessment/InterviewPage.test.tsx`); il tipo di
+  soggetto alla creazione (`src/pages/assessment/AssessmentsPage.test.tsx`).
 - `test/acceptance/assessment.sh` (incluso da `run.sh`): l'assessor
   consulente assegnato a un'organizzazione ed escluso da tutto il resto,
   creazione, risposte CSV tramite la CLI, risposte per zona tramite MCP,
