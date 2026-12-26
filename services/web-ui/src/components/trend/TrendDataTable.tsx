@@ -6,6 +6,7 @@ import { Download, X, GripVertical } from 'lucide-react';
 import { TrendDataPoint, TagWithHierarchy, TAG_COLORS } from '@/types/trend';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
+import { toCsv } from '@/lib/csv';
 
 // Sizing gives header.getSize(), visibility row.getVisibleCells(); the core row model is built in.
 const features = tableFeatures({ columnSizingFeature, columnVisibilityFeature });
@@ -242,7 +243,7 @@ export const TrendDataTable: React.FC<TrendDataTableProps> = ({
             ];
         });
 
-        const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+        const csvContent = toCsv([headers, ...rows]);
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');

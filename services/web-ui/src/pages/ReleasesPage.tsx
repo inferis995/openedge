@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { startLoad } from '@/lib/startLoad';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { toCsv } from '@/lib/csv';
 
 function statusBadge(status: string) {
     switch (status) {
@@ -108,7 +109,7 @@ const ReleasesPage = () => {
             r.org_id, r.org_name, r.version, r.status,
             r.approved_at || '', r.completed_at || '', r.error_msg || '',
         ]);
-        const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const csv = toCsv([headers, ...rows]);
         const blob = new Blob([csv], { type: 'text/csv' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

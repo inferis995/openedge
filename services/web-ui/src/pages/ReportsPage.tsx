@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ScheduledReportsPanel from '@/components/reports/ScheduledReportsPanel';
 import { PageHeader } from '@/components/ui/page-header';
+import { toCsv } from '@/lib/csv';
 
 // Default ISO-8601 helpers used by the date inputs. We work in the
 // operator's LOCAL timezone in the UI; the API converts back to UTC.
@@ -297,7 +298,7 @@ const ReportsPage = () => {
                                             e.resource ?? '',
                                             new Date(e.created_at).toLocaleString(i18n.language),
                                         ]);
-                                        const csv = [headers, ...rows].map(r => r.map(f => `"${f}"`).join(',')).join('\n');
+                                        const csv = toCsv([headers, ...rows]);
                                         const blob = new Blob([csv], { type: 'text/csv' });
                                         const url = URL.createObjectURL(blob);
                                         const a = document.createElement('a');
@@ -338,7 +339,7 @@ const ReportsPage = () => {
                                             g.agent_version ?? '',
                                             String(g.tag_count),
                                         ]);
-                                        const csv = [headers, ...rows].map(r => r.map(f => `"${f}"`).join(',')).join('\n');
+                                        const csv = toCsv([headers, ...rows]);
                                         const blob = new Blob([csv], { type: 'text/csv' });
                                         const url = URL.createObjectURL(blob);
                                         const a = document.createElement('a');

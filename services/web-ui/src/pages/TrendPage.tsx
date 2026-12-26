@@ -37,6 +37,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { type TrendDataPoint, type AggregationType, type TagWithHierarchy } from '@/types/trend';
+import { toCsv } from '@/lib/csv';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -168,10 +169,9 @@ function exportCSV(pens: Pen[], timestamps: number[], values: (number | null | u
     const headers = ['Timestamp', ...pens.map(p => p.label + (p.unit ? ` (${p.unit})` : ''))];
     const rows = timestamps.map((ts, i) => {
         const date = new Date(ts * 1000).toISOString();
-        const vals = values.map(v => v[i] === null || v[i] === undefined ? '' : String(v[i]));
-        return [date, ...vals].join(',');
+        return [date, ...values.map(v => v[i])];
     });
-    const csv = [headers.join(','), ...rows].join('\n');
+    const csv = toCsv([headers, ...rows]);
     const blob = new Blob([csv], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -702,11 +702,11 @@ export default function TrendPage() {
         ctx.fillStyle = style.backgroundColor || '#ffffff';
         ctx.fillRect(0, 0, out.width, out.height);
         ctx.fillStyle = style.color || '#0f172a';
-        ctx.font = `600 ${13 * dpr}px Inter, system-ui, sans-serif`;
+        ctx.font = `600 ${13 * dpr}px 'Inter Variable', system-ui, sans-serif`;
         ctx.textBaseline = 'middle';
         ctx.fillText(`${tr('trendPage.title')} · ${timeRange.from.toLocaleString(i18n.language)} – ${timeRange.to.toLocaleString(i18n.language)}`, 12 * dpr, head / 2);
         ctx.drawImage(src, 0, head);
-        ctx.font = `${11 * dpr}px Inter, system-ui, sans-serif`;
+        ctx.font = `${11 * dpr}px 'Inter Variable', system-ui, sans-serif`;
         const colW = out.width / 3;
         visible.forEach((p, i) => {
             const x = 12 * dpr + (i % 3) * colW, y = head + src.height + 4 * dpr + Math.floor(i / 3) * legendRow + legendRow / 2;

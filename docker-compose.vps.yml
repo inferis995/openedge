@@ -41,6 +41,10 @@ services:
       - --entrypoints.web.address=:80
       - --entrypoints.websecure.address=:443
       - --entrypoints.mqtts.address=:8883
+      # A proxy or load balancer in front of this server (.env.example):
+      # without it, Traefik replaces the X-Forwarded-For it receives.
+      - --entrypoints.web.forwardedheaders.trustedips=${TRUSTED_PROXIES:-127.0.0.1/32}
+      - --entrypoints.websecure.forwardedheaders.trustedips=${TRUSTED_PROXIES:-127.0.0.1/32}
       # Redirect all HTTP → HTTPS permanently
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
@@ -112,7 +116,7 @@ services:
       - "traefik.http.middlewares.sec.headers.stsSeconds=63072000"
       - "traefik.http.middlewares.sec.headers.stsIncludeSubdomains=true"
       - "traefik.http.middlewares.sec.headers.stsPreload=true"
-      - "traefik.http.middlewares.sec.headers.frameDeny=true"
+      - "traefik.http.middlewares.sec.headers.customFrameOptionsValue=SAMEORIGIN"
       - "traefik.http.middlewares.sec.headers.contentTypeNosniff=true"
       - "traefik.http.middlewares.sec.headers.referrerPolicy=strict-origin-when-cross-origin"
       - "traefik.http.middlewares.sec.headers.customResponseHeaders.X-Powered-By="

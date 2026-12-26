@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	opcuaclient "github.com/ralph/industrial-edge-middleware/internal/opcua"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
@@ -166,7 +168,7 @@ func (h *GatewaysHandler) enrichGatewayWithHealth(gateway models.Gateway) Gatewa
 		AreaID:           gateway.AreaID,
 		Name:             gateway.Name,
 		DriverType:       gateway.DriverType,
-		ConnectionConfig: gateway.ConnectionConfig,
+		ConnectionConfig: gateway.ConnectionConfig.Masked(),
 		ScanRateMs:       gateway.ScanRateMs,
 		Enabled:          gateway.Enabled,
 		ZeroBased:        gateway.ZeroBased,
@@ -226,6 +228,13 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 	if req.ConnectionConfig == nil {
 		req.ConnectionConfig = models.ConnectionConfig{}
 	}
+	// A configuration copied from another gateway carries masks, not secrets.
+	config, missing := req.ConnectionConfig.Unmask(nil)
+	if len(missing) > 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": maskedSecretsError(missing)})
+		return
+	}
+	req.ConnectionConfig = config
 	if err := validateDecoderConfig(req.ConnectionConfig); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -308,6 +317,7 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 	}
 	h.refreshRolesForArea(c.Request.Context(), gateway.AreaID)
 
+	gateway.ConnectionConfig = gateway.ConnectionConfig.Masked()
 	c.JSON(http.StatusCreated, gateway)
 }
 
@@ -641,6 +651,20 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 		return
 	}
 	if req.ConnectionConfig != nil {
+		// The secrets the caller did not change come back masked: they keep
+		// their stored value.
+		var stored models.ConnectionConfig
+		if sErr := h.db.QueryRowContext(c.Request.Context(),
+			`SELECT connection_config FROM gateways WHERE id = $1`, id).Scan(&stored); sErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the gateway"})
+			return
+		}
+		config, missing := req.ConnectionConfig.Unmask(stored)
+		if len(missing) > 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": maskedSecretsError(missing)})
+			return
+		}
+		req.ConnectionConfig = &config
 		if vErr := validateDecoderConfig(*req.ConnectionConfig); vErr != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": vErr.Error()})
 			return
@@ -827,6 +851,9 @@ func (h *GatewaysHandler) TestConnection(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid gateway ID"})
 		return
 	}
+	if !h.gatewayVisible(c, id) {
+		return
+	}
 
 	// Fetch gateway config
 	var ipAddress string
@@ -868,13 +895,11 @@ func (h *GatewaysHandler) TestConnection(c *gin.Context) {
 		if !strings.Contains(hostPort, ":") {
 			hostPort += ":4840" // default OPC UA port
 		}
-		conn, err := net.DialTimeout("tcp", hostPort, 2*time.Second)
-		if err != nil {
+		if err := deviceReachable(c.Request.Context(), hostPort); err != nil {
 			log.Printf("[GATEWAY] OPC UA connection test failed for %s: %v", hostPort, err)
-			c.JSON(http.StatusOK, gin.H{"success": false, "message": fmt.Sprintf("OPC UA connection failed to %s", hostPort)})
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": unreachableMessage("OPC UA connection failed to "+hostPort, err)})
 			return
 		}
-		conn.Close()
 		c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Successfully connected to OPC UA server at %s", hostPort)})
 		return
 	}
@@ -956,15 +981,42 @@ func (h *GatewaysHandler) TestConnection(c *gin.Context) {
 	target = fmt.Sprintf("%s:%d", ipAddress, port)
 
 	// Try to connect (timeout 2s)
-	conn, err := net.DialTimeout("tcp", target, 2*time.Second)
-	if err != nil {
+	if err := deviceReachable(c.Request.Context(), target); err != nil {
 		log.Printf("[GATEWAY] Connection test failed for %s: %v", target, err)
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": fmt.Sprintf("Connection failed to %s", target)})
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": unreachableMessage("Connection failed to "+target, err)})
 		return
 	}
-	conn.Close()
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Successfully connected to %s", target)})
+}
+
+// deviceReachable opens and closes a TCP connection to a device whose address an
+// organization configured, under the same policy as every other outbound
+// connection of that kind (internal/netguard).
+func deviceReachable(ctx context.Context, hostPort string) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	conn, err := netguard.Default.DialContext(ctx, "tcp", hostPort)
+	if err != nil {
+		return err
+	}
+	return conn.Close()
+}
+
+// unreachableMessage tells an address this server refuses to call apart from
+// a device that does not answer: the first is no fault of the device, and the
+// box in the plant may well reach it.
+func unreachableMessage(message string, err error) string {
+	if netguard.IsBlocked(err) {
+		return "This server does not connect to that address (outbound policy). " +
+			"If the device is on the plant's network, start the gateway and read its health status instead."
+	}
+	return message
+}
+
+func maskedSecretsError(fields []string) string {
+	sort.Strings(fields)
+	return "enter the value of " + strings.Join(fields, ", ") + ": a masked secret cannot be copied"
 }
 
 // BrowseNodes handles POST /api/gateways/{id}/browse
@@ -1025,6 +1077,17 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 		return
 	}
 
+	browseHost := strings.SplitN(strings.TrimPrefix(endpoint, "opc.tcp://"), "/", 2)[0]
+	if _, _, splitErr := net.SplitHostPort(browseHost); splitErr != nil {
+		browseHost += ":4840"
+	}
+	if dialErr := deviceReachable(c.Request.Context(), browseHost); dialErr != nil {
+		log.Printf("[GATEWAY] OPC UA browse: %s not reachable: %v", browseHost, dialErr)
+		c.JSON(http.StatusOK, gin.H{
+			"error": unreachableMessage("Failed to connect to OPC UA server at "+browseHost, dialErr), "nodes": []interface{}{}})
+		return
+	}
+
 	// A temporary client connected as the driver is: the same security, user
 	// and client certificate. Browse used to connect anonymously without
 	// security, so a secured server could be read by the driver and not here.
@@ -1040,6 +1103,7 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 		conn.Identity, conn.ApplicationURI = identity, uri
 	}
 	conn.TrustServer = opcuaclient.TrustOnFirstUse(h.db, id)
+	conn.Dialer = netguard.Default.Dialer(5 * time.Second)
 	client := opcuaclient.NewClient(conn)
 
 	if err := client.Connect(); err != nil {

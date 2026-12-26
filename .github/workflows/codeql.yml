@@ -1,0 +1,75 @@
+name: CodeQL
+
+# Static security analysis of our own code. The dependency scans (ci.yml,
+# security.yml) answer "did we import a known hole"; this one looks for the
+# holes we write: injection, path traversal, weak TLS, secrets in logs,
+# scripts running where they should not.
+#
+# Findings appear under Security > Code scanning, and as a check on the pull
+# request that introduces one. A finding is fixed, or dismissed there with a
+# written reason: the record an IEC 62443-4-1 or CRA assessor asks for.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    # New queries find old bugs.
+    - cron: "40 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: CodeQL ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.language == 'go'
+        with:
+          go-version: "1.27.5"
+          cache: true
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config: |
+            paths-ignore:
+              - "**/*_test.go"
+              - "**/*.test.ts"
+              - "**/*.test.tsx"
+              - "test/**"
+              - "docs/**"
+
+      - name: Build
+        if: matrix.language == 'go'
+        run: go build ./...
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"

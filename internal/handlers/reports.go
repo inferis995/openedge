@@ -12,7 +12,6 @@ package handlers
 
 import (
 	"database/sql"
-	"encoding/csv"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
@@ -109,7 +109,7 @@ func (h *ReportsHandler) HistoryCSV(c *gin.Context) {
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 
-	w := csv.NewWriter(c.Writer)
+	w := csvsafe.NewWriter(c.Writer)
 	defer w.Flush()
 	_ = w.Write([]string{"time_utc", "tag_id", "alias", "code", "gateway", "value"})
 
@@ -174,7 +174,7 @@ func (h *ReportsHandler) AlarmsCSV(c *gin.Context) {
 		fmt.Sprintf("attachment; filename=%q",
 			fmt.Sprintf("alarms-%s.csv", time.Now().UTC().Format("20060102-150405"))))
 	c.Header("Content-Type", "text/csv; charset=utf-8")
-	w := csv.NewWriter(c.Writer)
+	w := csvsafe.NewWriter(c.Writer)
 	defer w.Flush()
 	_ = w.Write([]string{"id", "trigger_utc", "clear_utc", "status", "severity", "type",
 		"message", "tag_alias", "tag_code", "value_at_trigger"})
@@ -247,7 +247,7 @@ func (h *ReportsHandler) AuditCSV(c *gin.Context) {
 		fmt.Sprintf("attachment; filename=%q",
 			fmt.Sprintf("audit-%s.csv", time.Now().UTC().Format("20060102-150405"))))
 	c.Header("Content-Type", "text/csv; charset=utf-8")
-	w := csv.NewWriter(c.Writer)
+	w := csvsafe.NewWriter(c.Writer)
 	defer w.Flush()
 	_ = w.Write([]string{"id", "user_id", "username", "action", "ip", "user_agent", "details", "success", "created_utc"})
 
