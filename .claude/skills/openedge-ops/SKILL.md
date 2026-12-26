@@ -1187,20 +1187,20 @@ Conta le **letture salvate al giorno per tag**, non i tag:
 
 | Letture salvate | Un tag, un anno |
 |---|---|
-| 1 al secondo | circa 500 MB |
-| 1 al minuto | circa 120 MB |
-| 1 ogni 5 minuti | circa 25 MB |
-| 1 ogni 10 minuti (valore fermo) | circa 12 MB |
+| 1 al secondo | circa 450 MB |
+| 1 al minuto | circa 40 MB |
+| 1 ogni 5 minuti | circa 10 MB |
+| 1 ogni 10 minuti (valore fermo) | circa 5 MB |
 | 3 al giorno | meno di 1 MB |
 
-Sotto: circa 180 byte per lettura nei primi 7 giorni, circa 10 dopo la
-compressione, e circa 200 byte per ogni minuto in cui c'è almeno una lettura
-(la sintesi al minuto, che TimescaleDB non comprime): per questo passare da
-una lettura al secondo a una al minuto risparmia quattro volte, non sessanta.
+Sotto: circa 180 byte per lettura nei primi 7 giorni e circa 10 dopo la
+compressione, più la sintesi di ogni minuto in cui c'è almeno una lettura
+(circa 200 byte, circa 50 dopo 7 giorni): per questo passare da una lettura al
+secondo a una al minuto risparmia dieci volte, non sessanta.
 
 Esempio: 300 tag, di cui 200 misure che cambiano ogni minuto, 20 segnali
-salvati ogni secondo e 80 stati → 200 × 120 MB + 20 × 500 MB + 80 × 12 MB ≈
-35 GB all'anno. Lascia libero almeno altrettanto per i backup, che contengono
+salvati ogni secondo e 80 stati → 200 × 40 MB + 20 × 450 MB + 80 × 5 MB ≈
+18 GB all'anno. Lascia libero almeno altrettanto per i backup, che contengono
 lo storico, e per il ripristino, che lo tiene due volte.
 
 Su un impianto già in funzione si misura:
@@ -1272,8 +1272,9 @@ sono in preparazione.
 3. `openedge history events --start today`: il gateway si è scollegato?
 4. `docker compose logs --since 1h engine-historian`: database o broker non
    raggiungibili (le letture aspettano su disco e vengono salvate dopo),
-   letture rifiutate, orologio sbagliato (`wrong_clock`: più di 5 minuti nel
-   futuro o prima del 2000, si usa l'ora di arrivo).
+   letture rifiutate, orologio sbagliato (più di 5 minuti nel futuro o una
+   data impossibile: si usa l'ora di arrivo, metrica `wrong_clock`), letture di
+   un registro più vecchie della conservazione (lasciate fuori, `too_old`).
 
 ---
 
