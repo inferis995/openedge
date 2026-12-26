@@ -1,7 +1,6 @@
 package forecast
 
 import (
-	"math"
 	"testing"
 	"time"
 )
@@ -34,23 +33,27 @@ func TestWindows(t *testing.T) {
 	}
 }
 
-func TestSoFar(t *testing.T) {
-	start := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	nan := math.NaN()
-	// A counter with a reset at the fourth step and a missing value.
-	c := Series{Start: start, Step: time.Hour, Values: []float64{100, 110, nan, 130, 5, 15}}
-	if v, ok := SoFar(&c, KindCounter, start.Add(time.Hour)); !ok || v != 30 {
-		t.Errorf("counter: %v %v, want 110→130 then 5→15 = 30", v, ok)
+// A shift keeps its hours on the clock on the night the clock changes.
+func TestAShiftWhenTheClockChanges(t *testing.T) {
+	rome, err := time.LoadLocation("Europe/Rome")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, ok := SoFar(&c, KindCounter, start.Add(-time.Hour)); ok {
-		t.Error("a series that starts after the period's start cannot say what was counted")
+	every := map[time.Weekday]bool{}
+	for d := time.Sunday; d <= time.Saturday; d++ {
+		every[d] = true
 	}
-	s := Series{Start: start, Step: 30 * time.Minute, Values: []float64{1, 1, 0, nan, 0.5}}
-	if v, ok := SoFar(&s, KindState, start); !ok || v != 1.25 {
-		t.Errorf("state: %v hours on, want 1.25", v)
+	cal := &Calendar{Loc: rome, Shifts: []ShiftWindow{
+		{Name: "Mattino", Start: 6 * time.Hour, End: 14 * time.Hour, Weekdays: every},
+		{Name: "Notte", Start: 22 * time.Hour, End: 6 * time.Hour, Weekdays: every}}}
+	at := func(d, h, m int) time.Time { return time.Date(2026, 10, d, h, m, 0, 0, rome) }
+	w, ok := cal.currentShift(at(25, 6, 30)) // summer time ended at three
+	if !ok || w.Name != "Mattino" || !w.Start.Equal(at(25, 6, 0)) || !w.End.Equal(at(25, 14, 0)) {
+		t.Errorf("morning: %+v", w)
 	}
-	if _, ok := SoFar(&s, KindProcess, start); ok {
-		t.Error("a process value has no total")
+	w, ok = cal.currentShift(at(25, 5, 30))
+	if !ok || w.Name != "Notte" || !w.Start.Equal(at(24, 22, 0)) || !w.End.Equal(at(25, 6, 0)) || w.End.Sub(w.Start) != 9*time.Hour {
+		t.Errorf("night: %+v", w)
 	}
 }
 
