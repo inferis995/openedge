@@ -279,7 +279,7 @@ export default function NcDetail({ id, currency = 'EUR' }: { id: number; currenc
                                     <TableCell className="font-medium">{t(`qnc.decision_name.${l.decision}`)}</TableCell>
                                     <TableCell className="text-right"><span>{fmtNum(l.qty, 2)} <span className="text-muted-foreground">{nc.uom}</span></span></TableCell>
                                     <TableCell className="text-right">{money(l.cost, currency, lang)}</TableCell>
-                                    <TableCell className={l.notes ? undefined : 'max-sm:hidden!'}>{l.notes}</TableCell>
+                                    <TableCell>{l.notes}</TableCell>
                                 </TableRow>
                             ))}</TableBody>
                         </Table>
@@ -334,7 +334,7 @@ export default function NcDetail({ id, currency = 'EUR' }: { id: number; currenc
                     </div>
                     {next('reject')}
                     {next('close')}
-                    {propose && nc.status === 'open' && <Button variant="outline" onClick={() => setDisposing(true)}>{t('qnc.dispose')}</Button>}
+                    {propose && main !== 'propose' && nc.status !== 'disposition' && <Button variant="outline" onClick={() => setDisposing(true)}>{t('qnc.dispose')}</Button>}
                     {main && (
                         <Button className="max-sm:order-first max-sm:basis-full" disabled={act.isPending} onClick={() => (main === 'propose' ? setDisposing(true) : run(main))}>
                             {main === 'propose' ? t('qnc.dispose') : t(`qnc.act.${main}`)}

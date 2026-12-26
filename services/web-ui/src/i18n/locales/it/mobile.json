@@ -42,7 +42,7 @@
       "no_unacked": "Nessun allarme da riconoscere.",
       "unacked_one": "{{count}} allarme da riconoscere ({{critical}} critici)",
       "unacked_other": "{{count}} allarmi da riconoscere ({{critical}} critici)",
-      "acked": "riconosciuto",
+      "acked": "confermato",
       "favorite_values": "Valori preferiti",
       "manage": "Gestisci",
       "no_favorites": "Ancora nessun preferito",

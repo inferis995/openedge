@@ -163,9 +163,10 @@ function NewLoginDialog({ busy, onClose, onCreate }: { busy: boolean; onClose: (
     const [description, setDescription] = useState('');
     // Optional operator-chosen secret (12+ characters); empty: the server makes one.
     const [password, setPassword] = useState('');
+    const tooShort = password !== '' && password.trim().length < 12;
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        if (description.trim()) onCreate({ description, password });
+        if (description.trim() && !tooShort) onCreate({ description, password });
     };
     return (
         <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
@@ -183,7 +184,7 @@ function NewLoginDialog({ busy, onClose, onCreate }: { busy: boolean; onClose: (
                     </Field>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                        <Button type="submit" disabled={!description.trim() || busy}>{t('mqttClients.create')}</Button>
+                        <Button type="submit" disabled={!description.trim() || tooShort || busy}>{t('mqttClients.create')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -53,7 +53,7 @@
         "settings_title": "Voci automatiche",
         "settings_hint": "Cosa il giornale scrive da solo.",
         "auto": {
-            "auto_alarm_ack": "Allarmi riconosciuti",
+            "auto_alarm_ack": "Allarmi confermati",
             "auto_critical": "Allarmi critici",
             "auto_interlocks": "Interblocchi: scatti, bypass, reset",
             "auto_writes": "Scritture manuali e ricette caricate",

@@ -198,7 +198,7 @@ func TestAutoEntriesFromAuditAndAlarms(t *testing.T) {
 	uid := 3
 	in := AutoFromAudit(&st, &AuditRecord{Seq: 42, At: time.Now(), UserID: &uid, Username: "mario", Action: "tag.write",
 		Details: map[string]interface{}{"tag_id": 5.0, "code": "SP1", "value": 12.5}})
-	if in == nil || in.Source != "audit:42" || in.Category != "evento" || len(in.Links) != 1 || !strings.Contains(in.Text, "SP1") {
+	if in == nil || in.Source != "audit:42" || in.Category != "evento" || len(in.Links) != 1 || in.Text != "Scrittura manuale: SP1, valore 12,5 (mario)" {
 		t.Fatalf("manual write: %+v", in)
 	}
 	// A rule's write (no user) is not a manual write.
@@ -228,6 +228,8 @@ func TestFollowerWritesAutomaticEntriesOnce(t *testing.T) {
 			user_id INT, username TEXT, action TEXT, details JSONB, success BOOLEAN)`,
 		`CREATE TABLE alarm_events (id SERIAL, tag_id INT, alarm_type TEXT, severity TEXT, message TEXT, trigger_time TIMESTAMPTZ,
 			clear_time TIMESTAMPTZ, ack_time TIMESTAMPTZ, bg_ack_user TEXT, ack_comment TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE interlocks (id INT PRIMARY KEY, name TEXT)`,
+		`INSERT INTO interlocks VALUES (2, 'Blocco pompa')`,
 		`INSERT INTO audit_logs (org_id, chain_seq, user_id, username, action, details, success) VALUES (1, 1, 3, 'mario', 'tag.write', '{"tag_id": 1}', true)`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err != nil {
@@ -275,6 +277,12 @@ func TestFollowerWritesAutomaticEntriesOnce(t *testing.T) {
 	want := "alarm:1:raise alarm:1:ack audit:2 audit:4" // in the order they happened
 	if strings.Join(sources, " ") != want {
 		t.Fatalf("automatic entries %v, want %s", sources, want)
+	}
+	if got := list[1].Text; !strings.HasPrefix(got, "Allarme confermato: ") {
+		t.Errorf("confirmation: %q", got)
+	}
+	if got, want := list[3].Text, "Bypass interblocco: Blocco pompa, motivo: taratura (mario)"; got != want {
+		t.Errorf("bypass %q, want %q", got, want)
 	}
 	if res, _ := s.Verify(ctx, 1); !res.OK {
 		t.Fatalf("chain: %+v", res)

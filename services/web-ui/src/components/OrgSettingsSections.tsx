@@ -173,7 +173,7 @@ function ApiKeysSection({ org }: { org: Org }) {
     );
 }
 
-/** Asks the name, then shows the key once: only its button closes it, a click outside would lose it. */
+/** Asks the name, then shows the key once: only its buttons close it, a click outside or Escape would lose it. */
 function NewKeyDialog({ org, onClose }: { org: Org; onClose: () => void }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
@@ -186,7 +186,7 @@ function NewKeyDialog({ org, onClose }: { org: Org; onClose: () => void }) {
     const made = create.data?.key;
     return (
         <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-            <DialogContent onInteractOutside={(e) => { if (made) e.preventDefault(); }}>
+            <DialogContent onInteractOutside={(e) => { if (made) e.preventDefault(); }} onEscapeKeyDown={(e) => { if (made) e.preventDefault(); }}>
                 <DialogHeader>
                     <DialogTitle>{made ? t('orgInfra.key_ready') : t('orgInfra.key_create_title')}</DialogTitle>
                     <DialogDescription>{made ? t('orgInfra.key_save_now') : t('orgInfra.key_create_desc')}</DialogDescription>
@@ -365,7 +365,7 @@ function NewWebhookDialog({ org, onClose, onCreated }: { org: Org; onClose: () =
     if (secret) {
         return (
             <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-                <DialogContent onInteractOutside={(e) => e.preventDefault()}>
+                <DialogContent onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
                     <DialogHeader>
                         <DialogTitle>{t('orgInfra.wh_secret_title')}</DialogTitle>
                         <DialogDescription>

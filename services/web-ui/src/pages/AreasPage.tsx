@@ -137,7 +137,7 @@ const AreasPage = () => {
             <PageHeader
                 title={t('nav.areas')}
                 description={t('areas.subtitle')}
-                actions={isAdmin() && (areas.length > 0 || sites.length === 0) && (
+                actions={isAdmin() && areas.length > 0 && (
                     <Button onClick={openCreate}><Plus size={16} aria-hidden /> {t('areas.add')}</Button>
                 )}
             />
