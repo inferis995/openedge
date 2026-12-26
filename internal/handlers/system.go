@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/commands"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
@@ -41,20 +42,18 @@ func (h *SystemHandler) upsertSetting(key, value string) error {
 
 // SystemHandler handles system-level HTTP requests
 type SystemHandler struct {
-	db             *sql.DB
-	mqttClient     MQTTClient // Use same interface as GatewaysHandler
-	redisClient    RedisClient
-	settingsMgr    *settings.Manager
-	historyHandler *HistoryHandler
+	db          *sql.DB
+	mqttClient  MQTTClient // Use same interface as GatewaysHandler
+	redisClient RedisClient
+	settingsMgr *settings.Manager
 }
 
 // NewSystemHandler creates a new system handler
-func NewSystemHandler(db *sql.DB, mqttClient MQTTClient, settingsMgr *settings.Manager, historyHandler *HistoryHandler) *SystemHandler {
+func NewSystemHandler(db *sql.DB, mqttClient MQTTClient, settingsMgr *settings.Manager) *SystemHandler {
 	return &SystemHandler{
-		db:             db,
-		mqttClient:     mqttClient,
-		settingsMgr:    settingsMgr,
-		historyHandler: historyHandler,
+		db:          db,
+		mqttClient:  mqttClient,
+		settingsMgr: settingsMgr,
 	}
 }
 
@@ -97,78 +96,90 @@ type ConfigExport struct {
 	Tags          []models.Tag          `json:"tags"`
 }
 
-// ExportConfig dumps the entire database configuration to JSON
+// ExportConfig dumps the configuration to JSON: the caller's organization, or
+// every organization for a global admin. Passwords and other secrets of the
+// gateways are masked, as everywhere in the API: a full copy of the
+// installation is a backup, not this file.
 func (h *SystemHandler) ExportConfig(c *gin.Context) {
+	org, ok := resolveTargetOrg(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
 	var config ConfigExport
-
-	// Fetch organizations
-	rows, err := h.db.Query("SELECT id, name, created_at FROM organizations ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch organizations"})
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var org models.Organization
-		if err := rows.Scan(&org.ID, &org.Name, &org.CreatedAt); err == nil {
-			config.Organizations = append(config.Organizations, org)
-		}
+	fail := func(what string, err error) {
+		log.Printf("[SYSTEM] config export: %s: %v", what, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch " + what})
 	}
 
-	// Fetch sites
-	rows2, err := h.db.Query("SELECT id, org_id, name, created_at FROM sites ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch sites"})
-		return
-	}
-	defer rows2.Close()
-	for rows2.Next() {
-		var site models.Site
-		if err := rows2.Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt); err == nil {
-			config.Sites = append(config.Sites, site)
+	// each runs a query and hands every row to scan; a row that cannot be read
+	// fails the export: a file that silently misses a part is worse than none.
+	each := func(query string, scan func(*sql.Rows) error) error {
+		rows, err := h.db.QueryContext(ctx, query, org)
+		if err != nil {
+			return err
 		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			if err := scan(rows); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
 	}
 
-	// Fetch areas
-	rows3, err := h.db.Query("SELECT id, site_id, name, created_at FROM areas ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch areas"})
+	if err := each(`SELECT id, name, created_at FROM organizations
+		WHERE ($1::int IS NULL OR id = $1) ORDER BY id`, func(r *sql.Rows) error {
+		var o models.Organization
+		err := r.Scan(&o.ID, &o.Name, &o.CreatedAt)
+		config.Organizations = append(config.Organizations, o)
+		return err
+	}); err != nil {
+		fail("organizations", err)
 		return
 	}
-	defer rows3.Close()
-	for rows3.Next() {
-		var area models.Area
-		if err := rows3.Scan(&area.ID, &area.SiteID, &area.Name, &area.CreatedAt); err == nil {
-			config.Areas = append(config.Areas, area)
-		}
-	}
-
-	// Fetch gateways
-	rows4, err := h.db.Query("SELECT id, area_id, name, driver_type, connection_config, scan_rate_ms, enabled, created_at FROM gateways ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch gateways"})
+	if err := each(`SELECT id, org_id, name, created_at FROM sites
+		WHERE ($1::int IS NULL OR org_id = $1) ORDER BY id`, func(r *sql.Rows) error {
+		var s models.Site
+		err := r.Scan(&s.ID, &s.OrgID, &s.Name, &s.CreatedAt)
+		config.Sites = append(config.Sites, s)
+		return err
+	}); err != nil {
+		fail("sites", err)
 		return
 	}
-	defer rows4.Close()
-	for rows4.Next() {
-		var gw models.Gateway
-		if err := rows4.Scan(&gw.ID, &gw.AreaID, &gw.Name, &gw.DriverType, &gw.ConnectionConfig, &gw.ScanRateMs, &gw.Enabled, &gw.CreatedAt); err == nil {
-			config.Gateways = append(config.Gateways, gw)
-		}
-	}
-
-	// Fetch tags (using correct column names from model)
-	rows5, err := h.db.Query("SELECT id, gateway_id, code, alias, data_type, historize, historize_deadband, created_at FROM tags ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch tags"})
+	if err := each(`SELECT a.id, a.site_id, a.name, a.created_at FROM areas a JOIN sites s ON s.id = a.site_id
+		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY a.id`, func(r *sql.Rows) error {
+		var a models.Area
+		err := r.Scan(&a.ID, &a.SiteID, &a.Name, &a.CreatedAt)
+		config.Areas = append(config.Areas, a)
+		return err
+	}); err != nil {
+		fail("areas", err)
 		return
 	}
-	defer rows5.Close()
-	for rows5.Next() {
-		var tag models.Tag
-		if err := rows5.Scan(&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType, &tag.Historize, &tag.HistorizeDeadband, &tag.CreatedAt); err == nil {
-			config.Tags = append(config.Tags, tag)
-		}
+	if err := each(`SELECT g.id, g.area_id, g.name, g.driver_type, g.connection_config, g.scan_rate_ms, g.enabled, g.created_at
+		FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
+		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY g.id`, func(r *sql.Rows) error {
+		var g models.Gateway
+		err := r.Scan(&g.ID, &g.AreaID, &g.Name, &g.DriverType, &g.ConnectionConfig, &g.ScanRateMs, &g.Enabled, &g.CreatedAt)
+		g.ConnectionConfig = g.ConnectionConfig.Masked()
+		config.Gateways = append(config.Gateways, g)
+		return err
+	}); err != nil {
+		fail("gateways", err)
+		return
+	}
+	if err := each(`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.created_at
+		FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
+		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY t.id`, func(r *sql.Rows) error {
+		var t models.Tag
+		err := r.Scan(&t.ID, &t.GatewayID, &t.Code, &t.Alias, &t.DataType, &t.Historize, &t.HistorizeDeadband, &t.CreatedAt)
+		config.Tags = append(config.Tags, t)
+		return err
+	}); err != nil {
+		fail("tags", err)
+		return
 	}
 
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=edge-config-%s.json", time.Now().Format("2006-01-02")))
@@ -280,13 +291,21 @@ type UpdateSettingsRequest struct {
 	MQTTUsername            *string `json:"mqtt_username"`
 	MQTTPassword            *string `json:"mqtt_password"`
 	MQTTClientID            *string `json:"mqtt_client_id"`
-	DBRetentionDays         *int    `json:"db_retention_days"`
-	CloudSyncEnabled        *bool   `json:"cloud_sync_enabled"`
-	CloudMqttHost           *string `json:"cloud_mqtt_host"`
-	CloudMqttPort           *int    `json:"cloud_mqtt_port"`
-	CloudMqttUsername       *string `json:"cloud_mqtt_username"`
-	CloudMqttPassword       *string `json:"cloud_mqtt_password"`
-	CloudMqttTopic          *string `json:"cloud_mqtt_topic"`
+	// How many days of process history are kept (0 = for ever), the only
+	// setting for it. A shorter window deletes data for good, so it is refused
+	// with 409 until ConfirmRetentionReduction says somebody meant it.
+	HistorianRetentionDays    *int `json:"historian_retention_days"`
+	ConfirmRetentionReduction bool `json:"confirm_retention_reduction"`
+	// Ignored. The System page used to send it with every save, and it cut the
+	// history to that many days; a page still open in a browser keeps sending
+	// it (internal/db/retention.go).
+	DBRetentionDays   *int    `json:"db_retention_days"`
+	CloudSyncEnabled  *bool   `json:"cloud_sync_enabled"`
+	CloudMqttHost     *string `json:"cloud_mqtt_host"`
+	CloudMqttPort     *int    `json:"cloud_mqtt_port"`
+	CloudMqttUsername *string `json:"cloud_mqtt_username"`
+	CloudMqttPassword *string `json:"cloud_mqtt_password"`
+	CloudMqttTopic    *string `json:"cloud_mqtt_topic"`
 	// Organizations that accept writes from the cloud broker; see
 	// CloudWriteOrgsSetting. Nil leaves the list as it is, [] empties it.
 	CloudWriteOrgIDs *[]int `json:"cloud_write_org_ids"`
@@ -341,6 +360,11 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	var req UpdateSettingsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
+		return
+	}
+
+	// First of all, so that a refused retention leaves nothing half saved.
+	if !h.updateRetention(c, &req) {
 		return
 	}
 
@@ -493,23 +517,6 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		}
 	}
 
-	// Handle DB Retention Days setting
-	if req.DBRetentionDays != nil {
-		if *req.DBRetentionDays < 0 || *req.DBRetentionDays > 3650 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "db_retention_days must be between 0 and 3650"})
-			return
-		}
-		if err := h.upsertSetting("db_retention_days", fmt.Sprintf("%d", *req.DBRetentionDays)); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update db_retention_days"})
-			return
-		}
-
-		// Apply the new retention policy immediately
-		if h.historyHandler != nil {
-			go h.historyHandler.InitializeRetentionPolicy()
-		}
-	}
-
 	// Handle Cloud Sync Enabled
 	if req.CloudSyncEnabled != nil {
 		val := "false"
@@ -613,6 +620,46 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Settings updated successfully"})
+}
+
+// updateRetention applies historian_retention_days when the request carries
+// it. false means the response has been written.
+func (h *SystemHandler) updateRetention(c *gin.Context, req *UpdateSettingsRequest) bool {
+	if req.DBRetentionDays != nil {
+		log.Printf("[SETTINGS] db_retention_days (%d) ignored: the history window is historian_retention_days", *req.DBRetentionDays)
+	}
+	if req.HistorianRetentionDays == nil {
+		return true
+	}
+	days := *req.HistorianRetentionDays
+	if days < 0 || days > db.MaxHistorianRetentionDays {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": fmt.Sprintf("historian_retention_days must be between 0 and %d", db.MaxHistorianRetentionDays),
+		})
+		return false
+	}
+	current, err := db.HistorianRetentionDays(c.Request.Context(), h.db)
+	if err != nil {
+		log.Printf("[SETTINGS] retention: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read historian_retention_days"})
+		return false
+	}
+	if db.ShorterRetention(current, days) && !req.ConfirmRetentionReduction {
+		c.JSON(http.StatusConflict, gin.H{
+			"error": fmt.Sprintf("Keeping %d days instead of %d deletes the older history for good: "+
+				"repeat with confirm_retention_reduction", days, current),
+			"code":         "retention_reduction_unconfirmed",
+			"current_days": current,
+			"new_days":     days,
+		})
+		return false
+	}
+	if err := db.SetHistorianRetention(c.Request.Context(), h.db, days); err != nil {
+		log.Printf("[SETTINGS] retention: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update historian_retention_days"})
+		return false
+	}
+	return true
 }
 
 // GetMetrics returns publish metrics

@@ -1,5 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap')
-layer(base);
+/* Served with the application: no browser calls a font service, and a plant
+   without internet gets the same type. */
+@import '@fontsource-variable/inter' layer(base);
 
 @import 'tailwindcss';
 
@@ -8,7 +9,7 @@ layer(base);
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --font-sans: Inter, sans-serif;
+  --font-sans: 'Inter Variable', Inter, sans-serif;
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));

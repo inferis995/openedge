@@ -3,7 +3,6 @@ package handlers
 import (
 	"bytes"
 	"database/sql"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +21,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/retention"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/signer"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/validation"
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
@@ -138,7 +138,7 @@ func (h *ComplianceHandler) AuditExport(c *gin.Context) {
 		return
 	}
 	var b bytes.Buffer
-	w := csv.NewWriter(&b)
+	w := csvsafe.NewWriter(&b)
 	_ = w.Write([]string{"seq", "id", "time", "user_id", "username", "action", "ip_address", "success", "pre_existing", "details", "prev_hash", "hash"})
 	for i := range all {
 		e := &all[i]
@@ -709,7 +709,7 @@ func (h *ComplianceHandler) ExportSignatures(c *gin.Context) {
 		return
 	}
 	var b bytes.Buffer
-	w := csv.NewWriter(&b)
+	w := csvsafe.NewWriter(&b)
 	_ = w.Write([]string{"id", "printed_name", "username", "meaning", "signed_at_utc", "local_time", "time_zone", "action",
 		"record_type", "record_id", "record_sha256", "reason", "mfa", "manifest"})
 	for i := range list {

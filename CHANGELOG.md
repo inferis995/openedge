@@ -21,6 +21,36 @@ How this file is kept (docs/development/RELEASES.md):
 
 ## [Unreleased]
 
+### Security
+
+- **Stricter access checks.** The update is recommended for every
+  installation. The details are published with the release's advisory.
+
+- **Passwords of the gateways are no longer shown.** Passwords, passphrases,
+  tokens and SNMP communities of a gateway's connection come back from the API
+  as `********`, in the pages and in the configuration export. Saving them
+  back unchanged keeps the stored value. A configuration copied into a new
+  gateway needs its passwords typed again (`400` names the fields).
+
+- **The web pages have a Content Security Policy** and the usual protective
+  headers: scripts only from OpenEdge itself. Imported HTML widgets keep
+  working, in a frame of their own without access to the session. The
+  interface's font is now part of the application: browsers no longer ask
+  Google Fonts for it, which also makes it right on a plant without internet.
+
+- **Exports are text to a spreadsheet.** In every CSV, what a spreadsheet would
+  read as a formula gets an apostrophe in front, also where a program with
+  another list separator would cut the cell; numbers are untouched, and the tag
+  import removes the apostrophe it wrote.
+
+- **Every image is signed and has its SBOM**, the passive OT sensor and the
+  forecaster included, and the CLI is among the release's files. An image with
+  a known critical vulnerability that has a fix is not published, and a release
+  starts only from a commit whose checks passed. The code goes through static
+  analysis (CodeQL, gosec) and a search for secrets at every change; the nightly
+  scan covers the images of others (PostgreSQL, Mosquitto, Redis, Grafana…)
+  ([docs/development/DEPENDENCY-SECURITY.md](docs/development/DEPENDENCY-SECURITY.md)).
+
 ### Fixed
 
 - **PDF report tables no longer cut a name or a header when there is room.**
@@ -34,6 +64,19 @@ How this file is kept (docs/development/RELEASES.md):
   `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
   `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
   for.
+
+- **History is no longer cut to 90 days by mistake.** Two settings drove the
+  same clean-up of `tag_history`. The **System** page sent the older one
+  (`db_retention_days`, 90 days by default) on every save, whatever had been
+  changed, and it was also applied for a moment at every start: in both cases
+  values older than 90 days could be deleted even with a retention of 365
+  days. There is now one setting, `historian_retention_days`. The first start
+  after the update keeps the longer of the two values. Making the retention
+  shorter now asks for confirmation, both in the page and in the API
+  (`409 retention_reduction_unconfirmed` without
+  `"confirm_retention_reduction": true`), because it deletes data. The 1-hour
+  averages are kept three times longer than the raw values.
+
 - **`openedge mcp` over stdio now works with standard MCP clients.** It wrote
   each reply with an LSP-style `Content-Length` header, which MCP clients do
   not read: the official SDKs never got past `initialize`. Replies are now one
@@ -119,6 +162,30 @@ How this file is kept (docs/development/RELEASES.md):
   moved to a machine without counters is counted by hand. Operations moved
   before the upgrade and not started yet get the right counters when the
   machine is given its own, or when a plan is published again.
+
+- **A reverse proxy on another machine must be listed in `TRUSTED_PROXIES`.**
+  The client's address (login and API limits, audit log) is now the one that
+  connects to OpenEdge; `X-Forwarded-For` is believed only from the proxies of
+  the stack, from the server itself and from those listed. With a company proxy
+  or load balancer in front, set its address: otherwise all its users count as
+  one client, and share one limit. Caddy (`make onprem-tls`) and the Traefik of
+  `docker-compose.vps.yml` read the same setting
+  ([docs/deploy/ONPREM_OPERATOR_GUIDE.md](docs/deploy/ONPREM_OPERATOR_GUIDE.md)).
+
+- **Other sites that show OpenEdge inside a page of theirs** (an intranet
+  portal, a kiosk) must be listed in `FRAME_ANCESTORS`.
+
+- **Connection test and OPC UA browse follow the outbound policy.** On a shared
+  server (`docker-compose.vps.yml`, `docker-compose.coolify.yml`) private
+  addresses are refused, as for webhooks and connectors. A cloud server that
+  reaches a plant over a VPN lists its network in `OPENEDGE_OUTBOUND_ALLOW`,
+  for example `10.8.0.0/24`. Drivers are not affected, and neither is an
+  on-prem server.
+
+- **Remote updates of an edge box need its organization.** A box obeys an
+  update command only for its own organization, as it already did for restarts:
+  set `ORG_ID` in its `.env` if it is empty. Boxes installed from
+  *Edge agents* have it.
 
 - **`openedge mcp` starts in code mode.** An agent now sees two tools,
   `search` and `execute`, instead of about 300, and `execute` only reads.

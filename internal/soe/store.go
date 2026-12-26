@@ -3,7 +3,6 @@ package soe
 import (
 	"context"
 	"database/sql"
-	"encoding/csv"
 	"errors"
 	"io"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -181,7 +181,7 @@ func what(e *Event) string {
 
 // WriteCSV writes the sequence as CSV.
 func WriteCSV(w io.Writer, list []Event, loc *time.Location) error {
-	cw := csv.NewWriter(w)
+	cw := csvsafe.NewWriter(w)
 	if err := cw.Write([]string{"burst", "first_out", "ts", "time_source", "delta_ms", "received_at", "kind", "site", "area", "gateway",
 		"protocol", "tag_id", "tag", "event", "value", "previous", "quality"}); err != nil {
 		return err

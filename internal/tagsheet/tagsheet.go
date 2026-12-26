@@ -29,6 +29,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 // Field is a column the importer understands.
@@ -288,7 +290,7 @@ func fromRecords(records [][]string) *Sheet {
 		cell := map[Field]string{}
 		for j, f := range cols {
 			if f != "" && j < len(rec) {
-				cell[f] = strings.TrimSpace(rec[j])
+				cell[f] = csvsafe.Raw(strings.TrimSpace(rec[j]))
 			}
 		}
 		s.readRow(&row, cell)

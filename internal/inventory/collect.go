@@ -3,12 +3,13 @@ package inventory
 import (
 	"context"
 	"database/sql"
-	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 // Device is one gateway as it appears in the inventory.
@@ -127,7 +128,7 @@ func WriteCSV(w io.Writer, devices []Device) error {
 		return err
 	}
 
-	cw := csv.NewWriter(w)
+	cw := csvsafe.NewWriter(w)
 	cw.Comma = ';'
 
 	if err := cw.Write(csvHeader); err != nil {

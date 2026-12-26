@@ -10,7 +10,7 @@ const req = (url: string, mode = 'cors', method = 'GET', auth = false) => ({
 describe('service worker routing', () => {
     it('never answers the API or the server paths', () => {
         for (const p of ['/api/alarms/active', '/api/ws/x', '/oauth/authorize', '/.well-known/openid-configuration',
-            '/health', '/ready', '/mqtt', '/swagger/index.html', '/metrics']) {
+            '/health', '/ready', '/mqtt', '/swagger/index.html', '/metrics', '/widget-frame.html']) {
             expect(isNetworkOnly(p)).toBe(true);
             expect(routeRequest(req(ORIGIN + p, 'navigate'), ORIGIN, PRECACHED)).toBe('network');
         }
@@ -23,6 +23,11 @@ describe('service worker routing', () => {
         expect(routeRequest(req(ORIGIN + '/m?source=pwa', 'navigate'), ORIGIN, PRECACHED)).toBe('shell');
         expect(routeRequest(req(ORIGIN + '/assets/index-abc.js'), ORIGIN, PRECACHED)).toBe('precache');
         expect(routeRequest(req(ORIGIN + '/assets/other.js'), ORIGIN, PRECACHED)).toBe('network');
+    });
+
+    it('asks the server when another site shows the app in a frame', () => {
+        expect(routeRequest({ ...req(ORIGIN + '/synoptics/1', 'navigate'), destination: 'document' }, ORIGIN, PRECACHED)).toBe('shell');
+        expect(routeRequest({ ...req(ORIGIN + '/synoptics/1', 'navigate'), destination: 'iframe' }, ORIGIN, PRECACHED)).toBe('network');
     });
 
     it('leaves writes, other origins and credentialed requests to the network', () => {

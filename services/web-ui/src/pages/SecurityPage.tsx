@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { OutboundPolicyCard } from '@/components/settings/OutboundPolicyCard';
+import { toCsv } from '@/lib/csv';
 
 function timeAgo(dateStr: string): string {
     const now = new Date();
@@ -126,7 +127,7 @@ const SecurityPage = () => {
             e.resource ?? '',
             new Date(e.created_at).toLocaleString(i18n.language),
         ]);
-        const csv = [headers, ...rows].map(r => r.map(f => `"${f}"`).join(',')).join('\n');
+        const csv = toCsv([headers, ...rows]);
         const blob = new Blob([csv], { type: 'text/csv' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

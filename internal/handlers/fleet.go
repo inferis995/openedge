@@ -176,11 +176,38 @@ func (h *FleetHandler) UpdateEdge(c *gin.Context) {
 	})
 }
 
-// GetUserPermissions handles GET /api/users/:id/permissions.
-func (h *FleetHandler) GetUserPermissions(c *gin.Context) {
+// permissionsTarget is the user of /api/users/:id/permissions, when the caller
+// may manage them: a global admin any user, an organization's admin only the
+// users of that organization. It answers the request itself when not.
+func (h *FleetHandler) permissionsTarget(c *gin.Context) (int, bool) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user id"})
+		return 0, false
+	}
+	scope, ok := resolveTargetOrg(c)
+	if !ok {
+		return 0, false
+	}
+	var found bool
+	if err := h.db.QueryRowContext(c.Request.Context(),
+		`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND ($2::int IS NULL OR org_id = $2))`,
+		userID, scope).Scan(&found); err != nil {
+		log.Printf("[fleet] permissions: reading user %d: %v", userID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "db error"})
+		return 0, false
+	}
+	if !found {
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		return 0, false
+	}
+	return userID, true
+}
+
+// GetUserPermissions handles GET /api/users/:id/permissions.
+func (h *FleetHandler) GetUserPermissions(c *gin.Context) {
+	userID, ok := h.permissionsTarget(c)
+	if !ok {
 		return
 	}
 
@@ -213,9 +240,8 @@ func (h *FleetHandler) GetUserPermissions(c *gin.Context) {
 
 // UpdateUserPermissions handles PUT /api/users/:id/permissions.
 func (h *FleetHandler) UpdateUserPermissions(c *gin.Context) {
-	userID, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user id"})
+	userID, ok := h.permissionsTarget(c)
+	if !ok {
 		return
 	}
 
@@ -235,7 +261,7 @@ func (h *FleetHandler) UpdateUserPermissions(c *gin.Context) {
 		return
 	}
 
-	_, err = h.db.ExecContext(c.Request.Context(), `
+	_, err := h.db.ExecContext(c.Request.Context(), `
 		INSERT INTO role_permissions
 			(user_id, can_write_tags, can_ack_alarms, can_export_data, can_export_config, can_manage_recipes,
 			 can_manage_shifts, can_view_audit, can_download_installer, can_manage_reports, updated_at)

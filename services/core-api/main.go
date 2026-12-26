@@ -473,10 +473,7 @@ func main() {
 	// Create history handler with PostgreSQL (no InfluxDB)
 	historyHandler := handlers.NewHistoryHandler(database)
 
-	// Initialize TimescaleDB retention policies based on global settings
-	historyHandler.InitializeRetentionPolicy()
-
-	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr, historyHandler)
+	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr)
 	mqttClientsHandler := handlers.NewMQTTExternalClientsHandler(database, dynsecClient)
 	// Typed-nil guard: a nil *redis.Client inside the interface would pass
 	// the nil check and panic on first Get — attach only when connected.
@@ -1642,7 +1639,7 @@ func main() {
 
 		// Fleet status (global admin only — spans all orgs).
 		fleetGlobal := api.Group("/fleet")
-		fleetGlobal.Use(middleware.RequireAuth, middleware.RequireRole(models.RoleAdmin))
+		fleetGlobal.Use(middleware.RequireAuth, middleware.RequireGlobalAdmin())
 		{
 			fleetGlobal.GET("/status", fleetHandler.GetFleetStatus)
 		}
@@ -1760,20 +1757,15 @@ func main() {
 	// Start background DB metrics collector (updates gauges every minute).
 	telemetry.StartDBMetricsCollector(database)
 
-	// Start historian retention worker
-	retentionDays := 365
-	var historianRetentionVal string
-	if err := database.QueryRowContext(context.Background(),
-		`SELECT value FROM global_settings WHERE key = 'historian_retention_days'`).Scan(&historianRetentionVal); err == nil {
-		if n, err := strconv.Atoi(historianRetentionVal); err == nil {
-			retentionDays = n
-		}
+	// Hand ageing and compression to TimescaleDB where it is available, on the
+	// configured window (internal/db/retention.go), at every start so that the
+	// policies always match the setting.
+	if days, err := db.ApplyHistorianRetention(context.Background(), database); err != nil {
+		slog.Error("history retention left as it is: the configured window could not be read", "error", err)
+	} else {
+		slog.Info("history retention applied", "days", days)
 	}
-	// Hand ageing and compression to TimescaleDB where it is available. Called
-	// after the retention window is read, because the policies encode it — and
-	// re-applied on every start so a changed setting actually takes effect.
-	db.EnsureRetentionPolicies(database, retentionDays)
-	db.StartHistorianRetentionWorker(database, retentionDays)
+	db.StartHistorianRetentionWorker(database)
 	db.StartOAuthCleanupWorker(database)
 
 	// Start InfluxDB v2 push connector (no-op if influx_enabled=false in settings).
@@ -1859,7 +1851,7 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 	// sys/health/{org}/{gateway} at once; understanding only the newer one
 	// would show every not-yet-updated gateway as never having reported, which
 	// looks exactly like a plant that has gone dark.
-	_, gatewayID, ok := topics.ParseHealth(topic)
+	orgID, gatewayID, ok := topics.ParseHealth(topic)
 	if !ok {
 		log.Printf("Invalid health topic format: %s", topic)
 		return
@@ -1869,6 +1861,15 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 	if !ok {
 		log.Printf("Invalid health status payload: %s", string(payload))
 		return
+	}
+
+	// The organization is the part of the topic the broker checks: a gateway
+	// reports only under its own.
+	if orgID > 0 && db != nil {
+		if err := gatewayOfOrg(context.Background(), db, gatewayID, orgID); err != nil {
+			log.Printf("[HEALTH] %s ignored: %v", topic, err)
+			return
+		}
 	}
 
 	// Data freshness gates the dot the inventory paints: a driver that is
@@ -2094,8 +2095,14 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 	}
 
 	eventTime := time.UnixMilli(event.Timestamp)
+	ref, err := resolveAlarmRef(context.Background(), db, topic, event.TagID, event.DefinitionID, event.EventID)
+	if err != nil {
+		log.Printf("[ALARM] event on %s ignored: %v", topic, err)
+		return
+	}
+	event.DefinitionID = ref.definitionID
 	// alarmID is the alarm_events row this event refers to, whoever wrote it.
-	insertedID := event.EventID
+	insertedID := ref.eventID
 
 	// Two kinds of publishers land on sys/alarms and they must be persisted
 	// differently:
@@ -2111,7 +2118,7 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 				INSERT INTO alarm_events
 					(tag_id, definition_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
 				VALUES
-					($1, $2, $3, $4, $5, $6, $7, $8)
+					($1, NULLIF($2, 0), $3, $4, $5, $6, $7, $8)
 				RETURNING id
 			`, event.TagID, event.DefinitionID, "ACTIVE", event.AlarmType, event.Severity, event.Message, event.ValueAtTrigger, eventTime).
 				Scan(&insertedID)
@@ -2119,17 +2126,11 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 				log.Printf("[ALARM] Failed to insert trigger event: %v", err)
 			}
 		} else if event.Status == "CLEARED" {
-			err := db.QueryRowContext(context.Background(), `
-				UPDATE alarm_events
-				SET status = 'CLEARED', clear_time = $1
-				WHERE definition_id = $2
-				  AND tag_id = $3
-				  AND clear_time IS NULL
-				RETURNING id
-			`, eventTime, event.DefinitionID, event.TagID).Scan(&insertedID)
-			if err != nil && err != sql.ErrNoRows {
+			id, err := clearAlarm(context.Background(), db, event.TagID, event.DefinitionID, event.AlarmType, eventTime)
+			if err != nil {
 				log.Printf("[ALARM] Failed to update clear event: %v", err)
 			}
+			insertedID = id
 		}
 	}
 

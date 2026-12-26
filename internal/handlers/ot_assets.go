@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/assessment"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
@@ -369,7 +369,7 @@ func (h *OTAssetsHandler) Export(c *gin.Context) {
 	it := c.Query("lang") != "en"
 	var buf bytes.Buffer
 	buf.WriteString("\xef\xbb\xbf")
-	w := csv.NewWriter(&buf)
+	w := csvsafe.NewWriter(&buf)
 	if it {
 		w.Comma = ';'
 	}

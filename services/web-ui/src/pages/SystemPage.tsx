@@ -1,6 +1,6 @@
 import { useState, useEffect, type ChangeEvent } from 'react';
 import { toast } from 'sonner';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { systemApi, GlobalSettings, UpdateSettingsRequest, BackupFileInfo, ServiceStatus } from '@/api/system';
 import { healthApi } from '@/api/health';
 import NotificationsSettings from '@/components/system/NotificationsSettings';
@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { showApiError } from '@/lib/api-error-handler';
+import HistoryRetentionCard from '@/components/system/HistoryRetentionCard';
 import MqttConnectGuide from '@/components/system/MqttConnectGuide';
 import MqttMaintenancePanel from '@/components/MqttMaintenancePanel';
 import MqttProbeButton from '@/components/system/MqttProbeButton';
@@ -134,7 +135,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
     // One per field: a single flag revealed both passwords at once.
     const [showPassword, setShowPassword] = useState<boolean>(false);
     const [showCloudPassword, setShowCloudPassword] = useState<boolean>(false);
-    const [dbRetention, setDbRetention] = useState<number>(30); // Default 30 days
     const [cloudSyncEnabled, setCloudSyncEnabled] = useState<boolean>(false);
     const [cloudMqttHost, setCloudMqttHost] = useState<string>('');
     const [cloudMqttPort, setCloudMqttPort] = useState<number>(1883);
@@ -163,8 +163,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
     const [dbStats, setDbStats] = useState<DBStatsResponse | null>(null);
     // True from the start: the mount effect fetches the stats straight away.
     const [dbStatsLoading, setDbStatsLoading] = useState(true);
-    const [historianRetentionDays, setHistorianRetentionDays] = useState<number>(365);
-    const [historianRetentionSaving, setHistorianRetentionSaving] = useState(false);
 
     const { selectedOrgId } = useNavigationStore();
     const { isGlobalAdmin } = useAuthStore();
@@ -199,12 +197,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
             if (data.mqtt_password) setMqttPassword(data.mqtt_password);
             if (data.mqtt_client_id) setMqttClientId(data.mqtt_client_id);
 
-            // Handle db retention
-            if (data.db_retention_days !== undefined) {
-                const parsedDays = parseInt(data.db_retention_days, 10);
-                setDbRetention(isNaN(parsedDays) ? 30 : parsedDays);
-            }
-
             // Handle Cloud Sync
             if (data.cloud_sync_enabled) setCloudSyncEnabled(data.cloud_sync_enabled === 'true');
             if (data.cloud_mqtt_host) setCloudMqttHost(data.cloud_mqtt_host);
@@ -214,11 +206,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
             if (data.cloud_mqtt_topic) setCloudMqttTopic(data.cloud_mqtt_topic);
             setCloudWriteOrgIds((data.cloud_write_org_ids ?? '').split(',').map(Number).filter((n) => n > 0));
             setMqttWriteOrgIds((data.mqtt_write_org_ids ?? '').split(',').map(Number).filter((n) => n > 0));
-
-            if (data.historian_retention_days !== undefined) {
-                const days = parseInt(data.historian_retention_days, 10);
-                setHistorianRetentionDays(isNaN(days) ? 365 : days);
-            }
 
         } catch (error) {
             console.error('Failed to load settings:', error);
@@ -273,7 +260,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                 publish_mode: publishMode,
                 retain_last_values: retainLastValues,
                 mqtt_broker_mode: mqttBrokerMode,
-                db_retention_days: dbRetention,
             };
             update.rbe_heartbeat_seconds = heartbeat;
             update.rbe_deadband_percent = deadband;
@@ -384,19 +370,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
         } catch (error) {
             console.error(error);
             setMessage({ type: 'error', text: t('systemPage.download_failed') });
-        }
-    };
-
-    const handleSaveHistorianRetention = async () => {
-        setHistorianRetentionSaving(true);
-        try {
-            await systemApi.updateSettings({ historian_retention_days: historianRetentionDays });
-            setMessage({ type: 'success', text: t('systemPage.retention_saved') });
-        } catch (error) {
-            console.error(error);
-            setMessage({ type: 'error', text: t('systemPage.retention_save_failed') });
-        } finally {
-            setHistorianRetentionSaving(false);
         }
     };
 
@@ -1060,36 +1033,11 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             </p>
                                         </div>
 
-                                        {/* DB Retention Section */}
-                                        <div className="pt-4 mt-2 border-t flex flex-col gap-3">
-                                            <div className="flex justify-between items-center">
-                                                <Label className="text-sm font-semibold text-foreground flex items-center gap-2">
-                                                    {t('systemPage.db_retention')}
-                                                </Label>
-                                                <span className="text-xs font-mono text-primary bg-primary/10 px-2 py-0.5 rounded">
-                                                    {dbRetention === 0 ? t('systemPage.forever') : t('systemPage.days_count', { count: dbRetention })}
-                                                </span>
-                                            </div>
-                                            <p className="text-xs text-muted-foreground whitespace-pre-wrap">
-                                                {t('systemPage.db_retention_hint')}{'\n'}
-                                                <span className="text-destructive font-medium">{t('systemPage.db_retention_warn')}</span>
-                                            </p>
-                                            <div className="flex gap-2 items-center w-full">
-                                                <Input
-                                                    type="number"
-                                                    min={0}
-                                                    max={3650}
-                                                    value={dbRetention}
-                                                    onChange={(e) => setDbRetention(parseInt(e.target.value) || 0)}
-                                                    className="w-full text-sm font-mono"
-                                                />
-                                            </div>
-                                        </div>
-
                                         <div className="flex items-center gap-3 pt-6 border-t border-border mt-4">
                                             <Button
                                                 onClick={handleSaveSettings}
-                                                disabled={loading}
+                                                // Without the server's values the form holds defaults: saving would overwrite.
+                                                disabled={loading || !settings}
                                                 className="gap-2 h-9 px-5"
                                             >
                                                 <CheckCircle className="h-4 w-4" />
@@ -1370,49 +1318,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                             </CardContent>
                         </Card>
 
-                        {/* Historian Retention Card */}
-                        <Card className="border-border shadow-xs bg-card">
-                            <CardHeader className="pb-4 border-b border-border">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-9 h-9 rounded-lg bg-status-warning/10 border border-status-warning/20 flex items-center justify-center shrink-0">
-                                        <Settings2 className="h-4 w-4 text-status-warning" />
-                                    </div>
-                                    <div>
-                                        <CardTitle className="text-base text-foreground">{t('systemPage.hist_retention')}</CardTitle>
-                                        <CardDescription className="text-xs mt-0.5">{t('systemPage.hist_retention_desc')}</CardDescription>
-                                    </div>
-                                </div>
-                            </CardHeader>
-                            <CardContent className="pt-5 space-y-4">
-                                <div className="flex gap-3 items-center">
-                                    <Input
-                                        type="number"
-                                        min={0}
-                                        max={3650}
-                                        value={historianRetentionDays}
-                                        onChange={(e) => setHistorianRetentionDays(parseInt(e.target.value) || 0)}
-                                        className="w-40 font-mono text-sm"
-                                    />
-                                    <span className="text-sm text-muted-foreground">{t('systemPage.days')}</span>
-                                    <Button
-                                        onClick={handleSaveHistorianRetention}
-                                        disabled={historianRetentionSaving}
-                                        size="sm"
-                                        className="gap-2"
-                                    >
-                                        <CheckCircle className="h-3.5 w-3.5" />
-                                        {historianRetentionSaving ? t('systemPage.saving') : t('common.save')}
-                                    </Button>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    <Trans i18nKey="systemPage.hist_retention_hint" components={{ code: <code /> }} />
-                                </p>
-                                <p className="text-xs text-destructive flex items-center gap-1.5">
-                                    <AlertTriangle className="h-3 w-3 shrink-0" />
-                                    {t('systemPage.hist_retention_warn')}
-                                </p>
-                            </CardContent>
-                        </Card>
+                        <HistoryRetentionCard current={settings?.historian_retention_days} onSaved={() => void loadSettings()} />
 
                         {/* CLI Backup Card */}
                         <Card className="border-border shadow-xs bg-card">

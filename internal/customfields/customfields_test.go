@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 func def(t *testing.T, d Definition) Definition { //nolint:gocritic // hugeParam: a literal per case, normalized in a copy
@@ -385,7 +387,7 @@ func TestFormatAndRawText(t *testing.T) {
 	if RawText([]interface{}{"a", "b"}) != "a|b" || RawText(2.5) != "2.5" || RawText(true) != "true" {
 		t.Error("raw text")
 	}
-	if SafeCell("=SUM(A1)") != "'=SUM(A1)" || SafeCell("-12,5") != "-12,5" {
+	if csvsafe.Cell("=SUM(A1)") != "'=SUM(A1)" || csvsafe.Cell("-12,5") != "-12,5" {
 		t.Error("safe cell")
 	}
 }

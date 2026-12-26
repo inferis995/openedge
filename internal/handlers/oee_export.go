@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 )
 
 type OEEExportHandler struct {
@@ -280,7 +282,7 @@ type csvWriter struct {
 
 func (w *csvWriter) row(fields ...string) {
 	escaped := make([]string, len(fields))
-	for i, f := range fields {
+	for i, f := range csvsafe.Row(fields) {
 		if strings.Contains(f, ",") || strings.Contains(f, "\"") || strings.Contains(f, "\n") {
 			escaped[i] = "\"" + strings.ReplaceAll(f, "\"", "\"\"") + "\""
 		} else {
