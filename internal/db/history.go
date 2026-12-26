@@ -58,6 +58,9 @@ func MigrateHistory(ctx context.Context, db Execer) {
 		log.Printf("Warning: failed to migrate the historian's rollups: %v", err)
 	}
 	if len(fill) == 0 {
+		if err := compressMinutes(ctx, optional(db, "the 1-minute rollup takes four times the space")); err != nil {
+			log.Printf("Warning: the minutes of the history are not compressed: %v", err)
+		}
 		return
 	}
 	if err := inBackground(ctx, db, "history: computing the rollups of the readings there are", func(ctx context.Context, conn *sql.Conn, progress func(string)) error {
@@ -176,6 +179,35 @@ func RefreshRollup(ctx context.Context, db Execer, view string, from, to time.Ti
 	return err
 }
 
+// compressMinutes has the 1-minute rollup compressed after a week, as the
+// readings are: a row of it takes 200 bytes, a hundred megabytes a year for a
+// tag that never stands still. What arrives later than that is computed into
+// the compressed chunks all the same, and compressed at the policy's next run.
+// Done once: a policy an administrator took away does not come back.
+func compressMinutes(ctx context.Context, db Execer) error {
+	if !isHypertable(db, "tag_history") {
+		return nil
+	}
+	var due bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM timescaledb_information.continuous_aggregates
+		WHERE view_name = 'tag_history_1m' AND view_schema = current_schema() AND NOT compression_enabled)`).Scan(&due); err != nil || !due {
+		return err
+	}
+	return inTx(ctx, db, "tag_history_1m: compressed after a week", func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`ALTER MATERIALIZED VIEW tag_history_1m SET (timescaledb.compress,
+				timescaledb.compress_segmentby = 'tag_id', timescaledb.compress_orderby = 'bucket DESC')`,
+			`SELECT add_compression_policy('tag_history_1m', INTERVAL '7 days', if_not_exists => TRUE)`,
+		} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // fillRollups computes rollups over the readings there already are and then
 // has them kept up to date.
 //
@@ -229,5 +261,5 @@ func fillRollups(ctx context.Context, conn *sql.Conn, fill []rollup, progress fu
 	if days, err := HistorianRetentionDays(ctx, connExecer{conn}); err == nil {
 		applyRefreshWindows(ctx, connExecer{conn}, days)
 	}
-	return nil
+	return compressMinutes(ctx, connExecer{conn})
 }
