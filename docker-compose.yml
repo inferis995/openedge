@@ -517,7 +517,7 @@ services:
 
   prometheus:
     profiles: ["monitoring"]
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     mem_limit: ${PROMETHEUS_MEM_LIMIT:-1g}
     cpus: ${PROMETHEUS_CPUS:-1.0}
     pids_limit: 256
@@ -601,7 +601,7 @@ services:
 
   alertmanager:
     profiles: ["monitoring"]
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     mem_limit: ${ALERTMANAGER_MEM_LIMIT:-256m}
     cpus: 0.5
     pids_limit: 128
@@ -711,7 +711,7 @@ services:
 
   postgres-exporter:
     profiles: ["monitoring"]
-    image: prometheuscommunity/postgres-exporter:v0.16.0
+    image: prometheuscommunity/postgres-exporter:v0.21.1
     mem_limit: 128m
     cpus: 0.25
     pids_limit: 64
@@ -743,7 +743,7 @@ services:
 
   redis-exporter:
     profiles: ["monitoring"]
-    image: oliver006/redis_exporter:v1.67.0
+    image: oliver006/redis_exporter:v1.100.0
     mem_limit: 128m
     cpus: 0.25
     pids_limit: 64
@@ -764,7 +764,7 @@ services:
 
   node-exporter:
     profiles: ["monitoring"]
-    image: prom/node-exporter:v1.9.1
+    image: prom/node-exporter:v1.13.1
     mem_limit: 128m
     cpus: 0.25
     pids_limit: 64
@@ -783,28 +783,6 @@ services:
       - "--path.rootfs=/rootfs"
       - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|run|boot|snap|var/lib/docker/.+|var/lib/containerd/.+)($$|/)"
     pid: host
-    restart: unless-stopped
-    logging:
-      driver: "json-file"
-      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
-    networks:
-      - openedge-net
-
-  mosquitto-exporter:
-    profiles: ["monitoring"]
-    image: sapcc/mosquitto-exporter:0.8.0
-    mem_limit: 128m
-    cpus: 0.25
-    pids_limit: 64
-    security_opt:
-      - no-new-privileges:true
-    container_name: openedge-mosquitto-exporter
-    environment:
-      BROKER_ENDPOINT: "tcp://mosquitto:1883"
-      MQTT_USER: ${MQTT_ADMIN_USER:-core-api}
-      MQTT_PASS: ${MQTT_ADMIN_PASSWORD:-}
-    depends_on:
-      - mosquitto
     restart: unless-stopped
     logging:
       driver: "json-file"

@@ -165,7 +165,7 @@ Notifiche. Il profilo `monitoring` aggiunge misure, grafici, log e una
 quarantina di regole di avviso:
 
 ```bash
-make monitoring-up           # on-prem: Prometheus, Grafana, Alertmanager, Loki, Alloy e 4 exporter
+make monitoring-up           # on-prem: Prometheus, Grafana, Alertmanager, Loki, Alloy e 3 exporter
 make vps-up-monitoring       # VPS: lo stesso, con i requisiti aggiuntivi
 make monitoring-test-alert   # manda un avviso di prova ai canali configurati
 make monitoring-down         # ferma il monitoraggio, non l'impianto

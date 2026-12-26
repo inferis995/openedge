@@ -53,6 +53,13 @@ How this file is kept (docs/development/RELEASES.md):
   does if that key is lost is in
   [docs/deploy/DISASTER_RECOVERY.md](docs/deploy/DISASTER_RECOVERY.md#se-la-encryption_key-è-persa).
 
+- **The monitoring's images are up to date, and one is gone.** Prometheus
+  3.17, Alertmanager 0.35 and the exporters of PostgreSQL, Redis and the host
+  had known critical vulnerabilities; the MQTT broker's exporter had five and
+  no maintainer since 2021. core-api now gives those metrics itself, with the
+  same names (`broker_*`). `make monitoring-up` replaces them and stops the old
+  container.
+
 - **An account limited to some sites or areas is limited everywhere.** The
   sites and areas given to a user used to shorten the lists of sites and areas
   and nothing else. Now the server applies them to every request: tags, live

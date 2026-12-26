@@ -351,9 +351,9 @@ forecast-import-model:
 	@echo "Now set TIMESTRAL_MODEL=/models/$(notdir $(abspath $(DIR))) and HF_HUB_OFFLINE=1 in .env, then make forecast-up"
 
 # ── Observability (Prometheus + Grafana + Loki) ──────────────────────────────
-MONITORING_SERVICES = prometheus grafana alertmanager loki alloy postgres-exporter redis-exporter node-exporter mosquitto-exporter
+MONITORING_SERVICES = prometheus grafana alertmanager loki alloy postgres-exporter redis-exporter node-exporter
 
-## Start full stack + monitoring (Prometheus, Grafana, Alertmanager, Loki, Alloy + 4 exporters)
+## Start full stack + monitoring (Prometheus, Grafana, Alertmanager, Loki, Alloy + 3 exporters)
 monitoring-up: setup-env
 	$(COMPOSE) --profile drivers --profile monitoring build
 	$(COMPOSE_MONITORING) up -d

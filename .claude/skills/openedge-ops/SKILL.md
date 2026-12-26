@@ -1,6 +1,6 @@
 ---
 name: openedge-ops
-description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP/KNX/M-Bus/IEC 104/DNP3), OpenEdge come server BACnet/IP e OPC UA (profilo servers), SSO OpenID Connect per organizzazione (Keycloak, Entra ID, Google, Okta), connettori ERP (SAP, Dynamics 365, Odoo, REST generico, preset Oracle/Infor/Epicor/Sage), moduli e pacchetti per organizzazione, checklist di go-live, multi-tenant, backup e ripristino, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
+description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP/KNX/M-Bus/IEC 104/DNP3), OpenEdge come server BACnet/IP e OPC UA (profilo servers), SSO OpenID Connect per organizzazione (Keycloak, Entra ID, Google, Okta), connettori ERP (SAP, Dynamics 365, Odoo, REST generico, preset Oracle/Infor/Epicor/Sage), moduli e pacchetti per organizzazione, checklist di go-live, multi-tenant, backup e ripristino, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+3 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
 version: 10.0.0
 tags: [industrial, iot, commissioning, tailscale, vpn, mqtt-decoder, mido, data-logger, tag-import, devops, docker, deploy, coolify, traefik, vps, on-prem, self-hosted, multi-tenant, install, troubleshoot, mqtt, webhooks, backup, monitoring, health-checks, ota-updates, security, lorawan, mfa, totp, 2fa, recovery-codes, releases, sbom, cosign, cra, upgrade]
 requires: [docker, curl, git]
@@ -618,7 +618,7 @@ Altre, da impostare solo quando servono:
 ```bash
 make monitoring-up
 # Avvia: Prometheus, Grafana, AlertManager, Loki, Alloy
-#        + postgres-exporter, redis-exporter, node-exporter, mosquitto-exporter
+#        + postgres-exporter, redis-exporter, node-exporter
 ```
 
 | Servizio | URL | Credenziali |
@@ -635,12 +635,11 @@ Dashboard provisionati automaticamente:
 
 | Exporter | Cosa misura |
 |----------|------------|
-| `core-api` | HTTP rate, latency p50/p95/p99, errors, goroutines |
+| `core-api` | HTTP rate, latency p50/p95/p99, errors, goroutines; il broker MQTT (`broker_*`): client connessi, messaggi/s, scartati, memoria |
 | `postgres-exporter` | Connessioni, transazioni lunghe, job TimescaleDB, replica |
 | `engine-historian` | Valori salvati e persi, coda, collegamento a database e broker |
 | `redis-exporter` | Memoria, hit rate, eviction, commands/s |
 | `node-exporter` | CPU, RAM, disco, orologio |
-| `mosquitto-exporter` | Client connessi, messages/s |
 
 ### Alert: regole e destinatari
 

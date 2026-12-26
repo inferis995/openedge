@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	_ "github.com/ralph/industrial-edge-middleware/docs/reference/api"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
@@ -27,6 +28,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/brokerstats"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/connectors"
@@ -1712,6 +1714,9 @@ func main() {
 	// Last, now that whoever handles the messages is ready for them. In the
 	// background: the API does not wait for a broker.
 	bg.Go("mqtt connect", func() { connectBroker("MQTT", mqttClient) })
+	broker := brokerstats.Watch(&mqttCfg)
+	defer broker.Close()
+	prometheus.MustRegister(broker)
 	if cloudMqttClient != nil {
 		bg.Go("cloud mqtt connect", func() { connectBroker("cloud MQTT", cloudMqttClient) })
 	}
