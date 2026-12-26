@@ -21,6 +21,7 @@ import { ForecastRiskList } from '@/components/forecast/ForecastRisks';
 import { MachinesSection } from '@/components/forecast/MachinesSection';
 import { ProductionSection } from '@/components/forecast/ProductionSection';
 import { SetupGuide } from '@/components/forecast/SetupGuide';
+import { UpcomingSection } from '@/components/forecast/UpcomingSection';
 import { setupProgress, useSetupSteps } from '@/hooks/useForecastSetup';
 import {
     forecastApi, forecastOverviewApi, type ForecastOverviewTag, type ForecastScope, type ForecastStatus,
@@ -42,14 +43,15 @@ type StatusFilter = 'all' | ForecastStatus | 'other' | 'at_risk' | 'anomalous';
 const OTHER: ForecastStatus[] = ['disabled', 'error', 'pending'];
 
 /**
- * Forecasts, for the organization: where every tag is going, how far that can
- * be trusted, and the settings that shape them, level by level.
+ * Forecasts, for the organization: what is coming in dates and amounts, where
+ * every tag is going and how far that can be trusted, and the settings that
+ * shape them, level by level.
  */
 export default function ForecastsPage() {
     const { t } = useTranslation();
     const { selectedOrgId } = useNavigationStore();
     const [params, setParams] = useSearchParams();
-    const tab = ['settings', 'machines', 'production'].includes(params.get('tab') ?? '') ? params.get('tab') as string : 'tags';
+    const tab = ['tags', 'settings', 'machines', 'production'].includes(params.get('tab') ?? '') ? params.get('tab') as string : 'upcoming';
     const setTab = (v: string) => setParams(p => { p.set('tab', v); return p; }, { replace: true });
 
     const { data, isLoading, error, refetch } = useQuery({
@@ -86,11 +88,15 @@ export default function ForecastsPage() {
 
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>
+                    <TabsTrigger value="upcoming">{t('outlook.tab')}</TabsTrigger>
                     <TabsTrigger value="tags">{t('forecast.tab_tags')}</TabsTrigger>
                     <TabsTrigger value="machines">{t('forecast.tab_machines')}</TabsTrigger>
                     <TabsTrigger value="production">{t('forecast.tab_production')}</TabsTrigger>
                     <TabsTrigger value="settings">{t('forecast.tab_settings')}</TabsTrigger>
                 </TabsList>
+                <TabsContent value="upcoming" className="mt-6">
+                    <UpcomingSection key={selectedOrgId} />
+                </TabsContent>
                 <TabsContent value="tags" className="mt-6 space-y-6">
                     {isAdmin() && progress.total > 0 && progress.done < progress.total && (
                         <div className="flex flex-col gap-3 rounded-lg border border-status-warning/30 bg-status-warning/5 p-4 sm:flex-row sm:items-center sm:justify-between">

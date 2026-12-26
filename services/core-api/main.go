@@ -758,6 +758,9 @@ func main() {
 			// A predicted alarm goes where alarms go, once, when it becomes
 			// likely or almost certain.
 			forecastRunner.OnRisk = func(n forecast.RiskNotice) { announceForecastRisk(notifDispatcher, n) }
+			forecastRunner.OnOutlook = func(n forecast.OutlookNotice) { announceOutlook(database, notifDispatcher, &n) }
+			// It is told once: not in a maintenance window, where it would be lost.
+			forecastRunner.Outlooks.Quiet = notifDispatcher.MaintenanceCheck
 			go forecastRunner.Start(context.Background())
 		}
 		forecastHandler := handlers.NewForecastHandler(database, forecastRunner)
@@ -765,6 +768,15 @@ func main() {
 		forecastGroup.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Forecast))
 		{
 			forecastGroup.GET("/overview", forecastHandler.Overview)
+			// Weeks ahead: what is coming, and the questions people ask. Anyone
+			// can ask and save; the handler lets its author or an admin change one.
+			forecastGroup.GET("/upcoming", forecastHandler.Upcoming)
+			forecastGroup.GET("/questions", forecastHandler.ListQuestions)
+			forecastGroup.GET("/questions/suggestions", forecastHandler.SuggestQuestions)
+			forecastGroup.POST("/questions", forecastHandler.CreateQuestion)
+			forecastGroup.GET("/questions/preview", forecastHandler.PreviewQuestion)
+			forecastGroup.PUT("/questions/:id", forecastHandler.UpdateQuestion)
+			forecastGroup.DELETE("/questions/:id", forecastHandler.DeleteQuestion)
 			// Machines: tags grouped per machine, with a health from their forecasts.
 			forecastGroup.GET("/assets", forecastHandler.ListAssets)
 			forecastGroup.GET("/assets/:id", forecastHandler.GetAsset)

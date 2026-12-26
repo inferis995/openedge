@@ -1,6 +1,14 @@
-# Previsioni sui tag — piano e architettura
+# Previsioni
 
-Stato: **fase 1 su master**: motore statistico sempre attivo, Timestral opzionale.
+Due strumenti, un solo modulo (`forecast`):
+
+- **ogni tag** ha una previsione automatica delle prossime ore, con le soglie
+  d'allarme a rischio, la salute delle macchine e i totali di turno (fasi 1–4);
+- **[settimane e mesi avanti](#fase-5--settimane-e-mesi-avanti-fatta)**: una domanda in parole semplici («quando si
+  svuota?», «quanto consumeremo questo mese?») e tutto quello che i dati
+  dell'impianto dicono da soli (ordini, manutenzioni, ricambi, energia).
+
+Motore statistico sempre attivo, Timestral opzionale.
 
 ## Obiettivo
 
@@ -201,6 +209,133 @@ va diviso dopo, a mano.
       `GET /api/forecast/oee`; CLI `openedge forecast production [--site]`;
       MCP `get_production_forecast`.
 
+### Fase 5 — settimane e mesi avanti (fatta)
+
+La previsione di un tag guarda le prossime ore. Questa parte risponde a due
+domande più lontane, senza scegliere un modello né un parametro:
+
+- **quando arriva a un valore?** Il serbatoio vuoto, il filtro intasato, la
+  batteria scarica, 10.000 ore di marcia;
+- **quanto farà in un periodo?** Energia, acqua, pezzi, ore di marcia o costo
+  a fine settimana, mese, trimestre, anno o tra due date (passate o ancora da
+  venire, entro un anno), e se supera un limite.
+
+**Pagina Previsioni → In arrivo.** Si sceglie un tag o un contatore di energia,
+si scrive il valore o il periodo, e la risposta compare subito, prima di
+salvare: la data probabile, la fascia in cui cade 8 volte su 10, il grafico, e
+quanto fidarsi. OpenEdge propone già i valori sensati (le soglie d'allarme del
+tag, vuoto e pieno, fine mese). Una domanda salvata si tiene aggiornata da sola
+e, se richiesto, avvisa **una volta** sui canali degli allarmi: N giorni prima
+della data, o quando il limite sarà superato più probabilmente che no.
+
+**Quello che si vede senza chiedere niente**, dal più vicino al più lontano:
+
+| Cosa | Da quali dati | Serve |
+|---|---|---|
+| Soglie d'allarme che si avvicinano | le previsioni dei tag (fase 2) | una regola d'allarme sul tag |
+| Manutenzioni a ore o a cicli in scadenza | piano del CMMS e contatore della macchina | un piano a ore (`run_hours`) o a cicli (`cycles`), con il tag del contatore sul cespite |
+| Ricambi che arrivano alla scorta minima | prelievi degli ordini di lavoro | almeno 5 prelievi nell'ultimo anno |
+| Fine degli ordini di produzione in corso, e di quanto in ritardo | contatore pezzi della linea, o il ritmo dell'ordine | un ordine avviato con dei pezzi fatti |
+| Energia e costo a fine mese | contatori principali del modulo Energia | almeno 3 giorni di letture |
+| Le domande salvate | | |
+
+Ogni riga compare solo se il modulo da cui viene (CMMS, Ordini di produzione,
+Energia) è attivo, e solo se c'è una data da dare: un piano il cui contatore ha
+smesso di leggere, o si legge da troppo poco, resta nella pagina delle
+manutenzioni. Allo stesso modo una domanda salvata compare qui finché qualcosa è
+in arrivo; tra le domande c'è sempre. Si ricalcolano ogni 30 minuti; le domande
+ogni ora, o ogni 15 minuti quando la data è a meno di due giorni.
+
+Un avviso parte una volta sola: non si ripete se le letture si fermano e
+riprendono, e se cade in una finestra di manutenzione aspetta che finisca.
+
+#### Come si arriva alla risposta
+
+La storia (fino a 180 giorni, dagli aggregati orari) è tagliata in giorni. Si
+tolgono quelli che non contano: buchi, azzeramenti, e i salti nel verso opposto
+all'obiettivo (un rabbocco, una sostituzione), dichiarati nella risposta: «la
+data vale se non ce ne sono altri». Dai giorni rimasti si compongono 400 futuri
+possibili, pescando ogni giorno della settimana dai suoi simili quando la
+settimana conta, e a gruppi di giorni di fila quando vanno insieme (una campagna,
+un fermo, un lavoro ogni dieci giorni). La risposta è quello che dicono questi futuri: la data su cui
+metà di loro è d'accordo, la fascia in cui ne cadono 8 su 10. A parità di dati
+la risposta è sempre la stessa.
+
+Per un totale conta quello che è già misurato, oggi fin dove è stato letto, più
+quello che manca alla fine del periodo; di un periodo concluso la risposta è il
+totale definitivo. Quello che un contatore ha contato mentre nessuno lo leggeva
+si ricava dalle letture prima e dopo; di una potenza o di una portata no, e la
+risposta lo dice (`partial`: il totale vero è più alto). Un salto enorme e
+isolato di un contatore (al massimo tre nella storia) è una sostituzione, non un
+consumo; poche ore molto pesanti alla settimana invece sono consumo.
+
+**Quanto fidarsi è misurato, non dichiarato.** Lo stesso calcolo viene rifatto
+in fino a 12 momenti del passato di cui si conosce l'esito: l'errore medio che
+ha fatto dà la fiducia, e se la fascia si è rivelata stretta viene allargata.
+
+| Fiducia | Quando |
+|---|---|
+| `high` (affidabile) | errore medio fino al 15% in almeno 5 prove, data non troppo oltre quelle provate |
+| `medium` (discreta) | errore fino al 35%, o meno prove |
+| `low` (indicativa) | meno di 3 prove, errore più alto, o data più lontana della storia disponibile |
+
+Le risposte possibili:
+
+| `state` | Significato |
+|---|---|
+| `expected` | più probabile che no: `p50` è la data, tra `p10` e `p90` 8 volte su 10 |
+| `unlikely` | possibile: tra 1 e 5 volte su 10 (`probability`) |
+| `not_expected` | non previsto; `reason`: `stable` (oscilla senza tendenza), `away` (va dall'altra parte), `beyond` (non entro `look_ahead_days`) |
+| `recurrent` | ci arriva di continuo (`every_days`): una data non vorrebbe dire niente |
+| `reached` | c'è già; per un totale: limite già superato |
+| `estimated` | un totale senza limite da confrontare, o un periodo concluso a cui mancano letture: non si può dire che sia rimasto sotto il limite |
+| `learning` | nessuna previsione; `reason`: `short_history` (servono `needed_days` giorni di storia in tutto, almeno 3, e ce ne sono `history_days`), `stale` (le letture si sono fermate: `at` è l'ultima), `no_data` (storico vuoto, o nessuna lettura in un periodo già concluso: non è zero), `changed` (il tag è cambiato e la domanda non gli si adatta più) |
+
+Con `reason: paused`, accanto a qualsiasi stato, l'ordine è in pausa: la data
+vale se riparte adesso.
+
+#### Che cosa non prevede, e perché
+
+- **La probabilità che una macchina si guasti.** Servono decine di guasti
+  registrati per macchina, con la loro causa. Fino ad allora un numero sarebbe
+  inventato. Restano la salute (fase 3) e le tendenze di usura con la data in
+  cui arrivano alla soglia.
+- **Scarti e deriva di qualità.** Dipendono dal prodotto e dal lotto: la carta
+  di controllo (SPC) li segnala mentre succedono.
+- **Festivi e chiusure.** La risposta conosce i giorni della settimana, non il
+  calendario: una chiusura estiva sposta le date in avanti rispetto a quelle
+  indicate. Per gli ordini senza contatore contano i turni e le manutenzioni
+  programmate.
+- **Oltre un anno**, o più lontano di quanto la storia permetta: la risposta è
+  «non entro N giorni», non una data.
+
+#### API, CLI, MCP
+
+| Cosa | API | CLI | MCP |
+|---|---|---|---|
+| Cosa è in arrivo | `GET /api/forecast/upcoming` | `openedge forecast upcoming` | `get_upcoming_predictions` |
+| Cosa si può chiedere di un tag o di un contatore | `GET /api/forecast/questions/suggestions?tag_id=` (o `meter_id=`) | `openedge forecast ask --tag N` | `get_forecast_suggestions` |
+| Chiedere, senza salvare | `GET /api/forecast/questions/preview?kind=reach&tag_id=120&target=10` | `openedge forecast ask --tag N --reach 10` | `preview_forecast_question` |
+| Domande salvate | `GET /api/forecast/questions` | `openedge forecast questions list` | `list_forecast_questions` |
+| Salvare | `POST /api/forecast/questions` | `openedge forecast ask … --save` | `save_forecast_question` |
+| Cambiare | `PUT /api/forecast/questions/:id` | `openedge forecast questions update --id N` | `save_forecast_question` con `question_id` |
+| Cancellare | `DELETE /api/forecast/questions/:id` | `openedge forecast questions delete --id N` | `delete_forecast_question` |
+
+```json
+{ "kind": "reach", "tag_id": 120, "target": 10, "name": "Ordinare il sale",
+  "notify": true, "notify_days": 5 }
+{ "kind": "total", "meter_id": 3, "metric": "cost", "period": "month", "target": 2000 }
+{ "kind": "total", "tag_id": 88, "period": "custom", "from": "2027-01-01", "to": "2027-03-15" }
+```
+
+Chiedere senza salvare è una lettura, con i campi della domanda nell'indirizzo:
+può farlo anche un assistente collegato al server MCP in sola lettura.
+Chiunque nell'organizzazione può chiedere, salvare e leggere; una domanda
+salvata la cambia o la cancella chi l'ha scritta, o un amministratore. Fino a
+200 domande per organizzazione. `keep_jumps: true` conta i salti come parte
+dell'andamento normale. Un tag in kW o in m³/h si può sommare: il totale è in
+kWh o m³. Tabelle `forecast_questions` e `forecast_outlooks`.
+
 ### Segnali stabili e centraline a pacchetti
 
 Una centralina che manda un pacchetto ogni 8 ore (con le letture delle 8 ore
@@ -243,7 +378,7 @@ profili si impostano per livello, quindi servono solo come scorciatoia.
 ```bash
 # Go, con un Postgres usa-e-getta (le tabelle vengono ricreate):
 OPENEDGE_TEST_DSN='postgres://user@127.0.0.1:5432/scratch?sslmode=disable' \
-  go test -p 1 ./internal/forecast/ ./internal/handlers/ -run 'Forecast|Postgres'
+  go test -p 1 ./internal/forecast/ ./internal/handlers/ -run 'Forecast|Postgres|Question|Prediction|Suggest'
 # Servizio Python, con un modello finto (solo numpy):
 cd services/forecaster && python -m unittest -v test_app.py
 ```

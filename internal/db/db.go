@@ -1903,6 +1903,9 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateTenantBilling(context.Background(), db)
 	MigrateOccupancy(context.Background(), db)
 	MigrateSpecialSystems(context.Background(), db)
+	// Questions and predictions weeks ahead (docs/modules/FORECASTING.md); after
+	// the energy meters, the CMMS and the MES they are about.
+	MigrateForecastOutlook(context.Background(), db)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil
