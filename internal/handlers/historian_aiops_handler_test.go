@@ -148,6 +148,16 @@ func TestAIopsAnomalies(t *testing.T) {
 	if r = ask("tag_id=3"); r.Status != "ok" || r.AnomalyCount != 0 || r.Baseline.Usual["average"] == nil {
 		t.Errorf("the pump: %+v", r)
 	}
+	// Nor does it matter that its values have names. Of a recipe's number it
+	// does.
+	api.DB.Exec(`UPDATE tags SET value_labels = '{"0": "ferma", "1": "in marcia"}' WHERE id IN (3, 4)`)
+	if r = ask("tag_id=3"); r.Status != "ok" || r.Baseline.Usual["average"] == nil {
+		t.Errorf("the pump with named states: %+v", r)
+	}
+	if r = ask("tag_id=4"); r.Status != "not_applicable" {
+		t.Errorf("numbers that are names: %+v", r)
+	}
+	api.DB.Exec(`UPDATE tags SET value_labels = NULL`)
 	// Of a meter it is how much it counts that matters, not where it is.
 	if r = ask("tag_id=4"); r.AnomalyCount != 1 || r.Anomalies[0].Statistic != "increase" || r.Anomalies[0].Value < 900 {
 		t.Errorf("the meter: %+v", r)
