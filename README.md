@@ -76,7 +76,7 @@ attivano per organizzazione ([catalogo dei moduli](docs/reference/MODULES.md)).
 | **Energia** | [ISO 50001: contatori, tariffe, EnPI, CO₂, picchi](docs/modules/ENERGY.md) |
 | **Utility** | [Telecontrollo, reti idriche, rinnovabili](docs/modules/UTILITY.md) |
 | **Aeroporti** | [AODB, climatizzazione dei gate, addebito PCA e 400 Hz](docs/modules/AIRPORT.md) |
-| **Analisi avanzata** | [Previsioni dei tag e salute delle macchine](docs/modules/FORECASTING.md) |
+| **Analisi avanzata** | [Previsioni dei tag, salute delle macchine, cosa è in arrivo nelle prossime settimane](docs/modules/FORECASTING.md) |
 | **Compliance** | [Audit trail, firme elettroniche, conservazione, HACCP](docs/modules/COMPLIANCE.md) |
 | **Sicurezza OT e NIS2** | [Assessment](docs/modules/ASSESSMENT.md) · [asset e zone](docs/modules/OT_ASSETS.md) · [IDS](docs/modules/OT_IDS.md) · [rischio](docs/modules/OT_RISK.md) · [incidenti](docs/modules/NIS2_INCIDENTS.md) · [SIEM](docs/modules/SIEM.md) |
 
