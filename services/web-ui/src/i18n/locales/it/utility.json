@@ -73,7 +73,8 @@
       "outlets_hint": "Servono a calcolare le perdite: immesso meno erogato.",
       "need_inlet": "Scegli almeno un misuratore in ingresso.",
       "no_threshold": "Senza soglia di allarme",
-      "nights": "Ultime notti"
+      "nights": "Ultime notti",
+      "min_at": "minima alle {{time}}"
     },
     "pv": {
       "title": "Fotovoltaico",
@@ -95,7 +96,7 @@
       },
       "peak": "{{kwp}} kWp di picco",
       "daily": "Produzione al giorno",
-      "impossible": "Il Performance Ratio supera di molto il 100 %. Controlla l'unità del contatore, la potenza di picco e il tag di irraggiamento.",
+      "impossible": "Il Performance Ratio supera di molto il 100 %. Controlla l'unità del contatore, la potenza di picco e il tag di irraggiamento.",
       "measures": "Misure",
       "need_peak": "Scrivi la potenza di picco, maggiore di zero."
     }

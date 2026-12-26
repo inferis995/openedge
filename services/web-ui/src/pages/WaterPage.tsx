@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { MiniColumns } from '@/components/ui/range-bar';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { utilityApi, type District, type Night } from '@/api/utility';
@@ -41,6 +42,13 @@ function Nights({ nights, threshold, lang }: { nights: Night[]; threshold: numbe
         );
     }
     const time = (at: string | null) => (at ? new Date(at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : '—');
+    const day = (n: Night) => dayText(n.night, lang, { weekday: 'short', day: 'numeric', month: 'short' });
+    const flow = (n: Night) => (
+        <span className={cn(n.over_threshold && 'text-status-critical')}>
+            <Qty value={n.mnf_m3h} unit="m³/h" decimals={2} lang={lang} strong />
+            {n.over_threshold && <span className="block text-xs font-medium">{t('utility.water.over')}</span>}
+        </span>
+    );
     return (
         <Card className="grid lg:grid-cols-2 lg:divide-x max-lg:divide-y">
             <section className="min-w-0">
@@ -58,29 +66,36 @@ function Nights({ nights, threshold, lang }: { nights: Night[]; threshold: numbe
             </section>
             <section className="min-w-0">
                 <CardHeader><CardTitle>{t('utility.water.nights')}</CardTitle></CardHeader>
-                <table className="w-full text-sm">
-                    <thead>
-                        <tr className="border-y bg-muted/70 text-xs text-muted-foreground">
-                            <th className="py-2 pl-4 pr-2 text-left font-semibold">{t('utility.water.night')}</th>
-                            <th className="px-2 py-2 text-right font-semibold">{t('utility.water.mnf')}</th>
-                            <th className="px-2 py-2 text-right font-semibold">{t('utility.water.at')}</th>
-                            <th className="py-2 pl-2 pr-4 text-right font-semibold">{t('utility.water.avg')}</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                        {nights.map((n) => (
-                            <tr key={n.night}>
-                                <td className="py-2 pl-4 pr-2">{dayText(n.night, lang, { weekday: 'short', day: 'numeric', month: 'short' })}</td>
-                                <td className={cn('px-2 py-2 text-right', n.over_threshold && 'text-status-critical')}>
-                                    <Qty value={n.mnf_m3h} unit="m³/h" decimals={2} lang={lang} strong />
-                                    {n.over_threshold && <span className="block text-xs font-medium">{t('utility.water.over')}</span>}
-                                </td>
-                                <td className="px-2 py-2 text-right text-muted-foreground">{time(n.at)}</td>
-                                <td className="py-2 pl-2 pr-4 text-right"><Qty value={n.avg_m3h} unit="m³/h" decimals={2} lang={lang} /></td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                <div className="border-t max-sm:hidden">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{t('utility.water.night')}</TableHead>
+                                <TableHead className="text-right">{t('utility.water.mnf')}</TableHead>
+                                <TableHead className="text-right">{t('utility.water.at')}</TableHead>
+                                <TableHead className="text-right">{t('utility.water.avg')}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {nights.map((n) => (
+                                <TableRow key={n.night}>
+                                    <TableCell>{day(n)}</TableCell>
+                                    <TableCell className="text-right">{flow(n)}</TableCell>
+                                    <TableCell className="text-right text-muted-foreground">{time(n.at)}</TableCell>
+                                    <TableCell className="text-right"><Qty value={n.avg_m3h} unit="m³/h" decimals={2} lang={lang} /></TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </div>
+                <ul className="divide-y border-t text-sm sm:hidden">
+                    {nights.map((n) => (
+                        <li key={n.night} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
+                            <span>{day(n)}<span className="block text-xs text-muted-foreground">{t('utility.water.min_at', { time: time(n.at) })}</span></span>
+                            <span className="text-right">{flow(n)}</span>
+                        </li>
+                    ))}
+                </ul>
             </section>
         </Card>
     );

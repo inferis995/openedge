@@ -172,7 +172,7 @@
             "data": "Dati dell'ordine"
         },
         "meters": {
-            "search": "Cerca nome, codice, centro di costo",
+            "search": "Cerca un contatore",
             "load_failed": "I contatori non sono stati caricati",
             "mode_hint": "Contatore: il tag è un totalizzatore (kWh, Sm³) e si usa la differenza. Potenza: il tag è un valore istantaneo (kW) e si integra nel tempo.",
             "multiplier_hint": "Converte l'unità del tag in quella del vettore: 0,001 per un contatore in Wh, il rapporto TA per un contatore indiretto, altrimenti 1."

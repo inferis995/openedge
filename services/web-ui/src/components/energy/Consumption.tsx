@@ -52,6 +52,9 @@ function DailyChart({ days, before, metric, lang }: { days: DayCarrier[]; before
     );
 }
 
+// A bill keeps its columns on a phone too, where the shared Table would turn into cards.
+const row = 'col-span-full grid grid-cols-subgrid items-baseline gap-x-4';
+
 /** What was used and what it cost, line by line, as a bill puts it: each carrier, its bands, the total. */
 function Bill({ balance, units, lang }: { balance: Balance; units: Record<string, string>; lang: string }) {
     const { t } = useTranslation();
@@ -60,15 +63,13 @@ function Bill({ balance, units, lang }: { balance: Balance; units: Record<string
     const unmeteredPrice = <span className="text-muted-foreground">{t('energy.no_tariff')}</span>;
     const money = (v: number) => <Qty value={v} unit="€" decimals={2} lang={lang} />;
     return (
-        <table className="w-full text-sm">
-            <thead>
-                <tr className="border-b text-xs text-muted-foreground">
-                    <th className="py-2 pr-2 text-left font-semibold">{t('energy.item')}</th>
-                    <th className="px-2 py-2 text-right font-semibold">{t('energy.quantity')}</th>
-                    <th className="px-2 py-2 text-right font-semibold max-xl:hidden">{t('energy.unit_price')}</th>
-                    <th className="py-2 pl-2 text-right font-semibold">{t('energy.cost')}</th>
-                </tr>
-            </thead>
+        <div role="table" aria-label={t('energy.bill')} className="grid grid-cols-[minmax(0,1fr)_auto_auto] text-sm xl:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+            <div role="row" className={cn(row, 'border-b py-2 text-xs font-semibold text-muted-foreground')}>
+                <span role="columnheader">{t('energy.item')}</span>
+                <span role="columnheader" className="text-right">{t('energy.quantity')}</span>
+                <span role="columnheader" className="text-right max-xl:hidden">{t('energy.unit_price')}</span>
+                <span role="columnheader" className="text-right">{t('energy.cost')}</span>
+            </div>
             {carriers.map(([c, a]) => {
                 const quantities = c === 'electricity' ? bandTotals(balance.roots, 'electricity') : a.by_band ?? {};
                 const costs = a.cost_by_band ?? {};
@@ -76,47 +77,39 @@ function Bill({ balance, units, lang }: { balance: Balance; units: Record<string
                 const sum = bands.reduce((s, b) => s + quantities[b], 0);
                 const split = bands.length > 1 && sum > 0 && (c === 'electricity' || Object.values(costs).some((v) => v > 0));
                 return (
-                    <tbody key={c} className="border-b">
-                        <tr>
-                            <th scope="row" className="py-2.5 pr-2 text-left font-medium">{t(`energy.carriers.${c}`)}</th>
-                            <td className="px-2 py-2.5 text-right"><Qty value={a.quantity} unit={units[c]} decimals={0} lang={lang} strong /></td>
-                            <td className="px-2 py-2.5 text-right text-muted-foreground max-xl:hidden">{price(a.cost, a.quantity)}</td>
-                            <td className="py-2.5 pl-2 text-right font-semibold">{a.cost > 0 ? money(a.cost) : <span className="font-normal">{unmeteredPrice}</span>}</td>
-                        </tr>
+                    <div key={c} role="rowgroup" className={cn(row, 'gap-y-2 border-b py-2.5')}>
+                        <div role="row" className={row}>
+                            <span role="rowheader" className="font-medium">{t(`energy.carriers.${c}`)}</span>
+                            <span role="cell" className="text-right"><Qty value={a.quantity} unit={units[c]} decimals={0} lang={lang} strong /></span>
+                            <span role="cell" className="text-right text-muted-foreground max-xl:hidden">{price(a.cost, a.quantity)}</span>
+                            <span role="cell" className="text-right font-semibold">{a.cost > 0 ? money(a.cost) : <span className="font-normal">{unmeteredPrice}</span>}</span>
+                        </div>
                         {split && (
-                            <tr aria-hidden>
-                                <td colSpan={4} className="pb-1">
-                                    <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-[2px]">
-                                        {bands.map((b, i) => <div key={b} className={bandTint(i)} style={{ width: `${(quantities[b] / sum) * 100}%` }} />)}
-                                    </div>
-                                </td>
-                            </tr>
+                            <div aria-hidden className="col-span-full flex h-2.5 gap-0.5 overflow-hidden rounded-[2px]">
+                                {bands.map((b, i) => <div key={b} className={bandTint(i)} style={{ width: `${(quantities[b] / sum) * 100}%` }} />)}
+                            </div>
                         )}
                         {split && bands.map((b, i) => (
-                            <tr key={b} className="last:*:pb-2.5">
-                                <th scope="row" className="py-1 pr-2 text-left font-normal">
-                                    <span className="flex items-baseline gap-2">
-                                        <span aria-hidden className={cn('size-2.5 shrink-0 rounded-[2px]', bandTint(i))} />
-                                        {b}<span className="text-muted-foreground">{fmt((quantities[b] / sum) * 100, 0, lang)} %</span>
-                                    </span>
-                                </th>
-                                <td className="px-2 py-1 text-right"><Qty value={quantities[b]} unit={units[c]} decimals={0} lang={lang} /></td>
-                                <td className="px-2 py-1 text-right text-muted-foreground max-xl:hidden">{price(costs[b] ?? 0, quantities[b])}</td>
-                                <td className="py-1 pl-2 text-right">{costs[b] > 0 ? money(costs[b]) : ''}</td>
-                            </tr>
+                            <div key={b} role="row" className={row}>
+                                <span role="rowheader" className="flex items-baseline gap-2">
+                                    <span aria-hidden className={cn('size-2.5 shrink-0 rounded-[2px]', bandTint(i))} />
+                                    {b}<span className="text-muted-foreground">{fmt((quantities[b] / sum) * 100, 0, lang)} %</span>
+                                </span>
+                                <span role="cell" className="text-right"><Qty value={quantities[b]} unit={units[c]} decimals={0} lang={lang} /></span>
+                                <span role="cell" className="text-right text-muted-foreground max-xl:hidden">{price(costs[b] ?? 0, quantities[b])}</span>
+                                <span role="cell" className="text-right">{costs[b] > 0 ? money(costs[b]) : ''}</span>
+                            </div>
                         ))}
-                    </tbody>
+                    </div>
                 );
             })}
-            <tfoot>
-                <tr className="font-semibold">
-                    <th scope="row" className="py-2.5 pr-2 text-left">{t('energy.total')}</th>
-                    <td className="px-2 py-2.5 text-right"><Qty value={balance.totals.kwh} unit="kWh" decimals={0} lang={lang} /></td>
-                    <td className="max-xl:hidden" />
-                    <td className="py-2.5 pl-2 text-right">{money(balance.totals.cost)}</td>
-                </tr>
-            </tfoot>
-        </table>
+            <div role="row" className={cn(row, 'py-2.5 font-semibold')}>
+                <span role="rowheader">{t('energy.total')}</span>
+                <span role="cell" className="text-right"><Qty value={balance.totals.kwh} unit="kWh" decimals={0} lang={lang} /></span>
+                <span role="cell" className="max-xl:hidden" />
+                <span role="cell" className="text-right">{money(balance.totals.cost)}</span>
+            </div>
+        </div>
     );
 }
 

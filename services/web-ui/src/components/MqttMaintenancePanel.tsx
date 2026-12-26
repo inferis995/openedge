@@ -123,7 +123,7 @@ export default function MqttMaintenancePanel() {
                                         <TableRow key={c.id}>
                                             <TableCell className="font-medium">{c.description}</TableCell>
                                             <TableCell>{c.org_name}</TableCell>
-                                            <TableCell className="break-all font-mono text-xs">{c.username}</TableCell>
+                                            <TableCell className="font-mono text-xs">{c.username}</TableCell>
                                             <TableCell>
                                                 <StatusBadge tone={!c.on_broker ? 'critical' : c.enabled ? 'good' : 'neutral'}>
                                                     {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
@@ -168,8 +168,8 @@ export default function MqttMaintenancePanel() {
                                     <TableBody>
                                         {[...identities].sort((a, b) => Number(orphaned.includes(b)) - Number(orphaned.includes(a))).map((b) => (
                                             <TableRow key={b.username}>
-                                                <TableCell className="break-all font-mono text-xs">{b.username}</TableCell>
-                                                <TableCell className="break-all font-mono text-xs">{b.roles.join(', ') || <span className="text-muted-foreground">–</span>}</TableCell>
+                                                <TableCell className="font-mono text-xs">{b.username}</TableCell>
+                                                <TableCell className="font-mono text-xs">{b.roles.join(', ') || <span className="text-muted-foreground">–</span>}</TableCell>
                                                 <TableCell>{orphaned.includes(b) ? <StatusBadge tone="warning">{t('mqttMaintenance.owner_unknown')}</StatusBadge> : owner(b)}</TableCell>
                                                 <TableCell><StatusBadge tone={b.disabled ? 'neutral' : 'good'}>{b.disabled ? t('mqttClients.disabled') : t('mqttClients.active')}</StatusBadge></TableCell>
                                             </TableRow>
@@ -189,8 +189,8 @@ export default function MqttMaintenancePanel() {
                         <DialogDescription>{t('mqttClients.show_desc')}</DialogDescription>
                     </DialogHeader>
                     <DetailList>
-                        <DetailItem label={t('mqttClients.username')}><code className="select-all break-all font-mono">{revealed?.username}</code></DetailItem>
-                        <DetailItem label={t('mqttClients.password')}><code className="select-all break-all font-mono">{revealed?.password}</code></DetailItem>
+                        <DetailItem label={t('mqttClients.username')}><code className="select-all font-mono">{revealed?.username}</code></DetailItem>
+                        <DetailItem label={t('mqttClients.password')}><code className="select-all font-mono">{revealed?.password}</code></DetailItem>
                     </DetailList>
                     <DialogFooter>
                         <Button onClick={() => setRevealed(null)}>{t('mqttClients.saved_it')}</Button>

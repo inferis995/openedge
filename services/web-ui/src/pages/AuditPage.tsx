@@ -34,6 +34,7 @@ function Details({ log }: { log: AuditLog }) {
                     <span className="whitespace-pre-wrap break-all font-normal">{typeof v === 'string' ? v : JSON.stringify(v, null, v && typeof v === 'object' ? 2 : 0)}</span>
                 </DetailItem>
             ))}
+            {log.ip_address && <DetailItem label={t('auditPage.col_ip')}><code className="font-mono text-xs">{log.ip_address}</code></DetailItem>}
             {log.user_agent && <DetailItem label={t('auditPage.user_agent')}><span className="break-all font-normal">{log.user_agent}</span></DetailItem>}
         </DetailList>
     );
@@ -86,73 +87,101 @@ export default function AuditPage() {
 
     return (
         <div className="space-y-6">
-            <SettingsPageHeader title={t('auditPage.title')} description={t('auditPage.subtitle')}
-                actions={<IconButton icon={RefreshCw} variant="outline" label={t('common.refresh')} spin={isFetching} disabled={isFetching} onClick={() => void refetch()} />} />
+            <SettingsPageHeader title={t('auditPage.title')} description={t('auditPage.subtitle')} />
 
             <div className="space-y-3">
                 <Toolbar>
-                    <SearchInput value={search} onValueChange={setSearch} placeholder={t('auditPage.search')} />
+                    <SearchInput value={search} onValueChange={setSearch} placeholder={t('auditPage.search')} className="sm:w-56" />
                     <Segmented label={t('auditPage.period')} value={rangeHours} onValueChange={setRangeHours}
                         options={RANGES.map((h) => ({ value: h as number, label: t(`auditPage.short_${h}`), title: t(`auditPage.range_${h}`) }))} />
                     <Select value={actionFilter || 'all'} onValueChange={(v) => setActionFilter(v === 'all' ? '' : v)}>
-                        <SelectTrigger className="w-60 max-sm:w-full" aria-label={t('auditPage.col_action')}><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="w-48 max-sm:w-full" aria-label={t('auditPage.col_action')}><SelectValue /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value="all">{t('auditPage.all_actions')}</SelectItem>
                             {options.map((o) => <SelectItem key={o.code} value={o.code}>{o.twin ? `${o.name} (${o.code})` : o.name}</SelectItem>)}
                         </SelectContent>
                     </Select>
                     <FilterChip pressed={onlyFailed} onPressedChange={setOnlyFailed} count={isLoading ? undefined : failed}>{t('auditPage.failures_only')}</FilterChip>
+                    <IconButton icon={RefreshCw} variant="outline" label={t('common.refresh')} spin={isFetching} disabled={isFetching} onClick={() => void refetch()} className="ml-auto" />
                 </Toolbar>
 
                 <QueryState isLoading={isLoading} error={data ? undefined : error} onRetry={() => void refetch()} errorTitle={t('auditPage.load_failed')}>
-                    <div className="rounded-lg border bg-card max-sm:border-0 max-sm:bg-transparent">
-                        {shown.length === 0 ? (
-                            <EmptyState icon={ScrollText} title={t('auditPage.empty')} description={t('auditPage.empty_desc')} />
-                        ) : (
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-0"><span className="sr-only">{t('auditPage.col_details')}</span></TableHead>
-                                        <TableHead>{t('auditPage.col_time')}</TableHead>
-                                        <TableHead>{t('auditPage.col_user')}</TableHead>
-                                        <TableHead>{t('auditPage.col_action')}</TableHead>
-                                        <TableHead>{t('auditPage.col_result')}</TableHead>
-                                        <TableHead>{t('auditPage.col_ip')}</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {pager.visible.map((log) => {
-                                        const name = auditActionName(log.action, t);
-                                        const isOpen = open === log.id;
-                                        return (
-                                            <Fragment key={log.id}>
-                                                <TableRow className="[&>td]:py-1.5">
-                                                    <TableCell className="pr-0">
-                                                        <IconButton icon={isOpen ? ChevronDown : ChevronRight} size="sm" aria-expanded={isOpen}
-                                                            label={isOpen ? t('auditPage.hide') : t('auditPage.show')} onClick={() => setOpen(isOpen ? null : log.id)} />
-                                                    </TableCell>
-                                                    <TableCell className="whitespace-nowrap">{time(log.created_at)}</TableCell>
-                                                    <TableCell className="max-w-40 truncate font-medium" title={log.username}>
-                                                        {log.username || <span className="font-normal text-muted-foreground">{t('auditPage.system')}</span>}
-                                                    </TableCell>
-                                                    <TableCell title={log.action}>{name ?? <code className="break-all font-mono text-xs">{log.action}</code>}</TableCell>
-                                                    <TableCell>
-                                                        {log.success
-                                                            ? <span className="text-muted-foreground">{t('auditPage.ok')}</span>
-                                                            : <StatusBadge tone="critical">{t('auditPage.fail')}</StatusBadge>}
-                                                    </TableCell>
-                                                    <TableCell className="font-mono text-xs text-muted-foreground">{log.ip_address || <None />}</TableCell>
-                                                </TableRow>
-                                                {isOpen && (
-                                                    <TableRow className="hover:bg-transparent">
-                                                        <TableCell colSpan={6} className="bg-muted/30 sm:pl-14"><div className="w-full"><Details log={log} /></div></TableCell>
+                    <div className="rounded-lg border bg-card">
+                        {shown.length === 0 && <EmptyState icon={ScrollText} title={t('auditPage.empty')} description={t('auditPage.empty_desc')} />}
+
+                        {/* On a phone a log is read line by line: two short lines each, not a card of labels. */}
+                        <ul className="divide-y sm:hidden">
+                            {pager.visible.map((log) => {
+                                const isOpen = open === log.id;
+                                const Chevron = isOpen ? ChevronDown : ChevronRight;
+                                return (
+                                    <li key={log.id}>
+                                        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : log.id)} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left">
+                                            <span className="min-w-0 flex-1">
+                                                <span className="flex items-center gap-2 text-sm">
+                                                    <span className="min-w-0 truncate font-medium">{auditActionName(log.action, t) ?? log.action}</span>
+                                                    {!log.success && <StatusBadge tone="critical">{t('auditPage.fail')}</StatusBadge>}
+                                                </span>
+                                                <span className="flex justify-between gap-3 text-xs text-muted-foreground">
+                                                    <span className="truncate">{log.username || t('auditPage.system')}</span>
+                                                    <span className="shrink-0">{time(log.created_at)}</span>
+                                                </span>
+                                            </span>
+                                            <Chevron className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                                        </button>
+                                        {isOpen && <div className="bg-muted/30 px-4 py-3"><Details log={log} /></div>}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+
+                        {shown.length > 0 && (
+                            <div className="max-sm:hidden">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="w-0"><span className="sr-only">{t('auditPage.col_details')}</span></TableHead>
+                                            <TableHead>{t('auditPage.col_time')}</TableHead>
+                                            <TableHead>{t('auditPage.col_user')}</TableHead>
+                                            <TableHead>{t('auditPage.col_action')}</TableHead>
+                                            <TableHead>{t('auditPage.col_result')}</TableHead>
+                                            <TableHead>{t('auditPage.col_ip')}</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {pager.visible.map((log) => {
+                                            const name = auditActionName(log.action, t);
+                                            const isOpen = open === log.id;
+                                            return (
+                                                <Fragment key={log.id}>
+                                                    <TableRow className="[&>td]:py-1.5">
+                                                        <TableCell className="pr-0">
+                                                            <IconButton icon={isOpen ? ChevronDown : ChevronRight} size="sm" aria-expanded={isOpen}
+                                                                label={isOpen ? t('auditPage.hide') : t('auditPage.show')} onClick={() => setOpen(isOpen ? null : log.id)} />
+                                                        </TableCell>
+                                                        <TableCell className="whitespace-nowrap">{time(log.created_at)}</TableCell>
+                                                        <TableCell className="max-w-40 truncate font-medium" title={log.username}>
+                                                            {log.username || <span className="font-normal text-muted-foreground">{t('auditPage.system')}</span>}
+                                                        </TableCell>
+                                                        <TableCell title={log.action}>{name ?? <code className="break-all font-mono text-xs">{log.action}</code>}</TableCell>
+                                                        <TableCell>
+                                                            {log.success
+                                                                ? <span className="text-muted-foreground">{t('auditPage.ok')}</span>
+                                                                : <StatusBadge tone="critical">{t('auditPage.fail')}</StatusBadge>}
+                                                        </TableCell>
+                                                        <TableCell className="font-mono text-xs text-muted-foreground">{log.ip_address || <None />}</TableCell>
                                                     </TableRow>
-                                                )}
-                                            </Fragment>
-                                        );
-                                    })}
-                                </TableBody>
-                            </Table>
+                                                    {isOpen && (
+                                                        <TableRow className="hover:bg-transparent">
+                                                            <TableCell colSpan={6} className="bg-muted/30 sm:pl-14"><div className="w-full"><Details log={log} /></div></TableCell>
+                                                        </TableRow>
+                                                    )}
+                                                </Fragment>
+                                            );
+                                        })}
+                                    </TableBody>
+                                </Table>
+                            </div>
                         )}
                     </div>
                     <DataTablePagination page={pager.page} pages={pager.pages} setPage={pager.setPage} total={pager.total} pageSize={pager.pageSize} />

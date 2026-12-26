@@ -40,7 +40,7 @@ const BackupFilesCard = ({ offsite, busy, onStarted }: Props) => {
         try { await backupApi.download(f.filename); } catch (e) { showApiError(e); }
     };
     const remove = async (f: BackupFile) => {
-        if (!(await confirmAction({ title: t('backup.delete_ask', { when: when(f.created_at) }), description: `${f.filename}. ${t('ask.irreversible')}`, destructive: true }))) return;
+        if (!(await confirmAction({ title: t('backup.delete_ask', { when: when(f.created_at) }), description: t('ask.irreversible'), destructive: true }))) return;
         try {
             await backupApi.remove(f.filename);
             toast.success(t('backup.deleted'));

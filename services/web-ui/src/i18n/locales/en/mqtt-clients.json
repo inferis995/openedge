@@ -46,7 +46,6 @@
     "registry_desc": "Of every organization. They are created, switched off and given a new password in",
     "empty_title": "No logins for external systems",
     "empty_desc": "The logins each organization creates for a SCADA, Node-RED or a MES appear here.",
-    "manage_hint": "To rotate a password or enable/disable a login, open its organization infrastructure dialog.",
     "org": "Organization",
     "all_orgs": "All organizations",
     "broker_title": "Every login on the broker",

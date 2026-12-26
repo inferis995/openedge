@@ -46,7 +46,6 @@
     "registry_desc": "Di tutte le organizzazioni. Si creano, si spengono e si cambia la password in",
     "empty_title": "Nessun accesso per sistemi esterni",
     "empty_desc": "Qui compaiono gli accessi che ogni organizzazione crea per uno SCADA, Node-RED o un MES.",
-    "manage_hint": "Per ruotare la password o abilitare/disabilitare un login, apri il dialogo infrastruttura della sua organizzazione.",
     "org": "Organizzazione",
     "all_orgs": "Tutte le organizzazioni",
     "broker_title": "Tutti gli accessi sul broker",

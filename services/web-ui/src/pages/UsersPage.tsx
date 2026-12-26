@@ -224,14 +224,14 @@ function UserDialog({ user, onClose, onSaved }: { user: User | null; onClose: ()
                             hint={user ? t('usersPage.new_password_placeholder') : t('settingsUx.users.password_help')} className={user ? undefined : 'sm:col-span-2'}>
                             <PasswordInput id={id('password')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" aria-invalid={!!shownPasswordError} />
                         </Field>
-                        <Field label={t('usersPage.role')} htmlFor={id('role')}>
+                        <Field label={t('usersPage.role')} htmlFor={id('role')} hint={t(`usersPage.role_help_${role}`)}>
                             <Select value={role} onValueChange={(v) => setRole(v as Role)}>
                                 <SelectTrigger id={id('role')}><SelectValue placeholder={t('usersPage.select_role')} /></SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="user">{t('usersPage.role_user_option')}</SelectItem>
-                                    <SelectItem value="admin">{t('usersPage.role_admin_option')}</SelectItem>
+                                    <SelectItem value="user">{t('nav.user_role')}</SelectItem>
+                                    <SelectItem value="admin">{t('nav.admin_role')}</SelectItem>
                                     {/* Runs OT security assessments where assigned (docs/modules/ASSESSMENT.md). */}
-                                    <SelectItem value="assessor">{t('asm.role_assessor_option')}</SelectItem>
+                                    <SelectItem value="assessor">{t('asm.role_assessor')}</SelectItem>
                                 </SelectContent>
                             </Select>
                         </Field>
@@ -497,7 +497,7 @@ const UsersPage = () => {
                                 <TableBody>
                                     {pager.visible.map((user) => (
                                         <TableRow key={user.id}>
-                                            <TableCell>
+                                            <TableCell className="sm:whitespace-nowrap">
                                                 <div className="flex items-center gap-2">
                                                     <button type="button" onClick={() => setEditor({ user })} aria-label={t('settingsUx.users.edit', { name: user.username })}
                                                         className="text-left font-medium underline-offset-4 hover:underline max-sm:text-right">
@@ -513,11 +513,11 @@ const UsersPage = () => {
                                             </TableCell>
                                             {showOrg && (
                                                 <TableCell>
-                                                    {user.org_id ? (user.org_name || t('usersPage.org_fallback', { id: user.org_id })) : t('usersPage.global_admin')}
+                                                    {user.org_id ? (user.org_name || t('usersPage.org_fallback', { id: user.org_id })) : t('usersPage.every_org')}
                                                 </TableCell>
                                             )}
-                                            <TableCell>{user.org_id ? scopeText(user) : t('usersPage.all_orgs')}</TableCell>
-                                            <TableCell>
+                                            <TableCell className="min-w-24">{user.org_id ? scopeText(user) : t('usersPage.all_sites')}</TableCell>
+                                            <TableCell className="whitespace-nowrap">
                                                 {isLocked(user)
                                                     ? <StatusBadge tone="critical">{t('settingsUx.users.locked_until', { time: new Date(user.locked_until as string).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) })}</StatusBadge>
                                                     : <StatusBadge tone="good">{t('settingsUx.users.active')}</StatusBadge>}

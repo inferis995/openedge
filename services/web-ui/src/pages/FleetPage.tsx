@@ -63,7 +63,7 @@ const stateOf = (o: EdgeStatus) => (o.online ? 'online' : o.last_ping ? 'offline
 const FleetPage = () => {
     const { t } = useTranslation();
     const [fleet, setFleet] = useState<EdgeStatus[] | null>(null);
-    const [error, setError] = useState<unknown>(null);
+    const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [actionOrgId, setActionOrgId] = useState<number | null>(null);
     const [updateDialog, setUpdateDialog] = useState<{ orgId: number; orgName: string } | null>(null);
@@ -75,9 +75,9 @@ const FleetPage = () => {
     const fetchFleet = async () => {
         try {
             setFleet(await fleetApi.getStatus());
-            setError(null);
-        } catch (e) {
-            setError(e);
+            setFailed(false);
+        } catch {
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -142,7 +142,7 @@ const FleetPage = () => {
             />
 
             {!fleet && loading && <PageSkeleton rows={6} />}
-            {!!error && !loading && <ErrorState title={t('fleetPage.load_failed')} error={error} onRetry={() => void load()} className={fleet ? 'py-4' : undefined} />}
+            {failed && !loading && <ErrorState title={t('fleetPage.load_failed')} onRetry={() => void load()} className={fleet ? 'py-4' : undefined} />}
 
             {fleet?.length === 0 && (
                 <EmptyState icon={Server} title={t('fleetPage.empty')} description={t('fleetPage.empty_desc')} className="rounded-lg border bg-card" />
@@ -173,7 +173,7 @@ const FleetPage = () => {
                                     return (
                                         <TableRow key={org.org_id}>
                                             <TableCell>
-                                                <div>
+                                                <div className="sm:min-w-44">
                                                     <div className="font-medium">{org.org_name}</div>
                                                     <div className="text-xs text-muted-foreground">{t('fleetPage.org_id', { id: org.org_id })}</div>
                                                 </div>

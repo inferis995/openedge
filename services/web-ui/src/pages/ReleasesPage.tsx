@@ -207,7 +207,7 @@ const ReleasesPage = () => {
                                     <TableBody>
                                         {fleet.map((r) => (
                                             <TableRow key={`${r.org_id}-${r.version}`}>
-                                                <TableCell className="font-medium">{r.org_name}</TableCell>
+                                                <TableCell className="font-medium sm:min-w-40">{r.org_name}</TableCell>
                                                 <TableCell>{r.version || <Missing />}</TableCell>
                                                 <TableCell>
                                                     <div>

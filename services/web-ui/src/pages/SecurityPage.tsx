@@ -133,10 +133,9 @@ const SecurityPage = () => {
                 )}
             />
 
-            <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
+            <KpiGrid className="grid-cols-1 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
                 <KpiTile label={t('securityPage.score')} value={overview.score} unit="/ 100"
                     tone={overview.score >= 80 ? undefined : overview.score >= 60 ? 'warning' : 'critical'} />
-                <KpiTile label={t('securityPage.checks_passed')} value={overview.checks_passed ?? 0} unit={`/ ${overview.checks_evaluated ?? 0}`} />
                 <KpiTile label={t('securityPage.failed_logins')} value={overview.failed_logins_24h ?? 0} tone={overview.failed_logins_24h ? 'warning' : undefined} />
                 <KpiTile label={t('securityPage.locked')} value={overview.locked_accounts ?? 0} tone={overview.locked_accounts ? 'warning' : undefined} />
             </KpiGrid>

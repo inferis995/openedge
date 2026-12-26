@@ -59,7 +59,7 @@
       "no_match_desc": "Change the search or clear the filters to see every user.",
       "empty_title": "No users yet",
       "empty_desc": "Create an account for each person who uses OpenEdge, or send them an invitation: they choose their own password.",
-      "create_desc": "They log in with username and password. Or send an invite: they choose their own password.",
+      "create_desc": "They log in with username and password. To let them choose their own password, send an invite.",
       "err_username": "The username is required.",
       "err_password": "The password needs at least 12 characters.",
       "password_help": "At least 12 characters. Give it to the person over a safe channel.",
@@ -122,8 +122,6 @@
       "test_no_channel": "Turn on and save at least one channel to test."
     },
     "kpi": {
-      "help_max": "The KPI is on target while it stays below this value. Empty: no target.",
-      "help_min": "The KPI is on target from this value up. Empty: no target.",
       "no_tariffs": "No tariffs",
       "no_tariffs_desc": "Without a tariff energy costs are not computed. Add one per carrier (and per site if needed), with the price of each band.",
       "err_number": "A number from 0 up.",

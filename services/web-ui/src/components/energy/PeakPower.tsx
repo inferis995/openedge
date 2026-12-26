@@ -4,6 +4,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { RangeBar } from '@/components/ui/range-bar';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { Peak, PeakForecast } from '@/api/energy';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { Qty } from './common';
 
@@ -19,6 +20,13 @@ function Figure({ label, value, lang, strong, critical }: { label: ReactNode; va
 /** The quarter hour in progress against what the contract allows, and the highest ones of the period. */
 export function PeakPower({ forecasts, peaks, lang, empty }: { forecasts: PeakForecast[]; peaks: Peak[]; lang: string; empty: ReactNode }) {
     const { t } = useTranslation();
+    const when = (at: string) => new Date(at).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const power = (p: Peak) => (
+        <span className={cn(p.exceeded && 'text-status-critical')}>
+            <Qty value={p.average_kw} unit="kW" decimals={0} lang={lang} strong />
+            {p.exceeded && <span className="block text-xs font-medium">{t('energy.peak_over')}</span>}
+        </span>
+    );
     if (forecasts.length === 0 && peaks.length === 0) return <Card className="p-4 text-sm text-muted-foreground">{empty}</Card>;
     return (
         <Card className="grid lg:grid-cols-2 lg:divide-x max-lg:divide-y">
@@ -48,29 +56,38 @@ export function PeakPower({ forecasts, peaks, lang, empty }: { forecasts: PeakFo
             <section className="min-w-0">
                 <CardHeader><CardTitle>{t('energy.peaks_history')}</CardTitle></CardHeader>
                 {peaks.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground">{t('vx.energy.no_peaks')}</p> : (
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="border-y bg-muted/70 text-xs text-muted-foreground">
-                                <th className="py-2 pl-4 pr-2 text-left font-semibold">{t('energy.quarter')}</th>
-                                <th className="px-2 py-2 text-left font-semibold">{t('energy.meter')}</th>
-                                <th className="px-2 py-2 text-right font-semibold">{t('energy.power')}</th>
-                                <th className="py-2 pl-2 pr-4 text-right font-semibold max-sm:hidden">{t('energy.peak_threshold')}</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y">
+                    <>
+                        <div className="border-t max-sm:hidden">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('energy.quarter')}</TableHead>
+                                        <TableHead>{t('energy.meter')}</TableHead>
+                                        <TableHead className="text-right">{t('energy.power')}</TableHead>
+                                        <TableHead className="text-right">{t('energy.peak_threshold')}</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {peaks.map((p) => (
+                                        <TableRow key={p.meter_id + p.quarter_start}>
+                                            <TableCell>{when(p.quarter_start)}</TableCell>
+                                            <TableCell className="text-muted-foreground">{p.meter}</TableCell>
+                                            <TableCell className="text-right">{power(p)}</TableCell>
+                                            <TableCell className="text-right"><Qty value={p.threshold_kw} unit="kW" decimals={0} lang={lang} /></TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                        <ul className="divide-y border-t text-sm sm:hidden">
                             {peaks.map((p) => (
-                                <tr key={p.meter_id + p.quarter_start}>
-                                    <td className="py-2 pl-4 pr-2">{new Date(p.quarter_start).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
-                                    <td className="px-2 py-2 text-muted-foreground">{p.meter}</td>
-                                    <td className={cn('px-2 py-2 text-right max-sm:pr-4', p.exceeded && 'text-status-critical')}>
-                                        <Qty value={p.average_kw} unit="kW" decimals={0} lang={lang} strong />
-                                        {p.exceeded && <span className="block text-xs font-medium">{t('energy.peak_over')}</span>}
-                                    </td>
-                                    <td className="py-2 pl-2 pr-4 text-right max-sm:hidden"><Qty value={p.threshold_kw} unit="kW" decimals={0} lang={lang} /></td>
-                                </tr>
+                                <li key={p.meter_id + p.quarter_start} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
+                                    <span>{when(p.quarter_start)}<span className="block text-xs text-muted-foreground">{p.meter}</span></span>
+                                    <span className="text-right">{power(p)}</span>
+                                </li>
                             ))}
-                        </tbody>
-                    </table>
+                        </ul>
+                    </>
                 )}
             </section>
         </Card>

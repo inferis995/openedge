@@ -23,7 +23,7 @@
       "active_cost": "Costing now",
       "daily_cost": "If they stay a day",
       "learned": "Abnormal behaviours",
-      "faults_by_cost": "Faults, the dearest first",
+      "faults_by_cost": "Faults, costliest first",
       "show_cleared": "Cleared ones too",
       "none": "No faults",
       "unit": "Unit",

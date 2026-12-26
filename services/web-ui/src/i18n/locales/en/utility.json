@@ -73,7 +73,8 @@
       "outlets_hint": "Needed to work out the losses: supplied minus delivered.",
       "need_inlet": "Choose at least one inlet meter.",
       "no_threshold": "No alarm threshold",
-      "nights": "Last nights"
+      "nights": "Last nights",
+      "min_at": "lowest at {{time}}"
     },
     "pv": {
       "title": "Photovoltaics",
@@ -95,7 +96,7 @@
       },
       "peak": "{{kwp}} kWp peak",
       "daily": "Daily production",
-      "impossible": "The Performance Ratio is far above 100 %. Check the counter's unit, the peak power and the irradiance tag.",
+      "impossible": "The Performance Ratio is far above 100 %. Check the counter's unit, the peak power and the irradiance tag.",
       "measures": "Measurements",
       "need_peak": "Give the peak power, above zero."
     }

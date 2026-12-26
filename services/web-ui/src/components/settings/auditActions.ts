@@ -46,7 +46,11 @@ export function auditActionName(code: string, t: TFunction): string | null {
     if (SESSION[code]) return t(`auditPage.verb.${SESSION[code]}`);
     const parts = code.split('.');
     let object: string | undefined;
-    for (let n = parts.length; n > 0 && !object; n--) object = OBJECTS[parts.slice(0, n).join('.')];
+    // From the first word, then from the next: "utility.pv.plants" is found at "pv".
+    for (let from = 0; from < parts.length - 1 && !object; from++) {
+        for (let to = parts.length; to > from && !object; to--) object = OBJECTS[parts.slice(from, to).join('.')];
+    }
+    object ??= OBJECTS[code];
     if (!object) return null;
     const verb = VERBS[parts[parts.length - 1]];
     if (code === 'backup' || !verb) return t(object);

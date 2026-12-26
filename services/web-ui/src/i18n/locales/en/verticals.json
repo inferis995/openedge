@@ -172,7 +172,7 @@
             "data": "Order data"
         },
         "meters": {
-            "search": "Search name, code, cost centre",
+            "search": "Search meters",
             "load_failed": "The meters did not load",
             "mode_hint": "Counter: the tag is a running total (kWh, Sm³) and its growth is used. Power: the tag is an instantaneous value (kW) integrated over time.",
             "multiplier_hint": "Converts the tag's unit to the carrier's: 0.001 for a counter in Wh, the CT ratio for an indirect meter, otherwise 1."

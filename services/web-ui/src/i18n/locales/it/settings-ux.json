@@ -59,7 +59,7 @@
       "no_match_desc": "Cambia la ricerca o togli i filtri per vedere tutti gli utenti.",
       "empty_title": "Ancora nessun utente",
       "empty_desc": "Crea un account per ogni persona che usa OpenEdge, oppure mandale un invito: sceglierà lei la password.",
-      "create_desc": "Entra con nome utente e password. In alternativa mandale un invito: sceglierà lei la password.",
+      "create_desc": "Accede con nome utente e password. Se preferisci che la password la scelga da sé, manda un invito.",
       "err_username": "Il nome utente è obbligatorio.",
       "err_password": "La password deve avere almeno 12 caratteri.",
       "password_help": "Almeno 12 caratteri. Comunicala alla persona per un canale sicuro.",
@@ -122,8 +122,6 @@
       "test_no_channel": "Accendi e salva almeno un canale per provare."
     },
     "kpi": {
-      "help_max": "Il KPI è in regola finché resta sotto questo valore. Vuoto: nessun obiettivo.",
-      "help_min": "Il KPI è in regola da questo valore in su. Vuoto: nessun obiettivo.",
       "no_tariffs": "Nessuna tariffa",
       "no_tariffs_desc": "Senza tariffa i costi dell'energia non si calcolano. Aggiungine una per vettore (ed eventualmente per sito), con i prezzi di ogni fascia.",
       "err_number": "Un numero da 0 in su.",

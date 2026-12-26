@@ -145,7 +145,7 @@ function ApiKeysSection({ org }: { org: Org }) {
                                     <TableHead>{t('common.name')}</TableHead>
                                     <TableHead>{t('orgInfra.col_prefix')}</TableHead>
                                     <TableHead>{t('common.created_at')}</TableHead>
-                                    <TableHead>{t('orgInfra.col_last_used')}</TableHead>
+                                    <TableHead className="whitespace-nowrap">{t('orgInfra.col_last_used')}</TableHead>
                                     <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -180,10 +180,11 @@ function NewKeyDialog({ org, onClose }: { org: Org; onClose: () => void }) {
     const [name, setName] = useState('');
     const create = useMutation({
         mutationFn: () => apiKeysApi.create(org.id, name || 'default'),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ['api-keys', org.id] }),
+        onSuccess: () => { void qc.invalidateQueries({ queryKey: ['api-keys', org.id] }); },
         onError: (e) => showApiError(e, t('orgInfra.key_create_failed')),
     });
-    const made = create.data?.full_key;
+    // The server calls it `key`; the client's type still says `full_key`.
+    const made = (create.data as { key?: string } | undefined)?.key ?? create.data?.full_key;
     return (
         <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
             <DialogContent onInteractOutside={(e) => { if (made) e.preventDefault(); }}>
@@ -305,7 +306,7 @@ function WebhooksSection({ org }: { org: Org }) {
                                 <TableRow>
                                     <TableHead>{t('orgInfra.wh_url')}</TableHead>
                                     <TableHead>{t('orgInfra.col_events')}</TableHead>
-                                    <TableHead>{t('orgInfra.col_last_call')}</TableHead>
+                                    <TableHead className="whitespace-nowrap">{t('orgInfra.col_last_call')}</TableHead>
                                     <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -314,7 +315,7 @@ function WebhooksSection({ org }: { org: Org }) {
                                     const ok = !!wh.last_status_code && wh.last_status_code >= 200 && wh.last_status_code < 300;
                                     return (
                                         <TableRow key={wh.id}>
-                                            <TableCell className="min-w-56 break-all align-top font-mono text-xs">{wh.url}</TableCell>
+                                            <TableCell className="align-top font-mono text-xs sm:max-w-80 sm:truncate max-sm:break-all" title={wh.url}>{wh.url}</TableCell>
                                             <TableCell className="min-w-48 align-top">{wh.events.map(eventName).join(', ')}</TableCell>
                                             <TableCell className="align-top">
                                                 {wh.last_triggered_at ? (
