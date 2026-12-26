@@ -439,6 +439,16 @@ func (h *CustomKPIsHandler) figure(ctx context.Context, k *CustomKPI, tag *histo
 		return f
 	}
 	cur, prev := &b[0][0], &b[0][1]
+	if fn == history.Increase && cur.BadMs+prev.BadMs > 0 {
+		m, err := h.store.Meters(ctx, []*history.Tag{tag}, windows, nil)
+		if err != nil {
+			slog.Error("custom KPIs: reading the counter", "kpi", k.ID, "tag", tag.ID, "error", err)
+			f.Note = kpiError
+			return f
+		}
+		account(cur, &m[0][0])
+		account(prev, &m[0][1])
+	}
 	f.Value, f.Previous = k.value(fn, cur), k.value(fn, prev)
 	// Else it would be the gaps that are compared.
 	if f.comparable = 2*prev.GoodMs >= cur.GoodMs; f.comparable {
@@ -455,6 +465,15 @@ func (h *CustomKPIsHandler) figure(ctx context.Context, k *CustomKPI, tag *histo
 		f.Note = kpiNoData
 	}
 	return f
+}
+
+// account puts in a bucket what the counter counted while it could not be
+// read, as the energy and the reports do.
+func account(b *history.Bucket, m *history.Meter) {
+	if m.CoveredMs() <= 0 {
+		return
+	}
+	b.Counter, b.GoodMs, b.BadMs = m.Increase, m.CoveredMs(), b.BadMs-m.AcrossMs
 }
 
 // decimals is how many the figure is written with: those of the tag, and none
