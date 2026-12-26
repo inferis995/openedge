@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/rand/v2"
 	"net"
 	"sync/atomic"
@@ -252,7 +253,7 @@ func items(b []byte, address, data uint16) (a, d []byte, err error) {
 
 func (s *session) header(command uint16, length int) []byte {
 	le := binary.LittleEndian
-	b := le.AppendUint16(make([]byte, 0, headerLen+length), command)
+	b := le.AppendUint16(make([]byte, 0, headerLen), command)
 	b = le.AppendUint16(b, uint16(length))
 	b = le.AppendUint32(b, s.handle)
 	b = le.AppendUint32(b, 0)
@@ -264,6 +265,9 @@ func (s *session) header(command uint16, length int) []byte {
 // wait: nothing blocks longer than the timeout, or than the driver runs.
 func (s *session) encapsulated(ctx context.Context, command uint16, data []byte) ([]byte, error) {
 	le := binary.LittleEndian
+	if len(data) > math.MaxUint16 {
+		return nil, fmt.Errorf("a message of %d bytes: at most %d", len(data), math.MaxUint16)
+	}
 	_ = s.conn.SetDeadline(time.Now().Add(s.timeout))
 	stop := context.AfterFunc(ctx, func() { _ = s.conn.SetDeadline(time.Unix(1, 0)) })
 	defer stop()

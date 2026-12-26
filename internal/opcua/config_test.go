@@ -1,6 +1,7 @@
 package opcua
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ func TestParseConfig(t *testing.T) {
 		{"endpoint", "", "address is missing"}, {"endpoint", "192.168.1.10:4840", "opc.tcp://192.168.1.10:4840"}, {"endpoint", "http://plc", "opc.tcp://"},
 		{"endpoint", "opc.tcp://plc:99999", "from 1 to 65535"}, {"endpoint", "opc.tcp://a:b@plc", "their own fields"}, {"mode", "fast", "subscribe or poll"}, {"security_mode", "Encrypt", "SignAndEncrypt"},
 		{"security_policy", "Basic512", "Aes256_Sha256_RsaPss"}, {"auth_mode", "Token", "Anonymous, Username or Certificate"},
-		{"auth_mode", "Username", "needs a username"}, {"cert_file", "/c.pem", "both cert_file and key_file"}, {"server_thumbprint", "12:34", "40 hexadecimal"},
+		{"auth_mode", "Username", "needs a username"}, {"tls_cert", "-----BEGIN CERTIFICATE-----", "both tls_cert and tls_private_key"}, {"server_thumbprint", "12:34", "40 hexadecimal"},
 		{"timeout_ms", "soon", "from 100 to 60000"}, {"timeout_ms", 5, "from 100 to 60000"},
 	} {
 		m := map[string]interface{}{"endpoint": "opc.tcp://plc"}
@@ -38,6 +39,25 @@ func TestParseConfig(t *testing.T) {
 		if _, err := ParseConfig(m); err == nil || !strings.Contains(err.Error(), x.why) {
 			t.Errorf("%s = %v: %v, want an error with %q", x.key, x.value, err, x.why)
 		}
+	}
+}
+
+func TestAClientCertificateOfYourOwn(t *testing.T) {
+	own, err := GenerateIdentity("urn:scada", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]interface{}{"endpoint": "opc.tcp://plc", "security_mode": "Sign", "tls_cert": string(own.CertPEM()), "tls_private_key": string(own.KeyPEM())}
+	c, err := ParseConfig(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := ParseIdentityPEM([]byte(c.Cert), []byte(c.Key)); err != nil || !bytes.Equal(id.CertDER, own.CertDER) {
+		t.Errorf("the certificate of the settings: %v", err)
+	}
+	m["tls_private_key"] = "secret.key"
+	if _, err := ParseConfig(m); err == nil || !strings.Contains(err.Error(), "tls_private_key") {
+		t.Errorf("a key that is not one: %v", err)
 	}
 }
 

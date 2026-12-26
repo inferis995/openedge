@@ -508,8 +508,8 @@ database login", il ruolo del server non può creare ruoli: dargli `CREATEROLE` 
 - Con Sign/SignAndEncrypt o `Certificate` il gateway usa un **certificato client** creato una volta e salvato nel DB
   (`opcua_client_identities`). Il server deve fidarsene: scaricalo con
   `GET /api/gateways/{id}/opcua-certificate?format=der` (UI: "Scarica certificato") e importalo nella trust list del
-  server, oppure accettalo dalla lista dei rifiutati dopo il primo tentativo. `cert_file`/`key_file` sostituiscono il
-  certificato generato.
+  server, oppure accettalo dalla lista dei rifiutati dopo il primo tentativo. `tls_cert`/`tls_private_key` (in PEM)
+  sostituiscono il certificato generato.
 - Se il server non offre la combinazione scelta, il driver lo dice nei log con l'elenco degli endpoint disponibili
   (non ripiega su None).
 - **Certificato del server**: alla prima connessione firmata/cifrata il gateway memorizza l'impronta del certificato

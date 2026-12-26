@@ -106,18 +106,19 @@ func encode(v interface{}, it *Item) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("a %s cannot be written to an S7", it.Type.Name)
 	}
+	b := binary.BigEndian.AppendUint64(nil, u)
 	switch it.Address.Width {
 	case widthByte:
 		if n, ok := x.(int64); !ok || n < 0 || n > 255 {
 			return nil, fmt.Errorf("%v does not fit a byte (0 to 255)", v)
 		}
-		return []byte{byte(u)}, nil
+		return b[7:], nil
 	case widthWord:
-		return binary.BigEndian.AppendUint16(nil, uint16(u)), nil
+		return b[6:], nil
 	case widthDouble:
-		return binary.BigEndian.AppendUint32(nil, uint32(u)), nil
+		return b[4:], nil
 	case widthLong:
-		return binary.BigEndian.AppendUint64(nil, u), nil
+		return b, nil
 	}
 	return nil, fmt.Errorf("this address cannot be written")
 }

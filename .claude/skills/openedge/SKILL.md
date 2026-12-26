@@ -2417,7 +2417,7 @@ l'interfaccia.
 | `list_wmbus_meters` | GET /api/gateways/{id}/wmbus/meters (contatori sentiti, RSSI, cifratura, record) |
 | `set_wmbus_key` | PUT/DELETE /api/gateways/{id}/wmbus/meters/{meter}/key (chiave AES-128, conservata cifrata; 409 senza ENCRYPTION_KEY) |
 | `import_wmbus_points` | POST /api/gateways/{id}/wmbus/import (meters: valori attuali; points: {meter, record, name}) |
-| `import_knx_group_addresses` | POST /api/gateways/{id}/knx/import (export ETS CSV/XML dal percorso del file, o punti {address, dpt, name, write_address}; preview) |
+| `import_knx_group_addresses` | POST /api/gateways/{id}/knx/import (`ets`: il testo dell'export ETS, CSV o XML, o punti {address, dpt, name, write_address}; preview) |
 | `list_knx_bus` | GET /api/gateways/{id}/knx/seen (monitor del bus: indirizzi visti, ultimo valore grezzo, mittente, tag) |
 | `list_bacnet_trendlogs` | GET /api/gateways/{id}/bacnet/trendlogs (trend log dei controllori, tag che riempiono, ultimo recupero dopo un'interruzione) |
 | `list_bacnet_schedules` | GET /api/gateways/{id}/bacnet/devices/{dev}/schedules (settimana, eccezioni, calendari; refresh rilegge dal controllore) |

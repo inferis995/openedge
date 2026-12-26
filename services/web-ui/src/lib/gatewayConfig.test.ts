@@ -11,7 +11,7 @@ const COMMON = { stale_after_s: 60, simulation: false };
 const SAVED: Record<DriverType, Connection> = {
     S7: { host: '10.0.0.1', rack: 0, slot: 2, port: 102, timeout_ms: 3000, connection_type: 'op', backup: { host: '10.0.0.2', slot: 3 } },
     MODBUS_TCP: { transport: 'rtu', device: '/dev/ttyS1', slave_id: 7, baud_rate: 9600, parity: 'E', stop_bits: 1, byte_order: 'CDAB', write_function: '16', max_registers: 60, max_gap: 0 },
-    OPC_UA: { endpoint: 'opc.tcp://10.0.0.3:4840', auth_mode: 'Username', security_mode: 'SignAndEncrypt', username: 'oe', password: '********', cert_file: '/app/certs/client.pem', key_file: '/app/certs/client.key', security_policy: 'Basic256Sha256', mode: 'poll' },
+    OPC_UA: { endpoint: 'opc.tcp://10.0.0.3:4840', auth_mode: 'Username', security_mode: 'SignAndEncrypt', username: 'oe', password: '********', tls_cert: '-----BEGIN CERTIFICATE-----', tls_private_key: '********', security_policy: 'Basic256Sha256', mode: 'poll' },
     ETHERNET_IP: { host: '10.0.0.4', port: 44818, path: '', writes_enabled: true },
     BACNET_IP: { network_mode: 'bridge', local_port: 47808, discovery_targets: ['10.0.0.5', '10.0.1.0:47808'], device_addresses: ['1001=10.0.0.5'], cov_enabled: true, writes_enabled: true, write_priority: 12, trend_recovery: false },
     KNX_IP: { mode: 'tunnel', host: '10.0.0.6', port: 3671, telegrams_per_s: 50, read_on_start: false },

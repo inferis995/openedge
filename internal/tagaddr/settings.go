@@ -12,7 +12,7 @@ var connectionSettings = map[string]string{
 	"S7": "host port rack slot timeout_ms connection_type local_tsap remote_tsap",
 	"MODBUS_TCP": "transport host port slave_id device baud_rate data_bits parity stop_bits timeout_ms " +
 		"byte_order write_function max_registers max_gap",
-	"OPC_UA": "endpoint security_mode security_policy auth_mode username password cert_file key_file " +
+	"OPC_UA": "endpoint security_mode security_policy auth_mode username password tls_cert tls_private_key " +
 		"server_thumbprint mode timeout_ms",
 	"MQTT": "host port username password client_id " + tlsSettings + " decoder_preset decoder_script " +
 		"time_path quality_path quality_good alarms_on_history write_topic_suffix write_retained",

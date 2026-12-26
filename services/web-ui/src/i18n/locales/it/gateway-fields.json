@@ -100,9 +100,10 @@
       "security_policy_Auto": "Automatico (il più sicuro)",
       "server_thumbprint": "Impronta del certificato del server",
       "server_thumbprint_hint": "40 cifre esadecimali (SHA-1). Vuota: vale il primo certificato che il server presenta.",
-      "cert_file": "Certificato, percorso sul server",
-      "cert_file_hint": "Vuoto: il gateway usa il suo certificato. Il file deve esistere dentro il container driver-opcua.",
-      "key_file": "Chiave privata, percorso sul server"
+      "tls_cert": "Certificato client proprio",
+      "tls_cert_hint": "In formato PEM. Vuoto: il gateway usa il suo certificato.",
+      "tls_private_key": "Chiave privata del certificato",
+      "tls_private_key_hint": "RSA, in formato PEM."
     },
     "ETHERNET_IP": {
       "host": "Indirizzo del controllore",

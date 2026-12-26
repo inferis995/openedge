@@ -100,9 +100,10 @@
       "security_policy_Auto": "Automatic (the safest)",
       "server_thumbprint": "Thumbprint of the server's certificate",
       "server_thumbprint_hint": "40 hexadecimal digits (SHA-1). Empty: the first certificate the server shows.",
-      "cert_file": "Certificate, path on the server",
-      "cert_file_hint": "Empty: the gateway uses its own certificate. The file must exist inside the driver-opcua container.",
-      "key_file": "Private key, path on the server"
+      "tls_cert": "Your own client certificate",
+      "tls_cert_hint": "In PEM form. Empty: the gateway uses its own certificate.",
+      "tls_private_key": "Private key of the certificate",
+      "tls_private_key_hint": "RSA, in PEM form."
     },
     "ETHERNET_IP": {
       "host": "Address of the controller",

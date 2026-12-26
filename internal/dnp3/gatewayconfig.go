@@ -58,15 +58,15 @@ func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 	unlessOff := func(key string) bool { return m[key] == nil || r.Flag(key) }
 	c := GatewayConfig{
 		Address:           r.Address(20000),
-		MasterAddress:     uint16(r.Number("master_address", 1, 0, maxAddress)),
-		OutstationAddress: uint16(r.Number("outstation_address", 10, 0, maxAddress)),
+		MasterAddress:     r.Uint16("master_address", 1, 0, maxAddress),
+		OutstationAddress: r.Uint16("outstation_address", 10, 0, maxAddress),
 		IntegrityInterval: seconds("integrity_interval_s", 3600, 0, 604800),
 		EventPoll:         seconds("event_poll_s", 5, 0, 86400),
 		Unsolicited:       unlessOff("unsolicited"),
 		TimeSync:          strings.ToLower(strings.TrimSpace(r.Text("time_sync"))),
 		ResponseTimeout:   seconds("response_timeout_s", 5, 1, 120),
 		SBO:               unlessOff("select_before_operate"),
-		PulseMs:           uint32(r.Number("pulse_ms", 1000, 1, 3600000)),
+		PulseMs:           r.Uint32("pulse_ms", 1000, 1, 3600000),
 		WritesEnabled:     r.Flag("writes_enabled"),
 	}
 	if c.TimeSync == "" {

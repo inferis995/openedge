@@ -59,7 +59,7 @@ func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 	}
 	k := r.Number("k", 12, 1, 32767)
 	c := GatewayConfig{
-		CommonAddress: uint16(r.Number("common_address", 1, 1, 65534)), Originator: byte(r.Number("originator", 0, 0, 255)),
+		CommonAddress: r.Uint16("common_address", 1, 1, 65534), Originator: r.Uint8("originator", 0, 0, 255),
 		K: k, W: r.Number("w", min(8, max(1, k*2/3)), 1, 32767),
 		T0: seconds("t0_s", 30, 1, 255), T1: seconds("t1_s", 15, 1, 255), T2: seconds("t2_s", 10, 1, 255), T3: seconds("t3_s", 20, 1, 172800),
 		GIInterval: seconds("gi_interval_s", 900, 0, 86400), CIInterval: seconds("ci_interval_s", 900, 0, 86400),

@@ -368,6 +368,15 @@ func EncodeASDU(a *ASDU, loc *time.Location) ([]byte, error) {
 	return b, nil
 }
 
+// whole is the whole number a value stands for, from low to high.
+func whole(v float64, low, high float64) (int64, error) {
+	r := math.Round(v)
+	if r != v || r < low || r > high {
+		return 0, fmt.Errorf("%v is not a whole number from %.0f to %.0f", v, low, high)
+	}
+	return int64(r), nil
+}
+
 func clampInt16(v float64) (int16, error) {
 	r := math.Round(v)
 	if r < math.MinInt16 || r > math.MaxInt16 || math.IsNaN(v) {
@@ -380,19 +389,44 @@ func clampInt16(v float64) (int16, error) {
 func encodeElement(t TypeID, o *InfoObject, loc *time.Location) ([]byte, error) {
 	var e []byte
 	switch t.Base() {
-	case MSpNa1:
-		e = []byte{o.Quality&0xf0 | byte(o.Value)&0x01}
-	case MDpNa1:
-		e = []byte{o.Quality&0xf0 | byte(o.Value)&0x03}
+	case MSpNa1, CScNa1:
+		n, err := whole(o.Value, 0, 1)
+		if err != nil {
+			return nil, err
+		}
+		quality := o.Quality & 0xf0
+		if t.Base() == CScNa1 {
+			quality = o.Quality & 0xfe // the qualifier of the command
+		}
+		e = []byte{quality | byte(n)}
+	case MDpNa1, CDcNa1, CRcNa1:
+		n, err := whole(o.Value, 0, 3)
+		if err != nil {
+			return nil, err
+		}
+		quality := o.Quality & 0xf0
+		if t.Base() != MDpNa1 {
+			quality = o.Quality & 0xfc
+		}
+		e = []byte{quality | byte(n)}
 	case MStNa1:
-		e = []byte{byte(int8(o.Value)) & 0x7f, o.Quality}
+		n, err := whole(o.Value, -64, 63)
+		if err != nil {
+			return nil, err
+		}
+		e = []byte{byte(n) & 0x7f, o.Quality}
 		if o.Moving {
 			e[0] |= 0x80
 		}
-	case MBoNa1:
-		e = append(binary.LittleEndian.AppendUint32(nil, uint32(o.Value)), o.Quality)
-	case CBoNa1:
-		e = binary.LittleEndian.AppendUint32(nil, uint32(o.Value))
+	case MBoNa1, CBoNa1:
+		n, err := whole(o.Value, 0, math.MaxUint32)
+		if err != nil {
+			return nil, err
+		}
+		e = binary.LittleEndian.AppendUint32(nil, uint32(n))
+		if t.Base() == MBoNa1 {
+			e = append(e, o.Quality)
+		}
 	case MMeNd1:
 		e = binary.LittleEndian.AppendUint16(nil, uint16(int16(o.Value*32768)))
 	case MMeNa1, CSeNa1:
@@ -416,14 +450,14 @@ func encodeElement(t TypeID, o *InfoObject, loc *time.Location) ([]byte, error) 
 		e = binary.LittleEndian.AppendUint32(nil, math.Float32bits(float32(o.Value)))
 		e = append(e, o.Quality)
 	case MItNa1:
-		e = binary.LittleEndian.AppendUint32(nil, uint32(int32(o.Value)))
+		n, err := whole(o.Value, math.MinInt32, math.MaxInt32)
+		if err != nil {
+			return nil, err
+		}
+		e = binary.LittleEndian.AppendUint32(nil, uint32(int32(n)))
 		e = append(e, o.Quality&0xe0|o.Seq&0x1f)
 	case MEiNa1, CIcNa1, CCiNa1:
 		e = []byte{o.Quality}
-	case CScNa1:
-		e = []byte{o.Quality&0xfe | byte(o.Value)&0x01}
-	case CDcNa1, CRcNa1:
-		e = []byte{o.Quality&0xfc | byte(o.Value)&0x03}
 	case CCsNa1:
 		return EncodeCP56(o.Time, loc), nil
 	default:

@@ -1,6 +1,7 @@
 package opcua
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -29,10 +30,10 @@ type Config struct {
 	AuthMode       string // Anonymous, Username, Certificate
 	Username       string
 	Password       string
-	// CertFile/KeyFile: a client certificate the administrator supplies.
+	// Cert and Key are a client certificate the administrator supplies, in PEM.
 	// Otherwise Identity, the one the driver keeps for its gateway, is used.
-	CertFile string
-	KeyFile  string
+	Cert     string
+	Key      string
 	Identity *Identity
 	// ApplicationURI must match the URI in the certificate.
 	ApplicationURI string
@@ -60,7 +61,7 @@ func ParseConfig(m map[string]interface{}) (Config, error) {
 	c := Config{
 		SecurityMode: orDefault(str("security_mode"), ModeNone), SecurityPolicy: orDefault(str("security_policy"), "Auto"),
 		AuthMode: orDefault(str("auth_mode"), "Anonymous"), Username: str("username"),
-		CertFile: str("cert_file"), KeyFile: str("key_file"), ServerThumbprint: str("server_thumbprint"), Timeout: 5 * time.Second,
+		Cert: str("tls_cert"), Key: str("tls_private_key"), ServerThumbprint: str("server_thumbprint"), Timeout: 5 * time.Second,
 	}
 	c.Password, _ = m["password"].(string)
 	var err error
@@ -90,8 +91,8 @@ func ParseConfig(m map[string]interface{}) (Config, error) {
 	default:
 		return c, fmt.Errorf("auth_mode must be Anonymous, Username or Certificate, not %q", c.AuthMode)
 	}
-	if (c.CertFile == "") != (c.KeyFile == "") {
-		return c, fmt.Errorf("a client certificate of your own needs both cert_file and key_file")
+	if err := c.checkCertificate(); err != nil {
+		return c, err
 	}
 	if t := normalizeThumbprint(c.ServerThumbprint); t != "" && (len(t) != 40 || strings.Trim(t, "0123456789ABCDEF") != "") {
 		return c, fmt.Errorf("server_thumbprint must be the 40 hexadecimal digits of the server certificate's SHA-1 thumbprint, not %q", c.ServerThumbprint)
@@ -104,6 +105,19 @@ func ParseConfig(m map[string]interface{}) (Config, error) {
 		c.Timeout = time.Duration(n) * time.Millisecond
 	}
 	return c, nil
+}
+
+func (c *Config) checkCertificate() error {
+	switch {
+	case c.Cert == "" && c.Key == "":
+		return nil
+	case c.Cert == "" || c.Key == "":
+		return errors.New("a client certificate of your own needs both tls_cert and tls_private_key")
+	}
+	if _, err := ParseIdentityPEM([]byte(c.Cert), []byte(c.Key)); err != nil {
+		return fmt.Errorf("tls_cert and tls_private_key: %w", err)
+	}
+	return nil
 }
 
 func parseEndpoint(s string) (string, error) {

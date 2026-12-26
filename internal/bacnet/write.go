@@ -56,10 +56,13 @@ func PresentValueFor(t uint16, v interface{}) (interface{}, error) {
 	case ObjectLargeAnalogValue:
 		return f, nil
 	case ObjectBinaryOutput, ObjectBinaryValue:
-		if f != 0 && f != 1 {
-			return nil, fmt.Errorf("a binary point takes 0 or 1, not %v", f)
+		switch f {
+		case 0:
+			return Enumerated(0), nil
+		case 1:
+			return Enumerated(1), nil
 		}
-		return Enumerated(f), nil
+		return nil, fmt.Errorf("a binary point takes 0 or 1, not %v", f)
 	case ObjectMultiStateOutput, ObjectMultiStateValue, ObjectPositiveIntValue:
 		if f != math.Trunc(f) || f < 0 || f > math.MaxUint32 {
 			return nil, fmt.Errorf("%v is not a state number", f)

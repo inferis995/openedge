@@ -185,10 +185,11 @@ type Payload struct {
 
 // payload puts the low bits of a number in as many as the type has.
 func (f format) payload(n uint64) Payload {
+	b := binary.BigEndian.AppendUint64(nil, n)
 	if f.bits <= 6 {
-		return Payload{Small: true, Bits: byte(n)}
+		return Payload{Small: true, Bits: b[7]}
 	}
-	return Payload{Data: binary.BigEndian.AppendUint64(nil, n)[8-f.bits/8:]}
+	return Payload{Data: b[8-f.bits/8:]}
 }
 
 // Encode turns a tag's value into the type's payload.

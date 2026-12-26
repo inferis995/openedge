@@ -32,7 +32,7 @@ dispositivi. Un gateway è un server.
 | `security_policy` | `Auto` | `Basic256Sha256`, `Aes128_Sha256_RsaOaep`, `Aes256_Sha256_RsaPss`; `Basic256` e `Basic128Rsa15` per i server vecchi. `Auto`: la più sicura con quel modo |
 | `auth_mode` | `Anonymous` | `Anonymous`, `Username`, `Certificate` |
 | `username`, `password` | | con `Username` |
-| `cert_file`, `key_file` | il certificato del gateway | un certificato client proprio, come file visibili al driver |
+| `tls_cert`, `tls_private_key` | il certificato del gateway | un certificato client proprio e la sua chiave RSA, in formato PEM; la chiave si salva cifrata |
 | `server_thumbprint` | il primo visto | impronta SHA-1 del certificato del server, 40 cifre esadecimali |
 | `timeout_ms` | 5000 | quanto si aspetta una risposta |
 

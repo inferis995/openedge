@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -165,7 +164,7 @@ func apart(ctx context.Context, j *job) (Result, error) {
 
 // limited drops what is more than a script can say.
 type limited struct {
-	w    io.Writer
+	w    *bytes.Buffer
 	left int
 }
 

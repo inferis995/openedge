@@ -60,8 +60,8 @@ var ErrClosed = errors.New("the session is closed")
 func Connect(ctx context.Context, cfg *Config) (*Client, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*cfg.Timeout)
 	defer cancel()
-	if cfg.CertFile != "" {
-		own, err := LoadIdentityFiles(cfg.CertFile, cfg.KeyFile)
+	if cfg.Cert != "" {
+		own, err := ParseIdentityPEM([]byte(cfg.Cert), []byte(cfg.Key))
 		if err != nil {
 			return nil, err
 		}

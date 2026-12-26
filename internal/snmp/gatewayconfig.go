@@ -63,7 +63,7 @@ func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 	text := func(key string) string { return strings.TrimSpace(r.Text(key)) }
 	c := GatewayConfig{Host: text("host"), Port: r.Number("port", 161, 1, 65535), Version: gosnmp.Version2c,
 		Timeout: time.Duration(r.Number("timeout_ms", 2000, 100, 30000)) * time.Millisecond, Retries: r.Number("retries", 1, 0, 5),
-		MaxOids: r.Number("max_oids", 30, 1, 100), MaxRepetitions: uint32(r.Number("max_repetitions", 20, 1, 100)),
+		MaxOids: r.Number("max_oids", 30, 1, 100), MaxRepetitions: r.Uint32("max_repetitions", 20, 1, 100),
 		WritesEnabled: r.Flag("writes_enabled"), TrapPort: r.Number("trap_port", 0, 0, 65535), TrapCommunity: text("trap_community")}
 	if r.Err != nil {
 		return c, r.Err

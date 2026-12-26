@@ -422,19 +422,31 @@ func convert(typ string, v interface{}) (interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	if n, ok := x.(int64); ok {
-		switch dt.Name {
-		case "INT":
-			return int16(n), nil //nolint:gosec // Coerce checked the range
-		case "UINT":
-			return uint16(n), nil //nolint:gosec // Coerce checked the range
-		case "DINT":
-			return int32(n), nil //nolint:gosec // Coerce checked the range
-		case "UDINT":
-			return uint32(n), nil //nolint:gosec // Coerce checked the range
-		}
+	n, ok := x.(int64)
+	if !ok {
+		return x, nil
 	}
-	return x, nil
+	switch dt.Name {
+	case "INT":
+		if n >= math.MinInt16 && n <= math.MaxInt16 {
+			return int16(n), nil
+		}
+	case "UINT":
+		if n >= 0 && n <= math.MaxUint16 {
+			return uint16(n), nil
+		}
+	case "DINT":
+		if n >= math.MinInt32 && n <= math.MaxInt32 {
+			return int32(n), nil
+		}
+	case "UDINT":
+		if n >= 0 && n <= math.MaxUint32 {
+			return uint32(n), nil
+		}
+	default:
+		return x, nil
+	}
+	return nil, fmt.Errorf("%v does not fit a %s", v, dt.Name)
 }
 
 // ---------------------------------------------------------------------------

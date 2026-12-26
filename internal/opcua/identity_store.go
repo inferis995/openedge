@@ -98,7 +98,7 @@ func Look(ctx context.Context, db *sql.DB, gatewayID int, cfg *Config) (*Client,
 }
 
 func open(ctx context.Context, db *sql.DB, gatewayID int, cfg *Config, trust func(thumbprint string) error) (*Client, error) {
-	if cfg.NeedsIdentity() && cfg.CertFile == "" {
+	if cfg.NeedsIdentity() && cfg.Cert == "" {
 		var err error
 		cfg.Identity, cfg.ApplicationURI, err = LoadOrCreateIdentity(ctx, db, gatewayID, []string{EndpointHost(cfg.Endpoint), "localhost"})
 		if err != nil {

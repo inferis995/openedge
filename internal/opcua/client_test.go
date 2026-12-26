@@ -470,6 +470,16 @@ func TestSecurity(t *testing.T) {
 			c.Identity, c.ApplicationURI = client, opcua.ApplicationURI("test")
 		}
 	}
+	t.Run("a certificate of the settings", func(t *testing.T) {
+		c := connect(t, s, func(c *opcua.Config) {
+			secured("SignAndEncrypt", "Auto")(c)
+			c.Identity, c.ApplicationURI = nil, ""
+			c.Cert, c.Key = string(client.CertPEM()), string(client.KeyPEM())
+		})
+		if v := read(t, c, "Speed")[0]; v.Err != nil {
+			t.Error(v.Err)
+		}
+	})
 	for _, x := range [][2]string{{"None", "Auto"}, {"Sign", "Basic256Sha256"}, {"SignAndEncrypt", "Basic256Sha256"},
 		{"SignAndEncrypt", "Aes128_Sha256_RsaOaep"}, {"SignAndEncrypt", "Aes256_Sha256_RsaPss"}, {"Auto", "Auto"}} {
 		t.Run(x[0]+" "+x[1], func(t *testing.T) {

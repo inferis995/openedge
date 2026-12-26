@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -48,6 +49,33 @@ func (r *Reader) Number(key string, def, lo, hi int) int {
 		r.fail("%s must be a number from %d to %d, not %v", key, lo, hi, v)
 	}
 	return n
+}
+
+// Uint8 is a Number that fills a byte.
+func (r *Reader) Uint8(key string, def, lo, hi int) uint8 {
+	n := r.Number(key, def, lo, hi)
+	if n < 0 || n > math.MaxUint8 {
+		return 0 // refused already: it is out of lo and hi
+	}
+	return uint8(n)
+}
+
+// Uint16 is a Number of 16 bits.
+func (r *Reader) Uint16(key string, def, lo, hi int) uint16 {
+	n := r.Number(key, def, lo, hi)
+	if n < 0 || n > math.MaxUint16 {
+		return 0
+	}
+	return uint16(n)
+}
+
+// Uint32 is a Number of 32 bits.
+func (r *Reader) Uint32(key string, def, lo, hi int) uint32 {
+	n := int64(r.Number(key, def, lo, hi))
+	if n < 0 || n > math.MaxUint32 {
+		return 0
+	}
+	return uint32(n)
 }
 
 // Flag is a setting that is on or off, off when it is not there.

@@ -32,5 +32,5 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("DB_USER=%s\nDB_PASSWORD=%s\nGATEWAY_KEY=%s\n", user, password, crypto.GatewayKey(id))
+	_, _ = fmt.Fprintf(os.Stdout, "DB_USER=%s\nDB_PASSWORD=%s\nGATEWAY_KEY=%s\n", user, password, crypto.GatewayKey(id))
 }

@@ -73,9 +73,9 @@ func parseRoute(path string) ([]byte, error) {
 		if named && net.ParseIP(link) == nil {
 			return nil, bad
 		}
-		head := byte(port)
-		if port > 14 {
-			head = 0x0F
+		head := byte(0x0F) // the number of the port follows
+		if port <= 14 {
+			head = byte(port)
 		}
 		if named {
 			head |= 0x10

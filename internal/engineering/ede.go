@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -365,7 +366,11 @@ func (e *EDE) Unit(o *EDEObject) string {
 	if s, ok := e.Units[*o.UnitCode]; ok {
 		return s
 	}
-	return bacnet.UnitSymbol(uint32(*o.UnitCode))
+	code := int64(*o.UnitCode)
+	if code < 0 || code > math.MaxUint32 {
+		return ""
+	}
+	return bacnet.UnitSymbol(uint32(code))
 }
 
 // Labels are an object's state texts as value labels: inactive/active for

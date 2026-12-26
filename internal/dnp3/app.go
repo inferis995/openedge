@@ -530,15 +530,17 @@ func analogBlock(variation byte, v float64) ([]byte, error) {
 	var b []byte
 	switch variation {
 	case 1:
-		if v != math.Trunc(v) || v < math.MinInt32 || v > math.MaxInt32 {
+		n := math.Round(v)
+		if n != v || n < math.MinInt32 || n > math.MaxInt32 {
 			return nil, fmt.Errorf("%v is not a whole number from -2147483648 to 2147483647, that the output is sent (the option float or double sends any other)", v)
 		}
-		b = binary.LittleEndian.AppendUint32(nil, uint32(int32(v)))
+		b = binary.LittleEndian.AppendUint32(nil, uint32(int32(n)))
 	case 2:
-		if v != math.Trunc(v) || v < math.MinInt16 || v > math.MaxInt16 {
+		n := math.Round(v)
+		if n != v || n < math.MinInt16 || n > math.MaxInt16 {
 			return nil, fmt.Errorf("%v is not a whole number from -32768 to 32767, that the option int16 sends", v)
 		}
-		b = binary.LittleEndian.AppendUint16(nil, uint16(int16(v)))
+		b = binary.LittleEndian.AppendUint16(nil, uint16(int16(n)))
 	case 3:
 		if math.Abs(v) > math.MaxFloat32 {
 			return nil, fmt.Errorf("%v does not fit a short float: the option double sends it", v)
