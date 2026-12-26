@@ -109,9 +109,11 @@ export function TableStateRow({ colSpan, loading, error, onRetry, rows = 3 }: {
 /**
  * The KPIs of a page as one strip of gauges, divided by thin lines, not as
  * loose cards. It wraps on narrow screens; `className` sets how many per row.
+ * Name, figure and period of a row share their lines: a tile without a period
+ * or with a longer name does not put its figure at another height.
  */
 export function KpiGrid({ children, className }: { children: ReactNode; className?: string }) {
-    return <div className={cn('grid grid-cols-2 overflow-hidden rounded-lg border bg-card *:-ml-px *:-mt-px *:rounded-none *:border-0 *:border-l *:border-t md:grid-cols-3 xl:grid-cols-6', className)}>{children}</div>;
+    return <div className={cn('grid grid-cols-2 overflow-hidden rounded-lg border bg-card *:-ml-px *:-mt-px *:rounded-none *:border-0 *:border-l *:border-t *:row-span-3 *:data-[slot=kpi-tile]:grid *:data-[slot=kpi-tile]:grid-rows-subgrid *:data-[slot=kpi-tile]:gap-0 md:grid-cols-3 xl:grid-cols-6', className)}>{children}</div>;
 }
 
 /** A titled block of a page: overview, lists, configuration. */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -54,13 +54,6 @@ export default function Nis2RegistersPage() {
     const settings = useQuery({ queryKey: ['nis2reg', 'settings', org], queryFn: () => nis2RegistersApi.settings(org as number), enabled });
     const summary = useQuery({ queryKey: ['nis2reg', 'summary', org], queryFn: () => nis2RegistersApi.summary(org as number), enabled });
     const due = useQuery({ queryKey: ['nis2reg', 'deadlines', org], queryFn: () => nis2RegistersApi.deadlines(org as number, 60), enabled });
-    // Opened on a tab that is beyond the edge of a phone: bring its name in sight.
-    const strip = useRef<HTMLDivElement>(null);
-    const ready = !!meta.data && !!settings.data;
-    useEffect(() => {
-        const name = strip.current?.querySelector<HTMLElement>('[data-state=active]');
-        if (strip.current && name) strip.current.scrollLeft = name.offsetLeft - 24;
-    }, [tab, ready]);
     if (!org) return <EmptyState icon={ClipboardCheck} title={t('nis2.pick_org')} />;
     const manager = !!me.data?.manager;
     const s = summary.data;
@@ -106,7 +99,7 @@ export default function Nis2RegistersPage() {
             </div>
             <QueryState isLoading={!error && (me.isLoading || meta.isLoading || settings.isLoading)} error={error} onRetry={() => { void me.refetch(); void meta.refetch(); void settings.refetch(); }}>
                 {props && st && <Tabs value={tab} onValueChange={(v) => go(v as TabKey)}>
-                    <TabsList ref={strip}>
+                    <TabsList>
                         {TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`nis2reg.tab.${k}`)}</TabsTrigger>)}
                     </TabsList>
                     <TabsContent value="duties"><DutiesTab key={org} {...props} /></TabsContent>

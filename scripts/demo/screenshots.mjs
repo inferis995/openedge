@@ -37,7 +37,7 @@ const SHOTS = [
   { name: '11-hvac-fdd', path: '/fdd', site: true },
   { name: '12-ot-assessment', path: '/assessments/1', site: true },
   { name: '13-ot-zones', path: '/ot/zones' },
-  { name: '14-modules', path: '/settings/organization/modules' },
+  { name: '14-modules', path: '/settings/modules' },
   { name: '15-dashboard-dark', path: '/', theme: 'dark' },
   { name: '16-synoptic-dark', path: '/synoptics/1', theme: 'dark', site: true },
   { name: '17-scheduling-dark', path: '/scheduling', theme: 'dark' },

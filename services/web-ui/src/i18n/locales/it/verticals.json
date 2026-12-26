@@ -542,7 +542,7 @@
             "chain_help": "La verifica ricalcola tutte le impronte, dalla prima registrazione all'ultima. L'ancora firma l'ultima impronta in un file da conservare fuori dal database: prova che nulla è cambiato fino a quel punto."
         },
         "reviews": {
-            "empty_hint": "La revisione periodica degli accessi si apre da sola alla scadenza, o subito con «Apri una revisione ora»."
+            "empty_hint": "Una revisione si apre da sola alla scadenza prevista dalle regole degli account, oppure subito da qui."
         }
     }
 }

@@ -542,7 +542,7 @@
             "chain_help": "The verification recomputes every fingerprint, from the first record to the last. The anchor signs the last fingerprint in a file to keep outside the database: it proves that nothing changed up to that point."
         },
         "reviews": {
-            "empty_hint": "The periodic access review opens by itself when due, or now with \"Open a review now\"."
+            "empty_hint": "A review opens by itself at the interval set in the account rules, or right now from here."
         }
     }
 }

@@ -4,8 +4,32 @@
 // record's own page, untouched.
 import type { TFunction } from 'i18next';
 import type { AuditEntry } from '@/api/compliance';
+import { auditActionName } from '@/components/settings/auditActions';
 
 type Entry = Pick<AuditEntry, 'action' | 'details'>;
+
+/** The actions of this area, that the common names do not know. */
+const OBJECTS: [prefix: string, key: string][] = [
+    ['compliance.access-reviews', 'compliance.record_type.access_review'], ['compliance.retention.holds', 'compliance.holds.tab'],
+    ['compliance.retention.tag-groups', 'compliance.groups.tab'], ['compliance.retention.policies', 'compliance.retention.title'],
+    ['compliance.retention', 'compliance.retention.title'], ['retention.', 'compliance.retention.title'], ['compliance.integrity', 'compliance.proofs.tab'],
+    ['compliance.account-policy', 'compliance.policy.tab'], ['compliance.signature-actions', 'compliance.actions.tab'], ['compliance.signatures', 'compliance.signatures.title'],
+    ['compliance.validation-pack', 'compliance.record_type.validation_pack'], ['compliance.audit', 'compliance.audit.title'], ['audit.', 'compliance.audit.title'],
+    ['haccp.reading', 'haccp.title'], ['haccp.corrective_action', 'haccp.title'], ['haccp.verification', 'haccp.title'],
+];
+const DONE: [end: string, key: string][] = [
+    ['.reading', 'haccp.reading.one'], ['.corrective_action', 'haccp.corrective.record'], ['.verification', 'haccp.verification'], ['.verify', 'haccp.verification'], ['.anchor', 'compliance.audit.anchor_verb'],
+    ['.sign.create', 'auditPage.verb.sign'], ['.release.create', 'auditPage.verb.release'], ['.run.create', 'auditPage.verb.run'], ['.verify.create', 'haccp.verification'],
+    ['.create', 'auditPage.verb.create'], ['.update', 'auditPage.verb.update'], ['.delete', 'auditPage.verb.delete'], ['.export', 'auditPage.verb.export'], ['.run', 'auditPage.verb.run'],
+];
+
+/** The action in words; its code when nobody has named it yet. */
+export function auditName(code: string, t: TFunction): string {
+    const object = OBJECTS.find(([p]) => code.startsWith(p));
+    if (!object) return auditActionName(code, t) ?? code;
+    const done = DONE.find(([e]) => code.endsWith(e));
+    return done ? t('auditPage.object_verb', { object: t(object[1]), verb: t(done[1]).toLowerCase() }) : t(object[1]);
+}
 
 const plain = (v: unknown): string => {
     if (typeof v === 'string') return v.trim();

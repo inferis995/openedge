@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -19,14 +18,11 @@ export default function EnergySettingsPage() {
     // ?tab= is how the energy pages open the right one.
     const [params, setParams] = useSearchParams();
     const tab = TABS.find((k) => k === params.get('tab')) ?? 'tariffs';
-    // On a phone the strip is wider than the screen: a link to the last tab shows it.
-    const strip = useRef<HTMLDivElement>(null);
-    useEffect(() => { strip.current?.querySelector('[data-state=active]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [tab]);
     return (
         <div className="space-y-6">
             <SettingsPageHeader title={t('energy.settings.title')} description={t('energy.settings.subtitle')} />
             <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })}>
-                <TabsList ref={strip}>
+                <TabsList>
                     {TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`energy.settings.tabs.${k}`)}</TabsTrigger>)}
                 </TabsList>
                 <TabsContent value="tariffs"><TariffsTab admin={admin} /></TabsContent>

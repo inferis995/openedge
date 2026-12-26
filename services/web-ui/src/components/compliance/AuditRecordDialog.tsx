@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { AuditEntry } from '@/api/compliance';
-import { auditActionName } from '@/components/settings/auditActions';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { auditChange, auditReason, auditValue } from './auditRecord';
+import { auditChange, auditName, auditReason, auditValue } from './auditRecord';
 import Hash from './Hash';
 
 const written = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
@@ -22,7 +21,7 @@ export default function AuditRecordDialog({ record: r, onClose }: { record: Audi
                     <>
                         <DialogHeader>
                             <DialogTitle>{t('compliance.audit.record', { seq: r.seq })}</DialogTitle>
-                            <DialogDescription>{auditActionName(r.action, t) ?? r.action}</DialogDescription>
+                            <DialogDescription>{auditName(r.action, t)}</DialogDescription>
                         </DialogHeader>
                         <DetailList>
                             <DetailItem label={t('compliance.when')}>

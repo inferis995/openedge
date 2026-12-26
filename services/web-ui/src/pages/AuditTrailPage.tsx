@@ -5,12 +5,11 @@ import { AlertTriangle, ChevronRight, Download, Printer, ScrollText, ShieldAlert
 
 import { complianceApi, type AuditEntry, type AuditFilter, type VerifyResult } from '@/api/compliance';
 import AuditRecordDialog from '@/components/compliance/AuditRecordDialog';
-import { auditChange, auditReason, auditSubject, auditValue, recordName } from '@/components/compliance/auditRecord';
+import { auditChange, auditName, auditReason, auditSubject, auditValue, recordName } from '@/components/compliance/auditRecord';
 import Hash from '@/components/compliance/Hash';
 import PrintSheet from '@/components/compliance/PrintSheet';
 import { usePrinting } from '@/components/compliance/usePrinting';
 import { Field } from '@/components/mes/common';
-import { auditActionName } from '@/components/settings/auditActions';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DataTablePagination } from '@/components/ui/data-table';
@@ -107,7 +106,7 @@ const AuditTrailPage = () => {
     // The codes met so far, so that nobody has to know them by heart.
     const codes = useMemo(() => [...new Set(records.map((r) => r.action))].sort(), [records]);
 
-    const actionName = (r: AuditEntry) => auditActionName(r.action, t) ?? r.action;
+    const actionName = (r: AuditEntry) => auditName(r.action, t);
     const subject = (r: AuditEntry) => {
         const s = auditSubject(r);
         if (s.name) return s.name;
@@ -175,7 +174,7 @@ const AuditTrailPage = () => {
                 <form className={cn('grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap', filtersOpen ? 'grid' : 'max-sm:hidden')} onSubmit={(e) => { e.preventDefault(); setFilter(forServer(draft)); pager.setPage(0); setFiltersOpen(false); }}>
                     <Field label={t('compliance.audit.search')} className="col-span-2 sm:w-48"><Input value={draft.q ?? ''} onChange={(e) => set({ q: e.target.value })} /></Field>
                     <Field label={t('compliance.audit.action')} className="col-span-2 sm:w-44"><Input list="audit-codes" placeholder={t('compliance.audit.action_hint')} value={draft.action ?? ''} onChange={(e) => set({ action: e.target.value })} /></Field>
-                    <datalist id="audit-codes">{codes.map((c) => <option key={c} value={c}>{auditActionName(c, t) ?? c}</option>)}</datalist>
+                    <datalist id="audit-codes">{codes.map((c) => <option key={c} value={c}>{auditName(c, t)}</option>)}</datalist>
                     <Field label={t('compliance.audit.user')} className="sm:w-32"><Input value={draft.username ?? ''} onChange={(e) => set({ username: e.target.value })} /></Field>
                     <Field label={t('compliance.audit.outcome')} className="sm:w-32">
                         <NativeSelect className="w-full" value={draft.success ?? ''} onChange={(e) => set({ success: e.target.value })}>

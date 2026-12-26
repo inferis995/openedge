@@ -108,7 +108,7 @@ describe('interview mode', () => {
         await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 5000 });
         setOnline(false);
         fireEvent.click(screen.getByRole('radio', { name: /^No/ }));
-        await waitFor(() => expect(screen.getByTestId('sync-state').textContent).toMatch(/Offline · 1 waiting/), { timeout: 3000 });
+        await waitFor(() => expect(screen.getByTestId('sync-state').textContent).toMatch(/Offline, 1 waiting/), { timeout: 3000 });
         expect(save).not.toHaveBeenCalled();
         expect(JSON.parse(localStorage.getItem('oe.asm.queue.2.7') ?? '[]')).toEqual([expect.objectContaining({ question_id: 'QC-08', value: 'no' })]);
         setOnline(true);

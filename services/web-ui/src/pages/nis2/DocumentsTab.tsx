@@ -221,10 +221,10 @@ function VersionForm({ org, doc, version, onClose }: { org: number; doc: RegDocu
     const [f, setF] = useState<VersionInput>({ version: version?.version ?? '', location: version?.location ?? '', change_note: version?.change_note ?? '' });
     const [file, setFile] = useState<File | null>(null);
     const save = useWrite(async () => {
-        const saved = await nis2RegistersApi.saveVersion(org, doc.id, f, version?.id) as Partial<RegDocument>;
+        const saved = await nis2RegistersApi.saveVersion(org, doc.id, f, version?.id);
         if (!file) return;
         // The answer is the document, not the version: the new one is its only draft.
-        const vid = version?.id ?? saved.versions?.find((x) => x.state === 'draft')?.id;
+        const vid = version?.id ?? saved.versions.find((x) => x.state === 'draft')?.id;
         if (vid) await nis2RegistersApi.putVersionFile(org, doc.id, vid, file);
     }, onClose);
     return (

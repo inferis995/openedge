@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
-import { auditChange, auditReason, auditSubject, auditValue, recordName } from './auditRecord';
+import { auditChange, auditName, auditReason, auditSubject, auditValue, recordName } from './auditRecord';
 
 const e = (action: string, details?: Record<string, unknown>) => ({ action, details });
 
@@ -26,6 +26,14 @@ describe('what an audit record says', () => {
         expect(auditReason(e('batch.command', { reason: '', comment: 'fine turno' }))).toBe('fine turno');
         expect(auditReason(e('tag.write', { error: 'writes are off' }))).toBe('writes are off');
         expect(auditReason(e('login'))).toBe('');
+    });
+
+    it('names the actions of this area and leaves the others to the common names', async () => {
+        await i18n.changeLanguage('it');
+        expect(auditName('compliance.retention.holds.release.create', i18n.t)).toBe('Blocchi legali, rilascio');
+        expect(auditName('haccp.reading', i18n.t)).toBe('HACCP, lettura');
+        expect(auditName('tag.write', i18n.t)).toBe('Tag, scrittura');
+        expect(auditName('something.odd', i18n.t)).toBe('something.odd');
     });
 
     it('names the states and the records it knows and leaves the others as written', async () => {

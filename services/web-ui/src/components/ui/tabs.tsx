@@ -8,9 +8,30 @@ const Tabs = TabsPrimitive.Root
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
+>(({ className, ...props }, ref) => {
+  const strip = React.useRef<HTMLDivElement>(null)
+  React.useImperativeHandle(ref, () => strip.current as HTMLDivElement)
+
+  // On a phone the open tab can be one that the strip does not show, after a
+  // link such as ?tab=…: bring it in. Only the strip moves, never the page.
+  React.useEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const show = () => {
+      const tab = el.querySelector<HTMLElement>("[role=tab][data-state=active]")
+      if (!tab) return
+      const a = tab.getBoundingClientRect(), b = el.getBoundingClientRect()
+      if (a.left < b.left || a.right > b.right) el.scrollLeft += (a.left + a.right - b.left - b.right) / 2
+    }
+    show()
+    const watch = new MutationObserver(show)
+    watch.observe(el, { attributes: true, attributeFilter: ["data-state"], subtree: true })
+    return () => watch.disconnect()
+  }, [])
+
+  return (
   <TabsPrimitive.List
-    ref={ref}
+    ref={strip}
     className={cn(
       // Tab strips are wider than a phone: scroll the strip rather than the
       // page, fade the side where more tabs are, and keep the triggers from
@@ -22,7 +43,8 @@ const TabsList = React.forwardRef<
     )}
     {...props}
   />
-))
+  )
+})
 TabsList.displayName = TabsPrimitive.List.displayName
 
 const TabsTrigger = React.forwardRef<
