@@ -241,7 +241,7 @@ services:
       - openedge-net
 
   grafana:
-    image: grafana/grafana:12.4.17
+    image: grafana/grafana:13.4.1
     mem_limit: ${GRAFANA_MEM_LIMIT:-512m}
     cpus: ${GRAFANA_CPUS:-1.0}
     pids_limit: 256
