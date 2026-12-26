@@ -104,6 +104,13 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		erpGrp.POST("/connectors/:id/import", admin, h.ImportCSV)
 		erpGrp.GET("/connectors/:id/export.csv", admin, h.ExportCSV)
 		erpGrp.GET("/connectors/:id/runs", h.ConnectorRuns)
+		erpGrp.POST("/connectors/:id/test", admin, h.TestERPConnector)
+		// What was exchanged: the messages sent and the records not taken.
+		erpGrp.GET("/messages", h.ERPMessages)
+		erpGrp.POST("/messages/:id/resend", admin, h.ResendERPMessage)
+		erpGrp.POST("/messages/:id/settle", admin, h.SettleERPMessage)
+		erpGrp.GET("/import-errors", h.ERPImportErrors)
+		erpGrp.DELETE("/import-errors/:id", admin, h.DismissERPImportError)
 	}
 	downtime := router.Group("/api/downtime", middleware.GlobalRateLimit())
 	downtime.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Downtime))

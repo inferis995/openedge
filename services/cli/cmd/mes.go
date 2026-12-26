@@ -640,12 +640,12 @@ func mesTools() []mcpTool {
 			"backward, what a lot is made of. Each order comes with its machine's process values over its run.",
 			InputSchema: jsonSchema(map[string]interface{}{"lot": propStr("The lot's code"), "lot_id": propInt("Or its id"),
 				"direction": propStr("forward (default) or backward")})},
-	}, append(append(mesOperationTools(), mesLotTools()...), mesDailyTools()...)...)
+	}, append(append(mesOperationTools(), mesLotTools()...), append(mesDailyTools(), mesERPTools()...)...)...)
 }
 
 func (s *mcpServer) mesTool(name string, args map[string]interface{}) (string, bool, error) {
 	for _, tool := range []func(string, map[string]interface{}) (string, bool, error){
-		s.mesOrderTool, s.mesOperationTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool, s.mesLotTool, s.mesDailyTool,
+		s.mesOrderTool, s.mesOperationTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool, s.mesLotTool, s.mesDailyTool, s.mesERPTool,
 	} {
 		if out, ok, err := tool(name, args); ok {
 			return out, true, err
