@@ -695,3 +695,29 @@ func TestLengthsAndFiguresAsAPersonWritesThem(t *testing.T) {
 		}
 	}
 }
+
+// Where no tag says which plant it is about, the days are the organization's,
+// or those its sites have in common, as on the server.
+func TestThePlantsZone(t *testing.T) {
+	type place struct {
+		OrgID    int    `json:"org_id"`
+		Timezone string `json:"timezone"`
+	}
+	for _, c := range []struct {
+		org   string
+		sites []place
+		want  string
+	}{
+		{"Europe/Rome", nil, "Europe/Rome"},
+		{"", nil, "UTC"},
+		{"", []place{{2, ""}, {2, "Asia/Tokyo"}, {2, "Asia/Tokyo"}, {3, "Europe/Rome"}}, "Asia/Tokyo"},
+		{"", []place{{2, "Asia/Tokyo"}, {2, "Europe/Rome"}}, "UTC"},
+	} {
+		core := newHistoryCore(t)
+		core.reply["/api/organizations/2"] = answerJSON(map[string]interface{}{"id": 2, "timezone": c.org})
+		core.reply["/api/sites"] = answerJSON(c.sites)
+		if loc, err := plantZone(t.Context(), historyClient(), ""); err != nil || loc.String() != c.want {
+			t.Errorf("%q %v: %v %v, want %s", c.org, c.sites, loc, err, c.want)
+		}
+	}
+}

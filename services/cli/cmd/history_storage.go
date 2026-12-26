@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,7 +112,11 @@ func printStorage(w io.Writer, ans *tagRows, offset int) {
 	if ans.RetentionDays > 0 {
 		keep = strconv.Itoa(ans.RetentionDays) + " days"
 	}
-	_, _ = fmt.Fprintf(w, "%d of %s stored, %d readings in 24 hours, kept %s. (* the installation's own setting)\n", ans.Historized, counted(ans.Total, "tag"), ans.Readings24h, keep)
+	star := ""
+	if slices.ContainsFunc(ans.Tags, func(x *tagRow) bool { return x.MaxInterval == nil }) {
+		star = " (* the installation's own setting)"
+	}
+	_, _ = fmt.Fprintf(w, "%d of %s stored, %d readings in 24 hours, kept %s.%s\n", ans.Historized, counted(ans.Total, "tag"), ans.Readings24h, keep, star)
 	if shown := offset + len(ans.Tags); shown < ans.Total {
 		_, _ = fmt.Fprintf(w, "Shown up to %d: --offset %d for the next page.\n", shown, shown)
 	}
@@ -129,10 +134,10 @@ func maxText(s *int, usual int) string {
 	if s != nil {
 		n = *s
 	}
-	if n == 0 {
-		return "never"
+	text := "never"
+	if n > 0 {
+		text = lasting(time.Duration(n) * time.Second)
 	}
-	text := lasting(time.Duration(n) * time.Second)
 	if s == nil {
 		text += "*" // the installation's
 	}
