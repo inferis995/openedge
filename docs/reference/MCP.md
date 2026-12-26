@@ -2,7 +2,7 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **348 tool**, uno per operazione, che per default l'agente
+agire su di essi. **350 tool**, uno per operazione, che per default l'agente
 raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, storico
 (letture, medie e statistiche pesate nel tempo, file, note, impostazioni di
 salvataggio) e viste salvate del trend, allarmi
@@ -76,7 +76,7 @@ Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
 | Modalità | Tool offerti | Peso di `tools/list` |
 |---|---|---|
 | `code` (predefinita) | `search` ed `execute` | circa 2,6 KB, 650 token |
-| `tools` | un tool per operazione, 348 tool | circa 220 KB, 55.000 token |
+| `tools` | un tool per operazione, 350 tool | circa 220 KB, 55.000 token |
 | `all` | entrambi | la somma |
 
 **Code mode** segue l'approccio descritto da
@@ -204,6 +204,10 @@ richiesta che modifica dati: il controllo è nel middleware delle API (le `POST`
 che leggono soltanto sono un elenco chiuso, `readingPosts` in
 `internal/middleware/auth.go`), non nelle descrizioni dei tool, quindi regge
 comunque venga istruito il modello.
+Lo stesso vale per un account
+[limitato ad alcuni siti o aree](../getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree):
+l'agente che lavora con quell'account vede e comanda solo la sua parte
+dell'impianto.
 
 `--allow-origin` è vuoto per default e **qualsiasi** Origin del browser viene
 rifiutato finché non se ne indica uno. È voluto: un server MCP su localhost

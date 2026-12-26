@@ -206,7 +206,7 @@ func (h *CustomKPIsHandler) definitions(ctx context.Context, sc dashScope, activ
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id
-		WHERE (k.active OR NOT $1) AND `+sc.orgCol("s.org_id")+`
+		WHERE (k.active OR NOT $1) AND `+sc.orgCol("s.org_id")+` AND `+sc.plant.Areas("a.id")+`
 		ORDER BY k.name, k.id`, active)
 	if err != nil {
 		return nil, err
@@ -371,8 +371,10 @@ func (h *CustomKPIsHandler) widgets(ctx context.Context, sc dashScope) ([]KPIWid
 }
 
 // evaluate works out the active KPIs of a scope, by id. One that cannot be
-// read says so and does not keep the others back.
+// read says so and does not keep the others back. They are the whole
+// organization's, kept for everyone: who may see which is up to definitions.
 func (h *CustomKPIsHandler) evaluate(asked context.Context, sc dashScope) (map[int]*KPIFigure, error) {
+	sc.plant = nil
 	return h.figures.Get(sc.org, func() (map[int]*KPIFigure, error) {
 		// It is for everyone who asks meanwhile, whoever came first.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(asked), 30*time.Second)

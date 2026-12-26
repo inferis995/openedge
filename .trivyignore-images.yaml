@@ -1,0 +1,15 @@
+# CRITICAL findings accepted in the images of others, for the nightly scan
+# (.github/workflows/security.yml, "Third-party Image").
+#
+# Apart from .trivyignore because an exception here names the file it is about:
+# the same CVE in any other program still fails the scan. Each has a reason and
+# the day it ends.
+vulnerabilities:
+  - id: CVE-2025-68121
+    paths:
+      - usr/local/bin/gosu
+    expired_at: 2027-06-30
+    statement: >-
+      crypto/tls accepting a certificate it should not. gosu, in the image of
+      PostgreSQL, changes user at start and opens no connection: the code is
+      never run. It goes when the image is built with a newer gosu.

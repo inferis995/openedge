@@ -17,6 +17,7 @@ import (
 	alarmengine "github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 type AlarmHandler struct {
@@ -226,7 +227,7 @@ func (h *AlarmHandler) GetAllAlarmCounts(c *gin.Context) {
 			JOIN areas ar ON g.area_id = ar.id
 			JOIN sites s ON ar.site_id = s.id
 			JOIN alarm_definitions a ON t.id = a.tag_id
-			WHERE s.org_id = $1
+			WHERE s.org_id = $1 AND `+plantscope.From(c).Areas("ar.id")+`
 			GROUP BY t.id
 		`, *orgFilter)
 	}
@@ -456,7 +457,7 @@ func (h *AlarmHandler) GetActiveAlarms(c *gin.Context) {
 			JOIN gateways g ON t.gateway_id = g.id
 			JOIN areas a ON g.area_id = a.id
 			JOIN sites s ON a.site_id = s.id
-			WHERE s.org_id = $1 AND e.status IN ('ACTIVE', 'ACKNOWLEDGED')
+			WHERE s.org_id = $1 AND `+plantscope.From(c).Areas("a.id")+` AND e.status IN ('ACTIVE', 'ACKNOWLEDGED')
 			ORDER BY e.trigger_time DESC
 		`, *orgFilter)
 	}
@@ -525,7 +526,7 @@ func (h *AlarmHandler) GetAlarmHistory(c *gin.Context) {
 	args := []interface{}{}
 	arg := func(v interface{}) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
 	if orgFilter != nil {
-		where = append(where, "s.org_id = "+arg(*orgFilter))
+		where = append(where, "s.org_id = "+arg(*orgFilter), plantscope.From(c).Areas("a.id"))
 	}
 	if raw := c.Query("tag_ids"); raw != "" {
 		ids := []int64{}

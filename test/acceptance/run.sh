@@ -47,6 +47,8 @@
 # alarm, its deadlines and the e-mail warning at the threshold, the drafts and
 # their PDF, a submission frozen into the audit chain (never from MCP), the
 # assessor's limits, a syslog TCP listener and an HTTP sink that comes back.
+# And an account limited to an area (plant_scope.sh): what it sees and writes,
+# and every way of naming the area next door without saying so, refused.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -237,9 +239,15 @@ EOF
 
 # The organization's MQTT login, which core-api made with the organization
 # (the same query as driver-manager's driverMQTTLogin).
-read -r ORG_MQTT_USER ORG_MQTT_PASS < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' \
+read -r ORG_MQTT_USER ORG_MQTT_SEALED < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' \
 	-c "SELECT username, password FROM org_mqtt_credentials WHERE org_id = 2")
-check "the organization has its own MQTT login" 1 "$([ -n "$ORG_MQTT_USER" ] && echo 1 || echo 0)"
+ORG_MQTT_PASS=$("$BACNET_PY" -c "
+import base64, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+raw = base64.urlsafe_b64decode(sys.argv[1].removeprefix('enc:v1:'))
+print(AESGCM(b'acceptance-encryption-key-32byte').decrypt(raw[:12], raw[12:], None).decode())" "$ORG_MQTT_SEALED")
+check "the organization has its own MQTT login, encrypted in the database" "1 1" \
+	"$([ -n "$ORG_MQTT_PASS" ] && echo 1 || echo 0) $([ "${ORG_MQTT_SEALED#enc:v1:}" != "$ORG_MQTT_SEALED" ] && echo 1 || echo 0)"
 i=0
 for d in modbus s7 opcua; do
 	i=$((i + 1))
@@ -2349,9 +2357,12 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy","tenant_billing"]}'
 . "$ROOT/test/acceptance/ot_assets.sh"
 . "$ROOT/test/acceptance/nis2.sh"
 . "$ROOT/test/acceptance/ot_ids_risk.sh"
+. "$ROOT/test/acceptance/plant_scope.sh"
 
+# Last: the organization of all the checks above, with a row in most tables.
 echo "== an organization goes with everything this run has recorded in it"
 check "it is deleted" 204 "$(api DELETE /organizations/2)"
+check "nothing of its plant is left" 0 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM sites WHERE org_id = 2")"
 check "and is no longer listed" False \
 	"$(api GET /organizations > /dev/null; python3 -c "import json; d=json.load(open('$WORK/last.json')); print(2 in [o['id'] for o in (d if isinstance(d, list) else d['data'])])")"
 

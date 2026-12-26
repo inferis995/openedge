@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // validBoundaryGeoJSON reports whether b is a GeoJSON geometry or Feature
@@ -193,7 +193,7 @@ func (h *AreasHandler) List(c *gin.Context) {
 			return
 		}
 		defer rows.Close()
-		var areas []models.Area
+		areas := []models.Area{}
 		for rows.Next() {
 			var area models.Area
 			var boundary sql.NullString
@@ -239,33 +239,15 @@ func (h *AreasHandler) List(c *gin.Context) {
 		return
 	}
 
-	userID, hasUserID := middleware.GetUserID(c)
-
-	var areaQuery string
-	var areaArgs []interface{}
-	if !middleware.IsGlobalAdmin(c) && hasUserID {
-		areaQuery = `
-			SELECT id, site_id, name, boundary, created_at FROM areas
-			WHERE site_id = $1
-			AND (
-				NOT EXISTS (SELECT 1 FROM user_areas WHERE user_id = $2)
-				OR id IN (SELECT area_id FROM user_areas WHERE user_id = $2)
-			)
-			ORDER BY id`
-		areaArgs = []interface{}{siteID, userID}
-	} else {
-		areaQuery = "SELECT id, site_id, name, boundary, created_at FROM areas WHERE site_id = $1 ORDER BY id"
-		areaArgs = []interface{}{siteID}
-	}
-
-	rows, err := h.db.QueryContext(c.Request.Context(), areaQuery, areaArgs...)
+	rows, err := h.db.QueryContext(c.Request.Context(),
+		"SELECT id, site_id, name, boundary, created_at FROM areas WHERE site_id = $1 AND "+plantscope.From(c).Areas("id")+" ORDER BY id", siteID) // #nosec G202 -- the account's own ids, integers read from the database
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query areas"})
 		return
 	}
 	defer rows.Close()
 
-	var areas []models.Area
+	areas := []models.Area{}
 	for rows.Next() {
 		var area models.Area
 		var boundary sql.NullString
@@ -296,6 +278,7 @@ func (h *AreasHandler) List(c *gin.Context) {
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Area ID"
 // @Success 200 {object} Area
+// @Failure 400 {object} map[string]string "Invalid id"
 // @Failure 403 {object} map[string]string "Forbidden"
 // @Failure 404 {object} map[string]string "Area not found"
 // @Failure 500 {object} map[string]string "Server error"
@@ -308,7 +291,10 @@ func (h *AreasHandler) Get(c *gin.Context) {
 		return
 	}
 
-	id := c.Param("id")
+	id, ok := numericParam(c, "id")
+	if !ok {
+		return
+	}
 
 	var area models.Area
 	var boundary sql.NullString
@@ -342,14 +328,9 @@ func (h *AreasHandler) Get(c *gin.Context) {
 		return
 	}
 
-	// Area scope check for non-global-admin users
-	if !middleware.IsGlobalAdmin(c) {
-		if userID, ok := middleware.GetUserID(c); ok {
-			if !h.userCanAccessArea(userID, area.ID) {
-				c.JSON(http.StatusForbidden, gin.H{"error": "Access denied to this area"})
-				return
-			}
-		}
+	if !plantscope.From(c).Area(area.ID) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Area not found"})
+		return
 	}
 
 	c.JSON(http.StatusOK, area)
@@ -364,6 +345,7 @@ func (h *AreasHandler) Get(c *gin.Context) {
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Area ID"
 // @Success 204 "Area deleted"
+// @Failure 400 {object} map[string]string "Invalid id"
 // @Failure 403 {object} map[string]string "Forbidden"
 // @Failure 404 {object} map[string]string "Area not found"
 // @Failure 500 {object} map[string]string "Server error"
@@ -376,7 +358,10 @@ func (h *AreasHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	id := c.Param("id")
+	id, ok := numericParam(c, "id")
+	if !ok {
+		return
+	}
 
 	// Check if area exists and check ownership
 	var areaOrgID int
@@ -407,6 +392,10 @@ func (h *AreasHandler) Delete(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
+
+	if areaID, _ := strconv.Atoi(id); keepsAccountsLimited(c, areaID, tx, plantscope.FreedWithoutArea) {
+		return
+	}
 
 	// 1. Delete Tags (cascade delete handled manually)
 	_, err = tx.Exec(`
@@ -546,21 +535,6 @@ func (h *AreasHandler) Update(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, area)
-}
-
-// userCanAccessArea returns true if the user has access to the given area.
-// If the user has no entries in user_areas, they have access to all areas.
-func (h *AreasHandler) userCanAccessArea(userID, areaID int) bool {
-	var count int
-	err := h.db.QueryRowContext(context.Background(),
-		`SELECT COUNT(*) FROM user_areas WHERE user_id = $1`, userID).Scan(&count)
-	if err != nil || count == 0 {
-		return true // no restriction
-	}
-	var allowed int
-	err = h.db.QueryRowContext(context.Background(),
-		`SELECT COUNT(*) FROM user_areas WHERE user_id = $1 AND area_id = $2`, userID, areaID).Scan(&allowed)
-	return err == nil && allowed > 0
 }
 
 // Helper to get all gateway IDs for an area

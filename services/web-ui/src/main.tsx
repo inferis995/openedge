@@ -6,6 +6,7 @@ import './index.css'
 import { i18nReady } from './i18n'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
+import { askAgain } from './lib/connection'
 import { consumeSSOToken } from './lib/ssoBootstrap'
 import { registerServiceWorker } from './pwa/register'
 
@@ -22,6 +23,7 @@ const queryClient = new QueryClient({
         queries: {
             staleTime: 5000,
             refetchOnWindowFocus: false,
+            retry: askAgain,
         },
     },
 })

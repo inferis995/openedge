@@ -336,6 +336,7 @@
     "status_other": "Request failed (code {{status}}).",
     "not_signed": "Not signed: nothing was done.",
     "code": {
+      "accounts_limited_to_it": "These accounts are limited to this and to nothing else: {{accounts}}. Without it they would see everything. Change what they may see first, in Users.",
       "assessment_read_only": "Only an administrator or an assigned assessor can do this.",
       "ot_read_only": "Only an administrator or an assigned assessor can do this.",
       "encryption_key_missing": "ENCRYPTION_KEY is not set on the server: passwords cannot be stored without it.",

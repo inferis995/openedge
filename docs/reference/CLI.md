@@ -33,8 +33,10 @@ In uno script o in CI le variabili `OPENEDGE_URL`, `OPENEDGE_TOKEN`,
 | Allarmi | `alarms list` · `alarms console` · `alarms ack` · `alarms shelve` · `alarms kpi` · `alarms oncall` · `soe` |
 | Impianto | `orgs` · `sites` · `areas` · `gateways` · `boxes` · `equipment` · `synoptics` · `uns` · `decoders` · `engineering` · `custom-fields` |
 | Flotta e server | `fleet status` · `fleet restart` · `fleet update` · `health` · `diagnostics` · `system problems` · `system schema` · `system notifications` · `system ha` |
+| Utenti | `users list` · `users create` (`--site`, `--area`) · `users limit` (i siti e le aree che un account vede) · `users unlock` · `users reset-mfa` (azzera la verifica in due passaggi a chi ha perso il telefono) |
+| Chiavi API | `api-keys list` · `api-keys create "Calendario sale" --scope occupancy --expires 365d` · `api-keys revoke` ([API.md](API.md#chiavi-api)) |
 | Backup | `system backups` · `system backup-now` (il ripristino resta a una persona: [BACKUP.md](../deploy/BACKUP.md)) |
-| Impostazioni | `settings history-retention` · `settings history-max-interval` · `settings retain` · `settings publish-mode` · `settings write-max-age` · `users` · `modules` · `maintenance` · `shifts` |
+| Impostazioni | `settings history-retention` · `settings history-max-interval` · `settings retain` · `settings publish-mode` · `settings write-max-age` · `modules` · `maintenance` · `shifts` |
 | Report e analisi | `reports` · `aiops summary` · `aiops anomalies` · `aiops digest` · `forecast` · `oee-profiles` · `oee recompute` |
 | MES e qualità | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes lots` · `mes trace` · `mes erp` · `batch` · `articles` · `labor` · `shift-log` · `nc` · `capa` · `cmms` |
 | Energia, edifici, utility | `energy` · `tenants` · `fdd` · `occupancy` · `special-systems` · `utility` · `resources` |

@@ -17,6 +17,15 @@ on:
 permissions:
   contents: read
 
+# A new push to a branch replaces the run of the one before it: nobody reads
+# the older result, and the runs left behind keep every other branch waiting.
+# On master each commit keeps its own run, because a release asks for the
+# checks of exactly its commit; hence a group per run there (one shared group
+# would drop the commit that waits when a newer one arrives).
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 env:
   GO_VERSION: "1.27.5"  # must match the toolchain in go.mod: govulncheck reports against whatever runs
   NODE_VERSION: "22"
@@ -97,7 +106,7 @@ jobs:
         # ./test/... carries the deployment-configuration checks. They need no
         # stack, so running them here rather than in the e2e job reports a
         # broken production template in seconds instead of ten minutes.
-        run: go test -race ./internal/... ./services/... ./test/...
+        run: go test -race ./internal/... ./services/... ./scripts/... ./test/...
 
   # ── Writes reach the PLCs ────────────────────────────────────────────────────
   # The real core-api and the Modbus, S7 and OPC UA drivers, as processes,
@@ -222,6 +231,11 @@ jobs:
         # Moby DAEMON advisories have no fixed version in any release, and this
         # project only uses the client half. Every other finding still fails.
         run: ./scripts/govulncheck-gate.sh
+
+      # A dependency under a license that would bind whoever installs OpenEdge
+      # (GPL, AGPL, SSPL, …) is a decision, not a side effect of an update.
+      - name: Licenses of the dependencies
+        run: go run ./scripts/notices -npm services/web-ui -check
 
   # ── Known vulnerabilities: lockfiles and the images we ship ─────────────────
   # govulncheck and the npm audit gate (frontend-lint) judge Go and npm by
@@ -405,6 +419,7 @@ jobs:
           ACME_EMAIL: ops@example.com
           POSTGRES_PASSWORD: ci
           MQTT_ADMIN_PASSWORD: ci
+          REDIS_PASSWORD: ci
           ENCRYPTION_KEY: ci-encryption-key-of-32-bytes-ok
           OPENEDGE_INITIAL_ADMIN_PASSWORD: ci
           GRAFANA_ADMIN_PASSWORD: ci

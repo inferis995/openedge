@@ -15,6 +15,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/sequences"
 )
 
@@ -156,11 +157,26 @@ func (h *SequencesHandler) InterlockEvents(c *gin.Context) {
 	c.JSON(http.StatusOK, list)
 }
 
-func (h *SequencesHandler) prepareInterlock(ctx context.Context, org int, in *sequences.Interlock) error {
+// tagsFor are the tags an account may name in an interlock or a sequence, by
+// id or, in a condition, by name: the organization's, or those of the areas it
+// is limited to.
+func (h *SequencesHandler) tagsFor(ctx context.Context, org int, plant *plantscope.Scope) (*calc.TagSet, error) {
+	set, err := calc.OrgTags(ctx, h.DB, org)
+	if err != nil {
+		return nil, err
+	}
+	keep, err := plant.TagIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return set.Only(keep), nil
+}
+
+func (h *SequencesHandler) prepareInterlock(ctx context.Context, org int, plant *plantscope.Scope, in *sequences.Interlock) error {
 	if err := in.Normalize(); err != nil {
 		return err
 	}
-	set, err := calc.OrgTags(ctx, h.DB, org)
+	set, err := h.tagsFor(ctx, org, plant)
 	if err != nil {
 		return err
 	}
@@ -196,7 +212,7 @@ func (h *SequencesHandler) SaveInterlock(c *gin.Context) {
 		in.ID, action, status = id, "interlock.update", http.StatusOK
 	}
 	ctx := c.Request.Context()
-	if err := h.prepareInterlock(ctx, org, &in); err != nil {
+	if err := h.prepareInterlock(ctx, org, plantscope.From(c), &in); err != nil {
 		seqError(c, err)
 		return
 	}
@@ -353,11 +369,11 @@ func (h *SequencesHandler) GetSequence(c *gin.Context) {
 	c.JSON(http.StatusOK, s)
 }
 
-func (h *SequencesHandler) prepareSequence(ctx context.Context, org int, s *sequences.Sequence) error {
+func (h *SequencesHandler) prepareSequence(ctx context.Context, org int, plant *plantscope.Scope, s *sequences.Sequence) error {
 	if err := s.Normalize(); err != nil {
 		return err
 	}
-	set, err := calc.OrgTags(ctx, h.DB, org)
+	set, err := h.tagsFor(ctx, org, plant)
 	if err != nil {
 		return err
 	}
@@ -398,7 +414,7 @@ func (h *SequencesHandler) SaveSequence(c *gin.Context) {
 		s.ID, action, status = id, "sequence.update", http.StatusOK
 	}
 	ctx := c.Request.Context()
-	if err := h.prepareSequence(ctx, org, &s); err != nil {
+	if err := h.prepareSequence(ctx, org, plantscope.From(c), &s); err != nil {
 		seqError(c, err)
 		return
 	}

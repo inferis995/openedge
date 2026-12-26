@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
 	"github.com/ralph/industrial-edge-middleware/internal/automation"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
@@ -117,7 +118,7 @@ func registerTenantsOccupancySpecial(router *gin.Engine, database *sql.DB, node 
 	}
 	// Calendars push their bookings with an organization's API key.
 	occupancyIngestGrp := router.Group("/api/occupancy/ingest", middleware.GlobalRateLimit())
-	occupancyIngestGrp.Use(middleware.RequireAPIKey(database), apiKeyOrganization(), middleware.RequireModule(database, modules.Occupancy))
+	occupancyIngestGrp.Use(middleware.RequireAPIKey(database, apikeys.Occupancy), apiKeyOrganization(), middleware.RequireModule(database, modules.Occupancy))
 	{
 		occupancyIngestGrp.POST("/bookings", oh.IngestBookings)
 	}
@@ -155,7 +156,7 @@ func registerTenantsOccupancySpecial(router *gin.Engine, database *sql.DB, node 
 	}
 	// Systems (or their gateways) push their events with an API key.
 	specialIngestGrp := router.Group("/api/special-systems/ingest", middleware.GlobalRateLimit())
-	specialIngestGrp.Use(middleware.RequireAPIKey(database), apiKeyOrganization(), middleware.RequireModule(database, modules.SpecialSystems))
+	specialIngestGrp.Use(middleware.RequireAPIKey(database, apikeys.SpecialSystems), apiKeyOrganization(), middleware.RequireModule(database, modules.SpecialSystems))
 	{
 		specialIngestGrp.POST("/:key", sh.Ingest)
 	}

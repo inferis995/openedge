@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -58,6 +60,11 @@ func (h *EdgeConfigHandler) Get(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load org config"})
 		return
+	}
+
+	if mqttPass, err = crypto.Open(mqttPass); err != nil {
+		// The box has it from its installer: the rest of the configuration matters more.
+		slog.Error("edge configuration: the organization's MQTT password cannot be read", "org_id", orgID, "err", err)
 	}
 
 	cfg := edgesync.Config{

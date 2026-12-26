@@ -16,7 +16,11 @@ export interface ApiError {
  */
 export function refusalMessage(data: { message?: string; error?: string; code?: string } | undefined, status: number): string {
     const ours = data?.code && `errors.code.${data.code}`;
-    if (ours && i18n.exists(ours)) return i18n.t(ours);
+    // What the answer names (whose accounts, which piece) goes in the sentence.
+    if (ours && i18n.exists(ours)) {
+        const named = Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v]));
+        return i18n.t(ours, { ...named, interpolation: { escapeValue: false } });
+    }
     return data?.message || data?.error || getDefaultErrorMessage(status);
 }
 

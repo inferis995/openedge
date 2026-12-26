@@ -30,6 +30,10 @@ internal/
 - `X-Organization-ID` header enforced by `middleware.OrganizationContext()`
 - Global admin check: `middleware.IsGlobalAdmin(c)` → role=admin AND org_id IS NULL
 - `middleware.GetOrganizationID(c)` returns org_id from JWT (not from header — prevents spoofing)
+- Accounts limited to some sites/areas: `internal/plantscope` guards every
+  route in one place. A new route needs a line in `plantscope/routes.go`
+  (a test fails without it; unlisted = refused to those accounts); a query with
+  a LIMIT or an aggregate narrows itself with `plantscope.From(c).Areas("a.id")`
 
 ### MQTT: the Unified Namespace
 - Values: `uns/{org_id}/{site}/{area}/{line}/{machine}/{measure}`, retained; `…/_meta`, `…/_set`, `…/{machine}/_events/alarm`

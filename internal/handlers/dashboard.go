@@ -245,7 +245,7 @@ func (h *DashboardHandler) Overview(c *gin.Context) {
 		resp.Maintenance = h.currentMaintenance(sc)
 	}
 	if h.OEE != nil && on(modules.OEE) {
-		if o, err := h.OEE.overviewFor(sc.orgPtr()); err != nil {
+		if o, err := h.OEE.overviewFor(ctx, sc.orgPtr(), sc.plant); err != nil {
 			log.Printf("[DASHBOARD] OEE: %v", err)
 			resp.OEEError = err.Error()
 		} else {
@@ -469,7 +469,7 @@ func (h *DashboardHandler) operations(sc dashScope) OperationsBlock {
 	}
 
 	// Conteggio attività operatori ultime 24h — recipe_runs, audit_logs(tag.write), audit_logs(login).
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM recipe_runs WHERE triggered_at > NOW() - INTERVAL '24 hours' AND `+sc.orgCol("org_id")).Scan(&out.RecipeLoads24h)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM recipe_runs WHERE triggered_at > NOW() - INTERVAL '24 hours' AND `+sc.orgCol("org_id")+` AND `+sc.recipes("recipe_id")).Scan(&out.RecipeLoads24h)
 	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'tag.write' AND created_at > NOW() - INTERVAL '24 hours' AND `+sc.users("user_id")).Scan(&out.Writes24h)
 	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'login' AND success = true AND created_at > NOW() - INTERVAL '24 hours' AND `+sc.users("user_id")).Scan(&out.Logins24h)
 	return out
@@ -506,7 +506,7 @@ func (h *DashboardHandler) activity(sc dashScope) []ActivityEvent {
 	rows2, err := h.db.Query(`
 		SELECT triggered_at, COALESCE(triggered_username,''),
 		       COALESCE((SELECT name FROM recipes WHERE id = recipe_id), '?'), status
-		FROM recipe_runs WHERE ` + sc.orgCol("org_id") + ` ORDER BY triggered_at DESC LIMIT 5`)
+		FROM recipe_runs WHERE ` + sc.orgCol("org_id") + ` AND ` + sc.recipes("recipe_id") + ` ORDER BY triggered_at DESC LIMIT 5`)
 	if err == nil {
 		defer rows2.Close()
 		for rows2.Next() {
@@ -598,7 +598,7 @@ func (h *DashboardHandler) kpis(ctx context.Context, sc dashScope) []KPIWidget {
 	}
 	users := sc.users("user_id")
 	writes, writesBefore := done("audit_logs", "created_at", "action = 'tag.write' AND success AND "+users)
-	recipes, recipesBefore := done("recipe_runs", "triggered_at", sc.orgCol("org_id"))
+	recipes, recipesBefore := done("recipe_runs", "triggered_at", sc.orgCol("org_id")+" AND "+sc.recipes("recipe_id"))
 	logins, loginsBefore := done("audit_logs", "created_at", "action = 'login' AND success AND "+users)
 	critical := h.count(ctx, `SELECT COUNT(*) FROM alarm_events
 		WHERE status IN ('ACTIVE','ACKNOWLEDGED') AND LOWER(severity) = 'critical' AND `+sc.tags("tag_id"))
@@ -628,7 +628,7 @@ func (h *DashboardHandler) count(ctx context.Context, query string) *float64 {
 // has never had a value is not in error, nor is one of a gateway that is
 // switched off.
 func (h *DashboardHandler) tagsInError(asked context.Context, sc dashScope) *float64 {
-	n, err := h.inError.Get(sc.org, func() (int, error) {
+	count := func() (int, error) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(asked), 30*time.Second)
 		defer cancel()
 		tags, err := h.enabledTags(ctx, sc)
@@ -655,7 +655,14 @@ func (h *DashboardHandler) tagsInError(asked context.Context, sc dashScope) *flo
 			}
 		}
 		return n, nil
-	})
+	}
+	var n int
+	var err error
+	if sc.plant.Limited() { // its own: what is kept is of the whole organization
+		n, err = count()
+	} else {
+		n, err = h.inError.Get(sc.org, count)
+	}
 	if err != nil {
 		slog.Error("dashboard: tags in error", "error", err)
 		return nil

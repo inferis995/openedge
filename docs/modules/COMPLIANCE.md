@@ -157,7 +157,8 @@ salvataggio, il ripristino e la sua prova; per nient'altro. A ogni
 avvio dà a `openedge_app` i permessi sulle tabelle su cui non ne ha ancora:
 tutte la prima volta, quelle nuove dopo un aggiornamento. Sulle tabelle in sola
 aggiunta (`audit_logs`, firme, registrazioni HACCP, ancore) non dà `UPDATE`. I
-driver ricevono solo `openedge_app`.
+driver hanno un ruolo loro, con meno permessi ancora
+([DEPLOYMENT.md](../deploy/DEPLOYMENT.md#che-cosa-può-fare-un-driver)).
 
 Se manca, o se non riesce a entrare, il server prova con il proprio ruolo. Il
 proprietario può avere già eseguito le migrazioni di questa versione da un
@@ -323,7 +324,7 @@ Firme elettroniche → Azioni con firma**,
 |---|---|---|
 | `recipe.release` | il contenuto della ricetta (valori) | regola dei quattro occhi attiva |
 | `recipe.load` | il contenuto della ricetta così come caricato; facoltativamente solo ricette *rilasciate* (`require_release`) | spenta |
-| `tag.write` | tag e valore; facoltativamente solo i tag GxP elencati (`tag_ids`) | spenta |
+| `tag.write` | tag e valore, o il rilascio di un comando BACnet; facoltativamente solo i tag GxP elencati (`tag_ids`) | spenta |
 | `alarm.close` | allarme e nota | spenta |
 | `order.complete` | le quantità dell'ordine, l'azione (completamento/chiusura) | spenta |
 | `workorder.close` | il lavoro di manutenzione svolto (CMMS, [CMMS.md](CMMS.md)); regola dei quattro occhi: non chi lo ha completato | spenta |

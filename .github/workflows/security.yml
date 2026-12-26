@@ -33,6 +33,7 @@ on:
       - "scripts/*-gate.sh"
       - "scripts/third-party-images.sh"
       - "docker-compose*.yml"
+      - ".trivyignore*"
       - ".github/workflows/security.yml"
 
 permissions:
@@ -247,8 +248,8 @@ jobs:
   # The remedy is a newer tag in the compose files. HIGH is printed and CRITICAL
   # fails: these images carry Go and system packages whose fix only their
   # maintainers can release, and a HIGH nobody here can fix would keep the scan
-  # red for good. An accepted CRITICAL goes in .trivyignore, with a reason and a
-  # date.
+  # red for good. An accepted CRITICAL goes in .trivyignore-images.yaml, with the
+  # file it is about, a reason and a date.
   third-party-images:
     name: Third-party Image ${{ matrix.image }}
     needs: collect-images
@@ -277,9 +278,10 @@ jobs:
           scanners: vuln
           severity: CRITICAL
           ignore-unfixed: true
-          trivyignores: .trivyignore
           exit-code: "1"
           format: table
+        env:
+          TRIVY_IGNOREFILE: .trivyignore-images.yaml
 
   # ── Make a scheduled failure visible ────────────────────────────────────────
   #

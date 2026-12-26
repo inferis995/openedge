@@ -398,7 +398,7 @@ ingest() { # ingest KEY PATH BODY (or @FILE)
 	curl -s -o "$WORK/last.json" -w '%{http_code}' -X POST "$API/resources/ingest/$2" ${1:+-H "X-API-Key: $1"} --data-binary "$3"
 }
 check "an API key for the bookings' system, one of the rival's" "201 201" \
-	"$(api POST /organizations/2/api-keys '{"name":"Piazzale"}'; json '["key"]' > "$WORK/res-key") $(rapi POST "/organizations/$RIVAL/api-keys" '{"name":"Rival"}')"
+	"$(api POST /organizations/2/api-keys '{"name":"Piazzale","scopes":["resources"]}'; json '["key"]' > "$WORK/res-key") $(rapi POST "/organizations/$RIVAL/api-keys" '{"name":"Rival","scopes":["resources"]}')"
 RES_KEY=$(cat "$WORK/res-key"); RIVAL_KEY=$(json '["key"]')
 PUSHED="[{\"external_id\":\"YMS-1\",\"resource\":\"BAIA2\",\"customer\":\"Verdi Logistica\",\"start\":\"$(iso $((T0 + 10800)))\",\"end\":\"$(iso $((T0 + 12600)))\"},{\"external_id\":\"YMS-2\",\"resource\":\"BAIA2\",\"start\":\"$(iso $((T0 + 14400)))\"}]"
 check "two bookings pushed with the key, then the same ones" "200 2 200 2" \

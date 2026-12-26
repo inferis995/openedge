@@ -7,6 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // OEEHierarchyNode is a site, an area or a profile, its OEE and what is
@@ -61,7 +63,7 @@ func (h *OEEHandler) places(ctx context.Context, areas []int) (map[int]areaPlace
 // Hierarchy GET /api/oee/hierarchy — the lines by site and area, each with
 // the OEE of all the lines under it. Those of no area are apart.
 func (h *OEEHandler) Hierarchy(c *gin.Context) {
-	now, err := h.linesOf(oeeOrg(c))
+	now, err := h.linesOf(c.Request.Context(), oeeOrg(c), plantscope.From(c))
 	if err != nil {
 		oeeFailed(c, "OEE", err)
 		return

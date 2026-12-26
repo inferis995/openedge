@@ -26,6 +26,23 @@ func (s *TagSet) Add(id int, alias string) {
 	s.byFold[f] = append(s.byFold[f], id)
 }
 
+// Only is the set with some of its tags: a name resolves among those, and to
+// no other. nil keeps them all.
+func (s *TagSet) Only(keep map[int]bool) *TagSet {
+	if s == nil || keep == nil {
+		return s
+	}
+	out := NewTagSet()
+	for alias, ids := range s.byAlias {
+		for _, id := range ids {
+			if keep[id] {
+				out.Add(id, alias)
+			}
+		}
+	}
+	return out
+}
+
 // Len is the number of tags.
 func (s *TagSet) Len() int { return len(s.ids) }
 

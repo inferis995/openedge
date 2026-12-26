@@ -13,6 +13,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // OEEExportHandler writes the OEE's figures to CSV files, as the historian
@@ -271,7 +272,7 @@ func (h *OEEExportHandler) ExportLossTreeCSV(c *gin.Context) {
 // ExportProfilesCSV GET /api/oee/export/profiles.csv — how the OEE of each
 // line is worked out.
 func (h *OEEExportHandler) ExportProfilesCSV(c *gin.Context) {
-	profiles, err := h.oee.profiles(c.Request.Context(), `($1::int IS NULL OR p.org_id = $1)`, middleware.GetOrgFilterForQuery(c))
+	profiles, err := h.oee.profiles(c.Request.Context(), `($1::int IS NULL OR p.org_id = $1) AND `+profilesIn(plantscope.From(c)), middleware.GetOrgFilterForQuery(c))
 	if err != nil {
 		oeeFailed(c, "OEE profiles", err)
 		return

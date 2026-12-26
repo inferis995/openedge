@@ -240,7 +240,7 @@ func (h *ForecastHandler) OEEForecasts(c *gin.Context) {
 }
 
 func (h *ForecastHandler) oeeForecasts(ctx context.Context, org int, now time.Time) ([]OEEForecast, error) {
-	profiles, err := h.oee.enabledProfiles(ctx, &org)
+	profiles, err := h.oee.enabledProfiles(ctx, &org, nil)
 	if err != nil {
 		return nil, err
 	}

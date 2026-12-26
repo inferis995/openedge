@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // ShelfInfo is the shelf (or removal from service) over an alarm's point.
@@ -84,6 +85,8 @@ type Filter struct {
 	Query         string
 	IncludeHidden bool // shelved, suppressed and out-of-service alarms too
 	Limit         int
+	// Plant keeps the list to the areas of a limited account.
+	Plant *plantscope.Scope
 }
 
 const consoleSelect = `
@@ -164,7 +167,7 @@ var stateOrder = map[string]int{alarms.StateUnacked: 0, alarms.StateRTNUnacked: 
 
 // where is the filter's SQL, for the organization.
 func (f *Filter) where(org int) (where []string, args []interface{}) {
-	where = []string{"s.org_id = $1", openCond}
+	where = []string{"s.org_id = $1", openCond, f.Plant.Areas("a.id")}
 	args = []interface{}{org}
 	arg := func(v interface{}) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
 	if len(f.Priorities) > 0 {
@@ -480,6 +483,8 @@ func (s *Service) Definitions(ctx context.Context, org int) ([]DefinitionRow, er
 type KPIFilter struct {
 	SiteID int
 	AreaID int
+	// Plant keeps the figures to the areas of a limited account.
+	Plant *plantscope.Scope
 }
 
 // KPI works out the organization's alarm-system figures over [from, to).
@@ -488,7 +493,7 @@ func (s *Service) KPI(ctx context.Context, org int, from, to time.Time, f KPIFil
 	if err != nil {
 		return nil, err
 	}
-	scope, args := "s.org_id = $1", []interface{}{org}
+	scope, args := "s.org_id = $1 AND "+f.Plant.Areas("a.id"), []interface{}{org}
 	if f.SiteID > 0 {
 		args = append(args, f.SiteID)
 		scope += fmt.Sprintf(" AND s.id = $%d", len(args))
@@ -551,7 +556,8 @@ func (s *Service) KPI(ctx context.Context, org int, from, to time.Time, f KPIFil
 	r := alarms.ComputeKPI(occ, open, from, to, s.now(), &st)
 	// What is off the screen now.
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE kind = 'shelved'), COUNT(*) FILTER (WHERE kind = 'out_of_service')
-		FROM alarm_shelves WHERE org_id = $1 AND ended_at IS NULL`, org).Scan(&r.ShelvedCount, &r.OutOfServiceCount)
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_suppressions WHERE org_id = $1`, org).Scan(&r.SuppressedCount)
+		FROM alarm_shelves WHERE org_id = $1 AND ended_at IS NULL AND `+f.Plant.Tags("tag_id"), org).Scan(&r.ShelvedCount, &r.OutOfServiceCount)
+	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_suppressions s JOIN alarm_definitions d ON d.id = s.definition_id
+		WHERE s.org_id = $1 AND `+f.Plant.Tags("d.tag_id"), org).Scan(&r.SuppressedCount)
 	return &r, nil
 }

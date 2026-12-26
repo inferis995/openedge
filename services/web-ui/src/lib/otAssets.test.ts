@@ -53,7 +53,7 @@ describe('the diagram', () => {
     it('keeps saved boxes and puts new zones below them', () => {
         const d: Diagram = {
             zones: [zone(1, 'Cella', { x: 0, y: 0, w: 300, h: 200 }), zone(2, 'Nuova')], conduits: [],
-            assets: [{ id: 9, name: 'PLC', role: 'plc', ip: '', zone_id: 2, vulnerabilities: 0, kev: false, exposure: 0 }], findings: [],
+            assets: [{ id: 9, site_id: null, area_id: null, name: 'PLC', role: 'plc', ip: '', zone_id: 2, vulnerabilities: 0, kev: false, exposure: 0 }], findings: [],
         };
         const b = diagramBoxes(d);
         expect(b[1]).toMatchObject({ x: 0, y: 0, w: 300 });

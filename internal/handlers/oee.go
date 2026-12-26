@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/memo"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // OEEHandler answers /api/oee*.
@@ -186,22 +187,29 @@ type linesNow struct {
 
 // linesOf works out every line of an organization over its window ending
 // now, once for everyone asking at the same moment: not with the context of
-// the first one, who may leave.
-func (h *OEEHandler) linesOf(org *int) (*linesNow, error) {
+// the first one, who may leave. An account limited to a part of the plant has
+// its own: what is kept is of the whole organization.
+func (h *OEEHandler) linesOf(ctx context.Context, org *int, plant *plantscope.Scope) (*linesNow, error) {
+	if plant.Limited() {
+		return h.measureLines(ctx, org, plant, time.Now())
+	}
 	return h.current.Get(orgKey(org), func() (*linesNow, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		return h.measureLines(ctx, org, time.Now())
+		return h.measureLines(ctx, org, nil, time.Now())
 	})
 }
 
-func (h *OEEHandler) measureLines(ctx context.Context, org *int, now time.Time) (*linesNow, error) {
-	profiles, err := h.enabledProfiles(ctx, org)
+func (h *OEEHandler) measureLines(ctx context.Context, org *int, plant *plantscope.Scope, now time.Time) (*linesNow, error) {
+	profiles, err := h.enabledProfiles(ctx, org, plant)
 	if err != nil {
 		return nil, err
 	}
 	out := &linesNow{profiles: profiles, measures: make([]oeeMeasure, len(profiles))}
 	if len(profiles) == 0 {
+		if plant.Limited() {
+			return out, nil // the platform's settings are of no area
+		}
 		cfg, legacyErr := h.legacyConfigFor(ctx, org)
 		if legacyErr != nil || cfg == nil {
 			return out, legacyErr
@@ -265,7 +273,7 @@ func (now *linesNow) aim() (window int, target *float64) {
 
 // Snapshot GET /api/oee — every line now, and all of them together.
 func (h *OEEHandler) Snapshot(c *gin.Context) {
-	ov, err := h.overviewFor(oeeOrg(c))
+	ov, err := h.overviewFor(c.Request.Context(), oeeOrg(c), plantscope.From(c))
 	if err != nil {
 		oeeFailed(c, "OEE", err)
 		return
@@ -273,8 +281,8 @@ func (h *OEEHandler) Snapshot(c *gin.Context) {
 	c.JSON(http.StatusOK, ov)
 }
 
-func (h *OEEHandler) overviewFor(org *int) (OEEOverview, error) {
-	now, err := h.linesOf(org)
+func (h *OEEHandler) overviewFor(ctx context.Context, org *int, plant *plantscope.Scope) (OEEOverview, error) {
+	now, err := h.linesOf(ctx, org, plant)
 	if err != nil {
 		return OEEOverview{}, err
 	}
@@ -314,11 +322,9 @@ const trendDays = 7
 // History GET /api/oee/history — the OEE of each of the last seven days, all
 // the lines together.
 func (h *OEEHandler) History(c *gin.Context) {
-	org := oeeOrg(c)
-	out, err := h.trends.Get([2]int{orgKey(org), 0}, func() ([]OEEHistoryPoint, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		profiles, err := h.enabledProfiles(ctx, org)
+	org, plant := oeeOrg(c), plantscope.From(c)
+	week := func(ctx context.Context) ([]OEEHistoryPoint, error) {
+		profiles, err := h.enabledProfiles(ctx, org, plant)
 		if err != nil {
 			return nil, err
 		}
@@ -326,7 +332,7 @@ func (h *OEEHandler) History(c *gin.Context) {
 		for i := range profiles {
 			cfgs = append(cfgs, profiles[i].config())
 		}
-		if len(cfgs) == 0 {
+		if len(cfgs) == 0 && !plant.Limited() {
 			cfg, err := h.legacyConfigFor(ctx, org)
 			if err != nil {
 				return nil, err
@@ -340,7 +346,18 @@ func (h *OEEHandler) History(c *gin.Context) {
 			zone = *org
 		}
 		return h.trend(ctx, cfgs, zone, time.Now())
-	})
+	}
+	var out []OEEHistoryPoint
+	var err error
+	if plant.Limited() { // its own: what is kept is of the whole organization
+		out, err = week(c.Request.Context())
+	} else {
+		out, err = h.trends.Get([2]int{orgKey(org), 0}, func() ([]OEEHistoryPoint, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			return week(ctx)
+		})
+	}
 	if err != nil {
 		oeeFailed(c, "OEE trend", err)
 		return

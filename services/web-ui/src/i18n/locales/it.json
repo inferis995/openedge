@@ -336,6 +336,7 @@
     "status_other": "Richiesta fallita (codice {{status}}).",
     "not_signed": "Operazione non firmata: non è stata eseguita.",
     "code": {
+      "accounts_limited_to_it": "Questi account vedono solo questo elemento e nient'altro: {{accounts}}. Eliminandolo vedrebbero tutto. Prima cambia che cosa possono vedere, in Utenti.",
       "assessment_read_only": "Può farlo solo un amministratore o chi cura l'assessment.",
       "ot_read_only": "Può farlo solo un amministratore o chi cura la sicurezza OT.",
       "encryption_key_missing": "Sul server manca ENCRYPTION_KEY: senza, le password non si possono salvare.",

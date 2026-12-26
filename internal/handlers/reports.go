@@ -25,6 +25,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/csvsafe"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // ReportsHandler exposes the CSV export endpoints.
@@ -162,7 +163,7 @@ func (h *ReportsHandler) AlarmsCSV(c *gin.Context) {
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id
-		WHERE s.org_id = $1 AND e.trigger_time BETWEEN $2 AND $3
+		WHERE s.org_id = $1 AND `+plantscope.From(c).Areas("a.id")+` AND e.trigger_time BETWEEN $2 AND $3
 		ORDER BY e.trigger_time DESC`, []interface{}{orgID, start, end}, func(rows *sql.Rows) ([]string, error) {
 		var (
 			id                               int64

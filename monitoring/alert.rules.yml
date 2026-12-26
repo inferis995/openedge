@@ -211,9 +211,11 @@ groups:
   # ── MQTT broker ─────────────────────────────────────────────────────────────
   - name: openedge.broker
     rules:
-      # The exporter goes on serving the last values it saw, so a broker that is
-      # gone looks like one whose uptime has stopped. The second half covers an
-      # exporter started after the broker died, which has no values at all.
+      # core-api has a connection to the broker only for this
+      # (internal/brokerstats): broker_uptime is not there when the broker is
+      # not, and stops growing when the broker answers and does nothing else.
+      # The second half also asks for core-api's other connection to be down: a
+      # broker of another make says nothing of itself and works.
       - alert: MQTTBrokerDown
         expr: |
           changes(broker_uptime[2m]) == 0
@@ -223,7 +225,7 @@ groups:
           severity: critical
         annotations:
           summary: "The MQTT broker (Mosquitto) is down"
-          description: "The broker has sent nothing for 3 minutes: no value, alarm or command goes through."
+          description: "The broker has not answered for more than a minute: no value, alarm or command goes through."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#mqttbrokerdown"
 
       - alert: MQTTMessagesDropped

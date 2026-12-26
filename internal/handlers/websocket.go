@@ -71,7 +71,15 @@ func (h *RealtimeHandler) HandleRealtime(c *gin.Context) {
 	pubsub := h.redisClient.Subscribe(fmt.Sprintf("realtime_updates:%d", orgID))
 	defer func() { _ = pubsub.Close() }()
 
-	h.serve(c.Request.Context(), conn, pubsub.Channel())
+	ctx, cancel := context.WithCancel(c.Request.Context())
+	defer cancel()
+	feed, err := guardFeed(ctx, cancel, c, h.timings.check, pubsub.Channel())
+	if err != nil {
+		log.Printf("[WS] reading what the account may see: %v", err)
+		_ = conn.Close()
+		return
+	}
+	h.serve(ctx, conn, feed)
 }
 
 // serve passes what arrives on ch to the client until either is gone.

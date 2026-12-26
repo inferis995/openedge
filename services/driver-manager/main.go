@@ -141,6 +141,9 @@ type Manager struct {
 	node *cluster.Node
 	role string
 
+	// The drivers' database login, once known (privileges.go). Guarded by mu.
+	driverDBUser, driverDBPassword string
+
 	// Per-image pull cooldown: a registry that keeps failing must not cost
 	// every sync cycle 15 minutes of serial retries, starving the other
 	// gateways. Guarded by pullMu (pre-pull runs outside m.mu).
@@ -679,12 +682,17 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		getEnv("DRIVER_MQTT_CREDENTIALS", credsPlatform), gateway.ID,
 		getEnv("MQTT_USERNAME", ""), getEnv("MQTT_PASSWORD", ""), m.orgID)
 
+	dbUser, dbPassword, err := m.driverDBLogin(m.ctx)
+	if err != nil {
+		return fmt.Errorf("the drivers' database login: %w", err)
+	}
+
 	env := []string{
 		fmt.Sprintf("GATEWAY_ID=%d", gateway.ID),
 		fmt.Sprintf("DB_HOST=%s", dbHost),
 		fmt.Sprintf("DB_PORT=%s", dbPort),
-		fmt.Sprintf("DB_USER=%s", getEnv("DB_USER", "industrial_user")),
-		fmt.Sprintf("DB_PASSWORD=%s", getEnv("DB_PASSWORD", "industrial_pass")),
+		fmt.Sprintf("DB_USER=%s", dbUser),
+		fmt.Sprintf("DB_PASSWORD=%s", dbPassword),
 		fmt.Sprintf("DB_NAME=%s", getEnv("DB_NAME", "industrial_edge")),
 		fmt.Sprintf("MQTT_HOST=%s", mqttHost),
 		fmt.Sprintf("MQTT_PORT=%s", mqttPort),
@@ -698,14 +706,14 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		// Sparkplug B on every driver unless the platform turns it off
 		// (internal/sparkplug, docs/adr/0002-sparkplug-on-every-driver.md).
 		"SPARKPLUG_ENABLED=" + getEnv("SPARKPLUG_ENABLED", "true"),
-		// To read secrets core-api stores encrypted, such as an OPC UA
-		// gateway's client key (internal/opcua). Empty where none is set.
-		fmt.Sprintf("ENCRYPTION_KEY=%s", getEnv("ENCRYPTION_KEY", "")),
 		// The organization, so a driver can publish its health on a topic that
 		// carries it. Without this the driver falls back to the old shape,
 		// which every tenant's broker credentials could read and write.
 		fmt.Sprintf("ORG_ID=%d", driverOrg),
 		"TZ=" + getEnv("TZ", "Europe/Rome"),
+	}
+	if driversWithSecrets[gateway.DriverType] {
+		env = append(env, "ENCRYPTION_KEY="+getEnv("ENCRYPTION_KEY", ""))
 	}
 	// A driver's pool is small by default (db.ForDriver); a site that needs
 	// otherwise sets it once here for every driver.
@@ -743,6 +751,7 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		ExtraHosts:  []string{"host.docker.internal:host-gateway"},
 		Mounts:      []mount.Mount{spoolMount(gateway.ID)},
 	}
+	unprivileged(hostConfig)
 	if hostNet {
 		hostConfig.NetworkMode = "host"
 		hostConfig.ExtraHosts = nil
