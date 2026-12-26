@@ -1,7 +1,9 @@
 // How the assessment pages write what the catalogs and the server give them:
 // framework names, requirement groups, dates.
-import type { Text } from '@/api/assessment';
+import type { ActionStatus, Text } from '@/api/assessment';
 import { tx } from '@/lib/assessment';
+
+export const ACTION_STATUSES: ActionStatus[] = ['open', 'in_progress', 'done', 'cancelled'];
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

@@ -61,7 +61,7 @@
     "actions": "Azioni di trattamento", "no_actions": "Nessuna azione per questo rischio.",
     "ast": { },
     "add_action": "Crea azione",
-    "how": "Come è calcolato",
+    "how": "Che cosa abbassa il rischio",
     "delete_q": "Eliminare il rischio?",
     "set": {
       "title": "Analisi del rischio OT",
@@ -119,6 +119,22 @@
     "create": "Registra rischio",
     "missing": "Manca ancora: {{what}}.",
     "need": {"where": "la zona o il condotto", "title": "il titolo", "impact": "almeno un impatto"},
-    "residual_short": "Residuo"
+    "residual_short": "Residuo",
+    "factor_one": "{{count}} vulnerabilità confermata e non rimediata (KEV {{kev}}, critiche {{critical}})",
+    "factor_other": "{{count}} vulnerabilità confermate e non rimediate (KEV {{kev}}, critiche {{critical}})",
+    "lowers_l_one": "{{by}}: probabilità più bassa di {{count}} livello",
+    "lowers_l_other": "{{by}}: probabilità più bassa di {{count}} livelli",
+    "lowers_i_one": "{{by}}: impatto più basso di {{count}} livello",
+    "lowers_i_other": "{{by}}: impatto più basso di {{count}} livelli",
+    "why": {
+      "answer": "Valutazione {{assessment}}, domanda {{question}}: {{value}}",
+      "answer_missing": "La risposta collegata non esiste più",
+      "vulnerability": "{{cve}}: {{status}}",
+      "remediated": "rimediata",
+      "vulnerability_missing": "La vulnerabilità collegata non esiste più",
+      "ids_seen": "Sensori di rete, {{zone}}: {{seen}} dispositivi visti su {{assets}} nelle ultime 24 ore",
+      "ids_off": "Il modulo dei sensori di rete è spento",
+      "ids_blind": "Nessun sensore di rete vede questa zona"
+    }
   }
 }

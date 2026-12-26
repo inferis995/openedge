@@ -61,7 +61,7 @@
     "actions": "Treatment actions", "no_actions": "No actions for this risk.",
     "ast": { },
     "add_action": "Create action",
-    "how": "How it is computed",
+    "how": "What lowers the risk",
     "delete_q": "Delete the risk?",
     "set": {
       "title": "OT risk assessment",
@@ -119,6 +119,22 @@
     "create": "Register risk",
     "missing": "Still missing: {{what}}.",
     "need": {"where": "the zone or conduit", "title": "the title", "impact": "at least one impact"},
-    "residual_short": "Residual"
+    "residual_short": "Residual",
+    "factor_one": "{{count}} confirmed vulnerability not remediated (KEV {{kev}}, critical {{critical}})",
+    "factor_other": "{{count}} confirmed vulnerabilities not remediated (KEV {{kev}}, critical {{critical}})",
+    "lowers_l_one": "{{by}}: likelihood lower by {{count}} level",
+    "lowers_l_other": "{{by}}: likelihood lower by {{count}} levels",
+    "lowers_i_one": "{{by}}: impact lower by {{count}} level",
+    "lowers_i_other": "{{by}}: impact lower by {{count}} levels",
+    "why": {
+      "answer": "Assessment {{assessment}}, question {{question}}: {{value}}",
+      "answer_missing": "The linked answer no longer exists",
+      "vulnerability": "{{cve}}: {{status}}",
+      "remediated": "remediated",
+      "vulnerability_missing": "The linked vulnerability no longer exists",
+      "ids_seen": "Network sensors, {{zone}}: {{seen}} devices seen out of {{assets}} in the last 24 hours",
+      "ids_off": "The network sensors module is off",
+      "ids_blind": "No network sensor sees this zone"
+    }
   }
 }

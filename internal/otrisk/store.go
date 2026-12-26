@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -587,52 +588,54 @@ func (s *Store) evaluate(ctx context.Context, org int, rs []Risk) error {
 			c := &r.Countermeasures[j]
 			c.Levels = clamp(c.Levels, 1, 2)
 			c.Effective, c.Credit = false, 0
+			c.because("", "")
 			switch c.Kind {
 			case CMManual:
-				c.Effective, c.Credit, c.Reason = true, c.Levels, "declared"
+				c.Effective, c.Credit = true, c.Levels
+				c.because("declared", "declared")
 			case CMAssessment:
 				a, found := l.answers[c.Ref]
-				switch {
-				case !found:
-					c.Reason = "answer not found"
-				case a[0] == "yes":
-					c.Effective, c.Credit, c.Reason = true, c.Levels, fmt.Sprintf("%s %s: yes", a[1], a[2])
-				case a[0] == "partial":
-					c.Credit = c.Levels - 1
-					c.Effective, c.Reason = c.Credit > 0, fmt.Sprintf("%s %s: partial", a[1], a[2])
-				default:
-					c.Reason = fmt.Sprintf("%s %s: %s", a[1], a[2], firstNonEmpty(a[0], "not answered"))
+				if !found {
+					c.because("answer not found", "answer_missing")
+					break
 				}
+				switch a[0] {
+				case "yes":
+					c.Credit = c.Levels
+				case "partial":
+					c.Credit = c.Levels - 1
+				}
+				c.Effective = c.Credit > 0
+				c.because(fmt.Sprintf("%s %s: %s", a[1], a[2], firstNonEmpty(a[0], "not answered")),
+					"answer", "assessment", a[1], "question", a[2], "value", firstNonEmpty(a[0], "none"))
 			case CMVulnerability:
 				m, found := l.matches[c.Ref]
-				switch {
-				case !found:
-					c.Reason = "vulnerability not found"
-				case m[0] == "done" || m[0] == "dismissed":
-					c.Effective, c.Credit, c.Reason = true, c.Levels, m[1]+": "+m[0]
-				default:
-					c.Reason = m[1] + ": " + m[0] + ", remediation not done"
+				if !found {
+					c.because("vulnerability not found", "vulnerability_missing")
+					break
 				}
+				words := m[1] + ": " + m[0]
+				if m[0] == "done" || m[0] == "dismissed" {
+					c.Effective, c.Credit = true, c.Levels
+				} else {
+					words += ", remediation not done"
+				}
+				c.because(words, "vulnerability", "cve", m[1], "status", m[0])
 			case CMIDS:
-				switch {
-				case !l.idsOn:
-					c.Reason = "IDS module off"
-				default:
-					covered := false
-					for _, z := range r.zones() {
-						if cv, has := l.coverage[z]; has && cv.Covered {
-							covered = true
-							c.Reason = fmt.Sprintf("%s: %d/%d assets seen in 24 h", cv.ZoneName, cv.Seen, cv.Assets)
-						}
-					}
-					if covered {
+				if !l.idsOn {
+					c.because("IDS module off", "ids_off")
+					break
+				}
+				c.because("no sensor sees this zone", "ids_blind")
+				for _, z := range r.zones() {
+					if cv, has := l.coverage[z]; has && cv.Covered {
 						c.Effective, c.Credit = true, c.Levels
-					} else if c.Reason == "" {
-						c.Reason = "no sensor sees this zone"
+						c.because(fmt.Sprintf("%s: %d/%d assets seen in 24 h", cv.ZoneName, cv.Seen, cv.Assets),
+							"ids_seen", "zone", cv.ZoneName, "seen", strconv.Itoa(cv.Seen), "assets", strconv.Itoa(cv.Assets))
 					}
 				}
 			default:
-				c.Reason = "unknown kind"
+				c.because("unknown kind", "")
 			}
 		}
 		var factors []Factor
@@ -644,7 +647,7 @@ func (s *Store) evaluate(ctx context.Context, org int, rs []Risk) error {
 			seenZone[z] = true
 			v := l.vulns[z]
 			if v[1] > 0 || v[2] > 0 {
-				factors = append(factors, Factor{Kind: "vulnerabilities", Delta: 1,
+				factors = append(factors, Factor{Kind: "vulnerabilities", Delta: 1, Open: v[0], KEV: v[1], Critical: v[2],
 					Reason: fmt.Sprintf("%d confirmed vulnerabilities not remediated (%d KEV, %d critical)", v[0], v[1], v[2])})
 			}
 		}
@@ -828,7 +831,8 @@ func (s *Store) check(ctx context.Context, org int, r *Risk, in *Input) error {
 			if c.ID == "" {
 				c.ID = newCMID()
 			}
-			c.Effective, c.Credit, c.Reason = false, 0, ""
+			c.Effective, c.Credit = false, 0
+			c.because("", "")
 			r.Countermeasures = append(r.Countermeasures, *c)
 		}
 		if len(r.Countermeasures) > 50 {

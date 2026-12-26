@@ -1,12 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Trash2, X } from '@/components/icons';
+import { Trash2, X } from '@/components/icons';
 import { riskApi, type CmKind, type CmOption, type Countermeasure, type Risk, type RiskInput, type Scales, type Text, type Threat } from '@/api/otIdsRisk';
 import { otApi } from '@/api/otAssets';
 import { RiskScore } from '@/components/ot/risk/RiskMatrix';
 import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
@@ -74,7 +73,7 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
     };
     const live = useMemo(() => preview(likelihood, impacts, cms, scales.tolerable), [likelihood, impacts, cms, scales.tolerable]);
     const body = (): RiskInput => ({ zone_id: zoneId || 0, conduit_id: conduitId || 0, threat_key: threat, title, scenario, consequences, likelihood, impacts,
-        countermeasures: cms.map(({ effective: _e, credit: _c, reason: _r, ...c }) => c), treatment, owner_id: owner || 0 });
+        countermeasures: cms.map(({ effective: _e, credit: _c, reason: _r, reason_code: _k, reason_args: _a, ...c }) => c), treatment, owner_id: owner || 0 });
     const save = useMutation({
         mutationFn: () => riskApi.save(org, risk?.id ?? null, body()),
         // The server says which countermeasures count: the form shows it at once.
@@ -98,6 +97,7 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
     const addCm = (c: Countermeasure) => setCms((l) => [...l, c]);
     const editCm = (i: number, p: Partial<Countermeasure>) => setCms((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
     const ro = !writer;
+    const counted = cms.filter((c) => c.effective && c.credit);
     const residual = r ? { l: r.residual_likelihood, i: r.residual_impact, score: r.residual } : { l: live.residualLikelihood, i: live.residualImpact, score: live.residual };
     const plain = (l: Countermeasure[]) => JSON.stringify(l.map((c) => [c.kind, c.ref, c.label, c.reduces, c.levels]));
     const changed = !!risk && (likelihood !== risk.likelihood || JSON.stringify(impacts) !== JSON.stringify(risk.impacts) || plain(cms) !== plain(risk.countermeasures));
@@ -109,6 +109,17 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
     const optionStatus = (o: CmOption) => (o.kind === 'assessment' ? t(`asm.value.${o.status}`, { defaultValue: o.status })
         : o.kind === 'ids' ? t(`otids.${o.status}`, { defaultValue: o.status })
             : o.status.split(' / ').map((s, i) => t(i === 0 ? `ota.vuln.st.${s}` : `asm.action_status.${s}`, { defaultValue: s })).join(', '));
+    // Why it counts or not, in the reader's language.
+    const cmReason = (c: Countermeasure) => {
+        const a = c.reason_args ?? {};
+        switch (c.reason_code) {
+            case 'answer': return t('otrisk.why.answer', { ...a, value: t(`asm.value.${a.value}`, { defaultValue: a.value }) });
+            case 'vulnerability': return t('otrisk.why.vulnerability', { cve: a.cve, status: a.status === 'done' ? t('otrisk.why.remediated') : t(`ota.vuln.st.${a.status}`, { defaultValue: a.status }) });
+            case 'ids_seen': return t('otrisk.why.ids_seen', a);
+            case 'answer_missing': case 'vulnerability_missing': case 'ids_off': case 'ids_blind': return t(`otrisk.why.${c.reason_code}`);
+            default: return null;
+        }
+    };
     const typical = th?.countermeasures ?? [];
     const pickCm = (v: string) => {
         if (v.startsWith('t')) { const c = typical[Number(v.slice(1))]; if (c) addCm({ kind: 'manual', label: name(c), reduces: 'likelihood', levels: 1 }); return; }
@@ -159,7 +170,7 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                                     {name(scales.likelihood[likelihood - 1]?.description)}
                                     {r && r.suggested_likelihood !== likelihood && (
                                         <span className="mt-1 block text-foreground">{t('otrisk.suggested_l', { l: r.suggested_likelihood })}
-                                            {(r.factors ?? []).map((f) => <span key={f.kind} className="block text-muted-foreground">{f.reason}</span>)}</span>
+                                            {(r.factors ?? []).map((f) => <span key={f.kind} className="block text-muted-foreground">{t('otrisk.factor', { count: f.open, kev: f.kev, critical: f.critical })}</span>)}</span>
                                     )}
                                 </>}>
                                     <NativeSelect id="rk-l" className="w-full" value={likelihood} disabled={ro} onChange={(e) => setLikelihood(Number(e.target.value))}>
@@ -184,7 +195,7 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                                     <li key={c.id ?? i} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
                                         <div className="min-w-0 flex-1 basis-56">
                                             <span className="font-medium">{c.label}</span>
-                                            <span className="block text-xs text-muted-foreground">{t(`otrisk.cmkind.${c.kind}`)}{c.reason && `: ${c.reason}`}</span>
+                                            <span className="block text-xs text-muted-foreground">{cmReason(c) ?? t(`otrisk.cmkind.${c.kind}`)}</span>
                                             {c.effective !== undefined && <span className="mt-0.5 block text-xs">{c.effective ? t('otrisk.in_effect', { count: c.credit ?? 0 }) : <StatusBadge tone="warning">{t('otrisk.not_in_effect')}</StatusBadge>}</span>}
                                         </div>
                                         <div className="flex items-center gap-2">
@@ -244,13 +255,13 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                             </DetailList>
                             {changed ? <p className="text-xs text-muted-foreground">{t('otrisk.saved_note')}</p>
                                 : <p>{t(residual.score > scales.tolerable ? 'otrisk.is_above' : 'otrisk.is_within')}</p>}
-                            {(r?.explanation ?? []).length > 0 && (
-                                <Collapsible>
-                                    <CollapsibleTrigger className="group flex items-center gap-1.5 text-left text-muted-foreground hover:text-foreground">
-                                        <ChevronRight size={16} className="transition-transform group-data-[state=open]:rotate-90" aria-hidden />{t('otrisk.how')}
-                                    </CollapsibleTrigger>
-                                    <CollapsibleContent><ul className="mt-2 space-y-1.5 text-xs">{r?.explanation.map((x) => <li key={x}>{x}</li>)}</ul></CollapsibleContent>
-                                </Collapsible>
+                            {!changed && counted.length > 0 && (
+                                <div>
+                                    <p className="font-medium">{t('otrisk.how')}</p>
+                                    <ul className="mt-1 space-y-1 text-muted-foreground">{counted.map((c, i) => (
+                                        <li key={c.id ?? i}>{t(c.reduces === 'impact' ? 'otrisk.lowers_i' : 'otrisk.lowers_l', { count: c.credit ?? 0, by: c.label })}</li>
+                                    ))}</ul>
+                                </div>
                             )}
                         </section>
                         {risk && (
