@@ -15,16 +15,13 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
-// wsRecheckEvery is how often an open connection looks again at who opened
-// it. A request is checked when it arrives; a connection stays open for days.
-// Variable only for the tests.
-var wsRecheckEvery = 30 * time.Second
-
 // guardFeed keeps a connection to what its account may see for as long as it
 // is open: it ends when the session is retired (a password change, a deleted
 // user) or the account's limits begin or end, and an account limited to some
-// sites or areas gets the messages about its own tags only.
-func guardFeed(ctx context.Context, cancel context.CancelFunc, c *gin.Context, feed <-chan *redis.Message) (<-chan *redis.Message, error) {
+// sites or areas gets the messages about its own tags only. A request is
+// checked when it arrives, a connection stays open for days: it is looked at
+// again every so often.
+func guardFeed(ctx context.Context, cancel context.CancelFunc, c *gin.Context, every time.Duration, feed <-chan *redis.Message) (<-chan *redis.Message, error) {
 	f := &feedLimits{plant: plantscope.From(c), signedIn: middleware.SessionFollower(c), reload: plantscope.Reloader(c)}
 	if f.plant.Limited() {
 		tags, err := f.plant.TagIDs(ctx)
@@ -34,7 +31,7 @@ func guardFeed(ctx context.Context, cancel context.CancelFunc, c *gin.Context, f
 		f.tags.Store(&tags)
 	}
 	bg.Go("websocket session", func() {
-		t := time.NewTicker(wsRecheckEvery)
+		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
 			select {

@@ -73,7 +73,7 @@ func (h *RealtimeHandler) HandleRealtime(c *gin.Context) {
 
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
-	feed, err := guardFeed(ctx, cancel, c, pubsub.Channel())
+	feed, err := guardFeed(ctx, cancel, c, h.timings.check, pubsub.Channel())
 	if err != nil {
 		log.Printf("[WS] reading what the account may see: %v", err)
 		_ = conn.Close()

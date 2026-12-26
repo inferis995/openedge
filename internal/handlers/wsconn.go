@@ -26,9 +26,11 @@ type wsTimings struct {
 	ping  time.Duration // a ping this often
 	pong  time.Duration // without an answer for this long the client is gone
 	write time.Duration // as long as a client may keep a write waiting
+	check time.Duration // the session and the limits of who opened it are looked at again this often
 }
 
-var wsDefaults = wsTimings{ping: 30 * time.Second, pong: 75 * time.Second /* two pings missed */, write: 10 * time.Second}
+var wsDefaults = wsTimings{ping: 30 * time.Second, pong: 75 * time.Second /* two pings missed */, write: 10 * time.Second,
+	check: 30 * time.Second}
 
 // wsMaxEvents is how many messages that are not values (alarm transitions)
 // may wait for one client. They cannot be summarized like values: a client

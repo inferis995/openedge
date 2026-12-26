@@ -44,6 +44,8 @@ func scopeDB(t *testing.T) *sql.DB {
 	return db
 }
 
+const wsCheckInTests = 20 * time.Millisecond
+
 // feedOf is the feed as guardFeed gives it to a user, and whether the
 // connection was ended.
 func feedOf(t *testing.T, db *sql.DB, user int, in <-chan *redis.Message) (<-chan *redis.Message, context.Context) {
@@ -57,7 +59,7 @@ func feedOf(t *testing.T, db *sql.DB, user int, in <-chan *redis.Message) (<-cha
 		c.Set(middleware.UserKey, jwt.MapClaims{"user_id": float64(user)})
 	}, plantscope.Guard(db, func(*gin.Context) (int, bool) { return user, true }), func(c *gin.Context) {
 		var err error
-		if out, err = guardFeed(ctx, cancel, c, in); err != nil {
+		if out, err = guardFeed(ctx, cancel, c, wsCheckInTests, in); err != nil {
 			t.Error(err)
 		}
 	})
@@ -84,9 +86,6 @@ func next(t *testing.T, feed <-chan *redis.Message) string {
 // too, and a change of the limits reaches the connections already open.
 func TestWebSocketWithinTheUsersOwnAreas(t *testing.T) {
 	db := scopeDB(t)
-	was := wsRecheckEvery
-	wsRecheckEvery = 20 * time.Millisecond
-	t.Cleanup(func() { wsRecheckEvery = was })
 	versions := middleware.TokenVersionLookup
 	t.Cleanup(func() { middleware.TokenVersionLookup = versions })
 	var version atomic.Int64
@@ -134,7 +133,7 @@ func TestWebSocketWithinTheUsersOwnAreas(t *testing.T) {
 	if got := next(t, free); got != `{"tag_id":2}` {
 		t.Fatalf("without limits: %s", got)
 	}
-	time.Sleep(3 * wsRecheckEvery)
+	time.Sleep(3 * wsCheckInTests)
 	if open.Err() != nil {
 		t.Fatal("closed for no reason")
 	}
