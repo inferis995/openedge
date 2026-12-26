@@ -2,7 +2,7 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **Trecentosei operazioni**, che per default l'agente
+agire su di essi. **Trecentoundici operazioni**, che per default l'agente
 raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, allarmi
 (console per stato, conferma, shelving, KPI, reperibilità), gateway, siti,
 aree, sinottici e widget HTML, modelli di equipment (il sinottico di un'unità
@@ -14,8 +14,8 @@ tag), wireless M-Bus (contatori, chiavi, importazione), IEC 104 e DNP3
 (interrogazione, punti, importazione), il pacchetto Utility (siti remoti,
 distretti idrici e portata notturna, prestazioni fotovoltaiche, SunSpec),
 diagnostica guasti HVAC, programmi orari e scenari (valore in vigore,
-forzature, attivazione, calendari, registro), l'aeroporto (voli, climatizzazione dei gate, addebito
-PCA e 400 Hz, KPI), ordini di lavoro e KPI di manutenzione, OEE e perdite,
+forzature, attivazione, calendari, registro), le risorse prenotate (prenotazioni,
+stato e piano di ogni risorsa, forzatura a mano, servizi addebitati, risparmio, KPI), ordini di lavoro e KPI di manutenzione, OEE e perdite,
 ordini di produzione, piani di produzione (calcolo, lettura, spostamento,
 pubblicazione, stato live), fermi, SPC e tracciabilità dei lotti, non
 conformità e CAPA, assessment di sicurezza OT (NIS2, IEC 62443: framework,

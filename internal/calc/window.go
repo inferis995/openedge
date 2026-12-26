@@ -22,9 +22,9 @@ func lastQ(s []Sample) int {
 	return Good
 }
 
-// segments calls fn for each stretch of time, within [from, to], during which
-// one good sample held. It answers the total time covered.
-func segments(s []Sample, from, to int64, fn func(v float64, dt int64)) int64 {
+// Segments calls fn for each stretch of time (ms), within [from, to], during
+// which one good sample held. It answers the total time covered.
+func Segments(s []Sample, from, to int64, fn func(v float64, dt int64)) int64 {
 	var total int64
 	for i, x := range s {
 		start := x.Ts
@@ -50,7 +50,7 @@ func segments(s []Sample, from, to int64, fn func(v float64, dt int64)) int64 {
 // WindowAvg is the time-weighted average over the window.
 func WindowAvg(s []Sample, from, to int64) (float64, int, bool) {
 	var sum float64
-	total := segments(s, from, to, func(v float64, dt int64) { sum += v * float64(dt) })
+	total := Segments(s, from, to, func(v float64, dt int64) { sum += v * float64(dt) })
 	if total > 0 {
 		return sum / float64(total), lastQ(s), true
 	}
@@ -73,7 +73,7 @@ func WindowAvg(s []Sample, from, to int64) (float64, int, bool) {
 // kWh of a power in kW, the volume in m³ of a flow in m³/h.
 func WindowIntegral(s []Sample, from, to int64) (float64, int, bool) {
 	var sum float64
-	total := segments(s, from, to, func(v float64, dt int64) { sum += v * float64(dt) })
+	total := Segments(s, from, to, func(v float64, dt int64) { sum += v * float64(dt) })
 	if total == 0 {
 		// Nothing held for any time: no good sample at all is bad, a single
 		// one at the window's end integrates to nothing.

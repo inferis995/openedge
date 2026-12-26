@@ -3,7 +3,7 @@ import { forwardTopicExample } from './mqttForwards';
 
 describe('forwardTopicExample', () => {
   it('shows where a value arrives at the receiver', () => {
-    expect(forwardTopicExample(' /aeroporto/bms/ ')).toBe('aeroporto/bms/<sito>/<area>/<gateway>/<tag>');
+    expect(forwardTopicExample(' /sede/bms/ ')).toBe('sede/bms/<sito>/<area>/<gateway>/<tag>');
     expect(forwardTopicExample('')).toBe('<sito>/<area>/<gateway>/<tag>');
   });
 });

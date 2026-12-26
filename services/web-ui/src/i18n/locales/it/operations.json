@@ -18,6 +18,8 @@
     "warn_above": "Preallarme >",
     "crit_above": "Critico >",
     "on_value": "Attivo quando il valore è ≥",
+    "warn_values": "Valori di avviso",
+    "fault_values": "Valori di guasto",
     "color": "Colore",
     "font_size": "Dimensione testo",
     "color_on": "Colore ON",
@@ -234,8 +236,7 @@
     "type_busbar": "Sbarra",
     "type_line": "Linea",
     "type_meter": "Misura",
-    "type_agl": "AGL (luci di pista)",
-    "type_bhs": "BHS (nastro bagagli)",
+    "type_lighting": "Circuito di illuminazione",
     "release": "Rilascia comando"
   },
   "dashboardPage": {

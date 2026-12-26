@@ -183,9 +183,18 @@ func apiKeyOrganization() gin.HandlerFunc {
 
 // runJob runs fn every period on the active server, one server at a time.
 func runJob(db *sql.DB, node *cluster.Node, name string, period time.Duration, fn func(context.Context)) {
+	runJobKicked(db, node, name, period, nil, fn)
+}
+
+// runJobKicked is runJob, and at once at every kick.
+func runJobKicked(db *sql.DB, node *cluster.Node, name string, period time.Duration, kick <-chan struct{}, fn func(context.Context)) {
 	t := time.NewTicker(period)
 	defer t.Stop()
-	for range t.C {
+	for {
+		select {
+		case <-t.C:
+		case <-kick:
+		}
 		bg.Guard(name, func() {
 			ctx, cancel := context.WithTimeout(context.Background(), period+time.Minute)
 			defer cancel()

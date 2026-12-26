@@ -7,7 +7,7 @@ import (
 
 // MigrateSpecialSystems creates what the supervision of the special systems
 // needs (module special_systems, docs/modules/SPECIAL_SYSTEMS.md): the
-// systems (fire, intrusion, access, CCTV, elevators, emergency lighting)
+// systems (fire, intrusion, access, CCTV, elevators, emergency lighting, other)
 // with their event mapping and their commands (off unless an administrator
 // enables them), their points with the normalized live state, the cameras
 // of the VMS (links only), and the log of state changes. Every table

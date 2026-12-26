@@ -1,5 +1,5 @@
 // Package cmms is the maintenance management of the platform (docs/modules/CMMS.md):
-// an asset registry linked to the machines, the HVAC units and the gates;
+// an asset registry linked to the machines, the HVAC units and the resources;
 // work orders from alarms, FDD faults, maintenance plans and by hand, with
 // their states, priority, assignee, checklist, spare parts, labor and
 // photos; plans by calendar, run hours or cycles; MTBF, MTTR and backlog.

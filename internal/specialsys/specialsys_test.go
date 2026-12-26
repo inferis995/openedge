@@ -86,6 +86,27 @@ func TestSeverityAndAlarmActions(t *testing.T) {
 	}
 }
 
+// A system none of the named kinds describes: listed last, an alarm of
+// middle priority, a fault or an exclusion of the lowest.
+func TestOtherSystem(t *testing.T) {
+	sys := System{SiteID: 1, Kind: KindOther, Name: "Nastro 4"}
+	if err := sys.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if Severity(KindOther, StateAlarm) != "medium" || Severity(KindOther, StateFault) != "low" || Severity(KindOther, StateIsolated) != "low" ||
+		Severity(KindOther, StateTest) != "" {
+		t.Error("priorities")
+	}
+	for _, k := range Kinds {
+		if kindIt[k] == "" {
+			t.Errorf("%s has no name for its alarms", k)
+		}
+		if k != KindOther && KindRank(k) <= KindRank(KindOther) {
+			t.Errorf("%s listed after the other systems", k)
+		}
+	}
+}
+
 func TestMappingRead(t *testing.T) {
 	m := EventMapping{PointPath: "zone.id", StatePath: "event.state", TextPath: "event.desc", TimePath: "ts"}
 	var doc interface{}

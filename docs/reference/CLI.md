@@ -34,7 +34,8 @@ connessione: è il comportamento corretto, non un bug da aggirare.
 | GIS | `gateways position` · `areas boundary` |
 | Moduli | `orgs modules` |
 | MES | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes lots` · `mes trace` · `mes erp` |
-| Edifici, aeroporto, manutenzione | `fdd faults` · `fdd equipment` · `airport flights` · `airport gates` · `airport chargeback` · `cmms work-orders` · `cmms kpis` |
+| Edifici, manutenzione | `fdd faults` · `fdd equipment` · `cmms work-orders` · `cmms kpis` |
+| Risorse e prenotazioni | `resources list` · `resources plan` · `resources mode` · `resources save` · `resources actions` · `resources bookings` · `resources services` · `resources connectors` · `resources charges` · `resources savings` · `resources kpis` |
 | Compliance | `compliance verify` · `compliance audit` · `compliance anchor` · `compliance signatures` · `compliance retention` · `compliance haccp` · `compliance validation-pack` |
 | Sicurezza OT e NIS2 | `assessment` · `incidents` · `nis2 summary` · `nis2 deadlines` · `nis2 duties` · `nis2 suppliers-import` · `nis2 report` |
 | MCP | `mcp`: vedere sotto |

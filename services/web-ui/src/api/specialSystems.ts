@@ -1,10 +1,11 @@
 import api from './client';
 
 // Special systems (module special_systems, docs/modules/SPECIAL_SYSTEMS.md):
-// fire, intrusion, access, CCTV, elevators, emergency lighting. Read-only
-// supervision; a command exists only when an administrator enables it.
+// fire, intrusion, access, CCTV, elevators, emergency lighting, any other
+// system. Read-only supervision; a command exists only when an administrator
+// enables it.
 
-export type SystemKind = 'fire' | 'intrusion' | 'access' | 'cctv' | 'elevator' | 'emergency_lighting';
+export type SystemKind = 'fire' | 'intrusion' | 'access' | 'cctv' | 'elevator' | 'emergency_lighting' | 'other';
 export type PointState = 'normal' | 'alarm' | 'fault' | 'disabled' | 'test' | 'isolated' | 'unknown';
 
 export interface StateRule { match: string; state: PointState; text?: string }

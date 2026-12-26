@@ -148,6 +148,9 @@ func annotateTool(name string) *mcpToolAnnotations {
 	if j := strings.Index(name, "_"); j > 0 {
 		verb = name[:j]
 	}
+	if plantWrite[name] {
+		verb = "write"
+	}
 	switch verb {
 	case "list", "get", "check", "detect", "test", "verify", "preview", "browse":
 		if notReadOnly[name] {
@@ -168,6 +171,16 @@ func annotateTool(name string) *mcpToolAnnotations {
 // writes.
 var notReadOnly = map[string]bool{
 	"test_siem_destination": true, // sends an event to the SIEM
+}
+
+// plantWrite names the tools that act on the plant at once though their verb
+// does not say so: they are annotated as a write to it.
+var plantWrite = map[string]bool{
+	"activate_scene":      true,
+	"confirm_batch_phase": true, // the next phase writes its values
+	"override_schedule":   true,
+	"set_bacnet_schedule": true,
+	"set_resource_mode":   true,
 }
 
 type mcpToolsListResult struct {
@@ -1991,7 +2004,7 @@ func intArg(args map[string]interface{}, key string) int {
 
 func strArg(args map[string]interface{}, key string) string {
 	v, ok := args[key]
-	if !ok {
+	if !ok || v == nil {
 		return ""
 	}
 	if s, ok := v.(string); ok {

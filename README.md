@@ -30,8 +30,9 @@ clienti, oppure installarlo su un singolo PC in reparto.
   OEE, SPC, genealogia dei lotti, batch ISA-88, schedulazione a capacità
   finita, connettori ERP (REST, CSV, SAP, Dynamics 365, Odoo e preset per
   Oracle, NetSuite, Infor, Epicor, Sage).
-- **Edifici ed energia**: BACnet e KNX, diagnostica guasti HVAC, gestione
-  dell'energia ISO 50001, utility e aeroporti.
+- **Edifici ed energia**: BACnet e KNX, diagnostica guasti HVAC, risorse
+  prenotate con i servizi addebitati al cliente, gestione dell'energia
+  ISO 50001, utility.
 - **Sicurezza OT e compliance**: assessment NIS2 / IEC 62443, inventario degli
   asset OT con zone e condotti, un IDS passivo, gestione degli incidenti NIS2,
   esportazione verso SIEM, audit trail e firme elettroniche 21 CFR Part 11.
@@ -72,10 +73,9 @@ attivano per organizzazione ([catalogo dei moduli](docs/reference/MODULES.md)).
 |---|---|
 | **Produzione / MES** | [Ordini, fermi, SPC, tracciabilità](docs/modules/MES.md) · [schedulazione](docs/modules/SCHEDULING.md) · [batch ISA-88](docs/modules/BATCH.md) · [tempi di lavoro](docs/modules/LABOR.md) · [CMMS](docs/modules/CMMS.md) · [GS1](docs/modules/GS1.md) |
 | **Qualità** | [Non conformità e CAPA](docs/modules/QUALITY_NC.md), SPC, genealogia dei lotti |
-| **Edifici / BMS** | [Diagnostica guasti HVAC](docs/modules/BUILDINGS.md), calendari e apparecchi BACnet |
+| **Edifici / BMS** | [Diagnostica guasti HVAC](docs/modules/BUILDINGS.md) · [occupazione degli spazi](docs/modules/OCCUPANCY.md) · [risorse e prenotazioni](docs/modules/RESOURCES.md) · [sistemi speciali](docs/modules/SPECIAL_SYSTEMS.md), calendari e apparecchi BACnet |
 | **Energia** | [ISO 50001: contatori, tariffe, EnPI, CO₂, picchi](docs/modules/ENERGY.md) |
 | **Utility** | [Telecontrollo, reti idriche, rinnovabili](docs/modules/UTILITY.md) |
-| **Aeroporti** | [AODB, climatizzazione dei gate, addebito PCA e 400 Hz](docs/modules/AIRPORT.md) |
 | **Analisi avanzata** | [Previsioni dei tag, salute delle macchine, cosa è in arrivo nelle prossime settimane](docs/modules/FORECASTING.md) |
 | **Compliance** | [Audit trail, firme elettroniche, conservazione, HACCP](docs/modules/COMPLIANCE.md) |
 | **Sicurezza OT e NIS2** | [Assessment](docs/modules/ASSESSMENT.md) · [asset e zone](docs/modules/OT_ASSETS.md) · [IDS](docs/modules/OT_IDS.md) · [rischio](docs/modules/OT_RISK.md) · [incidenti](docs/modules/NIS2_INCIDENTS.md) · [registri NIS2](docs/modules/NIS2_REGISTERS.md) · [SIEM](docs/modules/SIEM.md) |
