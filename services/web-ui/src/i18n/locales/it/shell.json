@@ -108,5 +108,21 @@
       "module_config_desc": "Le pagine con cui si configura ogni pacchetto attivo."
     },
     "skip_to_content": "Vai al contenuto"
+  },
+  "importRow": {
+    "name": "Manca il nome",
+    "tax_code": "Il codice fiscale ha solo lettere e cifre",
+    "vat_number": "La partita IVA ha solo lettere e cifre",
+    "country": "Il paese si scrive con due lettere, per esempio IT o DE",
+    "cpv": "“{{value}}” non è un codice CPV (otto cifre, per esempio 72000000-5)",
+    "relevance": "“{{value}}” non è uno dei criteri di rilevanza",
+    "relevance_reason": "Manca il motivo della rilevanza",
+    "remote_note": "Manca a cosa accede il fornitore da remoto e come",
+    "two_matches": "Due fornitori del registro corrispondono a questa riga: correggi prima quelli",
+    "same_row": "Stesso fornitore della riga {{row}}",
+    "ip": "“{{value}}” non è un indirizzo IP, il dato è stato saltato",
+    "mac": "“{{value}}” non è un indirizzo MAC, il dato è stato saltato",
+    "role": "Il ruolo “{{value}}” non è nell'elenco ed è stato saltato",
+    "nothing": "Riga saltata: mancano nome, IP, MAC, nome host e numero di serie"
   }
 }

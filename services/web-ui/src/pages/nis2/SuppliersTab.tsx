@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Plus, Truck } from '@/components/icons';
+import { importRowError } from '@/lib/importRowError';
 import { nis2RegistersApi, type ImportResult, type Outcome, type Relevance, type Supplier, type SupplierInput } from '@/api/nis2Registers';
 import { FileField } from '@/components/engineering/FileField';
 import { Button } from '@/components/ui/button';
@@ -228,7 +229,7 @@ function ImportDialog({ org, onClose }: { org: number; onClose: () => void }) {
                 {(res.ignored ?? []).length > 0 && <p className="text-muted-foreground">{t('nis2reg.sup.import_ignored', { columns: (res.ignored ?? []).join(', ') })}</p>}
                 {errors.length > 0 && <><p className="font-medium text-status-critical">{t('nis2reg.sup.import_errors', { count: errors.length })}</p>
                     <ul className="max-h-48 divide-y overflow-y-auto border-y">{errors.map((e) => <li key={`${e.row}${e.error}`} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-3 py-1.5">
-                        <span className="text-muted-foreground">{t('nis2reg.sup.import_row', { row: e.row })}</span><span>{e.name && <span className="font-medium">{e.name}: </span>}{e.error}</span></li>)}</ul></>}
+                        <span className="text-muted-foreground">{t('nis2reg.sup.import_row', { row: e.row })}</span><span>{e.name && <span className="font-medium">{e.name}: </span>}{importRowError(t, e.error)}</span></li>)}</ul></>}
             </div>}
         </RecordDialog>
     );
