@@ -44,7 +44,7 @@ function PlantCard({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
     });
     const n = (v: number | null | undefined, dec = 1) => (v === null || v === undefined ? '—' : v.toLocaleString(i18n.language, { maximumFractionDigits: dec }));
     const total = perf.data?.performance;
-    const pr = prVerdict(total?.performance_ratio);
+    const pr = prVerdict(total?.performance_ratio, i18n.language);
     const periodLabel = t(`utility.pv.period.${period}`);
     return (
         <Card>
@@ -99,7 +99,7 @@ function PlantCard({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                                         <TableCell className="text-right tabular-nums">{n(d.energy_kwh)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{n(d.irradiation_kwh_m2, 2)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{n(d.specific_yield_kwh_kwp, 2)}</TableCell>
-                                        <TableCell className={cn('text-right font-medium tabular-nums', TONE[prVerdict(d.performance_ratio).tone])}>{prVerdict(d.performance_ratio).pct}</TableCell>
+                                        <TableCell className={cn('text-right font-medium tabular-nums', TONE[prVerdict(d.performance_ratio).tone])}>{prVerdict(d.performance_ratio, i18n.language).pct}</TableCell>
                                         <TableCell className="text-right tabular-nums">{n(d.availability_pct)}</TableCell>
                                     </TableRow>
                                 ))}

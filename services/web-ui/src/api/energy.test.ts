@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandTotals, flattenTree, monthPeriod, sankeyOf, type BalanceNode, type Meter } from './energy';
+import { bandTotals, flattenTree, monthPeriod, sankeyOf, unmeteredShare, type BalanceNode, type Meter } from './energy';
 import { isPathEnabled } from '@/lib/modules';
 import type { ModuleCatalog } from './modules';
 
@@ -35,6 +35,17 @@ describe('energy helpers', () => {
             { source: 'Generale', target: 'Non misurato, Generale', value: 30 },
         ]);
         expect(s.nodes).toHaveLength(3);
+    });
+
+    it('the unmetered share says for how much of the time the sub-meters are known', () => {
+        const half = { ...amount(400), known_hours: 60, period_hours: 120, coverage: 0.5 };
+        const roots: BalanceNode[] = [
+            { meter: meter(1, 'A', null), amount: amount(500), unmetered: half },
+            { meter: meter(2, 'B', null), amount: amount(300), unmetered: { ...amount(0), known_hours: 120, period_hours: 120 } },
+            { meter: meter(3, 'C', null), amount: amount(900) },
+        ];
+        expect(unmeteredShare(roots)).toEqual({ pct: 50, coverage: 0.75 });
+        expect(unmeteredShare([])).toEqual({ pct: null, coverage: null });
     });
 
     it('sums the bands of one carrier over the roots', () => {

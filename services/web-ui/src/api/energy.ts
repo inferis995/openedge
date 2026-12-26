@@ -418,6 +418,22 @@ export function bandTotals(roots: BalanceNode[], carrier: CarrierKey): Record<st
     return out;
 }
 
+/** What the sub-meters do not account for, in % of their general meters, and for how much of the time all of them are known. */
+export function unmeteredShare(roots: BalanceNode[]): { pct: number | null; coverage: number | null } {
+    let total = 0;
+    let rest = 0;
+    let known = 0;
+    let hours = 0;
+    for (const r of roots) {
+        if (!r.unmetered) continue;
+        total += r.amount.kwh;
+        rest += r.unmetered.kwh;
+        known += r.unmetered.known_hours;
+        hours += r.unmetered.period_hours;
+    }
+    return { pct: total > 0 ? (rest / total) * 100 : null, coverage: hours > 0 ? known / hours : null };
+}
+
 /** Downloads a blob under a file name. */
 export function saveBlob(blob: Blob, name: string) {
     const url = URL.createObjectURL(blob);

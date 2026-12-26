@@ -43,7 +43,7 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
     const evaluate = useMutation({
         mutationFn: () => utilityApi.evaluate(d.id),
         onSuccess: r => {
-            toast.success(t('utility.water.evaluated', { mnf: r.flow?.mnf_m3h.toFixed(2) ?? '—', action: t(`utility.water.action.${r.action}`) }));
+            toast.success(t('utility.water.evaluated', { mnf: fmt(r.flow?.mnf_m3h, 2), action: t(`utility.water.action.${r.action}`) }));
             qc.invalidateQueries({ queryKey: ['water-nights', d.id] });
         },
         onError: e => toast.error(errorMessage(e)),

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { sitesApi } from '@/api/sites';
 import {
-    bandTotals, energyApi, monthPeriod, sankeyOf, saveBlob,
+    bandTotals, energyApi, monthPeriod, sankeyOf, saveBlob, unmeteredShare,
     type Amount, type BalanceNode, type CarrierKey, type Period,
 } from '@/api/energy';
 import { PeriodPicker, Tile } from '@/components/energy/common';
@@ -94,18 +94,10 @@ export default function EnergyDashboardPage() {
 
     const balance = data?.balance;
     const bands = balance?.bands ?? [];
-    const unmeteredPct = useMemo(() => {
-        const roots = balance?.roots ?? [];
-        let total = 0;
-        let un = 0;
-        for (const r of roots) {
-            if (r.unmetered) {
-                total += r.amount.kwh;
-                un += r.unmetered.kwh;
-            }
-        }
-        return total > 0 ? (un / total) * 100 : null;
-    }, [balance]);
+    const unmetered = useMemo(() => unmeteredShare(balance?.roots ?? []), [balance]);
+
+    // ECharts writes 1,500: in Italian that is one and a half.
+    const axisLabel = useMemo(() => ({ formatter: (v: number) => v.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB') }), [lang]);
 
     const carrierColor = useMemo<Record<string, string>>(() => ({
         electricity: ct.series[0], natural_gas: ct.series[1], heat: ct.critical, water: ct.info, compressed_air: ct.series[4], steam: ct.neutral,
@@ -120,7 +112,7 @@ export default function EnergyDashboardPage() {
             legend: { ...chartBase(ct).legend, data: carriers.map((c) => t(`energy.carriers.${c}`)), top: 0 },
             grid: { left: 56, right: 16, top: 36, bottom: 30 },
             xAxis: themedAxis(ct, { type: 'category' as const, data: days.map((d) => d.slice(8, 10) + '/' + d.slice(5, 7)) }),
-            yAxis: themedAxis(ct, { type: 'value' as const, name: 'kWh' }),
+            yAxis: themedAxis(ct, { type: 'value' as const, name: 'kWh', axisLabel }),
             series: carriers.map((c) => ({
                 name: t(`energy.carriers.${c}`), type: 'bar', stack: 'kwh', itemStyle: { color: carrierColor[c] },
                 data: days.map((d) => {
@@ -130,7 +122,7 @@ export default function EnergyDashboardPage() {
                 }),
             })),
         };
-    }, [data, t, ct, carrierColor]);
+    }, [data, t, ct, carrierColor, axisLabel]);
 
     const bandOption = useMemo<EChartsOption>(() => {
         const totals = bandTotals(balance?.roots ?? [], 'electricity' as CarrierKey);
@@ -142,7 +134,8 @@ export default function EnergyDashboardPage() {
             tooltip: { ...chartBase(ct).tooltip, trigger: 'item', formatter: '{b}: {c} kWh ({d}%)' },
             legend: { ...chartBase(ct).legend, bottom: 0 },
             series: [{
-                type: 'pie', radius: ['45%', '70%'], label: { color: ct.text, formatter: '{b} {d}%' },
+                type: 'pie', radius: ['40%', '60%'], labelLine: { length: 8, length2: 8 },
+                label: { color: ct.text, formatter: (p) => `${p.name} ${Math.round(p.percent ?? 0)}%` },
                 data: Object.entries(totals).map(([k, v], i) => ({ name: k, value: Math.round(v * 10) / 10, itemStyle: { color: bandColor(k, i) } })),
             }],
         };
@@ -154,7 +147,7 @@ export default function EnergyDashboardPage() {
             ...chartBase(ct),
             tooltip: { ...chartBase(ct).tooltip, trigger: 'item' },
             series: [{
-                type: 'sankey', data: s.nodes, links: s.links, emphasis: { focus: 'adjacency' }, label: { color: ct.text },
+                type: 'sankey', right: 180, data: s.nodes, links: s.links, emphasis: { focus: 'adjacency' }, label: { color: ct.text },
                 lineStyle: { color: 'gradient', curveness: 0.5, opacity: ct.dark ? 0.35 : 0.2 },
             }],
         };
@@ -165,17 +158,17 @@ export default function EnergyDashboardPage() {
         return {
             ...chartBase(ct),
             tooltip: { ...chartBase(ct).tooltip, trigger: 'axis' },
-            legend: { ...chartBase(ct).legend, data: [t('energy.actual'), t('energy.expected'), t('energy.cusum')] },
+            legend: { ...chartBase(ct).legend, data: [t('energy.actual'), t('energy.expected'), t('energy.cusum')], top: 0 },
             grid: { left: 60, right: 60, top: 36, bottom: 30 },
             xAxis: themedAxis(ct, { type: 'category' as const, data: pts.map((p) => p.day.slice(8, 10) + '/' + p.day.slice(5, 7)) }),
-            yAxis: [themedAxis(ct, { type: 'value' as const, name: cusum?.unit ?? '' }), themedAxis(ct, { type: 'value' as const, name: t('energy.cusum'), splitLine: { show: false } })],
+            yAxis: [themedAxis(ct, { type: 'value' as const, name: cusum?.unit ?? '', axisLabel }), themedAxis(ct, { type: 'value' as const, name: t('energy.cusum'), axisLabel, splitLine: { show: false } })],
             series: [
                 { name: t('energy.actual'), type: 'bar', data: pts.map((p) => Math.round(p.actual * 10) / 10), itemStyle: { color: ct.series[0] } },
                 { name: t('energy.expected'), type: 'line', data: pts.map((p) => Math.round(p.expected * 10) / 10), itemStyle: { color: ct.neutral } },
                 { name: t('energy.cusum'), type: 'line', yAxisIndex: 1, data: pts.map((p) => Math.round(p.cusum * 10) / 10), itemStyle: { color: ct.good } },
             ],
         };
-    }, [cusum, t, ct]);
+    }, [cusum, t, ct, axisLabel]);
 
     const costCenters = useMemo(() => {
         const out: { cc: string; carrier: string; a: Amount }[] = [];
@@ -230,7 +223,7 @@ export default function EnergyDashboardPage() {
                             <Tile label={t('energy.tiles.cost')} value={money(balance?.totals.cost, lang)} hint={periodLabel} help={t('vx.energy.kpi.cost')} />
                             <Tile label={t('energy.tiles.co2')} value={fmt((balance?.totals.co2_location ?? 0) / 1000, 2, lang)} unit="t" hint={periodLabel} help={t('vx.energy.kpi.co2')} />
                             <Tile label={t('energy.tiles.tep')} value={fmt(balance?.totals.tep, 3, lang)} unit="tep" hint={periodLabel} help={t('vx.energy.kpi.tep')} />
-                            <Tile label={t('energy.tiles.unmetered')} value={fmt(unmeteredPct, 1, lang)} unit="%" hint={periodLabel} help={t('vx.energy.kpi.unmetered')} />
+                            <Tile label={t('energy.tiles.unmetered')} hint={isPartial(unmetered.coverage) ? t('vx.data_for', { value: coverageText(unmetered.coverage, lang) }) : periodLabel} value={fmt(unmetered.pct, 1, lang)} unit="%" help={t('vx.energy.kpi.unmetered')} />
                         </KpiGrid>
                         {isPartial(balance?.totals.coverage) && (
                             <p className="text-sm text-status-warning">{t('vx.energy.partial', { value: coverageText(balance.totals.coverage, lang) })}</p>
