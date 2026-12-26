@@ -1,6 +1,6 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { trendUrl, viewKey } from '@/lib/trendView';
 import { useTrendView } from './useTrendView';
@@ -59,6 +59,25 @@ describe('the view of the trend page', () => {
         a.unmount();
         expect(pens(open(left, 3))).toEqual([]);
         expect(localStorage.getItem(viewKey(2, 1))).toContain('pens=1');
+    });
+    it('of one organization is gone at once when another one is chosen on the page', () => {
+        const seen: string[] = [];
+        let choose: (org: number) => void = () => {};
+        const View = ({ org }: { org: number }) => {
+            const { state } = useTrendView(org, 1);
+            seen.push(`${org}: ${state.view.pens.map(p => p.id).join()} ${state.own}`);
+            return null;
+        };
+        const Page = () => {
+            const [org, setOrg] = useState(2);
+            choose = setOrg;
+            return <View key={org} org={org} />;
+        };
+        render(<MemoryRouter initialEntries={['/trend?pens=1,2&range=8h']}><Page /></MemoryRouter>);
+        expect(seen[seen.length - 1]).toBe('2: 1,2 false');
+        act(() => choose(3));
+        expect(seen.filter(s => s.startsWith('3'))).not.toContainEqual(expect.stringContaining('1,2'));
+        expect(seen[seen.length - 1]).toBe('3:  true');
     });
     it('starts afresh when what is remembered makes no sense', () => {
         localStorage.setItem(viewKey(2, 1), '{oops');

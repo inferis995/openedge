@@ -50,6 +50,9 @@ export function useTrendView(org: number | null, user: number | undefined): {
     const { own } = state;
     const query = encodeView(state.view);
     const written = useRef<string | null>(null);
+    const address = params.toString();
+    /** The address already looked at: the first one made the first view, or was of another organization. */
+    const seen = useRef(address);
 
     useEffect(() => {
         const normal = new URLSearchParams(query).toString();
@@ -62,19 +65,20 @@ export function useTrendView(org: number | null, user: number | undefined): {
     }, [query, own, org, key, setParams]);
 
     // Somebody followed a link while the page was open.
-    const address = params.toString();
     useEffect(() => {
-        if (written.current === null || address === written.current) return;
+        if (address === seen.current) return;
+        seen.current = address;
+        if (address === written.current) return;
         const asked = decodeView(new URLSearchParams(address));
         if (asked) {
             written.current = address;
             dispatch({ type: 'open', view: asked, own: false });
         } else {
             // The menu's entry has no view in it: the user's own.
-            written.current = null;
-            const view = remembered(key);
+            const view = remembered(key), next = new URLSearchParams(encodeView(view ?? emptyView()));
+            written.current = next.toString();
             dispatch(view ? { type: 'open', view, own: true } : { type: 'keep' });
-            setParams(new URLSearchParams(encodeView(view ?? emptyView())), { replace: true });
+            setParams(next, { replace: true });
         }
     }, [address, key, setParams]);
 
