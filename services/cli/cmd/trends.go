@@ -630,7 +630,7 @@ too: what openedge history query answers, with the same options.`,
 			}
 			leftOut := func(w io.Writer) {
 				if len(gone) > 0 {
-					_, _ = fmt.Fprintf(w, "Left out, no longer there or not yours to see: tag %s\n", strings.ReplaceAll(joinIDs(gone), ",", ", "))
+					_, _ = fmt.Fprintf(w, "\nLeft out, no longer there or not yours to see: tag %s\n", strings.ReplaceAll(joinIDs(gone), ",", ", "))
 				}
 			}
 			if flagJSON {
