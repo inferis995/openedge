@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { tagsApi } from '@/api/tags';
+import { useNavigationStore } from '@/stores/useNavigationStore';
 
-/** The organization's tags with their gateway and type (shared cache with the other pickers). */
+/** The organization's tags with their gateway and type (shared cache among the pickers that use this). */
 export function useOrgTags() {
-    return useQuery({ queryKey: ['tags', 'with-hierarchy'], queryFn: tagsApi.getAllWithHierarchy, staleTime: 60_000 });
+    const { selectedOrgId } = useNavigationStore();
+    return useQuery({ queryKey: ['tags', 'with-hierarchy', selectedOrgId], queryFn: tagsApi.getAllWithHierarchy, staleTime: 60_000 });
 }

@@ -1,7 +1,8 @@
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { RefreshCw } from 'lucide-react';
+import { CalendarClock, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { forecastApi, type ForecastStatus, type TagForecast } from '@/api/forecast';
@@ -43,6 +44,15 @@ export function TagForecastTab({ tagId, unit, sticky = true }: { tagId: number; 
     return (
         <div className="space-y-6 py-4">
             <ForecastStatusCard forecast={forecast} unit={unit} />
+            <section className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                    <h3 className="text-sm font-semibold">{t('outlook.tag_title')}</h3>
+                    <p className="text-xs text-muted-foreground">{t('outlook.tag_hint')}</p>
+                </div>
+                <Button variant="outline" size="sm" className="shrink-0 gap-1.5" asChild>
+                    <Link to={`/forecasts?ask=1&tag=${tagId}`}><CalendarClock className="size-4" /> {t('outlook.ask')}</Link>
+                </Button>
+            </section>
             <section className="space-y-4">
                 <div className="space-y-1">
                     <h3 className="text-sm font-semibold">{t('forecast.settings_title')}</h3>
