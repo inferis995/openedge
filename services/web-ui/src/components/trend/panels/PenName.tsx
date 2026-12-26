@@ -12,7 +12,7 @@ export function PenName({ tag, color, unit = true, className }: {
         <span className={cn('inline-flex min-w-0 max-w-full items-center gap-2', className)} title={tag.path ? `${tag.path} / ${tag.name}` : tag.name}>
             {color && <span className="h-3 w-1 shrink-0 rounded-sm" style={{ backgroundColor: color }} aria-hidden />}
             <span className="truncate font-medium">{tag.name}</span>
-            {unit && tag.unit && <span className="shrink-0 text-muted-foreground">{tag.unit}</span>}
+            {unit && tag.unit && <span className="shrink-0 font-normal text-muted-foreground">{tag.unit}</span>}
         </span>
     );
 }

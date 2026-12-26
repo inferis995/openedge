@@ -86,6 +86,7 @@ export async function newestPage(ask: Ask, from: number, to: number, size: numbe
     const texts: string[][] = [];
     let rows: ReadingsRow[] = []; // oldest first
     let until = to, back = Math.max(1, Math.round(span));
+    let expected: number | undefined;
     for (;;) {
         const start = Math.max(from, until - back);
         const a = await ask(start, until, size * AT_ONCE);
@@ -98,18 +99,22 @@ export async function newestPage(ask: Ask, from: number, to: number, size: numbe
         const series = mergeTexts(texts, a.series);
         rows = [...rowsOf(series, until), ...rows];
         const previous = Math.max(...series.map((s) => s.before?.time ?? -Infinity));
-        if (rows.length < size && previous >= from) {
+        // Named by the answer before, and not among the readings: it is known only from the figures of
+        // its day, and so is everything older. It would go on a day at a time to find nothing.
+        const gone = expected !== undefined && !rows.some((r) => r.time === expected);
+        if (rows.length < size && previous >= from && !gone) {
             // The spacing so far, the silence before the first of them included.
             const spacing = (to - previous) / (rows.length + 1);
             back = Math.max(1, Math.ceil(spacing * (size - rows.length) * 1.5));
             until = previous + 1;
+            expected = previous;
             continue;
         }
         const older = rows.slice(0, -size);
         const shown = rows.slice(-size).reverse();
         return {
             rows: shown, tags: series, tz: a.tz, now: a.now, end: to,
-            next: older.length > 0 || previous >= from ? shown[shown.length - 1]?.time : undefined,
+            next: older.length > 0 || (previous >= from && !gone) ? shown[shown.length - 1]?.time : undefined,
             before: series.map((s, k) => {
                 for (let j = older.length - 1; j >= 0; j--) {
                     const c = older[j].cells[k];

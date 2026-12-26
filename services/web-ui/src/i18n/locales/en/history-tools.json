@@ -87,6 +87,19 @@
       "1w": "1 week",
       "1mo": "1 month"
     },
+    "each": {
+      "1s": "second",
+      "10s": "10 seconds",
+      "1m": "minute",
+      "5m": "5 minutes",
+      "15m": "15 minutes",
+      "30m": "30 minutes",
+      "1h": "hour",
+      "8h": "8 hours",
+      "1d": "day",
+      "1w": "week",
+      "1mo": "month"
+    },
     "function": {
       "average": {
         "name": "Average over time",
@@ -185,11 +198,14 @@
       "done": "File downloaded",
       "done_file": "{{name}}, {{rows}} rows",
       "too_big": "The file would be too big",
-      "too_big_xlsx": "It would have about {{rows}} rows, and an Excel sheet takes {{max}} at most. You can:",
-      "too_big_csv": "It would have about {{rows}} rows, and the most is {{max}}. You can:",
+      "too_big_xlsx": "It would have about {{rows}} rows, and with these tags an Excel file holds at most {{max}}. You can:",
+      "too_big_csv": "It would have about {{rows}} rows, and with these tags the most is {{max}}. You can:",
       "use_interval": "Write one value every {{interval}}",
       "use_period": "Export only a part: {{period}}",
       "use_csv": "Use the CSV format, which takes more",
+      "not_kept_readings": "The readings before {{since}} are no longer there",
+      "not_kept_values": "Before {{since}} there are no values this close together",
+      "not_kept_help": "Of the older part the history keeps only one value every {{interval}}. You can:",
       "too_many_intervals": "There are too many intervals in this period",
       "busy": "Other files are being prepared",
       "busy_help": "The server makes two at a time. Try again in a moment.",
@@ -289,6 +305,7 @@
         "none": "None of the chosen tags has states",
         "none_help": "States are counted for yes/no tags, for those whose values have names and for those with few values.",
         "state": "State",
+        "empty": "(empty)",
         "partial": "Percentages are of the time with data: there was none for {{percent}} of the period."
       },
       "limits": {
@@ -379,7 +396,8 @@
       "newer": "Newer",
       "older": "Older",
       "empty_cell": "An empty cell means that the tag was not read at that instant: the reading before it still holds.",
-      "before_gap": "When the period began there was no data, since"
+      "before_gap": "When the period began there was no data, since",
+      "kept": "Readings are kept for {{days}} days: there are none left from before {{since}}. The values at intervals go further back."
     },
     "choose": {
       "title": "Choose the tags",

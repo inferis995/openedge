@@ -70,6 +70,16 @@ describe('the storage page', () => {
         expect(within(dialog).getByRole('button', { name: 'Salva modifiche' })).toHaveProperty('disabled', true);
     });
 
+    it('stops storing a tag whatever was being typed in its settings', async () => {
+        open();
+        fireEvent.click(await screen.findByRole('button', { name: 'forno' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText('Variazione minima'), { target: { value: 'poco' } });
+        fireEvent.click(within(dialog).getByRole('switch'));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Salva modifiche' }));
+        await waitFor(() => expect(update).toHaveBeenCalledWith({ tag_ids: [1], historize: false }));
+    });
+
     it('shows what becomes of many tags before changing them', async () => {
         open();
         fireEvent.click(await screen.findByLabelText('Scegli tutti i tag della pagina'));

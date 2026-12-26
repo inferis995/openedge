@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { historyApi, type HistoryReport } from '@/api/history';
+import { chartTheme } from '@/hooks/useChartTheme';
 import i18n from '@/i18n';
 import { AnalysisPanel, type AnalysisPanelProps, type AnalysisView } from './AnalysisPanel';
 
@@ -72,6 +73,18 @@ describe('AnalysisPanel', () => {
         expect(screen.getByText('Si muovono insieme')).toBeInTheDocument();
         expect(screen.getByText(/Correlazione 0,93 su 4 punti, uno ogni 1 ora/)).toBeInTheDocument();
         expect(ask).toHaveBeenCalledTimes(1);
+    });
+    it('gives a state the colour of its band in the chart', async () => {
+        show('states', { pens: [{ id: 2, color: chartTheme(false).series[3] }] });
+        const swatch = async (state: string) => (await screen.findByText(state)).querySelector('span') as HTMLElement;
+        expect(await swatch('In marcia')).toHaveStyle({ backgroundColor: chartTheme(false).series[3] });
+        expect(await swatch('Ferma')).toHaveStyle({ backgroundColor: chartTheme(false).muted });
+    });
+    it('does not give the place of a text among the texts for its value', async () => {
+        const recipe = { ...base, id: 3, name: 'ricetta', data_type: 'STRING', unit: '', line: 'step', states: [{ value: 3, seconds: 60, percent: 100, entries: 1, longest_seconds: 60 }] };
+        ask.mockResolvedValue({ ...report, tags: [recipe], correlations: [] } as unknown as HistoryReport);
+        show('states', { pens: [{ id: 3, color: 'red' }] });
+        expect(await screen.findByText('(vuoto)')).toBeInTheDocument();
     });
     it('measures against a threshold typed there', async () => {
         show('limits');

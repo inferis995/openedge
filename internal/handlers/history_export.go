@@ -22,7 +22,7 @@ import (
 // an error, not a file that ends early and looks complete.
 //
 // @Summary Export the history
-// @Description A CSV file or an Excel workbook of the readings as they were stored, or of values calculated over intervals. The workbook also has the period and time zone, the statistics of each tag, the interruptions and a chart. A file that would be too big is refused with the number of rows (422). lang=it writes CSV as Excel reads it in Italy (semicolon, decimal comma); separator, decimal and times change it. Needs the permission to export data. Two files are made at a time: a third waits 30 seconds, then 503.
+// @Description A CSV file or an Excel workbook of the readings as they were stored, or of values calculated over intervals. The workbook also has the period and time zone, the statistics of each tag, the interruptions and a chart. A file that would be too big is refused with the number of rows (422, file_too_big), and so is a period that begins where the readings are no longer kept (422, not_kept: since says from when they are, interval what there is before). lang=it writes CSV as Excel reads it in Italy (semicolon, decimal comma); separator, decimal and times change it. Needs the permission to export data. Two files are made at a time: a third waits 30 seconds, then 503.
 // @Tags history
 // @Accept json
 // @Produce text/csv
@@ -88,6 +88,11 @@ func (h *HistoryHandler) Export(c *gin.Context) {
 	}
 	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
 	done, err := h.store.Export(ctx, f, a.tags, q)
+	var gone *history.NotKept
+	if errors.As(err, &gone) {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error(), "code": "not_kept", "since": gone.Since.UnixMilli(), "interval": gone.Interval})
+		return
+	}
 	if err != nil {
 		historyFailed(c, "export", err)
 		return

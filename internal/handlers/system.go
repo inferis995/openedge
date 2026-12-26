@@ -305,6 +305,9 @@ type UpdateSettingsRequest struct {
 	// with 409 until ConfirmRetentionReduction says somebody meant it.
 	HistorianRetentionDays    *int `json:"historian_retention_days"`
 	ConfirmRetentionReduction bool `json:"confirm_retention_reduction"`
+	// Seconds after which a value that does not change is stored all the same,
+	// for the tags that have no longest interval of their own. 0: never.
+	HistorianMaxIntervalS *int `json:"historian_max_interval_s"`
 	// Ignored. The System page used to send it with every save, and it cut the
 	// history to that many days; a page still open in a browser keeps sending
 	// it (internal/db/retention.go).
@@ -378,7 +381,7 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if !h.updateRetention(c, &req) {
+	if !h.updateHistorian(c, &req) {
 		return
 	}
 
@@ -636,6 +639,30 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Settings updated successfully"})
+}
+
+// updateHistorian applies what the request says of the whole process history.
+// false means the response has been written.
+func (h *SystemHandler) updateHistorian(c *gin.Context, req *UpdateSettingsRequest) bool {
+	longest := req.HistorianMaxIntervalS
+	if longest != nil && (*longest < 0 || *longest > models.MaxHistorizeMaxIntervalS) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": fmt.Sprintf("historian_max_interval_s must be between 0 and %d", models.MaxHistorizeMaxIntervalS),
+		})
+		return false
+	}
+	if !h.updateRetention(c, req) {
+		return false
+	}
+	if longest == nil {
+		return true
+	}
+	if err := h.upsertSetting("historian_max_interval_s", strconv.Itoa(*longest)); err != nil {
+		log.Printf("[SETTINGS] historian_max_interval_s: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update historian_max_interval_s"})
+		return false
+	}
+	return true
 }
 
 // updateRetention applies historian_retention_days when the request carries

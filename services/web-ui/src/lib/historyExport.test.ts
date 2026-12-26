@@ -52,6 +52,7 @@ describe('the intervals offered', () => {
         expect(usefulIntervals(H, 100_000)).toEqual(['1s', '10s', '1m', '5m', '15m', '30m']);
         expect(usefulIntervals(365 * D, 100_000)).toEqual(['15m', '30m', '1h', '8h', '1d', '1w', '1mo']);
         expect(usefulIntervals(500, 100_000)).toEqual(['1s']);
+        expect(usefulIntervals(12 * H, 100, '1d')).toEqual(['15m', '30m', '1h', '8h', '1d']);
         expect(niceInterval(D, 2000)).toBe('1m');
     });
 });
@@ -83,6 +84,7 @@ describe('a refused file', () => {
         expect(exportProblem(refused(403, { code: 'tags_not_found', tag_ids: [7] }))).toEqual({ kind: 'tags_not_found', ids: [7] });
         expect(exportProblem(refused(403, { error: 'Insufficient permissions' }))).toEqual({ kind: 'forbidden' });
         expect(exportProblem(refused(400, { code: 'too_many_intervals' }))).toEqual({ kind: 'too_many_intervals' });
+        expect(exportProblem(refused(422, { code: 'not_kept', since: 5, interval: '1h' }))).toEqual({ kind: 'not_kept', since: 5, interval: '1h' });
         expect(exportProblem(new Error('network')).kind).toBe('other');
     });
     it('comes with what would fit', () => {

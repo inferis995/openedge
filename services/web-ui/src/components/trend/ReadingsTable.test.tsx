@@ -57,6 +57,7 @@ beforeEach(async () => {
     vi.restoreAllMocks();
     await i18n.changeLanguage('it');
     ask = vi.spyOn(historyApi, 'query').mockImplementation(server);
+    vi.spyOn(historyApi.storage, 'list').mockResolvedValue({ tags: [], total: 1, default_max_interval_s: 600, retention_days: 30, readings_24h: 0, historized: 1 });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -115,6 +116,17 @@ describe('ReadingsTable', () => {
         show({ period: { from: to - H, to } });
         expect(await screen.findByText('Nessuna lettura in questo periodo')).toBeInTheDocument();
         expect(screen.getByRole('listitem')).toHaveTextContent(/analisi: 7,5\s*mg\/l, letto il 23\/12\/2026 12:00:00/);
+    });
+    it('says when the period begins before the readings that are kept', async () => {
+        const { again } = show();
+        await screen.findByRole('table');
+        expect(screen.queryByText(/si conservano/)).toBeNull();
+        again({ period: { from: Date.now() - 30 * 24 * H - 60_000, to } });
+        await waitFor(() => expect(historyApi.storage.list).toHaveBeenCalled());
+        await act(async () => {});
+        expect(screen.queryByText(/si conservano/)).toBeNull();
+        again({ period: { from: Date.now() - 40 * 24 * H, to } });
+        expect(await screen.findByText(/Le letture si conservano 30 giorni/)).toBeInTheDocument();
     });
     it('gives values at an interval, with the functions chosen', async () => {
         show();

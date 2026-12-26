@@ -77,6 +77,24 @@ describe('ExportDialog', () => {
         await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
         expect(send.mock.calls[1][0]).toMatchObject({ start: to - 22 * D, end: to });
     });
+    it('offers what is left of a period whose readings are gone', async () => {
+        const since = to - 30 * D;
+        const send = vi.spyOn(historyApi, 'export')
+            .mockRejectedValueOnce(refused(422, { code: 'not_kept', since, interval: '1h' }))
+            .mockResolvedValue({ blob: new Blob(), name: 'a.xlsx', rows: 1 });
+        const seen = vi.fn();
+        Element.prototype.scrollIntoView = seen;
+        open();
+        expect(seen).not.toHaveBeenCalled();
+        submit();
+        await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Le letture prima del 24/11/2026 06:00 non ci sono più');
+        expect(screen.getByRole('button', { name: 'Esportare solo una parte: dal 24/11/2026 06:00 al 24/12/2026 06:00' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Scrivere un valore ogni ora' }));
+        submit();
+        await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+        expect(send.mock.calls[1][0]).toMatchObject({ interval: '1h', start: to - 100 * D });
+    });
     it('tries again when the server is busy', async () => {
         const send = vi.spyOn(historyApi, 'export').mockRejectedValue(refused(503, { code: 'busy' }));
         open();
