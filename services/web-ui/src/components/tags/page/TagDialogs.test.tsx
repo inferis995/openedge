@@ -15,35 +15,18 @@ const show = (ui: ReactElement) => render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
 );
 
-const SAVED = {
-    id: 7, gateway_id: 2, code: '30012', alias: 'Pressione aria', data_type: 'REAL', historize: true, historize_deadband: 0,
-} as Tag;
-
-function form(editing: Tag | null) {
-    const create = vi.fn().mockResolvedValue({}), update = vi.fn().mockResolvedValue({});
-    show(
-        <TagFormDialog open onOpenChange={() => {}} editing={editing} selectedGatewayId="2" selectedGatewayDriverType="S7"
-            tags={[]} forecastAvailable={false} create={create} update={update} onAlarmsSaved={() => {}} />,
-    );
-    return { create, update };
-}
+const SAVED = { id: 7, gateway_id: 2, code: '30012', alias: 'Pressione aria', data_type: 'REAL', historize: true } as Tag;
 
 beforeEach(() => i18n.changeLanguage('it'));
 afterEach(() => vi.restoreAllMocks());
 
 describe('tag form', () => {
-    it('shows the saved deadband and sends it by the name the server knows', async () => {
-        const { update } = form(SAVED);
-        const deadband = document.getElementById('deadband') as HTMLInputElement;
-        expect(deadband.value).toBe('0');
-        fireEvent.change(deadband, { target: { value: '0.5' } });
-        fireEvent.click(screen.getByRole('button', { name: /^salva/i }));
-        await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
-        expect(update.mock.calls[0][0]).toMatchObject({ id: 7, data: { code: '30012', historize_deadband: 0.5 } });
-    });
-
     it('asks for name and address before sending a new tag', () => {
-        const { create } = form(null);
+        const create = vi.fn().mockResolvedValue({});
+        show(
+            <TagFormDialog open onOpenChange={() => {}} editing={null} selectedGatewayId="2" selectedGatewayDriverType="S7"
+                tags={[]} forecastAvailable={false} create={create} update={vi.fn()} onAlarmsSaved={() => {}} />,
+        );
         fireEvent.click(screen.getByRole('button', { name: 'Crea tag' }));
         expect(create).not.toHaveBeenCalled();
         expect(document.getElementById('alias')?.getAttribute('aria-invalid')).toBe('true');

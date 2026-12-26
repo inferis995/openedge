@@ -775,7 +775,8 @@ func (h *EnergyHandler) Peaks(c *gin.Context) {
 
 // Backfill handles POST /api/energy/backfill {from, to}: the days (both
 // included) computed again now, for this organization. Synchronous: the
-// answer says how many days and rows were written.
+// answer says how many days and rows were written, and how many days of a
+// meter were kept as they were because the history no longer tells of them.
 func (h *EnergyHandler) Backfill(c *gin.Context) {
 	org, ok := energyOrg(c)
 	if !ok {
@@ -798,5 +799,5 @@ func (h *EnergyHandler) Backfill(c *gin.Context) {
 		energyFail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"days": res.Days, "rows": res.Rows, "meters": res.Meters, "seconds": time.Since(started).Seconds()})
+	c.JSON(http.StatusOK, gin.H{"days": res.Days, "rows": res.Rows, "meters": res.Meters, "kept": res.Kept, "seconds": time.Since(started).Seconds()})
 }

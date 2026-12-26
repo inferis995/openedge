@@ -21,6 +21,8 @@ import { utilityApi, type District, type Night } from '@/api/utility';
 import { tagsApi } from '@/api/tags';
 import { errorMessage } from '@/lib/waterForm';
 import { confirmAction } from '@/lib/confirm';
+import { coverageText, isPartial } from '@/lib/coverage';
+import { formatClock } from '@/lib/historyFormat';
 import { cn } from '@/lib/utils';
 import TagMultiPicker from '@/components/reports/TagMultiPicker';
 import { Qty } from '@/components/energy/common';
@@ -29,10 +31,26 @@ import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
 
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-/** The minimum flow of each night against the leak threshold: what is left when nobody draws water. */
-function Nights({ nights, threshold, lang }: { nights: Night[]; threshold: number | null; lang: string }) {
+/** A night known for less than half says nothing of the district, and raises no alarm. */
+const proves = (n: Pick<Night, 'buckets' | 'buckets_expected'>) => 2 * n.buckets >= n.buckets_expected;
+const over = (n: Night) => n.over_threshold && proves(n);
+
+/** "Below the threshold" is the verdict of a night: without one, or without a threshold, nobody looked. */
+function DistrictState({ d, nights }: { d: District; nights: Night[] | undefined }) {
     const { t } = useTranslation();
-    const top = Math.max(threshold ?? 0, ...nights.map((n) => n.mnf_m3h)) * 1.15 || 1;
+    const last = nights?.[0];
+    if (d.alarm_event_id) return <StatusBadge tone="critical" pulse>{t('utility.water.leak_alarm')}</StatusBadge>;
+    if (last && over(last)) return <StatusBadge tone="critical">{t('utility.water.over')}</StatusBadge>;
+    if (d.mnf_threshold_m3h === null) return <StatusBadge tone="neutral">{t('utility.water.no_threshold')}</StatusBadge>;
+    if (!nights) return null;
+    if (!last || !proves(last)) return <StatusBadge tone="neutral">{t('vx.water.no_verdict')}</StatusBadge>;
+    return <StatusBadge tone="good">{t('vx.water.no_leak')}</StatusBadge>;
+}
+
+/** The minimum flow of each night against the leak threshold: what is left when nobody draws water. */
+function Nights({ nights, threshold, zone, lang }: { nights: Night[]; threshold: number | null; zone: string; lang: string }) {
+    const { t } = useTranslation();
+    const top = Math.max(threshold ?? 0, ...nights.filter(proves).map((n) => n.mnf_m3h)) * 1.15 || 1;
     if (nights.length === 0) {
         return (
             <Card className="p-4 text-sm">
@@ -41,12 +59,14 @@ function Nights({ nights, threshold, lang }: { nights: Night[]; threshold: numbe
             </Card>
         );
     }
-    const time = (at: string | null) => (at ? new Date(at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : '–');
+    const time = (at: string | null) => (at ? formatClock(Date.parse(at), zone, lang, 'minute') : '–');
     const day = (n: Night) => dayText(n.night, lang, { weekday: 'short', day: 'numeric', month: 'short' });
     const flow = (n: Night) => (
-        <span className={cn(n.over_threshold && 'text-status-critical')}>
-            <Qty value={n.mnf_m3h} unit="m³/h" decimals={2} lang={lang} strong />
-            {n.over_threshold && <span className="block text-xs font-medium">{t('utility.water.over')}</span>}
+        <span className={cn(over(n) && 'text-status-critical')}>
+            <Qty value={n.mnf_m3h} unit="m³/h" decimals={2} lang={lang} strong={proves(n)} />
+            {over(n) && <span className="block text-xs font-medium">{t('utility.water.over')}</span>}
+            {!proves(n) && <span className="block text-xs text-muted-foreground">{t('vx.water.night_short')}</span>}
+            {n.buckets < n.buckets_expected && <span className="block text-xs text-muted-foreground">{t('vx.water.night_part', { known: n.buckets, all: n.buckets_expected })}</span>}
         </span>
     );
     return (
@@ -59,8 +79,8 @@ function Nights({ nights, threshold, lang }: { nights: Night[]; threshold: numbe
                     <div className="px-4 pb-4">
                         <MiniColumns height={150} max={top} target={threshold ?? undefined} format={(v) => v.toLocaleString(lang, { maximumFractionDigits: 1 })}
                             items={[...nights].reverse().map((n) => ({
-                                key: n.night, label: dayText(n.night, lang, { day: 'numeric' }), value: n.mnf_m3h, tone: n.over_threshold ? 'critical' as const : 'neutral' as const,
-                                title: `${dayText(n.night, lang)}: ${n.mnf_m3h.toLocaleString(lang, { maximumFractionDigits: 2 })} m³/h`,
+                                key: n.night, label: dayText(n.night, lang, { day: 'numeric' }), value: proves(n) ? n.mnf_m3h : null, tone: over(n) ? 'critical' as const : 'neutral' as const,
+                                title: `${dayText(n.night, lang)}: ${proves(n) ? `${n.mnf_m3h.toLocaleString(lang, { maximumFractionDigits: 2 })} m³/h` : t('vx.water.night_short')}`,
                             }))} />
                     </div>
             </section>
@@ -114,7 +134,8 @@ function DistrictSection({ d, isAdmin }: { d: District; isAdmin: boolean }) {
     const evaluate = useMutation({
         mutationFn: () => utilityApi.evaluate(d.id),
         onSuccess: r => {
-            toast.success(t('utility.water.evaluated', { mnf: r.flow?.mnf_m3h.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? '–', action: t(`utility.water.action.${r.action}`) }));
+            const action = !r.flow || !proves(r.flow) ? 'short' : r.action === 'none' && d.mnf_threshold_m3h === null ? 'no_threshold' : r.action;
+            toast.success(t('utility.water.evaluated', { mnf: fmt(r.flow?.mnf_m3h, 2), action: t(`utility.water.action.${action}`) }));
             qc.invalidateQueries({ queryKey: ['water-nights', d.id] });
         },
         onError: e => toast.error(errorMessage(e)),
@@ -124,23 +145,20 @@ function DistrictSection({ d, isAdmin }: { d: District; isAdmin: boolean }) {
         onSuccess: () => qc.invalidateQueries({ queryKey: ['water-districts'] }),
         onError: e => toast.error(errorMessage(e)),
     });
-    const fmt = (v: number | undefined, dec = 1) => (v === undefined ? '–' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
+    const fmt = (v: number | null | undefined, dec = 1) => (v === null || v === undefined ? '–' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
     const last = nights.data?.[0];
     const day = t('vx.last_24h');
     // With no outlet metered everything that enters would read as lost.
     const metered = d.outputs.length > 0;
-    const loss = metered ? balance.data?.loss_pct : undefined;
+    const loss = metered ? balance.data?.loss_pct : null;
     const unmeasured = balance.data && !metered;
-    // Green only when a night was really measured against a threshold.
-    const status = d.alarm_event_id ? <StatusBadge tone="critical" pulse>{t('utility.water.leak_alarm')}</StatusBadge>
-        : d.mnf_threshold_m3h === null ? <StatusBadge tone="neutral">{t('utility.water.no_threshold')}</StatusBadge>
-            : !last ? null
-                : last.over_threshold ? <StatusBadge tone="warning">{t('utility.water.over')}</StatusBadge>
-                    : <StatusBadge tone="good">{t('vx.water.no_leak')}</StatusBadge>;
+    // A figure with its unit, or the dash alone.
+    const figure = (v: number | null | undefined, unit: string, dec = 1) => ({ value: fmt(v, dec), unit: v === null || v === undefined ? undefined : unit });
+    const known = balance.data?.coverage;
     return (
         <Section
             title={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">{d.name}
-                {status}</span>}
+                <DistrictState d={d} nights={nights.data} /></span>}
             description={`${t('utility.water.inlets', { count: d.inputs.length })}, ${metered ? t('utility.water.outlets', { count: d.outputs.length }) : t('utility.water.no_outlets')}. ${t('utility.water.night_window', { from: clock(d.night_start_min), to: clock(d.night_end_min) })}`}
             actions={isAdmin && <>
                 <Button size="sm" variant="outline" onClick={() => evaluate.mutate()} disabled={evaluate.isPending}>{t('utility.water.evaluate')}</Button>
@@ -152,17 +170,20 @@ function DistrictSection({ d, isAdmin }: { d: District; isAdmin: boolean }) {
             </>}>
             <QueryState isLoading={balance.isLoading} error={balance.error} onRetry={() => void balance.refetch()} skeleton="cards">
                 <KpiGrid className="md:grid-cols-5 xl:grid-cols-5">
-                    <KpiTile label={t('vx.water.mnf')} value={fmt(last?.mnf_m3h, 2)} unit={last && 'm³/h'} period={last ? t('vx.water.night_of', { night: dayText(last.night, lang) }) : undefined}
-                        help={t('vx.water.kpi.mnf')} tone={last?.over_threshold ? 'critical' : undefined} className="max-md:col-span-2" />
-                    <KpiTile label={t('utility.water.loss_pct')} value={fmt(loss)} unit={loss === undefined ? undefined : '%'} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.loss_pct')}
+                    <KpiTile label={t('vx.water.mnf')} {...figure(last?.mnf_m3h, 'm³/h', 2)} help={t('vx.water.kpi.mnf')} tone={last && over(last) ? 'critical' : undefined}
+                        period={last && <>{t('vx.water.night_of', { night: dayText(last.night, lang) })}{!proves(last) && <span className="block">{t('vx.water.night_short')}</span>}</>} className="max-md:col-span-2" />
+                    <KpiTile label={t('utility.water.loss_pct')} {...figure(loss, '%')} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.loss_pct')}
                         tone={(loss ?? 0) > 25 ? 'critical' : (loss ?? 0) > 15 ? 'warning' : undefined} />
-                    <KpiTile label={t('utility.water.loss')} value={metered ? fmt(balance.data?.loss_m3) : '–'} unit={metered ? 'm³' : undefined} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.loss')} />
-                    <KpiTile label={t('utility.water.input')} value={fmt(balance.data?.input_m3)} unit="m³" period={day} help={t('vx.water.kpi.input')} />
-                    <KpiTile label={t('utility.water.output')} value={metered ? fmt(balance.data?.output_m3) : '–'} unit={metered ? 'm³' : undefined} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.output')} />
+                    <KpiTile label={t('utility.water.loss')} {...figure(metered ? balance.data?.loss_m3 : null, 'm³')} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.loss')} />
+                    <KpiTile label={t('utility.water.input')} {...figure(balance.data?.input_m3, 'm³')} period={day} help={t('vx.water.kpi.input')} />
+                    <KpiTile label={t('utility.water.output')} {...figure(metered ? balance.data?.output_m3 : null, 'm³')} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.output')} />
                 </KpiGrid>
+                {isPartial(known) && (
+                    <p className="text-sm text-status-warning">{known > 0 ? t('vx.water.partial', { value: coverageText(known, lang) }) : t('vx.water.unknown')}</p>
+                )}
             </QueryState>
             <QueryState isLoading={nights.isLoading} error={nights.error} onRetry={() => void nights.refetch()}>
-                <Nights nights={nights.data ?? []} threshold={d.mnf_threshold_m3h} lang={lang} />
+                <Nights nights={nights.data ?? []} threshold={d.mnf_threshold_m3h} zone={d.time_zone || 'UTC'} lang={lang} />
             </QueryState>
         </Section>
     );

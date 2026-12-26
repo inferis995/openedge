@@ -180,40 +180,81 @@ func (s *DBStore) RuleStates(ctx context.Context) (map[int]RuleState, error) {
 	return out, rows.Err()
 }
 
-// History reads a tag's stored samples for (from, to], led by the one held
-// at from. A NULL value is a gap (bad quality).
-func (s *DBStore) History(ctx context.Context, tagID int, from, to int64, limit int) ([]Sample, error) {
-	return History(ctx, s.DB, tagID, from, to, limit)
+// Samples hands each the tag's stored samples for (from, to], ascending, led
+// by the one held at from.
+func (s *DBStore) Samples(ctx context.Context, tagID int, from, to int64, each func(Sample)) error {
+	return Samples(ctx, s.DB, tagID, from, to, each)
 }
 
-// History reads a tag's stored samples for (from, to], led by the one held at
-// from, at most limit (the latest).
-func History(ctx context.Context, db *sql.DB, tagID int, from, to int64, limit int) ([]Sample, error) {
+// Samples hands each the tag's stored samples for (from, to], ascending, led
+// by the one held at from, as they are read: a day of a fast tag does not
+// have to fit in memory. One without a value is a gap, of bad quality.
+func Samples(ctx context.Context, db *sql.DB, tagID int, from, to int64, each func(Sample)) error {
 	rows, err := db.QueryContext(ctx, `
-		(SELECT time, value FROM tag_history WHERE tag_id = $1 AND time <= $2 ORDER BY time DESC LIMIT 1)
+		(SELECT time, value, quality FROM tag_history WHERE tag_id = $1 AND time <= $2 ORDER BY time DESC LIMIT 1)
 		UNION ALL
-		(SELECT time, value FROM (
-			SELECT time, value FROM tag_history WHERE tag_id = $1 AND time > $2 AND time <= $3
-			ORDER BY time DESC LIMIT $4) w)
-		ORDER BY 1`, tagID, time.UnixMilli(from).UTC(), time.UnixMilli(to).UTC(), limit)
+		(SELECT time, value, quality FROM tag_history WHERE tag_id = $1 AND time > $2 AND time <= $3)
+		ORDER BY 1`, tagID, time.UnixMilli(from).UTC(), time.UnixMilli(to).UTC())
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("reading the history of tag %d: %w", tagID, err)
 	}
 	defer func() { _ = rows.Close() }()
-	var out []Sample
 	for rows.Next() {
 		var t time.Time
 		var v sql.NullFloat64
-		if err := rows.Scan(&t, &v); err != nil {
-			return nil, err
+		var q sql.NullInt64
+		if err := rows.Scan(&t, &v, &q); err != nil {
+			return fmt.Errorf("reading the history of tag %d: %w", tagID, err)
 		}
-		smp := Sample{Ts: t.UnixMilli(), V: v.Float64}
+		x := Sample{Ts: t.UnixMilli(), V: v.Float64, Q: int(q.Int64)}
 		if !v.Valid {
-			smp.Q = Bad
+			x.Q = Bad
 		}
-		out = append(out, smp)
+		each(x)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("reading the history of tag %d: %w", tagID, err)
+	}
+	return nil
+}
+
+// History is the tag's stored samples for (from, to], led by the one held at
+// from, no more than limit: of a period with more, the last of every so many
+// seconds, over the whole of it.
+func History(ctx context.Context, db *sql.DB, tagID int, from, to int64, limit int) ([]Sample, error) {
+	t := thinner{limit: max(limit, 2)}
+	err := Samples(ctx, db, tagID, from, to, t.add)
+	return t.s, err
+}
+
+// thinner keeps the samples it is given while they are no more than limit,
+// then the last of each stretch of cell ms, a stretch twice as long each time
+// there are too many again.
+type thinner struct {
+	limit int
+	cell  int64
+	s     []Sample
+}
+
+func (t *thinner) add(x Sample) {
+	if n := len(t.s); t.cell > 0 && n > 0 && t.s[n-1].Ts/t.cell == x.Ts/t.cell {
+		t.s[n-1] = x
+		return
+	}
+	t.s = append(t.s, x)
+	for len(t.s) > t.limit {
+		if t.cell == 0 {
+			t.cell = max((x.Ts-t.s[1].Ts)/int64(t.limit), 1) // the first may be much older
+		}
+		t.cell *= 2
+		kept := t.s[:0]
+		for i, y := range t.s {
+			if i+1 == len(t.s) || t.s[i+1].Ts/t.cell != y.Ts/t.cell {
+				kept = append(kept, y)
+			}
+		}
+		t.s = kept
+	}
 }
 
 // SaveStatus writes the status of what was evaluated, in two statements.

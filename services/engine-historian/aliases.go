@@ -148,7 +148,7 @@ func (s *HistorianService) nameMetrics(t *sparkplug.TopicInfo, device string, me
 	}
 	a := &s.aliases
 	a.mu.Lock()
-	if t.MessageType == sparkplug.MessageTypeDBIRTH {
+	if isBirth(t) {
 		names, zeros := map[uint64]string{}, 0
 		for i := range metrics {
 			if metrics[i].Alias == 0 {
@@ -225,24 +225,32 @@ func isOpenEdgeNode(t *sparkplug.TopicInfo) bool {
 	return isOrg && isGateway
 }
 
+// isBirth: a message that declares the metrics of a device, or of a node, with
+// the value each has.
+func isBirth(t *sparkplug.TopicInfo) bool {
+	return t.MessageType == sparkplug.MessageTypeDBIRTH || t.MessageType == sparkplug.MessageTypeNBIRTH
+}
+
 // metricSample is the value a metric brings; false when it brings none.
-func (s *HistorianService) metricSample(b *baselines, cache valueCache, tagInfo *TagInfo, t *sparkplug.TopicInfo,
-	metric *sparkplug.Metric, payloadTs, arrived int64) (MQTTPayload, bool) {
+func (s *HistorianService) metricSample(tagInfo *TagInfo, t *sparkplug.TopicInfo, metric *sparkplug.Metric, payloadTs, arrived int64) (MQTTPayload, bool) {
 	p := MQTTPayload{V: metric.Value, Q: sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality)}
-	birth := t.MessageType == sparkplug.MessageTypeDBIRTH
 	if metric.IsNull || metric.Value == nil {
-		if birth && p.Q == 0 {
+		if isBirth(t) && p.Q == good {
 			return p, false // declared, and never read yet
 		}
-		p.V, p.Q = nil, 2
+		p.V, p.Q = nil, bad
 	}
 	// Prefer the metric's own timestamp, then the payload's, then now.
-	p.Ts = s.sampleTime(tagInfo, arrived, metric.Timestamp, payloadTs)
-	if birth && p.Q < 2 {
+	at, ok := s.takenAt(tagInfo, arrived, metric.Timestamp, payloadTs)
+	if !ok {
+		return p, false
+	}
+	p.Ts = at
+	if isBirth(t) && p.Q < bad {
 		// The device is back with the value it had: read before it went, and
 		// good again from now on.
-		if last := b.get(tagInfo.ID, cache); last.quality >= 2 && last.hasAt && p.Ts <= last.at {
-			p.Ts = max(arrived, last.at+1)
+		if last := s.base.get(tagInfo.ID, s.cacheOrRedis()); last.known && last.quality == bad && p.Ts <= last.newest() {
+			p.Ts = max(arrived, last.newest()+1)
 		}
 	}
 	return p, true

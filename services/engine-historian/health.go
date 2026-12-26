@@ -26,7 +26,7 @@ import (
 type health struct {
 	written, rejected, corrupt atomic.Int64
 	// samples that were not as they should be, and what was done about it
-	future, unnamed atomic.Int64
+	redated, expired, unnamed atomic.Int64
 
 	mu           sync.Mutex
 	dbUp         bool
@@ -77,6 +77,12 @@ func (h *health) ping(ok bool) {
 	h.dbUp = ok
 }
 
+func (h *health) databaseUp() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.dbUp
+}
+
 // problems lists what is wrong, nothing when the values are being stored.
 func (h *health) problems() []string {
 	var out []string
@@ -118,7 +124,7 @@ var (
 	descDropped = prometheus.NewDesc("openedge_historian_rows_dropped_total",
 		"Values that will never be in tag_history: rejected (the database refused the value, its tag was deleted), spool_full and spool_age (the disk spool reached its limit of size or age), spool_corrupt (a line of the spool could not be read).", []string{"reason"}, nil)
 	descFaults = prometheus.NewDesc("openedge_historian_sample_faults_total",
-		"Samples that did not come as they should: future_timestamp (stamped by a clock that is ahead, stored at the server's time), unknown_alias (a Sparkplug metric whose name the birth was missed of: not stored, the node is asked for its birth again).", []string{"reason"}, nil)
+		"Samples that did not come as they should: wrong_clock (their time cannot be true, in the future or before what is kept: stored at the time they arrived), too_old (from a log that goes back further than what is kept: not stored), unknown_alias (a Sparkplug metric whose name the birth was missed of: not stored, the node is asked for its birth again).", []string{"reason"}, nil)
 	descQueue = prometheus.NewDesc("openedge_historian_queue_length",
 		"Values in memory, waiting to be written.", nil, nil)
 	descQueueCap = prometheus.NewDesc("openedge_historian_queue_capacity",
@@ -164,7 +170,8 @@ func (h *health) Collect(ch chan<- prometheus.Metric) {
 	counter(descDropped, st.DroppedFull, "spool_full")
 	counter(descDropped, st.DroppedAge, "spool_age")
 	counter(descDropped, h.corrupt.Load(), "spool_corrupt")
-	counter(descFaults, h.future.Load(), "future_timestamp")
+	counter(descFaults, h.redated.Load(), "wrong_clock")
+	counter(descFaults, h.expired.Load(), "too_old")
 	counter(descFaults, h.unnamed.Load(), "unknown_alias")
 	if h.queue != nil {
 		n, c := h.queue()

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Archive, Download } from '@/components/icons';
 
-import { type ArchiveEntry, type ReportFormat, reportsApi, saveBlob } from '@/api/reports';
+import { type ArchiveEntry, type ReportFormat, reportsApi } from '@/api/reports';
 import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { saveBlob } from '@/lib/download';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { dateTime, DELIVERY_TONE, FORMAT_LABEL, humanSize, periodText, useCanManageReports } from './shared';
 

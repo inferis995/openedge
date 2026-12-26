@@ -1,11 +1,9 @@
 {
   "energy": {
     "title": "Energy",
-    "period": "Period",
     "this_month": "This month",
     "last_month": "Last month",
     "from": "From",
-    "to": "To (excluded)",
     "site": "Site",
     "all_sites": "All sites",
     "no_data": "No consumption in this period",
@@ -63,7 +61,11 @@
       "name": "Name",
       "code": "Code (POD, PDR, serial)",
       "kind": "Kind",
-      "kinds": { "general": "General", "sub": "Sub-meter", "virtual": "Virtual (calculated tag)" },
+      "kinds": {
+        "general": "General",
+        "sub": "Sub-meter",
+        "virtual": "Virtual (calculated tag)"
+      },
       "parent": "Parent meter",
       "no_parent": "None (root)",
       "area": "Area",
@@ -71,7 +73,10 @@
       "tag": "Tag",
       "no_tag": "No tag",
       "mode": "Tag reading",
-      "modes": { "counter": "Counter, its growth is used", "power": "Power or flow, integrated" },
+      "modes": {
+        "counter": "Counter, its growth is used",
+        "power": "Power or flow, integrated"
+      },
       "multiplier": "Multiplier",
       "power_tag": "Power tag (kW)",
       "contracted_kw": "Contracted power (kW)",
@@ -105,7 +110,13 @@
     "settings": {
       "title": "Tariffs and factors",
       "subtitle": "What energy costs and weighs, and what it is compared with.",
-      "tabs": { "tariffs": "Tariffs", "factors": "Factors", "variables": "Variables", "enpi": "EnPIs and baselines", "general": "Settings" },
+      "tabs": {
+        "tariffs": "Tariffs",
+        "factors": "Factors",
+        "variables": "Variables",
+        "enpi": "EnPIs and baselines",
+        "general": "Settings"
+      },
       "tariff": "Tariff",
       "calendar": "Band calendar",
       "valid_from": "Valid from",
@@ -125,7 +136,12 @@
       "reset": "Back to the default",
       "variable": "Variable",
       "source_kind": "Source",
-      "sources": { "manual": "Typed in", "tag": "From a tag", "hdd": "Heating degree-days", "cdd": "Cooling degree-days" },
+      "sources": {
+        "manual": "Typed in",
+        "tag": "From a tag",
+        "hdd": "Heating degree-days",
+        "cdd": "Cooling degree-days"
+      },
       "aggregate": "Value of the day",
       "base_temp": "Base temperature (°C)",
       "values": "One day per line",
@@ -174,7 +190,11 @@
       "factors_help": "What a unit of each carrier is worth. A year without factors uses those of the nearest year before.",
       "tep": "toe",
       "co2_group": "CO₂ (kg per {{unit}})",
-      "scopes": {"0": "Not in the totals", "1": "Direct (Scope 1)", "2": "Indirect (Scope 2)"},
+      "scopes": {
+        "0": "Not in the totals",
+        "1": "Direct (Scope 1)",
+        "2": "Indirect (Scope 2)"
+      },
       "source_hint": "Where the figure comes from: it appears in the emissions report.",
       "variables_help": "What consumption depends on: the pieces made, the litres worked, how cold it is.",
       "no_variables": "No variables",
@@ -240,7 +260,13 @@
     "no_model": "\"{{name}}\" has no model yet.",
     "open_baselines": "Open the baselines",
     "create_enpi": "Create an EnPI",
-    "reason": {"days": "It takes more days with a value for every variable: there are {{n}}.", "r2": "R² {{value}}, the minimum is {{min}}.", "cv": "CV(RMSE) {{value}} %, the maximum is {{max}} %.", "constant": "A variable does not change over the period, or repeats another one: the model cannot tell them apart."},
-    "all_carriers": "All carriers"
+    "reason": {
+      "days": "It takes more days with a value for every variable: there are {{n}}.",
+      "r2": "R² {{value}}, the minimum is {{min}}.",
+      "cv": "CV(RMSE) {{value}} %, the maximum is {{max}} %.",
+      "constant": "A variable does not change over the period, or repeats another one: the model cannot tell them apart."
+    },
+    "all_carriers": "All carriers",
+    "compared_partial": "not compared with {{period}}"
   }
 }

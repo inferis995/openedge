@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // From the broker to the workers.
@@ -85,6 +86,8 @@ func (s *HistorianService) subscribe(c *mqtt.Client) {
 	c.Handle(mqttTopicHealth, s.intake.open(s.handleHealthMessage))
 	c.Handle(mqttTopicAlarms, s.intake.open(command(s.handleAlarmMessage)))
 	c.Handle("sys/command/settings-reload", s.intake.open(command(s.handleSystemSettingsReload)))
+	c.Handle(topicUptime, s.intake.open(s.handleUptime))
+	c.Handle(topics.TagsChanged, s.intake.open(command(s.handleTagsChanged)))
 }
 
 // park keeps a whole message for when the database can say what is in it.
@@ -96,7 +99,30 @@ func (s *HistorianService) park(m message, t *ticket) {
 }
 
 func received(d mqtt.Delivery) message {
-	return message{Topic: d.Topic, Payload: d.Payload, At: time.Now().UnixMilli()}
+	return message{Topic: d.Topic, Payload: d.Payload, At: time.Now().UnixMilli(), Retained: d.Retained}
+}
+
+func (s *HistorianService) addAll(rows []historyRow) {
+	for i := range rows {
+		s.history.add(&rows[i])
+	}
+}
+
+// addHeld queues rows that came out of a message, which is acknowledged once
+// they are safe.
+func (s *HistorianService) addHeld(rows []historyRow, t *ticket) {
+	for i := range rows {
+		r := &rows[i]
+		stored := r.done
+		t.hold()
+		r.done = func(err error) {
+			if stored != nil {
+				stored(err)
+			}
+			t.release()
+		}
+		s.history.add(r)
+	}
 }
 
 // rowsOf turns a parked message into its rows, when there is a database again.
@@ -194,6 +220,9 @@ func (s *HistorianService) stop() {
 		defer close(done)
 		<-s.eventsDone
 		s.shards.close()
+		// What else stores rows, or tells Redis of them.
+		s.keepers.Wait()
+		s.addAll(s.base.all())
 		s.history.close()
 		s.handOverBaselines()
 	}()

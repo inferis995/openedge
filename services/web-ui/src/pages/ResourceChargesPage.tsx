@@ -17,8 +17,9 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
+import { KpiGrid, KpiTile, PartNote, Section } from '@/components/verticals/kit';
 import { money, num } from '@/lib/buildings';
+import { isPartial } from '@/lib/coverage';
 import { dayAfter, figuresPeriod, monthOf, today, totals, unitPrice, type PeriodKind } from '@/lib/resources';
 import { periodText } from '@/lib/verticals';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -84,7 +85,7 @@ export default function ResourceChargesPage() {
                         <KpiTile label={t('res.ch.kpi.saved')} value={amount(s?.total.saved_cost, s?.currency)} period={s ? `${num(s.total.saved_kwh, lang)} kWh` : label} help={t('res.ch.kpi.saved_help')} />
                         <KpiTile label={t('res.ch.kpi.bookings')} value={num(k?.bookings, lang, 0)} period={k ? t('res.ch.kpi.cancelled', { count: k.cancelled }) : label} help={t('res.ch.kpi.bookings_help')} />
                         <KpiTile label={t('res.ch.kpi.people')} value={num(k?.people, lang, 0)} period={label} />
-                        <KpiTile label={t('res.ch.kpi.per_person')} value={num(k?.kwh_per_person, lang)} unit={k?.kwh_per_person != null && 'kWh'} period={label} help={t('res.ch.kpi.per_person_help')} />
+                        <KpiTile label={t('res.ch.kpi.per_person')} value={num(k?.kwh_per_person, lang)} unit={k?.kwh_per_person != null && 'kWh'} period={k?.kwh_per_person != null && isPartial(k.energy_coverage) ? <PartNote coverage={k.energy_coverage} /> : label} help={t('res.ch.kpi.per_person_help')} />
                         <KpiTile label={t('res.ch.kpi.utilization')} value={num(k?.utilization_mean, lang)} unit={k?.utilization_mean != null && '%'} period={label} help={t('res.ch.kpi.utilization_help')} />
                         <KpiTile label={t('res.ch.kpi.availability')} value={num(k?.availability_mean, lang)} unit={k?.availability_mean != null && '%'} period={label} help={t('res.ch.kpi.availability_help')} />
                     </KpiGrid>
@@ -171,7 +172,7 @@ function UsageTable({ kpis }: { kpis: ResourceKpis }) {
                         <TableRow key={code}>
                             <TableCell className="font-medium">{code}</TableCell>
                             <TableCell className="text-right">{pct(kpis.utilization[code])}</TableCell>
-                            <TableCell className="text-right">{pct(kpis.availability[code])}</TableCell>
+                            <TableCell className="text-right"><span>{pct(kpis.availability[code])}<PartNote coverage={kpis.availability_coverage[code]} /></span></TableCell>
                         </TableRow>
                     ))}
                 </TableBody>

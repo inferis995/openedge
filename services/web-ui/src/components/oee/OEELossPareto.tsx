@@ -1,163 +1,125 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { oeeApi, type OEELossTree, type OEEReliability } from '@/api/dashboard';
 import { BarChart3 } from '@/components/icons';
-
-import { oeeApi, type OEELossCategoryAgg } from '@/api/dashboard';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ErrorState } from '@/components/ui/page-state';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { RangeBar } from '@/components/ui/range-bar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
-import { AnalysisBar, num, Pct } from './shared';
+import { formatMinutes, formatNumber, formatPercent, MISSING, OEE_PERIODS, type OEEPeriodName } from '@/lib/oee';
+import { cn } from '@/lib/utils';
+import { PlantClock } from './AnalysisBar';
 
-// Where the time went: the big losses (ISO 22400-2) from the largest down,
-// with the running total, and above them how often the line fails and how long
-// it takes to put right. Filled by the server on its own (PopulateLossEvents).
-
-interface Props {
-    profileId: number;
-    picker?: ReactNode;
-    onExport?: () => void;
+/** Where the time of a line went, the largest loss first, and how often it breaks down. */
+export function OEELossPareto({ line, period }: { line: number; period: OEEPeriodName }) {
+    const { t } = useTranslation();
+    const { from } = OEE_PERIODS[period];
+    const losses = useQuery({
+        queryKey: ['oee-loss-tree', line, period],
+        queryFn: ({ signal }) => oeeApi.lossTree({ profile_id: line, from }, signal),
+        placeholderData: keepPreviousData,
+    });
+    const reliability = useQuery({
+        queryKey: ['oee-reliability', line, period],
+        queryFn: ({ signal }) => oeeApi.reliability(line, { from }, signal),
+        placeholderData: keepPreviousData,
+    });
+    if (losses.isPending || reliability.isPending) return <PageSkeleton variant="table" rows={5} />;
+    const failed = losses.error ?? reliability.error;
+    if (failed && (!losses.data || !reliability.data)) {
+        return <ErrorState title={t('oee.losses_error')} error={failed} onRetry={() => { void losses.refetch(); void reliability.refetch(); }} />;
+    }
+    if (!losses.data || !reliability.data) return null;
+    return (
+        <div className={cn('space-y-4', (losses.isPlaceholderData || reliability.isPlaceholderData) && 'opacity-60')}>
+            <Reliability r={reliability.data} lost={losses.data.total_minutes} />
+            <Pareto tree={losses.data} />
+            <PlantClock tz={losses.data.tz} at={losses.data.to} />
+        </div>
+    );
 }
 
-type Range = '24h' | '7d' | '30d';
-
-const RANGE_CFG: Record<Range, { hours: number; label: string }> = {
-    '24h': { hours: 24,      label: 'oee.range_24h' },
-    '7d':  { hours: 24 * 7,  label: 'oee.range_7d' },
-    '30d': { hours: 24 * 30, label: 'oee.range_30d' },
-};
-
-/** Minutes as people say them: 12 min, 3,4 h, 2,1 g. */
-const duration = (m: number, lang: string, day: string): { value: string; unit: string } => {
-    if (m < 60) return { value: num(m, lang), unit: 'min' };
-    if (m < 1440) return { value: num(m / 60, lang, 1), unit: 'h' };
-    return { value: num(m / 1440, lang, 1), unit: day };
-};
-
-// Window computed at fetch time (inside queryFn): reading the clock during render is impure.
-const windowEndingNow = (hours: number): { from: string; to: string } => {
-    const now = Date.now();
-    return {
-        from: new Date(now - hours * 3600_000).toISOString(),
-        to: new Date(now).toISOString(),
-    };
-};
-
-export const OEELossPareto = ({ profileId, picker, onExport }: Props) => {
+function Reliability({ r, lost }: { r: OEEReliability; lost: number }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
-    const [range, setRange] = useState<Range>('7d');
-    const cfg = RANGE_CFG[range];
-
-    const { data: lossData, isLoading, error, refetch } = useQuery({
-        queryKey: ['oee-loss-tree', profileId, range],
-        queryFn: () => {
-            const { from, to } = windowEndingNow(cfg.hours);
-            return oeeApi.lossTree({ profile_id: profileId, from, to });
-        },
-    });
-
-    const { data: reliab } = useQuery({
-        queryKey: ['oee-reliability', profileId, range],
-        queryFn: () => {
-            const { from, to } = windowEndingNow(cfg.hours);
-            return oeeApi.reliability(profileId, from, to);
-        },
-    });
-
-    const dur = (m: number) => duration(m, lang, t('oee.unit_days_short'));
-    const none = <span className="text-muted-foreground">–</span>;
-    const mttr = reliab && reliab.mttr_minutes > 0 ? dur(reliab.mttr_minutes) : null;
-    const total = lossData ? dur(lossData.total_minutes) : null;
-    const rows = [...(lossData?.categories ?? [])].sort((a, b) => b.total_minutes - a.total_minutes);
-    const cause = (r: OEELossCategoryAgg) => t(`oee.loss_${r.code}`, { defaultValue: r.display_label });
-    const biggest = Math.max(1, ...rows.map((r) => r.percent_of_total));
-
+    const partly = r.coverage !== null && r.coverage < 95 ? t('oee.remark_coverage', { value: formatPercent(r.coverage, 0, lang) }) : undefined;
+    const why = r.breakdown_count === 0 ? t('oee.no_breakdowns') : r.mtbf_minutes === null ? t('oee.run_not_measured') : undefined;
     return (
-        <div className="space-y-4">
-            <AnalysisBar picker={picker} range={range} onRange={setRange} onExport={onExport}
-                ranges={(Object.keys(RANGE_CFG) as Range[]).map((r) => ({ value: r, label: t(RANGE_CFG[r].label) }))}
-                help={t('oee.pareto_empty_hint')} />
+        <KpiGrid className="xl:grid-cols-5">
+            <KpiTile label={t('oee.lost_time')} value={formatMinutes(lost, lang)} />
+            <KpiTile label={t('oee.breakdowns')} value={formatNumber(r.breakdown_count, 0, lang)} help={t('oee.breakdowns_help')} />
+            <KpiTile label={t('oee.mtbf')} value={formatMinutes(r.mtbf_minutes, lang)} period={why} help={t('oee.mtbf_help')} />
+            <KpiTile label={t('oee.mttr')} value={formatMinutes(r.mttr_minutes, lang)} help={t('oee.mttr_help')} />
+            <KpiTile className="max-xl:col-span-2" label={t('oee.run_time')} value={r.total_run_min === null ? MISSING : formatMinutes(r.total_run_min, lang)}
+                period={r.total_run_min === null ? t('oee.run_not_measured') : partly} />
+        </KpiGrid>
+    );
+}
 
-            <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
-                <KpiTile label={t('oee.lost_time')} value={total ? total.value : none} unit={total?.unit} />
-                <KpiTile label={t('oee.breakdowns')} value={reliab?.breakdown_count ?? 0} />
-                <KpiTile label={t('oee.mtbf_label')} help={t('oee.mtbf_desc')}
-                    value={reliab && reliab.mtbf_hours > 0 ? num(reliab.mtbf_hours, lang, 1) : none} unit={reliab && reliab.mtbf_hours > 0 ? 'h' : undefined} />
-                <KpiTile label={t('oee.mttr_label')} help={t('oee.mttr_desc')} value={mttr ? mttr.value : none} unit={mttr?.unit} />
-            </KpiGrid>
-
-            <Card className="overflow-hidden">
-                <CardHeader><CardTitle>{t('oee.pareto_title')}</CardTitle></CardHeader>
-                {isLoading ? (
-                    <div className="space-y-3 px-4 pb-4" aria-busy="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-7 w-full" />)}</div>
-                ) : error ? (
-                    <ErrorState error={error} onRetry={() => void refetch()} className="m-4 mt-0" />
-                ) : !lossData || lossData.total_minutes === 0 ? (
-                    <EmptyState icon={BarChart3} title={t('oee.pareto_empty')} description={t('oee.pareto_empty_hint')} className="border-t" />
-                ) : (
+function Pareto({ tree }: { tree: OEELossTree }) {
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language;
+    // A category without minutes may be one that nothing measures: it is not told as a zero.
+    const found = tree.categories.filter((c) => c.total_minutes > 0).sort((a, b) => b.total_minutes - a.total_minutes);
+    const rows = found.map((c, i) => ({
+        id: c.category_id, name: t(`oee.loss_${c.code}`, { defaultValue: c.display_label }), factor: t(`oee.${c.pillar}`), count: c.events_count,
+        time: formatMinutes(c.total_minutes, lang), bar: (100 * c.total_minutes) / found[0].total_minutes,
+        share: formatPercent(c.percent_of_total, 0, lang),
+        cumulative: formatPercent(Math.min(100, found.slice(0, i + 1).reduce((sum, x) => sum + x.percent_of_total, 0)), 0, lang),
+    }));
+    return (
+        <Card className="@container overflow-hidden">
+            <CardHeader><CardTitle>{t('oee.losses_title')}</CardTitle></CardHeader>
+            {rows.length === 0 ? <EmptyState icon={BarChart3} title={t('oee.losses_empty')} description={t('oee.losses_from')} className="border-t" />
+                : (
                     <>
-                        <div className="max-sm:hidden">
+                        <div className="hidden @2xl:block">
                             <Table>
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>{t('oee.loss_cause')}</TableHead>
                                         <TableHead>{t('oee.loss_factor')}</TableHead>
-                                        <TableHead className="text-right">{t('oee.loss_events')}</TableHead>
+                                        <TableHead className="text-right">{t('oee.loss_stops')}</TableHead>
                                         <TableHead className="text-right">{t('oee.loss_time')}</TableHead>
-                                        <TableHead className="w-[26%] max-sm:hidden" aria-hidden />
+                                        <TableHead className="w-[26%]" aria-hidden />
                                         <TableHead className="text-right">{t('oee.loss_share')}</TableHead>
                                         <TableHead className="text-right">{t('oee.loss_cumulative')}</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {rows.map((r, i) => {
-                                        const d = dur(r.total_minutes);
-                                        const cumulative = rows.slice(0, i + 1).reduce((a, x) => a + x.percent_of_total, 0);
-                                        const zero = r.total_minutes === 0;
-                                        return (
-                                            <TableRow key={r.category_id} className={zero ? 'text-muted-foreground' : undefined}>
-                                                <TableCell className={zero ? undefined : 'font-medium'}>{cause(r)}</TableCell>
-                                                <TableCell className="text-muted-foreground">{t(`oee.${r.pillar}`, { defaultValue: r.pillar })}</TableCell>
-                                                <TableCell className="text-right">{r.events_count}</TableCell>
-                                                <TableCell className="whitespace-nowrap text-right">
-                                                    <span className={zero ? undefined : 'font-semibold'}>{d.value}</span> <span className="text-muted-foreground">{d.unit}</span>
-                                                </TableCell>
-                                                <TableCell className="max-sm:hidden" aria-hidden>
-                                                    <div className="h-3 rounded-[2px] bg-signal-neutral" style={{ width: `${(r.percent_of_total / biggest) * 100}%` }} />
-                                                </TableCell>
-                                                <TableCell className="text-right"><Pct value={r.percent_of_total} /></TableCell>
-                                                <TableCell className="text-right text-muted-foreground">{zero ? '–' : <Pct value={Math.min(100, cumulative)} />}</TableCell>
-                                            </TableRow>
-                                        );
-                                    })}
+                                    {rows.map((r) => (
+                                        <TableRow key={r.id}>
+                                            <TableCell className="font-medium">{r.name}</TableCell>
+                                            <TableCell className="text-muted-foreground">{r.factor}</TableCell>
+                                            <TableCell className="text-right">{r.count}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-right font-semibold">{r.time}</TableCell>
+                                            <TableCell aria-hidden><RangeBar value={r.bar} className="h-3" /></TableCell>
+                                            <TableCell className="text-right">{r.share}</TableCell>
+                                            <TableCell className="text-right text-muted-foreground">{r.cumulative}</TableCell>
+                                        </TableRow>
+                                    ))}
                                 </TableBody>
                             </Table>
                         </div>
-                        <ul className="divide-y border-t sm:hidden">
-                            {rows.filter((r) => r.total_minutes > 0).map((r) => {
-                                const d = dur(r.total_minutes);
-                                return (
-                                    <li key={r.category_id} className="space-y-1.5 px-4 py-3">
-                                        <div className="flex items-baseline justify-between gap-3">
-                                            <span className="min-w-0 font-medium">{cause(r)}</span>
-                                            <span className="whitespace-nowrap font-semibold">{d.value} <span className="font-normal text-muted-foreground">{d.unit}</span></span>
-                                        </div>
-                                        <div aria-hidden className="h-2 rounded-[2px] bg-signal-neutral" style={{ width: `${(r.percent_of_total / biggest) * 100}%` }} />
-                                        <div className="flex justify-between gap-3 text-sm text-muted-foreground">
-                                            <span>{t(`oee.${r.pillar}`, { defaultValue: r.pillar })}, {t('oee.events', { count: r.events_count })}</span>
-                                            <Pct value={r.percent_of_total} />
-                                        </div>
-                                    </li>
-                                );
-                            })}
+                        <ul className="divide-y border-t @2xl:hidden">
+                            {rows.map((r) => (
+                                <li key={r.id} className="space-y-1.5 px-4 py-3">
+                                    <div className="flex items-baseline justify-between gap-3">
+                                        <span className="min-w-0 font-medium">{r.name}</span>
+                                        <span className="whitespace-nowrap font-semibold">{r.time}</span>
+                                    </div>
+                                    <RangeBar value={r.bar} />
+                                    <div className="flex justify-between gap-3 text-sm text-muted-foreground">
+                                        <span>{r.factor}, {t('oee.stops', { count: r.count })}</span>
+                                        <span>{r.share}</span>
+                                    </div>
+                                </li>
+                            ))}
                         </ul>
                     </>
                 )}
-            </Card>
-        </div>
+        </Card>
     );
-};
+}

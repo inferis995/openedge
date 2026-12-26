@@ -106,3 +106,25 @@ func TestSpansMatchPlannedMinutes(t *testing.T) {
 		t.Fatal("an empty window has spans")
 	}
 }
+
+// From six to six is a whole day, not nothing.
+func TestAShiftOfAWholeDay(t *testing.T) {
+	loc := rome(t)
+	list := []Shift{{ID: 1, StartMin: 6 * 60, EndMin: 6 * 60, Weekdays: []int{1}, Wraps: true}}
+	for _, c := range []struct {
+		at   time.Time
+		runs bool
+	}{
+		{time.Date(2026, 6, 22, 5, 59, 0, 0, loc), false}, // Monday
+		{time.Date(2026, 6, 22, 6, 0, 0, 0, loc), true},
+		{time.Date(2026, 6, 23, 5, 59, 0, 0, loc), true},
+		{time.Date(2026, 6, 23, 6, 0, 0, 0, loc), false},
+	} {
+		if sh, _, _ := ActiveAtIn(list, c.at, loc); (sh != nil) != c.runs {
+			t.Errorf("%v: running %v", c.at, sh != nil)
+		}
+	}
+	if n := PlannedMinutesIn(list, time.Date(2026, 6, 22, 0, 0, 0, 0, loc), time.Date(2026, 6, 24, 0, 0, 0, 0, loc), loc); n != 24*60 {
+		t.Errorf("%v planned minutes", n)
+	}
+}

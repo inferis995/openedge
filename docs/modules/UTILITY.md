@@ -74,10 +74,14 @@ perdita.
 m³ in uscita, perdite in m³ e % (ingressi − uscite: perdite reali e apparenti
 insieme, l'acqua non fatturata del periodo quando le uscite sono le
 forniture fatturate), e `coverage`, la quota del periodo in cui ogni
-misuratore aveva un valore. Le portate sono integrate nel tempo mantenendo
-ogni valore fino al successivo (lo storico è registrato per eccezione); i
-totalizzatori contano il loro incremento, con un azzeramento che riparte da
-zero.
+misuratore aveva un valore: il tempo di un gateway scollegato non è portata
+zero, è ignoto. Le portate sono integrate nel tempo
+([HISTORIAN.md](HISTORIAN.md#come-si-calcola)); i totalizzatori contano il
+loro incremento, con azzeramenti e giri del registro. Nulla è contato oltre
+adesso, e il tempo dopo l'ultima lettura di un totalizzatore non è ancora
+contato per nessun misuratore: con un data logger che trasmette una volta al
+giorno, ingressi e uscite sono confrontati sulle stesse ore, e `coverage` dice
+quante. Senza dati le cifre sono `null`, non zero.
 
 **Portata minima notturna (MNF).** Tra `night_start_min` e `night_end_min`
 (02:00-04:00 per impostazione predefinita, nel fuso del distretto) quasi
@@ -87,7 +91,9 @@ minuti, pesati nel tempo; gli intervalli in cui un misuratore non ha valore
 sono esclusi; il più basso è la MNF della notte, salvata in `water_mnf` con
 il suo orario e la media della notte. Dopo ogni notte, ogni dieci minuti
 finché non è fatto, il server attivo la calcola per ogni distretto delle
-organizzazioni con `water` attivo. Sopra `mnf_threshold_m3h` solleva un
+organizzazioni con `water` attivo; se le letture di una notte arrivano dopo
+(un data logger che trasmette al mattino), la notte viene ricalcolata, fino a
+una settimana indietro. Sopra `mnf_threshold_m3h` solleva un
 allarme — `alarm_type` `mnf_leak`, gravità warning, sul tag della portata
 netta — che è un normale allarme del workflow: in console, notificato,
 riconosciuto con un commento, accantonato, escalato, nei KPI. Una notte di

@@ -1,7 +1,7 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral), quando arriva a un valore e cosa è in arrivo, salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 332 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), risorse prenotate (sale, banchine di carico, laboratori…: prenotazioni a mano, da CSV, REST o API, accensione prima e spegnimento dopo, servizi addebitati al cliente, risparmio e KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), assessment di sicurezza OT NIS2 / IEC 62443 (cataloghi versionati, intervista, SL-A per zona, carenze e piano di rientro, firma con istantanea a catena di hash, rapporti; l'agente non firma), incidenti NIS2 (scadenze 24 h / 72 h / un mese dalla presa di conoscenza, avvisi ai referenti, aiuto alla significatività, bozze delle notifiche in italiano e inglese, incidente da allarme, azioni, esercitazioni, indicatori; l'agente non registra invii né decide la significatività), esportazione SIEM (syslog RFC 5424, CEF, LEEF, JSON, Splunk HEC, Elastic; coda persistente, stato per destinazione), inventario asset OT con vulnerabilità (scoperta da gateway e driver, identità lette dai dispositivi su richiesta, CSV/XLSX e log Zeek/ICSNPP, valori corretti a mano mai sovrascritti, advisory CSAF abbinati con conferma, KEV, esposizione, azioni di rientro) e zone e condotti IEC 62443-3-2 (diagramma, flussi non conformi, SL-T con gli assessment), monitoraggio passivo OT (sensore opzionale su porta mirror che non invia pacchetti, Modbus/S7/EtherNet-IP/BACnet/DNP3/IEC 104/OPC UA, comportamento atteso appreso, rilevamenti di nuovi dispositivi, comunicazioni, comandi di scrittura/arresto/firmware inattesi, flussi tra zone e scansioni come allarmi ISA-18.2, «aggiungi al comportamento atteso»), analisi del rischio IEC 62443-3-2 (minacce OT, probabilità e impatto, contromisure verificate, rischio residuo, SL-T suggerito, mappa di calore, accettazione solo da una persona), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), addebito dei consumi agli inquilini (regole per quota, superficie e consumi, contatori virtuali, F1/F2/F3, rendiconti bloccati e note; anteprima via MCP, l'agente non emette), occupazione degli spazi (stato, persone, prenotazioni, utilizzo e mappa di calore) e sistemi speciali (incendio, intrusione, accessi, TVCC, ascensori, emergenza, altri impianti: cruscotto ed eventi in sola lettura), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, interblocchi di supervisione e sequenze di avvio/arresto (l'agente avvia e interrompe una sequenza, non fa reset né bypass di un interblocco), giornale di turno (lettura, note e rettifiche scritte dall'agente e marcate come tali; consegna e presa visione solo degli operatori) e sequenza eventi SOE al millisecondo con l'ora del dispositivo e il first-out (sola lettura), Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
-version: 7.0.0
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico pesato nel tempo (medie, statistiche, contatori, esportazioni CSV/Excel, viste del trend, note, impostazioni di salvataggio), anomalie, previsioni (Timestral), quando arriva a un valore e cosa è in arrivo, salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 348 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), risorse prenotate (sale, banchine di carico, laboratori…: prenotazioni a mano, da CSV, REST o API, accensione prima e spegnimento dopo, servizi addebitati al cliente, risparmio e KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), assessment di sicurezza OT NIS2 / IEC 62443 (cataloghi versionati, intervista, SL-A per zona, carenze e piano di rientro, firma con istantanea a catena di hash, rapporti; l'agente non firma), incidenti NIS2 (scadenze 24 h / 72 h / un mese dalla presa di conoscenza, avvisi ai referenti, aiuto alla significatività, bozze delle notifiche in italiano e inglese, incidente da allarme, azioni, esercitazioni, indicatori; l'agente non registra invii né decide la significatività), esportazione SIEM (syslog RFC 5424, CEF, LEEF, JSON, Splunk HEC, Elastic; coda persistente, stato per destinazione), inventario asset OT con vulnerabilità (scoperta da gateway e driver, identità lette dai dispositivi su richiesta, CSV/XLSX e log Zeek/ICSNPP, valori corretti a mano mai sovrascritti, advisory CSAF abbinati con conferma, KEV, esposizione, azioni di rientro) e zone e condotti IEC 62443-3-2 (diagramma, flussi non conformi, SL-T con gli assessment), monitoraggio passivo OT (sensore opzionale su porta mirror che non invia pacchetti, Modbus/S7/EtherNet-IP/BACnet/DNP3/IEC 104/OPC UA, comportamento atteso appreso, rilevamenti di nuovi dispositivi, comunicazioni, comandi di scrittura/arresto/firmware inattesi, flussi tra zone e scansioni come allarmi ISA-18.2, «aggiungi al comportamento atteso»), analisi del rischio IEC 62443-3-2 (minacce OT, probabilità e impatto, contromisure verificate, rischio residuo, SL-T suggerito, mappa di calore, accettazione solo da una persona), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), addebito dei consumi agli inquilini (regole per quota, superficie e consumi, contatori virtuali, F1/F2/F3, rendiconti bloccati e note; anteprima via MCP, l'agente non emette), occupazione degli spazi (stato, persone, prenotazioni, utilizzo e mappa di calore) e sistemi speciali (incendio, intrusione, accessi, TVCC, ascensori, emergenza, altri impianti: cruscotto ed eventi in sola lettura), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, interblocchi di supervisione e sequenze di avvio/arresto (l'agente avvia e interrompe una sequenza, non fa reset né bypass di un interblocco), giornale di turno (lettura, note e rettifiche scritte dall'agente e marcate come tali; consegna e presa visione solo degli operatori) e sequenza eventi SOE al millisecondo con l'ora del dispositivo e il first-out (sola lettura), Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+version: 8.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
 
@@ -84,7 +84,7 @@ Content-Type: application/json   (solo per POST/PUT)
 ```
 GET /api/auth/me
 ```
-Risposta: `{id, username, role, org_id, full_name, email}`
+Risposta: `{id, username, role, org_id, full_name, email, permissions: {can_export_data, …}}`
 
 ---
 
@@ -93,7 +93,7 @@ Risposta: `{id, username, role, org_id, full_name, email}`
 ### Health e readiness
 
 ```
-GET /health   → {"status": "ok"}
+GET /health   → {"status": "ok", "ts": 1798108367}
 GET /ready    → {"status": "ready", "db": "ok", "redis": "ok", "mqtt": "ok"}
 ```
 
@@ -136,11 +136,12 @@ Risposta:
   {
     "id": 2,
     "name": "PLC-Serbatoio1",
+    "area_id": 7,
     "driver_type": "MODBUS_TCP",
-    "connection_status": "online",
-    "ip_address": "192.168.1.10",
-    "port": 502,
-    "area_id": 7
+    "connection_config": {"ip_address": "192.168.1.10", "port": 502},
+    "scan_rate_ms": 1000,
+    "enabled": true,
+    "connection_status": "online"
   }
 ]
 ```
@@ -168,58 +169,70 @@ Se mancano più di 90s → `"online": false`.
 ### Lista tag
 
 ```
-GET /api/tags?gateway_id={gw_id}
+GET /api/tags?gateway_id={gw_id}      # senza gateway_id: tutti i tag dell'organizzazione
+GET /api/tags/{tag_id}                # un tag
 ```
 
-Risposta:
+Risposta (i campi che servono a leggere):
 ```json
 [
   {
-    "id": 42,
-    "alias": "Portata_Ingresso",
+    "id": 1,
+    "gateway_id": 1,
+    "code": "40001",
+    "alias": "temperatura",
     "data_type": "REAL",
-    "gateway_id": 2,
-    "address": "40001",
+    "eu_unit": "°C",
+    "eu_decimals": 1,
+    "value_labels": null,
     "historize": true,
-    "json_path": null
+    "historize_mode": "change",
+    "historize_deadband": 0,
+    "historize_min_interval_ms": 0,
+    "historize_max_interval_s": null,
+    "trend_line": "auto"
   }
 ]
 ```
 
+`code` è l'indirizzo sul dispositivo, `alias` il nome. `value_labels`
+(`{"0": "Ferma", "1": "In marcia"}`) dà un nome ai valori di uno stato: a una
+persona si dice il nome, non il numero.
+
 ### Valore corrente di un tag
 
 ```
-GET /api/tags/{tag_id}/current
+GET /api/tags/{tag_id}/current        → {"v": 52.406, "ts": 1798108075970, "q": 0}
+GET /api/tags/{tag_id}/shadow         → {"tag_id": 1, "value": 52.406, "quality": 0, "ts": 1798108075970, "source": "live"}
 ```
 
-Risposta:
-```json
-{
-  "tag_id": 42,
-  "value": 42.5,
-  "quality": 0,
-  "timestamp": "2026-06-13T18:43:00Z"
-}
-```
+`ts` è in millisecondi dall'epoca. Un tag da cui non è mai arrivato nulla
+risponde a `/current` con `{"v": null, "ts": 0, "q": 0}`: è **nessun valore**,
+non zero. Preferire `/shadow` (§16), che dice anche se il valore è ancora vivo.
 
-`quality`: `0=Good`, `1=Bad` (API standard). L'i3X usa `192=Good, 0=Bad`.
+**Qualità**, una scala sola in tutte le API: `0` buona, `1` incerta (il valore
+si usa, ma chi lo manda non lo garantisce o non è più vivo), `2` cattiva
+(nessun valore). Solo l'i3X usa i codici del suo standard: `192` buona, `64`
+incerta, `0` cattiva.
+
+Guardare sempre l'età del valore: un tag salvato o letto al cambiamento può
+essere fermo da ore ed essere giusto (`analisi_8h` arriva ogni otto ore), un
+tag di un gateway scollegato no.
 
 ### WebSocket real-time
 
 ```
-wss://{OPENEDGE_HOST}/ws/realtime
-Authorization: Bearer {TOKEN}
+wss://{OPENEDGE_HOST}/api/ws/realtime?organization_id={OPENEDGE_ORG_ID}
 ```
 
-Ogni messaggio:
+Autenticazione: l'header `Authorization: Bearer {TOKEN}`, oppure, da un
+browser, il token come secondo sottoprotocollo
+(`new WebSocket(url, ["bearer", token])`). L'organizzazione è quella del
+token; il parametro serve solo a un amministratore globale.
+
+Un messaggio per ogni valore che arriva da un tag dell'organizzazione:
 ```json
-{
-  "tag_id": 42,
-  "value": 43.1,
-  "quality": 0,
-  "timestamp": "2026-06-13T18:43:01Z",
-  "org_id": 1
-}
+{"tag_id": 6, "org_id": 1, "v": 1.0647, "ts": 1798108339337, "q": 0}
 ```
 
 ### Unified Namespace e Sparkplug B
@@ -250,31 +263,226 @@ una scrittura API (`sparkplug:org-{id}`). Dettagli: docs/adr/0002-sparkplug-on-e
 
 ## 5. Storico (Historian)
 
-### Statistiche aggregate
+Che cosa è stato un tag nel passato, quanto è durato, quanto fa in totale, in
+file, e come viene salvato. Dettagli: `docs/modules/HISTORIAN.md`; ogni
+parametro: `docs/reference/API.md`, *Storico*.
 
-```
-GET /api/history/stats?tag_id=42&from=2026-06-12T00:00:00Z&to=2026-06-13T00:00:00Z&interval=1h
+Le regole da sapere prima di leggere un numero:
+
+- **Un valore vale fino al successivo.** Lo storico salva i cambiamenti, non
+  ogni lettura: poche righe non sono pochi dati. Una lettura ogni otto ore
+  dice quanto valeva il tag per otto ore.
+- **Le medie pesano il tempo.** Mai fare la media delle letture scaricate: con
+  dati salvati al cambiamento è sbagliata. Chiedere `average` al server.
+- **Un buco è un buco.** Da una lettura cattiva o da un gateway scollegato in
+  poi il valore non è noto (`null`): non è zero, non si unisce con una linea,
+  non entra nelle medie. `percent_good` dice quanta parte del periodo è nota:
+  sotto 100, dirlo insieme al numero.
+- **Un contatore si chiede con `increase`**, non con massimo meno minimo:
+  riconosce azzeramenti e giri del registro. Una potenza diventa energia con
+  `integral` (valore × ore). Le ore di marcia sono il tempo nello stato, da
+  `/analysis`.
+- **Gli orari sono dell'impianto.** `today`, `yesterday`, giorni e mesi sono
+  del suo calendario; una data senza fuso è ora locale dell'impianto. Le
+  risposte hanno millisecondi dall'epoca e il fuso in `tz`.
+
+### Letture e valori a intervalli
+
+```bash
+# un valore all'ora di oggi: media nel tempo, estremi, quanto è noto
+curl -s "$OPENEDGE_URL/api/history/query?tag_ids=1,9&start=today&interval=1h&functions=average,min,max,percent_good" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"
+
+# le letture come sono state salvate, con la qualità
+curl -s "$OPENEDGE_URL/api/history/query?tag_ids=2&start=now-7d&mode=raw" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"
+
+# consumo al giorno di un contatore, nell'ultimo mese
+curl -s "$OPENEDGE_URL/api/history/query?tag_ids=4&start=now-1mo&interval=1d&functions=increase" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"
 ```
 
-Risposta:
+Risposta (`mode=raw`: una colonna `value`; con `interval` una colonna per
+funzione, `average`, `min`, …):
 ```json
-[
-  {
-    "bucket": "2026-06-12T10:00:00Z",
-    "avg": 41.2,
-    "min": 38.0,
-    "max": 45.7,
-    "sample_count": 360
-  }
-]
+{
+  "start": 1797503280000, "end": 1798108080000, "now": 1798108080000, "tz": "Europe/Rome",
+  "series": [{
+    "id": 2, "name": "analisi_8h", "path": "Sede / Reparto / lab", "data_type": "REAL", "unit": "mg/l",
+    "line": "linear", "mode": "raw", "source": "raw",
+    "times": [1797985757195, 1798014557195, 1798043357195],
+    "columns": {"value": [7.9, null, 7.44]},
+    "quality": [0, 2, 0],
+    "before": {"time": 1797956957195, "value": 8.14, "quality": 0},
+    "known_until": 1798108080000
+  }]
+}
 ```
 
-### Export CSV
+| Parametro | |
+|---|---|
+| `tag_ids` | fino a 50, separati da virgole |
+| `start`, `end` | `now-8h`, `today`, `yesterday`, `today-7d`, `now-1mo`, `2026-12-24`, `2026-12-24 18:00`, RFC 3339 (nell'indirizzo il `+` è `%2B`). Senza: le ultime 24 ore. La fine è esclusa |
+| `mode` | `auto` (senza niente: le letture se sono poche, altrimenti intervalli per un grafico di `points` punti), `raw`, `interval` |
+| `interval` | `30s`, `15m`, `1h`, `8h`, `1d`, `1w`, `1mo`, `1y` |
+| `functions` | `average` `min` `max` `range` `stddev` `first` `last` `delta` `increase` `integral` `count` `percent_good` `sample_average` |
+| `limit` | per `raw`: letture per tag, 10.000 se non detto, 100.000 al massimo |
+| `line` | `linear` o `step`: come si va da una lettura all'altra, al posto di quello del tag |
+| `tz` | un altro fuso IANA |
 
+**Quando quale.** `interval` per ogni numero da riferire, confrontare,
+sommare o mettere in tabella: un'ora, un turno, un giorno. `raw` quando conta
+la singola lettura: che cosa è arrivato e quando, un'analisi di laboratorio,
+un cambio di stato, la qualità, un transitorio di pochi minuti. Mai `raw` su
+periodi lunghi per poi calcolare: è più lento e il conto viene sbagliato.
+
+**Tag con dati rari** (una lettura ogni otto ore, ogni giorno). Con
+`mode=raw` si vedono le letture vere; `before` è l'ultima prima del periodo,
+quindi un periodo senza letture ha comunque un valore; una media oraria di
+quel tag è il valore tenuto (o la retta, se è una misura), non un'assenza di
+dati. Per sapere se trasmette ancora, `/range` e lo storage (sotto).
+
+- `quality` manca quando tutte le letture sono buone; i testi di un tag
+  STRING sono in `texts`.
+- `source`: che cosa è stato letto (`raw`, o le sintesi `1m`, `1h`, `1d`).
+- `truncated: true` e `next`: ci sono altre letture; ripetere con `start` = `next`.
+- `known_until`: fin dove il valore è noto.
+
+### Statistiche di un periodo
+
+```bash
+curl -s "$OPENEDGE_URL/api/history/analysis?tag_ids=1,3&start=yesterday&end=today" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"
+
+# con una soglia scelta: quanto tempo sopra 70
+curl -s -X POST "$OPENEDGE_URL/api/history/analysis" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  -d '{"tag_ids":[1],"start":"yesterday","end":"today","limits":{"1":[{"name":"caldo","value":70,"above":true}]}}'
 ```
-GET /api/reports/history.csv?gateway_id=2&from=...&to=...
-GET /api/reports/alarms.csv?from=...&to=...
+
+Per ogni tag: letture buone, cattive, incerte; secondi noti e `percent_good`;
+silenzio più lungo; media, deviazione e percentili pesati nel tempo; minimo e
+massimo con il loro istante; variazione, incremento, integrale; pendenza
+oraria; tempo e numero di volte in ogni stato (`states`: le ore di marcia di
+una pompa); tempo oltre ogni soglia di allarme del tag; tra più tag,
+`correlations` con il ritardo a cui si somigliano di più. Un'analisi risponde
+a "com'è andata ieri": una chiamata, senza scaricare letture.
+
+### File CSV ed Excel
+
+```bash
+curl -s -o ieri.csv --max-time 900 \
+  "$OPENEDGE_URL/api/history/export?tag_ids=1,9&start=yesterday&end=today&lang=it" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"
+
+curl -s -o dicembre.xlsx --max-time 900 \
+  "$OPENEDGE_URL/api/history/export?tag_ids=1,9&start=2026-12-01&end=2027-01-01&interval=1h&functions=average,min,max&format=xlsx&lang=it" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"
 ```
+
+Serve il permesso `can_export_data`. Fino a 200 tag; al massimo 5.000.000 di
+righe in CSV, 1.000.000 in Excel. `lang=it` è il CSV che Excel in italiano apre
+con un doppio clic (punto e virgola, virgola decimale); `layout` = `long` (una
+riga per lettura) o `wide` (una colonna per tag); `labels=false` per i numeri
+al posto dei nomi degli stati. Il file arriva solo quando è pronto per
+intero: per i grandi passano minuti senza un byte, il client deve aspettare.
+Da un agente: non scaricare file per leggerli, chiedere `/query` o
+`/analysis`; il file è per la persona.
+
+### Che dati ci sono, interruzioni, note
+
+```bash
+curl -s "$OPENEDGE_URL/api/history/range?tag_ids=1,2" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"      # prima e ultima lettura di ogni tag
+curl -s "$OPENEDGE_URL/api/history/events?start=today-7d&tz=Europe/Rome" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"      # gateway scollegati e tornati: il perché di quasi tutti i buchi
+curl -s "$OPENEDGE_URL/api/history/notes?start=today-30d&tz=Europe/Rome&tag_ids=9" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"      # che cosa è successo, scritto dalle persone
+curl -s -X POST "$OPENEDGE_URL/api/history/notes" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  -d '{"start":1798066800000,"tag_id":9,"body":"Filtro cambiato"}'    # end per un periodo; senza tag_id riguarda tutto l'impianto
+```
+
+`PUT` e `DELETE /api/history/notes/{id}`: l'autore o un amministratore. Prima
+di spiegare un'anomalia si leggono eventi e note dello stesso periodo.
+
+### Come viene salvato un tag
+
+```bash
+curl -s "$OPENEDGE_URL/api/history/storage?q=temperatura" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"
+curl -s -X PUT "$OPENEDGE_URL/api/history/storage" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  -d '{"tag_ids":[9],"mode":"change","deadband":0.2,"min_interval_ms":1000}'   # admin: si scrive solo ciò che cambia
+```
+
+La `GET` (anche con `tag_ids`, `gateway_id`, `limit`, `offset`) dà per ogni
+tag le impostazioni, le letture salvate nelle ultime 24 ore e l'ora
+dell'ultima. La `PUT` vale per un massimo di 1000 tag, tutti o nessuno,
+subito, senza riavvii; quello che è già salvato non cambia.
+
+| Segnale | Impostazione consigliata |
+|---|---|
+| Misura (temperatura, pressione, livello) | `change` con banda morta pari alla precisione dello strumento, nell'unità del tag |
+| Stato, booleano, contatore | `change` senza banda morta; un contatore che conta di continuo, anche `min_interval_ms` 10.000–60.000 |
+| Dato raro (analisi, pesata, lettura a turno) | `all`: ogni messaggio è un fatto |
+| Segnale veloce (vibrazione, corrente, 100 ms) | `interval` con `min_interval_ms` 1000: un campione al secondo |
+
+`max_interval_s`: anche se nulla cambia, una lettura viene salvata dopo questo
+tempo (`null` = il valore dell'installazione, 600 s; 0 = mai). Meglio non
+metterlo a 0 su una misura: è la prova che lo strumento era vivo.
+`historize: false` smette di salvare: chiederlo sempre alla persona.
+`trend_line` = `step` per un setpoint REAL, `linear` per una misura che arriva
+come intero.
+
+Il valore dell'installazione lo cambia solo un amministratore globale, e vale
+per i tag che non ne hanno uno proprio: `PUT /api/system/settings` con
+`{"historian_max_interval_s": 300}` (secondi, 0 = mai, al massimo un anno).
+
+### Viste salvate del trend
+
+```bash
+curl -s "$OPENEDGE_URL/api/trend-views" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG"
+curl -s -X POST "$OPENEDGE_URL/api/trend-views" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  -d '{"name":"Forno 1","query":"pens=1,9&range=8h&live=1"}'           # 409 name_taken se il nome esiste; "replace": true la sostituisce
+```
+
+`query` è l'indirizzo della pagina **Trend** dopo il `?`: `{OPENEDGE_URL}/trend?pens=1,9&range=8h`
+è anche il collegamento da dare a una persona. Con `{"id": 7, "name": "Forno A"}`
+la vista cambia nome e tiene le sue penne. `DELETE /api/trend-views/{id}`: l'autore
+o un amministratore, come per il nome.
+
+### Errori
+
+Il corpo è `{"error": "…", "code": "…"}`. In `query`, `analysis`, `export`,
+`range` e `notes` un parametro sconosciuto è un errore; `events`, `storage` e
+`trend-views` lo ignorano: controllare che i nomi siano quelli scritti qui.
+
+| Codice | HTTP | Che cosa fare |
+|---|---|---|
+| `bad_request` | 400 | il testo dice quale parametro |
+| `tag_count` | 400 | nessun tag, o più di 50 (200 per i file) |
+| `time_zone`, `period` | 400 | fuso inesistente; orario illeggibile, o fine prima dell'inizio |
+| `too_many_intervals` | 400 | intervallo più lungo o periodo più breve |
+| `tags_not_found` | 403 | tag inesistenti o di un'altra organizzazione, elencati in `tag_ids` |
+| `too_much` | 422 | troppi valori: meno tag, periodo più breve, un intervallo |
+| `file_too_big` | 422 | `rows` e `max` dicono quante righe: un intervallo, o meno tag |
+| `not_kept` | 422 | le letture di quel periodo non si conservano più, `since` dice da quando ci sono: chiedere il file con l'intervallo indicato in `interval`, o più lungo |
+| `busy` | 503 | altri file in preparazione: riprovare dopo `Retry-After` |
+
+Un token di sola lettura (`openedge:read`) basta per tutto ciò che legge:
+`query`, `analysis` ed `export` anche in `POST`.
+
+CLI: `openedge history query|stats|export|range|events|notes|storage`,
+`openedge trends list|show|save|rename|delete|data`,
+`openedge settings history-max-interval`. Tool MCP: `query_history`,
+`analyze_history`, `export_history`, `get_history_range`,
+`list_history_events`, `list_trend_notes`, `save_trend_note`,
+`delete_trend_note`, `get_storage_settings`, `set_storage_settings`,
+`set_history_max_interval`, `list_trend_views`, `get_trend_view`, `save_trend_view`, `delete_trend_view`,
+`get_trend_data`.
 
 ### Report programmati (PDF + Excel per email)
 
@@ -283,8 +491,10 @@ generati su un periodo (`day`/`week`/`month`/`custom`, `offset` -1 = quello
 appena concluso) nel fuso dell'organizzazione o del sito, anche per fascia
 oraria (`"calendar": "it-arera-f123"` = F1/F2/F3, o un calendario
 dell'organizzazione `calendar:<id>`). Aggregati: `avg min max last sum count
-delta integral` — `delta` è il consumo di un contatore (kWh, pezzi),
-`integral` l'integrale orario di una potenza (kW → kWh). Programmazioni cron
+delta integral`, calcolati nel tempo come lo storico: `avg` pesa quanto è
+durato ogni valore, `delta` è il consumo di un contatore (kWh, pezzi) dai
+registri ai due estremi, azzeramenti compresi, `integral` l'integrale orario
+di una potenza (kW → kWh). Programmazioni cron
 (5 campi, nel fuso della programmazione), archivio, invio per email (allegati,
 o link firmato che scade sopra la soglia). Editing e "genera ora" richiedono
 `can_manage_reports` (gli admin ce l'hanno). Dettagli: `docs/modules/REPORTS.md`.
@@ -364,6 +574,10 @@ GET  /api/energy/co2?year=2026                   # Scope 1 e 2; /co2/export?form
 POST /api/energy/backfill {"from":"2026-01-01","to":"2026-11-30"}
 ```
 
+`coverage` (da 0 a 1) è la parte del periodo di cui si conoscono i valori: sotto
+0,95 va detta accanto al totale, che è solo quello della parte nota. Bilanci
+idrici e impianti FV danno `null` dove non c'è un dato: non è zero.
+
 MCP: `list_meters`, `save_meter`, `get_energy_balance`, `list_enpis`, `get_enpi`,
 `list_energy_baselines`, `save_energy_baseline`, `get_baseline_cusum`, `get_peak_forecast`,
 `list_energy_peaks`, `get_co2_inventory`, `list_energy_tariffs`, `save_energy_tariff`,
@@ -387,7 +601,7 @@ GET  /api/alarms/oncall/now                                                  # c
 GET|POST /api/alarms/escalation-policies, /api/alarms/oncall/schedules       # configurazione (admin)
 ```
 
-CLI: `openedge alarms console|ack --comment|shelve|unshelve|show|kpi|oncall`.
+CLI: `openedge alarms console|ack|shelve|unshelve|show|kpi|oncall` (il commento: `openedge alarms ack 45 --comment "…"`).
 Tool MCP: `list_alarms_by_state`, `get_alarm_details`, `acknowledge_alarms`, `shelve_alarms`,
 `unshelve_alarms`, `get_alarm_kpis`, `get_oncall_now`. Prima di confermare, leggi
 `comment_required` della riga: se è vero serve un commento.
@@ -533,15 +747,35 @@ GET /api/i3x/v1/alarms/history   # storico
 GET /api/aiops/summary?hours=24
 ```
 
-Ritorna: conteggio tag attivi, avg/min/max per tag, conteggio allarmi per severity, totale gateway online/offline.
+`{org_id, org_name, period_hours, generated_at, active_alarms_count,
+critical_alarms_count, total_gateways_count, tags[]}`; per ogni tag `alias`,
+`unit`, `gateway_name`, `site_name`, `avg_value` (pesata nel tempo),
+`min_value`, `max_value`, `coverage` (percentuale del periodo con un valore:
+sotto 100, dirlo), `sample_count`, `alarm_count`, `last_value`, `last_quality`
+(0 buona, 1 incerta, 2 cattiva da `last_at`) e `last_at`. `null` = nel periodo
+non si sa nulla.
+`sample_count` conta le letture salvate: poche letture non sono poca
+informazione, un valore fermo ne scrive poche. Per un solo tag, o per un
+numero da mettere in un documento, usare `/api/history/analysis` (§5).
 
-### Anomaly detection (Z-score)
+### Anomalie
 
 ```
 GET /api/aiops/anomalies?tag_id=42&window_hours=168&baseline_days=30
 ```
 
-Ritorna: campioni con `z_score >= 2.5` (anomalie) nella window.
+`{tag_id, tag_alias, unit, status, note, intervals, baseline: {intervals,
+usual: {average: {median, spread}, …}}, anomaly_count, anomalies[]}`: media,
+minimo e massimo di ogni ora (di un contatore, quanto è salito) contro quelli
+abituali delle ore dei `baseline_days` precedenti (7–365; `window_hours` 1–720).
+Un'anomalia ha `bucket` (l'ora), `statistic` (`average`, `min`, `max`,
+`increase`), `value`, `usual`, `z_score` (`null` se il valore abituale non è mai
+cambiato) e `direction` (`high`, `low`).
+
+`status` va letto per primo: solo `ok` con `anomalies` vuoto vuol dire "nessuna
+anomalia". `no_data`, `not_enough_data` e `not_applicable` (testi e stati) non
+sono una buona notizia: riferire `note`. Prima di chiamarla guasto, guardare le
+note del trend e gli eventi dei gateway dello stesso periodo (§5).
 
 ### Alarm digest
 
@@ -549,7 +783,9 @@ Ritorna: campioni con `z_score >= 2.5` (anomalie) nella window.
 GET /api/aiops/alarms/digest?hours=24
 ```
 
-Ritorna: raggruppamento allarmi per severity con conteggio e lista eventi.
+`{period_hours, total_fired, still_active, cleared, by_severity:
+{critical, warning, info}, alarms[], truncated}`. Con `truncated: true` i
+conteggi sono di tutti gli allarmi, l'elenco solo degli ultimi.
 
 ### Previsioni dei tag
 
@@ -599,7 +835,9 @@ con previsione `ok`, `periods[]` = totali a fine `shift` (se un turno è attivo)
 `extrapolated` se oltre l'orizzonte (dirlo: "stima al ritmo attuale").
 `GET /api/forecast/oee`: per profilo OEE l'OEE previsto a fine turno (o giorno)
 con `availability`, `performance`, `quality` (stessa formula della pagina OEE),
-`produced`, `good`, `missing` (ingressi senza previsione, contati 100%: dirlo).
+`produced`, `good`, `planned_hours` (tempo pianificato del periodo), `missing`
+(ingressi senza previsione affidabile, lasciati fuori dal calcolo: dirlo;
+`planned_time` = niente in programma, nessun OEE).
 
 **Settimane e mesi avanti**: due domande su un tag o un contatore di energia,
 senza scegliere un modello. `reach` = quando arriva a un valore (serbatoio
@@ -676,30 +914,39 @@ previsti anche insieme (motore `timestral-asset`), tenuto solo dove fa meglio.
 GET /api/oee/profiles
 ```
 
-### Calcolo OEE per profilo
+### L'OEE di adesso
 
 ```
-GET /api/oee/{profile_id}/calculate?from=2026-06-12T06:00:00Z&to=2026-06-12T14:00:00Z
+GET /api/oee        → {"mode": "profiles", "profiles": [{"profile_id": 1, "name": "Linea 1", "snapshot": {…}}], "rollup": {…}}
 ```
 
-Risposta:
-```json
-{
-  "profile_id": 1,
-  "oee": 78.5,
-  "availability": 92.0,
-  "performance": 88.2,
-  "quality": 96.7,
-  "planned_min": 480,
-  "downtime_min": 38.4
-}
+Ogni profilo sulla sua finestra (`window_minutes`) che finisce adesso, e tutte
+le linee insieme (`rollup`). Nello `snapshot`: `oee`, `availability`,
+`performance`, `quality` in percento (`null` = non noto, non zero), da dove
+viene ciascuno (`availability_source`, … : `tag`, `values`, `alarms`, `none` =
+niente per misurarlo), `pieces_produced`, `pieces_good`, `pieces_checked` (i
+pezzi di cui si conosce l'esito: la qualità è su questi), `planned_minutes`,
+`coverage` (percentuale del tempo pianificato di cui si sa se la linea era in
+marcia: sotto 100, dirlo), `unplanned` (nessun turno: nessun OEE).
+
+Il conto è nel tempo, come lo storico (§5): disponibilità = tempo in marcia /
+tempo pianificato di cui si sa qualcosa; prestazione = tempo che i pezzi
+richiedono al ritmo di riferimento / tempo in marcia; qualità = pezzi buoni /
+pezzi controllati. I pezzi sono la crescita del contatore, azzeramenti compresi.
+
+### Storico OEE (ora, giorno, turno) e perdite
+
+```
+GET /api/oee/history-v2?profile_id=1&from=2026-12-01&to=2026-12-08&bucket=day   # hour | day | shift; senza profile_id: tutte le linee
+GET /api/oee/by-shift?profile_id=1&from=2026-12-01&to=2026-12-08
+GET /api/oee/loss-tree?profile_id=1&from=2026-12-01&to=2026-12-08               # le perdite, dalla più grande
+GET /api/oee/profiles/1/reliability?from=2026-12-01&to=2026-12-08               # MTBF, MTTR
+POST /api/oee/recompute {"from":"2026-11-01","to":"2026-12-01"}                 # rifà lo storico (admin, al massimo 31 giorni)
 ```
 
-### Storico OEE (rollup orario/giornaliero/turno)
-
-```
-GET /api/oee/history?profile_id=1&bucket_size=hour&from=...&to=...
-```
+Il server rifà da sé ogni ora le ultime 48 ore. Per i giorni più vecchi, dopo
+aver corretto un profilo, un turno o un fermo: `openedge oee recompute --from
+2026-11-01 --to 2026-12-01`, o il tool `recompute_oee_history`.
 
 ---
 
@@ -1149,7 +1396,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDG
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/haccp/deviations?status=open"
 ```
 
-CLI: `openedge compliance status|verify|audit|export|anchor|anchors|signing-key|signatures|signature-actions|signature-action-set|access-reviews|retention …|proofs|proof-verify|validation-pack|haccp …`
+CLI: `openedge compliance status|verify|audit|export|anchor|anchors|signing-key|signatures|signature-actions|signature-action-set|access-reviews|retention|proofs|proof-verify|validation-pack|haccp`
 (`compliance verify` esce con 3 se la catena è rotta). MCP (sola lettura):
 `verify_audit_chain`, `list_audit_trail`, `list_signatures`,
 `list_signature_actions`, `get_haccp_status`, `list_haccp_deviations`,
@@ -1223,7 +1470,8 @@ MCP: `list_fdd_rules`, `list_fdd_equipment`,
 `create_fdd_equipment`, `list_fdd_faults`, `create_work_order_from_fault`,
 `replay_fdd_rules`, `list_bookings`, `save_booking`, `list_resources` (con
 `resource` o `resource_id`: il suo piano), `set_resource_mode`,
-`get_resource_charges`, `get_resource_savings`, `get_resource_kpis`,
+`get_resource_charges`, `get_resource_savings`, `get_resource_kpis` (con
+`energy_coverage` e `availability_coverage`, da 0 a 1: di quanto periodo si sa),
 `list_work_orders`, `create_work_order`,
 `act_on_work_order`, `list_cmms_assets`, `list_spare_parts`, `get_cmms_kpis`.
 Sul namespace: `…/{machine}/_faults` (retained), `…/_events/fault`,
@@ -1564,6 +1812,10 @@ curl -s "$OPENEDGE_URL/api/gateways/9/telecontrol/points" -H "Authorization: Bea
 curl -s -X POST "$OPENEDGE_URL/api/gateways/9/telecontrol/import" -d '{"all":true}' -H "Content-Type: application/json" -H "Authorization: Bearer $OPENEDGE_TOKEN" -H "X-Organization-ID: $OPENEDGE_ORG_ID"
 ```
 
+MCP: `interrogate_telecontrol_station` (chiede alla stazione tutta la sua
+immagine), `list_telecontrol_points` (collegamento e punti che la stazione ha
+mandato, con qualità, causa e tempo di origine), `import_telecontrol_points`.
+
 Pacchetto Utility (moduli `grid`, `water`, `renewables`, attivi di default;
 spenti → 403 `module_disabled`):
 
@@ -1574,7 +1826,7 @@ spenti → 403 `module_disabled`):
 | Impianti FV: Performance Ratio IEC 61724, produzione specifica, disponibilità; sezione di report `pv_performance` | `/api/utility/pv/plants…/performance` | `list_pv_plants`, `create_pv_plant`, `get_pv_performance` |
 | SunSpec su Modbus: catena dei modelli a 40000, import con fattori di scala | `POST /api/gateways/:id/sunspec/discover`, `GET …/sunspec`, `POST …/sunspec/import` | `discover_sunspec`, `list_sunspec_models`, `import_sunspec_points` |
 
-CLI: `openedge utility sites|water …|pv …|sunspec …`,
+CLI: `openedge utility sites|water|pv|sunspec`,
 `openedge gateways telecontrol interrogate|points|import`. Nei sinottici:
 simboli unifilari IEC 60617 (interruttore, sezionatore, trasformatore,
 sbarra, linea, misura) colorati per stato (in tensione, fuori tensione,
@@ -1615,10 +1867,40 @@ l'agente non lo fa.
 
 ---
 
+## 15d. Interblocchi e sequenze (docs/modules/SEQUENCES.md)
+
+Modulo `sequences`. **Non è un sistema di sicurezza**: è supervisione, agisce
+attraverso le scritture della piattaforma.
+
+- Un **interblocco** protegge un tag comandabile: i permissivi devono essere
+  tutti veri perché passi una scrittura diversa dal valore sicuro (altrimenti
+  409 `interlock_blocked`, con le condizioni false); uno scatto scrive il
+  valore sicuro e apre un allarme, e con la ritenuta resta finché un operatore
+  non fa reset.
+- Una **sequenza** è un elenco di passi (scritture, ritardi, attese di una
+  condizione, conferme dell'operatore) che avvia o ferma un impianto.
+
+```
+GET  /api/interlocks                    # stato: healthy, tripped, latched; condizioni; bypass in corso
+GET  /api/interlocks/{id}               # condizioni valutate adesso, registro
+GET  /api/sequences                     # passi, esecuzioni in corso, ultima esecuzione
+POST /api/sequences/{id}/start          # permesso di scrivere i tag
+POST /api/sequences/{id}/abort
+```
+
+MCP: `list_interlocks`, `get_interlock`, `list_sequences`, `get_sequence_run`,
+`send_sequence_command` (avvia o interrompe: comanda l'impianto, chiedere
+conferma alla persona). Reset e bypass di un interblocco sono dell'operatore:
+l'agente non li fa. CLI: `openedge interlocks list|show|events|reset|bypass|unbypass`,
+`openedge sequences list|show|start|abort|hold|resume|confirm|run|runs`.
+
+---
+
 ## 16. Tag Shadows (Digital Twin)
 
 Il shadow è l'ultimo valore noto di un tag — disponibile anche quando l'edge è offline.
-Fonte: `"live"` = edge online; `"historic"` = edge offline, dato da DB.
+Fonte: `"live"` = l'ultimo valore arrivato; `"historic"` = non arriva più nulla, il valore
+viene dallo storico.
 
 ### Shadow di un singolo tag
 
@@ -1628,40 +1910,29 @@ GET /api/tags/{tag_id}/shadow
 
 Risposta:
 ```json
-{
-  "tag_id": 42,
-  "value": 41.2,
-  "quality": 192,
-  "timestamp": "2026-06-20T09:58:00Z",
-  "source": "live"
-}
+{"tag_id": 42, "value": 41.2, "quality": 0, "ts": 1798108367924, "source": "live"}
 ```
+
+`ts` in millisecondi; `quality` 0 buona, 1 incerta, 2 cattiva (§4). Un valore
+`historic` non è mai buono: è l'ultimo che si conosce, e `ts` dice da quando.
+`value` è un numero, o il testo di un tag STRING.
 
 ### Shadow batch (tutti i tag di un gateway)
 
 ```
-GET /api/tags/shadows?gateway_id=2
+GET /api/tags/shadows?gateway_id=2        # senza gateway_id: tutta l'organizzazione
 ```
 
 Risposta:
 ```json
 [
-  {
-    "tag_id": 42,
-    "value": 41.2,
-    "quality": 192,
-    "timestamp": "2026-06-20T09:58:00Z",
-    "source": "live"
-  },
-  {
-    "tag_id": 43,
-    "value": 1,
-    "quality": 192,
-    "timestamp": "2026-06-20T08:00:00Z",
-    "source": "historic"
-  }
+  {"tag_id": 42, "value": 41.2, "quality": 0, "ts": 1798108367924, "source": "live"},
+  {"tag_id": 43, "value": 1, "quality": 1, "ts": 1797812506000, "source": "historic"}
 ]
 ```
+
+`source: "unknown"`, con `value: null` e `ts: 0`: il tag non ha mai avuto un valore
+(la `quality` 0 di quella riga non dice niente).
 
 ---
 
@@ -1752,7 +2023,7 @@ Permessi aggiuntivi rispetto ai ruoli base (admin/user):
 |------|-------------|
 | `can_write_tags` | Può scrivere valori sui tag |
 | `can_ack_alarms` | Può acknowledger gli allarmi |
-| `can_export_data` | Può esportare CSV storico |
+| `can_export_data` | Può esportare lo storico (CSV, Excel), gli allarmi e l'OEE |
 | `can_manage_recipes` | Può gestire ricette |
 | `can_manage_shifts` | Può gestire turni |
 | `can_view_audit` | Può vedere l'audit log |
@@ -1781,7 +2052,7 @@ PUT /api/users/{user_id}/permissions
 
 Il core è sempre attivo; i pacchetti verticali — Produzione (`oee`,
 `shifts`, `recipes`, `maintenance`, `kpis`), Edifici/BMS (`equipment`,
-`schedules`), Analisi avanzata (`forecast`), `schedules`), Analisi avanzata (`forecast`), Sicurezza OT e NIS2 (`assessment`, `ot_assets`, `ot_zones`, `nis2_incidents`, `nis2_registers`, `siem_export`) — si accendono per organizzazione
+`schedules`), Analisi avanzata (`forecast`), Sicurezza OT e NIS2 (`assessment`, `ot_assets`, `ot_zones`, `nis2_incidents`, `nis2_registers`, `siem_export`) — si accendono per organizzazione
 (global admin). Una chiamata, un comando o un tool di un modulo spento
 risponde 403 con `"code": "module_disabled"`: dire all'utente che il modulo è
 spento per la sua organizzazione, non che non ci sono dati.
@@ -1825,7 +2096,7 @@ openedge login --url https://app.yourdomain.com
 # Organizzazioni
 openedge orgs list
 openedge orgs get 1
-openedge orgs invite --email user@example.com --org 1
+openedge orgs invite 1 --email user@example.com [--role admin]
 
 # Gateway
 openedge gateways list [--org 1]
@@ -1840,10 +2111,26 @@ openedge tags release 42                          # rilascia un comando BACnet
 
 # Tag
 openedge tags list [--gateway 2]
-openedge tags get 42
-openedge tags write 43 --value 1
-openedge tags history 42 --from 2026-06-19T00:00:00Z --to 2026-06-20T00:00:00Z
+openedge tags get temperatura                     # per nome, numero o percorso ("Sede / Reparto / plc1 / temperatura")
+openedge tags write 43 1
 openedge tags shadows [--gateway 2]
+
+# Storico (§5)
+openedge history query temperatura --start today --interval 1h --functions average,max,percent_good
+openedge history query analisi_8h --start now-7d                      # le letture come sono state salvate
+openedge history stats temperatura --start yesterday --end today --above 70
+openedge history export temperatura livello --start yesterday --end today --lang it -o ieri.csv
+openedge history range analisi_8h                                     # prima e ultima lettura
+openedge history events --start now-7d                                # gateway collegati e no
+openedge history notes add "Cambiato il filtro" --tag temperatura --at "2026-12-24 08:30"
+openedge history storage list --gateway 1                             # modo, banda morta, letture al giorno, ultima lettura
+openedge history storage set temperatura --mode change --deadband 0.2 # (admin)
+openedge trends save "Forno 1" temperatura livello --range 8h --live
+openedge trends list
+openedge trends data "Forno 1"                                        # i valori delle penne della vista
+openedge trends rename "Forno 1" "Forno A"
+openedge settings history-retention                                   # giorni conservati (admin globale)
+openedge settings history-max-interval                                # ogni quanto si salva un valore fermo (admin globale)
 
 # Allarmi
 openedge alarms list [--active] [--severity critical]
@@ -1851,8 +2138,8 @@ openedge alarms ack 45
 
 # Fleet
 openedge fleet status
-openedge fleet restart --org 1
-openedge fleet update --org 1 --version v2.1.0
+openedge fleet restart 1
+openedge fleet update 1 --version v2.1.0
 
 # AI-Ops
 openedge aiops summary [--hours 24]
@@ -1909,8 +2196,14 @@ openedge system notifications    # consegne di ogni canale: in coda, inviate, fa
 | `--token` | `OPENEDGE_TOKEN` | JWT token (override config file) |
 | `--org` | `OPENEDGE_ORG_ID` | Organization ID |
 | `--json` | — | Output JSON grezzo invece di tabella |
+| `--insecure` | `OPENEDGE_INSECURE=true` | Non controlla il certificato TLS (on-prem con certificato proprio) |
 
-**Priority**: env vars → CLI flags → `~/.openedge/config.json`
+**Precedenza**: flag → variabili d'ambiente → `~/.openedge/config.json`.
+
+Gli errori vanno su stderr, una volta sola; il codice di uscita è 0 se tutto è
+andato bene, 1 per un errore di OpenEdge o di rete, 2 per un comando scritto
+male. Con `--json` l'uscita è la risposta dell'API, intatta: per uno script è
+la forma giusta.
 
 ---
 
@@ -1918,14 +2211,14 @@ openedge system notifications    # consegne di ogni canale: in coda, inviate, fa
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 332 tool su entrambi i trasporti.
+client remoto. Gli stessi 348 tool su entrambi i trasporti.
 
 Per default (code mode) il server offre solo due tool,
-`search` ed `execute`, invece dei 332: l'agente cerca le operazioni che gli
+`search` ed `execute`, invece di uno per operazione: l'agente cerca le operazioni che gli
 servono e le chiama da uno script JavaScript (`openedge.call(nome, args)`),
-che filtra i dati sul server. Pesa circa 650 token invece di 50.000.
+che filtra i dati sul server. Pesa circa 650 token invece di 55.000.
 `execute` è in sola lettura, salvo `--code-allow-writes`. Con `--mode tools`
-(o `OPENEDGE_MCP_MODE=tools`) tornano i 332 tool, uno per operazione.
+(o `OPENEDGE_MCP_MODE=tools`) ci sono i 348 tool, uno per operazione.
 Dettagli in `docs/reference/MCP.md`.
 
 ### Configurazione in Claude Code
@@ -1949,10 +2242,20 @@ Dettagli in `docs/reference/MCP.md`.
 
 Dopo la configurazione, Claude Code vede i due tool del code mode (`search`, `execute`) e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
-Con `"args": ["mcp", "--mode", "tools"]` vede invece i 332 tool nativi. I nomi qui sotto valgono in
+Con `"args": ["mcp", "--mode", "tools"]` vede invece i 348 tool nativi. I nomi qui sotto valgono in
 entrambi i casi: in code mode si chiamano da `execute` con `openedge.call(nome, argomenti)`.
 
-I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
+Uno script per `execute`: i tag di un gateway che nell'ultima ora sono stati
+noti per meno del 95 % del tempo.
+
+```js
+const stored = openedge.call('get_storage_settings', {gateway_id: 1}).tags.filter(t => t.historize);
+const hour = openedge.call('analyze_history', {tags: stored.slice(0, 50).map(t => t.tag_id), start: 'now-1h'});
+return hour.tags.filter(t => t.percent_good < 95).map(t => [t.name, t.percent_good]);
+```
+
+I tool che **leggono** hanno `readOnlyHint`: il client può usarli senza
+chiedere. Gli altri agiscono sull'impianto o lo **costruiscono**: gerarchia,
 gateway con il loro driver, tag, tipi definiti dall'utente e pagine sinottiche.
 Un agente può quindi mettere in servizio una linea da zero — sito, area,
 gateway Modbus, tipo «Motore», dieci istanze, pagina sinottica — senza toccare
@@ -1963,10 +2266,10 @@ l'interfaccia.
 | `list_organizations` | GET /api/organizations |
 | `list_gateways` | GET /api/gateways |
 | `list_tags` | GET /api/tags |
-| `get_tag_value` | GET /api/tags/{id}/current |
-| `write_tag_value` | PUT /api/i3x/v1/properties/tag-{id}/value |
-| `get_tag_history` | GET /api/history/stats |
+| `get_tag_value` | GET /api/tags/{id}/shadow |
+| `write_tag_value` | POST /api/tags/{id}/write |
 | `get_tag_shadows` | GET /api/tags/shadows |
+| `get_opcua_certificate` | GET /api/gateways/{id}/opcua-certificate |
 | `list_active_alarms` | GET /api/alarms/active |
 | `acknowledge_alarm` | POST /api/alarms/{id}/ack |
 | `list_alarms_by_state` | GET /api/alarms/console |
@@ -2014,6 +2317,26 @@ l'interfaccia.
 | `get_server_state` (amministratore globale; `what`: problems, backups, backup_files, schema, notifications) | GET /api/system/problems, /backup/status, /backup/catalog, /schema, /notifications/status |
 | `run_backup` (amministratore globale; parte e risponde subito, si segue con `get_server_state what=backups`) | POST /api/system/backup/run?async=1 |
 
+**Storico e trend** (§5). I tag si indicano per numero, nome o percorso. Le
+risposte hanno la qualità in parole (`good`, `uncertain`, `bad`), gli orari ISO
+con il fuso, e una dimensione limitata: quando qualcosa è stato accorciato lo
+dicono (`note`) e dicono come avere il resto. Mai calcolare a mano ciò che
+`functions` o `analyze_history` calcolano nel tempo.
+
+| Tool MCP | Equivalente REST |
+|----------|-----------------|
+| `query_history` | GET /api/history/query |
+| `analyze_history` (soglie con `above`, `below`) | GET /api/history/analysis |
+| `export_history` (CSV piccolo come testo; per i grandi dice come scaricarlo) | GET /api/history/export |
+| `get_history_range` | GET /api/history/range |
+| `list_history_events` | GET /api/history/events |
+| `list_trend_notes` / `save_trend_note` / `delete_trend_note` | GET / POST /api/history/notes, PUT / DELETE /api/history/notes/{id} |
+| `get_storage_settings` | GET /api/history/storage |
+| `set_storage_settings` (admin; `historize: false` solo dopo aver chiesto) | PUT /api/history/storage |
+| `set_history_max_interval` (admin globale: ogni quanto si salva un valore fermo, per tutti i tag che non hanno un `max_interval_s`) | PUT /api/system/settings |
+| `list_trend_views` / `get_trend_view` / `save_trend_view` (con `view` cambia il nome di una che c'è) / `delete_trend_view` | GET / POST /api/trend-views, DELETE /api/trend-views/{id} |
+| `get_trend_data` (i valori delle penne di una vista nel suo periodo) | GET /api/trend-views + /api/history/query |
+
 **Tag calcolati e regole** (docs/modules/CALCULATED_TAGS.md) — un tag calcolato è
 un'espressione sui tag dell'organizzazione (per alias, `t42` o
 `tag("Nome con spazi")`; finestre `integral(potenza, "15m")` in valore·ore,
@@ -2027,11 +2350,11 @@ salvarla; un ciclo di dipendenze è rifiutato (400 `dependency_cycle`).
 | Tool MCP | Equivalente REST |
 |----------|-----------------|
 | `list_calculated_tags` | GET /api/calculated-tags |
-| `create_calculated_tag` / `update_calculated_tag` / `delete_calculated_tag` | POST / PUT / DELETE /api/calculated-tags |
+| `create_calculated_tag` / `update_calculated_tag` / `delete_calculated_tag` | POST /api/calculated-tags, PUT / DELETE /api/calculated-tags/{id} |
 | `test_expression` | POST /api/calculated-tags/test |
 | `get_calculated_dependencies` | GET /api/calculated-tags/dependencies |
 | `list_rules` | GET /api/rules |
-| `create_rule` / `update_rule` / `delete_rule` | POST / PUT / DELETE /api/rules |
+| `create_rule` / `update_rule` / `delete_rule` | POST /api/rules, PUT / DELETE /api/rules/{id} |
 | `test_rule` | POST /api/rules/test |
 | `get_rule_events` | GET /api/rules/{id}/events |
 
@@ -2050,19 +2373,19 @@ salvarla; un ciclo di dipendenze è rifiutato (400 `dependency_cycle`).
 | `get_forecast_suggestions` (`tag_id` o `meter_id`) | GET /api/forecast/questions/suggestions |
 | `preview_forecast_question` (risponde senza salvare; `kind` si può omettere) | GET /api/forecast/questions/preview |
 | `list_forecast_questions` | GET /api/forecast/questions |
-| `save_forecast_question` (senza `question_id` salva; con, cambia solo i campi dati; `note` = limite tolto) | POST / PUT /api/forecast/questions |
+| `save_forecast_question` (senza `question_id` salva; con, cambia solo i campi dati; `note` = limite tolto) | POST /api/forecast/questions, PUT /api/forecast/questions/{id} |
 | `delete_forecast_question` | DELETE /api/forecast/questions/{id} |
 | `list_machines` | GET /api/forecast/assets |
 | `get_machine` | GET /api/forecast/assets/{id} |
-| `save_machine` (senza `machine_id` crea; con, cambia solo i campi dati) | POST / PUT /api/forecast/assets |
+| `save_machine` (senza `machine_id` crea; con, cambia solo i campi dati) | POST /api/forecast/assets, PUT /api/forecast/assets/{id} |
 | `delete_machine` | DELETE /api/forecast/assets/{id} |
 | `create_machines_from_gateways` | POST /api/forecast/assets/from-gateways |
 
 Prompt guidati: `forecast-review` (cosa è in arrivo, tag che usciranno dalle soglie, tag in degrado),
 `forecast-setup` (configura passo per passo, chiede conferma prima di scrivere).
 
-**OEE e perdite** (sola lettura). Il periodo è sempre inviato: senza `from`/`to`
-le ultime 24 ore. Una data senza ora vale come mezzanotte, quindi esclude quel
+**OEE e perdite**. Il periodo è sempre inviato: senza `from`/`to`
+le ultime 24 ore. Una data senza ora è la mezzanotte dell'impianto, quindi esclude quel
 giorno (per includere il 10 novembre: `to=2026-11-11`).
 
 | Tool MCP | Equivalente REST |
@@ -2071,6 +2394,7 @@ giorno (per includere il 10 novembre: `to=2026-11-11`).
 | `get_oee_by_shift` (`profile_id` facoltativo) | GET /api/oee/by-shift |
 | `get_loss_tree` (`profile_id` obbligatorio) | GET /api/oee/loss-tree |
 | `get_oee_reliability` (`profile_id` obbligatorio: MTBF, MTTR) | GET /api/oee/profiles/{id}/reliability |
+| `recompute_oee_history` (admin: rifà lo storico da `from` a `to`, al massimo 31 giorni per volta, dopo una correzione al profilo, ai turni o ai fermi) | POST /api/oee/recompute |
 
 **Calendario dell'impianto** — turni, manutenzioni, profili OEE (letti dalle
 previsioni e dalla pagina OEE). `save_*` senza `id` crea, con `id` cambia solo
@@ -2113,9 +2437,10 @@ Orari e tag si chiedono all'utente, non si inventano.
 ### Protocollo
 
 - JSON-RPC 2.0, su **stdio** (default) o su **HTTP** (`--http`)
-- stdio: framing `Content-Length`; accetta anche bare newline-delimited JSON
-  (per debug). Log su stderr, risposte su stdout.
-- Protocol version negoziata: `2025-06-18`, `2025-03-26`, `2024-11-05`
+- stdio: un messaggio JSON per riga (accetta in entrata anche il framing
+  `Content-Length`). Log su stderr, risposte su stdout.
+- Versioni del protocollo: `2026-07-28`, `2025-11-25`, `2025-06-18`,
+  `2025-03-26`, `2024-11-05`
 
 ### Server MCP remoto (`--http`)
 
@@ -2163,7 +2488,7 @@ Dettagli che contano:
 
 ```bash
 # stdio
-OPENEDGE_URL=http://localhost:8081 OPENEDGE_TOKEN=eyJ... openedge mcp &
+export OPENEDGE_URL=http://localhost:8081 OPENEDGE_TOKEN=eyJ... OPENEDGE_ORG_ID=1
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | openedge mcp
 
 # HTTP
@@ -2188,8 +2513,12 @@ quello che l'utente ha approvato.
 
 - Scope: `openedge:read` e `openedge:write`. Il **write è applicato** in
   `middleware.RequireAuth`: un token read-only prende 403 su POST/PUT/PATCH/DELETE.
-- I token da login con password non hanno lo scope claim e restano illimitati —
-  niente di esistente cambia comportamento.
+  Passano solo le POST che non scrivono: `/api/history/query`, `analysis` ed
+  `export`, `/api/calculated-tags/test`, `/api/rules/test`, le anteprime di
+  `/api/engineering` e di `/api/tenant-billing`, il link di un report, la
+  verifica di una prova di integrità.
+- I token da login con password non hanno lo scope claim: valgono quanto i
+  permessi dell'utente.
 - Access token 1 ora, refresh token 30 giorni con **rotazione**. Un codice o un
   refresh token riusato revoca tutti i token di quel client per quell'utente.
 - `OPENEDGE_PUBLIC_URL` va impostato in produzione: finisce nel documento di
@@ -2204,6 +2533,15 @@ quello che l'utente ha approvato.
 "Ci sono allarmi Critical attivi nell'organizzazione 2?"
 "Rileva anomalie sul tag Pressione_Rete (id=42) nell'ultima settimana"
 "Genera un digest degli allarmi delle ultime 24 ore"
+"Media, minimo e massimo della temperatura del forno per turno, ieri" (query_history: interval 8h)
+"Quante ore ha girato la pompa questa settimana, e quante volte è partita?" (analyze_history: tempo in ogni stato)
+"Quanto ha contato il contatore di energia ogni giorno di dicembre?" (query_history: interval 1d, functions increase)
+"Quanto tempo la pressione è rimasta sopra 6 bar da lunedì?" (analyze_history: above 6)
+"L'analisi di laboratorio arriva ancora? Quando è stata l'ultima?" (get_history_range)
+"Perché manca un pezzo di storico ieri notte?" (list_history_events, poi list_trend_notes)
+"Preparami il CSV della temperatura di ieri per Excel in italiano" (export_history, lang it)
+"Quali tag salvano più letture al giorno? Proponi una banda morta" (get_storage_settings, poi set_storage_settings dopo conferma)
+"Salva una vista del trend con le penne del forno, ultime 8 ore" (save_trend_view)
 "Quali tag dell'org 2 usciranno dalle soglie nelle prossime 24 ore?"
 "Le batterie dei logger di Sorical: quali scenderanno sotto 3,3 V e quando?"
 "Quando si svuota il serbatoio della soda? E quanto consumeremo questo mese?"

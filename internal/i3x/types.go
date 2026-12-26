@@ -106,10 +106,28 @@ type ListResponse[T any] struct {
 	Total int `json:"total"`
 }
 
-// PropertyHistoryPoint is a single raw sample from the tag historian.
+// PropertyHistoryPoint is a sample as it was stored. Value is of the
+// property's data type; null when the quality is Bad.
 type PropertyHistoryPoint struct {
-	Value     *float64  `json:"value"`
-	Timestamp time.Time `json:"timestamp"`
+	Value     interface{} `json:"value"`
+	Quality   Quality     `json:"quality"`
+	Timestamp time.Time   `json:"timestamp"`
+}
+
+// PropertyHistory is the samples of a property over [From, To), in order of
+// time. When there are more than the limit they are the newest ones,
+// Truncated is set, and Next is the "to" with which to ask for those before.
+type PropertyHistory struct {
+	Items []PropertyHistoryPoint `json:"items"`
+	Count int                    `json:"count"`
+	From  time.Time              `json:"from"`
+	To    time.Time              `json:"to"`
+	// Before is the last sample before the first of Items (before From, when
+	// it is not truncated): the value the property had until then. A property
+	// that did not change in the period has no items and this value.
+	Before    *PropertyHistoryPoint `json:"before,omitempty"`
+	Truncated bool                  `json:"truncated"`
+	Next      *time.Time            `json:"next,omitempty"`
 }
 
 // MapDataType converts internal data type strings to i3X DataType

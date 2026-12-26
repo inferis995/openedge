@@ -12,7 +12,6 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,7 +20,6 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
-	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/spool"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
@@ -229,9 +227,11 @@ func TestAStopTakesNoMoreMessages(t *testing.T) {
 func TestARowOnDiskIsTheRow(t *testing.T) {
 	at := time.UnixMilli(1790000000123)
 	rows := []historyRow{
-		{at: at, tagID: 7, source: "mqtt", value: sql.NullFloat64{Float64: 0.1 + 0.2, Valid: true}},
-		{at: at, tagID: 8, source: "mqtt", value: sql.NullFloat64{Valid: true}},
-		{at: at, tagID: 9, source: "offline"},
+		{at: at, tagID: 7, source: "mqtt", value: sql.NullFloat64{Float64: 0.1 + 0.2, Valid: true}, replace: true},
+		{at: at, tagID: 8, source: "mqtt", quality: 1, value: sql.NullFloat64{Valid: true}, replace: true},
+		{at: at, tagID: 9, source: "offline", quality: 2},
+		{at: at, tagID: 10, source: "mqtt", text: sql.NullString{String: "a,\"b\"\nè", Valid: true}, replace: true},
+		{at: at, tagID: 10, source: "mqtt", text: sql.NullString{Valid: true}, replace: true},
 		{msg: &message{Topic: "uns/1/a", Payload: []byte("{\"v\":1}\n\x00"), At: 5}},
 	}
 	for i, line := range encodeRows(rows) {
@@ -243,11 +243,11 @@ func TestARowOnDiskIsTheRow(t *testing.T) {
 		}
 	}
 	w := testWriter(nil, nil)
-	if got := w.decodeRows([][]byte{[]byte("1,2"), []byte("x,1,2,mqtt"), []byte("1,2,NaN,mqtt"), []byte("{"), []byte("1,2,3,mqtt")}); len(got) != 1 {
+	if got := w.decodeRows([][]byte{[]byte("1,2"), []byte("x,1,2,0,,mqtt"), []byte("1,2,NaN,0,,mqtt"), []byte("{"), []byte("1,2,,0,,mqtt,\"x"), []byte("1,2,3,0,r,mqtt")}); len(got) != 1 {
 		t.Errorf("%d of 1 good line read", len(got))
 	}
-	if n := w.health.corrupt.Load(); n != 4 {
-		t.Errorf("%d of 4 unreadable lines counted", n)
+	if n := w.health.corrupt.Load(); n != 5 {
+		t.Errorf("%d of 5 unreadable lines counted", n)
 	}
 }
 
@@ -255,18 +255,6 @@ func TestARowOnDiskIsTheRow(t *testing.T) {
 // waits on disk as it came, and becomes its row later.
 func TestAValueWaitsForItsTagToBeKnown(t *testing.T) {
 	db := testSchema(t)
-	for _, q := range []string{ // what internal/uns reads besides
-		`ALTER TABLE gateways ADD COLUMN driver_type TEXT DEFAULT 'MODBUS_TCP'`,
-		`ALTER TABLE tags ADD COLUMN code TEXT DEFAULT '', ADD COLUMN data_type TEXT DEFAULT 'FLOAT', ADD COLUMN scaling_enabled BOOL,
-			ADD COLUMN scaling_eu_min FLOAT8, ADD COLUMN scaling_eu_max FLOAT8, ADD COLUMN eu_decimals INT`,
-		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, area_id INT, name TEXT, line TEXT, equipment_type TEXT, description TEXT)`,
-		`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`,
-		`CREATE TABLE uns_topic_pins (tag_id INT, topic TEXT)`,
-	} {
-		if _, err := db.ExecContext(context.Background(), q); err != nil {
-			t.Fatal(err)
-		}
-	}
 	placed, err := uns.ResolveOrg(context.Background(), db, 1)
 	if err != nil || len(placed) != 2 {
 		t.Fatalf("%+v %v", placed, err)
@@ -283,7 +271,7 @@ func TestAValueWaitsForItsTagToBeKnown(t *testing.T) {
 
 	s := service(noDatabase(t))
 	var acks atomic.Int64
-	for i, topic := range []string{placed[0].Topic, placed[0].Topic, "uns/1/not/the/topic/of/this-tag"} {
+	for i, topic := range []string{placed[0].Topic, "uns/1/where/it/was/before/its-name-changed", "uns/2/not/the/organization/of/this-tag"} {
 		d := mqtt.Delivery{Topic: topic, Payload: fmt.Appendf(nil, `{"tag_id":1,"v":%d,"ts":%d,"q":0}`, 20+i, at+int64(i))}
 		p, ok := decodeUNS(d.Topic, d.Payload)
 		if !ok {
@@ -306,7 +294,7 @@ func TestAValueWaitsForItsTagToBeKnown(t *testing.T) {
 		t.Errorf("%d of the tag's 2 values stored", n)
 	}
 	if n := count(t, db, `SELECT count(*) FROM tag_history`); n != 2 {
-		t.Errorf("%d rows: the value on another topic is not the tag's", n)
+		t.Errorf("%d rows: the value from another organization is not the tag's", n)
 	}
 }
 
@@ -379,8 +367,9 @@ func TestRowsAreWrittenByTheHourTheyAreOf(t *testing.T) {
 // would come any more; and what is kept is the changes.
 func TestWithoutADatabaseGatewaysAreHeardOnce(t *testing.T) {
 	dir := t.TempDir()
-	s := &HistorianService{db: noDatabase(t), events: make(chan func(), 1000), eventsDone: make(chan struct{}),
-		shutdown: make(chan struct{}), unrecorded: map[string]string{}}
+	db := noDatabase(t)
+	s := &HistorianService{db: db, uns: uns.NewDirectory(db), events: make(chan func(), 1000), eventsDone: make(chan struct{}),
+		shutdown: make(chan struct{})}
 	s.history = testWriter(s.db, testSpool(t, dir))
 	s.history.resolve = s.rowsOf
 	s.history.start()
@@ -393,8 +382,10 @@ func TestWithoutADatabaseGatewaysAreHeardOnce(t *testing.T) {
 		say("sys/health/1/1", "online")
 		say("sys/health/1/2", "online")
 	}
-	say("sys/health/1/2", "offline")
-	eventually(t, "101 acknowledgements", func() bool { return acks.Load() == 101 })
+	for range 50 {
+		say("sys/health/1/2", "offline") // whose tags cannot be asked for
+	}
+	eventually(t, "150 acknowledgements", func() bool { return acks.Load() == 150 })
 	close(s.shutdown)
 	<-s.eventsDone
 	s.history.close()
@@ -430,80 +421,6 @@ func TestAPostgreSQLThatSaysNothingIsNoPostgreSQL(t *testing.T) {
 	w.close()
 }
 
-// The last stored value is what the next is compared with from the moment it
-// is accepted, not from when its row is committed.
-func TestAValueThatReturnsWithinABatchIsKept(t *testing.T) {
-	s := historian(t, nil)
-	now := time.Now().UnixMilli()
-	var kept []float64
-	for i, v := range []float64{5, 6, 5, 5} {
-		if r, ok := s.row(&s.base, s.cache, &TagInfo{ID: 1, Historize: true}, v, now+int64(i), 0, "mqtt"); ok {
-			kept = append(kept, r.value.Float64) // and not stored yet: done is not called
-		}
-	}
-	if !reflect.DeepEqual(kept, []float64{5, 6, 5}) {
-		t.Errorf("5, 6, 5, 5 kept as %v", kept)
-	}
-}
-
-// memStore is a Redis of a map.
-type memStore struct {
-	mu sync.Mutex
-	m  map[string]string
-}
-
-func (r *memStore) SetMany(values map[string]string, _ time.Duration) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for k, v := range values {
-		r.m[k] = v
-	}
-	return nil
-}
-
-func (r *memStore) Get(key string) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if v, ok := r.m[key]; ok {
-		return v, nil
-	}
-	return "", redis.ErrNotFound
-}
-
-// Redis hears of a value after its row is safe, never before; the next process
-// goes on from there, and doubts it when the last one was killed.
-func TestTheNextProcessGoesOnFromWhatWasStored(t *testing.T) {
-	store := &memStore{m: map[string]string{}}
-	tag := &TagInfo{ID: 1, Historize: true}
-	now := time.Now().UnixMilli()
-
-	first := historian(t, nil)
-	r, ok := first.row(&first.base, store, tag, 5.0, now, 0, "mqtt")
-	if !ok {
-		t.Fatal("the first value was not kept")
-	}
-	if err := first.base.save(store); err != nil || len(store.m) != 0 {
-		t.Fatalf("Redis was told of a value that is not stored: %v %v", store.m, err)
-	}
-	r.done(nil)
-	if err := first.base.save(store); err != nil || len(store.m) != 2 {
-		t.Fatalf("Redis was not told of a stored value: %v %v", store.m, err)
-	}
-
-	clean := historian(t, nil)
-	if _, ok := clean.row(&clean.base, store, tag, 5.0, now+1000, 0, "mqtt"); ok {
-		t.Error("an unchanged value kept after a clean stop")
-	}
-	killed := historian(t, nil)
-	killed.base.suspect = true
-	if _, ok := killed.row(&killed.base, store, tag, 5.0, now+1000, 0, "mqtt"); !ok {
-		t.Error("after a crash the last stored value is not known for sure, and the next one was left out")
-	}
-	if _, ok := killed.row(&killed.base, store, tag, 5.0, now+2000, 0, "mqtt"); ok {
-		t.Error("and the one after it is compared as always")
-	}
-}
-
 // What the container's health check and the monitoring rely on.
 func TestHealthAndMetrics(t *testing.T) {
 	h := newHealth()
@@ -511,7 +428,7 @@ func TestHealthAndMetrics(t *testing.T) {
 	h.connected = func() bool { return connected }
 	h.queue = func() (int, int) { return 3, 300 }
 	h.disk = testSpool(t, t.TempDir())
-	if err := h.disk.Append([]byte("1,2,3,mqtt")); err != nil {
+	if err := h.disk.Append([]byte("1,2,3,0,,mqtt")); err != nil {
 		t.Fatal(err)
 	}
 	ask := func() (int, string, []string) {
@@ -546,7 +463,7 @@ func TestHealthAndMetrics(t *testing.T) {
 		t.Errorf("after it came back: %d %v", code, why)
 	}
 
-	h.future.Add(4)
+	h.redated.Add(4)
 	rec := httptest.NewRecorder()
 	promhttp.HandlerFor(h.registry(), promhttp.HandlerOpts{}).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/metrics", nil))
 	text, _ := io.ReadAll(rec.Body)
@@ -562,7 +479,7 @@ func TestHealthAndMetrics(t *testing.T) {
 		"openedge_historian_db_up 1",
 		"openedge_historian_mqtt_connected 1",
 		"openedge_historian_spool_rows 1",
-		`openedge_historian_sample_faults_total{reason="future_timestamp"} 4`,
+		`openedge_historian_sample_faults_total{reason="wrong_clock"} 4`,
 		`openedge_historian_sample_faults_total{reason="unknown_alias"} 0`,
 		"process_resident_memory_bytes ",
 	} {

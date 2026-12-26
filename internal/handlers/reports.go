@@ -11,11 +11,14 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
+	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -63,86 +66,78 @@ func parseRange(c *gin.Context) (time.Time, time.Time, error) {
 	return start, end, nil
 }
 
-// HistoryCSV streams tag history for the caller's org, optionally
-// filtered by tag id list (?tag_ids=1,2,3).
-func (h *ReportsHandler) HistoryCSV(c *gin.Context) {
-	orgID, ok := middleware.GetOrganizationID(c)
-	if !ok {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Organization context not found"})
-		return
-	}
-	start, end, err := parseRange(c)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
+// reportTimeout bounds one report: longer than the pool's statement_timeout,
+// which used to cut a long file half way, after its first rows had gone out
+// with a 200.
+const reportTimeout = 4 * time.Minute
 
-	args := []interface{}{orgID, start, end}
-	tagFilter := ""
-	if ids := c.Query("tag_ids"); ids != "" {
-		ids = sanitizeIDList(ids)
-		if ids == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "tag_ids must be a comma-separated list of integers"})
-			return
+// csvReport writes a query's rows to a file and then sends it: a failure is
+// an error, never a file that ends early and looks complete.
+func (h *ReportsHandler) csvReport(c *gin.Context, name string, header []string, query string, args []interface{}, row func(*sql.Rows) ([]string, error)) {
+	fail := func(err error) {
+		if c.Request.Context().Err() != nil {
+			return // the caller went away
 		}
-		tagFilter = fmt.Sprintf(" AND t.id = ANY('{%s}'::int[])", ids)
+		log.Printf("[REPORTS] %s: %v", name, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "the report could not be made"})
 	}
-
-	q := `
-		SELECT th.time, t.id, t.alias, t.code, g.name AS gateway_name, th.value
-		FROM tag_history th
-		JOIN tags t ON t.id = th.tag_id
-		JOIN gateways g ON g.id = t.gateway_id
-		JOIN areas a ON a.id = g.area_id
-		JOIN sites s ON s.id = a.site_id
-		WHERE s.org_id = $1 AND th.time BETWEEN $2 AND $3` + tagFilter + `
-		ORDER BY th.time`
-
-	rows, err := h.db.Query(q, args...)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), reportTimeout)
+	defer cancel()
+	f, err := os.CreateTemp("", "report-*")
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query history"})
+		fail(err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
+	if err = h.writeCSV(ctx, f, header, query, args, row); err != nil {
+		fail(err)
+		return
+	}
+	size, err := f.Seek(0, io.SeekCurrent)
+	if err == nil {
+		_, err = f.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		fail(err)
+		return
+	}
+	c.DataFromReader(http.StatusOK, size, "text/csv; charset=utf-8", f, map[string]string{
+		"Content-Disposition": fmt.Sprintf("attachment; filename=%q", fmt.Sprintf("%s-%s.csv", name, time.Now().UTC().Format("20060102-150405"))),
+	})
+}
 
-	filename := fmt.Sprintf("history-%s.csv", time.Now().UTC().Format("20060102-150405"))
-	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
-	c.Header("Content-Type", "text/csv; charset=utf-8")
-
-	w := csvsafe.NewWriter(c.Writer)
-	defer w.Flush()
-	_ = w.Write([]string{"time_utc", "tag_id", "alias", "code", "gateway", "value"})
-
+func (h *ReportsHandler) writeCSV(ctx context.Context, f io.Writer, header []string, query string, args []interface{}, row func(*sql.Rows) ([]string, error)) error {
+	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err = tx.ExecContext(ctx, fmt.Sprintf(`SET LOCAL statement_timeout = %d`, reportTimeout.Milliseconds())); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	w := csvsafe.NewWriter(f)
+	if err := w.Write(header); err != nil {
+		return err
+	}
 	for rows.Next() {
-		var (
-			t     time.Time
-			tagID int
-			alias sql.NullString
-			code  string
-			gw    string
-			value sql.NullFloat64
-		)
-		if err := rows.Scan(&t, &tagID, &alias, &code, &gw, &value); err != nil {
-			_ = w.Write([]string{"ERROR", err.Error()})
-			return
+		cells, err := row(rows)
+		if err != nil {
+			return err
 		}
-		valStr := ""
-		if value.Valid {
-			valStr = strconv.FormatFloat(value.Float64, 'f', -1, 64)
+		if err := w.Write(cells); err != nil {
+			return err
 		}
-		_ = w.Write([]string{
-			t.UTC().Format(time.RFC3339Nano),
-			strconv.Itoa(tagID),
-			alias.String,
-			code,
-			gw,
-			valStr,
-		})
 	}
 	if err := rows.Err(); err != nil {
-		// The status is sent already: the file has to say it is not whole.
-		_ = w.Write([]string{"ERROR", "incomplete: " + err.Error()})
+		return err
 	}
+	w.Flush()
+	return w.Error()
 }
 
 // AlarmsCSV exports alarm_events for the caller's org over the range.
@@ -158,7 +153,8 @@ func (h *ReportsHandler) AlarmsCSV(c *gin.Context) {
 		return
 	}
 
-	rows, err := h.db.Query(`
+	h.csvReport(c, "alarms", []string{"id", "trigger_utc", "clear_utc", "status", "severity", "type",
+		"message", "tag_alias", "tag_code", "value_at_trigger"}, `
 		SELECT e.id, e.trigger_time, e.clear_time, e.status, e.severity, e.alarm_type,
 		       COALESCE(e.message,''), COALESCE(t.alias,''), COALESCE(t.code,''), e.value_at_trigger
 		FROM alarm_events e
@@ -167,56 +163,28 @@ func (h *ReportsHandler) AlarmsCSV(c *gin.Context) {
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id
 		WHERE s.org_id = $1 AND e.trigger_time BETWEEN $2 AND $3
-		ORDER BY e.trigger_time DESC`, orgID, start, end)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query alarms"})
-		return
-	}
-	defer rows.Close()
-
-	c.Header("Content-Disposition",
-		fmt.Sprintf("attachment; filename=%q",
-			fmt.Sprintf("alarms-%s.csv", time.Now().UTC().Format("20060102-150405"))))
-	c.Header("Content-Type", "text/csv; charset=utf-8")
-	w := csvsafe.NewWriter(c.Writer)
-	defer w.Flush()
-	_ = w.Write([]string{"id", "trigger_utc", "clear_utc", "status", "severity", "type",
-		"message", "tag_alias", "tag_code", "value_at_trigger"})
-
-	for rows.Next() {
+		ORDER BY e.trigger_time DESC`, []interface{}{orgID, start, end}, func(rows *sql.Rows) ([]string, error) {
 		var (
-			id          int64
-			trig        time.Time
-			clear       sql.NullTime
-			status      string
-			severity    string
-			alarmType   string
-			msg         string
-			alias, code string
-			val         sql.NullFloat64
+			id                               int64
+			trig                             time.Time
+			clear                            sql.NullTime
+			status, severity, alarmType, msg string
+			alias, code                      string
+			val                              sql.NullFloat64
 		)
 		if err := rows.Scan(&id, &trig, &clear, &status, &severity, &alarmType, &msg, &alias, &code, &val); err != nil {
-			_ = w.Write([]string{"ERROR", err.Error()})
-			return
+			return nil, err
 		}
-		clearStr := ""
+		clearStr, valStr := "", ""
 		if clear.Valid {
 			clearStr = clear.Time.UTC().Format(time.RFC3339)
 		}
-		valStr := ""
 		if val.Valid {
 			valStr = strconv.FormatFloat(val.Float64, 'f', -1, 64)
 		}
-		_ = w.Write([]string{
-			strconv.FormatInt(id, 10),
-			trig.UTC().Format(time.RFC3339),
-			clearStr,
-			status, severity, alarmType, msg, alias, code, valStr,
-		})
-	}
-	if err := rows.Err(); err != nil {
-		_ = w.Write([]string{"ERROR", "incomplete: " + err.Error()})
-	}
+		return []string{strconv.FormatInt(id, 10), trig.UTC().Format(time.RFC3339), clearStr,
+			status, severity, alarmType, msg, alias, code, valStr}, nil
+	})
 }
 
 // AuditCSV exports audit_logs for the caller's org. Global-admin only —
@@ -237,70 +205,24 @@ func (h *ReportsHandler) AuditCSV(c *gin.Context) {
 	// (e.g. failed logins for unknown accounts) are not attributable to an
 	// organization and are therefore excluded for org-scoped callers.
 	orgFilter := middleware.GetOrgFilterForQuery(c)
-	rows, err := h.db.Query(`
+	h.csvReport(c, "audit", []string{"id", "user_id", "username", "action", "ip", "user_agent", "details", "success", "created_utc"}, `
 		SELECT al.id, COALESCE(al.user_id,0), COALESCE(al.username,''), al.action,
 		       COALESCE(al.ip_address,''), COALESCE(al.user_agent,''), COALESCE(al.details::text,''), al.success, al.created_at
 		FROM audit_logs al
 		WHERE al.created_at BETWEEN $1 AND $2
 		  AND ($3::int IS NULL OR al.user_id IN (SELECT u.id FROM users u WHERE u.org_id = $3))
-		ORDER BY al.created_at DESC`, start, end, orgFilter)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query audit"})
-		return
-	}
-	defer rows.Close()
-
-	c.Header("Content-Disposition",
-		fmt.Sprintf("attachment; filename=%q",
-			fmt.Sprintf("audit-%s.csv", time.Now().UTC().Format("20060102-150405"))))
-	c.Header("Content-Type", "text/csv; charset=utf-8")
-	w := csvsafe.NewWriter(c.Writer)
-	defer w.Flush()
-	_ = w.Write([]string{"id", "user_id", "username", "action", "ip", "user_agent", "details", "success", "created_utc"})
-
-	for rows.Next() {
+		ORDER BY al.created_at DESC`, []interface{}{start, end, orgFilter}, func(rows *sql.Rows) ([]string, error) {
 		var (
-			id      int64
-			uid     int
-			uname   string
-			action  string
-			ip      string
-			ua      string
-			details string
-			success bool
-			created time.Time
+			id                              int64
+			uid                             int
+			uname, action, ip, ua, detailed string
+			success                         bool
+			created                         time.Time
 		)
-		if err := rows.Scan(&id, &uid, &uname, &action, &ip, &ua, &details, &success, &created); err != nil {
-			_ = w.Write([]string{"ERROR", err.Error()})
-			return
+		if err := rows.Scan(&id, &uid, &uname, &action, &ip, &ua, &detailed, &success, &created); err != nil {
+			return nil, err
 		}
-		_ = w.Write([]string{
-			strconv.FormatInt(id, 10), strconv.Itoa(uid), uname, action, ip, ua,
-			details, strconv.FormatBool(success), created.UTC().Format(time.RFC3339),
-		})
-	}
-	if err := rows.Err(); err != nil {
-		_ = w.Write([]string{"ERROR", "incomplete: " + err.Error()})
-	}
-}
-
-// sanitizeIDList trims and validates that every token in a
-// comma-separated string is a positive integer, returning the cleaned
-// string. Returns "" on any non-integer token so the caller can reject
-// the request cleanly. Used to safely interpolate into the
-// `ANY('{...}'::int[])` clause.
-func sanitizeIDList(s string) string {
-	out := []string{}
-	for _, tok := range strings.Split(s, ",") {
-		tok = strings.TrimSpace(tok)
-		if tok == "" {
-			continue
-		}
-		n, err := strconv.Atoi(tok)
-		if err != nil || n <= 0 {
-			return ""
-		}
-		out = append(out, strconv.Itoa(n))
-	}
-	return strings.Join(out, ",")
+		return []string{strconv.FormatInt(id, 10), strconv.Itoa(uid), uname, action, ip, ua,
+			detailed, strconv.FormatBool(success), created.UTC().Format(time.RFC3339)}, nil
+	})
 }

@@ -52,7 +52,9 @@
         "raised": "alarm raised",
         "cleared": "alarm cleared",
         "kept": "alarm still open",
-        "none": "under the threshold"
+        "none": "under the threshold",
+        "short": "not enough data",
+        "no_threshold": "no threshold to compare it with"
       },
       "input": "Supplied",
       "output": "Delivered",
@@ -171,7 +173,22 @@
       "failed": "The interrogation failed",
       "link": "Link"
     },
-    "cause": {"periodic": "periodic", "background": "background scan", "spontaneous": "spontaneous", "initialized": "station start", "request": "requested", "interrogated": "interrogation", "counter_interrogated": "counter interrogation", "activation": "activation", "activation_confirmation": "activation confirmation", "return_remote_command": "return, remote command", "return_local_command": "local command", "static": "static read", "event": "event", "unsolicited_event": "unsolicited event"}
+    "cause": {
+      "periodic": "periodic",
+      "background": "background scan",
+      "spontaneous": "spontaneous",
+      "initialized": "station start",
+      "request": "requested",
+      "interrogated": "interrogation",
+      "counter_interrogated": "counter interrogation",
+      "activation": "activation",
+      "activation_confirmation": "activation confirmation",
+      "return_remote_command": "return, remote command",
+      "return_local_command": "local command",
+      "static": "static read",
+      "event": "event",
+      "unsolicited_event": "unsolicited event"
+    }
   },
   "sunspec": {
     "button": "SunSpec",

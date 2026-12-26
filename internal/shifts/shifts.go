@@ -30,7 +30,7 @@ type Shift struct {
 	StartMin int // minutes after local midnight
 	EndMin   int
 	Weekdays []int // 0 = Sunday … 6 = Saturday, of the day the shift STARTS
-	Wraps    bool  // ends the next day (22:00–06:00)
+	Wraps    bool  // ends the next day (22:00–06:00, or 06:00–06:00: a whole day)
 	// Platform: the shift belongs to no organization.
 	Platform bool
 }
@@ -97,7 +97,7 @@ func Load(ctx context.Context, db *sql.DB, s Scope) ([]Shift, error) {
 			return nil, err
 		}
 		sh.StartMin, sh.EndMin = Minutes(start), Minutes(end)
-		sh.Wraps = sh.StartMin > sh.EndMin
+		sh.Wraps = sh.StartMin >= sh.EndMin
 		for _, d := range wd {
 			sh.Weekdays = append(sh.Weekdays, int(d))
 		}
@@ -136,13 +136,8 @@ func span(sh *Shift, day time.Time) (time.Time, time.Time) {
 	return start, end
 }
 
-// ActiveAt returns the shift running at `at` and its start and end, read on
-// the server's local clock. Nil when no shift is running.
-func ActiveAt(list []Shift, at time.Time) (*Shift, time.Time, time.Time) {
-	return ActiveAtIn(list, at, time.Local)
-}
-
-// ActiveAtIn is ActiveAt on the clock of loc.
+// ActiveAtIn returns the shift running at `at` and its start and end, read on
+// the clock of loc, the plant's. Nil when no shift is running.
 func ActiveAtIn(list []Shift, at time.Time, loc *time.Location) (*Shift, time.Time, time.Time) {
 	local := at.In(loc)
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)

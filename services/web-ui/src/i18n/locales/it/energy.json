@@ -1,11 +1,9 @@
 {
   "energy": {
     "title": "Energia",
-    "period": "Periodo",
     "this_month": "Questo mese",
     "last_month": "Mese scorso",
     "from": "Dal",
-    "to": "Al (escluso)",
     "site": "Sito",
     "all_sites": "Tutti i siti",
     "no_data": "Nessun consumo in questo periodo",
@@ -63,7 +61,11 @@
       "name": "Nome",
       "code": "Codice (POD, PDR, matricola)",
       "kind": "Tipo",
-      "kinds": { "general": "Generale", "sub": "Sottocontatore", "virtual": "Virtuale (tag calcolato)" },
+      "kinds": {
+        "general": "Generale",
+        "sub": "Sottocontatore",
+        "virtual": "Virtuale (tag calcolato)"
+      },
       "parent": "Contatore padre",
       "no_parent": "Nessuno (radice)",
       "area": "Area",
@@ -71,7 +73,10 @@
       "tag": "Tag",
       "no_tag": "Nessun tag",
       "mode": "Lettura del tag",
-      "modes": { "counter": "Contatore, si usa la differenza", "power": "Potenza o portata, si integra" },
+      "modes": {
+        "counter": "Contatore, si usa la differenza",
+        "power": "Potenza o portata, si integra"
+      },
       "multiplier": "Moltiplicatore",
       "power_tag": "Tag di potenza (kW)",
       "contracted_kw": "Potenza impegnata (kW)",
@@ -105,7 +110,13 @@
     "settings": {
       "title": "Tariffe e fattori",
       "subtitle": "Quanto costa e quanto pesa l'energia, e con che cosa si confronta.",
-      "tabs": { "tariffs": "Tariffe", "factors": "Fattori", "variables": "Variabili", "enpi": "EnPI e baseline", "general": "Impostazioni" },
+      "tabs": {
+        "tariffs": "Tariffe",
+        "factors": "Fattori",
+        "variables": "Variabili",
+        "enpi": "EnPI e baseline",
+        "general": "Impostazioni"
+      },
       "tariff": "Tariffa",
       "calendar": "Calendario delle fasce",
       "valid_from": "Valida dal",
@@ -125,7 +136,12 @@
       "reset": "Torna al predefinito",
       "variable": "Variabile",
       "source_kind": "Origine",
-      "sources": { "manual": "Inserita a mano", "tag": "Da un tag", "hdd": "Gradi giorno di riscaldamento", "cdd": "Gradi giorno di raffrescamento" },
+      "sources": {
+        "manual": "Inserita a mano",
+        "tag": "Da un tag",
+        "hdd": "Gradi giorno di riscaldamento",
+        "cdd": "Gradi giorno di raffrescamento"
+      },
       "aggregate": "Valore del giorno",
       "base_temp": "Temperatura base (°C)",
       "values": "Un giorno per riga",
@@ -174,7 +190,11 @@
       "factors_help": "Quanto vale un'unità di ogni vettore. Un anno senza fattori usa quelli dell'anno più vicino prima.",
       "tep": "tep",
       "co2_group": "CO₂ (kg per {{unit}})",
-      "scopes": {"0": "Fuori dai totali", "1": "Dirette (Scope 1)", "2": "Indirette (Scope 2)"},
+      "scopes": {
+        "0": "Fuori dai totali",
+        "1": "Dirette (Scope 1)",
+        "2": "Indirette (Scope 2)"
+      },
       "source_hint": "Da dove viene il numero: compare nel report delle emissioni.",
       "variables_help": "Ciò da cui dipende il consumo: i pezzi prodotti, i litri lavorati, quanto fa freddo.",
       "no_variables": "Nessuna variabile",
@@ -240,7 +260,13 @@
     "no_model": "«{{name}}» non ha ancora un modello.",
     "open_baselines": "Apri le baseline",
     "create_enpi": "Crea un EnPI",
-    "reason": {"days": "Servono più giorni con i valori di tutte le variabili: ora sono {{n}}.", "r2": "R² {{value}}, il minimo è {{min}}.", "cv": "CV(RMSE) {{value}} %, il massimo è {{max}} %.", "constant": "Una variabile non cambia nel periodo, o ripete un'altra: il modello non le distingue."},
-    "all_carriers": "Tutti i vettori"
+    "reason": {
+      "days": "Servono più giorni con i valori di tutte le variabili: ora sono {{n}}.",
+      "r2": "R² {{value}}, il minimo è {{min}}.",
+      "cv": "CV(RMSE) {{value}} %, il massimo è {{max}} %.",
+      "constant": "Una variabile non cambia nel periodo, o ripete un'altra: il modello non le distingue."
+    },
+    "all_carriers": "Tutti i vettori",
+    "compared_partial": "nessun confronto con {{period}}"
   }
 }

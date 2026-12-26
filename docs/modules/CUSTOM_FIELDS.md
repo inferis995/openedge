@@ -220,8 +220,10 @@ openedge custom-fields entities | list <entity> [--deleted]
 openedge custom-fields create production_order --key colore --label Colore --type choice --options "rosso:Rosso:#dc2626,blu:Blu"
 openedge custom-fields update <id> --label "Colore finitura" | delete <id> [--yes] | restore <id>
 openedge custom-fields presets [apply plastics]
-openedge custom-fields get|set <entity> <id> [key=value …]      # key= clears; JSON values accepted
-openedge custom-fields export|import <entity> [file.csv]
+openedge custom-fields get production_order 42
+openedge custom-fields set production_order 42 commessa=C-118 colore=rosso note=   # key= clears; JSON values accepted
+openedge custom-fields export production_order > ordini.csv
+openedge custom-fields import production_order ordini.csv
 openedge articles list [--filter cliente=Brembo] | create --code ART-42 --set cliente=Brembo
 openedge mes orders create … --set commessa=C-118 ; openedge mes orders list --filter colore=rosso --sort -peso
 ```

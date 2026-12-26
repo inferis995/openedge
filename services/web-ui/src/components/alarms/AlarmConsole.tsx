@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PriorityMark, type PriorityLevel } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { AlarmTrendLink } from '@/components/alarms/AlarmTrendLink';
 import { AlarmStateBadge } from '@/components/alarms/SeverityBadge';
 import { useRealtime } from '@/hooks/useRealtime';
 import { showApiError } from '@/lib/api-error-handler';
@@ -126,6 +127,17 @@ export default function AlarmConsole() {
         } catch (e) { showApiError(e); }
     };
 
+    const state = (r: ConsoleAlarm) => (
+        <>
+            <AlarmStateBadge state={r.state} />
+            {r.shelf?.until && <div className="mt-0.5 text-xs text-muted-foreground">{t('alarmwf.until', { time: new Date(r.shelf.until).toLocaleTimeString(i18n.language) })}</div>}
+            {r.state === 'DSUPR' && r.suppressed_reason && <div className="mt-0.5 truncate text-xs text-muted-foreground">{r.suppressed_reason}</div>}
+        </>
+    );
+    const response = (r: ConsoleAlarm) => (r.acked_at ? <span className="text-muted-foreground">{t('alarmwf.acked_by', { user: r.acked_by })}</span>
+        : r.overdue ? <StatusBadge tone="critical">{t('alarmwf.overdue')}</StatusBadge>
+            : <span className="text-muted-foreground">{t('alarmwf.target', { time: formatSeconds(r.response_target_s) })}</span>);
+
     return (
         <div className="flex flex-col h-full">
             <div className="space-y-2 border-b px-4 py-3">
@@ -182,7 +194,7 @@ export default function AlarmConsole() {
             )}
 
             <div className="flex-1 overflow-auto">
-                <Table className="min-w-[960px] table-fixed">
+                <Table className="min-w-[640px] table-fixed min-[1400px]:min-w-[960px]">
                     <TableHeader>
                         <TableRow>
                             <TableHead className="w-12">
@@ -190,12 +202,12 @@ export default function AlarmConsole() {
                                     onCheckedChange={v => setSelected(v ? new Set(visible.map(r => r.id)) : new Set())} />
                             </TableHead>
                             <TableHead className="w-16">{t('alarmwf.col_priority')}</TableHead>
-                            <TableHead className="w-48">{t('alarmwf.col_state')}</TableHead>
+                            <TableHead className="w-48 max-[1400px]:hidden">{t('alarmwf.col_state')}</TableHead>
                             <TableHead>{t('alarmwf.col_alarm')}</TableHead>
-                            <TableHead className="w-20 text-right">{t('alarmwf.col_value')}</TableHead>
+                            <TableHead className="w-20 text-right max-[1400px]:hidden">{t('alarmwf.col_value')}</TableHead>
                             <TableHead className="w-28">{t('alarmwf.col_raised')}</TableHead>
-                            <TableHead className="w-28">{t('alarmwf.col_response')}</TableHead>
-                            <TableHead className="w-52 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                            <TableHead className="w-28 max-[1400px]:hidden">{t('alarmwf.col_response')}</TableHead>
+                            <TableHead className="w-60 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -208,25 +220,23 @@ export default function AlarmConsole() {
                             <TableRow key={r.id} className={cn(selected.has(r.id) && 'bg-muted/40', r.state === 'UNACK' && r.priority === 1 && 'bg-status-critical/5')}>
                                 <TableCell><Checkbox aria-label={t('alarmwf.select_one', { name: r.message || r.tag })} checked={selected.has(r.id)} onCheckedChange={() => toggle(selected, r.id, setSelected)} /></TableCell>
                                 <TableCell><PriorityBadge priority={r.priority} active={r.state === 'UNACK' || r.state === 'ACKED'} /></TableCell>
-                                <TableCell>
-                                    <AlarmStateBadge state={r.state} />
-                                    {r.shelf?.until && <div className="text-xs text-muted-foreground mt-0.5">{t('alarmwf.until', { time: new Date(r.shelf.until).toLocaleTimeString(i18n.language) })}</div>}
-                                    {r.state === 'DSUPR' && r.suppressed_reason && <div className="text-xs text-muted-foreground mt-0.5 truncate">{r.suppressed_reason}</div>}
-                                </TableCell>
+                                <TableCell className="max-[1400px]:hidden">{state(r)}</TableCell>
                                 <TableCell>
                                     <div className="line-clamp-2 font-medium" title={r.message || r.tag}>{r.message || r.tag}</div>
                                     <div className="truncate text-xs text-muted-foreground">
                                         {[r.message ? r.tag : '', r.site, r.area, r.machine].filter(Boolean).join(', ')}
                                         {r.escalation && r.escalation.level > 0 && !r.escalation.stopped_at && <span className="ml-2 font-medium text-status-warning">{t('alarmwf.escalated_level', { level: r.escalation.level })}</span>}
                                     </div>
+                                    {/* On a tablet the actions stay on the screen, and the state goes under its alarm. */}
+                                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs min-[1400px]:hidden">
+                                        <div>{state(r)}</div>
+                                        {r.value != null && <span>{t('alarmwf.col_value')}: {formatLiveValue(r.value, 2)}</span>}
+                                        {response(r)}
+                                    </div>
                                 </TableCell>
-                                <TableCell className="text-right tabular-nums">{r.value != null ? formatLiveValue(r.value, 2) : '–'}</TableCell>
+                                <TableCell className="text-right tabular-nums max-[1400px]:hidden">{r.value != null ? formatLiveValue(r.value, 2) : '–'}</TableCell>
                                 <TableCell className="text-sm" title={new Date(r.raised_at).toLocaleString(i18n.language)}>{timeAgo(Date.parse(r.raised_at), i18n.language)}</TableCell>
-                                <TableCell className="text-xs">
-                                    {r.acked_at ? <span className="text-muted-foreground">{t('alarmwf.acked_by', { user: r.acked_by })}</span>
-                                        : r.overdue ? <StatusBadge tone="critical">{t('alarmwf.overdue')}</StatusBadge>
-                                            : <span className="text-muted-foreground">{t('alarmwf.target', { time: formatSeconds(r.response_target_s) })}</span>}
-                                </TableCell>
+                                <TableCell className="text-xs max-[1400px]:hidden">{response(r)}</TableCell>
                                 <TableCell className="text-right whitespace-nowrap">
                                     {!r.acked_at && r.state !== 'OOSRV' && (
                                         <Button size="sm" variant="outline" onClick={() => setAckFor([r.id])}>
@@ -238,6 +248,7 @@ export default function AlarmConsole() {
                                     ) : r.state !== 'OOSRV' && (
                                         <IconButton size="sm" icon={Archive} label={t('alarmwf.shelve')} onClick={() => setShelveFor([r.id])} />
                                     )}
+                                    <AlarmTrendLink iconOnly tagId={r.tag_id} from={r.raised_at} to={r.cleared_at} />
                                     <IconButton size="sm" icon={Info} label={t('alarmwf.details')} onClick={() => setDetailId(r.id)} />
                                 </TableCell>
                             </TableRow>

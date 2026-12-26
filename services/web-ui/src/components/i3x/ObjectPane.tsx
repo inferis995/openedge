@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { i3xApi, type I3XProperty } from '@/api/i3x';
-import { HistoryPanel, type HistoryPoint } from '@/components/TagHistoryChart';
 import { RowActions } from '@/components/table/RowActions';
+import { HistoryChart } from '@/components/trend/HistoryChart';
 import { Button } from '@/components/ui/button';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -13,11 +13,12 @@ import { Input } from '@/components/ui/input';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import i18n from '@/i18n';
+import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { driverLabel, formatScanRate } from '@/lib/gatewayDrivers';
+import { numberText } from '@/lib/typedNumber';
 import { Exchange } from './Exchange';
-import { BASE, formatAt, formatValue, quality, type TreeNode } from './format';
+import { BASE, formatAt, formatValue, quality, valueToWrite, type TreeNode } from './format';
 
 /** The object chosen in the tree: what it is, then its children or its values. */
 export function ObjectPane({ node, writeAllowed, onSelect }: { node: TreeNode; writeAllowed: boolean; onSelect: (n: TreeNode) => void }) {
@@ -26,12 +27,12 @@ export function ObjectPane({ node, writeAllowed, onSelect }: { node: TreeNode; w
     const { children, ...answer } = node;
     return (
         <div className="min-w-0">
-            <div className="space-y-3 p-4">
+            <div className="@container space-y-3 p-4">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <h2 className="text-lg font-semibold">{node.name}</h2>
                     {a.enabled === false && <StatusBadge tone="neutral">{t('i3xPage.node_off')}</StatusBadge>}
                 </div>
-                <DetailList columns={2}>
+                <DetailList className="@lg:grid-cols-2">
                     <DetailItem label={t('i3xPage.col_id')}><span className="font-mono">{node.id}</span></DetailItem>
                     <DetailItem label={t('i3xPage.col_type')}>{node.type}</DetailItem>
                     {node.path && <DetailItem label={t('i3xPage.path')}>{node.path}</DetailItem>}
@@ -63,10 +64,10 @@ export function ObjectPane({ node, writeAllowed, onSelect }: { node: TreeNode; w
     );
 }
 
-const PLACEHOLDER: Record<string, string> = { Boolean: 'true/false', Float: '0.0', Int32: '0' };
+const PLACEHOLDER: Record<string, string> = { Boolean: 'true/false' };
 
 function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeAllowed: boolean }) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const key = ['i3x', 'properties', equipmentId];
     const q = useQuery({ queryKey: key, queryFn: () => i3xApi.listEquipmentProperties(equipmentId), staleTime: 0 });
@@ -89,16 +90,23 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
     const startEdit = (p: I3XProperty) => {
         setEditing(p.id);
         const cur = p.current?.value;
-        setValue(cur !== null && cur !== undefined ? String(cur) : '');
+        setValue(typeof cur === 'number' ? numberText(cur, i18n.language) : String(cur ?? ''));
     };
     const cancelEdit = () => { setEditing(null); setValue(''); };
 
     const write = async (p: I3XProperty) => {
+        const next = valueToWrite(value, p.dataType, i18n.language);
+        if (next === undefined) {
+            toast.error(p.dataType === 'Boolean' ? t('i3xPage.invalid_boolean') : t('i3xPage.invalid_value', { type: p.dataType }));
+            field.current?.focus();
+            return;
+        }
+        const written = typeof next === 'number' ? numberText(next, i18n.language) : String(next);
         // This writes to live industrial equipment, and the field starts from
         // the current value: a stray Enter must not move an actuator. The
         // dialog focuses "Cancel" first, so a second one backs out.
         if (!(await confirmAction({
-            title: t('ask.write_value', { value, name: p.name }),
+            title: t('ask.write_value', { value: written, name: p.name }),
             description: t('ask.write_value_desc'),
             confirmLabel: t('ask.write'),
             destructive: true,
@@ -106,26 +114,13 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
 
         setWriting(true);
         try {
-            let coerced: unknown = value;
-            if (p.dataType === 'Float' || p.dataType === 'Int32') {
-                const n = Number(value);
-                if (isNaN(n)) { toast.error(t('i3xPage.invalid_value', { type: p.dataType })); return; }
-                coerced = n;
-            } else if (p.dataType === 'Boolean') {
-                const lower = value.trim().toLowerCase();
-                if (!['true', 'false', '1', '0'].includes(lower)) {
-                    toast.error(t('i3xPage.invalid_boolean'));
-                    return;
-                }
-                coerced = lower === 'true' || lower === '1';
-            }
-            await i3xApi.writePropertyValue(p.id, coerced);
-            toast.success(t('i3xPage.write_sent', { name: p.name, value }));
+            await i3xApi.writePropertyValue(p.id, next);
+            toast.success(t('i3xPage.write_sent', { name: p.name, value: written }));
             cancelEdit();
             // The new value comes back from the plant with the next reading.
             setTimeout(() => void qc.invalidateQueries({ queryKey: key }), 1500);
-        } catch {
-            toast.error(t('i3xPage.write_error', { name: p.name }));
+        } catch (error) {
+            showApiError(error, t('i3xPage.write_error', { name: p.name }));
         } finally {
             setWriting(false);
         }
@@ -173,19 +168,19 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
                                             <TableRow key={p.id}>
                                                 <TableCell>
                                                     <div className="min-w-0">
-                                                        <p className="break-words font-medium">{p.name}</p>
+                                                        <p className="font-medium wrap-anywhere">{p.name}</p>
                                                         <p className="font-mono text-xs text-muted-foreground">{p.id}</p>
                                                     </div>
                                                 </TableCell>
                                                 <TableCell className="text-muted-foreground">{p.dataType}</TableCell>
                                                 <TableCell className="text-right">
                                                     {editing === p.id && writeAllowed ? (
-                                                        <div className="ml-auto flex w-40 flex-wrap justify-end gap-1">
+                                                        <div className="ml-auto flex w-32 flex-wrap justify-end gap-1 max-sm:w-44">
                                                             <Input ref={field} value={value} disabled={writing} aria-label={t('i3xPage.write_to', { name: p.name })}
-                                                                placeholder={PLACEHOLDER[p.dataType] ?? t('i3xPage.text_placeholder')} className="h-8 text-right"
+                                                                placeholder={p.dataType === 'String' ? t('i3xPage.text_placeholder') : PLACEHOLDER[p.dataType]} className="h-8 text-right"
                                                                 onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => onKey(e, p)} />
-                                                            <Button size="sm" variant="ghost" disabled={writing} onClick={cancelEdit}>{t('common.cancel')}</Button>
-                                                            <Button size="sm" disabled={writing} onClick={() => void write(p)}>{t('ask.write')}</Button>
+                                                            <Button size="sm" variant="ghost" className="px-2" disabled={writing} onClick={cancelEdit}>{t('common.cancel')}</Button>
+                                                            <Button size="sm" className="px-2" disabled={writing} onClick={() => void write(p)}>{t('ask.write')}</Button>
                                                         </div>
                                                     ) : <span className="font-semibold tabular-nums">{formatValue(p.current?.value)}</span>}
                                                 </TableCell>
@@ -207,17 +202,10 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
     );
 }
 
+/** The history of a property is that of its tag: its i3X address is "tag-" and the number of the tag. */
 function HistoryDialog({ property, onClose }: { property: I3XProperty; onClose: () => void }) {
     const { t } = useTranslation();
-    const fetchData = useCallback(async (rangeHours: number): Promise<HistoryPoint[]> => {
-        const to = new Date();
-        const from = new Date(to.getTime() - rangeHours * 3600_000);
-        const res = await i3xApi.getPropertyHistory(property.id, from.toISOString(), to.toISOString(), 500);
-        return (res.items ?? []).map((p) => ({
-            t: new Date(p.timestamp).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }),
-            v: p.value,
-        }));
-    }, [property.id]);
+    const tagId = Number(property.id.replace(/^tag-/, ''));
     return (
         <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
             <DialogContent className="max-w-3xl">
@@ -225,7 +213,7 @@ function HistoryDialog({ property, onClose }: { property: I3XProperty; onClose: 
                     <DialogTitle>{t('i3xPage.history_of', { name: property.name })}</DialogTitle>
                     <DialogDescription><span className="break-all font-mono text-xs">GET {BASE}/properties/{property.id}/history</span></DialogDescription>
                 </DialogHeader>
-                <HistoryPanel title={property.name} fetchData={fetchData} chartId={`i3xHist-${property.id}`} height={240} />
+                {Number.isSafeInteger(tagId) && tagId > 0 && <HistoryChart tagId={tagId} name={property.name} height={240} />}
             </DialogContent>
         </Dialog>
     );

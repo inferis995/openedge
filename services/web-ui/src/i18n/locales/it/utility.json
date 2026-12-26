@@ -52,7 +52,9 @@
         "raised": "allarme aperto",
         "cleared": "allarme rientrato",
         "kept": "allarme ancora aperto",
-        "none": "sotto la soglia"
+        "none": "sotto la soglia",
+        "short": "dati insufficienti",
+        "no_threshold": "nessuna soglia con cui confrontarla"
       },
       "input": "Immesso",
       "output": "Erogato",
@@ -171,7 +173,22 @@
       "failed": "L'interrogazione non è riuscita",
       "link": "Collegamento"
     },
-    "cause": {"periodic": "periodico", "background": "scansione di fondo", "spontaneous": "spontaneo", "initialized": "avvio della stazione", "request": "richiesto", "interrogated": "interrogazione", "counter_interrogated": "interrogazione dei contatori", "activation": "attivazione", "activation_confirmation": "conferma di attivazione", "return_remote_command": "risposta a un comando remoto", "return_local_command": "comando locale", "static": "lettura", "event": "evento", "unsolicited_event": "evento spontaneo"}
+    "cause": {
+      "periodic": "periodico",
+      "background": "scansione di fondo",
+      "spontaneous": "spontaneo",
+      "initialized": "avvio della stazione",
+      "request": "richiesto",
+      "interrogated": "interrogazione",
+      "counter_interrogated": "interrogazione dei contatori",
+      "activation": "attivazione",
+      "activation_confirmation": "conferma di attivazione",
+      "return_remote_command": "risposta a un comando remoto",
+      "return_local_command": "comando locale",
+      "static": "lettura",
+      "event": "evento",
+      "unsolicited_event": "evento spontaneo"
+    }
   },
   "sunspec": {
     "button": "SunSpec",

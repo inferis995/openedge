@@ -22,12 +22,13 @@ import (
 type ForecastHandler struct {
 	db     *sql.DB
 	runner *forecast.Runner
+	oee    *OEEHandler // measures what the lines did so far
 }
 
 // NewForecastHandler returns the handler. runner may be nil when forecasting
 // is switched off; refresh then answers 503.
 func NewForecastHandler(db *sql.DB, runner *forecast.Runner) *ForecastHandler {
-	return &ForecastHandler{db: db, runner: runner}
+	return &ForecastHandler{db: db, runner: runner, oee: NewOEEHandler(db)}
 }
 
 // hierarchy is where an entity sits: the ids of the levels above it and its

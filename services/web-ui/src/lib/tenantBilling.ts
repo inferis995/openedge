@@ -39,7 +39,10 @@ export function statementTone(s: Pick<Statement, 'status' | 'kind' | 'estimated'
     return s.kind === 'statement' ? 'good' : 'info';
 }
 
-/** The server's notes on a statement, written in English (internal/tenantbilling), and the text that says each one. */
+/**
+ * The server's notes on a statement, written in English (internal/tenantbilling), and the text that says each one.
+ * The last four are only on statements already stored: the notes of a reading now come in the language of the request.
+ */
 const NOTES: [RegExp, string][] = [
     [/^tariff "(.*)" ends on (\S+), before the period: /, 'tariff_ended'],
     [/^tariff "(.*)": holiday calendar \d+ not found, /, 'no_calendar'],
@@ -47,8 +50,11 @@ const NOTES: [RegExp, string][] = [
     [/^rule "(.*)" \(\w+\) uses meter "(.*)" of \w+$/, 'other_utility'],
     [/^the tenant's contract covers only part of the period: /, 'part_of_period'],
     [/^no rule allocates anything to this tenant$/, 'no_rule'],
+    [/^rule "(.*)": the formula is negative in band /, 'negative'],
+    [/^no tariff for \w+: rule "(.*)" not priced$/, 'no_tariff'],
+    [/^tariff "(.*)" has no price for band (\w+)$/, 'no_price'],
     [/^no power data in the period$/, 'no_data'],
-    [/^the counter went down without a recorded replacement: /, 'counter_down'],
+    [/^the counter went down without a recorded replacement: counted from zero$/, 'counter_down'],
     [/^a reading is missing: estimated at the daily average of the (\d+) days before$/, 'estimated'],
     [/^readings missing and nothing to estimate from: /, 'no_readings'],
 ];

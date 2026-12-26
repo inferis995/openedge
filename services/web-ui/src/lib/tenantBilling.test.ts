@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import i18n from '@/i18n';
 import { periodOf, previousPeriod, sharesTotal, statementNote, statementTone } from './tenantBilling';
 
 describe('tenant billing helpers', () => {
@@ -26,5 +27,13 @@ describe('tenant billing helpers', () => {
         expect(statementNote('tariff "Uffici" ends on 2026-03-31, before the period: its prices are used for the whole period')).toEqual({ key: 'tb.note_tariff_ended', a: 'Uffici', b: '31/03/2026' });
         expect(statementNote('rule "Comuni" (water) uses meter "Generale" of electricity')).toEqual({ key: 'tb.note_other_utility', a: 'Comuni', b: 'Generale' });
         expect(statementNote('something new')).toBeNull();
+    });
+    it('still says in the language of the page the notes of statements issued before', () => {
+        expect(statementNote('a reading is missing: estimated at the daily average of the 30 days before')).toEqual({ key: 'tb.note_estimated', a: '30', b: undefined });
+        for (const note of ['no power data in the period', 'the counter went down without a recorded replacement: counted from zero', 'readings missing and nothing to estimate from: add a manual reading']) {
+            expect(i18n.exists(statementNote(note)?.key ?? '')).toBe(true);
+        }
+        // What the server writes now says more, and stays as it came.
+        expect(statementNote('the counter went down without a recorded replacement: counted from zero, what it counted before is not known')).toBeNull();
     });
 });

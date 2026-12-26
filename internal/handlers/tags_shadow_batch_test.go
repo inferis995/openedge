@@ -66,12 +66,12 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
 		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, connection_config JSONB)`,
 		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT)`,
-		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT NOT NULL, value DOUBLE PRECISION, source TEXT)`,
+		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT NOT NULL, value DOUBLE PRECISION, source TEXT, quality SMALLINT NOT NULL DEFAULT 0, text_value TEXT)`,
 		`INSERT INTO organizations (name) VALUES ('Acque'), ('Beta')`,
 		`INSERT INTO sites (org_id, name) VALUES (1, 'S1'), (2, 'B1')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'A'), (2, 'B')`,
 		`INSERT INTO gateways (area_id, name, connection_config) VALUES (1, 'g1', '{}'), (1, 'g2', '{"stale_after_minutes": 5}'), (2, 'b1', '{}')`,
-		`INSERT INTO tags (gateway_id, alias) VALUES (1, 'live'), (2, 'silent'), (1, 'from history'), (1, 'offline'), (1, 'never'), (3, 'of Beta')`,
+		`INSERT INTO tags (gateway_id, alias) VALUES (1, 'live'), (2, 'silent'), (1, 'from history'), (1, 'offline'), (1, 'never'), (3, 'of Beta'), (1, 'text')`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -79,13 +79,20 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, value) VALUES
 		($1::timestamptz - INTERVAL '1 hour', 1, 99), ($1::timestamptz - INTERVAL '2 hours', 3, 7), ($1::timestamptz - INTERVAL '1 hour', 3, 8.5),
-		($1::timestamptz - INTERVAL '2 hours', 4, 5), ($1::timestamptz - INTERVAL '1 hour', 4, NULL), ($1::timestamptz, 6, 1)`, now); err != nil {
+		($1::timestamptz - INTERVAL '2 hours', 4, 5), ($1::timestamptz, 6, 1)`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, quality) VALUES ($1::timestamptz - INTERVAL '1 hour', 4, 2)`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, quality, text_value) VALUES
+		($1::timestamptz - INTERVAL '1 hour', 7, 0, 'pane'), ($1::timestamptz + INTERVAL '1 year', 7, 0, 'domani')`, now); err != nil {
 		t.Fatal(err)
 	}
 
 	store := &shadowStore{values: map[string]string{
-		"tag_shadow:1": fmt.Sprintf(`{"tag_id":1,"value":21.5,"quality":192,"ts":%d,"source":"live"}`, now.UnixMilli()),
-		"tag_shadow:2": fmt.Sprintf(`{"tag_id":2,"value":true,"quality":192,"ts":%d,"source":"live"}`, now.Add(-10*time.Minute).UnixMilli()),
+		"tag_shadow:1": fmt.Sprintf(`{"tag_id":1,"value":21.5,"quality":0,"ts":%d,"source":"live"}`, now.UnixMilli()),
+		"tag_shadow:2": fmt.Sprintf(`{"tag_id":2,"value":true,"quality":0,"ts":%d,"source":"live"}`, now.Add(-10*time.Minute).UnixMilli()),
 	}}
 	ask := func(org int, query string) map[int]TagShadowResponse {
 		t.Helper()
@@ -112,11 +119,12 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 	}
 	hourAgo := now.Add(-time.Hour).UnixMilli()
 	want := map[int]TagShadowResponse{
-		1: {TagID: 1, Value: 21.5, Quality: 192, Ts: now.UnixMilli(), Source: "live"},
+		1: {TagID: 1, Value: 21.5, Quality: 0, Ts: now.UnixMilli(), Source: "live"},
 		2: {TagID: 2, Value: true, Quality: 2, Ts: now.Add(-10 * time.Minute).UnixMilli(), Source: "historic"},
-		3: {TagID: 3, Value: 8.5, Quality: 64, Ts: hourAgo, Source: "historic"},
-		4: {TagID: 4, Source: "unknown"},
+		3: {TagID: 3, Value: 8.5, Quality: 1, Ts: hourAgo, Source: "historic"},
+		4: {TagID: 4, Value: 5.0, Quality: 2, Ts: hourAgo, Source: "historic"},
 		5: {TagID: 5, Source: "unknown"},
+		7: {TagID: 7, Value: "pane", Quality: 1, Ts: hourAgo, Source: "historic"},
 	}
 	check := func(what string, got, want map[int]TagShadowResponse) {
 		t.Helper()
@@ -131,14 +139,14 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 	}
 	check("the organization", ask(1, ""), want)
 	if store.trips != 1 {
-		t.Errorf("Redis asked %d times for five tags", store.trips)
+		t.Errorf("Redis asked %d times for the tags", store.trips)
 	}
 	check("one gateway", ask(1, "?gateway_id=2"), map[int]TagShadowResponse{2: want[2]})
 
 	check("no organization", ask(0, ""), nil)
 
 	store.down = true
-	want[1] = TagShadowResponse{TagID: 1, Value: 99.0, Quality: 64, Ts: hourAgo, Source: "historic"}
+	want[1] = TagShadowResponse{TagID: 1, Value: 99.0, Quality: 1, Ts: hourAgo, Source: "historic"}
 	want[2] = TagShadowResponse{TagID: 2, Source: "unknown"}
 	check("without Redis", ask(1, ""), want)
 }

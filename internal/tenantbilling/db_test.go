@@ -14,6 +14,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -65,6 +66,7 @@ func testDB(t *testing.T) *sql.DB {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
+	historytest.Extend(t, conn)
 	db.MigrateReports(ctx, conn)
 	db.MigrateEnergy(ctx, conn)
 	db.MigrateAutomation(ctx, conn)
@@ -240,6 +242,11 @@ func TestStatementLifecycle(t *testing.T) {
 	if err != nil || cn.Kind != KindCreditNote || cn.Totals.Total != -24.4 {
 		t.Fatalf("adjustment: %v %+v", err, cn)
 	}
+	// Half past midnight of the new year in Rome.
+	cn, err = st.Issue(ctx, 1, cn.ID, "admin", time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC))
+	if err != nil || cn.Number != "NC-2027-0001" || !strings.Contains(text(cn, "it"), "Emesso il | 01/01/2027") {
+		t.Fatalf("issued at the turn of the year: %v %+v", err, cn)
+	}
 
 	var buf bytes.Buffer
 	list, _ := st.ListStatements(ctx, 1, &StatementFilter{Status: StatusIssued})
@@ -251,8 +258,8 @@ func TestStatementLifecycle(t *testing.T) {
 	}
 }
 
-// A counter whose end reading is missing is estimated from the 30 days
-// before, and flagged.
+// A counter that was read last in the middle of the period: what it counted up
+// to there, and an estimate of the days after it, flagged.
 func TestMissingReadingIsEstimated(t *testing.T) {
 	conn := testDB(t)
 	ctx := context.Background()
@@ -281,9 +288,9 @@ func TestMissingReadingIsEstimated(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := list[0].Meters[0]
-	// 60 m³ over the 30 days before, one of them 25 hours long (the clocks
-	// went back on 25 October), times the 30 days of November.
-	want := round3(60 / (721.0 / 24) * 30)
+	// 18 m³ to the 10th, and 21 days at the average of those nine and of the 30
+	// before, one of them 25 hours long (the clocks went back on 25 October).
+	want := round3(18 + 78/(39+1.0/24)*21)
 	if m.Method != ConsEstimate || !m.Estimated || !list[0].Estimated || !near(m.Quantity, want) {
 		t.Fatalf("meter %+v", m)
 	}

@@ -13,20 +13,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TagAlarmsTab } from '@/components/tags/TagAlarmsTab';
 import { TagForecastTab } from '@/components/tags/TagForecastTab';
+import { TagFormStorage } from '@/components/storage/TagFormStorage';
 import { confirmAction } from '@/lib/confirm';
 import { driverLabel } from '@/lib/gatewayDrivers';
 import { formatLiveValue } from '@/lib/format';
+import { NEW_TAG_STORAGE, storageOfTag, storageReady, tagFields } from '@/lib/storageSettings';
 import i18n from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { CreateTagDto, Tag } from '@/types';
-import { WithUnit } from './WithUnit';
 
 const EMPTY_TAG_FORM: Partial<CreateTagDto> = {
     code: '',
     alias: '',
     data_type: 'REAL',
-    historize: false,
-    deadband_value: 0.1,
+    ...tagFields(NEW_TAG_STORAGE),
     json_path: '',
     scaling_enabled: false,
     scaling_raw_min: 4,
@@ -108,8 +108,7 @@ export function TagFormDialog({
         code: editing.code,
         alias: editing.alias,
         data_type: editing.data_type,
-        historize: editing.historize,
-        deadband_value: editing.historize_deadband ?? 0.1,
+        ...tagFields(storageOfTag(editing)),
         json_path: editing.json_path || '',
         scaling_enabled: editing.scaling_enabled ?? false,
         scaling_raw_min: editing.scaling_raw_min ?? 4,
@@ -120,7 +119,7 @@ export function TagFormDialog({
         eu_unit: editing.eu_unit ?? '',
         eu_decimals: editing.eu_decimals ?? 2,
         invert: editing.invert ?? false,
-    } : (prefill ?? { ...EMPTY_TAG_FORM }));
+    } : { ...EMPTY_TAG_FORM, ...prefill });
 
     // Modbus builder state: a saved tag's address taken apart, so that changing
     // its type or bit starts from there and not from register 40001.
@@ -160,17 +159,15 @@ export function TagFormDialog({
 
     const handleSave = async () => {
         try {
-            // The server knows the deadband by this name.
-            const data = { ...formData, historize_deadband: formData.historize ? formData.deadband_value : undefined };
             if (updatingTagId) {
                 // The gateway of a saved tag does not change: it is not sent.
-                await update({ id: updatingTagId, data: data as Partial<CreateTagDto> });
+                await update({ id: updatingTagId, data: formData });
             } else {
                 if (!selectedGatewayId || selectedGatewayId === 'all') {
                     toast.warning(i18n.t('tags.pick_gateway'));
                     return;
                 }
-                await create({ ...data, gateway_id: parseInt(selectedGatewayId) } as CreateTagDto);
+                await create({ ...formData, gateway_id: parseInt(selectedGatewayId) } as CreateTagDto);
             }
             onOpenChange(false);
         } catch (error) {
@@ -293,6 +290,11 @@ export function TagFormDialog({
             setTab('general');
             return;
         }
+        // What is wrong in the history is on the first tab.
+        if (!storageReady(formData)) {
+            setTab('general');
+            return;
+        }
         // Overlap Check
         if (formData.code && formData.data_type) {
             const overlapError = checkAddressOverlap(formData.code, formData.data_type);
@@ -317,7 +319,7 @@ export function TagFormDialog({
     const footer = (
         <DialogFooter>
             <Button variant="outline" onClick={() => onOpenChange(false)}>{tr('common.cancel')}</Button>
-            <Button onClick={() => void handleSaveWithValidation()}>{updatingTagId ? tr('tagsPage.update_submit') : tr('tagsPage.create_submit')}</Button>
+            <Button onClick={() => void handleSaveWithValidation()} disabled={tab === 'general' && !storageReady(formData)}>{updatingTagId ? tr('tagsPage.update_submit') : tr('tagsPage.create_submit')}</Button>
         </DialogFooter>
     );
 
@@ -422,17 +424,8 @@ export function TagFormDialog({
                             )}
                         </section>
 
-                        <section className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-                            <SwitchRow id="historize" label={tr('tagsPage.historize')} hint={tr('tagsPage.historize_help')}
-                                checked={!!formData.historize} onChange={(v) => handleInputChange('historize', v)} />
-                            {formData.historize && (
-                                <Field label={tr('tagsPage.deadband')} htmlFor="deadband" hint={tr('tagsPage.deadband_help')}>
-                                    <WithUnit unit={isNumber ? unit : undefined}>
-                                        <Input id="deadband" type="number" step="0.01" value={Number.isNaN(formData.deadband_value) ? '' : formData.deadband_value}
-                                            onChange={(e) => handleInputChange('deadband_value', parseFloat(e.target.value))} />
-                                    </WithUnit>
-                                </Field>
-                            )}
+                        <section className="border-t pt-4">
+                            <TagFormStorage tagId={updatingTagId} value={formData} onChange={(c) => setFormData((prev) => ({ ...prev, ...c }))} />
                         </section>
                         {footer}
                     </TabsContent>

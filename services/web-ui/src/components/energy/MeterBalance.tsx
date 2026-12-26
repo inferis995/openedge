@@ -5,12 +5,14 @@ import type { EChartsOption } from 'echarts';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { sankeyOf, type Amount, type Balance, type BalanceNode } from '@/api/energy';
+import { PartNote } from '@/components/verticals/kit';
 import { chartBase, useChartTheme } from '@/hooks/useChartTheme';
 import { fmt } from '@/lib/energyFormat';
 import { cn } from '@/lib/utils';
 import { Qty } from './common';
 
-interface Line { key: string; name: string; depth: number; carrier: string; amount: Amount; share: number | null; unmetered: boolean }
+/** Without an amount the meter has no readings, which is not a zero. */
+interface Line { key: string; name: string; depth: number; carrier: string; amount: Amount | null; coverage: number | null; share: number | null; unmetered: boolean }
 
 /** The heaviest consumers on top; a meter switched off that measured nothing is not in the balance. */
 const biggestFirst = (nodes: BalanceNode[]) => nodes.filter((n) => n.meter.enabled || n.amount.quantity > 0).sort((a, b) => b.amount.kwh - a.amount.kwh);
@@ -19,11 +21,12 @@ const biggestFirst = (nodes: BalanceNode[]) => nodes.filter((n) => n.meter.enabl
 function linesOf(roots: BalanceNode[], unmetered: string): Line[] {
     const out: Line[] = [];
     const walk = (n: BalanceNode, depth: number, root: number) => {
-        const share = (a: Amount) => (root > 0 ? (a.quantity / root) * 100 : null);
-        out.push({ key: String(n.meter.id), name: n.meter.name, depth, carrier: n.meter.carrier, amount: n.amount, share: share(n.amount), unmetered: false });
+        const share = (a: Amount | null) => (a && root > 0 ? (a.quantity / root) * 100 : null);
+        const amount = n.amount.days > 0 ? n.amount : null;
+        out.push({ key: String(n.meter.id), name: n.meter.name, depth, carrier: n.meter.carrier, amount, coverage: n.amount.coverage, share: share(amount), unmetered: false });
         for (const c of biggestFirst(n.children ?? [])) walk(c, depth + 1, root);
         if (n.unmetered) {
-            out.push({ key: `${n.meter.id}-rest`, name: unmetered, depth: depth + 1, carrier: n.meter.carrier, amount: n.unmetered, share: share(n.unmetered), unmetered: true });
+            out.push({ key: `${n.meter.id}-rest`, name: unmetered, depth: depth + 1, carrier: n.meter.carrier, amount: n.unmetered, coverage: n.unmetered.coverage, share: share(n.unmetered), unmetered: true });
         }
     };
     for (const r of biggestFirst(roots)) walk(r, 0, r.amount.quantity);
@@ -69,7 +72,7 @@ export function MeterBalance({ balance, units, lang }: { balance: Balance; units
         .flatMap(([cc, by]) => Object.entries(by).map(([carrier, a]) => ({ cc, carrier, a })))
         .filter((r) => r.a.quantity > 0)
         .sort((x, y) => y.a.cost - x.a.cost || y.a.kwh - x.a.kwh), [balance]);
-    const cost = (v: number) => (v > 0 ? <Qty value={v} unit="€" decimals={2} lang={lang} /> : <span className="text-muted-foreground">–</span>);
+    const cost = (v = 0) => (v > 0 ? <Qty value={v} unit="€" decimals={2} lang={lang} /> : <span className="text-muted-foreground">–</span>);
     return (
         <div className="space-y-4">
             <Card className="grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:divide-x max-lg:divide-y">
@@ -113,15 +116,15 @@ export function MeterBalance({ balance, units, lang }: { balance: Balance; units
                         <TableBody>
                             {lines.map((l) => (
                                 <TableRow key={l.key} className={cn(l.unmetered && 'text-muted-foreground')}>
-                                    <TableCell style={{ paddingLeft: 16 + l.depth * 20 }} className={cn(l.depth === 0 && 'font-semibold')}>{l.name}</TableCell>
+                                    <TableCell style={{ paddingLeft: 16 + l.depth * 20 }} className={cn(l.depth === 0 && 'font-semibold')}>{l.name}<PartNote coverage={l.coverage} /></TableCell>
                                     {manyCarriers && <TableCell className="text-muted-foreground">{l.unmetered ? '' : t(`energy.carriers.${l.carrier}`)}</TableCell>}
                                     <TableCell className="max-xl:hidden" aria-hidden>
                                         {l.share !== null && <div className={cn('h-2.5 rounded-[2px]', l.unmetered ? 'bg-signal-neutral/50' : 'bg-signal-neutral')} style={{ width: `${Math.min(100, Math.max(0, l.share))}%` }} />}
                                     </TableCell>
                                     <TableCell className="text-right"><Qty value={l.share} unit="%" decimals={1} lang={lang} /></TableCell>
-                                    <TableCell className="text-right"><Qty value={l.amount.quantity} unit={units[l.carrier]} decimals={0} lang={lang} strong={!l.unmetered} /></TableCell>
-                                    {bands.map((b) => <TableCell key={b} className="text-right">{fmt(l.amount.by_band?.[b] ?? 0, 0, lang)}</TableCell>)}
-                                    <TableCell className="text-right">{cost(l.amount.cost)}</TableCell>
+                                    <TableCell className="text-right"><Qty value={l.amount?.quantity} unit={units[l.carrier]} decimals={0} lang={lang} strong={!l.unmetered} /></TableCell>
+                                    {bands.map((b) => <TableCell key={b} className="text-right">{fmt(l.amount && (l.amount.by_band?.[b] ?? 0), 0, lang)}</TableCell>)}
+                                    <TableCell className="text-right">{cost(l.amount?.cost)}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -131,15 +134,15 @@ export function MeterBalance({ balance, units, lang }: { balance: Balance; units
                     {lines.map((l) => (
                         <li key={l.key} className={cn('space-y-1 py-2.5 pr-4 text-sm', l.unmetered && 'text-muted-foreground')} style={{ paddingLeft: 16 + l.depth * 14 }}>
                             <div className="flex items-baseline justify-between gap-3">
-                                <span className={cn('min-w-0', l.depth === 0 ? 'font-semibold' : 'font-medium')}>{l.name}</span>
-                                <Qty value={l.amount.quantity} unit={units[l.carrier]} decimals={0} lang={lang} strong={!l.unmetered} />
+                                <span className={cn('min-w-0', l.depth === 0 ? 'font-semibold' : 'font-medium')}>{l.name}<PartNote coverage={l.coverage} /></span>
+                                <Qty value={l.amount?.quantity} unit={units[l.carrier]} decimals={0} lang={lang} strong={!l.unmetered} />
                             </div>
                             <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
-                                <Qty value={l.share} unit="%" decimals={1} lang={lang} />{cost(l.amount.cost)}
+                                <Qty value={l.share} unit="%" decimals={1} lang={lang} />{cost(l.amount?.cost)}
                             </div>
                             {bands.length > 1 && (
                                 <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
-                                    {bands.map((b) => <span key={b}>{b} {fmt(l.amount.by_band?.[b] ?? 0, 0, lang)}</span>)}
+                                    {bands.map((b) => <span key={b}>{b} {fmt(l.amount && (l.amount.by_band?.[b] ?? 0), 0, lang)}</span>)}
                                 </div>
                             )}
                         </li>

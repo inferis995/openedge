@@ -275,9 +275,11 @@ eliminata li veda cancellati:
 - `…/{machine}/_oee`, con retain, ogni minuto: l'OEE di ogni profilo
   attivo, sotto la macchina del suo primo tag (prodotto, tempo di marcia,
   buoni), sulla finestra del profilo: `oee`, `availability`, `performance`,
-  `quality`, i minuti pianificati, i pezzi, l'obiettivo; una macchina con più
+  `quality` (`null` quando non sono noti; `missing` elenca i fattori che non
+  entrano nell'OEE), i minuti pianificati e in marcia, la parte nota del tempo
+  pianificato (`coverage`), i pezzi, l'obiettivo; una macchina con più
   profili porta gli altri in `others`. **Solo per le organizzazioni con il
-  modulo `oee` attivo**: è un modulo verticale.
+  modulo `oee` attivo**: è un modulo verticale ([OEE.md](../modules/OEE.md)).
 - `…/{site}/{area}/_state`, con retain: il turno in cui si trova l'area
   (`{shift: {id, name, start, end} | null, ts}`, dai turni
   dell'organizzazione), e `…/{site}/{area}/_events/shift` quando cambia. Lo

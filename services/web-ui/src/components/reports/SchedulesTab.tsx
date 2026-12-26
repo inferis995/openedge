@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -23,7 +24,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import PeriodFields from './PeriodFields';
-import { dateTime, describeCron, FORMAT_LABEL, outcomeOf, useCanManageReports } from './shared';
+import { dateTime, describeCron, FORMAT_LABEL, knownZone, outcomeOf, periodProblem, readableCron, useCanManageReports, wrongEmail } from './shared';
 
 type Draft = ScheduleInput & { id?: number; emailsText: string };
 
@@ -43,16 +44,36 @@ function ScheduleDialog({ initial, templates, saving, onSave, onClose }: {
     const { data: settings } = useQuery({ queryKey: ['report-settings', orgId], queryFn: reportsApi.settings });
     const [d, setD] = useState(initial);
     const [own, setOwn] = useState(!cronPresets.some((p) => p.cron === initial.cron));
+    const [tried, setTried] = useState(false);
+    const form = useRef<HTMLDivElement>(null);
     const set = (p: Partial<Draft>) => setD({ ...d, ...p });
+    const notAnEmail = wrongEmail(d.emailsText);
+    const problems = {
+        name: d.name.trim() === '',
+        zone: !knownZone(d.timezone),
+        cron: own && !readableCron(d.cron),
+        period: !!periodProblem(d.period),
+        files: d.formats.length === 0,
+        emails: !!notAnEmail,
+    };
+    const wrong = (what: keyof typeof problems) => tried && problems[what];
+    const submit = () => {
+        if (!Object.values(problems).some(Boolean)) {
+            onSave(d);
+            return;
+        }
+        flushSync(() => setTried(true));
+        form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    };
     const ids = d.recipients.user_ids;
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="max-w-2xl">
                 <DialogHeader><DialogTitle>{t(d.id ? 'scheduledReports.edit_schedule' : 'scheduledReports.new_schedule')}</DialogTitle></DialogHeader>
-                <div className="space-y-6">
+                <div ref={form} className="space-y-6">
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label={t('scheduledReports.schedule.name')} htmlFor="sch-name">
-                            <Input id="sch-name" value={d.name} onChange={(e) => set({ name: e.target.value })} />
+                        <Field label={t('scheduledReports.schedule.name')} htmlFor="sch-name" error={wrong('name') ? t('scheduledReports.name_needed') : undefined}>
+                            <Input id="sch-name" value={d.name} maxLength={200} aria-invalid={wrong('name')} onChange={(e) => set({ name: e.target.value })} />
                         </Field>
                         <Field label={t('scheduledReports.schedule.template')} htmlFor="sch-template">
                             <NativeSelect id="sch-template" className="w-full" value={d.template_id} onChange={(e) => set({ template_id: Number(e.target.value) })}>
@@ -71,16 +92,18 @@ function ScheduleDialog({ initial, templates, saving, onSave, onClose }: {
                                     <option value={CUSTOM}>{t('scheduledReports.cron.custom')}</option>
                                 </NativeSelect>
                             </Field>
-                            <Field label={t('scheduledReports.schedule.timezone')} htmlFor="sch-zone" hint={t('scheduledReports.schedule.timezone_hint')}>
-                                <Input id="sch-zone" value={d.timezone} placeholder={settings?.timezone || meta?.server_timezone} onChange={(e) => set({ timezone: e.target.value })} />
+                            <Field label={t('scheduledReports.schedule.timezone')} htmlFor="sch-zone" hint={t('scheduledReports.schedule.timezone_hint')}
+                                error={wrong('zone') ? t('scheduledReports.problem.zone') : undefined}>
+                                <Input id="sch-zone" value={d.timezone} aria-invalid={wrong('zone')} placeholder={settings?.timezone || meta?.server_timezone} onChange={(e) => set({ timezone: e.target.value })} />
                             </Field>
                             {own && (
-                                <Field label={t('scheduledReports.schedule.cron')} htmlFor="sch-cron" className="sm:col-span-2" hint={describeCron(d.cron, t, i18n.language) ?? t('scheduledReports.schedule.cron_hint')}>
-                                    <Input id="sch-cron" className="font-mono sm:w-60" value={d.cron} onChange={(e) => set({ cron: e.target.value })} />
+                                <Field label={t('scheduledReports.schedule.cron')} htmlFor="sch-cron" className="sm:col-span-2" hint={describeCron(d.cron, t, i18n.language) ?? t('scheduledReports.schedule.cron_hint')}
+                                    error={wrong('cron') ? t('scheduledReports.problem.cron') : undefined}>
+                                    <Input id="sch-cron" className="font-mono sm:w-60" value={d.cron} aria-invalid={wrong('cron')} onChange={(e) => set({ cron: e.target.value })} />
                                 </Field>
                             )}
                         </div>
-                        <PeriodFields value={d.period} onChange={(period) => set({ period })} />
+                        <PeriodFields value={d.period} checked={tried} onChange={(period) => set({ period })} />
                     </section>
 
                     <section className="space-y-3 border-t pt-4">
@@ -88,11 +111,12 @@ function ScheduleDialog({ initial, templates, saving, onSave, onClose }: {
                         <div className="flex flex-wrap gap-x-6 gap-y-2" role="group" aria-label={t('scheduledReports.archive.files')}>
                             {(['pdf', 'xlsx'] as const).map((f) => (
                                 <label key={f} className="flex items-center gap-2 text-sm">
-                                    <Checkbox checked={d.formats.includes(f)}
+                                    <Checkbox checked={d.formats.includes(f)} aria-invalid={wrong('files')}
                                         onCheckedChange={() => set({ formats: d.formats.includes(f) ? d.formats.filter((x) => x !== f) : [...d.formats, f] })} />
                                     {FORMAT_LABEL[f]}
                                 </label>
                             ))}
+                            {wrong('files') && <p role="alert" className="w-full text-xs font-medium text-status-critical">{t('scheduledReports.problem.files')}</p>}
                         </div>
                         {users.length > 0 && (
                             <div className="space-y-1.5">
@@ -109,8 +133,9 @@ function ScheduleDialog({ initial, templates, saving, onSave, onClose }: {
                                 </div>
                             </div>
                         )}
-                        <Field label={t('scheduledReports.schedule.emails')} htmlFor="sch-emails" hint={t('scheduledReports.schedule.emails_hint')}>
-                            <Textarea id="sch-emails" rows={2} value={d.emailsText} onChange={(e) => set({ emailsText: e.target.value })} />
+                        <Field label={t('scheduledReports.schedule.emails')} htmlFor="sch-emails" hint={t('scheduledReports.schedule.emails_hint')}
+                            error={wrong('emails') ? t('scheduledReports.problem.email', { address: notAnEmail }) : undefined}>
+                            <Textarea id="sch-emails" rows={2} value={d.emailsText} aria-invalid={wrong('emails')} onChange={(e) => set({ emailsText: e.target.value })} />
                         </Field>
                     </section>
 
@@ -121,7 +146,7 @@ function ScheduleDialog({ initial, templates, saving, onSave, onClose }: {
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button disabled={saving} onClick={() => onSave(d)}>{t('scheduledReports.save_schedule')}</Button>
+                    <Button disabled={saving} onClick={submit}>{t('scheduledReports.save_schedule')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -208,8 +233,10 @@ export default function SchedulesTab({ onTemplates }: { onTemplates: () => void 
                                                 </div>
                                             </TableCell>
                                             <TableCell>
-                                                {words ?? <span className="font-mono text-xs">{s.cron}</span>}
-                                                {s.timezone && <p className="text-xs text-muted-foreground">{s.timezone}</p>}
+                                                <div className="max-sm:text-right">
+                                                    <p>{words ?? <span className="font-mono text-xs">{s.cron}</span>}</p>
+                                                    {s.timezone && <p className="text-xs text-muted-foreground">{s.timezone}</p>}
+                                                </div>
                                             </TableCell>
                                             <TableCell>{covers(s)}</TableCell>
                                             <TableCell>

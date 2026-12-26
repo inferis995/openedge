@@ -32,6 +32,7 @@ import (
 	"strings"
 
 	"github.com/ralph/industrial-edge-middleware/internal/equipment"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
 )
 
@@ -68,15 +69,22 @@ type Point struct {
 	Address  string `json:"address"`
 	JSONPath string `json:"json_path,omitempty"`
 	DataType string `json:"data_type"`
+	// From here to TrendLine, what is left out is as a new tag has it (no
+	// unit, no scaling, stored on change), and does not change a tag that
+	// exists: somebody may have set it there.
 	Unit     string `json:"unit,omitempty"`
 	Decimals *int   `json:"decimals,omitempty"`
-	// Scaling from raw to engineering units; nil for none.
+	// Scaling from raw to engineering units.
 	Scaling *Scaling `json:"scaling,omitempty"`
-	// Historize defaults to true: a point engineered for a building is worth
-	// keeping.
-	Historize *bool   `json:"historize,omitempty"`
-	Deadband  float64 `json:"deadband,omitempty"`
-	Writable  bool    `json:"writable,omitempty"`
+	// Historize is true for a new tag.
+	Historize *bool    `json:"historize,omitempty"`
+	Deadband  *float64 `json:"deadband,omitempty"`
+	// How its readings are stored (models.Tag).
+	HistorizeMode string `json:"historize_mode,omitempty"`
+	MinIntervalMs *int   `json:"historize_min_interval_ms,omitempty"`
+	MaxIntervalS  *int   `json:"historize_max_interval_s,omitempty"`
+	TrendLine     string `json:"trend_line,omitempty"`
+	Writable      bool   `json:"writable,omitempty"`
 	// States name the values: {"0": "Off", "1": "On"}.
 	States map[string]string `json:"states,omitempty"`
 	Alarms []Alarm           `json:"alarms,omitempty"`
@@ -234,9 +242,10 @@ func (p *Point) validate(add func(field, code, value string)) {
 	if p.Scaling != nil && p.Scaling.RawMin == p.Scaling.RawMax {
 		add("scaling", "scaling_range", "")
 	}
-	if p.Deadband < 0 {
+	if p.Deadband != nil && *p.Deadband < 0 {
 		add("deadband", "negative", "")
 	}
+	p.validateStoring(add)
 	for j := range p.Alarms {
 		p.Alarms[j].validate(add)
 	}
@@ -244,6 +253,24 @@ func (p *Point) validate(add func(field, code, value string)) {
 		if !markerRe.MatchString(m) {
 			add("haystack", "bad_marker", m)
 		}
+	}
+}
+
+func (p *Point) validateStoring(add func(field, code, value string)) {
+	if p.HistorizeMode != "" && !models.ValidHistorizeMode(p.HistorizeMode) {
+		add("historize_mode", "bad_choice", p.HistorizeMode)
+	}
+	if p.TrendLine != "" && !models.ValidTrendLine(p.TrendLine) {
+		add("trend_line", "bad_choice", p.TrendLine)
+	}
+	if n := p.MinIntervalMs; n != nil && (*n < 0 || *n > models.MaxHistorizeMinIntervalMs) {
+		add("min_interval", "interval_range", fmt.Sprint(*n))
+	}
+	if n := p.MaxIntervalS; n != nil && (*n < 0 || *n > models.MaxHistorizeMaxIntervalS) {
+		add("max_interval", "interval_range", fmt.Sprint(*n))
+	}
+	if p.HistorizeMode == models.HistorizeInterval && (p.MinIntervalMs == nil || *p.MinIntervalMs == 0) {
+		add("min_interval", "required", "")
 	}
 }
 

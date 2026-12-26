@@ -122,6 +122,15 @@ var energyMeterSaveCmd = &cobra.Command{
 	},
 }
 
+// knownFor says beside a total how much of its period is known, when that is
+// less than what the reports take as whole (EnoughCoverage).
+func knownFor(coverage *float64) string {
+	if coverage == nil || *coverage >= 0.95 {
+		return ""
+	}
+	return fmt.Sprintf("  (data for %.1f %% of the period)", *coverage*100)
+}
+
 type balanceNode struct {
 	Meter struct {
 		Name    string
@@ -131,9 +140,13 @@ type balanceNode struct {
 		Quantity float64
 		Cost     float64
 		ByBand   map[string]float64 `json:"by_band"`
+		Coverage *float64
 	}
-	Children     []balanceNode
-	Unmetered    *struct{ Quantity float64 }
+	Children  []balanceNode
+	Unmetered *struct {
+		Quantity float64
+		Coverage *float64
+	}
 	UnmeteredPct *float64 `json:"unmetered_pct"`
 }
 
@@ -156,8 +169,8 @@ var energyBalanceCmd = &cobra.Command{
 				for _, k := range b.Bands {
 					bands = append(bands, fmt.Sprintf("%s %.2f", k, n.Amount.ByBand[k]))
 				}
-				fmt.Printf("%s%-*s %12.2f  € %10.2f  %s\n", strings.Repeat("  ", depth), 34-2*depth, n.Meter.Name,
-					n.Amount.Quantity, n.Amount.Cost, strings.Join(bands, "  "))
+				fmt.Printf("%s%-*s %12.2f  € %10.2f  %s%s\n", strings.Repeat("  ", depth), 34-2*depth, n.Meter.Name,
+					n.Amount.Quantity, n.Amount.Cost, strings.Join(bands, "  "), knownFor(n.Amount.Coverage))
 				for _, c := range n.Children {
 					walk(c, depth+1)
 				}
@@ -166,7 +179,8 @@ var energyBalanceCmd = &cobra.Command{
 					if n.UnmeteredPct != nil {
 						pct = fmt.Sprintf("(%.1f %%)", *n.UnmeteredPct)
 					}
-					fmt.Printf("%s%-*s %12.2f  %s\n", strings.Repeat("  ", depth+1), 32-2*depth, "non misurato", n.Unmetered.Quantity, pct)
+					fmt.Printf("%s%-*s %12.2f  %s%s\n", strings.Repeat("  ", depth+1), 32-2*depth, "non misurato", n.Unmetered.Quantity, pct,
+						knownFor(n.Unmetered.Coverage))
 				}
 			}
 			for _, r := range b.Roots {
@@ -196,6 +210,7 @@ var energyEnPICmd = &cobra.Command{
 				Value          *float64
 				BaselineValue  *float64 `json:"baseline_value"`
 				ImprovementPct *float64 `json:"improvement_pct"`
+				Coverage       *float64
 			}
 			_ = json.Unmarshal(raw, &r)
 			fmt.Printf("%s: energy %.2f %s", r.EnPI.Name, r.Energy, r.EnergyUnit)
@@ -208,7 +223,7 @@ var energyEnPICmd = &cobra.Command{
 			if r.ImprovementPct != nil {
 				fmt.Printf(", improvement %.1f %%", *r.ImprovementPct)
 			}
-			fmt.Println()
+			fmt.Println(knownFor(r.Coverage))
 		})
 	},
 }
@@ -344,14 +359,16 @@ var energyCO2Cmd = &cobra.Command{
 					Site, Carrier, Unit string
 					Scope               int
 					Quantity            float64
+					Coverage            *float64
 				}
+				Coverage *float64
 			}
 			_ = json.Unmarshal(raw, &inv)
 			for _, r := range inv.Rows {
-				fmt.Printf("%-20s %-15s scope %d  %12.2f %s\n", r.Site, r.Carrier, r.Scope, r.Quantity, r.Unit)
+				fmt.Printf("%-20s %-15s scope %d  %12.2f %s%s\n", r.Site, r.Carrier, r.Scope, r.Quantity, r.Unit, knownFor(r.Coverage))
 			}
-			fmt.Printf("Scope 1 %.3f t CO2  Scope 2 %.3f t (location) %.3f t (market)  TEP %.3f\n",
-				inv.Scope1, inv.Scope2Location, inv.Scope2Market, inv.TEP)
+			fmt.Printf("Scope 1 %.3f t CO2  Scope 2 %.3f t (location) %.3f t (market)  TEP %.3f%s\n",
+				inv.Scope1, inv.Scope2Location, inv.Scope2Market, inv.TEP, knownFor(inv.Coverage))
 		})
 	},
 }
@@ -463,7 +480,8 @@ func energyTools() []mcpTool {
 			Name: "get_energy_balance",
 			Description: "The meter tree over a period: each meter's quantity, energy, cost and split by tariff band (F1/F2/F3), the " +
 				"unmetered share (parent minus children) of each meter with sub-meters, totals by carrier and by cost center " +
-				"(each share once), primary energy, TEP and CO₂ of the carriers that count.",
+				"(each share once), primary energy, TEP and CO₂ of the carriers that count. coverage (0-1) is the share of the period " +
+				"that is known: below 0.95 say so beside the total, the rest was not measured.",
 			InputSchema: jsonSchema(with(period(), map[string]interface{}{"site_id": propInt("One site only")})),
 		},
 		{
