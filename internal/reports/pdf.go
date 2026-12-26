@@ -37,10 +37,14 @@ type pdfWriter struct {
 	doc  *Document
 	w, h float64 // page size
 	y    float64
+	// wrote, when set, is told every line of text.
+	wrote func(string)
 }
 
 // RenderPDF draws the document as a PDF.
-func RenderPDF(doc *Document) ([]byte, error) {
+func RenderPDF(doc *Document) ([]byte, error) { return renderPDF(doc, nil) }
+
+func renderPDF(doc *Document, wrote func(string)) ([]byte, error) {
 	pdf := &gopdf.GoPdf{}
 	size := *gopdf.PageSizeA4
 	if doc.Landscape {
@@ -54,7 +58,7 @@ func RenderPDF(doc *Document) ([]byte, error) {
 	if err := pdf.AddTTFFontData(fontBold, gobold.TTF); err != nil {
 		return nil, fmt.Errorf("pdf font: %w", err)
 	}
-	p := &pdfWriter{pdf: pdf, doc: doc, w: size.W, h: size.H}
+	p := &pdfWriter{pdf: pdf, doc: doc, w: size.W, h: size.H, wrote: wrote}
 	pdf.AddPage()
 	p.y = pdfMargin
 	if err := p.header(); err != nil {
@@ -102,8 +106,54 @@ func (p *pdfWriter) ensure(h float64) {
 // text writes one line at (x, y), cut with an ellipsis to fit width.
 func (p *pdfWriter) text(x, y, width float64, s string, align int) {
 	s = p.fit(s, width)
+	if p.wrote != nil {
+		p.wrote(s)
+	}
 	p.pdf.SetXY(x, y)
 	_ = p.pdf.CellWithOption(&gopdf.Rect{W: width, H: 12}, s, gopdf.CellOption{Align: align | gopdf.Top})
+}
+
+// squeeze writes one line in the given font, in smaller type when it is wider
+// than its place, and cut only when even that is not enough.
+func (p *pdfWriter) squeeze(x, y, width float64, s string, bold bool, size float64, align int) {
+	small := p.shrink(s, width, bold, size)
+	p.text(x, y+(size-small)*0.8, width, s, align)
+	p.font(bold, size)
+}
+
+// number is squeeze for a number, which is never cut: half of a number is a
+// wrong number, not a short one. One that has no room at all is written as a
+// spreadsheet does.
+func (p *pdfWriter) number(x, y, width float64, s string, bold bool, size float64, align int) {
+	p.shrink(s, width, bold, size)
+	if w, err := p.pdf.MeasureTextWidth(s); err == nil && w > width {
+		s = "####"
+	}
+	p.squeeze(x, y, width, s, bold, size, align)
+}
+
+// smallest is the smallest type a number is written in.
+const smallest = 4.0
+
+// shrink sets the largest type, from size down, in which s fits the width.
+func (p *pdfWriter) shrink(s string, width float64, bold bool, size float64) float64 {
+	p.font(bold, size)
+	w, err := p.pdf.MeasureTextWidth(s)
+	if err != nil || w <= width || w == 0 {
+		return size
+	}
+	size = math.Max(smallest, math.Floor(size*width/w*4)/4)
+	p.font(bold, size)
+	return size
+}
+
+// width is how wide a text is in the font in use.
+func (p *pdfWriter) width(s string) float64 {
+	w, err := p.pdf.MeasureTextWidth(s)
+	if err != nil {
+		return 0
+	}
+	return w
 }
 
 func (p *pdfWriter) fit(s string, width float64) string {
@@ -332,6 +382,69 @@ func columnWidths(cw float64, t *Table) []float64 {
 	return widths
 }
 
+// widen gives the columns of numbers the room their longest number needs, and
+// the others what their texts need, up to twice their share: a text that wraps
+// its longest word. It is taken from the names in the first one, down to a
+// fifth of the table. The font is the one the rows are written in.
+func (p *pdfWriter) widen(widths []float64, t *Table, numeric []bool) {
+	if len(widths) < 2 || t.Text {
+		return
+	}
+	cw := p.contentWidth()
+	rest := cw - widths[0]
+	need, total := p.needs(widths, t, numeric, p.width)
+	if total > rest { // with the headings on more lines
+		need, total = p.needs(widths, t, numeric, p.longestWord)
+	}
+	if total > rest {
+		rest = math.Min(total, cw*0.8)
+	}
+	widths[0] = cw - rest
+	// What each needs and an equal part of what is left, or less than it needs
+	// in proportion.
+	spare := (rest - total) / float64(len(widths)-1)
+	for i := 1; i < len(widths); i++ {
+		if spare >= 0 {
+			widths[i] = need[i] + spare
+		} else {
+			widths[i] = need[i] * rest / total
+		}
+	}
+}
+
+// needs is the room each column but the first one needs, given how wide a
+// heading is.
+func (p *pdfWriter) needs(widths []float64, t *Table, numeric []bool, heading func(string) float64) (need []float64, total float64) {
+	need = make([]float64, len(widths))
+	for i := 1; i < len(widths); i++ {
+		// A heading is bold, a tenth wider.
+		need[i] = math.Max(24, math.Min(heading(t.Columns[i])*1.1+6, 72))
+		for _, r := range t.Rows {
+			if i >= len(r) {
+				continue
+			}
+			w := p.width(r[i].Text)
+			if !numeric[i] {
+				if t.Wrap {
+					w = p.longestWord(r[i].Text)
+				}
+				w = math.Min(w, 2*widths[i]-6)
+			}
+			need[i] = math.Max(need[i], w+6)
+		}
+		total += need[i]
+	}
+	return need, total
+}
+
+func (p *pdfWriter) longestWord(s string) float64 {
+	most := 0.0
+	for _, w := range strings.Fields(s) {
+		most = math.Max(most, p.width(w))
+	}
+	return most
+}
+
 // numericColumns says which columns hold numbers (aligned right).
 func numericColumns(t *Table) []bool {
 	numeric := make([]bool, len(t.Columns))
@@ -348,7 +461,46 @@ func numericColumns(t *Table) []bool {
 	return numeric
 }
 
-func (p *pdfWriter) row(cells []string, widths []float64, numeric []bool, rowH float64) {
+// heading writes the names of the columns, on more lines when they are wider
+// than their column: the last line of each stands on the table.
+func (p *pdfWriter) heading(columns []string, widths []float64, numeric []bool, size float64) {
+	p.font(true, size)
+	lineH := size + 2
+	lines, n := make([][]string, len(columns)), 1
+	for i, c := range columns {
+		lines[i] = p.wrap(c, widths[i]-4)
+		n = max(n, len(lines[i]))
+	}
+	x := pdfMargin
+	for i := range lines {
+		align := gopdf.Left
+		if numeric[i] {
+			align = gopdf.Right
+		}
+		for j, l := range lines[i] {
+			p.squeeze(x+2, p.y+2+float64(n-len(lines[i])+j)*lineH, widths[i]-4, l, true, size, align)
+		}
+		x += widths[i]
+	}
+	p.y += float64(n-1)*lineH + size + 6
+}
+
+// wrap cuts a text between its words, never inside one.
+func (p *pdfWriter) wrap(s string, width float64) []string {
+	var out []string
+	line := ""
+	for _, w := range strings.Fields(s) {
+		if line != "" && p.width(line+" "+w) > width {
+			out, line = append(out, line), w
+			continue
+		}
+		line = strings.TrimSpace(line + " " + w)
+	}
+	return append(out, line)
+}
+
+func (p *pdfWriter) row(cells []Cell, widths []float64, numeric []bool, size float64) {
+	p.font(false, size)
 	x := pdfMargin
 	for i, c := range cells {
 		if i >= len(widths) {
@@ -358,10 +510,14 @@ func (p *pdfWriter) row(cells []string, widths []float64, numeric []bool, rowH f
 		if numeric[i] {
 			align = gopdf.Right
 		}
-		p.text(x+2, p.y+2, widths[i]-4, c, align)
+		if c.Num != nil {
+			p.number(x+2, p.y+2, widths[i]-4, c.Text, false, size, align)
+		} else {
+			p.text(x+2, p.y+2, widths[i]-4, c.Text, align)
+		}
 		x += widths[i]
 	}
-	p.y += rowH
+	p.y += size + 6
 }
 
 func (p *pdfWriter) table(t *Table) {
@@ -385,15 +541,16 @@ func (p *pdfWriter) table(t *Table) {
 	}
 	widths := columnWidths(cw, t)
 	numeric := numericColumns(t)
+	p.font(false, size)
+	p.widen(widths, t, numeric)
 	rowH := size + 6
 	drawHeader := func() {
-		p.font(true, size)
 		p.color(muted)
-		p.row(t.Columns, widths, numeric, rowH)
+		p.heading(t.Columns, widths, numeric, size)
 		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
 		p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
 	}
-	p.ensure(rowH * 2)
+	p.ensure(rowH * 3)
 	drawHeader()
 	for _, r := range t.Rows {
 		if p.y+rowH > p.h-pdfMargin-pdfFooter {
@@ -401,28 +558,45 @@ func (p *pdfWriter) table(t *Table) {
 			p.y = pdfMargin
 			drawHeader()
 		}
-		p.font(false, size)
 		p.color(ink)
-		cells := make([]string, len(r))
-		for i, c := range r {
-			cells[i] = c.Text
-		}
 		if t.Wrap {
-			p.wrappedRow(cells, widths, size, drawHeader)
+			p.wrappedRow(r, widths, numeric, size, drawHeader)
 			p.pdf.SetStrokeColor(244, 244, 245)
 			p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
 			continue
 		}
-		p.row(cells, widths, numeric, rowH)
+		p.row(r, widths, numeric, size)
 		p.pdf.SetStrokeColor(244, 244, 245)
 		p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
+	}
+	if len(t.Notes) > 0 {
+		p.y += 3
+		p.notes(t.Notes)
 	}
 	p.y += 10
 }
 
+// notes writes the remarks under a table, wrapped.
+func (p *pdfWriter) notes(notes []string) {
+	p.font(false, 8)
+	p.color(muted)
+	for _, n := range notes {
+		lines, err := p.pdf.SplitTextWithWordWrap(n, p.contentWidth()-4)
+		if err != nil || len(lines) == 0 {
+			lines = []string{n}
+		}
+		for _, l := range lines {
+			p.ensure(11)
+			p.text(pdfMargin+2, p.y, p.contentWidth()-4, l, gopdf.Left)
+			p.y += 10
+		}
+	}
+}
+
 // wrappedRow writes a row whose cells wrap, at most six lines each; the
 // row moves to a new page whole.
-func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, header func()) {
+func (p *pdfWriter) wrappedRow(cells []Cell, widths []float64, numeric []bool, size float64, header func()) {
+	p.font(false, size)
 	lineH := size + 3
 	lines := make([][]string, len(cells))
 	n := 1
@@ -430,8 +604,12 @@ func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, h
 		if i >= len(widths) {
 			break
 		}
+		if c.Num != nil { // on one line, in smaller type if need be
+			lines[i] = []string{c.Text}
+			continue
+		}
 		var ls []string
-		for _, para := range strings.Split(c, "\n") {
+		for _, para := range strings.Split(c.Text, "\n") {
 			l, err := p.pdf.SplitTextWithWordWrap(para, math.Max(widths[i]-4, 8))
 			if err != nil || len(l) == 0 {
 				l = []string{para}
@@ -449,11 +627,20 @@ func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, h
 		p.pdf.AddPage()
 		p.y = pdfMargin
 		header()
-		p.font(false, size)
 		p.color(ink)
 	}
+	p.font(false, size)
 	x := pdfMargin
 	for i := range lines {
+		if cells[i].Num != nil && i < len(widths) {
+			align := gopdf.Left
+			if numeric[i] {
+				align = gopdf.Right
+			}
+			p.number(x+2, p.y+2, widths[i]-4, cells[i].Text, false, size, align)
+			x += widths[i]
+			continue
+		}
 		for j, l := range lines[i] {
 			p.text(x+2, p.y+2+float64(j)*lineH, widths[i]-4, l, gopdf.Left)
 		}
@@ -577,13 +764,21 @@ func (p *pdfWriter) tiles(tiles []TileValue) {
 		p.font(false, 8)
 		p.color(muted)
 		p.text(x+8, p.y+7, tw-16, strings.ToUpper(label), gopdf.Left)
-		p.font(true, 16)
 		p.color(ink)
 		v := t.Value
 		if t.Unit != "" && t.Num != nil {
 			v += " " + t.Unit
 		}
-		p.text(x+8, p.y+24, tw-16, v, gopdf.Left)
+		if t.Num != nil {
+			p.number(x+8, p.y+20, tw-16, v, true, 16, gopdf.Left)
+		} else {
+			p.font(true, 16)
+			p.text(x+8, p.y+20, tw-16, v, gopdf.Left)
+		}
+		if t.Note != "" {
+			p.color(muted)
+			p.squeeze(x+8, p.y+40, tw-16, t.Note, false, 7, gopdf.Left)
+		}
 	}
 	p.y += th + 14
 }
@@ -678,7 +873,7 @@ func (p *pdfWriter) axes(c *Chart, pl *plot) {
 		y := pl.y(v)
 		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
 		p.pdf.Line(pl.left, y, pl.right, y)
-		p.text(pdfMargin, y-4, 42, FormatNumber(v, dec, p.doc.Language), gopdf.Right)
+		p.number(pdfMargin, y-4, 42, FormatNumber(v, dec, p.doc.Language), false, 7, gopdf.Right)
 	}
 	if c.Unit != "" {
 		p.text(pdfMargin, pl.top-14, 60, c.Unit, gopdf.Left)

@@ -3,9 +3,11 @@ package energy
 import (
 	"math"
 	"math/rand"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -140,19 +142,6 @@ func TestCarrierConversion(t *testing.T) {
 	near(t, "gas CO2 (market = location without a market factor)", c.CO2Market, 1940, 1e-9)
 }
 
-// hourly builds a series of hourly buckets from start, one value per hour.
-func hourly(start time.Time, vals []float64, last bool) *reports.Series {
-	s := &reports.Series{Width: time.Hour}
-	for i, v := range vals {
-		b := reports.Bucket{Start: start.Add(time.Duration(i) * time.Hour), Avg: v, Min: v, Max: v, Last: v, Count: 1}
-		if !last {
-			b.Last = v
-		}
-		s.Buckets = append(s.Buckets, b)
-	}
-	return s
-}
-
 func dayNight() *reports.Calendar {
 	return &reports.Calendar{
 		Bands:       []reports.Band{{Key: "D"}, {Key: "N"}},
@@ -183,52 +172,65 @@ func TestBandSplitAcrossDST(t *testing.T) {
 		if h := int(end.Sub(start).Hours()); h != c.hours {
 			t.Fatalf("%s has %d hours, want %d", c.day, h, c.hours)
 		}
-		vals := make([]float64, c.hours)
-		for i := range vals {
-			vals[i] = 10 // kW
-		}
 		cal := dayNight()
-		p := meterPlan{m: Meter{ID: 1, Carrier: Electricity, Mode: ModePower, Multiplier: 1}, tariff: tariff, cal: cal,
+		p := meterDay{m: &Meter{ID: 1, Carrier: Electricity, Mode: ModePower, Multiplier: 1}, day: c.day, tariff: tariff, cal: cal,
 			intervals: cal.Split(start, end, rome)}
-		rows := rowsOf(&p, hourly(start, vals, true), fs, c.day, 2025)
-		got := map[string]DayRow{}
-		for _, r := range rows {
-			got[r.Band] = r
+		var got []measured
+		for _, iv := range p.intervals { // 10 kW
+			got = append(got, measured{quantity: 10 * iv.To.Sub(iv.From).Hours(), known: iv.To.Sub(iv.From)})
 		}
-		near(t, c.day+" D kWh", got["D"].Conv.Quantity, c.dayH*10, 1e-9)
-		near(t, c.day+" N kWh", got["N"].Conv.Quantity, c.nightH*10, 1e-9)
-		near(t, c.day+" D cost", got["D"].Cost, c.dayH*10*0.25, 1e-9)
-		near(t, c.day+" N cost", got["N"].Cost, c.nightH*10*0.15, 1e-9)
+		rows := map[string]DayRow{}
+		var known time.Duration
+		for _, r := range rowsOf(&p, got, fs) {
+			rows[r.Band] = r
+			known += r.Known
+		}
+		near(t, c.day+" D kWh", rows["D"].Conv.Quantity, c.dayH*10, 1e-9)
+		near(t, c.day+" N kWh", rows["N"].Conv.Quantity, c.nightH*10, 1e-9)
+		near(t, c.day+" D cost", rows["D"].Cost, c.dayH*10*0.25, 1e-9)
+		near(t, c.day+" N cost", rows["N"].Cost, c.nightH*10*0.15, 1e-9)
+		near(t, c.day+" hours known", known.Hours(), float64(c.hours), 1e-9)
 	}
 
-	// A counter in Wh (multiplier 0.001) through the 23-hour day: its
-	// growth before 08:00, within, after.
-	start, end, _ := DayBounds("2025-03-30", rome)
-	reading := 5_000_000.0
-	var vals []float64
-	for h := 0; h < 23; h++ {
-		local := start.Add(time.Duration(h) * time.Hour).In(rome).Hour()
-		if local >= 8 && local < 20 {
-			reading += 3000
-		} else {
-			reading += 1000
-		}
-		vals = append(vals, reading)
-	}
-	s := hourly(start, vals, true)
-	base := 5_000_000.0
-	s.Baseline = &base
+	// Nothing is known of the morning, and nothing of the whole day.
+	start, end, _ := DayBounds("2025-06-10", rome)
 	cal := dayNight()
-	p := meterPlan{m: Meter{ID: 1, Carrier: Electricity, Mode: ModeCounter, Multiplier: 0.001}, cal: cal, intervals: cal.Split(start, end, rome)}
-	rows := rowsOf(&p, s, fs, "2025-03-30", 2025)
-	for _, r := range rows {
-		want := 11.0
-		if r.Band == "D" {
-			want = 36
-		}
-		near(t, "counter band "+r.Band, r.Conv.Quantity, want, 1e-9)
-		if r.Cost != 0 {
-			t.Error("no tariff: no cost")
+	p := meterDay{m: &Meter{ID: 1, Carrier: Electricity, Mode: ModeCounter, Multiplier: 0.001}, day: "2025-06-10", cal: cal,
+		intervals: cal.Split(start, end, rome)}
+	got := []measured{nothing(), {quantity: 36000, known: 12 * time.Hour}, {quantity: 4000, known: 4 * time.Hour}}
+	rows := rowsOf(&p, got, fs)
+	if len(rows) != 2 {
+		t.Fatalf("rows %+v", rows)
+	}
+	near(t, "counter in Wh, D", rows[0].Conv.Quantity, 36, 1e-9)
+	near(t, "counter in Wh, N", rows[1].Conv.Quantity, 4, 1e-9)
+	near(t, "N known", rows[1].Known.Hours(), 4, 1e-9)
+	if rows[0].Cost != 0 {
+		t.Error("no tariff: no cost")
+	}
+	if rows := rowsOf(&p, []measured{nothing(), nothing(), nothing()}, fs); rows != nil {
+		t.Errorf("a day of which nothing is known has rows: %+v", rows)
+	}
+}
+
+// What a meter-day keeps when it is computed again.
+func TestKeepStored(t *testing.T) {
+	h := time.Hour
+	for _, c := range []struct {
+		what          string
+		known, stored time.Duration
+		some, old     bool
+		want          bool
+	}{
+		{"nothing stored", 24 * h, 0, true, false, false},
+		{"nothing known now", 0, 24 * h, false, false, true},
+		{"nothing known, nothing stored", 0, 0, false, true, false},
+		{"less known, the readings are kept", 10 * h, 24 * h, true, false, false},
+		{"less known, the readings are being deleted", 10 * h, 24 * h, true, true, true},
+		{"as much known from the rollups", 24 * h, 24 * h, true, true, false},
+	} {
+		if got := keepStored(c.known, c.some, c.stored, c.old); got != c.want {
+			t.Errorf("%s: kept %v", c.what, got)
 		}
 	}
 }
@@ -372,14 +374,46 @@ func TestCusumDetectsSaving(t *testing.T) {
 	near(t, "first deviation", c.Points[0].Deviation, act[0]-exp[0], 1e-12)
 }
 
+// A period's EnPI is made of the days that have what it needs.
+func TestEnPIOfAPeriod(t *testing.T) {
+	v := func(x float64) *float64 { return &x }
+	rep := EnPIReport{Points: []EnPIPoint{
+		{Energy: 90, Variable: v(10), Expected: v(100)},
+		{Energy: 110, Variable: v(10), Expected: v(100)},
+		{Energy: 40, Variable: v(5)}, // not over, not judged
+		{Energy: 100},                // nobody wrote the pieces down
+	}}
+	rep.summarize(true)
+	near(t, "energy", rep.Energy, 340, 1e-9)
+	near(t, "variable", *rep.Variable, 25, 1e-9)
+	near(t, "value", *rep.Value, 240.0/25, 1e-9)
+	near(t, "expected", *rep.Expected, 200, 1e-9)
+	near(t, "baseline value", *rep.BaselineValue, 10, 1e-9)
+	near(t, "improvement", *rep.ImprovementPct, 0, 1e-9)
+
+	rep = EnPIReport{Points: []EnPIPoint{{Energy: 90, Expected: v(100)}, {Energy: 40}}}
+	rep.summarize(false)
+	near(t, "value, not normalized", *rep.Value, 130, 1e-9)
+	near(t, "improvement, not normalized", *rep.ImprovementPct, 10, 1e-9)
+
+	rep = EnPIReport{}
+	rep.summarize(false)
+	if rep.Value != nil || rep.ImprovementPct != nil {
+		t.Errorf("the EnPI of nothing: %v %v", rep.Value, rep.ImprovementPct)
+	}
+}
+
 func TestPeakForecast(t *testing.T) {
 	q0 := time.Date(2025, 5, 6, 10, 0, 0, 0, time.UTC)
+	at := func(m float64) time.Time { return q0.Add(time.Duration(m * float64(time.Minute))) }
+	power := func(kwh, minutes float64) *measured {
+		d := time.Duration(minutes * float64(time.Minute))
+		return &measured{quantity: kwh, known: d, read: d}
+	}
 	// 0 kW until 10:03, then 900 kW: at 10:05 the energy so far is
 	// 900 × 2/60 = 30 kWh, the average so far 120 kW, the forecast
 	// (30 + 900 × 10/60) / 0.25 = 720 kW.
-	before := &Sample{T: q0.Add(-time.Minute), V: 0}
-	smp := []Sample{{T: q0.Add(3 * time.Minute), V: 900}}
-	f := ForecastFromPower(q0.Add(5*time.Minute), before, smp)
+	f := forecastQuarter(at(5), power(30, 5), 900)
 	near(t, "energy so far", f.EnergyKWh, 30, 1e-9)
 	near(t, "average so far", f.AverageKW, 120, 1e-9)
 	near(t, "forecast", f.ForecastKW, 720, 1e-9)
@@ -406,33 +440,69 @@ func TestPeakForecast(t *testing.T) {
 		t.Error("more than 5 % under the threshold an open alarm clears")
 	}
 
-	// The load is shed at 10:08 (100 kW): the forecast comes down.
-	smp = append(smp, Sample{T: q0.Add(8 * time.Minute), V: 100})
-	f = ForecastFromPower(q0.Add(9*time.Minute), before, smp)
-	// 900 × 5/60 + 100 × 1/60 = 76.667 kWh; + 100 × 6/60 = 86.667 → 346.67 kW
+	// The load is shed at 10:08 (100 kW): 900 × 5/60 + 100 × 1/60 = 76.667
+	// kWh, + 100 × 6/60 = 86.667 → 346.67 kW.
+	f = forecastQuarter(at(9), power(900*5.0/60+100*1.0/60, 9), 100)
 	near(t, "after shedding", f.ForecastKW, 86.6666667/0.25, 1e-6)
 
-	// At the end of the quarter the forecast is the average.
-	f = ForecastFromPower(q0.Add(Quarter-time.Millisecond), before, smp)
-	near(t, "the end: forecast = average", f.ForecastKW, f.AverageKW, 1)
+	// Two minutes of the first ten were lost: they are taken as the others.
+	f = forecastQuarter(at(10), power(80, 8), 600)
+	near(t, "energy with a hole", f.EnergyKWh, 100, 1e-9)
+	near(t, "forecast with a hole", f.ForecastKW, 600, 1e-9)
 
-	// No reading at all: no data, no alarm.
-	f = ForecastFromPower(q0.Add(5*time.Minute), nil, nil)
-	if f.HasData || DecidePeak(false, &f, 1, 0) != PeakKeep {
-		t.Error("no data: nothing raised")
+	// Less than half of the time gone by is known: no forecast, nothing
+	// raised, and an open alarm stays.
+	for what, m := range map[string]*measured{"nothing": {quantity: math.NaN()}, "four minutes of ten": power(400, 4)} {
+		f = forecastQuarter(at(10), m, 6000)
+		if f.HasData || DecidePeak(false, &f, 1, 0) != PeakKeep || DecidePeak(true, &f, 1, 0) != PeakKeep {
+			t.Errorf("%s: %+v", what, f)
+		}
 	}
 
-	// From a counter (kWh): 50 kWh in the first 5 minutes at a steady
-	// 600 kW → forecast 600 kW.
-	cbefore := &Sample{T: q0.Add(-30 * time.Second), V: 1000}
-	var cs []Sample
-	for s := 30; s <= 300; s += 30 {
-		cs = append(cs, Sample{T: q0.Add(time.Duration(s) * time.Second), V: 1000 + 600*float64(s)/3600})
-	}
-	f = ForecastFromCounter(q0.Add(300*time.Second), cbefore, cs)
+	// A counter read every five minutes, 50 kWh in the first five at a
+	// steady 600 kW: at 10:08 the last three minutes are still to be told.
+	m := power(50, 5)
+	m.known, m.last = 8*time.Minute, at(5)
+	f = forecastQuarter(at(8), m, 600)
 	near(t, "counter energy", f.EnergyKWh, 50, 1e-9)
-	near(t, "counter power", f.CurrentKW, 600, 1e-6)
 	near(t, "counter forecast", f.ForecastKW, 600, 1e-6)
+	near(t, "counter known", f.KnownS, 300, 1e-9)
+}
+
+// The days a late reading changes: from the reading before it to the one
+// after, and a day more on both sides, for a plant's day has hours of two UTC
+// days.
+func TestChangedDays(t *testing.T) {
+	day := func(d int) time.Time { return time.Date(2025, 6, d, 0, 0, 0, 0, time.UTC) }
+	marks := func(days ...int) map[int]map[time.Time]history.DayMark {
+		out := map[time.Time]history.DayMark{}
+		for _, d := range days {
+			out[day(d)] = history.DayMark{Day: day(d), Readings: 3, Sum: 30}
+		}
+		return map[int]map[time.Time]history.DayMark{7: out}
+	}
+	was := marks(1, 2, 3, 4, 10, 20, 21)
+	if got := changedDays(was, marks(1, 2, 3, 4, 10, 20, 21), "2025-06-01", "2025-06-25"); len(got) != 0 {
+		t.Errorf("nothing changed: %v", got)
+	}
+	if got := changedDays(was, marks(1, 2, 3, 4, 10, 15, 20, 21), "2025-06-01", "2025-06-25"); len(got) != 1 || got[0] != (Period{From: "2025-06-09", To: "2025-06-22"}) {
+		t.Errorf("a reading on the 15th: %v", got)
+	}
+	is := marks(1, 2, 3, 4, 10, 20, 21)
+	is[7][day(3)] = history.DayMark{Day: day(3), Readings: 4, Sum: 40}
+	is[7][day(20)] = history.DayMark{Day: day(20), Readings: 3, Sum: 31}
+	want := []Period{{From: "2025-06-01", To: "2025-06-06"}, {From: "2025-06-09", To: "2025-06-21"}}
+	if got := changedDays(was, is, "2025-06-01", "2025-06-21"); !slices.Equal(got, want) {
+		t.Errorf("two days changed: %v, want %v", got, want)
+	}
+	// A meter seen for the first time: everything up to its reading.
+	is[8] = map[time.Time]history.DayMark{day(12): {Day: day(12), Readings: 1, Sum: 5}}
+	if got := changedDays(is, is, "2025-06-01", "2025-06-21"); len(got) != 0 {
+		t.Errorf("nothing changed: %v", got)
+	}
+	if got := changedDays(marks(1, 2, 3, 4, 10, 20, 21), marks(1, 2, 3, 4, 10, 20, 21), "2025-06-01", "2025-06-21"); len(got) != 0 {
+		t.Errorf("nothing changed: %v", got)
+	}
 }
 
 func TestValidation(t *testing.T) {

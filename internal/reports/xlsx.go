@@ -174,6 +174,9 @@ func (x *xlsxWriter) tiles(tiles []TileValue) {
 			x.set(2, t.Value, 0)
 		}
 		x.set(3, t.Unit, mutedS)
+		if t.Note != "" {
+			x.set(4, t.Note, mutedS)
+		}
 		x.row++
 	}
 	x.row++
@@ -199,6 +202,10 @@ func (x *xlsxWriter) table(t *Table) {
 				x.set(i+1, c.Text, 0)
 			}
 		}
+		x.row++
+	}
+	for _, n := range t.Notes {
+		x.set(1, n, mutedS)
 		x.row++
 	}
 	x.row++

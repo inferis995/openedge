@@ -34,6 +34,15 @@ var ErrInUse = errors.New("in use")
 // organization and every query is scoped by it.
 type Store struct {
 	DB *sql.DB
+	// Now is the clock (time.Now when nil): nothing is known after it.
+	Now func() time.Time
+}
+
+func (st *Store) now() time.Time {
+	if st.Now != nil {
+		return st.Now()
+	}
+	return time.Now()
 }
 
 const orgTagJoin = `

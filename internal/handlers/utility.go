@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -15,6 +14,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/telecontrol"
 	"github.com/ralph/industrial-edge-middleware/internal/utility"
 )
@@ -30,8 +30,9 @@ import (
 //	GET|POST /api/utility/pv/plants, GET|PUT|DELETE …/:pid
 //	GET  /api/utility/pv/plants/:pid/performance          PR, yields, availability (by day with by=day)
 type UtilityHandler struct {
-	db   *sql.DB
-	calc *CalcHandler
+	db      *sql.DB
+	history *history.Store
+	calc    *CalcHandler
 	// Current is a tag's live value: its quality and time, from the cache
 	// core-api keeps; nil leaves the quality out.
 	Current func(tagID int) (quality int, ts int64, ok bool)
@@ -53,7 +54,7 @@ type MNFResult struct {
 
 // NewUtilityHandler builds the handler.
 func NewUtilityHandler(db *sql.DB, calc *CalcHandler) *UtilityHandler {
-	return &UtilityHandler{db: db, calc: calc}
+	return &UtilityHandler{db: db, history: history.New(db), calc: calc}
 }
 
 // ---------------------------------------------------------------------------
@@ -592,7 +593,7 @@ func (h *UtilityHandler) Balance(c *gin.Context) {
 	if !ok {
 		return
 	}
-	b, err := d.Balance(c.Request.Context(), h.db, from, to)
+	b, err := d.Balance(c.Request.Context(), h.history, from, to)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the history"})
 		return
@@ -606,7 +607,8 @@ type MNFRow struct {
 	MNF        float64    `json:"mnf_m3h"`
 	At         *time.Time `json:"at"`
 	Avg        float64    `json:"avg_m3h"`
-	Buckets    int        `json:"buckets"`
+	Buckets    int        `json:"buckets"` // with every meter known, out of Expected
+	Expected   int        `json:"buckets_expected"`
 	Over       bool       `json:"over_threshold"`
 	ComputedAt time.Time  `json:"computed_at"`
 }
@@ -632,9 +634,19 @@ func (h *UtilityHandler) Nights(c *gin.Context) {
 	out := []MNFRow{}
 	for rows.Next() {
 		var r MNFRow
-		if err := rows.Scan(&r.Night, &r.MNF, &r.At, &r.Avg, &r.Buckets, &r.Over, &r.ComputedAt); err == nil {
-			out = append(out, r)
+		if err := rows.Scan(&r.Night, &r.MNF, &r.At, &r.Avg, &r.Buckets, &r.Over, &r.ComputedAt); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the nights"})
+			return
 		}
+		r.Expected = r.Buckets
+		if night, err := time.ParseInLocation("2006-01-02", r.Night, d.Location()); err == nil {
+			r.Expected = max(r.Buckets, d.NightBuckets(night))
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the nights"})
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{"district": d, "nights": out})
 }
@@ -946,31 +958,31 @@ func (h *UtilityHandler) Performance(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	perf, err := p.Performance(ctx, h.db, from, to)
+	resp := gin.H{"plant": p, "from": from, "to": to}
+	if c.Query("by") != "day" {
+		perf, err := p.Performance(ctx, h.history, from, to)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the history"})
+			return
+		}
+		resp["performance"] = perf
+		c.JSON(http.StatusOK, resp)
+		return
+	}
+	loc := time.UTC
+	if tz := c.Query("tz"); tz != "" {
+		l, err := time.LoadLocation(tz)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "tz: " + err.Error()})
+			return
+		}
+		loc = l
+	}
+	perf, days, err := p.ByDay(ctx, h.history, from, to, loc)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the history"})
 		return
 	}
-	resp := gin.H{"plant": p, "from": from, "to": to, "performance": perf}
-	if c.Query("by") == "day" {
-		loc := time.UTC
-		if tz := c.Query("tz"); tz != "" {
-			l, lerr := time.LoadLocation(tz)
-			if lerr != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "tz: " + lerr.Error()})
-				return
-			}
-			loc = l
-		}
-		days, derr := p.Days(ctx, h.db, from, to, loc)
-		if derr != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the history"})
-			return
-		}
-		resp["days"] = days
-	}
+	resp["performance"], resp["days"] = perf, days
 	c.JSON(http.StatusOK, resp)
 }
-
-// ErrNoNightData is a night with no complete bucket.
-var ErrNoNightData = errors.New("no complete night data: every meter needs values through the night window")

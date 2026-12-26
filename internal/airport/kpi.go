@@ -3,23 +3,55 @@ package airport
 import (
 	"context"
 	"database/sql"
+	"math"
 	"sort"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/energy"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 // The airport's figures over a period, from the database: the ground
 // equipment's chargeback, the HVAC's savings, the KPIs.
 
+// samplesStep is how much of a tag's history is read at a time, samplesMax the
+// most samples there can be in it: 23 a second.
+const (
+	samplesStep = 6 * time.Hour
+	samplesMax  = 500_000
+)
+
 // history reads a tag's samples over (from, to], led by the one held at from.
+// A sample that repeats the one before it is left out: the value was held
+// anyway, and a unit that is off says so every second of the month.
 func (st *Store) history(ctx context.Context, tag *int, from, to time.Time) ([]calc.Sample, error) {
 	if tag == nil || *tag <= 0 {
 		return nil, nil
 	}
-	return calc.History(ctx, st.DB, *tag, from.UnixMilli(), to.UnixMilli(), 500_000)
+	var out []calc.Sample
+	for a := from; a.Before(to); a = a.Add(samplesStep) {
+		b := earlier(a.Add(samplesStep), to)
+		part, err := calc.History(ctx, st.DB, *tag, a.UnixMilli(), b.UnixMilli(), samplesMax)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range part {
+			if n := len(out); n == 0 || out[n-1].V != s.V || out[n-1].Q != s.Q {
+				out = append(out, s)
+			}
+		}
+	}
+	return out, nil
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // price is the €/kWh the pack's figures use: the Energia pack's tariff at
@@ -59,6 +91,8 @@ func (st *Store) Chargeback(ctx context.Context, org int, from, to time.Time) (*
 	price, src := st.price(ctx, org, &s, from, to)
 	r := Rates{EURPerKWh: price, PCAPerHour: s.PCARatePerHour, GPUPerHour: s.GPURatePerHour, Currency: s.Currency}
 	rep := &ChargebackReport{From: from, To: to, Rates: r, PriceSource: src, Sessions: []Session{}}
+	// A unit that is running has run until now, whatever the period asked for.
+	until := earlier(to, time.Now())
 	for i := range gates {
 		g := &gates[i]
 		var sessions []Session
@@ -69,15 +103,15 @@ func (st *Store) Chargeback(ctx context.Context, org int, from, to time.Time) (*
 			if k.run == nil && k.power == nil {
 				continue
 			}
-			run, err := st.history(ctx, k.run, from, to)
+			run, err := st.history(ctx, k.run, from, until)
 			if err != nil {
 				return nil, err
 			}
-			power, err := st.history(ctx, k.power, from, to)
+			power, err := st.history(ctx, k.power, from, until)
 			if err != nil {
 				return nil, err
 			}
-			found := Sessions(run, power, from, to)
+			found := Sessions(run, power, from, until)
 			for i := range found {
 				found[i].Gate, found[i].Kind = g.Code, k.kind
 			}
@@ -206,11 +240,16 @@ type KPIs struct {
 	Passengers   int       `json:"passengers"`
 	EnergyKWh    *float64  `json:"energy_kwh"`
 	EnergySource string    `json:"energy_source"`
-	KWhPerPax    *float64  `json:"kwh_per_passenger"`
+	// EnergyCoverage is the part of the period gone by, 0 to 1, over which
+	// the energy is known.
+	EnergyCoverage *float64 `json:"energy_coverage"`
+	KWhPerPax      *float64 `json:"kwh_per_passenger"`
 	// Availability of the gates' bridges (% of the time their available
-	// tag was on), each and on average.
-	Availability     map[string]float64 `json:"availability"`
-	AvailabilityMean *float64           `json:"availability_mean"`
+	// tag was on), each and on average, and the part of the period gone by
+	// over which it is known: a gate nothing is known about is in neither.
+	Availability         map[string]float64 `json:"availability"`
+	AvailabilityCoverage map[string]float64 `json:"availability_coverage"`
+	AvailabilityMean     *float64           `json:"availability_mean"`
 	// Fault response: minutes from an alarm of the airport's systems or an
 	// HVAC fault to its acknowledgement, and from a fault to its work
 	// order's start and completion.
@@ -227,43 +266,25 @@ func (st *Store) KPIsOver(ctx context.Context, org int, from, to time.Time) (*KP
 	if err != nil {
 		return nil, err
 	}
-	k := &KPIs{From: from, To: to, Availability: map[string]float64{}}
+	k := &KPIs{From: from, To: to, Availability: map[string]float64{}, AvailabilityCoverage: map[string]float64{}}
 	if err = st.DB.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(passengers), 0) FROM airport_flights
 		WHERE org_id = $1 AND COALESCE(actual, estimated, scheduled) >= $2 AND COALESCE(actual, estimated, scheduled) < $3
 		AND upper(status) NOT IN ('CNL','CX','X','CANCELLED','CANCELED','CANCELLATO')`, org, from, to).Scan(&k.Movements, &k.Passengers); err != nil {
 		return nil, err
 	}
-	if kwh, src, ok := st.energy(ctx, org, &s, from, to); ok {
-		k.EnergyKWh, k.EnergySource = &kwh, src
-		if k.Passengers > 0 {
-			v := r3(kwh / float64(k.Passengers))
-			k.KWhPerPax = &v
-		}
-	}
-	gates, err := st.ListGates(ctx, org)
+	used, err := st.energy(ctx, org, &s, from, to)
 	if err != nil {
 		return nil, err
 	}
-	var sum float64
-	n := 0
-	for i := range gates {
-		g := &gates[i]
-		if g.AvailTag == nil {
-			continue
-		}
-		hist, err := st.history(ctx, g.AvailTag, from, to)
-		if err != nil {
-			return nil, err
-		}
-		if avg, _, ok := calc.WindowAvg(hist, from.UnixMilli(), to.UnixMilli()); ok {
-			k.Availability[g.Code] = r2(100 * avg)
-			sum += 100 * avg
-			n++
+	if used != nil {
+		k.EnergyKWh, k.EnergySource, k.EnergyCoverage = &used.kwh, used.source, used.coverage
+		if k.Passengers > 0 {
+			v := r3(used.kwh / float64(k.Passengers))
+			k.KWhPerPax = &v
 		}
 	}
-	if n > 0 {
-		v := r2(sum / float64(n))
-		k.AvailabilityMean = &v
+	if err := st.availability(ctx, org, k); err != nil {
+		return nil, err
 	}
 	var ack sql.NullFloat64
 	if err := st.DB.QueryRowContext(ctx, `SELECT avg(EXTRACT(EPOCH FROM (ae.ack_time - ae.trigger_time)) / 60), count(ae.ack_time)
@@ -295,44 +316,133 @@ func (st *Store) KPIsOver(ctx context.Context, org int, from, to time.Time) (*KP
 	return k, nil
 }
 
-// energy is the airport's electricity over [from, to): the general
-// electricity meters of the Energia pack when it is on and has them (whole
-// days), else the configured energy counter tag.
-func (st *Store) energy(ctx context.Context, org int, s *Settings, from, to time.Time) (float64, string, bool) {
+// availability works out for how much of the period each gate's bridge was
+// available, of the time that is known.
+func (st *Store) availability(ctx context.Context, org int, k *KPIs) error {
+	gates, err := st.ListGates(ctx, org)
+	if err != nil {
+		return err
+	}
+	var ids []int
+	on := map[int]history.Band{}
+	for i := range gates {
+		if id := gates[i].AvailTag; id != nil {
+			ids, on[*id] = append(ids, *id), history.Band{Low: 0.5, High: math.Inf(1)}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	hist := history.New(st.DB)
+	tags, _, err := hist.Tags(ctx, history.Caller{Org: org}, ids)
+	if err != nil {
+		return err
+	}
+	for i, t := range tags {
+		state := *t
+		state.Line = history.Step // available or not, whatever the tag's type
+		tags[i] = &state
+	}
+	got, err := hist.Windows(ctx, tags, []history.Window{{From: k.From, To: k.To}}, on)
+	if err != nil {
+		return err
+	}
+	byTag := map[int]*history.Bucket{}
+	for i, t := range tags {
+		byTag[t.ID] = &got[i][0]
+	}
+	elapsed := earlier(k.To, hist.Now()).Sub(k.From)
+	var sum float64
+	n := 0
+	for i := range gates {
+		g := &gates[i]
+		if g.AvailTag == nil {
+			continue
+		}
+		b := byTag[*g.AvailTag]
+		if b == nil || b.GoodMs == 0 {
+			continue
+		}
+		pct := 100 * float64(b.InMs) / float64(b.GoodMs)
+		k.Availability[g.Code] = r2(pct)
+		k.AvailabilityCoverage[g.Code] = r3(reports.Coverage(time.Duration(b.GoodMs)*time.Millisecond, elapsed))
+		sum += pct
+		n++
+	}
+	if n > 0 {
+		v := r2(sum / float64(n))
+		k.AvailabilityMean = &v
+	}
+	return nil
+}
+
+// consumed is the airport's electricity over a period and where it comes from.
+type consumed struct {
+	kwh      float64
+	source   string
+	coverage *float64
+}
+
+// energy is the airport's electricity over [from, to), nil when nothing is
+// known: the general electricity meters of the Energia pack when it is on and
+// has them (whole days), else the configured energy counter tag.
+func (st *Store) energy(ctx context.Context, org int, s *Settings, from, to time.Time) (*consumed, error) {
 	if modules.Enabled(ctx, st.DB, org, modules.Energy) {
-		es := &energy.Store{DB: st.DB}
-		meters, err := es.ListMeters(ctx, org)
-		if err == nil {
-			loc := s.Location()
-			p := energy.Period{From: from.In(loc).Format("2006-01-02"), To: to.In(loc).Format("2006-01-02")}
-			if p.To == p.From {
-				p.To = to.In(loc).AddDate(0, 0, 1).Format("2006-01-02")
-			}
-			amounts, err := es.Amounts(ctx, org, p)
-			if err == nil {
-				total, found := 0.0, false
-				for i := range meters {
-					m := &meters[i]
-					if m.Kind == energy.KindGeneral && m.Carrier == energy.Electricity {
-						if a, ok := amounts[m.ID]; ok && a.Days > 0 {
-							total += a.KWh
-							found = true
-						}
-					}
-				}
-				if found {
-					return r3(total), "energy", true
-				}
-			}
+		if c := st.generalMeters(ctx, org, s, from, to); c != nil {
+			return c, nil
 		}
 	}
-	if s.EnergyTagID != nil {
-		hist, err := st.history(ctx, s.EnergyTagID, from, to)
-		if err == nil {
-			if d, _, ok := calc.WindowCounterDelta(hist, from.UnixMilli(), to.UnixMilli(), 0); ok {
-				return r3(d), "counter", true
-			}
+	if s.EnergyTagID == nil {
+		return nil, nil
+	}
+	hist := history.New(st.DB)
+	tags, _, err := hist.Tags(ctx, history.Caller{Org: org}, []int{*s.EnergyTagID})
+	if err != nil || len(tags) == 0 {
+		return nil, err
+	}
+	counter := *tags[0]
+	counter.Line = history.Linear // energy goes on between two readings of its counter
+	got, err := hist.Meters(ctx, []*history.Tag{&counter}, []history.Window{{From: from, To: to}}, nil)
+	if err != nil {
+		return nil, err
+	}
+	m := &got[0][0]
+	if math.IsNaN(m.Increase) {
+		return nil, nil
+	}
+	c := reports.Coverage(time.Duration(m.CoveredMs())*time.Millisecond, earlier(to, hist.Now()).Sub(from))
+	return &consumed{kwh: r3(m.Increase), source: "counter", coverage: &c}, nil
+}
+
+// generalMeters is what the Energia pack's general electricity meters took,
+// nil when there are none or their days are not known.
+func (st *Store) generalMeters(ctx context.Context, org int, s *Settings, from, to time.Time) *consumed {
+	es := &energy.Store{DB: st.DB}
+	meters, err := es.ListMeters(ctx, org)
+	if err != nil {
+		return nil
+	}
+	loc := s.Location()
+	p := energy.Period{From: from.In(loc).Format("2006-01-02"), To: to.In(loc).Format("2006-01-02")}
+	if p.To == p.From {
+		p.To = to.In(loc).AddDate(0, 0, 1).Format("2006-01-02")
+	}
+	amounts, err := es.Amounts(ctx, org, p)
+	if err != nil {
+		return nil
+	}
+	var total energy.Amount
+	for i := range meters {
+		m := &meters[i]
+		if m.Kind != energy.KindGeneral || m.Carrier != energy.Electricity {
+			continue
+		}
+		if a, ok := amounts[m.ID]; ok { // one without data takes from the coverage
+			total = total.Plus(&a)
 		}
 	}
-	return 0, "", false
+	if total.Days == 0 {
+		return nil
+	}
+	return &consumed{kwh: r3(total.KWh), source: "energy", coverage: total.Part}
 }

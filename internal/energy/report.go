@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -166,6 +167,71 @@ func tile(label string, v float64, dec int, unit, lang string) reports.TileValue
 	return reports.TileValue{Label: label, Value: reports.FormatNumber(v, dec, lang), Num: &x, Unit: unit, Decimals: dec}
 }
 
+// amountCell is a figure of an amount, a dash when nothing was measured.
+func amountCell(a *Amount, v float64, dec int, lang string) reports.Cell {
+	if a.Days == 0 {
+		return reports.Cell{Text: "—"}
+	}
+	return num(v, dec, lang)
+}
+
+// partTile is a tile that says how much of the period its figure is made of,
+// when it is not nearly all of it, and has no figure when it is none.
+func partTile(label string, v float64, dec int, unit, lang string, c *Coverage) reports.TileValue {
+	t := tile(label, v, dec, unit, lang)
+	switch {
+	case c.Part == nil:
+	case c.KnownHours == 0:
+		t.Value, t.Num = "—", nil
+	case c.incomplete():
+		t.Note = reports.PartialText(*c.Part, lang)
+	}
+	return t
+}
+
+// knownColumn is the last column of a table of totals: the part of the period
+// each row is made of.
+type knownColumn struct {
+	lang  string
+	cells []reports.Cell
+	notes []string
+	holes bool
+}
+
+// fewNotes is how many rows are named one by one under a table.
+const fewNotes = 5
+
+func (k *knownColumn) row(name string, c *Coverage) {
+	if c.Part == nil {
+		k.cells = append(k.cells, reports.Cell{Text: "—"})
+		return
+	}
+	k.holes = k.holes || *c.Part < 0.999
+	p := math.Floor(*c.Part*1000+1e-6) / 10
+	k.cells = append(k.cells, reports.Cell{Text: reports.FormatCoverage(*c.Part, k.lang), Num: &p, Decimals: 1})
+	if c.incomplete() {
+		k.notes = append(k.notes, reports.CoverageNote(name, *c.Part, k.lang))
+	}
+}
+
+// into adds the column to the table when a row has something missing.
+func (k *knownColumn) into(t *reports.Table, heading string) {
+	if !k.holes {
+		return
+	}
+	t.Columns = append(t.Columns, heading)
+	for i := range k.cells {
+		t.Rows[i] = append(t.Rows[i], k.cells[i])
+	}
+	if n := len(k.notes); n > fewNotes {
+		k.notes = []string{fmt.Sprintf("%d righe sono fatte con meno del 95 %% dei dati del periodo (colonna «%s»); il resto non è contato.", n, heading)}
+		if k.lang == "en" {
+			k.notes[0] = fmt.Sprintf("%d rows are made of less than 95 %% of the period's data (column “%s”); the rest is not counted.", n, heading)
+		}
+	}
+	t.Notes = append(t.Notes, k.notes...)
+}
+
 func carrierName(k, lang string) string {
 	c, ok := CarrierByKey(k)
 	if !ok {
@@ -194,17 +260,18 @@ func balanceBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Sec
 		env.Word("Totale", "Total")}}
 	t.Columns = append(t.Columns, b.Bands...)
 	t.Columns = append(t.Columns, env.Word("Costo €", "Cost €"), env.Word("Non misurato", "Unmetered"), "%")
+	known := knownColumn{lang: lang}
 	var walk func(n *Node, depth int)
 	walk = func(n *Node, depth int) {
 		if p.Carrier != "" && n.Meter.Carrier != p.Carrier {
 			return
 		}
 		row := []reports.Cell{{Text: strings.Repeat("· ", depth) + n.Meter.Name}, {Text: carrierName(n.Meter.Carrier, lang)},
-			{Text: unitOf(n.Meter.Carrier)}, num(n.Amount.Quantity, 2, lang)}
+			{Text: unitOf(n.Meter.Carrier)}, amountCell(&n.Amount, n.Amount.Quantity, 2, lang)}
 		for _, bd := range b.Bands {
-			row = append(row, num(n.Amount.ByBand[bd], 2, lang))
+			row = append(row, amountCell(&n.Amount, n.Amount.ByBand[bd], 2, lang))
 		}
-		row = append(row, num(RoundCents(n.Amount.Cost), 2, lang))
+		row = append(row, amountCell(&n.Amount, RoundCents(n.Amount.Cost), 2, lang))
 		if n.Unmetered != nil {
 			row = append(row, num(n.Unmetered.Quantity, 2, lang))
 			if n.UnmeteredPct != nil {
@@ -216,6 +283,7 @@ func balanceBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Sec
 			row = append(row, reports.Cell{Text: ""}, reports.Cell{Text: ""})
 		}
 		t.Rows = append(t.Rows, row)
+		known.row(n.Meter.Name, &n.Amount.Coverage)
 		for _, c := range n.Children {
 			walk(c, depth+1)
 		}
@@ -226,6 +294,7 @@ func balanceBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Sec
 	if len(t.Rows) == 0 {
 		return textBlock(env.Word("Nessun contatore.", "No meters.")), nil
 	}
+	known.into(&t, env.Word("Dati %", "Data %"))
 	return reports.Block{Tables: []reports.Table{t}}, nil
 }
 
@@ -261,38 +330,33 @@ func costBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Sectio
 		}
 		return ccs[i] < ccs[j]
 	})
+	known := knownColumn{lang: lang}
+	add := func(name string, a *Amount) {
+		row := []reports.Cell{{Text: name}}
+		for _, bd := range b.Bands {
+			row = append(row, amountCell(a, a.ByBand[bd], 2, lang))
+		}
+		row = append(row, amountCell(a, a.Quantity, 2, lang))
+		for _, bd := range b.Bands {
+			row = append(row, amountCell(a, RoundCents(a.Costs[bd]), 2, lang))
+		}
+		t.Rows = append(t.Rows, append(row, amountCell(a, RoundCents(a.Cost), 2, lang)))
+		known.row(name, &a.Coverage)
+	}
 	var total Amount
 	for _, cc := range ccs {
 		a := b.CostCenters[cc][carrier]
 		total = total.Plus(&a)
-		name := cc
 		if cc == Unassigned {
-			name = env.Word("Non assegnato", "Unassigned")
+			cc = env.Word("Non assegnato", "Unassigned")
 		}
-		row := []reports.Cell{{Text: name}}
-		for _, bd := range b.Bands {
-			row = append(row, num(a.ByBand[bd], 2, lang))
-		}
-		row = append(row, num(a.Quantity, 2, lang))
-		for _, bd := range b.Bands {
-			row = append(row, num(RoundCents(a.Costs[bd]), 2, lang))
-		}
-		row = append(row, num(RoundCents(a.Cost), 2, lang))
-		t.Rows = append(t.Rows, row)
+		add(cc, &a)
 	}
-	row := []reports.Cell{{Text: env.Word("Totale", "Total")}}
-	for _, bd := range b.Bands {
-		row = append(row, num(total.ByBand[bd], 2, lang))
-	}
-	row = append(row, num(total.Quantity, 2, lang))
-	for _, bd := range b.Bands {
-		row = append(row, num(RoundCents(total.Costs[bd]), 2, lang))
-	}
-	row = append(row, num(RoundCents(total.Cost), 2, lang))
-	t.Rows = append(t.Rows, row)
+	add(env.Word("Totale", "Total"), &total)
+	known.into(&t, env.Word("Dati %", "Data %"))
 	tiles := []reports.TileValue{
-		tile(carrierName(carrier, lang), total.Quantity, 1, unit, lang),
-		tile(env.Word("Costo", "Cost"), RoundCents(total.Cost), 2, "€", lang),
+		partTile(carrierName(carrier, lang), total.Quantity, 1, unit, lang, &total.Coverage),
+		partTile(env.Word("Costo", "Cost"), RoundCents(total.Cost), 2, "€", lang, &total.Coverage),
 	}
 	if total.Quantity > 0 {
 		tiles = append(tiles, tile(env.Word("Costo medio", "Average cost"), total.Cost/total.Quantity, 4, "€/"+unit, lang))
@@ -305,25 +369,34 @@ func co2Block(ctx context.Context, env *reports.SectionEnv, st *Store, p Section
 	if err != nil {
 		return reports.Block{}, err
 	}
+	if p.SiteID > 0 {
+		inv = inv.of(p.SiteID)
+	}
 	lang := env.Language
 	t := reports.Table{Columns: []string{env.Word("Sito", "Site"), env.Word("Vettore", "Carrier"), env.Word("Ambito", "Scope"),
 		env.Word("Quantità", "Quantity"), env.Word("Unità", "Unit"), "kWh", env.Word("kWh primari", "Primary kWh"), env.Word("TEP", "TOE"),
 		"t CO₂ (location)", "t CO₂ (market)"}}
+	known := knownColumn{lang: lang}
 	for i := range inv.Rows {
 		r := &inv.Rows[i]
-		if p.SiteID > 0 && r.SiteID != p.SiteID {
-			continue
+		cell := func(v float64, dec int) reports.Cell {
+			if r.PeriodHours > 0 && r.KnownHours == 0 {
+				return reports.Cell{Text: "—"}
+			}
+			return num(v, dec, lang)
 		}
 		t.Rows = append(t.Rows, []reports.Cell{{Text: r.Site}, {Text: carrierName(r.Carrier, lang)}, {Text: fmt.Sprint(r.Scope)},
-			num(r.Quantity, 2, lang), {Text: r.Unit}, num(r.KWh, 1, lang), num(r.PrimaryKWh, 1, lang), num(r.TEP, 3, lang),
-			num(r.CO2Location/1000, 3, lang), num(r.CO2Market/1000, 3, lang)})
+			cell(r.Quantity, 2), {Text: r.Unit}, cell(r.KWh, 1), cell(r.PrimaryKWh, 1), cell(r.TEP, 3),
+			cell(r.CO2Location/1000, 3), cell(r.CO2Market/1000, 3)})
+		known.row(r.Site+", "+carrierName(r.Carrier, lang), &r.Coverage)
 	}
+	known.into(&t, env.Word("Dati %", "Data %"))
 	tiles := []reports.TileValue{
-		tile("Scope 1", inv.Scope1, 2, "t CO₂", lang),
-		tile("Scope 2 (location)", inv.Scope2Location, 2, "t CO₂", lang),
-		tile("Scope 2 (market)", inv.Scope2Market, 2, "t CO₂", lang),
-		tile(env.Word("Energia primaria", "Primary energy"), inv.PrimaryKWh/1000, 1, "MWh", lang),
-		tile(env.Word("TEP", "TOE"), inv.TEP, 2, env.Word("tep", "toe"), lang),
+		partTile("Scope 1", inv.Scope1, 2, "t CO₂", lang, &inv.Coverage),
+		partTile("Scope 2 (location)", inv.Scope2Location, 2, "t CO₂", lang, &inv.Coverage),
+		partTile("Scope 2 (market)", inv.Scope2Market, 2, "t CO₂", lang, &inv.Coverage),
+		partTile(env.Word("Energia primaria", "Primary energy"), inv.PrimaryKWh/1000, 1, "MWh", lang, &inv.Coverage),
+		partTile(env.Word("TEP", "TOE"), inv.TEP, 2, env.Word("tep", "toe"), lang, &inv.Coverage),
 	}
 	return reports.Block{Tiles: tiles, Tables: []reports.Table{t}}, nil
 }
@@ -347,22 +420,31 @@ func yoyBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Section
 	}
 	t := reports.Table{Columns: []string{env.Word("Contatore", "Meter"), env.Word("Unità", "Unit"), env.Word("Periodo", "Period"),
 		env.Word("Anno prima", "Year before"), "Δ", "Δ %", env.Word("Costo €", "Cost €"), env.Word("Costo anno prima €", "Cost year before €")}}
+	known, before := knownColumn{lang: lang}, knownColumn{lang: lang}
 	for _, n := range cur.Roots {
 		if p.Carrier != "" && n.Meter.Carrier != p.Carrier {
 			continue
 		}
 		pa := prevBy[n.Meter.ID]
-		d := n.Amount.Quantity - pa.Quantity
-		pct := reports.Cell{Text: "—"}
-		if pa.Quantity != 0 {
-			pct = num(d/pa.Quantity*100, 1, lang)
+		delta, pct := reports.Cell{Text: "—"}, reports.Cell{Text: "—"}
+		if n.Amount.Days > 0 && pa.Days > 0 {
+			d := n.Amount.Quantity - pa.Quantity
+			delta = num(d, 2, lang)
+			if pa.Quantity != 0 {
+				pct = num(d/pa.Quantity*100, 1, lang)
+			}
 		}
-		t.Rows = append(t.Rows, []reports.Cell{{Text: n.Meter.Name}, {Text: unitOf(n.Meter.Carrier)}, num(n.Amount.Quantity, 2, lang),
-			num(pa.Quantity, 2, lang), num(d, 2, lang), pct, num(RoundCents(n.Amount.Cost), 2, lang), num(RoundCents(pa.Cost), 2, lang)})
+		t.Rows = append(t.Rows, []reports.Cell{{Text: n.Meter.Name}, {Text: unitOf(n.Meter.Carrier)}, amountCell(&n.Amount, n.Amount.Quantity, 2, lang),
+			amountCell(&pa, pa.Quantity, 2, lang), delta, pct, amountCell(&n.Amount, RoundCents(n.Amount.Cost), 2, lang),
+			amountCell(&pa, RoundCents(pa.Cost), 2, lang)})
+		known.row(n.Meter.Name, &n.Amount.Coverage)
+		before.row(n.Meter.Name+env.Word(", anno prima", ", year before"), &pa.Coverage)
 	}
 	if len(t.Rows) == 0 {
 		return textBlock(env.Word("Nessun contatore.", "No meters.")), nil
 	}
+	known.into(&t, env.Word("Dati %", "Data %"))
+	before.into(&t, env.Word("Dati % anno prima", "Data % year before"))
 	return reports.Block{Tables: []reports.Table{t}}, nil
 }
 
@@ -413,9 +495,9 @@ func enpiBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Sectio
 			return reports.Block{}, err
 		}
 		if rep.Value != nil {
-			blk.Tiles = append(blk.Tiles, tile(rep.EnPI.Name, *rep.Value, 4, rep.EnPI.Unit, lang))
+			blk.Tiles = append(blk.Tiles, partTile(rep.EnPI.Name, *rep.Value, 4, rep.EnPI.Unit, lang, &rep.Coverage))
 		}
-		blk.Tiles = append(blk.Tiles, tile(env.Word("Energia", "Energy"), rep.Energy, 1, rep.EnergyUnit, lang))
+		blk.Tiles = append(blk.Tiles, partTile(env.Word("Energia", "Energy"), rep.Energy, 1, rep.EnergyUnit, lang, &rep.Coverage))
 		if rep.BaselineValue != nil {
 			blk.Tiles = append(blk.Tiles, tile(env.Word("EnPI di baseline", "Baseline EnPI"), *rep.BaselineValue, 4, rep.EnPI.Unit, lang))
 		}
@@ -454,6 +536,10 @@ func enpiBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Sectio
 			for _, pt := range c.Points {
 				t.Rows = append(t.Rows, []reports.Cell{{Text: pt.Day}, num(pt.Actual, 1, lang), num(pt.Expected, 1, lang),
 					num(pt.Deviation, 1, lang), num(pt.Cusum, 1, lang)})
+			}
+			if c.SkippedDays > 0 {
+				t.Notes = append(t.Notes, fmt.Sprintf(env.Word("Giorni non giudicati perché mancano dati dell'energia o di una variabile: %d.",
+					"Days not judged because data of the energy or of a variable is missing: %d."), c.SkippedDays))
 			}
 			blk.Tables = append(blk.Tables, t)
 			if blk.Chart == nil && len(c.Points) > 0 {

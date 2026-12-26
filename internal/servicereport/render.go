@@ -88,6 +88,7 @@ var reportTemplate = template.Must(template.New("report").Funcs(reportFuncs).Par
 
 <h1>Rapporto di servizio — {{.Organization}}</h1>
 <p class="sub">Periodo dal {{date .From}} al {{endOfPeriod .To}} · generato il {{datetime .GeneratedAt}}</p>
+{{if .Open}}<p class="sub">Il periodo non è finito: i dati arrivano al {{datetime .Until}}.</p>{{end}}
 
 <h2>Impianto</h2>
 <div class="tiles">

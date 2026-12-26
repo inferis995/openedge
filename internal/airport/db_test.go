@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/buildingstest"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 )
 
 // The plan imported twice changes nothing, an update changes one flight, a
@@ -36,8 +37,10 @@ func expect(t *testing.T, what string, got interface{}, want string) {
 
 func TestAirportStore(t *testing.T) {
 	f := &airFix{t: t, ctx: context.Background(), conn: buildingstest.Open(t)}
+	historytest.Extend(t, f.conn)
 	f.st = &Store{DB: f.conn}
-	f.day = time.Now().UTC().Truncate(24 * time.Hour)
+	// Yesterday: a whole day, all of it gone by.
+	f.day = time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
 	f.setup()
 	f.importPlan()
 	f.planAndSavings()
