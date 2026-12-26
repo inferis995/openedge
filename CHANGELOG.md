@@ -120,6 +120,11 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **A setpoint that is signed is released with a signature too.** Where the
+  Compliance pack asks for a signature on a tag's writes, giving back a BACnet
+  command (`POST /api/tags/:id/release`) asks for it as well, and the audit
+  trail names it.
+
 - **The links in the emails open.** An invitation and a password reset led to
   `https://localhost:3000` on every server without a proxy: `docker-compose.yml`
   did not pass on `OPENEDGE_PUBLIC_URL`, and the emails did not read it. Unset,

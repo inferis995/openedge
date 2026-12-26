@@ -1527,7 +1527,8 @@ Notification Class; senza, gli allarmi arrivano comunque dalla lettura periodica
 **Comandi** (spenti finché `writes_enabled: true`): `write_tag_value` scrive il present-value a
 `write_priority` (8–16, default 10, sotto l'operatore manuale 8 di Desigo); il risultato legge
 l'array di priorità e dice se una priorità più alta tiene il punto. `release_bacnet_command`
-(`POST /api/tags/{id}/release`) libera lo slot. Solo uscite e valori (AO AV BO BV MSO MSV…): mai
+(`POST /api/tags/{id}/release`) libera lo slot; dove le scritture chiedono la firma elettronica la
+chiede anche il rilascio, e lo fa una persona. Solo uscite e valori (AO AV BO BV MSO MSV…): mai
 ingressi né antincendio (409).
 
 Codice tag: `dispositivo/tipo:istanza[/proprietà]`, es. `1001/AI:3`, `1001/BV:7`,

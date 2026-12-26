@@ -324,7 +324,7 @@ Firme elettroniche → Azioni con firma**,
 |---|---|---|
 | `recipe.release` | il contenuto della ricetta (valori) | regola dei quattro occhi attiva |
 | `recipe.load` | il contenuto della ricetta così come caricato; facoltativamente solo ricette *rilasciate* (`require_release`) | spenta |
-| `tag.write` | tag e valore; facoltativamente solo i tag GxP elencati (`tag_ids`) | spenta |
+| `tag.write` | tag e valore, o il rilascio di un comando BACnet; facoltativamente solo i tag GxP elencati (`tag_ids`) | spenta |
 | `alarm.close` | allarme e nota | spenta |
 | `order.complete` | le quantità dell'ordine, l'azione (completamento/chiusura) | spenta |
 | `workorder.close` | il lavoro di manutenzione svolto (CMMS, [CMMS.md](CMMS.md)); regola dei quattro occhi: non chi lo ha completato | spenta |
