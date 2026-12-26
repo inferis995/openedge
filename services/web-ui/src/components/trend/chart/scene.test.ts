@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HistorySeries } from '@/api/history';
 import { traceOf } from '@/lib/trendData';
 import { newPen, type PenView } from '@/lib/trendView';
+import { paint } from './paint';
 import { dashOf, layScene, rangeOf, timeOf, xOf, yOf, type ChartPen, type ChartSpec, type SceneData } from './scene';
 
 const H = 3600e3, FROM = Date.UTC(2026, 11, 23), TO = FROM + 8 * H;
@@ -81,5 +82,31 @@ describe('a scene', () => {
         expect(dashOf(0)).toEqual([]);
         expect(dashOf(6)).not.toEqual([]);
         expect(new Set(Array.from({ length: 30 }, (_, i) => `${i % 6} ${dashOf(i).join()}`)).size).toBe(30);
+    });
+});
+
+describe('what is written on the chart', () => {
+    const written = (pens: ChartPen[], o: Partial<ChartSpec> = {}) => {
+        const said: { text: string; x: number; y: number }[] = [];
+        const ctx = new Proxy({}, {
+            get: (_, key) => (key === 'measureText' ? (s: string) => ({ width: measure(s) }) : key === 'fillText' ? (text: string, x: number, y: number) => { said.push({ text, x, y }); } : () => {}),
+            set: () => true,
+        }) as unknown as CanvasRenderingContext2D;
+        const what = data({ traces: new Map(pens.map(p => [p.id, trace(p.id, [20, 24])])) });
+        const one = spec(pens, o);
+        paint(ctx, layScene(one, what, size, measure), one, what);
+        return said.filter(s => s.text.startsWith('H '));
+    };
+    const limited = (id: number, unit: string, at: number) => ({ ...pen(id, unit, { limits: true }), lines: [{ value: at, label: `H ${at}`, tone: 'warning' as const }] });
+    it('is whose a threshold is, when there are other curves beside it', () => {
+        expect(written([limited(1, '°C', 68), limited(2, 'bar', 6)]).map(s => s.text)).toEqual(['H 68', 'H 6']);
+        expect(written([limited(1, '°C', 68), limited(2, '°C', 70)]).map(s => s.text)).toEqual(['H 68 T1', 'H 70 T2']);
+        expect(written([limited(1, '°C', 68), pen(2, 'bar')], { layout: 'overlay' }).map(s => s.text)).toEqual(['H 68 T1']);
+    });
+    it('does not lie over what is written already: thresholds near each other are named side by side', () => {
+        const [a, b, c] = written([limited(1, '°C', 68), limited(2, '°C', 68.2), limited(3, '°C', 40)]);
+        expect(Math.abs(a.y - b.y)).toBeLessThan(14);
+        expect(b.x).toBeGreaterThan(a.x + measure(a.text));
+        expect(c.x).toBe(a.x);
     });
 });

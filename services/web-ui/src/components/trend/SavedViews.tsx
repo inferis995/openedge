@@ -15,7 +15,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { confirmAction } from '@/lib/confirm';
 import { cn } from '@/lib/utils';
 
-const refusal = (e: unknown): { status?: number; code?: string; id?: number } => (axios.isAxiosError(e) ? { status: e.response?.status, ...(e.response?.data as { code?: string; id?: number } | undefined) } : {});
+const refusal = (e: unknown): { status?: number; code?: string } => (axios.isAxiosError(e) ? { status: e.response?.status, ...(e.response?.data as { code?: string } | undefined) } : {});
 
 /** The organization's saved views: open one, save this one, give it another name. */
 export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
@@ -39,7 +39,7 @@ export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
 
     const failed = (e: unknown) => {
         const r = refusal(e);
-        toast.error(t(r.code === 'tags_not_found' ? 'trendPage.view_tags_gone' : r.status === 403 ? 'trendPage.view_not_yours' : 'trendPage.view_save_failed'));
+        toast.error(t(r.code === 'tags_not_found' ? 'trendPage.view_tags_gone' : r.code === 'name_taken' ? 'trendPage.view_name_taken' : r.status === 403 ? 'trendPage.view_not_yours' : 'trendPage.view_save_failed'));
     };
     /** Asks before writing over a view that has the name already. */
     const write = async (as: string, what: string, replace: boolean): Promise<SavedTrendView | null> => {
@@ -63,16 +63,10 @@ export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
         onError: failed,
         onSettled: () => client.invalidateQueries({ queryKey: ['trend-views', orgId] }),
     });
-    // Saved under the new name first: if anything goes wrong there are two, never none.
     const rename = useMutation({
-        mutationFn: async ({ view, as }: { view: SavedTrendView; as: string }) => {
-            const v = await write(as, view.query, false);
-            if (v && v.id !== view.id) await trendViewsApi.remove(view.id);
-            return v && { from: view.id, to: v };
-        },
-        onSuccess: r => {
-            if (!r) return;
-            if (opened?.id === r.from) onOpened(r.to);
+        mutationFn: ({ view, as }: { view: SavedTrendView; as: string }) => trendViewsApi.rename(view.id, as),
+        onSuccess: (_, { view, as }) => {
+            if (opened?.id === view.id) onOpened({ ...opened, name: as });
             setRenaming(null);
         },
         onError: failed,

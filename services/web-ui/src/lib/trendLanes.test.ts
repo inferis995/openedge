@@ -31,6 +31,11 @@ describe('lanes', () => {
         expect(lanes.every(l => l.height === LANE_MIN)).toBe(true);
         expect(total).toBe(12 * LANE_MIN);
     });
+    it('of states never leave less than half of the chart to curves laid over each other', () => {
+        const { lanes, total } = laneLayout([pen(1, '°C'), ...Array.from({ length: 6 }, (_, i) => pen(i + 2, '', { state: true }))], 'overlay', 340);
+        expect(lanes[0].height).toBe(170);
+        expect(total).toBe(170 + 6 * STATE_LANE);
+    });
 });
 
 describe('a scale', () => {

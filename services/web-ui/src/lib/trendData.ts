@@ -140,8 +140,8 @@ export type ValueAt = {
     quality: Quality;
     /** The reading it comes from: this instant, or before it. */
     at: number;
-    /** Between two readings of a straight line. */
-    between: boolean;
+    /** On a straight line between two readings: the one it goes to. */
+    next?: number;
     /** Of an interval: it lasts from `at` to `until`, and this is what was in it. */
     until?: number;
     min?: number | null;
@@ -161,14 +161,14 @@ export function valueAt(tr: Trace | undefined, x: number): ValueAt {
     const v0 = v[i];
     if (v0 === null) return { value: null, why: 'bad' };
     if (i === t.length - 1) {
-        return x <= Math.max(tr.known, t[i]) ? { value: v0, quality: q[i], at: t[i], between: false } : { value: null, why: 'after' };
+        return x <= Math.max(tr.known, t[i]) ? { value: v0, quality: q[i], at: t[i] } : { value: null, why: 'after' };
     }
     const next = v[i + 1];
     if (tr.line === 'linear' && next !== null && x > t[i]) {
         const value = v0 + (next - v0) * ((x - t[i]) / (t[i + 1] - t[i]));
-        return { value, quality: q[i] === 1 || q[i + 1] === 1 ? 1 : 0, at: t[i], between: true };
+        return { value, quality: q[i] === 1 || q[i + 1] === 1 ? 1 : 0, at: t[i], next: t[i + 1] };
     }
-    return { value: v0, quality: q[i], at: t[i], between: false };
+    return { value: v0, quality: q[i], at: t[i] };
 }
 
 function intervalAt(tr: Trace, x: number): ValueAt {
@@ -180,7 +180,7 @@ function intervalAt(tr: Trace, x: number): ValueAt {
     const value = iv.v[i];
     if (value === null) return { value: null, why: 'bad' };
     return {
-        value, quality: 0, at: iv.t[i], until: i + 1 < iv.t.length ? iv.t[i + 1] : end, between: false, min: iv.min[i], max: iv.max[i],
+        value, quality: 0, at: iv.t[i], until: i + 1 < iv.t.length ? iv.t[i + 1] : end, min: iv.min[i], max: iv.max[i],
     };
 }
 

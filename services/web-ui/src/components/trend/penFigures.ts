@@ -1,6 +1,6 @@
 import type { HistoryAnalysis } from '@/api/history';
 import { isState, valueAt } from '@/lib/trendData';
-import { formatValue, NONE } from '@/lib/trendFormat';
+import { formatRate, formatValue, NONE } from '@/lib/trendFormat';
 import { scaleKey } from '@/lib/trendLanes';
 import { penText } from './chart/reading';
 import type { ChartPen, Scene, SceneScale } from './chart/scene';
@@ -46,7 +46,7 @@ export function measured({ stage, spec, measure: { a, b }, between, betweenError
     return {
         a: text(va), b: text(vb),
         delta: delta === null ? NONE : `${delta > 0 ? '+' : ''}${formatValue(delta, d, spec.lang)}`,
-        slope: delta === null || !hours ? NONE : formatValue(delta / hours, d, spec.lang),
+        slope: delta === null || !hours ? NONE : formatRate(delta / hours, d, spec.lang),
         average: isState(pen.tag) || !hours ? NONE : between || betweenError ? formatValue(between?.get(pen.id)?.average, d, spec.lang) : '…',
     };
 }

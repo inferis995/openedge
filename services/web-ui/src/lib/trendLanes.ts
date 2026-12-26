@@ -46,7 +46,9 @@ export function laneLayout(pens: LanePen[], layout: TrendLayout, height: number)
     const states = lanes.filter(l => l.states).length, curves = lanes.length - states;
     // Alone, states take the height there is, up to something sensible.
     const state = curves ? STATE_LANE : Math.max(STATE_LANE, Math.min(120, Math.floor(height / Math.max(1, states))));
-    const curve = curves ? Math.max(LANE_MIN, Math.floor((height - states * state) / curves)) : 0;
+    // Laid over each other the curves are what is looked at: the states scroll before they take half of the chart.
+    const least = layout === 'overlay' ? Math.max(LANE_MIN, Math.floor(height / 2)) : LANE_MIN;
+    const curve = curves ? Math.max(least, Math.floor((height - states * state) / curves)) : 0;
     let top = 0;
     for (const l of lanes) {
         l.top = top;

@@ -24,7 +24,13 @@ export function formatValue(v: number | null | undefined, decimals: number, lang
     if (v === null || v === undefined || !Number.isFinite(v)) return NONE;
     const d = Math.min(10, Math.max(0, decimals));
     if (v !== 0 && Math.abs(v) < 0.5 * 10 ** -d) return significant(lang, 2).format(v);
-    return fixed(lang, d).format(v);
+    return fixed(lang, d).format(v === 0 ? 0 : v); // zero has no sign
+}
+
+/** How fast it goes: three figures at least, because the tag's decimals are those of its value and not of how it moves. */
+export function formatRate(v: number, decimals: number, lang: string): string {
+    const needed = v === 0 ? 0 : 2 - Math.floor(Math.log10(Math.abs(v)));
+    return formatValue(v, Math.max(decimals, needed), lang);
 }
 
 /** A number of the scale: as many decimals as the step between two of them needs. */

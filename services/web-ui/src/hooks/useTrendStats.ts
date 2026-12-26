@@ -45,6 +45,7 @@ export function useTrendStats(orgId: number | null | undefined, pens: Pen[], win
     const { data, error, isPlaceholderData, refetch } = query;
     return {
         stats: window && pens.length ? data : undefined, error,
+        refetch: () => void refetch(),
         /** Those of this very window, waited for: undefined when they cannot be had. */
         exact: async (): Promise<Stats | undefined> => (!enabled || (data && !isPlaceholderData) ? data : (await refetch({ cancelRefetch: false })).data),
     };

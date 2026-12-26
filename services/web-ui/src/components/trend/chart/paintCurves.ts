@@ -1,7 +1,7 @@
 import type { ForecastCurve } from '@/lib/forecastTrend';
 import { eachInterval, eachSegment, readingsIn, type Trace } from '@/lib/trendData';
-import { line } from './paint';
-import { dashOf, xOf, yOf, type ChartSpec, type LimitLine, type Scene, type SceneLane, type SceneScale } from './scene';
+import { fitted, line } from './paint';
+import { dashOf, rangeOf, xOf, yOf, type ChartPen, type ChartSpec, type LimitLine, type Scene, type SceneLane, type SceneScale } from './scene';
 
 export interface Pencil {
     ctx: CanvasRenderingContext2D;
@@ -166,24 +166,35 @@ export function drawForecast(p: Pencil, f: ForecastCurve): void {
     ctx.restore();
 }
 
-export function drawLimit(p: Pencil, limit: LimitLine, spec: ChartSpec): void {
-    const { ctx, scene, lane, range } = p;
-    const y = Math.round(yOf(lane, range, limit.value)) + 0.5;
-    if (y < lane.y + lane.plotTop - 1 || y > lane.y + lane.plotTop + lane.plotHeight + 1) return;
+/** The alarm thresholds of a lane under its curves: all the lines, and then their names, so that no line crosses one. */
+export function drawLimits(ctx: CanvasRenderingContext2D, scene: Scene, lane: SceneLane, spec: ChartSpec, pens: ChartPen[], alpha: (id: number) => number): void {
+    const names: { id: number; text: string; x: number; y: number; w: number; tone: LimitLine['tone'] }[] = [];
     ctx.save();
-    ctx.globalAlpha = p.alpha;
-    ctx.strokeStyle = ctx.fillStyle = spec.theme[limit.tone];
     ctx.setLineDash([8, 4]);
     ctx.lineWidth = 1;
-    line(ctx, scene.left, y, scene.left + scene.plotWidth, y);
-    // The colour alone does not say which it is.
-    const w = ctx.measureText(limit.label).width, x = scene.left + 6;
-    const above = y - 8 > lane.y + lane.plotTop + 6;
-    ctx.fillStyle = spec.theme.tooltipBg;
-    ctx.globalAlpha = p.alpha * 0.85;
-    ctx.fillRect(x - 3, (above ? y - 9 : y + 9) - 7, w + 6, 14);
-    ctx.globalAlpha = p.alpha;
-    ctx.fillStyle = spec.theme[limit.tone];
-    ctx.fillText(limit.label, x, above ? y - 9 : y + 9);
+    for (const pen of pens) {
+        const range = rangeOf(lane, pen.id);
+        if (!pen.limits || !range) continue;
+        for (const limit of pen.lines ?? []) {
+            const at = Math.round(yOf(lane, range, limit.value)) + 0.5;
+            if (at < lane.y + lane.plotTop - 1 || at > lane.y + lane.plotTop + lane.plotHeight + 1) continue;
+            ctx.globalAlpha = alpha(pen.id);
+            ctx.strokeStyle = spec.theme[limit.tone];
+            line(ctx, scene.left, at, scene.left + scene.plotWidth, at);
+            // The colour alone does not say which it is, nor whose.
+            const text = fitted(ctx, lane.pens.length > 1 ? `${limit.label} ${pen.label}` : limit.label, scene.plotWidth / 3);
+            const y = at - 8 > lane.y + lane.plotTop + 6 ? at - 9 : at + 9;
+            const x = names.filter(o => Math.abs(o.y - y) < 14).reduce((from, o) => Math.max(from, o.x + o.w + 14), scene.left + 6);
+            names.push({ id: pen.id, text, x, y, w: ctx.measureText(text).width, tone: limit.tone });
+        }
+    }
+    for (const n of names) {
+        ctx.fillStyle = spec.theme.tooltipBg;
+        ctx.globalAlpha = alpha(n.id) * 0.85;
+        ctx.fillRect(n.x - 3, n.y - 7, n.w + 6, 14);
+        ctx.globalAlpha = alpha(n.id);
+        ctx.fillStyle = spec.theme[n.tone];
+        ctx.fillText(n.text, n.x, n.y);
+    }
     ctx.restore();
 }

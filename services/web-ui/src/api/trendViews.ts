@@ -18,5 +18,6 @@ export interface SavedTrendView {
 export const trendViewsApi = {
     list: async (signal?: AbortSignal): Promise<SavedTrendView[]> => (await api.get('/trend-views', { signal })).data ?? [],
     save: async (name: string, query: string, replace = false): Promise<{ id: number }> => (await api.post('/trend-views', { name, query, replace })).data,
+    rename: async (id: number, name: string): Promise<void> => { await api.post('/trend-views', { id, name }); },
     remove: async (id: number): Promise<void> => { await api.delete(`/trend-views/${id}`); },
 };

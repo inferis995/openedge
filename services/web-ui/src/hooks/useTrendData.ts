@@ -25,6 +25,17 @@ export interface TrendQuestion {
     ahead?: number;
 }
 
+/** Another period, laid over the one on screen. */
+export interface OtherPeriod {
+    /** null: it is the very period on screen; undefined: not here yet. */
+    window: { from: number; to: number } | null | undefined;
+    answer: HistoryAnswer | undefined;
+    /** It is the one asked for, and not still the one laid over the period before. */
+    settled: boolean;
+    error: unknown;
+    refetch: () => void;
+}
+
 export interface TrendData {
     stage: Stage;
     /** The plant's zone; undefined until it is known. */
@@ -35,10 +46,14 @@ export interface TrendData {
     error: unknown;
     /** There is nothing on screen yet. */
     loading: boolean;
+    /** It is the answer to the period asked for, and not still to the one before. */
+    settled: boolean;
     fetching: boolean;
     refetch: () => void;
     /** The instant of the other period under one of this; null without one. */
     under: ((t: number) => number) | null;
+    /** null: none was asked for. */
+    other: OtherPeriod | null;
     /** Tags that are not there any more, or not for this user. */
     missing: number[];
     /** To be told by the live channel (LiveFeed). */
@@ -62,8 +77,9 @@ export async function ask(pens: TrendQuestion['pens'], w: Window, points: number
 /** The live channel may be away this long before the page says so. */
 const SILENCE = 5000;
 
-/** How often a live window is asked again, for the intervals to stay right. */
-export const renewal = (span: number) => Math.min(600_000, Math.max(60_000, span / 500));
+const MINUTE = 60_000;
+/** How often a live window is asked again, for the intervals to stay right: in whole minutes, because the page says it. */
+export const renewal = (span: number) => Math.min(10, Math.max(1, Math.round(span / 500 / MINUTE))) * MINUTE;
 
 /** The readings of a trend: asked for, kept up to date, and followed live. */
 export function useTrendData({ orgId, pens, period, live, compare = 'off', points, tz: given, ahead = 0 }: TrendQuestion): TrendData {
@@ -86,15 +102,15 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
     const span = 'preset' in period ? 0 : period.to - period.from;
     const query = useQuery({
         queryKey: ['trend', orgId, who, when, live, points],
-        queryFn: ({ signal }) => ask(pens, resolvePeriod(period, serverNow(), zone.data ?? given ?? 'UTC'), points, signal),
+        queryFn: async ({ signal }) => ({ when, answer: await ask(pens, resolvePeriod(period, serverNow(), zone.data ?? given ?? 'UTC'), points, signal) }),
         enabled: !!orgId && pens.length > 0 && points > 0 && (!calendar || !!zone.data || !!zone.error),
         placeholderData: keepPreviousData,
         staleTime: 15_000, refetchOnWindowFocus: false, refetchOnReconnect: true,
-        refetchInterval: q => (live ? renewal(q.state.data ? q.state.data.end - q.state.data.start : span) : false),
+        refetchInterval: q => (live ? renewal(q.state.data ? q.state.data.answer.end - q.state.data.answer.start : span) : false),
         retry: (n, e) => n < 2 && !historyErrorCode(e),
     });
     const { data, refetch } = query;
-    const answer = pens.length ? data : undefined;
+    const answer = pens.length ? data?.answer : undefined;
     const tz = answer?.tz ?? zone.data ?? given;
 
     // ── The other period ────────────────────────────────────────────────────
@@ -115,7 +131,8 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
         refetchInterval: q => (live && q.state.data ? renewal(q.state.data.answer.end - q.state.data.answer.start) : false),
         retry: (n, e) => n < 2 && !historyErrorCode(e),
     });
-    const overlaid = compare === 'off' || !pens.length ? null : other.data ?? null;
+    const compared = compare !== 'off' && pens.length > 0;
+    const overlaid = compared ? other.data ?? null : null;
 
     // ── On the stage ────────────────────────────────────────────────────────
     const place = useCallback(() => {
@@ -196,7 +213,9 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
     }, [query.error]);
     return {
         stage, tz, tags, answer, error: pens.length ? query.error : null,
-        loading: pens.length > 0 && !answer && !query.error, fetching: query.isFetching,
-        refetch: again, under: overlaid?.shift.under ?? null, missing, feed: { onBatch, onConnected }, connected,
+        loading: pens.length > 0 && !answer && !query.error, settled: data?.when === when, fetching: query.isFetching,
+        refetch: again, under: overlaid?.shift.under ?? null, missing,
+        other: compared ? { window: other.data && other.data.shift, answer: other.data?.answer, settled: !!other.data && !other.isPlaceholderData, error: other.error, refetch: () => void other.refetch() } : null,
+        feed: { onBatch, onConnected }, connected,
     };
 }
