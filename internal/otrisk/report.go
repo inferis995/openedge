@@ -272,7 +272,7 @@ func treatmentName(t string, env *reports.SectionEnv) string {
 	case "avoid":
 		return env.Word("Evitare", "Avoid")
 	}
-	return "—"
+	return "–"
 }
 
 // The cells of the matrix, in the steps of the web page: grey, then amber, then red.

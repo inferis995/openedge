@@ -65,6 +65,6 @@ export function numeric(s: string): number | string {
 
 /** Date and time in the language in use: "24 dic, 10:32". */
 export function shortTime(at: string | null | undefined, lang: string): string {
-    if (!at) return '—';
+    if (!at) return '–';
     return new Date(at).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }

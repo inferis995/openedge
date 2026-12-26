@@ -168,12 +168,12 @@ export function VariablesTab({ admin }: { admin: boolean }) {
                                 {vars.map((v) => (
                                     <TableRow key={v.id}>
                                         <TableCell className="font-medium">{v.name}</TableCell>
-                                        <TableCell>{v.unit || <span className="text-muted-foreground">—</span>}</TableCell>
+                                        <TableCell>{v.unit || <span className="text-muted-foreground">–</span>}</TableCell>
                                         <TableCell>
                                             <div>{t(`energy.settings.sources.${v.source}`)}
                                                 {v.base_temp !== null && <span className="text-muted-foreground"> {t('energy.settings.base_of', { temp: v.base_temp })}</span>}</div>
                                         </TableCell>
-                                        <TableCell>{v.tag_id ? tagName(v.tag_id) : <span className="text-muted-foreground">—</span>}</TableCell>
+                                        <TableCell>{v.tag_id ? tagName(v.tag_id) : <span className="text-muted-foreground">–</span>}</TableCell>
                                         <TableCell>
                                             {admin && <RowActions label={v.name} actions={[
                                                 ...(v.source === 'manual' ? [{ id: 'values', label: t('energy.settings.enter_values'), primary: true, onSelect: () => setValues(v) }] : []),

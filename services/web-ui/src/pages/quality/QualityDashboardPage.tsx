@@ -47,7 +47,7 @@ function RankedCauses({ bars, metric, by, label, currency }: { bars: ParetoBar[]
                 {bars.map((b, i) => {
                     const matters = i === 0 || bars[i - 1].cumulative < FEW;
                     return (
-                        <TableRow key={b.key || '—'}>
+                        <TableRow key={b.key || '–'}>
                             <TableCell className={cn('max-sm:text-left! max-sm:font-semibold max-sm:before:hidden!', matters && 'font-medium')}>{label(b)}</TableCell>
                             <TableCell aria-hidden data-label="" className="max-sm:!block">
                                 <div className={cn('h-4 min-w-0.5 rounded-[2px]', matters ? 'bg-chart-1' : 'bg-signal-neutral/60')} style={{ width: `${(b[metric] / longest) * 100}%` }} />
@@ -98,7 +98,7 @@ export default function QualityDashboardPage() {
     const k = kpis.data;
     const lang = i18n.language;
     const period = t('qnc.last_days', { count: days });
-    const rate = (r: number | null | undefined) => ({ value: r == null ? '—' : fmtNum(r, 0), unit: r == null ? undefined : '%' });
+    const rate = (r: number | null | undefined) => ({ value: r == null ? '–' : fmtNum(r, 0), unit: r == null ? undefined : '%' });
     const bars = pareto.data?.bars ?? [];
     const months = k?.copq_by_month ?? [];
     const label = (b: ParetoBar) => (group === 'source' ? t(`qnc.source.${b.key}`, { defaultValue: b.key }) : group === 'category' ? t(`qnc.six_m.${b.key}`, { defaultValue: b.key }) : b.label || b.key)
@@ -112,9 +112,9 @@ export default function QualityDashboardPage() {
                 </NativeSelect>} />
             <QueryState isLoading={kpis.isLoading} error={kpis.error} onRetry={() => void kpis.refetch()} skeleton="cards">
                 <KpiGrid>
-                    <KpiTile label={t('qnc.kpi.opened')} value={String(k?.opened ?? '—')} period={period} />
-                    <KpiTile label={t('qnc.kpi.open')} value={String(k?.open_now ?? '—')} period={t('qnc.now')} />
-                    <KpiTile label={t('qnc.kpi.overdue')} value={String(k?.overdue_now ?? '—')} tone={k?.overdue_now ? 'critical' : undefined} period={t('qnc.now')} help={t('qnc.kpi.overdue_help')} />
+                    <KpiTile label={t('qnc.kpi.opened')} value={String(k?.opened ?? '–')} period={period} />
+                    <KpiTile label={t('qnc.kpi.open')} value={String(k?.open_now ?? '–')} period={t('qnc.now')} />
+                    <KpiTile label={t('qnc.kpi.overdue')} value={String(k?.overdue_now ?? '–')} tone={k?.overdue_now ? 'critical' : undefined} period={t('qnc.now')} help={t('qnc.kpi.overdue_help')} />
                     <KpiTile label={t('qnc.kpi.copq')} value={money(k?.copq.total, k?.currency, lang)} period={period} help={t('qnc.kpi.copq_help')} />
                     <KpiTile label={t('qnc.kpi.capa_on_time')} {...rate(k?.capa_on_time_rate)} period={period} help={t('qnc.kpi.capa_on_time_help')} />
                     <KpiTile label={t('qnc.kpi.effective')} {...rate(k?.effectiveness_rate)} period={period} help={t('qnc.kpi.effective_help')} />

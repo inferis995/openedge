@@ -222,7 +222,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         let cancelled = false;
         tagsApi.getShadowBatch().then((s) => {
             if (!cancelled) setShadows(s);
-        }).catch(() => { /* nessun valore: le pill mostrano '—' */ });
+        }).catch(() => { /* nessun valore: le pill mostrano '–' */ });
         return () => { cancelled = true; };
     }, [selectedOrgId]);
 

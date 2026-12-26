@@ -47,12 +47,12 @@ function MonthDay({ value, onChange, label }: { value?: string; onChange: (v: st
     return (
         <div className="flex gap-1" role="group" aria-label={label}>
             <NativeSelect className="w-18" aria-label={t('auto.entry_date')} value={dd} onChange={(e) => set(mm, e.target.value)}>
-                <option value="">—</option>
+                <option value="">–</option>
                 {Array.from({ length: days }, (_, i) => String(i + 1).padStart(2, '0')).map((d) => <option key={d} value={d}>{Number(d)}</option>)}
             </NativeSelect>
             <NativeSelect className="w-24" aria-label={t('auto.month')} value={mm}
                 onChange={(e) => set(e.target.value, Number(dd) > new Date(2024, Number(e.target.value), 0).getDate() ? '' : dd)}>
-                <option value="">—</option>
+                <option value="">–</option>
                 {Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>{new Date(2024, i, 1).toLocaleDateString(i18n.language, { month: 'short' })}</option>)}
             </NativeSelect>
         </div>
@@ -194,7 +194,7 @@ function CalendarBlock({ c, year, isAdmin, onEdit }: { c: AutomationCalendar; ye
                     {runs.map((r) => (
                         <li key={r.from} className={cn('flex break-inside-avoid gap-3 border-b py-1.5', r.to < today && 'text-muted-foreground')}>
                             <span className="w-32 shrink-0">{span(r.from, r.to)}</span>
-                            <span className={cn('min-w-0', r.to >= today && 'font-medium')}>{r.name || '—'}</span>
+                            <span className={cn('min-w-0', r.to >= today && 'font-medium')}>{r.name || '–'}</span>
                         </li>
                     ))}
                 </ul>

@@ -193,6 +193,16 @@
         "minus_of": "meno {{names}}",
         "shares_total": "Totale {{total}} %",
         "every_tenant": "Tutti gli inquilini del sito",
-        "prices_hint": "Per unità di consumo, IVA esclusa."
+        "prices_hint": "Per unità di consumo, IVA esclusa.",
+        "note_tariff_ended": "La tariffa \"{{a}}\" finisce il {{b}}, prima del periodo: i suoi prezzi valgono per tutto il periodo.",
+        "note_no_calendar": "Tariffa \"{{a}}\": il calendario delle festività non c'è più, i suoi giorni non contano come festivi.",
+        "note_meter_gone": "Regola \"{{a}}\": un suo contatore non è più nel sito.",
+        "note_other_utility": "La regola \"{{a}}\" usa il contatore \"{{b}}\", che misura un altro servizio.",
+        "note_part_of_period": "Il contratto copre solo una parte del periodo: le quote non sono riproporzionate.",
+        "note_no_rule": "Nessuna regola assegna consumi a questo inquilino.",
+        "note_no_data": "Nessun dato di potenza nel periodo.",
+        "note_counter_down": "Il contatore è sceso senza una sostituzione registrata: contato da zero.",
+        "note_estimated": "Manca una lettura: stima sulla media giornaliera dei {{a}} giorni prima.",
+        "note_no_readings": "Mancano le letture e non c'è niente su cui stimare: aggiungi una lettura manuale."
     }
 }

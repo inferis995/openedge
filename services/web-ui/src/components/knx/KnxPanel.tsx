@@ -184,7 +184,7 @@ function BusMonitor({ gatewayId, open, canImport, state }: { gatewayId: number; 
                         aria-label={t('knx.panel.dpt_of', { address: s.address })} className="-my-1 w-56 max-sm:w-52">
                         {KNX_DPTS.map((d) => <option key={d.value} value={d.value}>{t(`knx.dpt.${d.value.replace('.', '_')}`, { defaultValue: d.label })}</option>)}
                       </NativeSelect>
-                    ) : <span className="text-muted-foreground">—</span>}
+                    ) : <span className="text-muted-foreground">–</span>}
                   </TableCell>
                   <TableCell className="text-right">
                     <TagCell imported={!!s.tag_alias} can={canImport} busy={add.isPending} onMake={() => add.mutate(s)} name={s.address} />

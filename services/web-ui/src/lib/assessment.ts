@@ -196,7 +196,7 @@ export function complianceTone(v: number | null | undefined): 'good' | 'warning'
 }
 
 export function fmtPct(v: number | null | undefined, lang: string): string {
-    if (v == null) return '—';
+    if (v == null) return '–';
     return new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(v);
 }
 

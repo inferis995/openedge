@@ -159,7 +159,7 @@ const day = (iso: string, lang: string) => {
 
 function dateLabel(d: ScheduleDateEntry, t: TFunction, lang: string): string {
   if (d.date) return day(d.date, lang);
-  if (d.from) return t('bacnet.schedules.span', { from: day(d.from, lang), to: d.to ? day(d.to, lang) : '—' });
+  if (d.from) return t('bacnet.schedules.span', { from: day(d.from, lang), to: d.to ? day(d.to, lang) : '–' });
   return t('bacnet.schedules.pattern');
 }
 

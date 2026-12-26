@@ -160,7 +160,7 @@ export function EnpiTab({ admin }: { admin: boolean }) {
         try { await del(); refresh(); } catch (err) { toast.error(apiError(err)); }
     };
     const meterNames = (ids: number[]) => ids.map((id) => meters.find((m) => m.id === id)?.name ?? `#${id}`).join(', ');
-    const none = <span className="text-muted-foreground">—</span>;
+    const none = <span className="text-muted-foreground">–</span>;
     const formula = (b: Baseline) => b.model && [
         fmt(b.model.intercept, 2, lang),
         ...b.model.coef.map((c, i) => `${c < 0 ? '−' : '+'} ${fmt(Math.abs(c), 3, lang)} × ${vars.find((v) => v.id === b.variable_ids[i])?.name ?? `x${i + 1}`}`),

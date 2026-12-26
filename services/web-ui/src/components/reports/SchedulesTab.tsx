@@ -219,12 +219,12 @@ export default function SchedulesTab({ onTemplates }: { onTemplates: () => void 
                                                 </div>
                                             </TableCell>
                                             <TableCell className={s.enabled ? undefined : 'text-muted-foreground'}>
-                                                {!s.enabled ? t('scheduledReports.paused') : s.next_run_at ? dateTime(s.next_run_at, lang) : '—'}
+                                                {!s.enabled ? t('scheduledReports.paused') : s.next_run_at ? dateTime(s.next_run_at, lang) : '–'}
                                             </TableCell>
                                             <TableCell>
                                                 {last
                                                     ? <span title={last.detail || undefined}><StatusBadge tone={last.tone}>{t(`scheduledReports.outcome.${last.key}`, { defaultValue: last.key })}</StatusBadge></span>
-                                                    : <span className="text-muted-foreground">—</span>}
+                                                    : <span className="text-muted-foreground">–</span>}
                                             </TableCell>
                                             <TableCell>
                                                 <Switch checked={s.enabled} disabled={!canManage} onCheckedChange={() => toggle.mutate(s)}

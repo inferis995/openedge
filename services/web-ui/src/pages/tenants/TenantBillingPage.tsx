@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Download, FileText } from '@/components/icons';
 
@@ -29,7 +30,7 @@ import { toLocalInput } from '@/lib/buildings';
 import { confirmAction } from '@/lib/confirm';
 import { saveBlob } from '@/lib/download';
 import { fmtDay, fmtWhen } from '@/lib/mesFormat';
-import { money, periodOf, previousPeriod, statementTone } from '@/lib/tenantBilling';
+import { money, periodOf, previousPeriod, statementNote, statementTone } from '@/lib/tenantBilling';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { bandName } from './bandName';
@@ -49,7 +50,7 @@ const periodText = (s: Pick<Statement, 'period_from' | 'period_to'>) => `${fmtDa
 
 function Reading({ r }: { r: MeterResult['start'] }) {
     const { i18n } = useTranslation();
-    if (!r) return <span className="text-muted-foreground">—</span>;
+    if (!r) return <span className="text-muted-foreground">–</span>;
     return (
         <span className="block">
             {r.value.toLocaleString(i18n.language, { maximumFractionDigits: 3 })}
@@ -57,6 +58,11 @@ function Reading({ r }: { r: MeterResult['start'] }) {
         </span>
     );
 }
+
+const noteText = (note: string, t: TFunction) => {
+    const known = statementNote(note);
+    return known ? t(known.key, { a: known.a, b: known.b }) : note;
+};
 
 function StatementView({ st }: { st: Statement }) {
     const { t, i18n } = useTranslation();
@@ -66,7 +72,7 @@ function StatementView({ st }: { st: Statement }) {
         <div className="space-y-6 text-sm">
             {st.warnings.length > 0 && (
                 <Alert variant="warning"><AlertTriangle aria-hidden />
-                    <AlertDescription><ul className="space-y-1">{st.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></AlertDescription>
+                    <AlertDescription><ul className="space-y-1">{st.warnings.map((w, i) => <li key={i}>{noteText(w, t)}</li>)}</ul></AlertDescription>
                 </Alert>
             )}
             <DetailList columns={2}>
@@ -137,7 +143,7 @@ function StatementView({ st }: { st: Statement }) {
                                                 {m.estimated ? <StatusBadge tone="warning" dot={false}>{t(`tb.cons_${m.method}`)}</StatusBadge> : t(`tb.cons_${m.method}`)}
                                                 {(m.replacements?.length ?? 0) > 0 && <span className="block text-xs text-muted-foreground">{t('tb.replacements', { n: m.replacements?.length })}</span>}
                                                 {(m.rollovers ?? 0) > 0 && <span className="block text-xs text-muted-foreground">{t('tb.rollover')}</span>}
-                                                {m.note && <span className="block text-xs text-muted-foreground">{m.note}</span>}
+                                                {m.note && <span className="block text-xs text-muted-foreground">{noteText(m.note, t)}</span>}
                                             </div>
                                         </TableCell>
                                     </TableRow>

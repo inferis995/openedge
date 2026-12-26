@@ -41,7 +41,7 @@ function Nights({ nights, threshold, lang }: { nights: Night[]; threshold: numbe
             </Card>
         );
     }
-    const time = (at: string | null) => (at ? new Date(at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : '—');
+    const time = (at: string | null) => (at ? new Date(at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : '–');
     const day = (n: Night) => dayText(n.night, lang, { weekday: 'short', day: 'numeric', month: 'short' });
     const flow = (n: Night) => (
         <span className={cn(n.over_threshold && 'text-status-critical')}>
@@ -114,7 +114,7 @@ function DistrictSection({ d, isAdmin }: { d: District; isAdmin: boolean }) {
     const evaluate = useMutation({
         mutationFn: () => utilityApi.evaluate(d.id),
         onSuccess: r => {
-            toast.success(t('utility.water.evaluated', { mnf: r.flow?.mnf_m3h.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? '—', action: t(`utility.water.action.${r.action}`) }));
+            toast.success(t('utility.water.evaluated', { mnf: r.flow?.mnf_m3h.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? '–', action: t(`utility.water.action.${r.action}`) }));
             qc.invalidateQueries({ queryKey: ['water-nights', d.id] });
         },
         onError: e => toast.error(errorMessage(e)),
@@ -124,7 +124,7 @@ function DistrictSection({ d, isAdmin }: { d: District; isAdmin: boolean }) {
         onSuccess: () => qc.invalidateQueries({ queryKey: ['water-districts'] }),
         onError: e => toast.error(errorMessage(e)),
     });
-    const fmt = (v: number | undefined, dec = 1) => (v === undefined ? '—' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
+    const fmt = (v: number | undefined, dec = 1) => (v === undefined ? '–' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
     const last = nights.data?.[0];
     const day = t('vx.last_24h');
     // With no outlet metered everything that enters would read as lost.
@@ -156,9 +156,9 @@ function DistrictSection({ d, isAdmin }: { d: District; isAdmin: boolean }) {
                         help={t('vx.water.kpi.mnf')} tone={last?.over_threshold ? 'critical' : undefined} className="max-md:col-span-2" />
                     <KpiTile label={t('utility.water.loss_pct')} value={fmt(loss)} unit={loss === undefined ? undefined : '%'} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.loss_pct')}
                         tone={(loss ?? 0) > 25 ? 'critical' : (loss ?? 0) > 15 ? 'warning' : undefined} />
-                    <KpiTile label={t('utility.water.loss')} value={metered ? fmt(balance.data?.loss_m3) : '—'} unit={metered ? 'm³' : undefined} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.loss')} />
+                    <KpiTile label={t('utility.water.loss')} value={metered ? fmt(balance.data?.loss_m3) : '–'} unit={metered ? 'm³' : undefined} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.loss')} />
                     <KpiTile label={t('utility.water.input')} value={fmt(balance.data?.input_m3)} unit="m³" period={day} help={t('vx.water.kpi.input')} />
-                    <KpiTile label={t('utility.water.output')} value={metered ? fmt(balance.data?.output_m3) : '—'} unit={metered ? 'm³' : undefined} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.output')} />
+                    <KpiTile label={t('utility.water.output')} value={metered ? fmt(balance.data?.output_m3) : '–'} unit={metered ? 'm³' : undefined} period={unmeasured ? t('utility.water.need_outlets') : day} help={t('vx.water.kpi.output')} />
                 </KpiGrid>
             </QueryState>
             <QueryState isLoading={nights.isLoading} error={nights.error} onRetry={() => void nights.refetch()}>

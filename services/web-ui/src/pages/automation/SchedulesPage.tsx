@@ -49,7 +49,7 @@ function sourceLabel(t: TFunction, source?: string): string {
 function useWhen() {
     const { t, i18n } = useTranslation();
     return (iso?: string | null) => {
-        if (!iso) return '—';
+        if (!iso) return '–';
         const d = new Date(iso);
         const time = d.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' });
         if (d.toDateString() === new Date().toDateString()) return t('auto.today_at', { time });
@@ -272,7 +272,7 @@ function ScheduleDetail({ id }: { id: number }) {
                     <KpiGrid className="grid-cols-1 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
                         <KpiTile label={t('auto.value_now')} value={s.now.in_force ? fmt(s.now.value) : t('auto.not_in_force')}
                             period={s.now.in_force ? [s.now.since && t('auto.since', { at: when(s.now.since) }), s.now.source !== 'weekly' && sourceLabel(t, s.now.source)].filter(Boolean).join(', ') : undefined} />
-                        <KpiTile label={t('auto.next_event')} value={s.next ? fmt(s.next.value) : '—'}
+                        <KpiTile label={t('auto.next_event')} value={s.next ? fmt(s.next.value) : '–'}
                             period={s.next ? [when(s.next.at), s.next.source !== 'weekly' && sourceLabel(t, s.next.source)].filter(Boolean).join(', ') : t('auto.no_next')} />
                         <KpiTile label={t('auto.last_write')} value={fmt(s.last_value)}
                             period={s.last_run_at ? (
@@ -349,7 +349,7 @@ function ScheduleRow({ s }: { s: Schedule }) {
             <TableCell>
                 <span className="block">
                     {names.slice(0, 2).join(', ')}{names.length > 2 && ` ${t('auto.and_more', { count: names.length - 2 })}`}
-                    {s.scene_id ? <span className="block">{t('auto.a_scene')}</span> : names.length === 0 && '—'}
+                    {s.scene_id ? <span className="block">{t('auto.a_scene')}</span> : names.length === 0 && '–'}
                 </span>
             </TableCell>
             <TableCell>

@@ -179,7 +179,7 @@ const SequencesPage = () => {
     };
     /** "2 di 5, Avvia il ventilatore" */
     const stepOf = (r: RunSummary) => t('sequences.seq.step_of', { n: Math.min(r.step + 1, r.steps), total: r.steps, name: r.step_name });
-    const elapsed = (r: RunSummary) => (r.ended_at ? lasting((Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000) : '—');
+    const elapsed = (r: RunSummary) => (r.ended_at ? lasting((Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000) : '–');
 
     return (
         <div className="space-y-6">
@@ -232,7 +232,7 @@ const SequencesPage = () => {
                                                 </Link>
                                             ) : <span className="text-muted-foreground">{t('sequences.seq.never_run')}</span>}
                                         </TableCell>
-                                        <TableCell className="whitespace-nowrap text-right">{run ? formatTime(run.started_at, i18n.language) : <span className="text-muted-foreground">—</span>}</TableCell>
+                                        <TableCell className="whitespace-nowrap text-right">{run ? formatTime(run.started_at, i18n.language) : <span className="text-muted-foreground">–</span>}</TableCell>
                                         <TableCell className="text-right">{actions.length > 0 && <RowActions label={s.name} actions={actions} />}</TableCell>
                                     </TableRow>
                                 );

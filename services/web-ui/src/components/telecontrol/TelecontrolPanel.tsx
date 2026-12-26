@@ -97,7 +97,7 @@ export function TelecontrolPanel({ gatewayId, gatewayName, open, onClose }: Pane
                         </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground max-sm:hidden!">{cause(p.cause)}</TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">{p.source_time ? new Date(p.source_time).toLocaleString(i18n.language) : '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{p.source_time ? new Date(p.source_time).toLocaleString(i18n.language) : '–'}</TableCell>
                       <TableCell className="text-right">
                         <TagCell imported={p.imported} can={isAdmin} busy={importTags.isPending} onMake={() => importTags.mutate([p.address])} name={p.address} />
                       </TableCell>

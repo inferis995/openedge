@@ -73,11 +73,11 @@ export default function NonConformitiesPage() {
                 </>}
                 actions={<Button onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('qnc.new')}</Button>} />
             <KpiGrid>
-                <KpiTile label={t('qnc.kpi.open')} value={String(k?.open_now ?? '—')} period={t('qnc.now')} />
-                <KpiTile label={t('qnc.kpi.overdue')} value={String(k?.overdue_now ?? '—')} tone={k?.overdue_now ? 'critical' : undefined} period={t('qnc.now')} help={t('qnc.kpi.overdue_help')} />
-                <KpiTile label={t('qnc.kpi.opened')} value={String(k?.opened ?? '—')} period={t('qnc.last_days', { count: 90 })} />
-                <KpiTile label={t('qnc.kpi.closed')} value={String(k?.closed ?? '—')} period={t('qnc.last_days', { count: 90 })} />
-                <KpiTile label={t('qnc.kpi.days_to_close')} value={k?.avg_days_to_close != null ? fmtNum(k.avg_days_to_close, 1) : '—'} unit={k?.avg_days_to_close != null ? t('qnc.days') : undefined} period={t('qnc.last_days', { count: 90 })} />
+                <KpiTile label={t('qnc.kpi.open')} value={String(k?.open_now ?? '–')} period={t('qnc.now')} />
+                <KpiTile label={t('qnc.kpi.overdue')} value={String(k?.overdue_now ?? '–')} tone={k?.overdue_now ? 'critical' : undefined} period={t('qnc.now')} help={t('qnc.kpi.overdue_help')} />
+                <KpiTile label={t('qnc.kpi.opened')} value={String(k?.opened ?? '–')} period={t('qnc.last_days', { count: 90 })} />
+                <KpiTile label={t('qnc.kpi.closed')} value={String(k?.closed ?? '–')} period={t('qnc.last_days', { count: 90 })} />
+                <KpiTile label={t('qnc.kpi.days_to_close')} value={k?.avg_days_to_close != null ? fmtNum(k.avg_days_to_close, 1) : '–'} unit={k?.avg_days_to_close != null ? t('qnc.days') : undefined} period={t('qnc.last_days', { count: 90 })} />
                 <KpiTile label={t('qnc.kpi.copq')} value={money(k?.copq.total, k?.currency, lang)} period={t('qnc.last_days', { count: 90 })} help={t('qnc.kpi.copq_help')} />
             </KpiGrid>
             <div className="space-y-3">
@@ -135,8 +135,8 @@ export default function NonConformitiesPage() {
                                         </TableCell>
                                         <TableCell className="whitespace-nowrap"><NcStatusBadge status={n.status} /></TableCell>
                                         <TableCell><SeverityBadge severity={n.severity} active={n.status !== 'closed' && n.status !== 'cancelled'} /></TableCell>
-                                        {vis('machine') && <TableCell className={n.asset ? undefined : 'max-sm:hidden!'}>{n.asset || '—'}</TableCell>}
-                                        {vis('lot') && <TableCell className={n.lot_code ? 'whitespace-nowrap' : 'max-sm:hidden!'}>{n.lot_code || '—'}</TableCell>}
+                                        {vis('machine') && <TableCell className={n.asset ? undefined : 'max-sm:hidden!'}>{n.asset || '–'}</TableCell>}
+                                        {vis('lot') && <TableCell className={n.lot_code ? 'whitespace-nowrap' : 'max-sm:hidden!'}>{n.lot_code || '–'}</TableCell>}
                                         {vis('qty') && <TableCell className="whitespace-nowrap text-right"><span>{fmtNum(n.qty_affected, 2)} <span className="text-muted-foreground">{n.uom}</span></span></TableCell>}
                                         {vis('owner') && <TableCell>{n.owner || <span className="text-muted-foreground">{t('qnc.nobody')}</span>}</TableCell>}
                                         {vis('due') && <TableCell className={n.due_at ? 'whitespace-nowrap' : 'max-sm:hidden!'}><DueDate at={n.due_at} overdue={n.overdue} inColumn /></TableCell>}

@@ -69,7 +69,7 @@ export function MeterBalance({ balance, units, lang }: { balance: Balance; units
         .flatMap(([cc, by]) => Object.entries(by).map(([carrier, a]) => ({ cc, carrier, a })))
         .filter((r) => r.a.quantity > 0)
         .sort((x, y) => y.a.cost - x.a.cost || y.a.kwh - x.a.kwh), [balance]);
-    const cost = (v: number) => (v > 0 ? <Qty value={v} unit="€" decimals={2} lang={lang} /> : <span className="text-muted-foreground">—</span>);
+    const cost = (v: number) => (v > 0 ? <Qty value={v} unit="€" decimals={2} lang={lang} /> : <span className="text-muted-foreground">–</span>);
     return (
         <div className="space-y-4">
             <Card className="grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:divide-x max-lg:divide-y">

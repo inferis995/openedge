@@ -188,7 +188,7 @@ const InterlocksPage = () => {
         onError: (e) => showApiError(e),
     });
 
-    const sourceName = (s: string) => (SOURCES.includes(s) ? t(`sequences.source.${s}`) : s.startsWith('api:user') ? t('sequences.source.operator') : s.startsWith('sequence') ? t('sequences.source.sequence') : s || '—');
+    const sourceName = (s: string) => (SOURCES.includes(s) ? t(`sequences.source.${s}`) : s.startsWith('api:user') ? t('sequences.source.operator') : s.startsWith('sequence') ? t('sequences.source.sequence') : s || '–');
 
     const openCreate = () => { setEditing(null); setDraft(emptyDraft); setOpen(true); };
     const openEdit = (v: InterlockView) => { setEditing(v); setDraft(toDraft(v)); setOpen(true); };
@@ -371,7 +371,7 @@ const InterlocksPage = () => {
                                             <TableCell className="whitespace-nowrap">{formatTime(ev.at, i18n.language)}</TableCell>
                                             <TableCell className="font-medium">{t(`sequences.interlocks.kind.${ev.kind}`, { defaultValue: ev.kind })}</TableCell>
                                             <TableCell>{sourceName(ev.source)}</TableCell>
-                                            <TableCell className="text-muted-foreground">{eventDetail(ev, logFor?.target_tag_id) || '—'}</TableCell>
+                                            <TableCell className="text-muted-foreground">{eventDetail(ev, logFor?.target_tag_id) || '–'}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>

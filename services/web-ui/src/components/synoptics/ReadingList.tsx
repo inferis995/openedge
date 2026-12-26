@@ -40,7 +40,7 @@ export function ReadingList({ widgets, tags, valueOf, className }: {
             {rows.map((r) => {
                 const live = valueOf(r.tagId);
                 const v = live?.value;
-                const text = v === undefined || v === null ? '—' : typeof v === 'number' ? v.toFixed(r.decimals) : String(v);
+                const text = v === undefined || v === null ? '–' : typeof v === 'number' ? v.toFixed(r.decimals) : String(v);
                 return (
                     <div key={r.key} className="flex items-center justify-between gap-3 px-4 py-3">
                         <dt className="min-w-0">

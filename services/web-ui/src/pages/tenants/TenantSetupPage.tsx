@@ -123,7 +123,7 @@ function ListShell<T>({ site, setSite, add, addLabel, query, icon, empty, emptyH
     );
 }
 
-const Missing = () => <span className="text-muted-foreground">—</span>;
+const Missing = () => <span className="text-muted-foreground">–</span>;
 
 /** A length or an area, a price: the figure as the language writes it and its unit, lighter. */
 function Figure({ v, unit, digits = 2 }: { v: number; unit: string; digits?: number }) {

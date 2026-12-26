@@ -155,7 +155,7 @@ function TrendLogTable({ logs }: { logs: BacnetTrendLog[] }) {
   const when = (s: string | null) => shortTime(s, i18n.language);
   const recovery = (l: BacnetTrendLog) => {
     if (l.error) return <span className="text-status-critical">{l.error}</span>;
-    if (!l.recovered_at) return <span className="text-muted-foreground">—</span>;
+    if (!l.recovered_at) return <span className="text-muted-foreground">–</span>;
     if (l.recovered === 0) return t('bacnet.panel.trend_none');
     return (
       <div>

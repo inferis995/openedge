@@ -158,7 +158,7 @@ function TrapTable({ traps }: { traps: SnmpTrap[] }) {
                   <span className="font-medium">{tr.alarm_key}</span>
                   <span className="block text-xs text-muted-foreground">{t(`snmp.action.${tr.action ?? 'event'}`)}</span>
                 </div>
-              ) : <span className="text-muted-foreground">—</span>}
+              ) : <span className="text-muted-foreground">–</span>}
             </TableCell>
           </TableRow>
         ))}

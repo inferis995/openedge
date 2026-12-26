@@ -243,7 +243,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         !isEdit && canvasTagIds.size > 0 ? (selectedOrgId ?? undefined) : undefined, canvasTagIds, undefined, onRealtimeEvent);
 
     // Initial values for the viewer: the socket only pushes new samples, so a
-    // widget bound to a tag with no live update yet showed "—" even when the
+    // widget bound to a tag with no live update yet showed "–" even when the
     // server holds a last-known value. One batch call fills them in; live
     // updates override afterwards.
     const [shadowValues, setShadowValues] = useState<Map<number, LiveValue>>(new Map());
@@ -426,7 +426,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         if (mode !== 'view') return undefined; // edit mode → preview
         const v = liveValues.get(tagId) ?? shadowValues.get(tagId);
         // Tag is bound but no data at all (never sent / edge offline) →
-        // return BAD-quality null so widgets show "—" / grey / off state.
+        // return BAD-quality null so widgets show "–" / grey / off state.
         if (!v) return { value: null, quality: 2 };
         // With the socket down the last values stay on screen; they are no
         // longer live, and showing them as good made a frozen page look fine.

@@ -210,7 +210,7 @@ func balanceBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Sec
 			if n.UnmeteredPct != nil {
 				row = append(row, num(*n.UnmeteredPct, 1, lang))
 			} else {
-				row = append(row, reports.Cell{Text: "—"})
+				row = append(row, reports.Cell{Text: "–"})
 			}
 		} else {
 			row = append(row, reports.Cell{Text: ""}, reports.Cell{Text: ""})
@@ -353,7 +353,7 @@ func yoyBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Section
 		}
 		pa := prevBy[n.Meter.ID]
 		d := n.Amount.Quantity - pa.Quantity
-		pct := reports.Cell{Text: "—"}
+		pct := reports.Cell{Text: "–"}
 		if pa.Quantity != 0 {
 			pct = num(d/pa.Quantity*100, 1, lang)
 		}
@@ -383,7 +383,7 @@ func peaksBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Secti
 	t := reports.Table{Columns: []string{env.Word("Contatore", "Meter"), env.Word("Quarto d'ora", "Quarter hour"),
 		env.Word("Potenza media kW", "Average kW"), env.Word("Soglia kW", "Threshold kW"), env.Word("Superata", "Exceeded")}}
 	for _, pk := range peaks {
-		th := reports.Cell{Text: "—"}
+		th := reports.Cell{Text: "–"}
 		if pk.ThresholdKW != nil {
 			th = num(*pk.ThresholdKW, 0, lang)
 		}

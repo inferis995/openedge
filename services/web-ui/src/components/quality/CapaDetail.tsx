@@ -48,7 +48,7 @@ function Written({ label, value, onChange, readOnly, placeholder, rows = 3, hidd
         return (
             <div className="space-y-1 text-sm">
                 {!hidden && <p className="font-medium">{label}</p>}
-                {value ? <p className="max-w-[80ch] whitespace-pre-wrap">{value}</p> : <p className="text-muted-foreground">—</p>}
+                {value ? <p className="max-w-[80ch] whitespace-pre-wrap">{value}</p> : <p className="text-muted-foreground">–</p>}
             </div>
         );
     }
@@ -242,11 +242,11 @@ export default function CapaDetail({ id }: { id: number }) {
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label={t('qnc.owner')} htmlFor="capa-owner">
                             {role.manager && !closed ? <PersonSelect id="capa-owner" allowNone={!c.owner_id} value={(draft.owner_id ?? c.owner_id ?? '') as number | ''} onChange={(x) => set({ owner_id: x || null })} />
-                                : <p className="text-sm">{c.owner || '—'}</p>}
+                                : <p className="text-sm">{c.owner || '–'}</p>}
                         </Field>
                         <Field label={t('qnc.due')} htmlFor="capa-due">
                             {role.manager && !closed ? <Input id="capa-due" type="date" value={day(draft.due_at ?? c.due_at)} onChange={(e) => { if (e.target.value) set({ due_at: endOf(e.target.value) }); }} />
-                                : <p className="text-sm">{c.due_at ? new Date(c.due_at).toLocaleDateString(i18n.language) : '—'}</p>}
+                                : <p className="text-sm">{c.due_at ? new Date(c.due_at).toLocaleDateString(i18n.language) : '–'}</p>}
                         </Field>
                     </div>
                     {canEdit ? <Team value={v('team', c.team)} onChange={(team) => set({ team })} />

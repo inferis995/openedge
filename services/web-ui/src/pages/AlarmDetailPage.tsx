@@ -92,7 +92,7 @@ export default function AlarmDetailPage() {
             </div>
         );
     }
-    const fmt = (ts?: string | null) => (ts ? new Date(ts).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'medium' }) : '—');
+    const fmt = (ts?: string | null) => (ts ? new Date(ts).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'medium' }) : '–');
     const ago = (ts: string) => timeAgo(Date.parse(ts), i18n.language);
     // With the alarm workflow an alarm back to normal waits for its
     // acknowledgement too (RTNUN).
@@ -102,7 +102,7 @@ export default function AlarmDetailPage() {
         : alarm.status === 'ACTIVE' && !alarm.ack_time && !alarm.clear_time;
     const commentRequired = !!alarm.comment_required;
     const value = alarm.value_at_trigger != null
-        ? `${formatLiveValue(alarm.value_at_trigger, 2)}${alarm.unit ? ' ' + alarm.unit : ''}` : '—';
+        ? `${formatLiveValue(alarm.value_at_trigger, 2)}${alarm.unit ? ' ' + alarm.unit : ''}` : '–';
     const typeName = alarm.alarm_type ? alarmTypeBadgeLabel(alarm.alarm_type) : '';
     const side = ackable || !!alarm.ack_time;
 
@@ -145,7 +145,7 @@ export default function AlarmDetailPage() {
                             <dl className="space-y-3 text-sm">
                                 <div>
                                     <dt className="text-muted-foreground">{t('mobile.alarm.acked_by')}</dt>
-                                    <dd className="pt-0.5 font-medium">{alarm.bg_ack_user || '—'}</dd>
+                                    <dd className="pt-0.5 font-medium">{alarm.bg_ack_user || '–'}</dd>
                                     <dd className="text-muted-foreground">{fmt(alarm.ack_time)}</dd>
                                 </div>
                                 {alarm.ack_comment && (
@@ -161,7 +161,7 @@ export default function AlarmDetailPage() {
                 <DetailList className="rounded-lg border bg-card px-4 lg:col-start-1">
                     {alarm.clear_time && <DetailItem label={t('mobile.alarm.cleared')}>{fmt(alarm.clear_time)}</DetailItem>}
                     {typeName && <DetailItem label={t('mobile.alarm.type')}>{typeName}</DetailItem>}
-                    <DetailItem label={t('mobile.alarm.where')}><span className="break-words">{[alarm.site_name, alarm.area_name, alarm.gateway_name].filter(Boolean).join(', ') || '—'}</span></DetailItem>
+                    <DetailItem label={t('mobile.alarm.where')}><span className="break-words">{[alarm.site_name, alarm.area_name, alarm.gateway_name].filter(Boolean).join(', ') || '–'}</span></DetailItem>
                     <DetailItem label={t('mobile.alarm.address')}><span className="break-all font-mono text-xs">{alarm.tag_code}</span></DetailItem>
                 </DetailList>
             </div>

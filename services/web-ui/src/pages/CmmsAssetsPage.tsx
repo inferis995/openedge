@@ -33,9 +33,9 @@ import { useNavigationStore } from '@/stores/useNavigationStore';
 // gates) with its reliability, MTBF and MTTR over the last 90 days; and, in
 // the other tab, the maintenance plans with where each stands.
 
-const Dash = () => <span className="text-muted-foreground">—</span>;
+const Dash = () => <span className="text-muted-foreground">–</span>;
 /** A figure with its unit, lighter; a dash when there is none. */
-const Figure = ({ v, unit }: { v: string; unit: string }) => (v === '—' ? <Dash /> : <>{v} <span className="text-muted-foreground">{unit}</span></>);
+const Figure = ({ v, unit }: { v: string; unit: string }) => (v === '–' ? <Dash /> : <>{v} <span className="text-muted-foreground">{unit}</span></>);
 
 const CodeAndPlace = ({ a }: { a: CmmsAsset }) => (
     <span className="block text-xs text-muted-foreground"><span className="font-mono">{a.code}</span>{a.location && <span className="ml-2">{a.location}</span>}</span>

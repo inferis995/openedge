@@ -108,7 +108,7 @@ export function WidgetProperties({ widget, tags, areaId, pages, gridStep, onBind
                             {tag('tagSecondary', tr('secondary_tag'))}
                             <Pair>
                                 <TextField label={tr('prefix')} value={String(c.prefix ?? '')} onChange={(v) => onConfig({ prefix: v || undefined })} />
-                                <TextField label={tr('no_data_text')} value={String(c.noDataText ?? '')} placeholder="—" onChange={(v) => onConfig({ noDataText: v || undefined })} />
+                                <TextField label={tr('no_data_text')} value={String(c.noDataText ?? '')} placeholder="–" onChange={(v) => onConfig({ noDataText: v || undefined })} />
                             </Pair>
                         </>
                     )}
@@ -140,8 +140,8 @@ export function WidgetProperties({ widget, tags, areaId, pages, gridStep, onBind
                     ) : (
                         <>
                             <Pair>
-                                <NumberField label={tr('range_min')} optional placeholder="—" value={c.spMin} onChange={(v) => onConfig({ spMin: v })} />
-                                <NumberField label={tr('range_max')} optional placeholder="—" value={c.spMax} onChange={(v) => onConfig({ spMax: v })} />
+                                <NumberField label={tr('range_min')} optional placeholder="–" value={c.spMin} onChange={(v) => onConfig({ spMin: v })} />
+                                <NumberField label={tr('range_max')} optional placeholder="–" value={c.spMax} onChange={(v) => onConfig({ spMax: v })} />
                             </Pair>
                             <NumberField label={tr('sp_step')} optional min={0} placeholder="1" value={c.spStep} onChange={(v) => onConfig({ spStep: v })} />
                             {check('confirmWrite', 'confirm_write')}

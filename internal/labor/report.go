@@ -195,7 +195,7 @@ func (s *Store) efficiencies(ctx context.Context, org int, ids []int64, withCost
 			}
 			// Time clocked on the order itself (rework, an operation not named).
 			if r := lab[0]; r != nil && r.actual > 0 {
-				x := OpEfficiency{Name: "—", Status: e.Status, ActualS: r.actual, SetupS: r.setup, Operators: r.operators}
+				x := OpEfficiency{Name: "–", Status: e.Status, ActualS: r.actual, SetupS: r.setup, Operators: r.operators}
 				if withCost {
 					c := round2(r.cost)
 					x.Cost = &c
@@ -461,7 +461,7 @@ func renderSummary(ctx context.Context, env *reports.SectionEnv, _ *reports.Sect
 	var std, act float64
 	for i := range eff {
 		e := &eff[i]
-		c := reports.Cell{Text: "—"}
+		c := reports.Cell{Text: "–"}
 		if e.Efficiency != nil {
 			c = num(*e.Efficiency, 1)
 		}

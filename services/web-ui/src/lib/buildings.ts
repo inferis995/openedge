@@ -52,13 +52,13 @@ export function activeCost(faults: FddFault[]): number {
 
 /** A money amount in the interface's language. */
 export function money(v: number | null | undefined, lang: string, currency = 'EUR'): string {
-    if (v === null || v === undefined || Number.isNaN(v)) return '—';
+    if (v === null || v === undefined || Number.isNaN(v)) return '–';
     return v.toLocaleString(lang, { style: 'currency', currency, maximumFractionDigits: 2 });
 }
 
 /** A number with at most `dec` decimals, or a dash. */
 export function num(v: number | null | undefined, lang: string, dec = 1): string {
-    if (v === null || v === undefined || Number.isNaN(v)) return '—';
+    if (v === null || v === undefined || Number.isNaN(v)) return '–';
     return v.toLocaleString(lang, { maximumFractionDigits: dec });
 }
 

@@ -115,7 +115,7 @@ export function FactorsTab({ admin }: { admin: boolean }) {
                         <TableBody>
                             {rows.map((f) => {
                                 const per = units[f.carrier] ?? '';
-                                const num = (v: number | null | undefined, decimals: number, unit?: string) => (v ? <Qty value={v} decimals={decimals} unit={unit} lang={lang} /> : <span className="text-muted-foreground">—</span>);
+                                const num = (v: number | null | undefined, decimals: number, unit?: string) => (v ? <Qty value={v} decimals={decimals} unit={unit} lang={lang} /> : <span className="text-muted-foreground">–</span>);
                                 return (
                                     <TableRow key={f.id}>
                                         <TableCell>

@@ -223,7 +223,7 @@
       "group_alarms": "Alarms",
       "group_production": "Production",
       "group_energy": "Energy",
-      "group_buildings": "Buildings, airports, maintenance",
+      "group_buildings": "Buildings and maintenance",
       "calendar_short": "Time bands",
       "more_tags": "{{count}} more: search to narrow.",
       "columns": "Columns",
@@ -256,6 +256,7 @@
     "run_emails": "Also send to",
     "covers": {"day_previous": "Yesterday", "day_current": "Today", "week_previous": "Last week", "week_current": "This week", "month_previous": "Last month", "month_current": "This month"},
     "when": {"daily": "Every day at {{time}}", "weekly": "Every {{day}} at {{time}}", "monthly": "On day {{day}} of each month at {{time}}"},
-    "outcome": {"ok": "Succeeded", "queued": "Queued", "retrying": "Retrying", "failed": "Failed"}
+    "outcome": {"ok": "Succeeded", "queued": "Queued", "retrying": "Retrying", "failed": "Failed"},
+    "catalog": {}
   }
 }

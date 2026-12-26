@@ -74,6 +74,6 @@ describe('the custom fields renderer', () => {
         // The saved colour is a name: the swatch beside the label draws the theme's own hue.
         expect((screen.getByText('Rosso').previousElementSibling as HTMLElement).getAttribute('style')).toContain('--signal-critical');
         expect(container.querySelector('a[href="https://example.com/disegno.pdf"]')).not.toBeNull();
-        expect(screen.getByText('—')).toBeTruthy();
+        expect(screen.getByText('–')).toBeTruthy();
     });
 });

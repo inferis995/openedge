@@ -179,7 +179,7 @@ function FavoriteValues({ favorites }: { favorites: { id: number; tag: FavoriteT
                                 className="flex h-full min-h-24 flex-col justify-between p-3 hover:bg-accent/60">
                                 <span className="line-clamp-2 text-sm text-muted-foreground">{tag.name}</span>
                                 <span className={cn('mt-1 text-3xl font-semibold', bad && 'text-muted-foreground')}>
-                                    {v ? formatLiveValue(v.value, tag.decimals) : '—'}
+                                    {v ? formatLiveValue(v.value, tag.decimals) : '–'}
                                     {tag.unit && <span className="ml-1 text-sm font-medium text-muted-foreground">{tag.unit}</span>}
                                 </span>
                                 {bad

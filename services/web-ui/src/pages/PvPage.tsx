@@ -73,19 +73,19 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
         onSuccess: () => qc.invalidateQueries({ queryKey: ['pv-plants'] }),
         onError: e => toast.error(errorMessage(e)),
     });
-    const n = (v: number | undefined, dec = 1) => (v === undefined ? '—' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
+    const n = (v: number | undefined, dec = 1) => (v === undefined ? '–' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
     const whole = (v: number) => n(v, v >= 1000 ? 0 : 1);
     const ratio = (x?: Performance) => {
         const v = x?.performance_ratio ?? 0;
         const { tone } = prVerdict(v);
-        return { tone: impossible(v) ? 'none' as const : tone, text: tone === 'none' ? '—' : v >= 10 ? n(100 * v, 0) : (100 * v).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), known: tone !== 'none' };
+        return { tone: impossible(v) ? 'none' as const : tone, text: tone === 'none' ? '–' : v >= 10 ? n(100 * v, 0) : (100 * v).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), known: tone !== 'none' };
     };
     // No hour of sun, no availability to speak of: 0 % would read as a fault.
-    const available = (x?: Performance) => (x && x.sun_hours > 0 ? n(x.availability_pct) : '—');
+    const available = (x?: Performance) => (x && x.sun_hours > 0 ? n(x.availability_pct) : '–');
     const total = perf.data?.performance;
     const pr = ratio(total);
     const days = perf.data?.days ?? [];
-    const none = <span className="text-muted-foreground">—</span>;
+    const none = <span className="text-muted-foreground">–</span>;
     return (
         <Section title={p.name} description={t('utility.pv.peak', { kwp: n(p.peak_power_kwp, 2) })}
             actions={<>
@@ -102,7 +102,7 @@ function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                 )}
                 <KpiGrid className="md:grid-cols-5 xl:grid-cols-5">
                     <KpiTile label={t('utility.pv.pr')} value={pr.text} unit={pr.known ? '%' : undefined} tone={KPI_TONE[pr.tone]} help={t('vx.pv.kpi.pr')} className="max-md:col-span-2" />
-                    <KpiTile label={t('utility.pv.energy')} value={total ? whole(total.energy_kwh) : '—'} unit="kWh" help={t('vx.pv.kpi.energy')} />
+                    <KpiTile label={t('utility.pv.energy')} value={total ? whole(total.energy_kwh) : '–'} unit="kWh" help={t('vx.pv.kpi.energy')} />
                     <KpiTile label={t('utility.pv.yield')} value={n(total?.specific_yield_kwh_kwp, 2)} unit="kWh/kWp" help={t('vx.pv.kpi.yield')} />
                     <KpiTile label={t('utility.pv.irradiation')} value={n(total?.irradiation_kwh_m2, 2)} unit="kWh/m²" help={t('vx.pv.kpi.irradiation')} />
                     <KpiTile label={t('utility.pv.availability')} value={available(total)} unit={total && total.sun_hours > 0 ? '%' : undefined} help={t('vx.pv.kpi.availability')} />

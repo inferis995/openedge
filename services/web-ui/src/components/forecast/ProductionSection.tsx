@@ -85,7 +85,7 @@ export function ProductionSection({ tags, tagsError, onRetryTags }: {
                                                     const p = tg.periods?.find(x => x.period === c);
                                                     return (
                                                         <TableCell key={c} data-label={t(`forecast.period_${c}`)} className="text-right">
-                                                            {p ? <PeriodValue p={p} kind={tg.kind} unit={tg.unit} compact /> : <span className="text-muted-foreground">—</span>}
+                                                            {p ? <PeriodValue p={p} kind={tg.kind} unit={tg.unit} compact /> : <span className="text-muted-foreground">–</span>}
                                                         </TableCell>
                                                     );
                                                 })}
@@ -104,7 +104,7 @@ function OeeTable({ rows }: { rows: OEEForecast[] }) {
     const { t, i18n } = useTranslation();
     const n = (x: number, d = 0) => formatLiveValue(x, d, i18n.language);
     const pct = (x: number) => <>{n(x)} <span className="font-normal text-muted-foreground">%</span></>;
-    const dash = <span className="text-muted-foreground">—</span>;
+    const dash = <span className="text-muted-foreground">–</span>;
     const factor = (b: Band | undefined, missing = false) => (!b ? dash : missing ? <span className="text-muted-foreground">{t('forecast.oee_not_forecast')}</span> : pct(b.q50));
     const until = (o: OEEForecast) => {
         if (!o.period || !o.end) return null;

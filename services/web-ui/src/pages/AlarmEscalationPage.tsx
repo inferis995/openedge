@@ -399,7 +399,7 @@ function OnCallTab({ admin }: { admin: boolean }) {
     const { data: users = [] } = useUsers();
     const [edit, setEdit] = useState<ScheduleDraft | null>(null);
     const [replace, setReplace] = useState<OnCallSchedule | null>(null);
-    const fmt = (s?: string) => (s ? new Date(s).toLocaleString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+    const fmt = (s?: string) => (s ? new Date(s).toLocaleString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–');
     const removeSchedule = async (s: OnCallSchedule) => {
         if (!(await confirmAction({ title: t('alarmwf.oncall.delete_title'), description: s.name, confirmLabel: t('common.delete'), destructive: true }))) return;
         try { await alarmWorkflowApi.deleteSchedule(s.id); void qc.invalidateQueries({ queryKey: ['alarm-schedules'] }); } catch (e) { showApiError(e); }

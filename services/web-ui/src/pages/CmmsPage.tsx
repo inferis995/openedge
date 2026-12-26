@@ -103,12 +103,12 @@ export default function CmmsPage() {
             />
             {/* On a phone the orders come first and the month's figures after them. */}
             <KpiGrid className="max-sm:order-last">
-                <KpiTile label={t('bld.cmms.backlog')} value={k?.backlog.open ?? '—'} period={t('vx.now')} help={t('vx.cmms.kpi.backlog')} />
-                <KpiTile label={t('bld.cmms.overdue')} value={k?.backlog.overdue ?? '—'} tone={k?.backlog.overdue ? 'critical' : undefined} period={t('vx.now')} help={t('vx.cmms.kpi.overdue')} />
-                <KpiTile label={t('bld.cmms.completed_30')} value={k?.completed ?? '—'} period={lastMonth} />
+                <KpiTile label={t('bld.cmms.backlog')} value={k?.backlog.open ?? '–'} period={t('vx.now')} help={t('vx.cmms.kpi.backlog')} />
+                <KpiTile label={t('bld.cmms.overdue')} value={k?.backlog.overdue ?? '–'} tone={k?.backlog.overdue ? 'critical' : undefined} period={t('vx.now')} help={t('vx.cmms.kpi.overdue')} />
+                <KpiTile label={t('bld.cmms.completed_30')} value={k?.completed ?? '–'} period={lastMonth} />
                 <KpiTile label={t('bld.cmms.preventive_share')} value={num(k?.preventive_share, lang, 1)} unit={k && '%'} period={lastMonth} help={t('vx.cmms.kpi.preventive')} />
                 <KpiTile label={t('bld.cmms.mttr')} value={num(mttr, lang, 1)} unit={mttr !== null && 'h'} period={lastMonth} help={t('vx.downtime.kpi.mttr')} />
-                <KpiTile label={t('bld.cmms.cost_30')} value={k ? money(k.labor_cost + k.parts_cost, lang) : '—'} period={lastMonth} help={t('vx.cmms.kpi.cost')} />
+                <KpiTile label={t('bld.cmms.cost_30')} value={k ? money(k.labor_cost + k.parts_cost, lang) : '–'} period={lastMonth} help={t('vx.cmms.kpi.cost')} />
             </KpiGrid>
             <DataTableToolbar search={search} onSearch={setSearch} searchPlaceholder={t('vx.cmms.search')}
                 filters={<>
@@ -169,13 +169,13 @@ export default function CmmsPage() {
                                                 <button type="button" className="block text-left font-medium hover:underline">{w.title}</button>
                                                 <span className="font-mono text-xs text-muted-foreground">{w.number}</span>
                                             </TableCell>
-                                            {vis('asset') && <TableCell>{w.asset || '—'}</TableCell>}
+                                            {vis('asset') && <TableCell>{w.asset || '–'}</TableCell>}
                                             {vis('due') && <TableCell><DueDate w={w} /></TableCell>}
                                             {vis('priority') && <TableCell><WorkOrderPriority w={w} /></TableCell>}
                                             {vis('status') && <TableCell><WorkOrderStatus status={w.status} /></TableCell>}
-                                            {vis('assignee') && <TableCell>{w.assignee || <span className="text-muted-foreground">{isActive(w.status) ? t('vx.cmms.unassigned') : '—'}</span>}</TableCell>}
+                                            {vis('assignee') && <TableCell>{w.assignee || <span className="text-muted-foreground">{isActive(w.status) ? t('vx.cmms.unassigned') : '–'}</span>}</TableCell>}
                                             {vis('source') && <TableCell className="whitespace-nowrap text-muted-foreground">{t(`bld.cmms.source_name.${w.source}`)}</TableCell>}
-                                            {vis('total') && <TableCell className="text-right">{w.total_cost > 0 ? money(w.total_cost, lang) : <span className="text-muted-foreground">—</span>}</TableCell>}
+                                            {vis('total') && <TableCell className="text-right">{w.total_cost > 0 ? money(w.total_cost, lang) : <span className="text-muted-foreground">–</span>}</TableCell>}
                                             {customShown.map((d) => <TableCell key={d.key}><CustomFieldValue def={d} value={w.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
                                         </TableRow>
                                     ))}

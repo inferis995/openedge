@@ -100,7 +100,7 @@ export default function CapaPage() {
     if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('qnc.pick_org')}</p>;
     const k = kpis.data;
     const show = (id: number | null) => setParams(id ? { capa: String(id) } : {});
-    const rate = (r: number | null | undefined) => (r == null ? '—' : fmtNum(r, 0));
+    const rate = (r: number | null | undefined) => (r == null ? '–' : fmtNum(r, 0));
     const narrowed = !!search || mine;
     return (
         <div className="space-y-6">
@@ -108,12 +108,12 @@ export default function CapaPage() {
                 secondaryActions={<Button asChild variant="outline"><Link to="/quality/nc">{t('qnc.nav.nc')}</Link></Button>}
                 actions={role.manager ? <Button onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('qnc.capa.new')}</Button> : undefined} />
             <KpiGrid>
-                <KpiTile label={t('qnc.kpi.capa_open')} value={String(k?.capa_open_now ?? '—')} period={t('qnc.now')} />
-                <KpiTile label={t('qnc.kpi.capa_overdue')} value={String(k?.capa_overdue_now ?? '—')} tone={k?.capa_overdue_now ? 'critical' : undefined} period={t('qnc.now')} />
+                <KpiTile label={t('qnc.kpi.capa_open')} value={String(k?.capa_open_now ?? '–')} period={t('qnc.now')} />
+                <KpiTile label={t('qnc.kpi.capa_overdue')} value={String(k?.capa_overdue_now ?? '–')} tone={k?.capa_overdue_now ? 'critical' : undefined} period={t('qnc.now')} />
                 <KpiTile label={t('qnc.kpi.capa_on_time')} value={rate(k?.capa_on_time_rate)} unit={k?.capa_on_time_rate == null ? undefined : '%'} period={t('qnc.last_days', { count: 365 })} help={t('qnc.kpi.capa_on_time_help')} />
                 <KpiTile label={t('qnc.kpi.actions_on_time')} value={rate(k?.actions_on_time_rate)} unit={k?.actions_on_time_rate == null ? undefined : '%'} period={t('qnc.last_days', { count: 365 })} />
                 <KpiTile label={t('qnc.kpi.effective')} value={rate(k?.effectiveness_rate)} unit={k?.effectiveness_rate == null ? undefined : '%'} period={t('qnc.last_days', { count: 365 })} help={t('qnc.kpi.effective_help')} />
-                <KpiTile label={t('qnc.kpi.capa_closed')} value={String(k?.capa_closed ?? '—')} period={t('qnc.last_days', { count: 365 })} />
+                <KpiTile label={t('qnc.kpi.capa_closed')} value={String(k?.capa_closed ?? '–')} period={t('qnc.last_days', { count: 365 })} />
             </KpiGrid>
             <div className="space-y-3">
                 <DataTableToolbar search={search} onSearch={setSearch} searchPlaceholder={t('qnc.capa.search')}
@@ -148,8 +148,8 @@ export default function CapaPage() {
                                             <TableCell>{t(`qnc.capa.kind.${c.kind}`)}</TableCell>
                                             <TableCell>{c.owner || <span className="text-muted-foreground">{t('qnc.nobody')}</span>}</TableCell>
                                             <TableCell className={c.due_at ? 'whitespace-nowrap' : 'max-sm:hidden!'}><DueDate at={c.due_at} overdue={c.overdue} inColumn /></TableCell>
-                                            <TableCell className="whitespace-nowrap text-right">{c.actions_done + c.actions_open === 0 ? '—' : t('qnc.capa.n_of', { n: c.actions_done, of: c.actions_done + c.actions_open })}</TableCell>
-                                            <TableCell className={c.ncs.length ? undefined : 'max-sm:hidden!'}>{c.ncs.map((n) => n.number).join(', ') || '—'}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-right">{c.actions_done + c.actions_open === 0 ? '–' : t('qnc.capa.n_of', { n: c.actions_done, of: c.actions_done + c.actions_open })}</TableCell>
+                                            <TableCell className={c.ncs.length ? undefined : 'max-sm:hidden!'}>{c.ncs.map((n) => n.number).join(', ') || '–'}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>

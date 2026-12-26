@@ -252,7 +252,7 @@ func renderInventory(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 		}
 		zone := a.ZoneName
 		if zone == "" {
-			zone = "—"
+			zone = "–"
 		}
 		t.Rows = append(t.Rows, []reports.Cell{cell(a.Name), cell(roleName(a.Role, env)), cell(strings.TrimSpace(a.Vendor + " " + a.Model)),
 			cell(a.FirmwareVersion), cell(addr), cell(zone), cell(strconv.Itoa(a.Criticality)), cell(strings.Join(a.SourceNames, ", "))})
@@ -337,7 +337,7 @@ func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 	chart := &reports.Chart{Kind: "bar", Stacked: true, Series: []reports.ChartSeries{{Name: env.Word("Confermate", "Confirmed")},
 		{Name: env.Word("Da verificare", "To check")}}}
 	addRow := func(g *agg) {
-		sl := "—"
+		sl := "–"
 		if g.sl > 0 {
 			sl = strconv.Itoa(g.sl)
 		}
@@ -370,7 +370,7 @@ func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 		if i >= limit {
 			break
 		}
-		score := "—"
+		score := "–"
 		if m.Score != nil {
 			score = reports.FormatNumber(*m.Score, 1, env.Language)
 		}
@@ -388,7 +388,7 @@ func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 		}
 		zone := m.ZoneName
 		if zone == "" {
-			zone = "—"
+			zone = "–"
 		}
 		cve := m.CVE
 		if cve == "" {
@@ -489,13 +489,13 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 			continue
 		}
 		dir := map[string]string{"a_to_b": c.ZoneAName + " → " + c.ZoneBName, "b_to_a": c.ZoneBName + " → " + c.ZoneAName, "both": "↔"}[c.Direction]
-		sl := "—"
+		sl := "–"
 		if c.SLTarget != nil {
 			sl = strconv.Itoa(*c.SLTarget)
 		}
 		by := c.EnforcedByName
 		if by == "" {
-			by = "—"
+			by = "–"
 		}
 		ct.Rows = append(ct.Rows, []reports.Cell{cell(c.Name), cell(c.ZoneAName + " – " + c.ZoneBName), cell(dir), cell(rulesText(c.Rules, env)), cell(by), cell(sl)})
 	}

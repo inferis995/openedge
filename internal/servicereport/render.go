@@ -35,7 +35,7 @@ var reportFuncs = template.FuncMap{
 	"dur": func(d time.Duration) string {
 		switch {
 		case d <= 0:
-			return "—"
+			return "–"
 		case d < time.Minute:
 			return fmt.Sprintf("%d s", int(d.Seconds()))
 		case d < time.Hour:

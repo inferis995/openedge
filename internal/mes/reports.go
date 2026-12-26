@@ -305,14 +305,14 @@ func text(s string) reports.Cell { return reports.Cell{Text: s} }
 
 func pct(p *float64, lang string) reports.Cell {
 	if p == nil {
-		return text("—")
+		return text("–")
 	}
 	return num(*p, 1, lang)
 }
 
 func when(t *time.Time, doc *rdoc) string {
 	if t == nil {
-		return "—"
+		return "–"
 	}
 	return t.In(doc.loc).Format("02/01/2006 15:04")
 }
@@ -531,7 +531,7 @@ func spcBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc *rd
 		if cp != nil && spc.Variables(c.Chart) {
 			row = append(row, num(cp.Mean, c.Decimals, lang), pct2(cp.Cp, lang), pct2(cp.Cpk, lang), pct2(cp.Pp, lang), pct2(cp.Ppk, lang))
 		} else {
-			row = append(row, text("—"), text("—"), text("—"), text("—"), text("—"))
+			row = append(row, text("–"), text("–"), text("–"), text("–"), text("–"))
 		}
 		t.Rows = append(t.Rows, row)
 	}
@@ -545,7 +545,7 @@ func spcBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc *rd
 
 func pct2(p *float64, lang string) reports.Cell {
 	if p == nil {
-		return text("—")
+		return text("–")
 	}
 	return num(*p, 2, lang)
 }
@@ -608,7 +608,7 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionPa
 	}
 	nt := func(t sql.NullTime) string {
 		if !t.Valid {
-			return "—"
+			return "–"
 		}
 		return when(&t.Time, doc)
 	}

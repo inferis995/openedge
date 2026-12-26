@@ -232,12 +232,12 @@ function TagsSection({ tags, engines }: { tags: ForecastOverviewTag[]; engines: 
                                         </TableCell>
                                         <TableCell><RiskCell tag={tg} /></TableCell>
                                         <TableCell className="whitespace-nowrap text-right">
-                                            {isExpected(tg) ? <><ExpectedValue tag={tg} /><div className="text-xs text-muted-foreground"><ExpectedBand tag={tg} /></div></> : <span className="text-muted-foreground">—</span>}
+                                            {isExpected(tg) ? <><ExpectedValue tag={tg} /><div className="text-xs text-muted-foreground"><ExpectedBand tag={tg} /></div></> : <span className="text-muted-foreground">–</span>}
                                         </TableCell>
                                         <TableCell><Skill skill={tg.skill} /></TableCell>
                                         <TableCell><StatusCell tag={tg} /></TableCell>
-                                        <TableCell className="text-muted-foreground">{tg.kind ? t(`forecast.kind_short_${tg.kind}`) : '—'}</TableCell>
-                                        <TableCell className="whitespace-nowrap text-muted-foreground max-2xl:hidden">{tg.generated_at ? timeAgo(Date.parse(tg.generated_at), i18n.language) : '—'}</TableCell>
+                                        <TableCell className="text-muted-foreground">{tg.kind ? t(`forecast.kind_short_${tg.kind}`) : '–'}</TableCell>
+                                        <TableCell className="whitespace-nowrap text-muted-foreground max-2xl:hidden">{tg.generated_at ? timeAgo(Date.parse(tg.generated_at), i18n.language) : '–'}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
@@ -273,7 +273,7 @@ function RiskCell({ tag }: { tag: ForecastOverviewTag }) {
     const { t } = useTranslation();
     const risks = tag.risks ?? [];
     const outside = isAnomalous(tag) && <StatusBadge tone="warning">{t('forecast.anomaly_badge')}</StatusBadge>;
-    if (risks.length === 0) return outside || <span className="text-muted-foreground">—</span>;
+    if (risks.length === 0) return outside || <span className="text-muted-foreground">–</span>;
     return (
         <div className="space-y-1">
             <ForecastRiskList risks={risks.slice(0, 1)} unit={tag.unit} compact />
@@ -293,7 +293,7 @@ function StatusCell({ tag }: { tag: ForecastOverviewTag }) {
 
 /** How much better than repeating the last value, as a bar: 0 to 100%. */
 function Skill({ skill }: { skill?: number }) {
-    if (skill === undefined) return <span className="text-muted-foreground">—</span>;
+    if (skill === undefined) return <span className="text-muted-foreground">–</span>;
     const p = Math.round(skill * 100);
     return (
         <span className="flex items-center gap-3">
@@ -317,7 +317,7 @@ function ExpectedValue({ tag }: { tag: ForecastOverviewTag }) {
 
 function ExpectedBand({ tag }: { tag: ForecastOverviewTag }) {
     const { t, i18n } = useTranslation();
-    const fmt = (v: number | null | undefined) => (v == null ? '—' : formatLiveValue(v, undefined, i18n.language));
+    const fmt = (v: number | null | undefined) => (v == null ? '–' : formatLiveValue(v, undefined, i18n.language));
     return <>{t('forecast.expected_band', { low: fmt(tag.end?.q10), high: fmt(tag.end?.q90), h: tag.horizon_hours })}</>;
 }
 

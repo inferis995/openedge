@@ -70,7 +70,7 @@ function PointsTable({ rows, urgent }: { rows: PointView[]; urgent?: boolean }) 
                             <TableCell><div><span className="font-semibold">{p.name || p.code}</span>{p.location && <span className="block text-muted-foreground">{p.location}</span>}</div></TableCell>
                             <TableCell><div>{p.system}<span className="block text-xs text-muted-foreground">{t(`ss.kind.${p.system_kind}`)}</span></div></TableCell>
                             <TableCell className="whitespace-nowrap">{fmtWhen(p.since)}</TableCell>
-                            <TableCell className={cn(!p.camera && 'max-sm:hidden!')}>{p.camera ? <CameraLinks cam={p.camera} /> : <span className="text-muted-foreground">—</span>}</TableCell>
+                            <TableCell className={cn(!p.camera && 'max-sm:hidden!')}>{p.camera ? <CameraLinks cam={p.camera} /> : <span className="text-muted-foreground">–</span>}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>

@@ -223,7 +223,7 @@
       "group_alarms": "Allarmi",
       "group_production": "Produzione",
       "group_energy": "Energia",
-      "group_buildings": "Edifici, aeroporti, manutenzione",
+      "group_buildings": "Edifici e manutenzione",
       "calendar_short": "Fasce orarie",
       "more_tags": "Altri {{count}}: cerca per restringere.",
       "columns": "Colonne",
@@ -256,6 +256,7 @@
     "run_emails": "Invia anche a",
     "covers": {"day_previous": "Ieri", "day_current": "Oggi", "week_previous": "Settimana scorsa", "week_current": "Settimana in corso", "month_previous": "Mese scorso", "month_current": "Mese in corso"},
     "when": {"daily": "Ogni giorno alle {{time}}", "weekly": "Ogni {{day}} alle {{time}}", "monthly": "Il giorno {{day}} di ogni mese alle {{time}}"},
-    "outcome": {"ok": "Riuscito", "queued": "In coda", "retrying": "Nuovo tentativo", "failed": "Non riuscito"}
+    "outcome": {"ok": "Riuscito", "queued": "In coda", "retrying": "Nuovo tentativo", "failed": "Non riuscito"},
+    "catalog": {}
   }
 }

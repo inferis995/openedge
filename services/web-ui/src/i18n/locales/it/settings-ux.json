@@ -46,7 +46,6 @@
       "never": "Mai",
       "invite": "Invita",
       "edit": "Modifica {{name}}",
-      "delete": "Elimina {{name}}",
       "unlock": "Sblocca",
       "unlock_title": "Sbloccare {{name}}?",
       "unlock_desc": "L'account è stato bloccato dopo troppi tentativi di accesso sbagliati. Sbloccalo solo se sai chi stava provando ad accedere.",

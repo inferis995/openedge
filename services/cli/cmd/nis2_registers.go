@@ -201,7 +201,7 @@ func nrDash(v interface{}) string {
 	if s := nrText(v); s != "" {
 		return s
 	}
-	return "—"
+	return "–"
 }
 
 // nrTable prints a list as columns; --json prints it as it is.

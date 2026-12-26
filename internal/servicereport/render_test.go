@@ -132,7 +132,7 @@ func TestAQuietMonthStillProducesADocument(t *testing.T) {
 	}
 }
 
-// Zero is not "—" everywhere: a duration of zero reads better as a dash, but a
+// Zero is not "–" everywhere: a duration of zero reads better as a dash, but a
 // count of zero has to be the digit, or a reader cannot tell "none" from "not
 // measured".
 func TestAZeroDurationReadsAsADashAndAZeroCountAsZero(t *testing.T) {
@@ -145,7 +145,7 @@ func TestAZeroDurationReadsAsADashAndAZeroCountAsZero(t *testing.T) {
 	if !strings.Contains(out, `<div class="k">Totali</div><div class="v">0</div>`) {
 		t.Error("a count of zero was not printed as 0")
 	}
-	if !strings.Contains(out, `<div class="k">Fermo totale</div><div class="v">—</div>`) {
+	if !strings.Contains(out, `<div class="k">Fermo totale</div><div class="v">–</div>`) {
 		t.Error("a duration of zero was not printed as a dash")
 	}
 }

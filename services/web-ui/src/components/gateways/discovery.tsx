@@ -287,7 +287,7 @@ export function PointTable({ heads, nested, children }: { heads: (Head | false |
 /** A value as the device last gave it, its unit next to it and lighter. */
 export function Reading({ value, unit }: { value: number | string | boolean | null | undefined; unit?: string | null }) {
     const { i18n } = useTranslation();
-    if (value === null || value === undefined || value === '') return <span className="text-muted-foreground">—</span>;
+    if (value === null || value === undefined || value === '') return <span className="text-muted-foreground">–</span>;
     const text = typeof value === 'number' ? value.toLocaleString(i18n.language, { maximumFractionDigits: 6 }) : String(value);
     return <span className="break-words">{text}{unit && <span className="text-muted-foreground"> {unit}</span>}</span>;
 }

@@ -121,7 +121,6 @@
       "devices": "My devices",
       "no_devices": "No device receives notifications.",
       "unnamed": "Device",
-      "this_one": "this one",
       "last_ok": "Last delivered {{ago}}",
       "last_error": "Error: {{error}}",
       "never": "Nothing delivered yet",

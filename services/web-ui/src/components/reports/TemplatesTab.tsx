@@ -129,7 +129,7 @@ export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
                                                 </div>
                                             </TableCell>
                                             <TableCell className="max-w-96">{contentsText(tpl.definition.sections, t)}</TableCell>
-                                            <TableCell>{tpl.definition.calendar ? calendarName(tpl.definition.calendar) : <span className="text-muted-foreground">—</span>}</TableCell>
+                                            <TableCell>{tpl.definition.calendar ? calendarName(tpl.definition.calendar) : <span className="text-muted-foreground">–</span>}</TableCell>
                                             <TableCell className="text-muted-foreground">{dateTime(tpl.updated_at, i18n.language)}</TableCell>
                                             <TableCell className="py-1">
                                                 <RowActions label={tpl.name} actions={[

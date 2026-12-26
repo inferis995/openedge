@@ -41,7 +41,7 @@
       "broker": "Broker interno o esterno, prova di connessione, versione di interfaccia e server",
       "backup": "Backup del database: pianificazione, elenco, download",
       "database": "Spazio occupato, conservazione dello storico, manutenzione",
-      "kpi_targets": "Gli obiettivi con cui la dashboard colora i KPI"
+      "kpi_targets": "Gli obiettivi con cui la dashboard confronta i KPI"
     }
   },
   "shell": {
@@ -105,8 +105,7 @@
       "no_org_title": "Scegli un'organizzazione",
       "no_org_desc": "Queste impostazioni sono di un'organizzazione: sceglila nel selettore in alto.",
       "module_config_title": "Configurazione dei moduli",
-      "module_config_desc": "Le pagine con cui si configura ogni pacchetto attivo.",
-      "no_module_config": "Nessun modulo attivo ha impostazioni proprie."
+      "module_config_desc": "Le pagine con cui si configura ogni pacchetto attivo."
     },
     "skip_to_content": "Vai al contenuto"
   }

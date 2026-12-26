@@ -106,7 +106,7 @@ func num(x float64, dec int) reports.Cell {
 
 func when(t *time.Time, loc *time.Location) string {
 	if t == nil {
-		return "—"
+		return "–"
 	}
 	return t.In(loc).Format("2006-01-02 15:04:05")
 }

@@ -52,7 +52,7 @@ function EventsEditor({ events, program, onChange }: { events: ProgramEvent[]; p
                     <IconButton icon={Trash2} className="text-muted-foreground" label={t('auto.remove_event', { at: e.time })} onClick={() => onChange(events.filter((_, j) => j !== i))} />
                 </div>
             ))}
-            {problem && <p role="alert" className="text-xs font-medium text-status-critical">{t(`auto.problem_${problem.split(':')[0]}`, { at: problem.split(':').slice(1).join(':') || '—' })}</p>}
+            {problem && <p role="alert" className="text-xs font-medium text-status-critical">{t(`auto.problem_${problem.split(':')[0]}`, { at: problem.split(':').slice(1).join(':') || '–' })}</p>}
             <AddRow onClick={() => onChange([...events, { time: '08:00', value: program.value_type === 'bool' ? true : program.value_type === 'text' ? '' : (program.options?.[0]?.value ?? 0) }])}>
                 {t('auto.add_event')}
             </AddRow>

@@ -70,7 +70,7 @@ describe('batch logic', () => {
             { path: 'procedure.formula.temp.max', kind: 'changed', from: 90, to: 95 }]);
         expect(Object.keys(g)).toEqual(['batch_size', 'formula']);
         expect(changeValue({ a: 1 })).toBe('{"a":1}');
-        expect(changeValue(undefined)).toBe('—');
+        expect(changeValue(undefined)).toBe('–');
     });
 });
 

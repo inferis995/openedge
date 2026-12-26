@@ -115,7 +115,7 @@ func cell(s string) reports.Cell { return reports.Cell{Text: s} }
 
 func numCell(v *float64, dec int, lang string) reports.Cell {
 	if v == nil {
-		return reports.Cell{Text: "—"}
+		return reports.Cell{Text: "–"}
 	}
 	x := *v
 	return reports.Cell{Text: reports.FormatNumber(x, dec, lang), Num: &x, Decimals: dec}
@@ -123,7 +123,7 @@ func numCell(v *float64, dec int, lang string) reports.Cell {
 
 func pct(v *float64, lang string) string {
 	if v == nil {
-		return "—"
+		return "–"
 	}
 	return reports.FormatNumber(*v, 1, lang) + " %"
 }
@@ -489,7 +489,7 @@ func renderSummary(_ context.Context, env *reports.SectionEnv, d *reportData, _ 
 		}
 	}
 	tile := func(label string, v *float64, dec int, unit string) reports.TileValue {
-		t := reports.TileValue{Label: label, Value: "—", Unit: unit, Decimals: dec}
+		t := reports.TileValue{Label: label, Value: "–", Unit: unit, Decimals: dec}
 		if v != nil {
 			x := *v
 			t.Num, t.Value = &x, reports.FormatNumber(x, dec, d.lang)

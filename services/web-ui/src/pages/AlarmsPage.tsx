@@ -248,12 +248,12 @@ export default function AlarmsPage() {
                         <TableRow key={`${event.id}-${idx}`}>
                             <TableCell><SeverityBadge severity={event.severity} active={event.status !== 'CLEARED'} /></TableCell>
                             <TableCell className="max-w-0"><TagCell event={event} tagName={tagName} /></TableCell>
-                            <TableCell className="text-right font-semibold tabular-nums">{event.value_at_trigger != null ? formatLiveValue(event.value_at_trigger, 2) : '—'}</TableCell>
+                            <TableCell className="text-right font-semibold tabular-nums">{event.value_at_trigger != null ? formatLiveValue(event.value_at_trigger, 2) : '–'}</TableCell>
                             <TableCell className="text-sm tabular-nums">{formatTime(event.trigger_time)}</TableCell>
                             <TableCell className="hidden xl:table-cell text-sm tabular-nums">{formatTime(event.clear_time)}</TableCell>
                             <TableCell className="hidden lg:table-cell">
                                 <div className="text-xs">
-                                    {event.bg_ack_user || '—'}
+                                    {event.bg_ack_user || '–'}
                                     {event.bg_ack_user && <div className="text-muted-foreground">{formatTime(event.ack_time)}</div>}
                                 </div>
                             </TableCell>

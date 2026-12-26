@@ -72,7 +72,7 @@ export default function FddRuleDialog({ rule, def, canEdit, saving, onSave, onCl
                             </NativeSelect>
                         </Field>
                         <Field label={t('vx.fdd.persistence')} htmlFor="fdd-for" hint={t('vx.fdd.persistence_hint', {
-                            def: def ? persistenceParts(def.for_s).value : '—', unit: def ? t(persistenceParts(def.for_s).unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds') : '',
+                            def: def ? persistenceParts(def.for_s).value : '–', unit: def ? t(persistenceParts(def.for_s).unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds') : '',
                         })}>
                             <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
                                 <Input id="fdd-for" inputMode="decimal" value={forValue} onChange={(e) => setForValue(e.target.value)} />

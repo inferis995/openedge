@@ -176,7 +176,7 @@ function Register() {
                                             <TableCell className="font-medium max-sm:text-left! max-sm:text-base max-sm:font-semibold max-sm:before:hidden!">{e.operator}</TableCell>
                                             <TableCell>{e.activity_name}</TableCell>
                                             <TableCell className={on || e.asset ? 'max-w-72' : 'max-sm:hidden!'}>
-                                                <span>{on || e.asset || '—'}{on && e.asset && <span className="block text-muted-foreground">{e.asset}</span>}</span>
+                                                <span>{on || e.asset || '–'}{on && e.asset && <span className="block text-muted-foreground">{e.asset}</span>}</span>
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap">{fmtWhen(e.start_at)}</TableCell>
                                             <TableCell>
@@ -236,14 +236,14 @@ function Summary() {
                             <KpiTile label={t('lab.direct')} value={fmtNum(decHours(tot.d), 1)} unit="h" />
                             <KpiTile label={t('lab.setup')} value={fmtNum(decHours(tot.s), 1)} unit="h" />
                             <KpiTile label={t('lab.indirect')} value={fmtNum(decHours(tot.i), 1)} unit="h" />
-                            <KpiTile label={t('lab.indirect_share')} value={all > 0 ? fmtNum((tot.i / all) * 100, 0) : '—'} unit={all > 0 ? '%' : undefined} help={t('lab.indirect_share_help')} />
+                            <KpiTile label={t('lab.indirect_share')} value={all > 0 ? fmtNum((tot.i / all) * 100, 0) : '–'} unit={all > 0 ? '%' : undefined} help={t('lab.indirect_share_help')} />
                         </KpiGrid>
                         <Table>
                             <TableHeader><TableRow><TableHead>{t(`lab.by.${group}`)}</TableHead><TableHead className="text-right">{t('lab.direct')}</TableHead>
                                 <TableHead className="text-right">{t('lab.setup')}</TableHead><TableHead className="text-right">{t('lab.indirect')}</TableHead>
                                 <TableHead className="text-right">{t('lab.total')}</TableHead>{costs && <TableHead className="text-right">{t('lab.cost')}</TableHead>}</TableRow></TableHeader>
                             <TableBody>{rows.map((r) => (
-                                <TableRow key={r.key || '—'}><TableCell className="font-medium max-sm:text-left! max-sm:text-base max-sm:font-semibold max-sm:before:hidden!">{label(r.label)}</TableCell><TableCell className="text-right">{fmtHours(r.direct_s)}</TableCell>
+                                <TableRow key={r.key || '–'}><TableCell className="font-medium max-sm:text-left! max-sm:text-base max-sm:font-semibold max-sm:before:hidden!">{label(r.label)}</TableCell><TableCell className="text-right">{fmtHours(r.direct_s)}</TableCell>
                                     <TableCell className="text-right">{fmtHours(r.setup_s)}</TableCell><TableCell className="text-right">{fmtHours(r.indirect_s)}</TableCell>
                                     <TableCell className="text-right font-medium">{fmtHours(r.total_s)}</TableCell>
                                     {costs && <TableCell className="whitespace-nowrap text-right">{money(r.cost, currency, i18n.language)}</TableCell>}</TableRow>
@@ -266,7 +266,7 @@ function Efficiency() {
     const costs = rows.some((r) => r.cost !== undefined);
     // On target it is a plain figure: only what falls short asks for attention.
     const rate = (e: number | null) => {
-        if (e == null) return '—';
+        if (e == null) return '–';
         const tone = efficiencyTone(e);
         const text = `${fmtNum(e, 1)} %`;
         return tone === 'warning' || tone === 'critical' ? <ToneBadge tone={tone}>{text}</ToneBadge> : text;

@@ -169,7 +169,7 @@ export default function AuditPage() {
                                                                 ? <span className="text-muted-foreground">{t('auditPage.ok')}</span>
                                                                 : <StatusBadge tone="critical">{t('auditPage.fail')}</StatusBadge>}
                                                         </TableCell>
-                                                        <TableCell className="font-mono text-xs text-muted-foreground">{log.ip_address || <None />}</TableCell>
+                                                        <TableCell className="text-muted-foreground">{log.ip_address ? <code className="font-mono text-xs">{log.ip_address}</code> : <None />}</TableCell>
                                                     </TableRow>
                                                     {isOpen && (
                                                         <TableRow className="hover:bg-transparent">

@@ -28,7 +28,7 @@ const RANK: Record<SiteStatus, number> = { down: 0, degraded: 1, unknown: 2, ok:
 /** Today: the time alone. Before: the day too. */
 function When({ ts }: { ts: string | null }) {
     const { i18n } = useTranslation();
-    if (!ts) return <span className="text-muted-foreground">—</span>;
+    if (!ts) return <span className="text-muted-foreground">–</span>;
     const d = new Date(ts);
     const today = d.toDateString() === new Date().toDateString();
     return (
@@ -146,7 +146,7 @@ export default function RemoteSitesPage() {
                                                             {g.link.connected ? t('utility.sites.connected_to', { address: g.link.address }) : t('utility.sites.disconnected')}
                                                             <span className="block text-xs text-muted-foreground">{t('utility.sites.events', { count: g.link.events })}</span>
                                                         </span>
-                                                    ) : <span className="text-muted-foreground">—</span>}
+                                                    ) : <span className="text-muted-foreground">–</span>}
                                                 </TableCell>
                                             )}
                                         </TableRow>

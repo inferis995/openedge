@@ -76,7 +76,7 @@ export default function CmmsPartsPage() {
                     <>
                         <KpiGrid className="max-sm:*:last:col-span-2 xl:grid-cols-3">
                             <KpiTile label={t('bld.cmms.reorder')} value={low} tone={low > 0 ? 'warning' : undefined} />
-                            <KpiTile label={t('vx.cmms.parts_count')} value={all?.length ?? '—'} />
+                            <KpiTile label={t('vx.cmms.parts_count')} value={all?.length ?? '–'} />
                             <KpiTile label={t('vx.cmms.stock_value')} value={money((all ?? []).reduce((s, p) => s + value(p), 0), lang)} />
                         </KpiGrid>
                         <Toolbar>
@@ -127,7 +127,7 @@ export default function CmmsPartsPage() {
                                                         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">{p.name}{p.low && <StatusBadge tone="warning">{t('bld.cmms.reorder')}</StatusBadge>}</span>
                                                         <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
                                                     </TableCell>
-                                                    {located && <TableCell>{p.location || <span className="text-muted-foreground">—</span>}</TableCell>}
+                                                    {located && <TableCell>{p.location || <span className="text-muted-foreground">–</span>}</TableCell>}
                                                     <TableCell className="text-right"><Stock p={p} /></TableCell>
                                                     <TableCell className="text-right">{num(p.min_stock, lang, 2)} <span className="text-muted-foreground">{p.unit}</span></TableCell>
                                                     <TableCell className="text-right">{money(p.unit_cost, lang)}</TableCell>

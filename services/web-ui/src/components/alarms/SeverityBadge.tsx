@@ -11,7 +11,7 @@ import { severityPriority } from '@/lib/status';
 export function SeverityBadge({ severity, active = true, className }: { severity?: string | null; active?: boolean; className?: string }) {
     const { t } = useTranslation();
     const s = (severity || '').toLowerCase();
-    const label = t(`alarmsPage.severity_${s}`, { defaultValue: severity || '—' });
+    const label = t(`alarmsPage.severity_${s}`, { defaultValue: severity || '–' });
     const text = label.charAt(0).toUpperCase() + label.slice(1);
     return <PriorityLabel level={severityPriority(s)} active={active} className={className}>{text}</PriorityLabel>;
 }

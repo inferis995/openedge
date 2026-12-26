@@ -14,7 +14,7 @@ import { addDays } from './period';
 export function Qty({ value, unit, decimals = 1, lang, strong }: {
     value: number | null | undefined; unit?: string; decimals?: number; lang: string; strong?: boolean;
 }) {
-    if (value === null || value === undefined || !Number.isFinite(value)) return <span className="text-muted-foreground">—</span>;
+    if (value === null || value === undefined || !Number.isFinite(value)) return <span className="text-muted-foreground">–</span>;
     return (
         <span className="whitespace-nowrap">
             <span className={cn(strong && 'font-semibold')}>{fmt(value, decimals, lang)}</span>

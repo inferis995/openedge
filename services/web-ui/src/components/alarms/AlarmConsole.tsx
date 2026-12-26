@@ -232,7 +232,7 @@ export default function AlarmConsole() {
                                         {r.escalation && r.escalation.level > 0 && !r.escalation.stopped_at && <span className="ml-2 font-medium text-status-warning">{t('alarmwf.escalated_level', { level: r.escalation.level })}</span>}
                                     </div>
                                 </TableCell>
-                                <TableCell className="text-right tabular-nums">{r.value != null ? formatLiveValue(r.value, 2) : '—'}</TableCell>
+                                <TableCell className="text-right tabular-nums">{r.value != null ? formatLiveValue(r.value, 2) : '–'}</TableCell>
                                 <TableCell className="text-sm" title={new Date(r.raised_at).toLocaleString(i18n.language)}>{timeAgo(Date.parse(r.raised_at), i18n.language)}</TableCell>
                                 <TableCell className="text-xs">
                                     {r.acked_at ? <span className="text-muted-foreground">{t('alarmwf.acked_by', { user: r.acked_by })}</span>
@@ -359,7 +359,7 @@ function AlarmDetailDialog({ id, onClose, onChanged, isAdmin }: { id: number | n
     const qc = useQueryClient();
     const [note, setNote] = useState('');
     const { data: d } = useQuery({ queryKey: ['alarm-detail', id], queryFn: () => alarmWorkflowApi.get(id ?? 0), enabled: id !== null });
-    const fmt = (s?: string) => (s ? new Date(s).toLocaleString(i18n.language) : '—');
+    const fmt = (s?: string) => (s ? new Date(s).toLocaleString(i18n.language) : '–');
     const act = async (f: () => Promise<void>, ok: string) => {
         try {
             await f();
@@ -380,7 +380,7 @@ function AlarmDetailDialog({ id, onClose, onChanged, isAdmin }: { id: number | n
                     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                         <dt className="text-muted-foreground">{t('alarmwf.col_raised')}</dt><dd>{fmt(d.raised_at)}</dd>
                         <dt className="text-muted-foreground">{t('alarmwf.cleared')}</dt><dd>{fmt(d.cleared_at)}</dd>
-                        <dt className="text-muted-foreground">{t('alarmwf.acked')}</dt><dd>{d.acked_at ? `${fmt(d.acked_at)}, ${d.acked_by}${d.ack_comment ? `: ${d.ack_comment}` : ''}` : '—'}</dd>
+                        <dt className="text-muted-foreground">{t('alarmwf.acked')}</dt><dd>{d.acked_at ? `${fmt(d.acked_at)}, ${d.acked_by}${d.ack_comment ? `: ${d.ack_comment}` : ''}` : '–'}</dd>
                         <dt className="text-muted-foreground">{t('alarmwf.col_response')}</dt><dd>{formatSeconds(d.response_target_s)}</dd>
                         {d.shelf && <><dt className="text-muted-foreground">{t(`alarmwf.state.${d.shelf.kind === 'shelved' ? 'SHLVD' : 'OOSRV'}`)}</dt>
                             <dd>{d.shelf.by}, {d.shelf.reason}{d.shelf.until ? `, ${t('alarmwf.until', { time: fmt(d.shelf.until) })}` : ''}</dd></>}

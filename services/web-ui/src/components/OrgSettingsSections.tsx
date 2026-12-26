@@ -144,7 +144,7 @@ function ApiKeysSection({ org }: { org: Org }) {
                                 <TableRow>
                                     <TableHead>{t('common.name')}</TableHead>
                                     <TableHead>{t('orgInfra.col_prefix')}</TableHead>
-                                    <TableHead>{t('common.created_at')}</TableHead>
+                                    <TableHead>{t('organizationsPage.col_created')}</TableHead>
                                     <TableHead className="whitespace-nowrap">{t('orgInfra.col_last_used')}</TableHead>
                                     <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow>
@@ -153,7 +153,7 @@ function ApiKeysSection({ org }: { org: Org }) {
                                 {active.map((k) => (
                                     <TableRow key={k.id}>
                                         <TableCell className="font-medium">{k.name}</TableCell>
-                                        <TableCell className="font-mono text-xs">{k.key_prefix}…</TableCell>
+                                        <TableCell><code className="font-mono text-xs">{k.key_prefix}…</code></TableCell>
                                         <TableCell>{new Date(k.created_at).toLocaleDateString(i18n.language)}</TableCell>
                                         <TableCell className={k.last_used_at ? undefined : 'text-muted-foreground'}>
                                             {k.last_used_at ? ago(k.last_used_at, i18n.language) : t('orgInfra.never')}
@@ -183,7 +183,7 @@ function NewKeyDialog({ org, onClose }: { org: Org; onClose: () => void }) {
         onSuccess: () => { void qc.invalidateQueries({ queryKey: ['api-keys', org.id] }); },
         onError: (e) => showApiError(e, t('orgInfra.key_create_failed')),
     });
-    // The server calls it `key`; the client's type still says `full_key`.
+    // The server answers with `key`; the client's type still says `full_key`.
     const made = (create.data as { key?: string } | undefined)?.key ?? create.data?.full_key;
     return (
         <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
@@ -315,16 +315,16 @@ function WebhooksSection({ org }: { org: Org }) {
                                     const ok = !!wh.last_status_code && wh.last_status_code >= 200 && wh.last_status_code < 300;
                                     return (
                                         <TableRow key={wh.id}>
-                                            <TableCell className="align-top font-mono text-xs sm:max-w-80 sm:truncate max-sm:break-all" title={wh.url}>{wh.url}</TableCell>
+                                            <TableCell className="align-top sm:max-w-80 sm:truncate" title={wh.url}><code className="min-w-0 font-mono text-xs">{wh.url}</code></TableCell>
                                             <TableCell className="min-w-48 align-top">{wh.events.map(eventName).join(', ')}</TableCell>
                                             <TableCell className="align-top">
                                                 {wh.last_triggered_at ? (
-                                                    <div className="space-y-0.5">
+                                                    <div className="min-w-0 space-y-0.5">
                                                         <StatusBadge tone={ok ? 'good' : 'critical'}>
                                                             {ok ? t('orgInfra.wh_answered') : wh.last_status_code ? t('orgInfra.wh_refused', { code: wh.last_status_code }) : t('orgInfra.wh_no_answer')}
                                                         </StatusBadge>
                                                         <p className="text-xs text-muted-foreground">{ago(wh.last_triggered_at, i18n.language)}</p>
-                                                        {!ok && wh.last_error && <p className="break-words text-xs text-muted-foreground">{wh.last_error}</p>}
+                                                        {!ok && wh.last_error && <p className="text-xs text-muted-foreground max-sm:[overflow-wrap:anywhere] sm:break-words">{wh.last_error}</p>}
                                                     </div>
                                                 ) : <span className="text-muted-foreground">{t('orgInfra.never')}</span>}
                                             </TableCell>

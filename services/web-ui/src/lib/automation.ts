@@ -55,7 +55,7 @@ export function valueFromInput(raw: string, type: ValueType): ProgramValue {
 
 /** A value as people read it: on/off, an enum's label, a number, a text. */
 export function formatValue(v: ProgramValue | null | undefined, p: Pick<Program, 'value_type' | 'options'>, on = 'ON', off = 'OFF'): string {
-    if (v === null || v === undefined) return '—';
+    if (v === null || v === undefined) return '–';
     if (p.value_type === 'bool' || typeof v === 'boolean') return v === true || v === 1 ? on : off;
     if (p.value_type === 'enum') {
         const o = (p.options ?? []).find((x) => x.value === v);

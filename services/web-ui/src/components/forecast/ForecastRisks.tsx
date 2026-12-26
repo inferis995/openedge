@@ -7,7 +7,7 @@ import { formatLiveValue } from '@/lib/format';
 
 function when(at: string, lang: string) {
     const d = new Date(at);
-    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return Number.isNaN(d.getTime()) ? '–' : d.toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 /** One line per alarm rule the forecast may trip: which limit, how likely, when. */
@@ -37,7 +37,7 @@ export function ForecastRiskList({ risks, unit, compact = false }: { risks: Fore
 export function ForecastAnomalyNote({ anomaly, unit }: { anomaly?: ForecastAnomaly; unit?: string }) {
     const { t, i18n } = useTranslation();
     if (!anomaly) return null;
-    const fmt = (v?: number) => (v === undefined ? '—' : formatLiveValue(v, undefined, i18n.language));
+    const fmt = (v?: number) => (v === undefined ? '–' : formatLiveValue(v, undefined, i18n.language));
     if (anomaly.outside === 0) return <p className="text-sm text-muted-foreground">{t('forecast.anomaly_none', { count: anomaly.checked })}</p>;
     return (
         <p className="flex items-start gap-2 text-sm">

@@ -31,7 +31,7 @@ const day = (offset: number) => toLocalInput(new Date(Date.now() + offset * 8640
 const dayAfter = (d: string) => (d ? new Date(Date.parse(d) + 86400_000).toISOString().slice(0, 10) : '');
 
 function Figure({ v, unit, digits = 1 }: { v: number | null | undefined; unit?: string; digits?: number }) {
-    if (v === null || v === undefined) return <span className="text-muted-foreground">—</span>;
+    if (v === null || v === undefined) return <span className="text-muted-foreground">–</span>;
     return <span className="whitespace-nowrap">{fmtNum(v, digits)}{unit && <span className="text-muted-foreground"> {unit}</span>}</span>;
 }
 

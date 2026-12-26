@@ -121,7 +121,6 @@
       "devices": "I miei dispositivi",
       "no_devices": "Nessun dispositivo riceve le notifiche.",
       "unnamed": "Dispositivo",
-      "this_one": "questo",
       "last_ok": "Ultima consegna {{ago}}",
       "last_error": "Errore: {{error}}",
       "never": "Ancora nessuna consegna",

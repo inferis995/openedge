@@ -294,7 +294,7 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
                                                 <li key={v.version} className="grid gap-x-4 py-1.5 sm:grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
                                                     <span className="text-muted-foreground">{v.version}</span>
                                                     <span><span className="font-medium">{v.snapshot.label}</span> {t(`customFields.settings.action.${v.action}`)}</span>
-                                                    <span>{v.changed_by || '—'}</span>
+                                                    <span>{v.changed_by || '–'}</span>
                                                     <span className="text-muted-foreground">{fmtWhen(v.changed_at)}</span>
                                                 </li>
                                             ))}

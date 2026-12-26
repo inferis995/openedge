@@ -102,7 +102,7 @@ var calcListCmd = &cobra.Command{
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		_, _ = fmt.Fprintln(w, ColorBold+"ID\tALIAS\tVALUE\tTRIGGER\tEXPRESSION\tERROR"+ColorReset)
 		for _, c := range list {
-			v := "—"
+			v := "–"
 			if c.Status.Value != nil {
 				v = strconv.FormatFloat(*c.Status.Value, 'f', -1, 64) + " " + c.Unit
 				if c.Status.Q != nil && *c.Status.Q != 0 {

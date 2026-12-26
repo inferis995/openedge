@@ -87,7 +87,7 @@ function StandardTable({ k, num }: { k: AlarmKPI; num: (v: number, d?: number) =
                                 <TableCell data-label={t('alarmwf.kpi.acceptable')} className="whitespace-nowrap text-right text-muted-foreground"><span>{show(r, r.acceptable, 0)}</span></TableCell>
                                 <TableCell data-label={t('alarmwf.kpi.manageable')} className="whitespace-nowrap text-right text-muted-foreground"><span>{show(r, r.manageable, 0)}</span></TableCell>
                                 <TableCell data-label={t('alarmwf.kpi.verdict')}>
-                                    {r.skip ? <span className="text-muted-foreground">—</span> : <StatusBadge tone={tone}>{t(`alarmwf.kpi.verdict_${verdict}`)}</StatusBadge>}
+                                    {r.skip ? <span className="text-muted-foreground">–</span> : <StatusBadge tone={tone}>{t(`alarmwf.kpi.verdict_${verdict}`)}</StatusBadge>}
                                 </TableCell>
                             </TableRow>
                         );
@@ -164,7 +164,7 @@ export default function AlarmKpiPage() {
     });
     const num = (v: number, d = 0) => v.toLocaleString(i18n.language, { maximumFractionDigits: d, minimumFractionDigits: d });
     const percent = (v: number) => <Percent>{num(v, 1)}</Percent>;
-    const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+    const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }) : '–');
     const over = t(`alarmwf.kpi.period_${period}`);
 
     return (
@@ -213,7 +213,7 @@ export default function AlarmKpiPage() {
                                             <PriorityLabel level={p} active={n > 0}>{t(`alarmwf.priority.${p}`)}</PriorityLabel>
                                             <span className={cn('text-right', n ? 'font-semibold' : 'text-muted-foreground')}>{num(n)}</span>
                                             <RangeBar value={k.total ? (n / k.total) * 100 : 0} />
-                                            <span className="text-right">{k.total ? percent((n / k.total) * 100) : '—'}</span>
+                                            <span className="text-right">{k.total ? percent((n / k.total) * 100) : '–'}</span>
                                         </li>
                                     );
                                 })}
@@ -230,7 +230,7 @@ export default function AlarmKpiPage() {
                     </div>
 
                     <PointTable title={t('alarmwf.kpi.chattering_list')} description={t('alarmwf.kpi.chattering_desc')} rows={k.chattering} empty={t('alarmwf.kpi.none_chattering')}
-                        extra={{ label: t('alarmwf.kpi.max_in_window'), value: (p) => (p.max_in_window === undefined ? '—' : num(p.max_in_window)) }} />
+                        extra={{ label: t('alarmwf.kpi.max_in_window'), value: (p) => (p.max_in_window === undefined ? '–' : num(p.max_in_window)) }} />
                     <PointTable title={t('alarmwf.kpi.fleeting_list')} description={t('alarmwf.kpi.fleeting_desc')} rows={k.fleeting} empty={t('alarmwf.kpi.none_fleeting')} />
                     <PointTable title={t('alarmwf.kpi.stale_list')} description={t('alarmwf.kpi.stale_desc')} rows={k.stale} empty={t('alarmwf.kpi.none_stale')}
                         extra={{ label: t('alarmwf.kpi.since'), value: (p) => when(p.since) }} />

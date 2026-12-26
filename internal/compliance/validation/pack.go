@@ -61,7 +61,7 @@ func onOff(b bool) string {
 
 func num(p *float64) string {
 	if p == nil {
-		return "—"
+		return "–"
 	}
 	return strconv.FormatFloat(*p, 'f', -1, 64)
 }
@@ -95,7 +95,7 @@ func system(ctx context.Context, db *sql.DB, org int) [][2]string {
 	return [][2]string{
 		{"Product", "OpenEdge industrial IoT platform"},
 		{"Version", nz(v.Version, "development build")},
-		{"Commit / build date", nz(v.Commit, "—") + " / " + nz(v.Date, "—")},
+		{"Commit / build date", nz(v.Commit, "–") + " / " + nz(v.Date, "–")},
 		{"Go runtime / platform", v.GoVersion + " / " + v.Platform},
 		{"Database", firstLine(pg)},
 		{"TimescaleDB", ts},
@@ -159,7 +159,7 @@ func configSnapshot(ctx context.Context, db *sql.DB, org int) []Section {
 	if list, err := rs.Policies(ctx, org); err == nil {
 		sec := Section{Title: "Retention policies", Columns: []string{"Name", "Class", "Tag group", "Retain (days)", "Enabled"}}
 		for _, r := range list {
-			grp := "—"
+			grp := "–"
 			if r.TagGroupID != nil {
 				grp = strconv.Itoa(*r.TagGroupID)
 			}
@@ -228,7 +228,7 @@ func joinInts(xs []int) string {
 
 func tstr(t *time.Time) string {
 	if t == nil {
-		return "—"
+		return "–"
 	}
 	return t.UTC().Format(time.RFC3339)
 }

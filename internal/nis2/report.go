@@ -171,7 +171,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		for _, f := range fields {
 			v := f.Value
 			if v == "" {
-				v = "—"
+				v = "–"
 				if f.Missing {
 					v = w.w("— MANCANTE (obbligatorio)", "— MISSING (required)")
 				}
@@ -200,7 +200,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		t := reports.Table{Caption: w.w("Scadenze (art. 23(4) NIS2, art. 25 D.Lgs. 138/2024, art. 33 GDPR)", "Deadlines (NIS2 Art. 23(4), GDPR Art. 33)"), Text: true,
 			Columns: []string{w.w("Comunicazione", "Notification"), w.w("Scadenza", "Due"), w.w("Stato", "State"), w.w("Inviata", "Submitted")}}
 		for _, dl := range x.Deadlines {
-			due, subm := "—", "—"
+			due, subm := "–", "–"
 			if dl.DueAt != nil {
 				due = dl.DueAt.UTC().Format("2006-01-02 15:04 UTC")
 				if dl.Provisional {
@@ -220,7 +220,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 
 func orDash(s string) string {
 	if s == "" {
-		return "—"
+		return "–"
 	}
 	return s
 }
@@ -270,7 +270,7 @@ func renderKPIs(env *reports.SectionEnv, title string, k *KPIs) reports.Block {
 		if x == nil || x.Met+x.Late+x.Overdue == 0 {
 			continue
 		}
-		rate := "—"
+		rate := "–"
 		if x.Rate != nil {
 			rate = reports.FormatNumber(*x.Rate, 0, env.Language)
 		}

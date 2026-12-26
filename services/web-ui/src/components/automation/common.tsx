@@ -25,7 +25,7 @@ const SHOWN = 100;
 const kindOf = (dataType?: string): ValueType => (dataType === 'BOOL' ? 'bool' : dataType?.includes('STRING') ? 'text' : 'number');
 
 /** One tag chosen from the organization's, by search. */
-export function TagPicker({ value, onChange, placeholder }: { value?: number; onChange: (id: number) => void; placeholder?: string }) {
+export function TagPicker({ value, onChange, placeholder, id, label }: { value?: number; onChange: (id: number) => void; placeholder?: string; id?: string; label?: string }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [q, setQ] = useState('');
@@ -35,12 +35,13 @@ export function TagPicker({ value, onChange, placeholder }: { value?: number; on
         const s = q.trim().toLowerCase();
         return tags.filter((tg) => !s || (tg.alias ?? '').toLowerCase().includes(s) || (tg.code ?? '').toLowerCase().includes(s) || String(tg.id) === s);
     }, [tags, q]);
+    const text = selected ? selected.alias || selected.code : value ? t('auto.tag_n', { id: value }) : (placeholder ?? t('auto.choose_tag'));
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-                <Button type="button" variant="outline" className="w-full min-w-0 justify-between gap-2 px-3 font-normal">
+                <Button id={id} aria-label={label && `${label}: ${text}`} type="button" variant="outline" className="w-full min-w-0 justify-between gap-2 px-3 font-normal">
                     <span className={cn('truncate', !value && 'text-muted-foreground')}>
-                        {selected ? selected.alias || selected.code : value ? t('auto.tag_n', { id: value }) : (placeholder ?? t('auto.choose_tag'))}
+                        {text}
                     </span>
                     <ChevronDown size={16} className="shrink-0 text-muted-foreground" aria-hidden />
                 </Button>
@@ -105,7 +106,7 @@ export function ValueInput({ type, value, options, onChange, className, id }: {
     if (type === 'bool') {
         return (
             <Select value={value === true ? 'true' : value === false ? 'false' : ''} onValueChange={(v) => onChange(v === 'true')}>
-                <SelectTrigger id={id} aria-label={label} className={className}><SelectValue placeholder="—" /></SelectTrigger>
+                <SelectTrigger id={id} aria-label={label} className={className}><SelectValue placeholder="–" /></SelectTrigger>
                 <SelectContent>
                     <SelectItem value="true">{t('auto.on')}</SelectItem>
                     <SelectItem value="false">{t('auto.off')}</SelectItem>
@@ -116,7 +117,7 @@ export function ValueInput({ type, value, options, onChange, className, id }: {
     if (type === 'enum') {
         return (
             <Select value={typeof value === 'number' ? String(value) : ''} onValueChange={(v) => onChange(Number(v))}>
-                <SelectTrigger id={id} aria-label={label} className={className}><SelectValue placeholder="—" /></SelectTrigger>
+                <SelectTrigger id={id} aria-label={label} className={className}><SelectValue placeholder="–" /></SelectTrigger>
                 <SelectContent>
                     {(options ?? []).map((o) => <SelectItem key={o.value} value={String(o.value)}>{o.label || o.value}</SelectItem>)}
                 </SelectContent>
@@ -216,7 +217,7 @@ export function RunsTable({ runs, showRef = false, format }: { runs: Run[]; show
                                 <span className="block">
                                     <RunResults results={r.results ?? []} format={fmt} />
                                     {note(r.detail) && <span className="block text-xs text-muted-foreground">{note(r.detail)}</span>}
-                                    {!note(r.detail) && !(r.results ?? []).length && '—'}
+                                    {!note(r.detail) && !(r.results ?? []).length && '–'}
                                 </span>
                             </TableCell>
                         </TableRow>

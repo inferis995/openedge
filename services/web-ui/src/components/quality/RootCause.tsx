@@ -80,7 +80,7 @@ function Bone({ cat, causes, onChange, readOnly, below }: {
                         </li>
                     ))}
                 </ul>
-            ) : readOnly && <p className="text-sm text-muted-foreground">—</p>}
+            ) : readOnly && <p className="text-sm text-muted-foreground">–</p>}
             {!readOnly && (
                 <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); add(); }}>
                     <Input value={text} aria-label={t('qnc.rca.add_cause_to', { cat: t(`qnc.six_m.${cat}`) })}

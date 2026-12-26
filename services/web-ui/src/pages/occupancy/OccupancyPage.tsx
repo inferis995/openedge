@@ -258,7 +258,7 @@ export default function OccupancyPage() {
                                                         <TableCell className="font-medium">{e.space}</TableCell>
                                                         <TableCell><StatusBadge tone={e.occupied ? 'good' : 'neutral'}>{t(e.occupied ? 'occ.state.occupied' : 'occ.state.vacant')}</StatusBadge></TableCell>
                                                         <TableCell className="text-right">{e.count}</TableCell>
-                                                        <TableCell className={cn('text-muted-foreground', !automationText(e.detail) && 'max-sm:hidden!')}>{automationText(e.detail) || '—'}</TableCell>
+                                                        <TableCell className={cn('text-muted-foreground', !automationText(e.detail) && 'max-sm:hidden!')}>{automationText(e.detail) || '–'}</TableCell>
                                                     </TableRow>
                                                 ))}
                                             </TableBody>

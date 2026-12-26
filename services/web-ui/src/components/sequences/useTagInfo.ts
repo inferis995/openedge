@@ -12,7 +12,7 @@ export function useTagInfo() {
         const byId = new Map(tags.map((tg) => [tg.id, tg]));
         const name = (id: number | null | undefined) => {
             const tg = id ? byId.get(id) : undefined;
-            return tg ? tg.alias || tg.code : id ? t('auto.tag_n', { id }) : '—';
+            return tg ? tg.alias || tg.code : id ? t('auto.tag_n', { id }) : '–';
         };
         const value = (id: number | null | undefined, v: number) => {
             const tg = id ? byId.get(id) : undefined;

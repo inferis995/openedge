@@ -244,7 +244,7 @@ func runMachinesList(_ *cobra.Command, _ []string) {
 	fmt.Fprintln(w, ColorBold+"ID\tMACHINE\tHEALTH\tTAGS\tRELIABLE\tWORST"+ColorReset)
 	for i := range out.Assets {
 		m := &out.Assets[i]
-		worst := "—"
+		worst := "–"
 		if len(m.Health.Issues) > 0 {
 			worst = issueText(&m.Health.Issues[0])
 		}

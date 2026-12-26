@@ -1,10 +1,6 @@
 {
   "modulesPage": {
-    "loading": "Loading modules…",
     "load_failed": "Could not read the organization's modules.",
-    "core": "Core",
-    "always_on": "Always on",
-    "locked": "Locked: part of the core",
     "core_desc": "{{count}} modules every organization has and that cannot be switched off.",
     "pack_count": "{{on}} of {{total}} on",
     "pack_switch": "The whole {{pack}} pack",

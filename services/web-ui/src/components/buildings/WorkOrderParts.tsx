@@ -52,7 +52,7 @@ export function DueDate({ w, inline = false, withNone = false }: {
     const { t } = useTranslation();
     const date = useDate();
     const { state, days } = dueState(w.due_at, isActive(w.status));
-    if (!w.due_at || state === 'none') return <span className="text-muted-foreground">{withNone ? t('vx.cmms.due.none') : '—'}</span>;
+    if (!w.due_at || state === 'none') return <span className="text-muted-foreground">{withNone ? t('vx.cmms.due.none') : '–'}</span>;
     if (state === 'late') {
         const how = days === 0 ? t('vx.cmms.due.late_today') : t('vx.cmms.due.late', { count: days });
         return inline

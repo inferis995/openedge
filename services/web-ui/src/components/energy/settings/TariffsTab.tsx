@@ -174,7 +174,7 @@ export function TariffsTab({ admin }: { admin: boolean }) {
                                             <span className="block text-xs text-muted-foreground">{calendars.find((c) => c.value === x.calendar)?.label ?? x.calendar}</span>
                                             </div>
                                         </TableCell>
-                                        <TableCell className="text-right">{x.fixed_per_unit > 0 ? <Qty value={x.fixed_per_unit} decimals={4} unit={`€/${units[x.carrier] ?? ''}`} lang={lang} /> : <span className="text-muted-foreground">—</span>}</TableCell>
+                                        <TableCell className="text-right">{x.fixed_per_unit > 0 ? <Qty value={x.fixed_per_unit} decimals={4} unit={`€/${units[x.carrier] ?? ''}`} lang={lang} /> : <span className="text-muted-foreground">–</span>}</TableCell>
                                         <TableCell>
                                             <div className="whitespace-nowrap">{validity(x)}
                                                 {x.valid_to && x.valid_to < localDay() && <StatusBadge tone="neutral" className="ml-2">{t('energy.settings.expired')}</StatusBadge>}</div>

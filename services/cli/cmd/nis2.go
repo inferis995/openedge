@@ -124,7 +124,7 @@ var inListCmd = &cobra.Command{
 			_ = json.Unmarshal(raw, &list)
 			fmt.Printf("%-15s %-13s %-9s %-5s %-30s %s\n", "NUMBER", "STATUS", "SEVERITY", "SIGN", "NEXT DEADLINE (UTC)", "TITLE")
 			for _, x := range list {
-				next := "—"
+				next := "–"
 				if n, ok := x["next_deadline"].(map[string]interface{}); ok {
 					next = fmt.Sprintf("%s %s", n["stage"], utcMinute(fmt.Sprint(n["due_at"])))
 				}
@@ -168,7 +168,7 @@ var inDeadlinesCmd = &cobra.Command{Use: "deadlines <id>", Short: "The reporting
 		printJSONOr(raw, func() {
 			fmt.Printf("%s\n%-14s %-22s %-10s %-12s %s\n", x.Number, "STAGE", "DUE (UTC)", "STATE", "REMAINING", "SUBMITTED")
 			for _, d := range x.Deadlines {
-				due, sub, rem := "—", "—", ""
+				due, sub, rem := "–", "–", ""
 				if d.DueAt != nil {
 					due = utcMinute(*d.DueAt)
 					if d.Provisional {

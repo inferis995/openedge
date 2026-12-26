@@ -17,7 +17,7 @@ const linkPath: Partial<Record<CustomEntity, (id: number) => string>> = {
  * a number with its unit. An empty value is a dash.
  */
 export function CustomFieldValue({ def, value, lang, className }: { def: CustomFieldDef; value: unknown; lang: string; className?: string }) {
-    if (isEmpty(value)) return <span className="text-muted-foreground">—</span>;
+    if (isEmpty(value)) return <span className="text-muted-foreground">–</span>;
     switch (def.type) {
         case 'choice': {
             const o = def.options?.find((x) => x.value === value);

@@ -164,7 +164,7 @@ function MachineTable({ rows, onOpen }: { rows: Asset[]; onOpen: (a: Asset) => v
                         <button type="button" onClick={() => onOpen(a)} className="grid w-full gap-2 px-4 py-3 text-left text-sm active:bg-muted/60">
                             <span className="flex items-baseline justify-between gap-3">
                                 <span className="min-w-0 break-words text-base font-medium">{a.name}</span>
-                                <span className={cn('text-xl font-semibold', LEVEL_TEXT[a.health.level])}>{a.health.score ?? '—'}</span>
+                                <span className={cn('text-xl font-semibold', LEVEL_TEXT[a.health.level])}>{a.health.score ?? '–'}</span>
                             </span>
                             <RangeBar value={a.health.score} tone={HEALTH_TONE[a.health.level]} />
                             <span><Problems asset={a} /></span>
@@ -191,10 +191,10 @@ function MachineTable({ rows, onOpen }: { rows: Asset[]; onOpen: (a: Asset) => v
                                     <button type="button" className="text-left font-medium hover:underline" onClick={e => { e.stopPropagation(); onOpen(a); }}>{a.name}</button>
                                     <div className="text-xs text-muted-foreground">{facts(a)}</div>
                                 </TableCell>
-                                <TableCell className={cn('text-right text-lg font-semibold', LEVEL_TEXT[a.health.level])}>{a.health.score ?? '—'}</TableCell>
+                                <TableCell className={cn('text-right text-lg font-semibold', LEVEL_TEXT[a.health.level])}>{a.health.score ?? '–'}</TableCell>
                                 <TableCell><RangeBar value={a.health.score} tone={HEALTH_TONE[a.health.level]} /></TableCell>
                                 <TableCell><Problems asset={a} /></TableCell>
-                                <TableCell className="text-muted-foreground">{a.state_alias || '—'}</TableCell>
+                                <TableCell className="text-muted-foreground">{a.state_alias || '–'}</TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
@@ -213,7 +213,7 @@ function MachineDetail({ asset }: { asset: Asset }) {
                 <div>
                     <div className="flex items-center gap-1 text-sm text-muted-foreground">{t('forecast.col_health')}<InfoTip className="-my-2">{t('forecast.health_hint')}</InfoTip></div>
                     <div className={cn('flex items-baseline gap-2 text-3xl font-semibold', LEVEL_TEXT[h.level])}>
-                        {h.score ?? '—'}<span className="text-sm font-medium">{t(`forecast.health_${h.level}`)}</span>
+                        {h.score ?? '–'}<span className="text-sm font-medium">{t(`forecast.health_${h.level}`)}</span>
                     </div>
                 </div>
                 <RangeBar value={h.score} tone={HEALTH_TONE[h.level]} className="h-3" />

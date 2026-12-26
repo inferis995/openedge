@@ -193,6 +193,16 @@
         "minus_of": "minus {{names}}",
         "shares_total": "Total {{total}} %",
         "every_tenant": "Every tenant of the site",
-        "prices_hint": "Per unit consumed, VAT excluded."
+        "prices_hint": "Per unit consumed, VAT excluded.",
+        "note_tariff_ended": "Tariff \"{{a}}\" ends on {{b}}, before the period: its prices are used for the whole period.",
+        "note_no_calendar": "Tariff \"{{a}}\": its holiday calendar is gone, its days do not count as holidays.",
+        "note_meter_gone": "Rule \"{{a}}\": one of its meters is not on the site any more.",
+        "note_other_utility": "Rule \"{{a}}\" uses meter \"{{b}}\", which measures another utility.",
+        "note_part_of_period": "The contract covers only part of the period: the shares are not prorated.",
+        "note_no_rule": "No rule allocates anything to this tenant.",
+        "note_no_data": "No power data in the period.",
+        "note_counter_down": "The counter went down without a recorded replacement: counted from zero.",
+        "note_estimated": "A reading is missing: estimated at the daily average of the {{a}} days before.",
+        "note_no_readings": "Readings are missing and there is nothing to estimate from: add a manual reading."
     }
 }

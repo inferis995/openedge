@@ -15,4 +15,4 @@ export const RUN_TONE: Record<RunStatus, StatusTone> = {
 export const livePoll = (ms: number) => (q: { state: { data?: unknown } }) => (q.state.data === undefined ? 30_000 : ms);
 
 export const formatTime = (iso: string | null | undefined, lang: string) =>
-    iso ? new Date(iso).toLocaleString(lang, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+    iso ? new Date(iso).toLocaleString(lang, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '–';

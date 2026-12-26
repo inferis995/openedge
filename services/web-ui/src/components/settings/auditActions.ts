@@ -17,14 +17,16 @@ const OBJECTS: Record<string, string> = {
     'custom-kpis': 'nav.kpis', custom_fields: 'nav.custom_fields', downtime: 'nav.downtime', 'mes.downtime': 'nav.downtime', 'mes.reason': 'nav.downtime', 'mes.detector': 'nav.downtime',
     energy: 'nav.section.energy', engineering: 'auditPage.obj.engineering', erp: 'nav.erp_connectors', 'mes.erp': 'nav.erp_connectors', esign: 'nav.signatures',
     favorites: 'nav.favorites', fdd: 'nav.fdd', forecast: 'nav.forecasts', gateways: 'nav.gateways', haccp: 'nav.haccp', history: 'nav.historian',
-    interlock: 'auditPage.obj.interlock', labor: 'auditPage.obj.labor', machine: 'auditPage.obj.machine', maintenance: 'nav.maintenance',
+    incident: 'nis2.nav.incidents', interlock: 'auditPage.obj.interlock', labor: 'auditPage.obj.labor', machine: 'auditPage.obj.machine', maintenance: 'nav.maintenance', mqtt: 'settings.item.mqtt_logins',
     mes: 'nav.section.production', 'mes.order': 'nav.production_orders', 'mes.operation': 'nav.production_orders', 'mes.lot': 'nav.traceability', 'mes.characteristic': 'nav.spc',
+    nis2: 'nis2reg.nav.title',
     occupancy: 'auditPage.obj.occupancy', oee: 'auditPage.obj.oee', organizations: 'nav.organizations', org: 'nav.organizations',
+    'organizations.api-keys': 'settings.item.api_keys', 'organizations.invites': 'settings.item.invites', 'organizations.webhooks': 'settings.item.webhooks',
     'ot-assets': 'auditPage.obj.ot_asset', ot_asset: 'auditPage.obj.ot_asset', ot_zone: 'auditPage.obj.ot_zone', ot_conduit: 'auditPage.obj.ot_zone',
-    ot_ids: 'auditPage.obj.ot_ids', ot_risk: 'auditPage.obj.ot_risk', pv: 'nav.pv',
+    ot_ids: 'auditPage.obj.ot_ids', ot_risk: 'auditPage.obj.ot_risk', protocol_servers: 'protocolServers.nav', pv: 'nav.pv',
     quality: 'auditPage.obj.quality', 'quality.nc': 'auditPage.obj.nc', 'quality.capa': 'auditPage.obj.capa', 'quality.characteristics': 'nav.spc',
     recipe: 'nav.recipes', recipes: 'nav.recipes', report: 'nav.reports', reports: 'nav.reports', rule: 'nav.rules', rules: 'nav.rules',
-    scheduling: 'auditPage.obj.scheduling', sequence: 'auditPage.obj.sequence', settings: 'nav.settings', shiftlog: 'auditPage.obj.shiftlog', shifts: 'nav.shifts',
+    scheduling: 'auditPage.obj.scheduling', sequence: 'auditPage.obj.sequence', settings: 'nav.settings', siem: 'siem.nav.settings', shiftlog: 'auditPage.obj.shiftlog', shifts: 'nav.shifts',
     sites: 'nav.sites', soe: 'auditPage.obj.soe', 'special-systems': 'auditPage.obj.special_systems', special_systems: 'auditPage.obj.special_systems',
     synoptics: 'nav.synoptics', system: 'auditPage.obj.system', tag: 'nav.tags', tags: 'nav.tags',
     'tenant-billing': 'auditPage.obj.tenant_billing', tenant_billing: 'auditPage.obj.tenant_billing', user: 'nav.users', users: 'nav.users', water: 'nav.water',
@@ -36,10 +38,16 @@ const VERBS: Record<string, string> = {
     write: 'write', load: 'load', import: 'import', export: 'export', run: 'run', generate: 'generate', start: 'start', stop: 'stop', command: 'command', state: 'state',
     release: 'release', confirm: 'confirm', approve: 'approve', submit: 'submit', sign: 'sign', cancel: 'cancel', close: 'close', complete: 'complete', hold: 'hold',
     activate: 'activate', apply: 'apply', override: 'override', bypass: 'bypass', enable: 'enable', publish: 'publish', issue: 'issue', ack: 'confirm', sync: 'sync',
-    note: 'note', handover: 'handover', decide: 'decide',
+    note: 'note', handover: 'handover', decide: 'decide', assign: 'assign', unassign: 'unassign', review: 'review', accept: 'accept', revoke: 'revoke',
+    answer: 'answer', action: 'action', evidence: 'evidence', timeline: 'timeline', significance: 'significance', investigate: 'investigate', quantity: 'quantity',
+    file: 'file', restore: 'restore', reset: 'reset', test: 'test', reveal: 'reveal',
 };
 
-const SESSION: Record<string, string> = { login: 'login', 'auth.login': 'login', logout: 'logout', 'auth.logout': 'logout' };
+/** Signing in and what goes with it: one word, no dot. */
+const SESSION: Record<string, string> = {
+    login: 'login', 'auth.login': 'login', logout: 'logout', 'auth.logout': 'logout', sso_login: 'sso_login',
+    mfa_enroll: 'mfa_enroll', mfa_verify: 'mfa_verify', mfa_verify_recovery: 'mfa_recovery', sso_config_update: 'sso_config_update', sso_config_delete: 'sso_config_delete',
+};
 
 /** "Tag, scrittura" for `tag.write`; null for a code this version does not know. */
 export function auditActionName(code: string, t: TFunction): string | null {

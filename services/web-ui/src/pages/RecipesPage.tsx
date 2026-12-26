@@ -342,7 +342,7 @@ const RecipesPage = () => {
                                             {unitOf(v.tag_id) && <span className="ml-1 text-sm font-normal text-muted-foreground">{unitOf(v.tag_id)}</span>}</span>
                                         {loadResult && (
                                             <span className="w-28 shrink-0 text-right">
-                                                {r ? <StatusBadge tone={r.ok ? 'good' : 'critical'}>{r.ok ? tr('recipesPage.written') : tr('recipesPage.write_failed')}</StatusBadge> : '—'}
+                                                {r ? <StatusBadge tone={r.ok ? 'good' : 'critical'}>{r.ok ? tr('recipesPage.written') : tr('recipesPage.write_failed')}</StatusBadge> : '–'}
                                             </span>
                                         )}
                                     </div>

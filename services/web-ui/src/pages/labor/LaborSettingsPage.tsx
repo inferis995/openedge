@@ -262,9 +262,9 @@ function Operators({ admin }: { admin: boolean }) {
                                 {(ops.data ?? []).map((o) => (
                                     <TableRow key={o.id}>
                                         <TableCell className={o.active ? 'font-medium' : 'text-muted-foreground'}><span>{o.name}{!o.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
-                                        <TableCell>{o.username || '—'}</TableCell><TableCell>{o.badge || '—'}</TableCell>
-                                        <TableCell>{o.role || '—'}</TableCell><TableCell>{o.area || '—'}</TableCell>
-                                        {admin && <TableCell className="whitespace-nowrap text-right">{o.rate != null ? rate(o.rate) : '—'}</TableCell>}
+                                        <TableCell>{o.username || '–'}</TableCell><TableCell>{o.badge || '–'}</TableCell>
+                                        <TableCell>{o.role || '–'}</TableCell><TableCell>{o.area || '–'}</TableCell>
+                                        {admin && <TableCell className="whitespace-nowrap text-right">{o.rate != null ? rate(o.rate) : '–'}</TableCell>}
                                         {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: o.name })} onClick={() => void remove(o)} /></TableCell>}
                                     </TableRow>
                                 ))}

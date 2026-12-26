@@ -46,7 +46,6 @@
       "never": "Never",
       "invite": "Invite",
       "edit": "Edit {{name}}",
-      "delete": "Delete {{name}}",
       "unlock": "Unlock",
       "unlock_title": "Unlock {{name}}?",
       "unlock_desc": "The account was locked after too many wrong login attempts. Unlock it only if you know who was trying to log in.",

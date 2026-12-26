@@ -98,7 +98,7 @@ export default function AodbConnectors() {
                                 <TableRow key={c.id}>
                                     <TableCell className="font-medium">{c.name}</TableCell>
                                     <TableCell>{t(`vx.aodb.kinds.${c.kind}`)}{c.kind === 'rest' && c.config.interval_min ? ` · ${t('vx.aodb.every', { n: c.config.interval_min })}` : ''}</TableCell>
-                                    <TableCell className="text-xs">{c.last_run_at ? new Date(c.last_run_at).toLocaleString() : '—'}</TableCell>
+                                    <TableCell className="text-xs">{c.last_run_at ? new Date(c.last_run_at).toLocaleString() : '–'}</TableCell>
                                     <TableCell>
                                         {!c.enabled ? <StatusBadge tone="neutral">{t('bld.fdd.disabled')}</StatusBadge>
                                             : !c.last_status ? <StatusBadge tone="neutral">{t('vx.aodb.never')}</StatusBadge>

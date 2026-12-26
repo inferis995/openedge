@@ -7,7 +7,7 @@ describe('labor helpers', () => {
         expect(fmtHours(59)).toBe('0:01');
         expect(fmtHours(0)).toBe('0:00');
         expect(fmtHours(-5)).toBe('0:00');
-        expect(fmtHours(undefined)).toBe('—');
+        expect(fmtHours(undefined)).toBe('–');
         expect(decHours(5400)).toBe(1.5);
     });
 

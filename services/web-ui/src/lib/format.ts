@@ -5,7 +5,7 @@
 import i18n from '@/i18n';
 
 export function formatLiveValue(value: unknown, decimals?: number, lang: string = i18n.language): string {
-    if (value === null || value === undefined) return '—';
+    if (value === null || value === undefined) return '–';
     if (typeof value !== 'number' || !Number.isFinite(value)) return String(value);
     // In the user's language (2,35 in Italian), the tag's decimals when set,
     // otherwise at most two with trailing zeros dropped.
@@ -29,7 +29,7 @@ export function formatBytes(n: number): string {
 
 /** A delay in ms in the unit that fits it. */
 export function formatLag(ms: number | null): string {
-    if (ms === null || ms === undefined) return '—';
+    if (ms === null || ms === undefined) return '–';
     const a = Math.abs(ms);
     if (a < 1000) return `${ms} ms`;
     if (a < 60_000) return `${oneDecimal(ms / 1000)} s`;

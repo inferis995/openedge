@@ -142,7 +142,7 @@ function SystemEditor({ initial, onClose }: { initial: SpecialSystem; onClose: (
                                 <Field label={t('ss.cmd_key')} htmlFor={`ss-ck-${i}`} action={(
                                     <button type="button" className="text-xs font-medium text-primary hover:underline max-sm:hidden" onClick={() => setCmds(cmds.filter((_, j) => j !== i))}>{t('ss.remove')}</button>
                                 )}><Input id={`ss-ck-${i}`} className="font-mono" placeholder="reset" value={c.key} onChange={(e) => setCmd(i, { key: e.target.value })} /></Field>
-                                <Field label={t('ss.cmd_tag')}><TagPicker value={c.tag_id || undefined} onChange={(id) => setCmd(i, { tag_id: id })} /></Field>
+                                <Field label={t('ss.cmd_tag')}><TagPicker label={t('ss.cmd_tag')} value={c.tag_id || undefined} onChange={(id) => setCmd(i, { tag_id: id })} /></Field>
                                 <Field label={t('ss.cmd_value')} htmlFor={`ss-cv-${i}`}><Input id={`ss-cv-${i}`} className="font-mono" value={c.typed} onChange={(e) => setCmd(i, { typed: e.target.value })} /></Field>
                             </div>
                         ))}
@@ -191,7 +191,7 @@ function PointEditor({ initial, cameras, onClose }: { initial: Point; cameras: C
                     <Group title={t('ss.group_state')}>
                         <Field className="sm:col-span-2" label={t('ss.state_tag')} optional hint={p.tag_id ? undefined : t('ss.no_tag')}
                             action={p.tag_id ? <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => set({ tag_id: null })}>{t('ss.clear_tag')}</button> : undefined}>
-                            <TagPicker value={p.tag_id ?? undefined} onChange={(id) => set({ tag_id: id })} />
+                            <TagPicker label={t('ss.state_tag')} value={p.tag_id ?? undefined} onChange={(id) => set({ tag_id: id })} />
                         </Field>
                         <div className="sm:col-span-2">
                             <p className="text-sm font-medium">{t('ss.point_rules')}</p>
@@ -289,9 +289,9 @@ function SystemDetail({ id, isAdmin, cameras, onEdit }: { id: number; isAdmin: b
                 )}
             </div>
             <DetailList columns={2} className="border-b px-4 py-2 md:[&>div:nth-last-child(2)]:border-b-0">
-                <DetailItem label={t('ss.vendor')}>{s.vendor || '—'}</DetailItem>
+                <DetailItem label={t('ss.vendor')}>{s.vendor || '–'}</DetailItem>
                 <DetailItem label={t('ss.supervision')}>{s.enabled ? t('ss.on') : t('ss.disabled_system')}</DetailItem>
-                <DetailItem label={t('ss.ingest_key')}>{s.ingest_key ? <span className="break-all font-mono">{s.ingest_key}</span> : '—'}</DetailItem>
+                <DetailItem label={t('ss.ingest_key')}>{s.ingest_key ? <span className="break-all font-mono">{s.ingest_key}</span> : '–'}</DetailItem>
                 <DetailItem label={t('ss.commands')}>{s.commands_enabled ? t('ss.commands_on') : t('ss.commands_off')}</DetailItem>
             </DetailList>
             {isAdmin && s.commands_enabled && s.commands.length > 0 && (
@@ -323,9 +323,9 @@ function SystemDetail({ id, isAdmin, cameras, onEdit }: { id: number; isAdmin: b
                                     <TableRow key={p.id}>
                                         <TableCell><div><span className="font-medium">{p.name || p.code}</span><span className="block text-xs text-muted-foreground">{[t(`ss.pkind.${p.kind}`, { defaultValue: p.kind }), p.location].filter(Boolean).join(', ')}</span></div></TableCell>
                                         <TableCell><StatusBadge tone={panelTone(p.state)}>{t(`ss.state_${p.state ?? 'unknown'}`)}</StatusBadge></TableCell>
-                                        <TableCell><span className="break-all font-mono text-xs">{p.code || '—'}</span></TableCell>
+                                        <TableCell><span className="break-all font-mono text-xs">{p.code || '–'}</span></TableCell>
                                         <TableCell className="text-muted-foreground"><span className="break-words">{p.tag_id ? tagName(p.tag_id) : t('ss.events_source')}</span></TableCell>
-                                        <TableCell><span className="break-all font-mono text-xs">{p.last_value || '—'}</span></TableCell>
+                                        <TableCell><span className="break-all font-mono text-xs">{p.last_value || '–'}</span></TableCell>
                                         <TableCell className="text-right">{isAdmin && <RowActions label={p.name || p.code} actions={[
                                             { id: 'edit', label: t('common.edit'), onSelect: () => setPoint(p) },
                                             { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => void (async () => {
@@ -426,7 +426,7 @@ function CamerasTab({ site, setSite, isAdmin }: { site: number; setSite: (id: nu
                                 {rows.map((cam) => (
                                     <TableRow key={cam.id}>
                                         <TableCell className="font-medium">{cam.name}</TableCell>
-                                        <TableCell className="text-muted-foreground">{sites.find((x) => x.id === cam.site_id)?.name ?? '—'}</TableCell>
+                                        <TableCell className="text-muted-foreground">{sites.find((x) => x.id === cam.site_id)?.name ?? '–'}</TableCell>
                                         <TableCell>
                                             <span className="flex flex-wrap gap-x-4 gap-y-1 max-sm:justify-end">
                                                 {LINKS.filter(([k]) => cam[k]).map(([k, label]) => {
@@ -435,7 +435,7 @@ function CamerasTab({ site, setSite, isAdmin }: { site: number; setSite: (id: nu
                                                         ? <a key={k} href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline" title={cam[k]}>{t(label)}</a>
                                                         : <span key={k} title={cam[k]}>{t(label)}</span>;
                                                 })}
-                                                {LINKS.every(([k]) => !cam[k]) && <span className="text-muted-foreground">—</span>}
+                                                {LINKS.every(([k]) => !cam[k]) && <span className="text-muted-foreground">–</span>}
                                             </span>
                                         </TableCell>
                                         <TableCell className="text-right">{isAdmin && <RowActions label={cam.name} actions={[

@@ -40,7 +40,7 @@ export function MeterProfile({ meter, onClose }: { meter: Meter; onClose: () => 
         const base = chartBase(ct);
         return {
             ...base,
-            tooltip: { ...base.tooltip, trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : `${fmt(Number(v), 1, lang)} ${unit}`) },
+            tooltip: { ...base.tooltip, trigger: 'axis', valueFormatter: (v) => (v == null ? '–' : `${fmt(Number(v), 1, lang)} ${unit}`) },
             legend: { show: false },
             grid: { left: 4, right: 12, top: 32, bottom: 0, containLabel: true },
             xAxis: themedAxis(ct, { type: 'category' as const, data: points.map((p) => p.at), axisTick: { show: false }, axisLabel: { interval: 15 } }),

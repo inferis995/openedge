@@ -167,7 +167,7 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 	day := func(t interface{ Format(string) string }) string { return t.Format("2006-01-02") }
 	dash := func(x string) string {
 		if strings.TrimSpace(x) == "" {
-			return "—"
+			return "–"
 		}
 		return x
 	}

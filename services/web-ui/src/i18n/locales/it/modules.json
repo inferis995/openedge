@@ -1,10 +1,6 @@
 {
   "modulesPage": {
-    "loading": "Caricamento moduli…",
     "load_failed": "Impossibile leggere i moduli dell'organizzazione.",
-    "core": "Core",
-    "always_on": "Sempre attivo",
-    "locked": "Bloccato: fa parte del core",
     "core_desc": "{{count}} moduli che ogni organizzazione ha e che non si spengono.",
     "pack_count": "{{on}} di {{total}} attivi",
     "pack_switch": "Tutto il pacchetto {{pack}}",

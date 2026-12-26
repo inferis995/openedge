@@ -91,7 +91,7 @@ func init() {
 
 func cell(s string) reports.Cell {
 	if s == "" {
-		s = "—"
+		s = "–"
 	}
 	return reports.Cell{Text: s}
 }

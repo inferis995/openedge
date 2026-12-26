@@ -309,7 +309,7 @@ func printResourceList(r *resource, data []byte) {
 		for i, k := range r.columns {
 			switch v := it[k].(type) {
 			case nil:
-				cells[i] = "—"
+				cells[i] = "–"
 			case float64:
 				cells[i] = strconv.FormatFloat(v, 'f', -1, 64)
 			default:
