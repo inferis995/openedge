@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/pbkdf2"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
@@ -237,8 +238,9 @@ func signsIn(ctx context.Context, cfg *Config) error {
 // the password is in no statement, and so in no log of the database.
 func scramVerifier(password string) string {
 	const rounds = 4096
-	salt := sha256.Sum256([]byte("salt " + password))
-	salted, err := pbkdf2.Key(sha256.New, password, salt[:16], rounds, sha256.Size)
+	salt := make([]byte, 16)
+	_, _ = rand.Read(salt)
+	salted, err := pbkdf2.Key(sha256.New, password, salt, rounds, sha256.Size)
 	if err != nil {
 		return password // PostgreSQL makes the verifier
 	}
@@ -249,5 +251,5 @@ func scramVerifier(password string) string {
 	}
 	stored := sha256.Sum256(sum("Client Key"))
 	b64 := base64.StdEncoding.EncodeToString
-	return fmt.Sprintf("SCRAM-SHA-256$%d:%s$%s:%s", rounds, b64(salt[:16]), b64(stored[:]), b64(sum("Server Key")))
+	return fmt.Sprintf("SCRAM-SHA-256$%d:%s$%s:%s", rounds, b64(salt), b64(stored[:]), b64(sum("Server Key")))
 }
