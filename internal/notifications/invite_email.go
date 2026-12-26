@@ -1,13 +1,15 @@
 package notifications
 
 import (
-	"crypto/tls"
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/smtp"
+	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // smtpCfg holds just the fields needed to send transactional email.
@@ -23,22 +25,19 @@ type smtpCfg struct {
 }
 
 func loadSMTPCfg(db *sql.DB) (*smtpCfg, bool) {
-	rows, err := db.Query(`SELECT key, value FROM global_settings WHERE key LIKE 'notif\_email\_%' ESCAPE '\'`)
+	c, err := readSMTPCfg(db)
+	return c, err == nil
+}
+
+func readSMTPCfg(db *sql.DB) (*smtpCfg, error) {
+	cfg, err := loadSettings(db)
 	if err != nil {
-		return nil, false
-	}
-	defer rows.Close()
-	cfg := map[string]string{}
-	for rows.Next() {
-		var k, v string
-		if rows.Scan(&k, &v) == nil {
-			cfg[k] = v
-		}
+		return nil, err
 	}
 	host := strings.TrimSpace(cfg["notif_email_smtp_host"])
 	from := strings.TrimSpace(cfg["notif_email_from"])
 	if host == "" || from == "" || !strings.EqualFold(cfg["notif_email_enabled"], "true") {
-		return nil, false
+		return nil, ErrSMTPNotConfigured
 	}
 	port := 587
 	if p, err := strconv.Atoi(cfg["notif_email_smtp_port"]); err == nil && p > 0 {
@@ -51,7 +50,7 @@ func loadSMTPCfg(db *sql.DB) (*smtpCfg, bool) {
 		password: cfg["notif_email_password"],
 		from:     from,
 		useTLS:   strings.EqualFold(cfg["notif_email_use_tls"], "true"),
-	}, true
+	}, nil
 }
 
 // SendPasswordResetEmail sends a password reset link to the given address.
@@ -75,21 +74,7 @@ If you did not request this, you can safely ignore this email.
 Your password will not be changed.
 `, username, resetURL)
 
-	msg := fmt.Sprintf(
-		"From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		cfg.from, recipientEmail, subject, body,
-	)
-
-	addr := fmt.Sprintf("%s:%d", cfg.host, cfg.port)
-	auth := smtp.PlainAuth("", cfg.username, cfg.password, cfg.host)
-
-	var sendErr error
-	if cfg.useTLS {
-		sendErr = sendImplicitTLSTo(cfg.host, addr, auth, cfg.from, recipientEmail, []byte(msg))
-	} else {
-		sendErr = smtp.SendMail(addr, auth, cfg.from, []string{recipientEmail}, []byte(msg))
-	}
-	if sendErr != nil {
+	if sendErr := cfg.send(recipientEmail, subject, body); sendErr != nil {
 		slog.Error("password reset email send failed", "recipient", recipientEmail, "err", sendErr)
 	} else {
 		slog.Info("password reset email sent", "recipient", recipientEmail)
@@ -117,55 +102,42 @@ Click the link below to create your account (valid for 7 days):
 If you did not expect this invitation, ignore this email.
 `, inviteURL)
 
-	msg := fmt.Sprintf(
-		"From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		cfg.from, recipientEmail, subject, body,
-	)
-
-	addr := fmt.Sprintf("%s:%d", cfg.host, cfg.port)
-	auth := smtp.PlainAuth("", cfg.username, cfg.password, cfg.host)
-
-	var sendErr error
-	if cfg.useTLS {
-		sendErr = sendImplicitTLSTo(cfg.host, addr, auth, cfg.from, recipientEmail, []byte(msg))
-	} else {
-		sendErr = smtp.SendMail(addr, auth, cfg.from, []string{recipientEmail}, []byte(msg))
-	}
-	if sendErr != nil {
+	if sendErr := cfg.send(recipientEmail, subject, body); sendErr != nil {
 		slog.Error("invite email send failed", "recipient", recipientEmail, "err", sendErr)
 	} else {
 		slog.Info("invite email sent", "recipient", recipientEmail)
 	}
 }
 
-func sendImplicitTLSTo(host, addr string, auth smtp.Auth, from, to string, msg []byte) error {
-	conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
-	if err != nil {
-		return fmt.Errorf("tls dial: %w", err)
-	}
-	defer conn.Close()
-	client, err := smtp.NewClient(conn, host)
-	if err != nil {
-		return fmt.Errorf("smtp client: %w", err)
-	}
-	defer client.Quit() //nolint:errcheck
-	if auth != nil {
-		if err := client.Auth(auth); err != nil {
-			return fmt.Errorf("smtp auth: %w", err)
+// PublicLink is the address of a page of the interface, for whoever reads it
+// outside a browser: OPENEDGE_PUBLIC_URL, else https://PUBLIC_HOST, else the
+// first of ALLOWED_ORIGINS, which are the addresses browsers use. Never what a
+// request says: whoever asks for somebody else's password reset would choose
+// where the link goes.
+func PublicLink(path string) string {
+	base := strings.TrimSpace(os.Getenv("OPENEDGE_PUBLIC_URL"))
+	if base == "" {
+		if host := strings.TrimSpace(os.Getenv("PUBLIC_HOST")); host != "" {
+			base = "https://" + host
 		}
 	}
-	if err := client.Mail(from); err != nil {
-		return err
+	if base == "" {
+		first, _, _ := strings.Cut(os.Getenv("ALLOWED_ORIGINS"), ",")
+		if base = strings.TrimSpace(first); base == "" || base == "*" {
+			base = "http://localhost:3000"
+		}
 	}
-	if err := client.Rcpt(to); err != nil {
-		return err
-	}
-	w, err := client.Data()
+	return strings.TrimRight(base, "/") + path
+}
+
+// send delivers one message, within smtpSessionTimeout.
+func (c *smtpCfg) send(to, subject, body string) error {
+	msg, err := buildMIME(c.from, []string{to}, subject, body, nil, time.Now())
 	if err != nil {
 		return err
 	}
-	if _, err := w.Write(msg); err != nil {
-		return err
-	}
-	return w.Close()
+	ch := &emailChannel{host: c.host, port: c.port, username: c.username, password: c.password,
+		from: c.from, to: []string{to}, useTLS: c.useTLS}
+	return ch.sendSMTP(context.Background(), fmt.Sprintf("%s:%d", c.host, c.port),
+		smtp.PlainAuth("", c.username, c.password, c.host), msg)
 }

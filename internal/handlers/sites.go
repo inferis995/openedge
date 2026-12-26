@@ -494,5 +494,8 @@ func (h *SitesHandler) getGatewayIDsForSite(siteID int) ([]int, error) {
 			ids = append(ids, id)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return ids, nil
 }

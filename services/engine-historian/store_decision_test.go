@@ -65,23 +65,31 @@ func TestTheFirstReadingOfATagIsAlwaysKept(t *testing.T) {
 	}
 }
 
-// Bad and uncertain readings are kept so a chart shows a visible gap rather
-// than a straight line across a period when nothing was actually known.
-// Every other rule in the function is deliberately made inert here: the cached
-// quality equals the incoming one (so the transition rule cannot fire), the
-// value is unchanged (so the change rule cannot fire), the tag has no deadband
-// and its last write was a second ago (so the 30-second floor cannot fire).
-// Only the quality guard on the first line can return true.
-func TestABadReadingIsAlwaysKept(t *testing.T) {
-	for _, quality := range []int{1, 2} {
-		k, v := previously(42, 20.0, quality)
+// A bad reading is kept so a chart shows a gap rather than a straight line
+// across a period when nothing was known. The first one: a device that is off
+// says so at every poll, and one empty row says as much as a thousand.
+// Every other rule is inert here: the value is unchanged, the tag has no
+// deadband and its last write was a second ago.
+func TestTheFirstBadReadingIsKept(t *testing.T) {
+	for _, c := range []struct {
+		before, now int
+		kept        bool
+	}{
+		{0, 2, true}, {1, 2, true}, {2, 2, false}, // bad
+		{0, 1, true}, {2, 1, true}, {1, 1, false}, // uncertain: a value like any other
+	} {
+		k, v := previously(42, 20.0, c.before)
 		last, lv := lastStored(42, time.Second)
 		s := historian(t, map[string]string{k: v, last: lv})
-
-		if !s.shouldStoreValue(tag(0), 20.0, quality) {
-			t.Errorf("a reading of quality %d was thrown away; the chart would draw a "+
-				"straight line across a period when nothing was known", quality)
+		if got := s.shouldStoreValue(tag(0), 20.0, c.now); got != c.kept {
+			t.Errorf("a reading of quality %d after one of quality %d: kept %v, want %v", c.now, c.before, got, c.kept)
 		}
+	}
+	// However long it lasts: the thirty-second floor is for values.
+	k, v := previously(42, nil, 2)
+	last, lv := lastStored(42, time.Hour)
+	if s := historian(t, map[string]string{k: v, last: lv}); s.shouldStoreValue(tag(0), nil, 2) {
+		t.Error("an hour into the gap another empty row was written")
 	}
 }
 

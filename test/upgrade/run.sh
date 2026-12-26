@@ -14,15 +14,23 @@
 #    previous core-api's own migrations, as a customer installed it.
 # 4. Representative data through the previous release's API: an organization,
 #    a site, an area, a gateway, tags, an organization user, disabled modules;
-#    history rows written as the historian does, straight into tag_history.
+#    history rows written as the historian does, straight into tag_history;
+#    an audit trail of years (AUDIT_ROWS).
 # 5. Stop it. Record every table's row count and every column.
-# 6. Start this checkout's core-api on the same database. Then:
-#    - it is healthy and ready, and reports this checkout's version;
+# 6. Start this checkout's core-api on the same database, while another session
+#    holds what a running pg_dump holds: a read lock on every table, for longer
+#    than any timeout of the application (HOLD_SECONDS). Then:
+#    - it says it is alive but not ready, and waits;
+#    - it is healthy and ready once the locks are gone, no statement of the
+#      migrations failed, and it reports this checkout's version;
 #    - the admin and the organization user still log in with their passwords;
 #    - the organization, its tags, their history and its module settings read
 #      back through the API as written;
+#    - the audit trail written before the upgrade is sealed in the hash chain
+#      and verifies, and what is done after the upgrade is audited;
 #    - no table and no column disappeared, no table lost rows;
-#    - a restart changes nothing (the migrations are idempotent);
+#    - a restart changes nothing (the migrations are idempotent) and takes
+#      seconds;
 #    - the upgraded schema has every column a FRESH install of this checkout
 #      has: a column added only in migrations/*.sql never reaches an existing
 #      database (CLAUDE.md, migrations/README.md), and this is where it shows.
@@ -43,8 +51,11 @@
 #   UPGRADE_FROM          ref to upgrade from (default: see 1.)
 #   UPGRADE_ALLOW_SHRINK  tables allowed to lose rows on upgrade, space
 #                         separated, each with a reason in the PR that adds it
-#   UPGRADE_ALLOW_DROP    "table" or "table.column" allowed to disappear
+#   UPGRADE_ALLOW_DROP    "table" (with its columns) or "table.column" allowed
+#                         to disappear, space separated
 #   UPGRADE_BUILD_ONLY=1  build both binaries into $WORK and stop
+#   AUDIT_ROWS            audit records before the upgrade (default 120000)
+#   HOLD_SECONDS          how long the read locks are held (default 35)
 #   WORK                  working directory (default: a new temp dir)
 #
 # Exit status: 0 when every check passes.
@@ -60,6 +71,8 @@ PORT_FRESH=18182
 API=http://127.0.0.1:$PORT_API/api
 ADMIN_PASS='Upgrade-Test-Pass-2026!'
 USER_PASS='Upgrade-User-Pass-2026!'
+AUDIT_ROWS=${AUDIT_ROWS:-120000}
+HOLD_SECONDS=${HOLD_SECONDS:-35}
 JWT=upgrade-test-secret-key-minimum-32-chars-ok
 ENC=upgrade-test-encryption-key-32by
 PASS=0
@@ -203,19 +216,23 @@ COMMON=(DB_HOST=127.0.0.1 DB_PORT="$PORT_PG" DB_USER=postgres DB_PASSWORD=unused
 	FORECAST_ENABLED=false API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000)
 
 API_PID=
-start_api() { # start_api <binary> <db> <port> <log>
+launch_api() { # launch_api <binary> <db> <port> <log>
 	env "${COMMON[@]}" DB_NAME="$2" PORT="$3" "$1" > "$4" 2>&1 &
 	API_PID=$!
 	PIDS+=("$API_PID")
-	for _ in $(seq 90); do
-		curl -sf "http://127.0.0.1:$3/health" > /dev/null && return 0
+}
+# /health answers while the migrations run; /ready only when they are done.
+wait_ready() { # wait_ready <port> <log>
+	for _ in $(seq 180); do
+		curl -sf "http://127.0.0.1:$1/ready" > /dev/null && return 0
 		kill -0 "$API_PID" 2> /dev/null || break
 		sleep 1
 	done
-	echo "core-api ($1) did not come up on :$3; last lines of $4:" >&2
-	tail -n 30 "$4" >&2
+	echo "core-api is not ready on :$1: $(curl -s "http://127.0.0.1:$1/ready"); last lines of $2:" >&2
+	tail -n 30 "$2" >&2
 	return 1
 }
+start_api() { launch_api "$@" && wait_ready "$3" "$4"; } # same arguments as launch_api
 stop_api() {
 	[ -n "$API_PID" ] || return 0
 	kill "$API_PID" 2> /dev/null
@@ -236,6 +253,14 @@ login() { # login <user> <password> -> token, or empty
 	curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
 		-d "{\"username\":\"$1\",\"password\":\"$2\"}" |
 		python3 -c 'import sys,json; print(json.load(sys.stdin).get("token",""))' 2> /dev/null
+}
+
+# The last run of the migrations: "<result> <failed statements>", and on the
+# next lines the statements that failed.
+last_run() {
+	q "SELECT result || ' ' || jsonb_array_length(failed) FROM schema_migrations ORDER BY id DESC LIMIT 1"
+	q "SELECT '        failed: ' || (f->>'statement') || ' -- ' || (f->>'error')
+	   FROM (SELECT failed FROM schema_migrations ORDER BY id DESC LIMIT 1) r, jsonb_array_elements(r.failed) f"
 }
 
 # Every table and its row count; every column. The same query on both sides.
@@ -283,19 +308,39 @@ for t in "${TAGS[@]}"; do
 	   SELECT now() - make_interval(mins => 10 * g), $t, g * 0.5, 'mqtt' FROM generate_series(1, $HIST_POINTS) AS g" || fail "insert history for tag $t"
 done
 check "history written" $((HIST_POINTS * ${#TAGS[@]})) "$(q "SELECT count(*) FROM tag_history")"
+q "INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success, created_at)
+   SELECT u.id, u.username, (ARRAY['login','tag.write','recipe.load','logout'])[1 + g % 4], '10.0.0.' || (g % 250), 'Mozilla/5.0',
+          jsonb_build_object('tag_id', g % 200, 'value', g / 10.0), g % 20 <> 0, now() - make_interval(secs => ($AUDIT_ROWS - g) * 20)
+   FROM generate_series(1, $AUDIT_ROWS) AS g
+   JOIN users u ON u.username = CASE WHEN g % 2 = 0 THEN 'admin' ELSE 'upgrade_operator' END" || fail "insert the audit trail"
 
 stop_api
 snapshot "$WORK/before"
 
 # ── 6. This checkout, on the same database ───────────────────────────────────
 echo "== this checkout ($NEW_VERSION) on the previous release's database"
-start_api "$WORK/core-api-new" openedge $PORT_API "$WORK/core-api-new.log" || {
+# What pg_dump holds while it runs, for longer than statement_timeout.
+{
+	echo 'BEGIN;'
+	q "SELECT format('LOCK TABLE public.%I IN ACCESS SHARE MODE;', tablename) FROM pg_tables WHERE schemaname = 'public'"
+	echo "SELECT pg_sleep($HOLD_SECONDS); COMMIT;"
+} > "$WORK/hold.sql"
+as_pg "$PGBIN/psql" -h 127.0.0.1 -p $PORT_PG -U postgres -d openedge -q < "$WORK/hold.sql" > "$WORK/hold.log" 2>&1 &
+PIDS+=($!)
+sleep 1
+launch_api "$WORK/core-api-new" openedge $PORT_API "$WORK/core-api-new.log"
+sleep 8
+check "while the migrations wait for a lock it is alive" 200 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/health")"
+check "and says it is not ready" 503 "$(curl -s -o "$WORK/last.json" -w '%{http_code}' "http://127.0.0.1:$PORT_API/ready")"
+echo "        /ready: $(cat "$WORK/last.json")"
+wait_ready $PORT_API "$WORK/core-api-new.log" || {
 	fail "this checkout does not start on the previous release's database"
 	echo "$PASS passed, $FAIL failed"
 	exit 1
 }
 check "/health" 200 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/health")"
-check "/ready (database and Redis)" 200 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/ready")"
+check "/ready (schema, database and Redis)" 200 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/ready")"
+check "no statement of the migrations failed" "ready 0" "$(last_run)"
 
 ORG_SAVED=$ORG
 ORG=
@@ -326,6 +371,26 @@ check "module settings kept (oee, recipes disabled)" "oee recipes" "$(python3 -c
 import json; d=json.load(open('$WORK/last.json'))
 print(' '.join(sorted(m['key'] for m in d['modules'] if not m['enabled'])))" 2> /dev/null)"
 
+
+echo "== the audit trail"
+ORG=
+check "GET /api/system/schema" 200 "$(api GET /system/schema)"
+check "the administrator sees the schema is ready" ready "$(json '["schema"]["state"]')"
+for _ in $(seq 120); do
+	UNSEALED=$(q "SELECT count(*) FROM audit_logs WHERE hash IS NULL")
+	[ "$UNSEALED" == 0 ] && break
+	sleep 1
+done
+check "every record of before the upgrade is sealed" 0 "$UNSEALED"
+check "none is missing" "$AUDIT_ROWS" "$(q "SELECT count(*) FROM audit_logs WHERE user_agent = 'Mozilla/5.0'")"
+LAST_ID=$(q "SELECT max(id) FROM audit_logs")
+check "a change made after the upgrade" 201 "$(api POST /organizations '{"name":"After The Upgrade"}')"
+sleep 1
+check "is audited, in the chain" 1 "$(q "SELECT count(*) FROM audit_logs WHERE action = 'organizations.create' AND hash IS NOT NULL AND id > $LAST_ID")"
+ORG=$ORG_SAVED
+check "verify the organization's chain" 200 "$(api POST /compliance/audit/verify '{}')"
+check "the chain is intact" "True 0" "$(json '["result"]["ok"]') $(json '["result"]["unsealed"]')"
+
 stop_api
 snapshot "$WORK/after"
 
@@ -347,7 +412,8 @@ DROPPED_TABLES=$(sed -n 's/^DROPPED table \([^ ]*\).*/\1/p' "$WORK/rows.check")
 DROPPED_COLUMNS=$(comm -23 "$WORK/before.columns" "$WORK/after.columns")
 unexpected=0
 for d in $DROPPED_TABLES $DROPPED_COLUMNS; do
-	case " ${UPGRADE_ALLOW_DROP:-} " in *" $d "*) echo "        dropped, allowed: $d"; continue ;; esac
+	# With a table go its columns.
+	case " ${UPGRADE_ALLOW_DROP:-} " in *" $d "* | *" ${d%%.*} "*) echo "        dropped, allowed: $d"; continue ;; esac
 	echo "        dropped: $d"
 	unexpected=$((unexpected + 1))
 done
@@ -357,6 +423,8 @@ check "tag_history rows" $((HIST_POINTS * ${#TAGS[@]})) "$(q "SELECT count(*) FR
 echo "== a second start changes nothing"
 start_api "$WORK/core-api-new" openedge $PORT_API "$WORK/core-api-new-2.log" || fail "this checkout does not start a second time"
 check "healthy after a restart" 200 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/ready")"
+check "no statement failed" "ready 0" "$(last_run)"
+check "the migrations took less than 10 s" t "$(q "SELECT finished_at - started_at < interval '10 seconds' FROM schema_migrations ORDER BY id DESC LIMIT 1")"
 stop_api
 snapshot "$WORK/again"
 check "the schema is the same after a restart" "" "$(diff "$WORK/after.columns" "$WORK/again.columns")"
@@ -371,6 +439,7 @@ echo "== the upgraded schema has everything a fresh install has"
 as_pg "$PGBIN/psql" -h 127.0.0.1 -p $PORT_PG -U postgres -d openedge_fresh -q < "$WORK/schema-new.sql" > "$WORK/schema-new.log" 2>&1
 start_api "$WORK/core-api-new" openedge_fresh $PORT_FRESH "$WORK/core-api-fresh.log" || fail "this checkout does not start on an empty database"
 stop_api
+check "no statement of the migrations failed on a new database" "ready 0" "$(DB=openedge_fresh last_run)"
 DB=openedge_fresh snapshot "$WORK/fresh"
 MISSING=$(comm -13 "$WORK/after.columns" "$WORK/fresh.columns")
 if [ -n "$MISSING" ]; then

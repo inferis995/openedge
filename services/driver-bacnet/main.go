@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/configwatch"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -162,10 +163,11 @@ func run() error {
 	if err = d.settingsManager.Load(); err != nil {
 		log.Printf("%s settings: %v", logPrefix, err)
 	}
+	watch := configwatch.New(database, gatewayID)
 	if err = d.loadConfig(); err != nil {
 		return fmt.Errorf("configuration: %w", err)
 	}
-	if err = mqttClient.Subscribe(fmt.Sprintf("sys/command/reload/%d", gatewayID), d.handleReload); err != nil {
+	if err = mqttClient.Subscribe(fmt.Sprintf("sys/command/reload/%d", gatewayID), watch.Start(d.handleReload, d.settingsManager.Load)); err != nil {
 		return fmt.Errorf("subscribe reload: %w", err)
 	}
 	if err = mqttClient.Subscribe(discoverTopic(gatewayID), d.handleDiscover); err != nil {

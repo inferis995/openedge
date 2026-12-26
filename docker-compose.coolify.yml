@@ -28,10 +28,15 @@
 # Also in Coolify → Settings → Traefik → Port Mappings, add: 8883:8883
 # ─────────────────────────────────────────────────────────────
 
+# Third-party images are pinned to a version (see docker-compose.yml): redeploy to
+# get the ones of a new release, or set TIMESCALEDB_IMAGE, REDIS_STACK_IMAGE or
+# MOSQUITTO_IMAGE in the Coolify UI.
+
 services:
 
   postgres:
-    image: timescale/timescaledb:latest-pg16
+    image: ${TIMESCALEDB_IMAGE:-timescale/timescaledb:2.32.3-pg16}
+    stop_grace_period: 60s
     security_opt:
       - no-new-privileges:true
     environment:
@@ -50,9 +55,12 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   redis:
-    image: redis/redis-stack:latest
+    # Still redis-stack, although no module is used: a plain redis cannot load the
+    # data file an existing installation's redis-stack has written.
+    image: ${REDIS_STACK_IMAGE:-redis/redis-stack:7.4.0-v8}
     security_opt:
       - no-new-privileges:true
     volumes:
@@ -63,9 +71,10 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: ${MOSQUITTO_IMAGE:-eclipse-mosquitto:2.1.4-alpine}
     security_opt:
       - no-new-privileges:true
     # Same fix as docker-compose.yml: the bootstrap script lives at
@@ -81,6 +90,8 @@ services:
       - ./mosquitto/config:/mosquitto/config
       - mosquitto-data:/mosquitto/data
       - mosquitto-log:/mosquitto/log
+    # It writes its queues and retained values when it stops.
+    stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/version", "-C", "1",
              "-i", "healthcheck", "-W", "3",
@@ -89,9 +100,11 @@ services:
       timeout: 10s
       retries: 5
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   core-api:
     image: ${CORE_API_IMAGE:-openedge-core-api:latest}
+    stop_grace_period: 40s
     security_opt:
       - no-new-privileges:true
     build:
@@ -116,6 +129,11 @@ services:
       MQTT_PUBLIC_PORT: 8883
       PORT: 8081
       BACKUP_PATH: /backups
+      # core-api watches the server and tells the operators
+      # (docs/deploy/MONITORING.md).
+      HISTORIAN_URL: ${HISTORIAN_URL-http://engine-historian:9464}
+      OPENEDGE_SELFCHECK_SKIP: ${OPENEDGE_SELFCHECK_SKIP:-}
+      BACKUP_UPLOAD_MAX_GB: ${BACKUP_UPLOAD_MAX_GB:-}
       JWT_SECRET: ${JWT_SECRET}
       ALLOWED_ORIGINS: https://${PUBLIC_HOST}
       # Proxies whose X-Forwarded-For is believed. Empty: loopback and
@@ -141,6 +159,10 @@ services:
       # Exceptions: a plant reached through a VPN, e.g. 10.8.0.0/24.
       OPENEDGE_OUTBOUND_ALLOW: ${OPENEDGE_OUTBOUND_ALLOW:-}
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
+      # What to do when the database is not at this release's schema
+      # (docs/deploy/DEPLOYMENT.md, "Schema del database e migrazioni").
+      OPENEDGE_ALLOW_INCOMPLETE_SCHEMA: ${OPENEDGE_ALLOW_INCOMPLETE_SCHEMA:-}
+      OPENEDGE_ALLOW_NEWER_SCHEMA: ${OPENEDGE_ALLOW_NEWER_SCHEMA:-}
       PUBLIC_HOST: ${PUBLIC_HOST}
       # Tag forecasting (docs/modules/FORECASTING.md): on with the statistical engine;
       # FORECASTER_URL=http://forecaster:8000 adds the Timestral service below.
@@ -151,6 +173,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # A new database image: core-api starts again and updates the extension.
+        restart: true
       redis:
         condition: service_healthy
       mosquitto:
@@ -162,6 +186,7 @@ services:
       retries: 3
       start_period: 15s
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   web-ui:
     image: ${WEB_UI_IMAGE:-openedge-web-ui:latest}
@@ -184,6 +209,7 @@ services:
       timeout: 10s
       retries: 3
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
     # Coolify sets domain and HTTPS in the UI.
     # These labels are picked up by Coolify's internal Traefik instance.
     labels:
@@ -228,6 +254,23 @@ services:
       MQTT_USERNAME: ${MQTT_ADMIN_USER:-core-api}
       MQTT_PASSWORD: ${MQTT_ADMIN_PASSWORD}
       SPARKPLUG_ENABLED: "true"
+      # While PostgreSQL cannot be written, values go to the volume below and
+      # from there to the database when it is back (.env.example).
+      HISTORIAN_SPOOL_MAX_BYTES: ${HISTORIAN_SPOOL_MAX_BYTES:-2147483648}
+      HISTORIAN_SPOOL_MAX_DAYS: ${HISTORIAN_SPOOL_MAX_DAYS:-7}
+      HISTORIAN_MAX_FUTURE_SECONDS: ${HISTORIAN_MAX_FUTURE_SECONDS:-60}
+    volumes:
+      - historian-spool:/var/lib/openedge/historian
+    # A stop writes what is in memory first, for at most 30 seconds.
+    stop_grace_period: 40s
+    healthcheck:
+      # Connected to the broker, and not failing to write for a minute. The
+      # same port has /metrics; it is not published.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9464/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -236,6 +279,7 @@ services:
       mosquitto:
         condition: service_healthy
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   driver-manager:
     profiles: ["edge"]
@@ -251,6 +295,7 @@ services:
       DB_USER: ${POSTGRES_USER:-industrial_user}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DRIVER_DB_MAX_OPEN_CONNS: ${DRIVER_DB_MAX_OPEN_CONNS:-}
+      SPOOL_MAX_BYTES: ${SPOOL_MAX_BYTES:-}
       DB_NAME: ${POSTGRES_DB:-industrial_edge}
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
@@ -282,6 +327,7 @@ services:
       retries: 3
       start_period: 20s
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
 
   # ── Driver images (profile: edge) ─────────────────────────────────────────
@@ -437,9 +483,11 @@ services:
     volumes:
       - forecaster-models:/models
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
 volumes:
   postgres-data:
+  historian-spool:
   redis-data:
   mosquitto-data:
   mosquitto-log:

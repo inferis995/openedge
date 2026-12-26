@@ -11,6 +11,10 @@ import (
 // loggedKey marks a request whose handler wrote its own audit record.
 const loggedKey = "audit.logged"
 
+// Skip marks a request that is not worth a record: a page asking for progress,
+// a piece of an upload.
+func Skip(c *gin.Context) { c.Set(loggedKey, true) }
+
 // Changes is a middleware, mounted once on the router, that leaves an audit
 // record for every change made through the API by a signed-in user (every
 // successful POST, PUT, PATCH and DELETE: users and permissions, tags,

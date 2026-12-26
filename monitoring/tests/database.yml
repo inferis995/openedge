@@ -1,0 +1,212 @@
+# See host.yml for how these tests are written.
+rule_files: [../alert.rules.yml]
+evaluation_interval: 1m
+
+tests:
+  # The exporter answers all along: this is the outage nobody was told about.
+  - name: PostgreSQL stops while its exporter goes on answering
+    interval: 1m
+    input_series:
+      - series: 'up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '1x30'
+      - series: 'pg_up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '1x9 0x20'
+    promql_expr_test:
+      - expr: &firing sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 9m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 12m
+        exp_samples: [{labels: '{alertname="PostgresDown"}', value: 1}]
+
+  - name: Redis stops while its exporter goes on answering, then runs out of memory
+    interval: 1m
+    input_series:
+      - series: 'up{job="redis", instance="redis-exporter:9121"}'
+        values: '1x60'
+      - series: 'redis_up{job="redis", instance="redis-exporter:9121"}'
+        values: '1x9 0x9 1x40'
+      - series: 'redis_evicted_keys_total{job="redis", instance="redis-exporter:9121"}'
+        values: '0x29 1+10x30'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 9m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 12m
+        exp_samples: [{labels: '{alertname="RedisDown"}', value: 1}]
+      - expr: *firing
+        eval_time: 25m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 45m
+        exp_samples: [{labels: '{alertname="RedisEvictingKeys"}', value: 1}]
+
+  # 300 connections is what the stack configures: 60 is a normal day.
+  - name: connections
+    interval: 1m
+    input_series:
+      - series: 'pg_settings_max_connections{job="postgres", server="postgres:5432"}'
+        values: '300x60'
+      - series: 'pg_settings_superuser_reserved_connections{job="postgres", server="postgres:5432"}'
+        values: '3x60'
+      - series: 'pg_stat_activity_count{job="postgres", server="postgres:5432", datname="industrial_edge", state="idle"}'
+        values: '60x29 200x30'
+      - series: 'pg_stat_activity_count{job="postgres", server="postgres:5432", datname="industrial_edge", state="active"}'
+        values: '5x29 60x30'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 29m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 40m
+        exp_samples: [{labels: '{alertname="DBConnectionsHigh"}', value: 1}]
+
+  - name: a forgotten transaction, a long statement and the ones that are long by nature
+    interval: 1m
+    input_series:
+      - series: 'pg_stat_activity_max_tx_duration{server="postgres:5432", datname="industrial_edge", usename="admin", application_name="psql", state="idle in transaction"}'
+        values: '0+60x90'
+      - series: 'pg_stat_activity_max_tx_duration{server="postgres:5432", datname="industrial_edge", usename="admin", application_name="report", state="active"}'
+        values: '0+60x90'
+      - series: 'pg_stat_activity_max_tx_duration{server="postgres:5432", datname="industrial_edge", usename="admin", application_name="pg_dump", state="active"}'
+        values: '0+60x90'
+      - series: 'pg_stat_activity_max_tx_duration{server="postgres:5432", datname="industrial_edge", usename="admin", application_name="openedge-backup-dump", state="active"}'
+        values: '0+60x90'
+      - series: 'pg_stat_activity_max_tx_duration{server="postgres:5432", datname="industrial_edge", usename="admin", application_name="openedge-backup-dump", state="idle in transaction"}'
+        values: '0+60x90'
+      - series: 'pg_stat_activity_max_tx_duration{server="postgres:5432", datname="industrial_edge", usename="admin", application_name="Columnstore Policy [1011]", state="active"}'
+        values: '0+60x90'
+      - series: 'pg_stat_activity_max_tx_duration{server="postgres:5432", datname="", usename="", application_name="TimescaleDB Background Worker Launcher", state="active"}'
+        values: '9000+60x90'
+    promql_expr_test:
+      - expr: sum by (alertname, application_name) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 9m
+        exp_samples: []
+      - expr: sum by (alertname, application_name) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 20m
+        exp_samples: [{labels: '{alertname="LongTransaction", application_name="psql"}', value: 1}]
+      - expr: sum by (alertname, application_name) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 80m
+        exp_samples:
+          - {labels: '{alertname="LongTransaction", application_name="psql"}', value: 1}
+          - {labels: '{alertname="LongTransaction", application_name="report"}', value: 1}
+
+  - name: a TimescaleDB job that fails once, and one that goes on failing
+    interval: 1m
+    input_series:
+      - series: 'openedge_pg_job_last_run_failed{job_id="1001", job_name="policy_refresh_continuous_aggregate", hypertable="tag_history_1m"}'
+        values: '0x9 1x9 0x80'
+      - series: 'openedge_pg_job_last_run_failed{job_id="1011", job_name="policy_compression", hypertable="tag_history"}'
+        values: '0x9 1x90'
+    alert_rule_test:
+      - alertname: TimescaleJobFailing
+        eval_time: 30m
+        exp_alerts: []
+      - alertname: TimescaleJobFailing
+        eval_time: 50m
+        exp_alerts:
+          - exp_labels: {severity: warning, job_id: "1011", job_name: policy_compression, hypertable: tag_history}
+            exp_annotations:
+              summary: "TimescaleDB job failing: policy_compression on tag_history"
+              description: "Job 1011 (policy_compression on tag_history) fails. Without compression and retention the disk fills up; without refresh the hourly trends stop."
+              runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#timescalejobfailing"
+
+  # Every job last succeeded one minute after the start. The one that runs each
+  # minute is late after three minutes and six hours; the daily one after 78
+  # hours; the one that never ran is not judged.
+  - name: a TimescaleDB job that has stopped running
+    interval: 1m
+    input_series:
+      - series: 'openedge_pg_job_last_success_timestamp_seconds{job_id="1001", job_name="policy_refresh_continuous_aggregate", hypertable="tag_history_1m"}'
+        values: '60x500'
+      - series: 'openedge_pg_job_schedule_interval_seconds{job_id="1001", job_name="policy_refresh_continuous_aggregate", hypertable="tag_history_1m"}'
+        values: '60x500'
+      - series: 'openedge_pg_job_last_success_timestamp_seconds{job_id="1005", job_name="policy_retention", hypertable="tag_history"}'
+        values: '60x500'
+      - series: 'openedge_pg_job_schedule_interval_seconds{job_id="1005", job_name="policy_retention", hypertable="tag_history"}'
+        values: '86400x500'
+      - series: 'openedge_pg_job_last_success_timestamp_seconds{job_id="1011", job_name="policy_compression", hypertable="tag_history"}'
+        values: '0x500'
+      - series: 'openedge_pg_job_schedule_interval_seconds{job_id="1011", job_name="policy_compression", hypertable="tag_history"}'
+        values: '60x500'
+    promql_expr_test:
+      - expr: sum by (alertname, job_id) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 6h
+        exp_samples: []
+      - expr: sum by (alertname, job_id) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 7h
+        exp_samples: [{labels: '{alertname="TimescaleJobNotRunning", job_id="1001"}', value: 1}]
+
+  - name: a single server has no replication to lose
+    interval: 1m
+    input_series:
+      - series: 'openedge_pg_replication_expected{server="postgres:5432"}'
+        values: '0x30'
+      - series: 'openedge_pg_replication_is_standby{server="postgres:5432"}'
+        values: '0x30'
+      - series: 'openedge_pg_replication_streaming_standbys{server="postgres:5432"}'
+        values: '0x30'
+      - series: 'openedge_pg_replication_receiving{server="postgres:5432"}'
+        values: '0x30'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 30m
+        exp_samples: []
+
+  - name: the primary loses its standby
+    interval: 1m
+    input_series:
+      - series: 'openedge_pg_replication_expected{server="postgres:5432"}'
+        values: '1x30'
+      - series: 'openedge_pg_replication_is_standby{server="postgres:5432"}'
+        values: '0x30'
+      - series: 'openedge_pg_replication_streaming_standbys{server="postgres:5432"}'
+        values: '1x9 0x20'
+      - series: 'openedge_pg_replication_receiving{server="postgres:5432"}'
+        values: '0x30'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 9m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 16m
+        exp_samples: [{labels: '{alertname="ReplicationBroken"}', value: 1}]
+
+  - name: the standby falls behind, then loses the primary
+    interval: 1m
+    input_series:
+      - series: 'openedge_pg_replication_expected{server="postgres:5432"}'
+        values: '1x60'
+      - series: 'openedge_pg_replication_is_standby{server="postgres:5432"}'
+        values: '1x60'
+      - series: 'openedge_pg_replication_streaming_standbys{server="postgres:5432"}'
+        values: '0x60'
+      - series: 'openedge_pg_replication_receiving{server="postgres:5432"}'
+        values: '1x29 0x30'
+      - series: 'openedge_pg_replication_lag_seconds{server="postgres:5432"}'
+        values: '2x9 90x19 0x30'
+      - series: 'openedge_pg_replication_lag_bytes{server="postgres:5432"}'
+        values: '0x60'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 9m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 20m
+        exp_samples: [{labels: '{alertname="ReplicationLag"}', value: 1}]
+      - expr: *firing
+        eval_time: 40m
+        exp_samples: [{labels: '{alertname="ReplicationBroken"}', value: 1}]
+
+  - name: the primary sees the standby two gigabytes behind
+    interval: 1m
+    input_series:
+      - series: 'openedge_pg_replication_lag_seconds{server="postgres:5432"}'
+        values: '0x20'
+      - series: 'openedge_pg_replication_lag_bytes{server="postgres:5432"}'
+        values: '2e+09x20'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 10m
+        exp_samples: [{labels: '{alertname="ReplicationLag"}', value: 1}]

@@ -45,3 +45,11 @@ func (p *shardPool) close() {
 	}
 	p.wg.Wait()
 }
+
+// queued is how much work is waiting, and how much can.
+func (p *shardPool) queued() (length, capacity int) {
+	for _, ch := range p.chans {
+		length, capacity = length+len(ch), capacity+cap(ch)
+	}
+	return length, capacity
+}

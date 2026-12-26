@@ -12,6 +12,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/automation"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/energy"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
@@ -194,14 +195,9 @@ func runJobKicked(db *sql.DB, node *cluster.Node, name string, period time.Durat
 		case <-t.C:
 		case <-kick:
 		}
-		func() {
+		bg.Guard(name, func() {
 			ctx, cancel := context.WithTimeout(context.Background(), period+time.Minute)
 			defer cancel()
-			defer func() {
-				if r := recover(); r != nil {
-					log.Printf("[%s] %v", name, r)
-				}
-			}()
 			if node != nil {
 				if role, err := node.Observe(ctx); err != nil || role == cluster.Standby {
 					return
@@ -210,7 +206,7 @@ func runJobKicked(db *sql.DB, node *cluster.Node, name string, period time.Durat
 			if _, err := cluster.Exclusive(ctx, db, name, fn); err != nil {
 				log.Printf("[%s] %v", name, err)
 			}
-		}()
+		})
 	}
 }
 

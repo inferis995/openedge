@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
@@ -62,12 +63,12 @@ func registerScheduling(router *gin.Engine, database *sql.DB) {
 		republishActiveOrders(mesStore, org)
 	}
 	// Every minute too: a plan published through another core-api.
-	go func() {
+	bg.Loop(context.Background(), "planned operations", func(context.Context) {
 		refreshPlannedOps(st)
 		for range time.Tick(time.Minute) {
 			refreshPlannedOps(st)
 		}
-	}()
+	})
 	h := handlers.NewSchedulingHandler(st)
 	admin := middleware.RequireRole(models.RoleAdmin)
 	planner := h.RequirePlanner()

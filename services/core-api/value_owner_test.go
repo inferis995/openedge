@@ -18,8 +18,8 @@ func TestValueOfItsTag(t *testing.T) {
 		}
 	}
 	before := rejectedLive.Load()
-	live := newRealtimeShards(1, 8)
-	handleUNSMessage(topic, []byte(`{"tag_id":5,"value":1}`), false, live, nil, nil, nil)
+	live := newRealtimeShards("test", 1, 8)
+	handleUNSMessage(topic, []byte(`{"tag_id":5,"value":1}`), false, live, live, nil, nil, nil)
 	done := make(chan struct{})
 	live.run(topic, func() { close(done) })
 	<-done

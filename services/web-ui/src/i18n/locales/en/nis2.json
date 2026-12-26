@@ -4,12 +4,12 @@
       "incidents": "NIS2 incidents",
       "settings": "NIS2 incidents",
       "hint": {
-        "incidents": "Incidents with their reporting deadlines: early warning 24 h, notification 72 h, final report within a month",
+        "incidents": "Incidents with the reporting deadlines: 24 h, 72 h, monthly and final reports, data protection authority",
         "settings": "The organization's identity in the notifications, warning thresholds and channels, incident team, taxonomy"
       }
     },
     "title": "NIS2 incidents",
-    "help": "Incident register with the reporting timeline of NIS2 Art. 23 and It. D.Lgs. 138/2024 Art. 25, counted from when the organization became aware. Notifications are submitted by hand on the ACN portal: they are prepared and recorded here.",
+    "help": "Register of the incidents with the reporting timeline of NIS2 Art. 23 and art. 25 D.Lgs. 138/2024, worked out from when the organization became aware. Notifications are sent by hand (ACN portal, data protection authority's portal, notice to the recipients): here they are prepared and recorded.",
     "pick_org": "Choose an organization.",
     "no_access": "Incidents not available",
     "no_access_help": "Incidents are visible to the organization's users and to its incident team. An assigned assessor reaches them only if the organization adds it to the team.",
@@ -23,7 +23,7 @@
     "delete_failed": "Incident not deleted",
     "delete_title": "Delete the incident?",
     "delete_help": "Only an incident without recorded reports is deleted. An incident recorded by mistake can also be dismissed as \"not an incident\".",
-    "identity_missing": "Organization details the notifications require are missing (entity type, ACN code, contact).",
+    "identity_missing": "Some of the organization's details the notifications ask for are missing (entity type, ACN code, contact, CSIRT referent).",
     "identity_fix": "Complete them",
     "kpi": {
       "open": "Open",
@@ -69,6 +69,7 @@
     },
     "status_to": "Status: {{status}}",
     "status_note_help": "A note for the timeline (optional).",
+    "close_owed": "Still to be sent: {{list}}. Closing the incident does not cancel them: the reminders go on until you record them.",
     "dismiss_help": "Say why it is not an incident: it stays in the timeline.",
     "severity": {
       "low": "Low",
@@ -82,9 +83,11 @@
       "not_significant": "Not significant",
       "help": "Answer the criteria: the helper suggests, the decision is the incident handler's and is recorded with the name and the rationale. The countdown runs while you assess.",
       "group_directive": "Directive (EU) 2022/2555, Art. 23(3)",
-      "group_acn": "ACN baseline significant incidents (to verify on the text in force)",
+      "group_acn": "ACN baseline significant incidents (determinazione 379907/2025)",
       "group_ir2690": "Implementing Regulation (EU) 2024/2690 — guidance only",
       "guidance": "guidance",
+      "no_levels": "No expected level is set: without one the answer depends on who assesses.",
+      "set_levels": "Set them in the settings",
       "suggestion": "Suggestion",
       "verdict_significant": "likely significant",
       "verdict_not_significant": "likely not significant",
@@ -106,31 +109,52 @@
     "to_verify": "to verify",
     "undecided_banner": "Significance is not decided yet: the deadlines are worked out from awareness anyway.",
     "assess_now": "Assess now",
+    "personal_data_banner": "Are personal data involved? If so, the data protection authority is notified within 72 hours of the organization becoming aware of it, even when the incident is not significant for NIS2.",
+    "answer_now": "Answer",
     "deadlines": "Reporting deadlines",
-    "from_awareness": "from awareness, NIS2 Art. 23(4)",
+    "from_awareness": "from awareness, NIS2 Art. 23(4) and art. 25 D.Lgs. 138/2024",
     "no_deadlines": "No deadlines: the incident was judged not significant or dismissed.",
-    "if_needed": "if asked",
+    "if": {
+      "intermediate": "if asked",
+      "progress": "if still ongoing",
+      "gdpr": "if personal data are involved",
+      "recipients": "if the services' users are affected",
+      "early_warning": "to assess",
+      "notification": "to assess",
+      "final": "to assess"
+    },
+    "months_tally": "Every month: {{sent}} sent, {{missed}} missed",
+    "without_delay": "without undue delay",
+    "condition_help": {
+      "gdpr": "To send only if personal data were breached: say so in the details.",
+      "recipients": "To send only if the incident can affect the services they receive: say so in the details."
+    },
     "estimate": "estimate",
     "sent_at": "Submitted {{time}}",
     "overdue_by": "overdue by {{time}}",
     "basis_waiting": {
       "intermediate": "Only on request of the CSIRT",
       "final": "One month after the end of handling",
-      "progress": "—"
+      "progress": "—",
+      "recipients": "Without undue delay"
     },
     "stage": {
       "early_warning": "Early warning (24 h)",
       "notification": "Notification (72 h)",
       "intermediate": "Intermediate report",
-      "progress": "Progress report",
-      "final": "Final report"
+      "progress": "Monthly progress report",
+      "final": "Final report",
+      "gdpr": "Data protection authority (72 h)",
+      "recipients": "Notice to the services' recipients"
     },
     "stage_short": {
       "early_warning": "24 h",
       "notification": "72 h",
       "intermediate": "Interim",
-      "progress": "Progress",
-      "final": "Final"
+      "progress": "Monthly",
+      "final": "Final",
+      "gdpr": "GDPR",
+      "recipients": "Recipients"
     },
     "state": {
       "pending": "to send",
@@ -138,7 +162,8 @@
       "met": "sent on time",
       "late": "sent late",
       "waiting": "waiting",
-      "condition": "if still ongoing"
+      "to_send": "send without delay",
+      "condition": "to assess"
     },
     "send_now": "What to send now",
     "due": "Due",
@@ -157,6 +182,8 @@
     "pdf_failed": "PDF not generated",
     "record_submission": "Record the submission",
     "manual_submission": "OpenEdge sends nothing to the authority: submit the notification on the ACN portal, then record here the date, the time and the protocol number. What was sent is frozen with its fingerprint in the audit trail.",
+    "manual_gdpr": "OpenEdge sends nothing to the data protection authority: fill in the notification on its portal, then record here the date, the time and the protocol number. What was sent is frozen with its fingerprint in the audit trail.",
+    "manual_recipients": "OpenEdge does not write to the recipients: send the notice through your own channels, then record here when and how. What was sent is frozen with its fingerprint in the audit trail.",
     "record_help": "Say when you submitted the notification and the protocol you got. The draft as it is now is frozen (SHA-256) and recorded in the audit trail; it no longer changes.",
     "drill_submit": "Drill: record the simulated submission, without sending anything to the authority.",
     "incomplete_submit": "The draft has required fields missing: record it anyway if you submitted what you had.",
@@ -166,6 +193,7 @@
     "channel": "Channel",
     "channels": {
       "acn_portal": "ACN portal",
+      "garante_portal": "Data protection authority's portal",
       "pec": "Certified e-mail (PEC)",
       "email": "E-mail",
       "phone": "Phone",
@@ -194,6 +222,8 @@
       "subcategory": "Type",
       "root_cause": "Root cause",
       "root_unknown": "Not known yet",
+      "acn_class": "Class in ACN's taxonomy (TC-ACN)",
+      "acn_class_help": "As the ACN portal asks for it. The categories next to it are ENISA's.",
       "handler": "Incident handler",
       "drill": "Drill (clocks run, not counted in the KPIs)"
     },
@@ -216,6 +246,29 @@
       "safety_potential": "Potential impact",
       "safety_actual": "Actual impact",
       "notes": "More on the impact"
+    },
+    "pd": {
+      "title": "Personal data and recipients",
+      "question": "Personal data breach?",
+      "help": "GDPR Art. 33: the breach is notified to the data protection authority within 72 hours, unless a risk to people is unlikely. In that case it is only documented.",
+      "unanswered": "To be answered",
+      "yes": "Yes, with a risk to people",
+      "no_risk": "Yes, but a risk is unlikely",
+      "no": "No",
+      "unknown": "Not known yet",
+      "aware_at": "Data breach known since",
+      "aware_help": "The GDPR's 72 hours count from here. Empty: the time the organization became aware of the incident.",
+      "note": "Which data, whose and how many",
+      "why_no_risk": "Which data and why a risk is unlikely (required)",
+      "consequences": "Likely consequences for the people",
+      "delay": "Reason for the delay",
+      "delay_help": "The GDPR asks for it when the notification is sent after the 72 hours."
+    },
+    "rcp": {
+      "question": "Tell the recipients of the services?",
+      "help": "When the incident can affect the services provided, their recipients are told without undue delay, with what they can do about it: where appropriate and possible, after hearing the CSIRT, or when the authority orders it.",
+      "who": "Whom to tell",
+      "advice": "What they can do to protect themselves"
     },
     "affected": "What is affected",
     "a": {
@@ -315,7 +368,7 @@
     },
     "set": {
       "title": "NIS2 incidents — settings",
-      "help": "The organization's details shown in the notifications, who is warned before the deadlines, the incident team, the taxonomy.",
+      "help": "The organization's details shown in the notifications, the thresholds that make an incident significant, who is warned before the deadlines, the incident team, the taxonomy.",
       "identity": "The NIS2 entity",
       "identity_help": "They appear in every draft notification. The identification code is the one the ACN platform assigned at registration.",
       "legal_name": "Legal name",
@@ -332,6 +385,30 @@
       "contact_email": "Point of contact's e-mail",
       "contact_phone": "Point of contact's phone",
       "language": "Language of the drafts",
+      "csirt": "CSIRT referent and data protection",
+      "csirt_help": "The person who talks to the national CSIRT and sends the notifications, with who stands in: every draft for the CSIRT carries it. The data protection contact goes in the notification to the data protection authority.",
+      "csirt_name": "CSIRT referent",
+      "csirt_email": "Referent's e-mail",
+      "csirt_phone": "Referent's phone",
+      "csirt_substitutes": "Substitutes",
+      "csirt_substitutes_placeholder": "Name, phone; name, phone",
+      "dpo": "Data protection contact (DPO)",
+      "dpo_placeholder": "Name, e-mail, phone",
+      "levels": "When an incident is significant",
+      "levels_help": "ACN asks to define in advance the expected service levels (incident IS-3) and, for essential entities, the parameters of an anomalous access (IS-4). They show next to the question when an incident is assessed.",
+      "levels_list": "Thresholds",
+      "level_kind": "Kind of threshold",
+      "level_service": "Service level",
+      "level_access": "Anomalous access",
+      "level_name": "Service or access",
+      "level_name_service": "Line 1 — production",
+      "level_name_access": "Administrators on the PLCs",
+      "level_measure": "What is measured",
+      "level_measure_service": "Continuous stop",
+      "level_measure_access": "Accesses outside working hours",
+      "level_threshold": "Beyond which threshold",
+      "level_threshold_service": "4 hours",
+      "level_threshold_access": "one, without a work order",
       "alerts": "Deadline warnings",
       "alerts_help": "To the incident team's contacts (or, without any, to the administrators), the given hours before each deadline and when a deadline passes.",
       "alert_hours": "Hours before the deadline (comma-separated)",

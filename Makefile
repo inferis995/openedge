@@ -1,5 +1,5 @@
 .PHONY: forecast-up forecast-down forecast-status forecast-logs forecast-import-model
-.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb restore export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-up-edge vps-down vps-logs vps-status coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli
+.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb backup-full restore restore-test restore-undo restore-list restore-drop-previous restore-full update-rollback export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-compose-file vps-up-edge vps-down vps-logs vps-status preflight preflight-monitoring preflight-vps preflight-vps-monitoring coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli monitoring-test-alert monitoring-check vps-up-monitoring
 
 # ── Version (docs/development/RELEASES.md) ───────────────────────────────────────────────
 # SemVer from the nearest vX.Y.Z tag; an untagged commit reads 3.20.1-315-gabc1234.
@@ -11,53 +11,54 @@ BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 VERSION_PKG = github.com/ralph/industrial-edge-middleware/internal/version
 GO_LDFLAGS  = -s -w -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(BUILD_DATE)
 
-COMPOSE         = docker compose
-COMPOSE_TLS     = docker compose --profile tls
+# The files the installation runs with, whichever they are (VPS, HA, serial).
+COMPOSE         = ./scripts/compose.sh
+COMPOSE_TLS     = $(COMPOSE) --profile tls
 COMPOSE_VPS          = docker compose -f docker-compose.yml -f docker-compose.vps.yml
 COMPOSE_VPS_EDGE     = docker compose -f docker-compose.yml -f docker-compose.vps.yml --profile edge
 COMPOSE_VPS_MON      = docker compose -f docker-compose.yml -f docker-compose.vps.yml --profile monitoring
 COMPOSE_COOLIFY = docker compose -f docker-compose.coolify.yml
-COMPOSE_MONITORING = docker compose --profile monitoring
+COMPOSE_MONITORING = $(COMPOSE) --profile monitoring
 
 ## Create .env from example if missing; auto-generate JWT_SECRET if unset or placeholder
 setup-env:
 	@if [ ! -f .env ]; then \
-		cp .env.example .env; \
+		cp .env.example .env; chmod 600 .env; \
 		echo "[setup] Created .env from .env.example"; \
 	fi
 	@if ! grep -q "^JWT_SECRET=" .env || grep -q "^JWT_SECRET=CHANGE_ME" .env; then \
 		SECRET=$$(openssl rand -hex 32); \
-		grep -v "^JWT_SECRET=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^JWT_SECRET=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "JWT_SECRET=$$SECRET\n" >> .env; \
 		echo "[setup] Generated JWT_SECRET"; \
 	fi
 	@if grep -q "^POSTGRES_PASSWORD=CHANGE_ME" .env; then \
 		PG_PASS=$$(openssl rand -hex 16); \
-		grep -v "^POSTGRES_PASSWORD=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^POSTGRES_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "POSTGRES_PASSWORD=$$PG_PASS\n" >> .env; \
 		echo "[setup] Generated POSTGRES_PASSWORD"; \
 	fi
 	@if grep -q "^MQTT_ADMIN_PASSWORD=CHANGE_ME" .env; then \
 		MQTT_PASS=$$(openssl rand -hex 16); \
-		grep -v "^MQTT_ADMIN_PASSWORD=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^MQTT_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "MQTT_ADMIN_PASSWORD=$$MQTT_PASS\n" >> .env; \
 		echo "[setup] Generated MQTT_ADMIN_PASSWORD"; \
 	fi
 	@if ! grep -q "^GRAFANA_ADMIN_PASSWORD=" .env || grep -q "^GRAFANA_ADMIN_PASSWORD=CHANGE_ME" .env; then \
 		GF_PASS=$$(openssl rand -hex 12); \
-		grep -v "^GRAFANA_ADMIN_PASSWORD=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^GRAFANA_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "GRAFANA_ADMIN_PASSWORD=$$GF_PASS\n" >> .env; \
 		echo "[setup] Generated GRAFANA_ADMIN_PASSWORD"; \
 	fi
 	@if ! grep -q "^ENCRYPTION_KEY=" .env || grep -q "^ENCRYPTION_KEY=CHANGE_ME" .env; then \
 		ENC_KEY=$$(openssl rand -hex 16); \
-		grep -v "^ENCRYPTION_KEY=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^ENCRYPTION_KEY=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "ENCRYPTION_KEY=$$ENC_KEY\n" >> .env; \
 		echo "[setup] Generated ENCRYPTION_KEY (AES-256, exactly 32 bytes)"; \
 	fi
 	@if ! grep -q "^OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env || grep -q "^OPENEDGE_INITIAL_ADMIN_PASSWORD=CHANGE_ME" .env; then \
 		ADMIN_PASS=$$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20); \
-		grep -v "^OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "OPENEDGE_INITIAL_ADMIN_PASSWORD=$$ADMIN_PASS\n" >> .env; \
 		echo "[setup] Generated the initial admin password (shown by 'make start')"; \
 	fi
@@ -135,34 +136,67 @@ export-root-ca:
 	@echo "  macOS:   double-click → Keychain → trust this cert"
 	@echo "  Linux:   sudo cp openedge-root-ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates"
 
-# ── Backup / restore ────────────────────────────────────────────────────────
-## Take a backup right now — runs pg_dump inside the running postgres container.
+# ── Backup / restore (docs/deploy/DISASTER_RECOVERY.md) ──────────────────────
+## Database backup, now, into backups/. Works with core-api stopped too.
 backup-now:
 	./scripts/backup.sh
 
-## Copy the most recent backup to a USB key (autodetected under /media/*).
-##   make backup-to-usb USB=/media/myusb   to override the destination.
+## Everything needed to rebuild this server elsewhere, in one encrypted file:
+## database, .env with its keys, broker users, certificates, Grafana.
+##   make backup-full OUTPUT=/mnt/nas
+backup-full:
+	./scripts/backup-full.sh $(if $(OUTPUT),--output "$(OUTPUT)")
+
+## Copy the newest backups to a USB key (found under /media/* or /mnt/*).
+##   make backup-to-usb USB=/media/myusb   to say which one.
 backup-to-usb:
 	./scripts/backup-to-usb.sh $(USB)
 
-## Restore from a backup file. DESTRUCTIVE — wipes the live database.
-##   make restore BACKUP=./backups/openedge_20250604T030000Z.sql.gz
-##
-## Takes a safety dump of the CURRENT database first, so restoring the wrong
-## file is recoverable.
+## Restore the database from a backup, with the stack running. The current database is
+## replaced only when the restored copy is complete, and is kept until restore-drop-previous.
+##   make restore BACKUP=openedge_industrial_edge_20261224_030000.sql.gz
+##   make restore BACKUP=... IDENTITY=/media/key/age-key.txt     (an encrypted one)
 restore:
-	@: $${BACKUP:?BACKUP is required (path to a .sql.gz from scripts/backup.sh)}
-	./scripts/restore.sh $(BACKUP) --yes-i-have-a-recent-backup
+	@: $${BACKUP:?BACKUP is required: a file, or a name listed by make restore-list}
+	./scripts/restore.sh "$(BACKUP)" --yes-i-have-a-recent-backup $(if $(IDENTITY),--identity "$(IDENTITY)")
 
-# ── Controlled on-prem upgrade ──────────────────────────────────────────────
-## Safe upgrade: snapshot → pull → up -d → health probe. Rolls back path
-## documented; the snapshot file path is printed on success.
+## Does this backup restore? Into a scratch database, checked and deleted.
+restore-test:
+	@: $${BACKUP:?BACKUP is required: a file, or a name listed by make restore-list}
+	./scripts/restore.sh "$(BACKUP)" --test $(if $(IDENTITY),--identity "$(IDENTITY)")
+
+## The backups on this server, those of the web UI included
+restore-list:
+	./scripts/restore.sh --list
+
+## Put back the database the last restore replaced (an earlier one: scripts/restore.sh --help)
+restore-undo:
+	./scripts/restore.sh --undo --yes
+
+## Delete that database, and those of the restores before it, and free their space
+restore-drop-previous:
+	./scripts/restore.sh --drop-previous
+
+## Rebuild this server from a backup-full archive (on an empty machine).
+##   make restore-full BACKUP=openedge-full_....tar.age IDENTITY=/media/key/age-key.txt
+restore-full:
+	@: $${BACKUP:?BACKUP is required: an archive of make backup-full}
+	./scripts/restore-full.sh "$(BACKUP)" $(if $(IDENTITY),--identity "$(IDENTITY)")
+
+# ── Update ───────────────────────────────────────────────────────────────────
+## Backup, new version, checks, and back to the current one if it does not work.
+##   make update TO=v4.0.1   for that version instead of the newest one
+##   make update YES=1       without questions (cron)
 update:
-	./scripts/update-onprem.sh
+	./scripts/update-onprem.sh $(if $(TO),--to "$(TO)") $(if $(YES),--yes)
 
-## Show what an upgrade would change, without applying anything.
+## Show what an update would change, without changing anything.
 update-check:
-	./scripts/update-onprem.sh --check
+	./scripts/update-onprem.sh --check $(if $(TO),--to "$(TO)")
+
+## Go back to the version of before the last update.
+update-rollback:
+	./scripts/update-onprem.sh --rollback $(if $(YES),--yes)
 
 # ── Operator workstation setup ─────────────────────────────────────────────
 ## Configure a Linux PC as an HMI kiosk: browser autostarts in fullscreen.
@@ -177,7 +211,7 @@ kiosk-linux:
 vps-init: setup-env
 	bash deploy/cloud-init.sh
 
-## Refuse to start production with placeholder or missing secrets
+## Is .env fit for production? No placeholder or missing secrets (on-prem and cloud)
 preflight:
 	@bash scripts/preflight.sh
 
@@ -185,8 +219,19 @@ preflight:
 preflight-monitoring:
 	@bash scripts/preflight.sh .env --with-monitoring
 
+preflight-vps:
+	@bash scripts/preflight.sh .env --cloud
+
+preflight-vps-monitoring:
+	@bash scripts/preflight.sh .env --cloud --with-monitoring
+
+# After this every "docker compose ..." here is about the VPS stack, also one
+# written without the files.
+vps-compose-file:
+	@grep -q '^COMPOSE_FILE=' .env || { printf 'COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml\n' >> .env; echo "[vps] COMPOSE_FILE added to .env"; }
+
 ## Start the VPS stack (Traefik + Let's Encrypt + all services)
-vps-up: setup-env preflight
+vps-up: setup-env preflight-vps vps-compose-file
 	$(COMPOSE_VPS) build
 	$(COMPOSE_VPS) up -d
 	@echo ""
@@ -197,15 +242,16 @@ vps-up: setup-env preflight
 ## Start the VPS stack WITH monitoring (Prometheus + Grafana + Loki + exporters).
 ## Grafana is published at grafana.$$PUBLIC_HOST, so it needs its own DNS A
 ## record and a real password — which is why this has its own preflight.
-vps-up-monitoring: setup-env preflight-monitoring
+vps-up-monitoring: setup-env preflight-vps-monitoring vps-compose-file
 	$(COMPOSE_VPS_MON) build
 	$(COMPOSE_VPS_MON) up -d
 	@echo ""
 	@echo "OpenEdge VPS stack + monitoring started."
 	@echo "  Grafana: https://grafana.$$(grep ^PUBLIC_HOST .env 2>/dev/null | cut -d= -f2 || echo 'your-domain')"
+	@bash monitoring/after-up.sh
 
 ## Start the VPS stack + edge (driver-manager on the same VPS — all-in-one cloud)
-vps-up-edge: setup-env preflight
+vps-up-edge: setup-env preflight-vps vps-compose-file
 	$(COMPOSE_VPS_EDGE) build
 	# driver-manager starts each gateway's driver from these images; built
 	# only, never started here (it runs them per gateway).
@@ -299,23 +345,36 @@ forecast-import-model:
 	@echo "Now set TIMESTRAL_MODEL=/models/$(notdir $(abspath $(DIR))) and HF_HUB_OFFLINE=1 in .env, then make forecast-up"
 
 # ── Observability (Prometheus + Grafana + Loki) ──────────────────────────────
-## Start full stack + monitoring (Prometheus, Grafana, AlertManager, Loki + 4 exporters)
+MONITORING_SERVICES = prometheus grafana alertmanager loki alloy postgres-exporter redis-exporter node-exporter mosquitto-exporter
+
+## Start full stack + monitoring (Prometheus, Grafana, Alertmanager, Loki, Alloy + 4 exporters)
 monitoring-up: setup-env
 	$(COMPOSE) --profile drivers --profile monitoring build
 	$(COMPOSE_MONITORING) up -d
 	@echo ""
 	@echo "Monitoring stack started."
-	@echo "  Grafana:      http://localhost:3001  (admin / $$(grep ^GRAFANA_ADMIN_PASSWORD .env 2>/dev/null | cut -d= -f2 || echo admin))"
+	@echo "  Grafana:      http://localhost:3001  (admin / GRAFANA_ADMIN_PASSWORD in .env)"
 	@echo "  Prometheus:   http://localhost:9090"
 	@echo "  AlertManager: http://localhost:9093"
+	@bash monitoring/after-up.sh
 
 ## Stop the monitoring stack (leaves core services running)
+# By name, not "down": with a profile that takes the whole project with it, the
+# plant's database, broker and drivers included.
 monitoring-down:
-	$(COMPOSE_MONITORING) down
+	$(COMPOSE_MONITORING) stop $(MONITORING_SERVICES)
 
 ## Follow monitoring logs
 monitoring-logs:
-	$(COMPOSE_MONITORING) logs -f prometheus grafana alertmanager loki
+	$(COMPOSE_MONITORING) logs -f prometheus grafana alertmanager loki alloy
+
+## Send a test alert through Alertmanager to every configured channel
+monitoring-test-alert:
+	@bash monitoring/test-alert.sh
+
+## Check the monitoring configuration and test every alert rule (needs Docker)
+monitoring-check:
+	@bash monitoring/tests/run.sh
 
 # ── Code quality ─────────────────────────────────────────────────────────────
 ## Run all linters (Go + frontend)
@@ -409,14 +468,24 @@ help:
 	@echo "  make coolify-up-edge Test Coolify compose locally + driver-manager"
 	@echo ""
 	@echo "  ── Backup / Restore ────────────────────────────────────────"
-	@echo "  make backup-now      Take a backup immediately"
-	@echo "  make restore BACKUP=./backups/file.sql.gz"
-	@echo "  make backup-to-usb   Copy latest backup to USB"
-	@echo "  make update          Safe upgrade with rollback"
+	@echo "  make backup-now      Database backup, now"
+	@echo "  make backup-full     Everything needed to rebuild this server, encrypted"
+	@echo "  make backup-to-usb   Copy the newest backups to a USB disk"
+	@echo "  make restore-list    The backups on this server"
+	@echo "  make restore-test BACKUP=<file>  Does it restore? (changes nothing)"
+	@echo "  make restore BACKUP=<file>       Database restore (then restore-undo to go back)"
+	@echo "  make restore-full BACKUP=<file>  Rebuild a new server from a backup-full archive"
+	@echo ""
+	@echo "  ── Update ──────────────────────────────────────────────────"
+	@echo "  make update-check    What an update would change"
+	@echo "  make update          Backup, new version, checks, back by itself if it fails"
+	@echo "  make update-rollback Back to the version of before the last update"
 	@echo ""
 	@echo "  ── Monitoring ──────────────────────────────────────────────"
 	@echo "  make monitoring-up   Start Prometheus + Grafana + Loki"
-	@echo "  make monitoring-down Stop monitoring stack"
+	@echo "  make monitoring-down Stop monitoring stack (the plant keeps running)"
+	@echo "  make monitoring-test-alert  Send a test alert to every channel"
+	@echo "  make monitoring-check       Check configuration and alert rules"
 	@echo ""
 	@echo "  ── CLI ─────────────────────────────────────────────────────"
 	@echo "  make build-cli       Build openedge CLI → bin/openedge"

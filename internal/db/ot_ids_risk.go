@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -27,7 +26,7 @@ import (
 //   - ot_risk_*: scales, the organization's own threats, the risks of
 //     zones and conduits with their countermeasures and acceptance, the
 //     reviews kept for the trend; remediation_actions gains source "risk".
-func MigrateOTIDSRisk(ctx context.Context, db *sql.DB) {
+func MigrateOTIDSRisk(ctx context.Context, db Execer) {
 	for _, q := range otIDSRiskTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: OT IDS/risk migration: %v", err)
@@ -46,7 +45,7 @@ func MigrateOTIDSRisk(ctx context.Context, db *sql.DB) {
 
 // addRemediationSource adds a value to remediation_actions.source keeping
 // the values already allowed, whichever block of the pack migrated first.
-func addRemediationSource(ctx context.Context, db *sql.DB, source string) {
+func addRemediationSource(ctx context.Context, db Execer, source string) {
 	if _, err := db.ExecContext(ctx, `DO $$
 	DECLARE def TEXT; vals TEXT[];
 	BEGIN

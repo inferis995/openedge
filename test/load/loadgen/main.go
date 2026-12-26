@@ -76,6 +76,8 @@ func main() {
 	calcN := flag.Int("calc", 0, "calculated tags reading the first N tags")
 	syncOnly := flag.Bool("sync", false, "time the first namespace sync of the tags (see sync.go) and exit")
 	unbatched := flag.Bool("unbatched", false, "with -sync: publish one message at a time, as before batching")
+	exact := flag.Bool("exact", false, "publish as drivers do and compare every value with the history (see exact.go)")
+	spoolDir := flag.String("spool", "", "with -exact: directory of the drivers' store-and-forward spools")
 	flag.Parse()
 	if *dsn == "" {
 		log.Fatal("-dsn is required")
@@ -102,6 +104,10 @@ func main() {
 	}
 	if *syncOnly {
 		printSync(runSync(ctx, db, org, *tags, *broker, *user, *pass, !*unbatched))
+		return
+	}
+	if *exact {
+		printJSON(runExact(ctx, db, gw, org, *broker, *user, *pass, *spoolDir, *tags, *rate, *conns, *duration, *drainMax))
 		return
 	}
 	res := run(ctx, db, gw, org, *broker, *user, *pass, *tags, *rate, *conns, *duration, *drainMax)

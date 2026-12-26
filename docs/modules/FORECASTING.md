@@ -446,12 +446,13 @@ make forecast-up STACK=vps
 make forecast-status STACK=vps
 ```
 
-Con le immagini già pronte invece della build (consigliato su VPS piccoli):
+Con le immagini di un rilascio invece della build (consigliato su VPS piccoli;
+`OPENEDGE_IMAGE_TAG` nel `.env`, vedi `docker-compose.ghcr.yml`):
 
 ```bash
+grep -q '^FORECASTER_URL=' .env || echo 'FORECASTER_URL=http://forecaster:8000' >> .env
 docker compose -f docker-compose.yml -f docker-compose.vps.yml -f docker-compose.ghcr.yml \
-  --profile forecast pull forecaster
-make forecast-up STACK=vps
+  --profile forecast up -d
 ```
 
 ### Coolify

@@ -4,12 +4,12 @@
       "incidents": "Incidenti NIS2",
       "settings": "Incidenti NIS2",
       "hint": {
-        "incidents": "Incidenti con le scadenze di notifica: pre-notifica 24 h, notifica 72 h, relazione finale entro un mese",
+        "incidents": "Incidenti con le scadenze di notifica: 24 h, 72 h, relazioni mensili e finale, Garante privacy",
         "settings": "Dati dell'organizzazione per le notifiche, soglie e canali degli avvisi, team incidenti, tassonomia"
       }
     },
     "title": "Incidenti NIS2",
-    "help": "Registro degli incidenti con il calendario di notifica dell'art. 23 NIS2 e dell'art. 25 D.Lgs. 138/2024, calcolato da quando l'organizzazione ne è venuta a conoscenza. Le comunicazioni si inviano a mano sul portale ACN: qui si preparano e si registrano.",
+    "help": "Registro degli incidenti con il calendario di notifica dell'art. 23 NIS2 e dell'art. 25 D.Lgs. 138/2024, calcolato da quando l'organizzazione ne è venuta a conoscenza. Le comunicazioni si inviano a mano (portale ACN, portale del Garante, avviso ai destinatari): qui si preparano e si registrano.",
     "pick_org": "Scegli un'organizzazione.",
     "no_access": "Incidenti non accessibili",
     "no_access_help": "Gli incidenti sono visibili agli utenti dell'organizzazione e al suo team incidenti. Un valutatore assegnato vi accede solo se l'organizzazione lo aggiunge al team.",
@@ -23,7 +23,7 @@
     "delete_failed": "Incidente non eliminato",
     "delete_title": "Eliminare l'incidente?",
     "delete_help": "Solo un incidente senza comunicazioni registrate si elimina. Un incidente registrato per errore si può anche archiviare come «non è un incidente».",
-    "identity_missing": "Mancano dati dell'organizzazione richiesti nelle notifiche (tipo di soggetto, codice ACN, contatto).",
+    "identity_missing": "Mancano dati dell'organizzazione richiesti nelle notifiche (tipo di soggetto, codice ACN, contatto, referente CSIRT).",
     "identity_fix": "Completali",
     "kpi": {
       "open": "Aperti",
@@ -69,6 +69,7 @@
     },
     "status_to": "Stato: {{status}}",
     "status_note_help": "Una nota per la cronologia (facoltativa).",
+    "close_owed": "Restano da inviare: {{list}}. Chiudere l'incidente non le annulla: i promemoria continuano finché non le registri.",
     "dismiss_help": "Spiega perché non è un incidente: resta nella cronologia.",
     "severity": {
       "low": "Bassa",
@@ -82,9 +83,11 @@
       "not_significant": "Non significativo",
       "help": "Rispondi ai criteri: l'aiuto suggerisce, la decisione è di chi gestisce l'incidente e resta registrata con il nome e la motivazione. Mentre si valuta il conto alla rovescia continua.",
       "group_directive": "Direttiva (UE) 2022/2555, art. 23(3)",
-      "group_acn": "Incidenti significativi di base ACN (da verificare sul testo vigente)",
+      "group_acn": "Incidenti significativi di base ACN (determinazione 379907/2025)",
       "group_ir2690": "Reg. di esecuzione (UE) 2024/2690 — solo come guida",
       "guidance": "guida",
+      "no_levels": "Nessun livello atteso definito: senza, la risposta dipende da chi valuta.",
+      "set_levels": "Definiscili nelle impostazioni",
       "suggestion": "Suggerimento",
       "verdict_significant": "probabilmente significativo",
       "verdict_not_significant": "probabilmente non significativo",
@@ -106,31 +109,52 @@
     "to_verify": "da verificare",
     "undecided_banner": "La significatività non è ancora stata decisa: le scadenze sono comunque calcolate dal momento della presa di conoscenza.",
     "assess_now": "Valuta ora",
+    "personal_data_banner": "Sono coinvolti dati personali? Se sì, la notifica al Garante scade 72 ore dopo che l'organizzazione lo ha saputo, anche per un incidente non significativo per NIS2.",
+    "answer_now": "Rispondi",
     "deadlines": "Scadenze di notifica",
-    "from_awareness": "dalla presa di conoscenza, art. 23(4) NIS2",
+    "from_awareness": "dalla presa di conoscenza, art. 23(4) NIS2 e art. 25 D.Lgs. 138/2024",
     "no_deadlines": "Nessuna scadenza: l'incidente è stato valutato non significativo o archiviato.",
-    "if_needed": "se richiesta",
+    "if": {
+      "intermediate": "se richiesta",
+      "progress": "se ancora in corso",
+      "gdpr": "se ci sono dati personali",
+      "recipients": "se riguarda chi usa i servizi",
+      "early_warning": "da valutare",
+      "notification": "da valutare",
+      "final": "da valutare"
+    },
+    "months_tally": "Ogni mese: {{sent}} inviate, {{missed}} mancate",
+    "without_delay": "senza ingiustificato ritardo",
+    "condition_help": {
+      "gdpr": "Da inviare solo se la violazione riguarda dati personali: indicalo nei dettagli.",
+      "recipients": "Da inviare solo se l'incidente può avere effetti sui servizi che ricevono: indicalo nei dettagli."
+    },
     "estimate": "stima",
     "sent_at": "Inviata il {{time}}",
     "overdue_by": "scaduta da {{time}}",
     "basis_waiting": {
       "intermediate": "Solo su richiesta del CSIRT",
       "final": "Un mese dopo la fine della gestione",
-      "progress": "—"
+      "progress": "—",
+      "recipients": "Senza ingiustificato ritardo"
     },
     "stage": {
       "early_warning": "Pre-notifica (24 h)",
       "notification": "Notifica (72 h)",
       "intermediate": "Relazione intermedia",
-      "progress": "Relazione sui progressi",
-      "final": "Relazione finale"
+      "progress": "Relazione mensile sui progressi",
+      "final": "Relazione finale",
+      "gdpr": "Notifica al Garante privacy (72 h)",
+      "recipients": "Avviso ai destinatari dei servizi"
     },
     "stage_short": {
       "early_warning": "24 h",
       "notification": "72 h",
       "intermediate": "Interm.",
-      "progress": "Progressi",
-      "final": "Finale"
+      "progress": "Mensile",
+      "final": "Finale",
+      "gdpr": "Garante",
+      "recipients": "Destinatari"
     },
     "state": {
       "pending": "da inviare",
@@ -138,7 +162,8 @@
       "met": "inviata in tempo",
       "late": "inviata in ritardo",
       "waiting": "in attesa",
-      "condition": "se ancora in corso"
+      "to_send": "da inviare senza ritardo",
+      "condition": "da valutare"
     },
     "send_now": "Cosa inviare ora",
     "due": "Scadenza",
@@ -157,6 +182,8 @@
     "pdf_failed": "PDF non generato",
     "record_submission": "Registra l'invio",
     "manual_submission": "OpenEdge non invia nulla all'autorità: invia la comunicazione sul portale ACN, poi registra qui data, ora e numero di protocollo. Il contenuto inviato viene congelato con la sua impronta nell'audit trail.",
+    "manual_gdpr": "OpenEdge non invia nulla al Garante: compila la notifica sul portale del Garante per la protezione dei dati personali, poi registra qui data, ora e protocollo. Il contenuto inviato viene congelato con la sua impronta nell'audit trail.",
+    "manual_recipients": "OpenEdge non scrive ai destinatari: invia l'avviso con i tuoi canali, poi registra qui quando e come. Il contenuto inviato viene congelato con la sua impronta nell'audit trail.",
     "record_help": "Indica quando hai inviato la comunicazione e il protocollo ricevuto. La bozza com'è ora viene congelata (SHA-256) e registrata nell'audit trail; non si modifica più.",
     "drill_submit": "Esercitazione: registra l'invio simulato, senza inviare nulla all'autorità.",
     "incomplete_submit": "La bozza ha campi richiesti mancanti: registra comunque se hai inviato quello che avevi.",
@@ -166,6 +193,7 @@
     "channel": "Canale",
     "channels": {
       "acn_portal": "Portale ACN",
+      "garante_portal": "Portale del Garante",
       "pec": "PEC",
       "email": "E-mail",
       "phone": "Telefono",
@@ -194,6 +222,8 @@
       "subcategory": "Tipo",
       "root_cause": "Causa",
       "root_unknown": "Non ancora nota",
+      "acn_class": "Classe nella tassonomia ACN (TC-ACN)",
+      "acn_class_help": "Come la chiede il portale ACN. Le categorie qui accanto sono quelle ENISA.",
       "handler": "Responsabile della gestione",
       "drill": "Esercitazione (i tempi scorrono, non conta negli indicatori)"
     },
@@ -216,6 +246,29 @@
       "safety_potential": "Impatto potenziale",
       "safety_actual": "Impatto effettivo",
       "notes": "Altro sull'impatto"
+    },
+    "pd": {
+      "title": "Dati personali e destinatari",
+      "question": "Violazione di dati personali?",
+      "help": "GDPR art. 33: la violazione si notifica al Garante entro 72 ore, salvo che sia improbabile un rischio per le persone. In quel caso si documenta soltanto.",
+      "unanswered": "Da indicare",
+      "yes": "Sì, con un rischio per le persone",
+      "no_risk": "Sì, ma un rischio è improbabile",
+      "no": "No",
+      "unknown": "Non so ancora",
+      "aware_at": "Violazione dei dati nota dal",
+      "aware_help": "Da qui contano le 72 ore del GDPR. Vuoto: la stessa ora in cui l'organizzazione è venuta a conoscenza dell'incidente.",
+      "note": "Quali dati, di chi e quanti",
+      "why_no_risk": "Quali dati e perché un rischio è improbabile (obbligatorio)",
+      "consequences": "Conseguenze probabili per le persone",
+      "delay": "Motivo del ritardo",
+      "delay_help": "Il GDPR lo chiede quando la notifica parte dopo le 72 ore."
+    },
+    "rcp": {
+      "question": "Avvisare chi riceve i servizi?",
+      "help": "Se l'incidente può avere effetti sulla fornitura dei servizi, i destinatari si avvisano senza ingiustificato ritardo, con quello che possono fare: se opportuno e possibile, e sentito prima il CSIRT Italia, o quando lo ordina l'ACN.",
+      "who": "Chi avvisare",
+      "advice": "Cosa possono fare per proteggersi"
     },
     "affected": "Cosa è coinvolto",
     "a": {
@@ -315,7 +368,7 @@
     },
     "set": {
       "title": "Incidenti NIS2 — impostazioni",
-      "help": "I dati dell'organizzazione che compaiono nelle notifiche, chi viene avvisato prima delle scadenze, il team incidenti, la tassonomia.",
+      "help": "I dati dell'organizzazione che compaiono nelle notifiche, le soglie che rendono significativo un incidente, chi viene avvisato prima delle scadenze, il team incidenti, la tassonomia.",
       "identity": "Il soggetto NIS2",
       "identity_help": "Compaiono in ogni bozza di notifica. Il codice identificativo è quello assegnato dalla piattaforma ACN alla registrazione.",
       "legal_name": "Denominazione",
@@ -332,6 +385,30 @@
       "contact_email": "E-mail del punto di contatto",
       "contact_phone": "Telefono del punto di contatto",
       "language": "Lingua delle bozze",
+      "csirt": "Referente CSIRT e protezione dei dati",
+      "csirt_help": "La persona che parla con il CSIRT Italia e invia le notifiche, con chi la sostituisce: ogni bozza per il CSIRT la riporta. Il contatto per la protezione dei dati compare nella notifica al Garante.",
+      "csirt_name": "Referente CSIRT",
+      "csirt_email": "E-mail del referente",
+      "csirt_phone": "Telefono del referente",
+      "csirt_substitutes": "Sostituti",
+      "csirt_substitutes_placeholder": "Nome, telefono; nome, telefono",
+      "dpo": "Contatto per la protezione dei dati (DPO)",
+      "dpo_placeholder": "Nome, e-mail, telefono",
+      "levels": "Quando un incidente è significativo",
+      "levels_help": "ACN chiede di definire in anticipo i livelli di servizio attesi (incidente IS-3) e, per i soggetti essenziali, i parametri di un accesso anomalo (IS-4). Compaiono accanto alla domanda quando si valuta un incidente.",
+      "levels_list": "Soglie",
+      "level_kind": "Tipo di soglia",
+      "level_service": "Livello di servizio",
+      "level_access": "Accesso anomalo",
+      "level_name": "Servizio o accesso",
+      "level_name_service": "Linea 1 — produzione",
+      "level_name_access": "Amministratori sui PLC",
+      "level_measure": "Cosa si misura",
+      "level_measure_service": "Fermo continuato",
+      "level_measure_access": "Accessi fuori orario",
+      "level_threshold": "Oltre quale soglia",
+      "level_threshold_service": "4 ore",
+      "level_threshold_access": "uno, senza un ordine di lavoro",
       "alerts": "Avvisi di scadenza",
       "alerts_help": "Ai contatti del team incidenti (o, senza, agli amministratori), alle ore indicate prima di ogni scadenza e quando una scadenza passa.",
       "alert_hours": "Ore prima della scadenza (separate da virgola)",

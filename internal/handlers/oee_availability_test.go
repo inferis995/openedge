@@ -38,12 +38,12 @@ func TestValuesAvailabilityGraceForSlowReporters(t *testing.T) {
 func TestValuesAvailabilityOverdueSilenceIsDowntime(t *testing.T) {
 	start := availEnd.Add(-time.Hour)
 	tags := []bandTagWindow{
-		{Readings: 4, InBand: 4},
+		{Covered: 3600, InBand: 3600},
 		// Every 30 min, but nothing for 3 h.
 		{LastBefore: at(3 * time.Hour), LastInBand: true, MedianGap: 30 * time.Minute},
 	}
 	if a, _, _ := valuesAvailability(tags, start, availEnd); a != 50 {
-		t.Errorf("availability %.1f, want 50 (the silent tag at the others' rate)", a)
+		t.Errorf("availability %.1f, want 50 (the silent tag weighs as the others)", a)
 	}
 	// No gap known (one reading ever): no grace.
 	tags[1].MedianGap = 0
@@ -115,6 +115,31 @@ func TestValuesAvailabilityThirtyMinuteReporterAgainstPostgres(t *testing.T) {
 	end := time.Date(2026, 11, 15, 3, 50, 0, 0, time.UTC)
 	if a, _, _ := h.computeAvailability(ctx, end.Add(-time.Hour), end, &cfg); a >= 100 || a <= 0 {
 		t.Errorf("overdue tag: availability %.1f, want between 0 and 100", a)
+	}
+
+	// Both unreachable from 20:20 on, each with the one row that says so: the
+	// hour in which it began is two thirds gone, the next ones all of it.
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO tags (gateway_id, alias) VALUES (1, 'In marcia');
+		INSERT INTO tag_history (time, tag_id, value) SELECT ts, 3, 1
+			FROM generate_series('2026-11-14T00:00:00Z'::timestamptz, '2026-11-14T20:19:00Z', interval '1 min') ts;
+		INSERT INTO tag_history (time, tag_id, value) SELECT '2026-11-14T20:20:00Z', id, NULL FROM tags;
+		DELETE FROM tag_history WHERE value IS NOT NULL AND time > '2026-11-14T20:20:00Z' AND time < '2026-11-14T22:45:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	withTag := cfg
+	withTag.RunTimeTagID = 3
+	for _, c := range []struct {
+		hour int
+		want float64
+	}{{20, 100}, {21, 100. / 3}, {22, 0}} {
+		end := time.Date(2026, 11, 14, c.hour, 0, 0, 0, time.UTC)
+		if a, src, _ := h.computeAvailability(ctx, end.Add(-time.Hour), end, &cfg); math.Abs(a-c.want) > 0.01 || src != "values" {
+			t.Errorf("hour ending %d, by the values: %.1f (%s), want %.1f", c.hour, a, src, c.want)
+		}
+		if a, src, _ := h.computeAvailability(ctx, end.Add(-time.Hour), end, &withTag); math.Abs(a-c.want) > 0.01 || src != "tag" {
+			t.Errorf("hour ending %d, by the running tag: %.1f (%s), want %.1f", c.hour, a, src, c.want)
+		}
 	}
 }
 

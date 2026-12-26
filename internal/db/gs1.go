@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -10,7 +9,7 @@ import (
 // company prefix and the resolver its Digital Link QR codes point to. The
 // GTIN of an article and the dates of a lot are added with their tables
 // (MigrateCustomFields, MigrateMES). Idempotent.
-func MigrateGS1(ctx context.Context, db *sql.DB) {
+func MigrateGS1(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS gs1_settings (
 			org_id         INT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,

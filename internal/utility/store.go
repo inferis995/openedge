@@ -364,6 +364,21 @@ func (a *ArrivalTracker) Observe(id int, ts int64) {
 	a.m.Store(id, Arrival{At: time.Now(), Source: src})
 }
 
+// Kept records a value the broker had kept: when it first arrived is not
+// known, and it says less than anything seen arriving. It counts as arrived at
+// the time it carries, never later than now.
+func (a *ArrivalTracker) Kept(id int, ts int64) {
+	if a == nil || ts <= 0 {
+		return
+	}
+	src := time.UnixMilli(ts)
+	at := src
+	if now := time.Now(); at.After(now) {
+		at = now
+	}
+	a.m.LoadOrStore(id, Arrival{At: at, Source: src})
+}
+
 // Get is a tag's last arrival.
 func (a *ArrivalTracker) Get(id int) (Arrival, bool) {
 	if a == nil {

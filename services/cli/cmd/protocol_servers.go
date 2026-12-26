@@ -1,8 +1,20 @@
 package cmd
 
 import (
+	"encoding/json"
+
 	"github.com/spf13/cobra"
 )
+
+// together is one JSON object of several answers, each under its name.
+func together(answers map[string]string) (string, error) {
+	out := make(map[string]json.RawMessage, len(answers))
+	for name, text := range answers {
+		out[name] = json.RawMessage(text)
+	}
+	b, err := json.Marshal(out)
+	return string(b), err
+}
 
 // OpenEdge as a BACnet/IP device and an OPC UA server for other supervisors
 // (docs/modules/PROTOCOL_SERVERS.md). The CLI and MCP read: status, settings,
@@ -69,7 +81,8 @@ func (s *mcpServer) protocolServerTool(name string, _ map[string]interface{}) (s
 		if err != nil {
 			return "", true, err
 		}
-		return "{\"status\": " + status + ", \"settings\": " + settings + "}", true, nil
+		out, err := together(map[string]string{"status": status, "settings": settings})
+		return out, true, err
 	case "list_protocol_server_points":
 		out, err := s.toolGet("/api/protocol-servers/points")
 		return out, true, err

@@ -13,10 +13,8 @@ import (
 
 // smtpDialTimeout bounds the TCP connect + TLS handshake, and smtpSessionTimeout
 // the whole SMTP conversation when the caller's context has no deadline.
-// Without them a firewalled relay (packets dropped, no RST) parks the send for
-// minutes: the dispatcher walks its channels sequentially inside one goroutine,
-// so a hung email delays — or with its 30 s ctx cancels — Telegram, Slack,
-// Teams and PagerDuty for the same alarm.
+// Without them a firewalled relay (packets dropped, no RST) parks the send, and
+// the channel's worker with it, for minutes.
 const (
 	smtpDialTimeout    = 10 * time.Second
 	smtpSessionTimeout = 30 * time.Second
@@ -73,17 +71,17 @@ func (c *emailChannel) Send(ctx context.Context, e *Event) error {
 		strings.ToUpper(e.Severity), strings.ToUpper(e.Status), e.TagAlias)
 	body := renderText(*e)
 
-	msg := fmt.Sprintf(
-		"From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		c.from, strings.Join(c.to, ", "), subject, body,
-	)
+	msg, err := buildMIME(c.from, c.to, subject, body, nil, time.Now())
+	if err != nil {
+		return err
+	}
 
 	addr := fmt.Sprintf("%s:%d", c.host, c.port)
 	auth := smtp.PlainAuth("", c.username, c.password, c.host)
 
 	// Both paths go through sendSMTP: net/smtp.SendMail has no timeout and no
 	// context, so we dial ourselves and put a deadline on the socket.
-	return c.sendSMTP(ctx, addr, auth, []byte(msg))
+	return c.sendSMTP(ctx, addr, auth, msg)
 }
 
 // dial opens the transport to the relay, honouring ctx and a hard dial
@@ -172,7 +170,10 @@ func (c *emailChannel) sendSMTP(ctx context.Context, addr string, auth smtp.Auth
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return client.Quit()
+	// The relay has taken the message: how the goodbye goes changes nothing,
+	// and calling it a failure would send the same alarm again.
+	_ = client.Quit()
+	return nil
 }
 
 func renderText(e Event) string {

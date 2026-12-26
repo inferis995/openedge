@@ -1,8 +1,269 @@
-groups:
-  - name: openedge.critical
-    rules:
+# Alert rules. Each one:
+#   - reads metrics that the shipped exporters really export
+#     (test/config/monitoring_test.go checks the names, monitoring/tests/ the
+#     behavior: `make monitoring-check`);
+#   - has severity "critical" (the plant is losing data or control: act now) or
+#     "warning" (act today);
+#   - points to its section of docs/deploy/MONITORING.md, which says what to do.
+#
+# A process that answers is not a service that works: an exporter goes on
+# answering 200 while its database is down, so `up` says only that the exporter
+# is alive. The rules on Postgres, Redis and the broker read what the exporter
+# found behind it (pg_up, redis_up, the broker's own clock).
 
-      # API down
+groups:
+  # ── The server ──────────────────────────────────────────────────────────────
+  - name: openedge.host
+    rules:
+      # Every real disk, not only "/": Docker's data is often on its own.
+      - alert: DiskSpaceLow
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|iso9660|vfat"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|iso9660|vfat"} < 0.15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk space below 15% on {{ $labels.mountpoint }}"
+          description: "{{ $value | humanizePercentage }} of {{ $labels.mountpoint }} ({{ $labels.device }}) is free. When it is full the database stops and history is lost."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#diskspacelow"
+
+      - alert: DiskSpaceCritical
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|iso9660|vfat"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|iso9660|vfat"} < 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk almost full on {{ $labels.mountpoint }}: below 5%"
+          description: "{{ $value | humanizePercentage }} of {{ $labels.mountpoint }} ({{ $labels.device }}) is free. PostgreSQL is about to stop: free space now."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#diskspacecritical"
+
+      # Only where less than 40% is left, and while it goes on: an update or a
+      # restore takes several GB at once, and over six hours that is a trend.
+      - alert: DiskWillFillSoon
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|iso9660|vfat"}[6h], 4 * 24 * 3600) < 0
+          and predict_linear(node_filesystem_avail_bytes[30m], 4 * 24 * 3600) < 0
+          and node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.40
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The disk {{ $labels.mountpoint }} will be full within 4 days"
+          description: "At the rate of the last 6 hours {{ $labels.mountpoint }} ({{ $labels.device }}) fills up within 4 days."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#diskwillfillsoon"
+
+      - alert: DiskInodesLow
+        expr: |
+          node_filesystem_files_free{fstype!~"tmpfs|ramfs|overlay|squashfs|iso9660|vfat"}
+            / (node_filesystem_files{fstype!~"tmpfs|ramfs|overlay|squashfs|iso9660|vfat"} > 0) < 0.10
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Few free inodes on {{ $labels.mountpoint }}"
+          description: "Only {{ $value | humanizePercentage }} of the inodes of {{ $labels.mountpoint }} are free: no new file can be created when they run out, even with free space."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#diskinodeslow"
+
+      - alert: HighMemoryUsage
+        expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory usage above 90%"
+          description: "{{ $value | humanizePercentage }} of the server's memory is in use. Above it the system starts killing processes."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#highmemoryusage"
+
+      # The kernel's own answer. maxerror grows until it reaches 16 s on a clock
+      # nobody corrects, so the second condition spares a server whose NTP client
+      # is working without telling the kernel.
+      - alert: ClockNotSynchronised
+        expr: max_over_time(node_timex_sync_status[15m]) == 0 and node_timex_maxerror_seconds >= 16
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The server's clock is not synchronised"
+          description: "Nothing corrects this server's clock: the times of alarms, history and audit trail drift away from the real time."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#clocknotsynchronised"
+
+  # ── PostgreSQL and Redis ────────────────────────────────────────────────────
+  - name: openedge.database
+    rules:
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL is down"
+          description: "The database has not answered for over a minute: nobody can log in and the plant's values are not reaching the history."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#postgresdown"
+
+      - alert: DBConnectionsHigh
+        expr: |
+          sum by (server) (pg_stat_activity_count)
+            / on (server) (pg_settings_max_connections - pg_settings_superuser_reserved_connections) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL connections near the limit"
+          description: "{{ $value | humanizePercentage }} of the connections PostgreSQL accepts are taken. At 100% every service that needs one more stops working."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#dbconnectionshigh"
+
+      # An open transaction holds back vacuum and keeps its locks. An hour is a
+      # lot for a statement; ten minutes is a lot for a transaction doing nothing.
+      # Not for a backup: one session holds the locks of the dump until its end.
+      - alert: LongTransaction
+        expr: |
+          max by (datname, usename, application_name, state) (
+            pg_stat_activity_max_tx_duration{state=~"idle in transaction.*", application_name!="openedge-backup-dump"}) > 600
+          or
+          max by (datname, usename, application_name, state) (
+            pg_stat_activity_max_tx_duration{state="active", usename!="", application_name!~"pg_dump.*|openedge-backup.*|.*Policy.*"}) > 3600
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A database transaction has been open for {{ $value | humanizeDuration }}"
+          description: "User {{ $labels.usename }}, application \"{{ $labels.application_name }}\", state \"{{ $labels.state }}\": it holds locks and stops the cleanup of the tables."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#longtransaction"
+
+      # TimescaleDB's own jobs: compression, retention, continuous aggregates.
+      # Nothing else reports them, and the disk grows until it is full.
+      - alert: TimescaleJobFailing
+        expr: openedge_pg_job_last_run_failed == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TimescaleDB job failing: {{ $labels.job_name }} on {{ $labels.hypertable }}"
+          description: "Job {{ $labels.job_id }} ({{ $labels.job_name }} on {{ $labels.hypertable }}) fails. Without compression and retention the disk fills up; without refresh the hourly trends stop."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#timescalejobfailing"
+
+      # Not failing and not running either: only the date of the last success tells.
+      - alert: TimescaleJobNotRunning
+        expr: |
+          openedge_pg_job_last_success_timestamp_seconds > 0
+          and time() - openedge_pg_job_last_success_timestamp_seconds
+            > 3 * openedge_pg_job_schedule_interval_seconds + 6 * 3600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TimescaleDB job not running: {{ $labels.job_name }} on {{ $labels.hypertable }}"
+          description: "Job {{ $labels.job_id }} ({{ $labels.job_name }} on {{ $labels.hypertable }}) reports no error, but has not completed for three of its intervals."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#timescalejobnotrunning"
+
+      # Active/standby pairs only (docs/deploy/HIGH_AVAILABILITY.md): a primary
+      # that has the replication login and no standby attached, or a standby that
+      # receives nothing. A single server has neither.
+      - alert: ReplicationBroken
+        expr: |
+          (openedge_pg_replication_expected == 1 and openedge_pg_replication_is_standby == 0
+            and openedge_pg_replication_streaming_standbys == 0)
+          or
+          (openedge_pg_replication_is_standby == 1 and openedge_pg_replication_receiving == 0)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The standby is not following the primary"
+          description: "The replica of the database has stopped. The plant works, but if this server dies now, everything since then is lost."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#replicationbroken"
+
+      # 1 GB is half of what the primary keeps for a late standby (wal_keep_size
+      # in docker-compose.ha.yml): beyond 2 GB it has to be rebuilt.
+      - alert: ReplicationLag
+        expr: openedge_pg_replication_lag_seconds > 60 or openedge_pg_replication_lag_bytes > 1e9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The standby is behind the primary"
+          description: "The standby has not caught up for 5 minutes: a failover now would lose the latest data."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#replicationlag"
+
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is down"
+          description: "Live values, gateway states and sessions are not available: the pages show stale data."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#redisdown"
+
+      - alert: RedisEvictingKeys
+        expr: rate(redis_evicted_keys_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis is discarding keys: its memory is full"
+          description: "Redis is out of memory and throws away live values ({{ $value | humanize }} keys/s)."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#redisevictingkeys"
+
+  # ── MQTT broker ─────────────────────────────────────────────────────────────
+  - name: openedge.broker
+    rules:
+      # The exporter goes on serving the last values it saw, so a broker that is
+      # gone looks like one whose uptime has stopped. The second half covers an
+      # exporter started after the broker died, which has no values at all.
+      - alert: MQTTBrokerDown
+        expr: |
+          changes(broker_uptime[2m]) == 0
+          or (absent(broker_uptime) and on () openedge_mqtt_connected == 0)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The MQTT broker (Mosquitto) is down"
+          description: "The broker has sent nothing for 3 minutes: no value, alarm or command goes through."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#mqttbrokerdown"
+
+      - alert: MQTTMessagesDropped
+        expr: increase(broker_publish_messages_dropped[10m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The MQTT broker is discarding messages"
+          description: "{{ $value | humanize }} messages dropped in 10 minutes: a client does not keep up, or is away and its queue is full. If it is the historian, those values are lost."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#mqttmessagesdropped"
+
+      # What the broker holds: the last value of every topic (1 KB a tag) and the
+      # queues of the clients that are away, 30 MB each when full.
+      - alert: MQTTBrokerMemoryHigh
+        expr: broker_heap_current > 200e6
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The MQTT broker is using a lot of memory"
+          description: "{{ $value | humanize1024 }}B in use. At MOSQUITTO_MEM_LIMIT the kernel stops the broker, for everybody. Usually clients with a persistent session that are away: their values wait here."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#mqttbrokermemoryhigh"
+
+      # Distinct from MQTTBrokerDown: the broker can be perfectly healthy while
+      # this service is refused — wrong credentials after a rotation, or an ACL
+      # that no longer matches.
+      - alert: CoreAPIDisconnectedFromBroker
+        expr: openedge_mqtt_connected == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "core-api is not connected to the MQTT broker"
+          description: "Alarms do not reach the operators and commands do not leave. If the broker is up, it is refusing this service: check credentials and ACLs."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#coreapidisconnectedfrombroker"
+
+  # ── core-api ────────────────────────────────────────────────────────────────
+  - name: openedge.api
+    rules:
       - alert: CoreAPIDown
         expr: up{job="openedge-api"} == 0
         for: 1m
@@ -10,115 +271,245 @@ groups:
           severity: critical
         annotations:
           summary: "OpenEdge API is down"
-          description: "core-api has been unreachable for more than 1 minute."
+          description: "core-api has not answered for over a minute: no web pages, alarms or notifications from the application."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#coreapidown"
 
-      # API high latency
+      # /ready and /health/ha answer 503 on purpose (a standby, a check).
+      - alert: APIErrors
+        expr: |
+          sum(rate(openedge_http_requests_total{status=~"5..", path!~"/ready|/health.*"}[5m]))
+            / sum(rate(openedge_http_requests_total{path!~"/ready|/health.*|/metrics"}[5m])) > 0.05
+          and sum(rate(openedge_http_requests_total{status=~"5..", path!~"/ready|/health.*"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The API is answering with errors"
+          description: "{{ $value | humanizePercentage }} of the requests of the last 5 minutes failed with a server error."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#apierrors"
+
+      # Without the routes that are slow by nature: live connections (measured
+      # until they close), backups, exports and reports.
       - alert: APIHighLatency
-        expr: histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m])) > 2
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(openedge_http_request_duration_seconds_bucket{path!~"/ready|/health.*|/metrics|.*(/ws/|stream|backup|restore|export|import|report|mcp).*"}[5m]))) > 2
+          and on () sum(rate(openedge_http_request_duration_seconds_count{path!~"/ready|/health.*|/metrics"}[5m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The API is slow"
+          description: "One request in a hundred takes more than {{ $value | humanizeDuration }}."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#apihighlatency"
+
+      # A service that crashes and is restarted by Docker is up most of the time.
+      - alert: ServiceRestarting
+        expr: |
+          changes(process_start_time_seconds{job=~"openedge-api|historian"}[30m]) > 2
+          or changes(pg_postmaster_start_time_seconds[30m]) > 2
+          or resets(redis_uptime_in_seconds[30m]) > 2
+          or resets(broker_uptime[30m]) > 2
+        labels:
+          severity: critical
+        annotations:
+          summary: "A service keeps restarting: {{ $labels.job }}"
+          description: "{{ $labels.job }} restarted {{ $value }} times in 30 minutes. Its log says why."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#servicerestarting"
+
+      # While it is so core-api shows data and takes no changes; it tries again
+      # by itself. Not a standby, nor an upgrade that takes its time.
+      - alert: SchemaIncomplete
+        expr: openedge_schema_ready == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The upgrade of the database is not complete"
+          description: "Changes are refused until it is. Settings → Diagnostics says which statements failed and why."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#schemaincomplete"
+
+      # The second half sees the first one, which has no earlier sample to be an
+      # increase of: two minutes before there was no counter, and core-api was
+      # being watched or was not running yet. Without that, everything counted
+      # since its last start would be news each time Prometheus comes back.
+      - alert: AuditRecordsNotStored
+        expr: |
+          increase(openedge_audit_write_failures_total[1h]) > 0
+          or max_over_time((openedge_audit_write_failures_total > 0 unless openedge_audit_write_failures_total offset 2m
+            and on (job, instance) (process_start_time_seconds offset 2m or time() - process_start_time_seconds < 120))[1h:1m])
+        labels:
+          severity: critical
+        annotations:
+          summary: "The audit trail is missing records"
+          description: "{{ $value | humanize }} records were not stored in the last hour. They are complete in core-api's log: save it before it is rotated away."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#auditrecordsnotstored"
+
+      # OpenEdge's own notifications (email, Telegram, Teams…), the ones that
+      # carry the plant's alarms: not the ones Alertmanager sends.
+      - alert: NotificationsNotDelivered
+        expr: |
+          sum by (channel) (increase(openedge_notifications_total{result=~"failed|dropped"}[1h])) > 0
+          or sum by (channel) (max_over_time((openedge_notifications_total{result=~"failed|dropped"} > 0 unless openedge_notifications_total offset 2m
+            and on (job, instance) (process_start_time_seconds offset 2m or time() - process_start_time_seconds < 120))[1h:1m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alarm notifications were not delivered: {{ $labels.channel }}"
+          description: "{{ $value | humanize }} notifications of the last hour were given up. Settings → System → Notifications says why."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#notificationsnotdelivered"
+
+      - alert: NotificationsWaiting
+        expr: openedge_notifications_pending > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alarm notifications are waiting: {{ $labels.channel }}"
+          description: "{{ $value | humanize }} notifications have been waiting for 15 minutes. They are tried again for four hours, then given up."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#notificationswaiting"
+
+      - alert: LiveValuesDropped
+        expr: rate(openedge_live_values_dropped_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Live pages are behind the plant"
+          description: "core-api leaves out {{ $value | humanize }} live values per second: more arrive than it can handle. The history is complete."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#livevaluesdropped"
+
+      - alert: InternalErrorRecovered
+        expr: |
+          sum by (where) (increase(openedge_panics_recovered_total[1h])) > 0
+          or sum by (where) (max_over_time((openedge_panics_recovered_total > 0 unless openedge_panics_recovered_total offset 2m
+            and on (job, instance) (process_start_time_seconds offset 2m or time() - process_start_time_seconds < 120))[1h:1m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A defect of OpenEdge was caught: {{ $labels.where }}"
+          description: "The work it interrupted was started again. The details for a report are in core-api's log."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#internalerrorrecovered"
+
+  # ── Historian ───────────────────────────────────────────────────────────────
+  # The service that stores the plant's values. If it stops, nothing else looks
+  # wrong: the hole is found weeks later, by whoever opens a trend.
+  - name: openedge.historian
+    rules:
+      - alert: HistorianDown
+        expr: up{job="historian"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The historian is down"
+          description: "engine-historian does not answer: the values from the plant are not being stored."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historiandown"
+
+      - alert: HistorianDatabaseDown
+        expr: openedge_historian_db_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The historian cannot write to the database"
+          description: "The database does not take the historian's writes. The values wait; when there is no more room for them, they are lost."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historiandatabasedown"
+
+      - alert: HistorianStuck
+        expr: |
+          (openedge_historian_queue_length > 0 or openedge_historian_spool_rows > 0)
+          and time() - openedge_historian_last_write_timestamp_seconds > 120
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The historian has values to store and is not storing them"
+          description: "{{ $value }} values are waiting and nothing has been written for over 2 minutes."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historianstuck"
+
+      # The second half sees the first loss, which has no earlier sample to be an
+      # increase of (as for AuditRecordsNotStored). Values the database rejects are apart, below.
+      - alert: HistorianDroppingRows
+        expr: |
+          increase(openedge_historian_rows_dropped_total{reason!="rejected"}[10m]) > 0
+          or max_over_time((openedge_historian_rows_dropped_total{reason!="rejected"} > 0
+            unless openedge_historian_rows_dropped_total{reason!="rejected"} offset 2m
+            and on (job, instance) (process_start_time_seconds offset 2m or time() - process_start_time_seconds < 120))[10m:1m])
+        labels:
+          severity: critical
+        annotations:
+          summary: "The historian is losing values"
+          description: "{{ $value | humanize }} values were not stored in the last 10 minutes (reason: {{ $labels.reason }}). They will be missing from the trends."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historiandroppingrows"
+
+      # A tag deleted while its values are on the way leaves a few of these:
+      # only a stream of them is a fault.
+      - alert: HistorianRejectedRows
+        expr: increase(openedge_historian_rows_dropped_total{reason="rejected"}[10m]) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The database keeps refusing some values"
+          description: "{{ $value | humanize }} values were refused in the last 10 minutes, and it has been going on for half an hour. The historian's log says which and why."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historianrejectedrows"
+
+      - alert: HistorianQueueFilling
+        expr: |
+          openedge_historian_queue_length / (openedge_historian_queue_capacity > 0) > 0.5
+          or openedge_historian_spool_bytes / (openedge_historian_spool_max_bytes > 0) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The historian does not keep up"
+          description: "The room for the values that wait for the database is {{ $value | humanizePercentage }} full: when it is full, values are lost. The database is down or slow, or the plant sends more than it can store."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historianqueuefilling"
+
+      - alert: HistorianDisconnectedFromBroker
+        expr: openedge_historian_mqtt_connected == 0
         for: 3m
         labels:
-          severity: warning
-        annotations:
-          summary: "API p99 latency > 2s"
-          description: "99th percentile response time is {{ $value | humanizeDuration }}."
-
-      # DB connections
-      - alert: DBConnectionsHigh
-        expr: pg_stat_activity_count{datname="industrial_edge"} > 20
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "PostgreSQL connections high ({{ $value }})"
-          description: "More than 20 active DB connections for 5 minutes."
-
-      # DB down
-      - alert: PostgresDown
-        expr: up{job="postgres"} == 0
-        for: 1m
-        labels:
           severity: critical
         annotations:
-          summary: "PostgreSQL exporter is down"
-          description: "Cannot reach postgres-exporter — DB may be down."
+          summary: "The historian is not connected to the MQTT broker"
+          description: "It receives no values, so it stores none. If the broker is up, it is refusing this service: check credentials and ACLs."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historiandisconnectedfrombroker"
 
-      # Redis down
-      - alert: RedisDown
-        expr: up{job="redis"} == 0
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: "Redis is down"
-          description: "Redis exporter unreachable for more than 1 minute."
-
-      # Disk space
-      - alert: DiskSpaceLow
-        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
-        for: 5m
+      # Values are stored when they change, so a quiet hour is not a fault in
+      # itself. It is one when the same hour a week ago was busy and gateways are
+      # reporting. Not on a standby, which writes nothing.
+      - alert: HistorianSilent
+        expr: |
+          increase(openedge_historian_rows_written_total[1h]) == 0
+          and increase(openedge_historian_rows_written_total[1h] offset 1w) > 60
+          and on () (openedge_gateways_offline < openedge_gateways_enabled)
+          unless on () (openedge_pg_replication_is_standby == 1)
+        for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "Disk space below 15% on /"
-          description: "Only {{ $value | humanizePercentage }} disk space remaining."
+          summary: "No value stored for over an hour"
+          description: "Gateways are online and the historian reports no fault, but it has stored nothing for an hour, unlike the same hour last week."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#historiansilent"
 
-      - alert: DiskSpaceCritical
-        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.05
-        for: 2m
-        labels:
-          severity: critical
-        annotations:
-          summary: "Disk space CRITICAL — below 5%"
-          description: "Only {{ $value | humanizePercentage }} disk remaining. Historian may stop writing."
-
-      # Memory
-      - alert: HighMemoryUsage
-        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 0.90
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Memory usage above 90%"
-          description: "{{ $value | humanizePercentage }} of RAM in use."
-
-      # MQTT broker
-      - alert: MQTTBrokerDown
-        expr: up{job="mosquitto"} == 0
-        for: 2m
-        labels:
-          severity: critical
-        annotations:
-          summary: "MQTT broker (Mosquitto) is down"
-          description: "No metrics from Mosquitto for 2 minutes — edge devices cannot send data."
-
-      # Redis memory eviction (data loss risk)
-      - alert: RedisEvictingKeys
-        expr: rate(redis_evicted_keys_total[5m]) > 10
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Redis is evicting keys (>10/s)"
-          description: "Redis is under memory pressure and evicting keys — tag shadow data may be lost."
-
-      # ── The plant went quiet ────────────────────────────────────────────────
-      #
-      # Every rule above this point watches a PROCESS. None of them fires in the
-      # failure that matters most here: core-api up, broker up, database up,
-      # disk fine — and not one value arriving from the field. A driver
-      # container in a crash loop, a plant network cut, a broker ACL that stops
-      # matching after a rename all look exactly like a quiet Sunday.
-      #
-      # Gated on TagsTotal: a freshly installed system with nothing configured
-      # yet is legitimately silent, and an alert that greets every new install
-      # with a page is one that gets silenced before it is ever useful.
-      # Judged gateway by gateway, by each one's own timeout. "No message for
-      # 20 minutes" was the rule here: an outage on a PLC polled every second,
-      # an ordinary afternoon for a data logger sending one frame every eight
-      # hours — on such a site it paged almost all the time, and an alert that
-      # always fires is one nobody reads. A gateway counts as offline when no
-      # data arrived within its stale_after_minutes (the dashboard's own rule)
-      # or its driver stopped sending heartbeats.
+  # ── The plant went quiet ────────────────────────────────────────────────────
+  #
+  # Every rule above this point watches a PROCESS. None of them fires in the
+  # failure that matters most here: core-api up, broker up, database up,
+  # disk fine — and not one value arriving from the field. A driver
+  # container in a crash loop, a plant network cut, a broker ACL that stops
+  # matching after a rename all look exactly like a quiet Sunday.
+  #
+  # Judged gateway by gateway, by each one's own timeout. "No message for
+  # 20 minutes" was the rule here: an outage on a PLC polled every second,
+  # an ordinary afternoon for a data logger sending one frame every eight
+  # hours — on such a site it paged almost all the time, and an alert that
+  # always fires is one nobody reads. A gateway counts as offline when no
+  # data arrived within its stale_after_minutes (the dashboard's own rule)
+  # or its driver stopped sending heartbeats.
+  - name: openedge.plant
+    rules:
       - alert: AllGatewaysOffline
         expr: |
           openedge_gateways_offline >= openedge_gateways_enabled
@@ -132,6 +523,7 @@ groups:
             None of the {{ with query "openedge_gateways_enabled" }}{{ . | first | value }}{{ end }}
             enabled gateways is reporting within its timeout. Historian and alarms are blind:
             check the driver containers, the broker and the plant network.
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#allgatewaysoffline"
 
       - alert: GatewaysOffline
         expr: openedge_gateways_offline > 0
@@ -141,40 +533,7 @@ groups:
         annotations:
           summary: "{{ $value }} gateway(s) offline"
           description: "Some gateways sent no data within their own timeout, or their driver stopped. The Gateways page lists which."
-
-      # ── Backups ─────────────────────────────────────────────────────────────
-      # A backup that silently stopped is found on the day it is needed.
-      - alert: BackupStale
-        expr: |
-          openedge_backup_last_timestamp_seconds > 0
-          and (time() - openedge_backup_last_timestamp_seconds) > 36 * 3600
-        for: 30m
-        labels:
-          severity: warning
-        annotations:
-          summary: "No new backup for over 36 hours"
-          description: "The newest backup file is older than a day and a half: check the backup container and the disk."
-
-      - alert: NoBackups
-        expr: openedge_backup_last_timestamp_seconds == 0
-        for: 26h
-        labels:
-          severity: warning
-        annotations:
-          summary: "No backup has ever been made"
-          description: "A day after start there is still no backup file. Check BACKUP_SCHEDULE and the backup container."
-
-      # core-api's own connection to the broker. Distinct from MQTTBrokerDown:
-      # the broker can be perfectly healthy while this service is refused —
-      # wrong credentials after a rotation, or an ACL that no longer matches.
-      - alert: CoreAPIDisconnectedFromBroker
-        expr: openedge_mqtt_connected == 0
-        for: 3m
-        labels:
-          severity: critical
-        annotations:
-          summary: "core-api is not connected to the MQTT broker"
-          description: "The broker may be up while this service is refused — check credentials and ACLs."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#gatewaysoffline"
 
       # Alarms that nobody clears. Not a fault in itself, but a queue that only
       # grows means the operators have stopped trusting the alarm list, which is
@@ -187,3 +546,142 @@ groups:
         annotations:
           summary: "{{ $value }} alarms active for over 30 minutes"
           description: "Unacknowledged alarms are accumulating — the alarm list may no longer be actionable."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#activealarmspileup"
+
+  # ── Backups ─────────────────────────────────────────────────────────────────
+  # A backup that silently stopped is found on the day it is needed.
+  - name: openedge.backup
+    rules:
+      - alert: BackupDisabled
+        expr: openedge_backup_enabled == 0
+        for: 24h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Automatic backups are off"
+          description: "If the disk of this server breaks, configuration and history are lost."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#backupdisabled"
+
+      - alert: BackupFailed
+        expr: openedge_backup_last_run_failed == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The last backup failed"
+          description: "The backup did not work: the reason is in Settings → Backup. The previous backups are still there."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#backupfailed"
+
+      # One and a half times the longest wait in the configured schedule; 36
+      # hours (one backup a day) while core-api does not know it.
+      - alert: BackupStale
+        expr: |
+          openedge_backup_enabled == 1
+          and openedge_backup_last_success_timestamp_seconds > 0
+          and time() - openedge_backup_last_success_timestamp_seconds
+            > (1.5 * (openedge_backup_interval_seconds > 0) or openedge_backup_enabled * 0 + 36 * 3600)
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No new backup for too long"
+          description: "The last good backup is older than one and a half times the configured interval (36 hours for a daily one)."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#backupstale"
+
+      - alert: NoBackups
+        expr: openedge_backup_last_success_timestamp_seconds == 0
+        for: 26h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No backup has ever been made"
+          description: "A day after the start there is still no backup. Start one from Settings → Backup and read its result."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#nobackups"
+
+      # The local backup is good: only its copy is missing. It is tried again.
+      - alert: BackupNotCopied
+        expr: openedge_backup_offsite_missing > 0
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The off-site copy of the backups is not working"
+          description: "{{ $value }} backups of the last week are only on this server: if its disk breaks, they are lost with it."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#backupnotcopied"
+
+      # Also when the test is skipped because the disk has no room for it.
+      - alert: RestoreTestOverdue
+        expr: |
+          openedge_backup_restore_test_interval_seconds > 0
+          and openedge_backup_restore_test_last_success_timestamp_seconds > 0
+          and time() - openedge_backup_restore_test_last_success_timestamp_seconds
+            > 1.5 * openedge_backup_restore_test_interval_seconds
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No backup has been restored in a test for too long"
+          description: "The automatic restore test has not succeeded since its last time, over one and a half times its interval ago. A backup that nobody has restored may not be one."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#restoretestoverdue"
+
+  # ── TLS certificate (cloud: Traefik) ────────────────────────────────────────
+  # Traefik renews 30 days ahead, so 14 days left means that renewal is failing.
+  - name: openedge.certificate
+    rules:
+      - alert: CertificateExpiringSoon
+        expr: (traefik_tls_certs_not_after - time()) / 86400 < 14
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The certificate of {{ $labels.cn }} expires in {{ $value | humanize }} days"
+          description: "Automatic renewal is not working. After the expiry browsers refuse the site and edge devices cannot send data."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#certificateexpiringsoon"
+
+      - alert: CertificateAlmostExpired
+        expr: (traefik_tls_certs_not_after - time()) / 86400 < 3
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The certificate of {{ $labels.cn }} expires in less than 3 days"
+          description: "After the expiry browsers refuse the site and edge devices cannot send data."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#certificateexpiringsoon"
+
+  # ── The monitoring itself ───────────────────────────────────────────────────
+  - name: openedge.monitoring
+    rules:
+      # While an exporter is down the rules that read it see nothing, and
+      # nothing looks like good health.
+      - alert: MonitoringTargetDown
+        expr: up{job!~"openedge-api|historian"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Monitoring is blind on: {{ $labels.job }}"
+          description: "{{ $labels.instance }} has not answered for 10 minutes: the alerts that depend on it cannot fire."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#monitoringtargetdown"
+
+      - alert: AlertsNotDelivered
+        expr: sum by (integration, receiver_name) (increase(alertmanager_notifications_failed_total[15m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alerts are not reaching {{ $labels.integration }}"
+          description: "Alertmanager could not deliver {{ $value | humanize }} notifications in 15 minutes. Its log says why."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#alertsnotdelivered"
+
+      # Always firing, by design. Alertmanager sends it to
+      # ALERTMANAGER_HEARTBEAT_URL and to nobody else: the service at that
+      # address raises the alarm when it stops arriving, which is the only way
+      # to hear about a server that is off.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "The alerting chain works"
+          description: "This alert always fires. It is sent only to ALERTMANAGER_HEARTBEAT_URL."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#watchdog"

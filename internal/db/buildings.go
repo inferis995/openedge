@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -20,7 +19,7 @@ import (
 //
 // Every table carries org_id (or hangs from one that does). Idempotent: run
 // at every start from runAutoMigrations.
-func MigrateBuildings(ctx context.Context, db *sql.DB) {
+func MigrateBuildings(ctx context.Context, db Execer) {
 	for _, group := range [][]string{fddTables, resourceTables, cmmsTables} {
 		for _, q := range group {
 			if _, err := db.ExecContext(ctx, q); err != nil {

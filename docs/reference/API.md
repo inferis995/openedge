@@ -180,8 +180,8 @@ GET /api/aiops/alarms/digest?hours=24
 ## Endpoint standard
 
 ```
-GET  /health                              # Salute del server
-GET  /ready                              # Prontezza completa (DB + Redis)
+GET  /health                              # Il processo è vivo (200 anche durante un aggiornamento del database)
+GET  /ready                              # 503 con il motivo senza database o Redis, o finché lo schema del database non è aggiornato; 200 con "degraded" e il motivo senza broker
 GET  /metrics                            # Metriche Prometheus
 
 # Tags
@@ -205,8 +205,13 @@ GET  /api/history/stats                  # Statistiche aggregate
 GET  /api/system/settings                # Impostazioni di sistema
 PUT  /api/system/settings                # Aggiornamento delle impostazioni
 GET  /api/system/diagnostics             # Stato di CPU, disco, DB, Redis
-GET  /api/system/backup                  # Esportazione del backup
-POST /api/system/restore                 # Ripristino da backup
+GET  /api/system/problems                # Autocontrollo del server: cosa è rotto e cosa è rientrato
+GET  /api/system/schema                  # Schema del database: stato, istruzioni fallite, lavori in background, ultime esecuzioni (amministratore di piattaforma)
+GET  /api/system/backup                  # Fa un backup e lo scarica
+GET  /api/system/backup/status           # Stato dei backup e operazione in corso
+POST /api/system/restore/start           # Ripristino (tutte le route: deploy/BACKUP.md)
+GET  /api/system/notifications/status    # Coda, invii ed errori di ogni canale di notifica
+POST /api/system/notifications/test      # Messaggio di prova su ogni canale attivo
 
 # Log di audit (solo amministratore globale)
 GET  /api/audit/logs                     # Registro delle azioni con filtri

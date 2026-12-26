@@ -3,9 +3,13 @@ package crypto
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -44,6 +48,29 @@ func ValidateKey() error {
 		return ErrNoEncryptionKey
 	}
 	return nil
+}
+
+// processKey stands in for ENCRYPTION_KEY where there is none.
+var processKey = func() []byte {
+	b := make([]byte, keyLen)
+	_, _ = rand.Read(b)
+	return b
+}()
+
+// Mark is a short fingerprint of a secret for one purpose, to tell later
+// whether something was set from this one. It is keyed with ENCRYPTION_KEY, so
+// that who reads it cannot try passwords against it; without a key it is good
+// for this process only.
+func Mark(purpose string, parts ...string) string {
+	k, ok := key()
+	if !ok {
+		k = processKey
+	}
+	h := hmac.New(sha256.New, k)
+	for _, p := range append([]string{"mark/" + purpose}, parts...) {
+		_, _ = fmt.Fprintf(h, "%d:%s", len(p), p)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
 // Encrypt encrypts plain text using AES-GCM and the ENCRYPTION_KEY env var.

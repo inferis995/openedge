@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -17,7 +16,7 @@ import (
 //   - forecast_outlooks: the answers nobody had to ask for (maintenance due by
 //     run hours, spare parts running out, production orders, energy at the end
 //     of the month), one row per plan, part, order or meter.
-func MigrateForecastOutlook(ctx context.Context, db *sql.DB) {
+func MigrateForecastOutlook(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS forecast_questions (
 			id          SERIAL PRIMARY KEY,

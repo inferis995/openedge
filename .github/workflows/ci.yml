@@ -156,8 +156,25 @@ jobs:
       - name: Tests against Postgres
         env:
           OPENEDGE_TEST_DSN: postgres://test:test@127.0.0.1:5432/postgres?sslmode=disable
+          OPENEDGE_TEST_MQTT: 127.0.0.1:18839
         # One package at a time: they share the database and wipe their tables.
-        run: go test -p 1 ./internal/... ./services/...
+        # A copy of the broker's binary: the runner's AppArmor profile confines
+        # /usr/sbin/mosquitto to files under /etc/mosquitto.
+        run: |
+          printf 'listener 18839 127.0.0.1\nallow_anonymous true\n' > "$RUNNER_TEMP/test-broker.conf"
+          cp "$(command -v mosquitto)" "$RUNNER_TEMP/test-broker"
+          "$RUNNER_TEMP/test-broker" -d -c "$RUNNER_TEMP/test-broker.conf"
+          go test -p 1 ./internal/... ./services/...
+
+      # Postgres stopped, the broker restarted, the historian killed, under
+      # load: every value published is in the history, once.
+      - name: No value lost in an outage
+        env:
+          RATE: 500
+          TAGS: 2000
+          PG_DOWN: 30
+          WORK: ${{ runner.temp }}/outage
+        run: test/load/outage.sh
 
       - name: Write acceptance run
         env:
@@ -324,13 +341,132 @@ jobs:
 
       # As root: the Postgres cluster runs as the postgres user.
       - name: Upgrade and verify
-        run: sudo env "PATH=$PATH" WORK="$RUNNER_TEMP/upgrade" test/upgrade/run.sh
+        # backup_settings: the backup settings nobody saw, since 4.0 in
+        # global_settings with the others (internal/db/backup.go moves them).
+        run: >-
+          sudo env "PATH=$PATH" WORK="$RUNNER_TEMP/upgrade"
+          UPGRADE_ALLOW_DROP="backup_settings"
+          test/upgrade/run.sh
 
       - name: Logs on failure
         if: failure()
         run: |
           sudo tail -n 60 "${{ runner.temp }}"/upgrade/*.log || true
           sudo tail -n 40 /var/lib/postgresql/openedge-upgrade-test/postgres.log || true
+
+  # ── Monitoring ──────────────────────────────────────────────────────────────
+  # Prometheus, Alertmanager, Loki and Alloy check their own configuration, in
+  # the versions docker-compose.yml ships, and every alert rule runs its unit
+  # tests: a wrong one is silent until the day it is needed.
+  monitoring-config:
+    name: Monitoring Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the configuration and test the alert rules
+        run: bash monitoring/tests/run.sh
+
+  # ── What the operator runs on the server ────────────────────────────────────
+  # The scripts for backup, restore, update and failover are written for the
+  # worst day of a plant: a typo in them is found that day. Shell errors and
+  # compose files that do not resolve are cheap to find here.
+  host-scripts:
+    name: Host Scripts and Compose Files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: shellcheck
+        run: |
+          sudo apt-get install -y -q shellcheck
+          find scripts deploy systemd test/backup -name '*.sh' ! -name '*-gate.sh' -print0 |
+            xargs -0 shellcheck -x -S warning
+
+      - name: Windows scripts
+        shell: pwsh
+        run: |
+          Get-ChildItem windows -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { $errors | Out-String | Write-Host; exit 1 }
+          }
+          # The settings of a Windows PC: no example secret may be left in them.
+          ./windows/setup-env.ps1 -Path "$env:RUNNER_TEMP/windows.env"
+          if (Select-String -Path "$env:RUNNER_TEMP/windows.env" -Pattern "=CHANGE_ME" -Quiet) { exit 1 }
+          docker compose --env-file "$env:RUNNER_TEMP/windows.env" config -q
+          exit $LASTEXITCODE
+
+      - name: Every combination of compose files resolves
+        env:
+          OPENEDGE_IMAGE_TAG: "0.0.0"
+          PUBLIC_HOST: openedge.example.com
+          ACME_EMAIL: ops@example.com
+          POSTGRES_PASSWORD: ci
+          MQTT_ADMIN_PASSWORD: ci
+          ENCRYPTION_KEY: ci-encryption-key-of-32-bytes-ok
+          OPENEDGE_INITIAL_ADMIN_PASSWORD: ci
+          GRAFANA_ADMIN_PASSWORD: ci
+          OPENEDGE_NODE_NAME: a
+          HA_PEER_IP: 192.0.2.2
+          HA_REPLICATION_PASSWORD: ci
+        run: |
+          check() {
+            local args=()
+            for f in "$@"; do args+=(-f "$f"); done
+            echo "== $*"
+            docker compose "${args[@]}" --profile '*' config -q
+          }
+          check docker-compose.yml
+          check docker-compose.yml docker-compose.vps.yml
+          check docker-compose.yml docker-compose.ghcr.yml
+          check docker-compose.yml docker-compose.vps.yml docker-compose.ghcr.yml
+          check docker-compose.yml docker-compose.serial.yml
+          check docker-compose.yml docker-compose.ha.yml
+          check docker-compose.coolify.yml
+
+  # A backup is worth what its restore is worth. This one is taken and restored
+  # by the scripts an operator runs, on the real stack: with core-api stopped,
+  # from damaged and encrypted files, from an older TimescaleDB, with the
+  # database gone and with the whole server gone.
+  backup-restore:
+    name: Backup and Restore
+    runs-on: ubuntu-latest
+    needs: [go-test]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          printf '%s\n' "JWT_SECRET=$JWT_SECRET" OPENEDGE_INITIAL_ADMIN_PASSWORD=ci-admin-password \
+            MQTT_ADMIN_USER=core-api MQTT_ADMIN_PASSWORD=ci-mqtt-password ENCRYPTION_KEY=ci-encryption-key-of-32-bytes-ok \
+            POSTGRES_CPUS=1.0 POSTGRES_MEM_LIMIT=2g REDIS_CPUS=0.5 MOSQUITTO_CPUS=0.5 CORE_API_CPUS=1.0 >> .env
+          docker compose build
+          docker compose up -d --wait --wait-timeout 300
+
+      # The other jobs have a plain PostgreSQL.
+      - name: The TimescaleDB extension follows its image
+        run: >
+          OPENEDGE_TEST_DSN="host=127.0.0.1 port=5432 user=industrial_user dbname=industrial_edge sslmode=disable
+          password=$(grep '^POSTGRES_PASSWORD=' .env | tail -n 1 | cut -d= -f2-)"
+          go test -count=1 -v -run TestConnectUpdatesTheTimescaleExtension ./internal/db
+
+      - name: Backup, restore, rebuild
+        env:
+          OPENEDGE_DESTRUCTIVE_TEST: "1"
+        run: test/backup/run.sh
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
 
   # ── Workflows ───────────────────────────────────────────────────────────────
   # The release workflow runs only on a tag, so a mistake in it would surface
@@ -566,7 +702,7 @@ jobs:
       - name: Wait for the API
         run: |
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:8081/ready >/dev/null 2>&1; then
               echo "API is up after ${i} attempts"; exit 0
             fi
             sleep 5
@@ -688,9 +824,28 @@ jobs:
         run: docker compose build
 
       - name: Start the cloud stack
+        # The runner has port 443 taken for a while, one run in two: who has
+        # it goes in the log, and the stack waits for it to be free.
         run: |
           set -o pipefail
-          docker compose up -d 2>&1 | tee /tmp/compose-vps-up.log || {
+          taken() { sudo ss -Hltnp '( sport = :80 or sport = :443 or sport = :8883 )'; }
+          wait_for_ports() {
+            for _ in $(seq 1 24); do
+              if [ -z "$(taken)" ]; then return 0; fi
+              echo "ports of the stack in use on this machine:"; taken
+              sleep 5
+            done
+          }
+          start() { docker compose up -d 2>&1 | tee /tmp/compose-vps-up.log; }
+          wait_for_ports
+          again() {
+            grep -q 'address already in use' /tmp/compose-vps-up.log || return 1
+            taken
+            docker compose stop traefik
+            wait_for_ports
+            start
+          }
+          start || again || {
             echo "=== compose up failed — container states ==="
             docker compose ps -a
             for c in $(docker compose ps -aq); do
@@ -738,12 +893,12 @@ jobs:
         # beside it, instead of as sixty test failures further down.
         run: |
           for i in $(seq 1 60); do
-            if curl -fsSk "https://$PUBLIC_HOST/health" >/dev/null 2>&1; then
+            if curl -fsSk "https://$PUBLIC_HOST/ready" >/dev/null 2>&1; then
               echo "the stack answers through the proxy after ${i} attempts"; exit 0
             fi
             sleep 5
           done
-          echo "=== nothing answered https://$PUBLIC_HOST/health ==="
+          echo "=== nothing answered https://$PUBLIC_HOST/ready ==="
           echo "--- what is running, and what it publishes ---"
           docker compose ps
           # Access logs are one line per probe and would bury the routing

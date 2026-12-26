@@ -64,7 +64,7 @@ func (c *telegramChannel) Send(ctx context.Context, e *Event) error {
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram post: %w", withoutURL(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
@@ -74,12 +74,12 @@ func (c *telegramChannel) Send(ctx context.Context, e *Event) error {
 			Description string `json:"description"`
 			ErrorCode   int    `json:"error_code"`
 		}
-		raw, _ := io.ReadAll(resp.Body)
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		_ = json.Unmarshal(raw, &tgErr)
 		if tgErr.Description != "" {
-			return fmt.Errorf("telegram %d: %s", tgErr.ErrorCode, tgErr.Description)
+			return refused(resp.StatusCode, "telegram %d: %s", tgErr.ErrorCode, tgErr.Description)
 		}
-		return fmt.Errorf("telegram http %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		return refused(resp.StatusCode, "telegram http %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
 	return nil
 }

@@ -97,8 +97,9 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		return
 	}
 	prefix := "oe_" + hex.EncodeToString(pfxBytes)
-	apiKey := prefix + "_" + hex.EncodeToString(secBytes)
-	h256 := sha256.Sum256([]byte(apiKey))
+	// 128 random bits: a fast digest is enough, there is nothing to guess.
+	text := prefix + "_" + hex.EncodeToString(secBytes)
+	h256 := sha256.Sum256([]byte(text))
 	keyHash := hex.EncodeToString(h256[:])
 	keyName := "edge-" + time.Now().UTC().Format("20060102-150405")
 
@@ -152,7 +153,7 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		OrgID:      orgID,
 		OrgName:    orgName,
 		OrgSlug:    slugify(orgName),
-		APIKey:     apiKey,
+		APIKey:     text,
 		APIBaseURL: publicBaseURL(c),
 		MQTTUser:   mqttUser,
 		MQTTPass:   mqttPass,
@@ -478,7 +479,7 @@ const composeTemplate = `# OpenEdge Edge Stack
 services:
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: {{.Image "mosquitto"}}
     volumes:
       # Not read-only: mosquitto_passwd writes the password file in here during
       # install, and the broker rewrites nothing afterwards.
@@ -491,13 +492,13 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    image: {{.Image "redis"}}
     volumes:
       - redis_data:/data
     restart: unless-stopped
 
   postgres:
-    image: timescale/timescaledb:latest-pg16
+    image: {{.Image "postgres"}}
     environment:
       POSTGRES_USER: ${DB_USER:-edge_user}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
@@ -609,7 +610,7 @@ if [ ! -f mosquitto/config/passwd ]; then
   # shellcheck disable=SC1091
   set -a; . ./.env; set +a
   docker run --rm -v "$(pwd)/mosquitto/config:/mosquitto/config" \
-    eclipse-mosquitto:2 \
+    {{.Image "mosquitto"}} \
     mosquitto_passwd -b -c /mosquitto/config/passwd "$EDGE_MQTT_USER" "$EDGE_MQTT_PASS"
   chmod 0700 mosquitto/config/passwd
 fi

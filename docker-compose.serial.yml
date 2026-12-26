@@ -1,5 +1,8 @@
 # Serial passthrough for Modbus RTU.
 #
+# For the driver-modbus of this stack. A container that driver-manager starts for
+# a gateway is given the serial port of that gateway, and needs none of this.
+#
 # WHY THIS IS A SEPARATE FILE
 #
 # A `devices:` entry naming a port that does not exist makes `docker compose up`

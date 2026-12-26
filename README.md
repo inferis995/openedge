@@ -78,7 +78,7 @@ attivano per organizzazione ([catalogo dei moduli](docs/reference/MODULES.md)).
 | **Utility** | [Telecontrollo, reti idriche, rinnovabili](docs/modules/UTILITY.md) |
 | **Analisi avanzata** | [Previsioni dei tag, salute delle macchine, cosa è in arrivo nelle prossime settimane](docs/modules/FORECASTING.md) |
 | **Compliance** | [Audit trail, firme elettroniche, conservazione, HACCP](docs/modules/COMPLIANCE.md) |
-| **Sicurezza OT e NIS2** | [Assessment](docs/modules/ASSESSMENT.md) · [asset e zone](docs/modules/OT_ASSETS.md) · [IDS](docs/modules/OT_IDS.md) · [rischio](docs/modules/OT_RISK.md) · [incidenti](docs/modules/NIS2_INCIDENTS.md) · [SIEM](docs/modules/SIEM.md) |
+| **Sicurezza OT e NIS2** | [Assessment](docs/modules/ASSESSMENT.md) · [asset e zone](docs/modules/OT_ASSETS.md) · [IDS](docs/modules/OT_IDS.md) · [rischio](docs/modules/OT_RISK.md) · [incidenti](docs/modules/NIS2_INCIDENTS.md) · [registri NIS2](docs/modules/NIS2_REGISTERS.md) · [SIEM](docs/modules/SIEM.md) |
 
 Driver: Modbus TCP/RTU, Siemens S7, OPC UA, MQTT, Redis, LoRaWAN, BACnet/IP,
 KNX/IP, M-Bus, wireless M-Bus, SNMP, EtherNet/IP, IEC 60870-5-104, DNP3
