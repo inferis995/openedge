@@ -74,6 +74,9 @@ AUDIT_ROWS=${AUDIT_ROWS:-120000}
 HOLD_SECONDS=${HOLD_SECONDS:-35}
 JWT=upgrade-test-secret-key-minimum-32-chars-ok
 ENC=upgrade-test-encryption-key-32by
+# Tables a release does without on purpose. backup_settings: what was in force
+# there is moved into the settings the page shows (internal/db/backup.go).
+RETIRED="backup_settings"
 PASS=0
 FAIL=0
 PIDS=()
@@ -248,6 +251,12 @@ api() { # api METHOD PATH [BODY] -> HTTP status; body in $WORK/last.json
 		${ORG:+-H "X-Organization-ID: $ORG"} ${3:+-d "$3"}
 }
 json() { python3 -c "import json; print(json.load(open('$WORK/last.json'))$1)" 2> /dev/null; }
+disabled_modules() { # of the organization
+	api GET "/organizations/$ORG/modules" > /dev/null
+	python3 -c "
+import json; d=json.load(open('$WORK/last.json'))
+print(' '.join(sorted(m['key'] for m in d['modules'] if not m['enabled'])))" 2> /dev/null
+}
 login() { # login <user> <password> -> token, or empty
 	curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
 		-d "{\"username\":\"$1\",\"password\":\"$2\"}" |
@@ -300,6 +309,8 @@ for spec in "40001|up_setpoint|INT" "40011|up_temperature|REAL" "00001|up_runnin
 done
 check "create an organization user" 201 "$(api POST /users "{\"username\":\"upgrade_operator\",\"password\":\"$USER_PASS\",\"role\":\"user\",\"full_name\":\"Upgrade Operator\",\"org_id\":$ORG}")"
 check "disable two modules for the organization" 200 "$(api PUT "/organizations/$ORG/modules" '{"disabled":["oee","recipes"]}')"
+DISABLED=$(disabled_modules) # with those that need one of the two
+check "they are" 2 "$(tr ' ' '\n' <<< "$DISABLED" | grep -cxE 'oee|recipes')"
 # History as the historian writes it: 2 days of one point per 10 minutes.
 HIST_POINTS=288
 for t in "${TAGS[@]}"; do
@@ -362,13 +373,10 @@ print(' '.join(sorted(t['alias'] for t in d if t.get('gateway_id') == $GW)))" 2>
 START=$(date -u -d '-3 days' +%Y-%m-%dT%H:%M:%SZ)
 END=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)
 for t in "${TAGS[@]}"; do
-	api GET "/history?tag_id=$t&start=$START&end=$END&raw=true" > /dev/null
-	check "history of tag $t through the API" $HIST_POINTS "$(json '["total_points"]')"
+	api GET "/history/query?tag_ids=$t&start=$START&end=$END&mode=raw" > /dev/null
+	check "history of tag $t through the API" $HIST_POINTS "$(json '["series"][0]["times"].__len__()')"
 done
-api GET "/organizations/$ORG/modules" > /dev/null
-check "module settings kept (oee, recipes disabled)" "oee recipes" "$(python3 -c "
-import json; d=json.load(open('$WORK/last.json'))
-print(' '.join(sorted(m['key'] for m in d['modules'] if not m['enabled'])))" 2> /dev/null)"
+check "module settings kept (oee, recipes disabled)" "$DISABLED" "$(disabled_modules)"
 
 
 echo "== the audit trail"
@@ -411,7 +419,7 @@ DROPPED_TABLES=$(sed -n 's/^DROPPED table \([^ ]*\).*/\1/p' "$WORK/rows.check")
 DROPPED_COLUMNS=$(comm -23 "$WORK/before.columns" "$WORK/after.columns")
 unexpected=0
 for d in $DROPPED_TABLES $DROPPED_COLUMNS; do
-	case " ${UPGRADE_ALLOW_DROP:-} " in *" $d "*) echo "        dropped, allowed: $d"; continue ;; esac
+	case " $RETIRED ${UPGRADE_ALLOW_DROP:-} " in *" $d "* | *" ${d%%.*} "*) echo "        dropped, allowed: $d"; continue ;; esac
 	echo "        dropped: $d"
 	unexpected=$((unexpected + 1))
 done
