@@ -16,41 +16,7 @@ type clocks struct {
 	// said is when each gateway was last said to have a wrong clock.
 	said map[int]time.Time
 	// paces has the tags that send times from before what the history keeps.
-	paces map[int]*pace
-}
-
-// pace tells the two devices apart that send a time from before what the
-// history keeps: a clock that is wrong goes on as fast as ours, a log that is
-// being emptied goes through days in seconds.
-type pace struct {
-	arrived, taken int64 // epoch ms, of the reading it is measured from
-	log            bool
-}
-
-const (
-	// What a clock may gain on ours: a message can be late by some seconds,
-	// and the crystal of a cheap device goes wrong by seconds a day.
-	paceSlack = 5_000
-	paceDrift = 20 // one part in
-	// A log that has gone as fast as ours for so long is over.
-	paceSettle = 10_000
-)
-
-// next takes the next reading. goesOn says that it is later than the last one
-// there is of the tag, as in a log, where one from before that is of a clock
-// that lost its date.
-func (p *pace) next(arrived, taken int64, goesOn bool) (isLog bool) {
-	gone, passed := taken-p.taken, arrived-p.arrived
-	slack := paceSlack + passed/paceDrift
-	switch {
-	case p.arrived == 0 || gone < passed-slack: // the first one, or another date
-		*p = pace{arrived, taken, goesOn}
-	case gone > passed+slack:
-		*p = pace{arrived, taken, true}
-	case passed >= paceSettle:
-		*p = pace{arrived, taken, false}
-	}
-	return p.log
+	paces map[int]*uns.Pace
 }
 
 // sampleTime is the first of a reading's times that can be true, or else when
@@ -120,12 +86,15 @@ func (s *HistorianService) fromALog(tag int, arrived, taken int64) bool {
 	s.clocks.mu.Lock()
 	defer s.clocks.mu.Unlock()
 	if s.clocks.paces == nil {
-		s.clocks.paces = map[int]*pace{}
+		s.clocks.paces = map[int]*uns.Pace{}
 	}
 	p := s.clocks.paces[tag]
 	if p == nil {
-		p = &pace{}
+		p = &uns.Pace{}
 		s.clocks.paces[tag] = p
 	}
-	return p.next(arrived, taken, last.known && taken > last.at)
+	// Later than the last one there is of the tag, as in a log: one from before
+	// that is of a clock that lost its date.
+	isLog, _ := p.Next(arrived, taken, last.known && taken > last.at)
+	return isLog
 }
