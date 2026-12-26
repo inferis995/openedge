@@ -167,6 +167,7 @@ type OperationConfirmation struct {
 	StartedAt     *time.Time
 	CompletedAt   *time.Time
 	Final         bool
+	Kind          string // partial, final, correction
 	// Custom are the operation's custom fields, by key, as text: those the
 	// mapping names (custom.<key>) are written.
 	Custom map[string]string
@@ -227,7 +228,7 @@ func (c *OperationConfirmation) values(st *JSONStyle) map[string]interface{} {
 	out := map[string]interface{}{OpConfCode: c.Code, OpConfExternalRef: c.ExternalRef, OpConfOperation: c.Operation,
 		OpConfName: c.OperationName, OpConfWorkCenter: c.WorkCenter, OpConfMachine: c.Machine, OpConfGood: st.number(c.Good),
 		OpConfScrap: st.number(c.Scrap), OpConfUOM: c.UOM, OpConfStartedAt: st.date(c.StartedAt), OpConfCompletedAt: st.date(c.CompletedAt),
-		OpConfFinal: st.final(c.Final)}
+		OpConfFinal: st.final(c.Final), ConfKind: c.Kind}
 	for k, v := range c.Custom {
 		out[CustomPrefix+k] = v
 	}
@@ -251,7 +252,7 @@ func (c *OperationConfirmation) JSON(m *Mapping, st *JSONStyle) map[string]inter
 				fields = append(fields, f)
 			}
 		}
-		fields = append(append(fields, laborKeys(m.OperationConfirmations)...), customKeys(m.OperationConfirmations)...)
+		fields = append(append(fields, extraKeys(m.OperationConfirmations)...), customKeys(m.OperationConfirmations)...)
 	}
 	for _, f := range fields {
 		val := v[f]
@@ -266,7 +267,7 @@ func (c *OperationConfirmation) JSON(m *Mapping, st *JSONStyle) map[string]inter
 // WriteOperationsCSV writes operation confirmations with a header row.
 func WriteOperationsCSV(w io.Writer, delim rune, m *Mapping, layout string, list []OperationConfirmation) error {
 	rows := make([][]string, 0, len(list)+1)
-	fields := append(append(append([]string{}, OperationConfirmationFields...), laborKeys(m.OperationConfirmations)...),
+	fields := append(append(append([]string{}, OperationConfirmationFields...), extraKeys(m.OperationConfirmations)...),
 		customKeys(m.OperationConfirmations)...)
 	head := make([]string, len(fields))
 	for i, f := range fields {

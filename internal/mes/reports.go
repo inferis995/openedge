@@ -625,8 +625,8 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionPa
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*), MAX(i.imported_at) FROM erp_imports i JOIN production_orders o ON o.id = i.order_id
 			WHERE i.org_id = $1 AND o.asset_id = $2 AND i.imported_at >= $3 AND i.imported_at < $4`, org, m.id, doc.From, doc.To).
 			Scan(&m.ordersIn, &m.lastOrderIn)
-		_ = db.QueryRowContext(ctx, `SELECT COUNT(*), MAX(c.sent_at) FROM erp_confirmations c JOIN production_orders o ON o.id = c.order_id
-			WHERE c.org_id = $1 AND o.asset_id = $2 AND c.sent_at >= $3 AND c.sent_at < $4`, org, m.id, doc.From, doc.To).
+		_ = db.QueryRowContext(ctx, `SELECT COUNT(*), MAX(c.sent_at) FROM erp_messages c JOIN production_orders o ON o.id = c.order_id
+			WHERE c.status IN ('sent','handled') AND c.org_id = $1 AND o.asset_id = $2 AND c.sent_at >= $3 AND c.sent_at < $4`, org, m.id, doc.From, doc.To).
 			Scan(&m.confirmations, &m.lastConfirm)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs l WHERE l.action IN ('tag.write', 'recipe.load')
 			AND l.success AND l.created_at >= $2 AND l.created_at < $3

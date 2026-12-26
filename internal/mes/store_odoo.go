@@ -263,6 +263,19 @@ func (od *odooSession) login(ctx context.Context) error {
 	return nil
 }
 
+// newOdooSession logs in.
+func newOdooSession(ctx context.Context, c *Connector) (*odooSession, error) {
+	if c.Config.Odoo == nil {
+		return nil, errors.New("not an Odoo connector")
+	}
+	key, _, err := c.secrets()
+	if err != nil {
+		return nil, err
+	}
+	od := &odooSession{o: c.Config.Odoo, key: key}
+	return od, od.login(ctx)
+}
+
 func (od *odooSession) execute(ctx context.Context, model, method string, args []interface{}, kwargs map[string]interface{}, tracked bool) (json.RawMessage, error) {
 	if kwargs == nil {
 		kwargs = map[string]interface{}{}
@@ -445,14 +458,7 @@ func (od *odooSession) confirm(ctx context.Context, model, method, recordID stri
 // once, as every connector).
 func (s *Store) runOdoo(ctx context.Context, org int, c *Connector, by string) ([]*RunResult, error) {
 	var out []*RunResult
-	key, _, err := c.secrets()
-	od := &odooSession{o: c.Config.Odoo, key: key}
-	if err == nil && od.o == nil {
-		err = errors.New("not an Odoo connector")
-	}
-	if err == nil {
-		err = od.login(ctx)
-	}
+	od, err := newOdooSession(ctx, c)
 	if err != nil {
 		res := &RunResult{Direction: "import"}
 		s.logRun(ctx, c, res, err)
@@ -468,56 +474,31 @@ func (s *Store) runOdoo(ctx context.Context, org int, c *Connector, by string) (
 	if err != nil {
 		return out, err
 	}
-	exp, err := s.pushOdoo(ctx, org, c, od)
+	exp, err := s.pushOdoo(ctx, org, c, od, nil)
 	s.logRun(ctx, c, exp, err)
 	return append(out, exp), err
 }
 
-func (s *Store) pushOdoo(ctx context.Context, org int, c *Connector, od *odooSession) (*RunResult, error) {
-	res := &RunResult{Direction: "export"}
-	send := func(byOperation bool, id int64, label, model, method, recordID string, doc map[string]interface{}) error {
-		addExtra(doc, c.Config.ConfirmationExtra)
-		if !s.claimConfirmation(ctx, org, c, byOperation, id, doc) {
-			return nil
-		}
-		extID, err := od.confirm(ctx, model, method, recordID, doc)
-		s.settleConfirmation(ctx, c, byOperation, id, extID, err)
-		if err != nil {
-			res.Errors++
-			res.note("%s: %v", label, err)
-			if errors.Is(err, errOdooRefused) {
-				return nil
-			}
-			return err
-		}
-		res.Created++
-		res.Orders = append(res.Orders, label)
-		return nil
-	}
-	ops, err := s.PendingOperationConfirmations(ctx, org, c)
-	if err != nil {
-		return res, err
-	}
+func (s *Store) pushOdoo(ctx context.Context, org int, c *Connector, od *odooSession, only *erpTarget) (*RunResult, error) {
 	st := &erp.JSONStyle{Layout: "2006-01-02 15:04:05"}
-	for i := range ops {
-		conf := operationConfirmationOf(&ops[i].Order, &ops[i].Operation)
-		conf.Labor = s.laborOf(ctx, org, ops[i].Order.ID, ops[i].Operation.ID)
-		if err = send(true, ops[i].Operation.ID, ops[i].Order.Code+"/"+conf.Operation, od.o.OperationConfirmModel,
-			od.o.OperationConfirmMethod, conf.Operation, conf.JSON(&c.Mapping, st)); err != nil {
-			return res, err
-		}
-	}
-	orders, err := s.PendingConfirmations(ctx, org, c)
-	if err != nil {
-		return res, err
-	}
-	for i := range orders {
-		conf := confirmationOf(&orders[i])
-		conf.Labor = s.laborOf(ctx, org, orders[i].ID, 0)
-		if err = send(false, orders[i].ID, orders[i].Code, od.o.ConfirmModel, od.o.ConfirmMethod, orders[i].ExternalRef,
-			conf.JSONMapped(&c.Mapping, "2006-01-02 15:04:05")); err != nil {
-			return res, err
-		}
-	}
-	return res, nil
+	return s.push(ctx, org, c, &erpSender{
+		build: func(m *outgoing) map[string]interface{} {
+			var doc map[string]interface{}
+			if m.Op != nil {
+				doc = m.operationConfirmation().JSON(&c.Mapping, st)
+			} else {
+				doc = m.confirmation().JSONMapped(&c.Mapping, st.Layout)
+			}
+			addExtra(doc, c.Config.ConfirmationExtra)
+			return doc
+		},
+		send: func(ctx context.Context, m *outgoing, doc map[string]interface{}) (string, error) {
+			if m.Op != nil {
+				return od.confirm(ctx, od.o.OperationConfirmModel, od.o.OperationConfirmMethod, operationNumber(m.Op), doc)
+			}
+			return od.confirm(ctx, od.o.ConfirmModel, od.o.ConfirmMethod, m.Order.ExternalRef, doc)
+		},
+		goesOn: func(err error) bool { return errors.Is(err, errOdooRefused) },
+		orders: true, operations: true,
+	}, only)
 }

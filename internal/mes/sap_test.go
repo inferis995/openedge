@@ -31,6 +31,7 @@ type sapMock struct {
 	refused int
 	posts   []map[string]interface{}
 	oauth   int
+	cancels []string
 	orders  []map[string]interface{}
 	srv     *httptest.Server
 }
@@ -137,6 +138,14 @@ func (m *sapMock) serve(w http.ResponseWriter, r *http.Request) {
 		} else {
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"d": ans})
 		}
+	case strings.HasSuffix(r.URL.Path, "/CancelProdnOrdConf") && r.Method == http.MethodPost:
+		ck, err := r.Cookie("SAP_SESSIONID_X")
+		if err != nil || m.tokens[ck.Value] != r.Header.Get("x-csrf-token") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		m.cancels = append(m.cancels, r.URL.Query().Get("ConfirmationGroup")+r.URL.Query().Get("ConfirmationCount"))
+		_, _ = w.Write([]byte(`{"d":{"ConfirmationGroup":"00009000","ConfirmationCount":"2"}}`))
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}

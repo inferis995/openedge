@@ -541,8 +541,8 @@ func (s *seeder) volume(z *sizes) error {
 		return err
 	}
 	if err := s.exec("ERP confirmations", `
-		INSERT INTO erp_confirmations (connector_id, order_id, org_id, payload, sent_at, external_id)
-		SELECT connector_id, id, org_id, jsonb_build_object('OdP', code, 'Buoni', good_qty, 'Scarti', scrap_qty), closed_at, 'CONF-' || id
+		INSERT INTO erp_messages (connector_id, order_id, org_id, kind, final, status, good, scrap, payload, sent_at, external_id)
+		SELECT connector_id, id, org_id, 'final', TRUE, 'sent', good_qty, scrap_qty, jsonb_build_object('OdP', code, 'Buoni', good_qty, 'Scarti', scrap_qty), closed_at, 'CONF-' || id
 		FROM production_orders WHERE org_id = $1 AND connector_id IS NOT NULL AND status = 'closed'`, org); err != nil {
 		return err
 	}

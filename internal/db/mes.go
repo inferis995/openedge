@@ -248,15 +248,6 @@ func MigrateMES(ctx context.Context, db Execer) {
 			imported_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			PRIMARY KEY (connector_id, external_ref)
 		)`,
-		// The confirmations a connector sent or exported: once per order.
-		`CREATE TABLE IF NOT EXISTS erp_confirmations (
-			connector_id INT NOT NULL REFERENCES erp_connectors(id) ON DELETE CASCADE,
-			order_id     BIGINT NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
-			org_id       INT NOT NULL,
-			payload      JSONB NOT NULL DEFAULT '{}',
-			sent_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			PRIMARY KEY (connector_id, order_id)
-		)`,
 		`CREATE TABLE IF NOT EXISTS erp_runs (
 			id           BIGSERIAL PRIMARY KEY,
 			org_id       INT NOT NULL,
@@ -338,34 +329,13 @@ func MigrateMES(ctx context.Context, db Execer) {
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_order_events_client ON order_events (org_id, client_id) WHERE client_id IS NOT NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_order_events_operation ON order_events (operation_id, at) WHERE operation_id IS NOT NULL`,
 		`ALTER TABLE downtime_events ADD COLUMN IF NOT EXISTS operation_id BIGINT REFERENCES production_order_operations(id) ON DELETE SET NULL`,
-		// The confirmations of single operations (once per operation), and
-		// the id the ERP gave each confirmation (SAP: the confirmation
-		// group and counter).
-		`CREATE TABLE IF NOT EXISTS erp_operation_confirmations (
-			connector_id INT NOT NULL REFERENCES erp_connectors(id) ON DELETE CASCADE,
-			operation_id BIGINT NOT NULL REFERENCES production_order_operations(id) ON DELETE CASCADE,
-			org_id       INT NOT NULL,
-			payload      JSONB NOT NULL DEFAULT '{}',
-			external_id  TEXT NOT NULL DEFAULT '',
-			sent_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			PRIMARY KEY (connector_id, operation_id)
-		)`,
-		`ALTER TABLE erp_confirmations ADD COLUMN IF NOT EXISTS external_id TEXT NOT NULL DEFAULT ''`,
-		// Where a claimed confirmation is: being sent, sent (the ERP said
-		// so), or unknown (the request may have reached the ERP and no
-		// answer came back). Only "sent" and "unknown" rows survive a run;
-		// neither is sent again on its own (at most once): an unknown one is
-		// checked in the ERP and requeued by hand (docs/modules/MES.md).
-		`ALTER TABLE erp_confirmations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'sent'
-			CHECK (status IN ('sending','sent','unknown'))`,
-		`ALTER TABLE erp_operation_confirmations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'sent'
-			CHECK (status IN ('sending','sent','unknown'))`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: MES migration: %v", err)
 		}
 	}
 	migrateMESDaily(ctx, db)
+	migrateERPMessages(ctx, db)
 	// Widened checks: order events of operations, SAP, Dynamics and Odoo connectors.
 	widenCheck(ctx, db, "order_events", "order_events_kind_check", "'operation'",
 		`CHECK (kind IN ('status','quantity','note','operation'))`)

@@ -114,8 +114,9 @@ func unplanOperations(ctx context.Context, tx *sql.Tx, order int64) error {
 }
 
 // operationReopens checks that a completed operation may be taken back: the
-// order is not closed, nothing after it has begun, and no ERP has its
-// quantities as final.
+// order is not closed, nothing after it has begun, and no message about it
+// is waiting for the ERP's answer (what the ERP has already is corrected by
+// the messages that follow).
 func operationReopens(ctx context.Context, tx *sql.Tx, orderStatus string, order, op int64) error {
 	if orderStatus == StatusClosed {
 		return invalid("the order is closed: its quantities are final")
@@ -131,12 +132,12 @@ func operationReopens(ctx context.Context, tx *sql.Tx, orderStatus string, order
 		return err
 	}
 	var sent bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM erp_operation_confirmations WHERE operation_id = $1)
-		OR EXISTS (SELECT 1 FROM erp_confirmations WHERE order_id = $2)`, op, order).Scan(&sent); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM erp_messages WHERE order_id = $2 AND COALESCE(operation_id, $1) = $1
+		AND status IN ('sending','unknown'))`, op, order).Scan(&sent); err != nil {
 		return err
 	}
 	if sent {
-		return &ConflictError{Msg: "the ERP has its quantities already: correct them there"}
+		return &ConflictError{Msg: "its quantities went to the ERP and no answer came: settle that message first (ERP exchange)"}
 	}
 	return nil
 }

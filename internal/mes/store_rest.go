@@ -162,12 +162,21 @@ func checkREST(c *Connector) error {
 	}
 	// The URLs a template fills ({code}, {external_ref}, {operation}) are
 	// checked with sample values.
-	for _, f := range []struct{ v, w string }{{cf.PushURL, "push_url"}, {cf.OperationPushURL, "operation_push_url"}} {
+	for _, f := range []struct{ v, w string }{{cf.PushURL, "push_url"}, {cf.OperationPushURL, "operation_push_url"},
+		{cf.ReversalURL, "reversal_url"}} {
 		if strings.Contains(f.v, "{") {
-			if err := checkURL(fillURL(f.v, "1", "1", "10"), f.w); err != nil {
+			if err := checkURL(fillURL(strings.ReplaceAll(f.v, "{confirmation}", "1"), "1", "1", "10"), f.w); err != nil {
 				return err
 			}
 		}
+	}
+	if cf.ReversalURL != "" && !strings.Contains(cf.ReversalURL, "{") {
+		if err := checkURL(cf.ReversalURL, "reversal_url"); err != nil {
+			return err
+		}
+	}
+	if cf.ReversalURL != "" && cf.ConfirmQuantities == "total" {
+		return invalid("reversal_url: with confirm_quantities total a new total replaces the one before, there is nothing to take back")
 	}
 	return nil
 }
@@ -272,7 +281,7 @@ func (s *Store) runREST(ctx context.Context, org int, c *Connector, by string) (
 		}
 	}
 	if c.Config.PushURL != "" || c.Config.OperationPushURL != "" {
-		res, err := s.pushREST(ctx, org, c)
+		res, err := s.pushREST(ctx, org, c, nil)
 		s.logRun(ctx, c, res, err)
 		out = append(out, res)
 		if err != nil {
@@ -412,71 +421,48 @@ func (s *Store) fetchRecords(ctx context.Context, c *Connector) ([]erp.Record, e
 // next run.
 var errERPRefused = errors.New("the ERP refused the confirmation")
 
-func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult, error) {
-	res := &RunResult{Direction: "export"}
-	pending, err := s.PendingConfirmations(ctx, org, c)
-	if err != nil {
-		return res, err
-	}
-	for i := range pending {
-		if c.Config.PushURL == "" {
-			break
-		}
-		o := &pending[i]
-		conf := confirmationOf(o)
-		conf.Labor = s.laborOf(ctx, org, o.ID, 0)
-		var doc map[string]interface{}
-		if c.Config.MappedOnly {
-			doc = conf.JSONMapped(&c.Mapping, c.Config.DateLayout)
-		} else {
-			doc = conf.JSON(&c.Mapping, c.Config.DateLayout)
-		}
-		addExtra(doc, c.Config.ConfirmationExtra)
-		if !s.claimConfirmation(ctx, org, c, false, o.ID, doc) {
-			continue // another run is sending it
-		}
-		// The ERP can deduplicate on the key: the same confirmation is sent
-		// with the same key when a run is repeated after a failure.
-		extID, perr := s.postJSON(ctx, c, fillURL(c.Config.PushURL, o.Code, o.ExternalRef, ""), fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID), doc)
-		s.settleConfirmation(ctx, c, false, o.ID, extID, perr)
-		if perr != nil {
-			res.Errors++
-			res.note("order %s: %v", o.Code, perr)
-			continue
-		}
-		res.Created++
-		res.Orders = append(res.Orders, o.Code)
-	}
-	ops, err := s.PendingOperationConfirmations(ctx, org, c)
-	if err != nil {
-		return res, err
-	}
+func (s *Store) pushREST(ctx context.Context, org int, c *Connector, only *erpTarget) (*RunResult, error) {
+	st := &erp.JSONStyle{Layout: c.Config.DateLayout}
 	target := c.Config.OperationPushURL
 	if target == "" {
 		target = c.Config.PushURL
 	}
-	st := &erp.JSONStyle{Layout: c.Config.DateLayout}
-	for i := range ops {
-		p := &ops[i]
-		conf := operationConfirmationOf(&p.Order, &p.Operation)
-		conf.Labor = s.laborOf(ctx, org, p.Order.ID, p.Operation.ID)
-		doc := conf.JSON(&c.Mapping, st)
-		addExtra(doc, c.Config.ConfirmationExtra)
-		if !s.claimConfirmation(ctx, org, c, true, p.Operation.ID, doc) {
-			continue
-		}
-		extID, perr := s.postJSON(ctx, c, fillURL(target, p.Order.Code, p.Order.ExternalRef, conf.Operation),
-			fmt.Sprintf("openedge-%d-%d-op-%d", org, c.ID, p.Operation.ID), doc)
-		s.settleConfirmation(ctx, c, true, p.Operation.ID, extID, perr)
-		if perr != nil {
-			res.Errors++
-			res.note("order %s operation %s: %v", p.Order.Code, conf.Operation, perr)
-			continue
-		}
-		res.Created++
-		res.Orders = append(res.Orders, p.Order.Code+"/"+conf.Operation)
-	}
-	return res, nil
+	return s.push(ctx, org, c, &erpSender{
+		build: func(m *outgoing) map[string]interface{} {
+			if m.Kind == MsgReversal {
+				doc := map[string]interface{}{"code": m.Order.Code, "external_ref": m.Order.ExternalRef, "confirmation": m.reversesID}
+				if m.Op != nil {
+					doc["operation"] = operationNumber(m.Op)
+				}
+				return doc
+			}
+			var doc map[string]interface{}
+			switch {
+			case m.Op != nil:
+				doc = m.operationConfirmation().JSON(&c.Mapping, st)
+			case c.Config.MappedOnly:
+				doc = m.confirmation().JSONMapped(&c.Mapping, c.Config.DateLayout)
+			default:
+				doc = m.confirmation().JSON(&c.Mapping, c.Config.DateLayout)
+			}
+			addExtra(doc, c.Config.ConfirmationExtra)
+			return doc
+		},
+		send: func(ctx context.Context, m *outgoing, doc map[string]interface{}) (string, error) {
+			// The ERP can deduplicate on the key: a message sent again after
+			// a failure carries the same.
+			key, op, dest := m.key(""), "", c.Config.PushURL
+			if m.Op != nil {
+				key, op, dest = m.key("op-"), operationNumber(m.Op), target
+			}
+			if m.Kind == MsgReversal {
+				dest = strings.ReplaceAll(c.Config.ReversalURL, "{confirmation}", url.PathEscape(m.reversesID))
+			}
+			return s.postJSON(ctx, c, fillURL(dest, m.Order.Code, m.Order.ExternalRef, op), key, doc)
+		},
+		goesOn: func(error) bool { return true },
+		orders: c.Config.PushURL != "", operations: target != "",
+	}, only)
 }
 
 func addExtra(doc map[string]interface{}, extra map[string]interface{}) {
