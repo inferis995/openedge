@@ -311,7 +311,8 @@
       "no_days": "Nessun giorno.",
       "remove_day": "Togli {{day}}",
       "stops": "Macchine ferme e materiali",
-      "material_help": "Avvisa quando i componenti non bastano; il piano si calcola lo stesso."
+      "material_help": "Avvisa quando i componenti non bastano; il piano si calcola lo stesso.",
+      "out_of_range": "Un numero da {{min}} a {{max}}."
     },
     "calculate": "Calcola piano",
     "severity": {

@@ -144,8 +144,8 @@ export default function EnergyMetersPage() {
                                                         ? <div>{tagName(m.tag_id)}<span className="block text-xs text-muted-foreground">{t(`energy.meters.modes.${m.mode}`)}</span></div>
                                                         : <span className="text-status-warning">{t('energy.meters.no_tag')}</span>}
                                                 </TableCell>
-                                                <TableCell className={cn(!m.cost_center && 'max-sm:hidden!')}>{m.cost_center || <span className="text-muted-foreground">–</span>}</TableCell>
-                                                <TableCell className={cn('text-right', kw == null && 'max-sm:hidden!')}><Qty value={kw} unit="kW" decimals={0} lang={lang} /></TableCell>
+                                                <TableCell>{m.cost_center || <span className="text-muted-foreground">–</span>}</TableCell>
+                                                <TableCell className="text-right"><Qty value={kw} unit="kW" decimals={0} lang={lang} /></TableCell>
                                                 <TableCell>
                                                     <RowActions label={m.name} actions={[
                                                         { id: 'profile', label: t('energy.meters.profile'), primary: true, onSelect: () => setProfile(m) },

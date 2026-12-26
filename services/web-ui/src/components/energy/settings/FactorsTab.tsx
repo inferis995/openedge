@@ -17,7 +17,6 @@ import { InfoTip } from '@/components/verticals/kit';
 import { energyApi, type Factor } from '@/api/energy';
 import { CARRIERS, FieldGroup, numOrNull, Qty, useCarrierUnits } from '@/components/energy/common';
 import { apiError } from '@/lib/energyFormat';
-import { cn } from '@/lib/utils';
 import { ListHead, useLang } from './shared';
 
 function FactorDialog({ initial, saving, onSave, onClose }: { initial: Factor; saving: boolean; onSave: (f: Factor) => void; onClose: () => void }) {
@@ -126,10 +125,10 @@ export function FactorsTab({ admin }: { admin: boolean }) {
                                             </div>
                                         </TableCell>
                                         <TableCell className="text-right">{num(f.kwh_per_unit, 2, `/${per}`)}</TableCell>
-                                        <TableCell className={cn('text-right', !f.primary_factor && 'max-sm:hidden!')}>{num(f.primary_factor, 2)}</TableCell>
-                                        <TableCell className={cn('text-right', !f.tep_per_unit && 'max-sm:hidden!')}>{num(f.tep_per_unit, 6, `/${per}`)}</TableCell>
-                                        <TableCell className={cn('text-right', !f.co2_location_kg && 'max-sm:hidden!')}>{num(f.co2_location_kg, 3, `kg/${per}`)}</TableCell>
-                                        <TableCell className={cn('text-right', !f.co2_market_kg && 'max-sm:hidden!')}>{num(f.co2_market_kg, 3, `kg/${per}`)}</TableCell>
+                                        <TableCell className="text-right">{num(f.primary_factor, 2)}</TableCell>
+                                        <TableCell className="text-right">{num(f.tep_per_unit, 6, `/${per}`)}</TableCell>
+                                        <TableCell className="text-right">{num(f.co2_location_kg, 3, `kg/${per}`)}</TableCell>
+                                        <TableCell className="text-right">{num(f.co2_market_kg, 3, `kg/${per}`)}</TableCell>
                                         <TableCell className={f.scope === 0 ? 'text-muted-foreground' : undefined}>{f.scope === 0 ? t('energy.settings.scopes.0') : `Scope ${f.scope}`}</TableCell>
                                         <TableCell>
                                             {admin && <RowActions label={`${t(`energy.carriers.${f.carrier}`)}, ${f.year}`} actions={[
