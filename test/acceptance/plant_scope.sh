@@ -13,7 +13,7 @@ PSA=$(made)
 api POST /areas "{\"name\":\"Reparto B\",\"site_id\":$PSS}" > /dev/null
 PSB=$(made)
 ps_gateway() { api POST /gateways "{\"name\":\"$1\",\"area_id\":$2,\"driver_type\":\"MODBUS_TCP\",\"scan_rate_ms\":1000,\"enabled\":false,\"connection_config\":{\"transport\":\"tcp\",\"ip_address\":\"127.0.0.1\",\"port\":15020,\"slave_id\":1}}" > /dev/null; made; }
-ps_tag() { api POST /tags "{\"gateway_id\":$1,\"code\":\"$2\",\"alias\":\"$3\",\"data_type\":\"$4\"}" > /dev/null; made; }
+ps_tag() { api POST /tags "{\"gateway_id\":$1,\"code\":\"$2\",\"alias\":\"$3\",\"data_type\":\"$4\",\"historize\":true}" > /dev/null; made; }
 ps_machine() { api POST /forecast/assets "{\"name\":\"$1\",\"line\":\"Linea PS\",\"area_id\":$2,\"state_tag_id\":null,\"tag_ids\":[$3]}" > /dev/null; made; }
 PGA=$(ps_gateway "GW A" "$PSA")
 PGB=$(ps_gateway "GW B" "$PSB")
