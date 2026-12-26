@@ -78,6 +78,7 @@ export function sheetEnd(t: TFunction, ph: Phase, formula: Formula): string {
     return t('batch.sheet.end_download');
 }
 
+const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 export const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
 
 /** The value a phase recorded, with its unit, and whether it is out of its limits. */
@@ -107,6 +108,45 @@ export function serverText(t: TFunction, s: string): string {
     m = /^(?:phase (.+)|\w+): parameters not taken by the unit: (.+)$/.exec(s) ?? /^(\w+) values not taken by the unit: (.+)$/.exec(s);
     if (m) return t('batch.said.not_taken', { what: m[2] });
     return s;
+}
+
+const PLACE: Record<string, string> = { 'unit procedure': 'unit', 'formula parameter': 'formula', value: 'record' };
+const PROBLEMS: [RegExp, string][] = [
+    [/^an equipment class is required$/, 'class'],
+    [/^at least one operation$/, 'operations'],
+    [/^at least one phase$/, 'phases'],
+    [/^a name of 1 to \d+ characters$/, 'name'],
+    [/^key "(.*)" is lowercase/, 'key'],
+    [/^key "(.*)" is used twice$/, 'key_twice'],
+    [/^min above max$/, 'min_max'],
+    [/^completion on a tag needs its condition$/, 'condition'],
+    [/^a tag of the unit \(tag\) or a tag/, 'tag'],
+    [/^the equipment class has no tag "(.*)"$/, 'no_tag'],
+    [/^a value$/, 'value'],
+    [/^"(.*)" is not a number$/, 'not_number'],
+    [/^(?:the timer's parameter )?"(.*)" is not a (?:parameter|number) of the formula$/, 'not_formula'],
+    [/^a timer of more than 0/, 'timer'],
+    [/^values to record need completion/, 'record_confirm'],
+    [/^an article code/, 'article'],
+    [/^a quantity of zero/, 'quantity'],
+    [/^a tolerance of 0/, 'tolerance'],
+    [/^phase "(.*)" is not in the procedure$/, 'no_phase'],
+];
+
+/** What a recipe still needs (internal/batch/model.go), in the reader's language;
+ * a sentence not known here stays as the server wrote it. */
+export function problemText(t: TFunction, s: string): string {
+    if (s === 'the procedure needs at least one unit procedure') return upperFirst(t('batch.problem.empty'));
+    const at = s.indexOf(': ');
+    if (at < 0) return s;
+    const where = s.slice(0, at).replace(/ \([^)]*\)$/, '').split(', ').map((x) => {
+        const m = /^(unit procedure|formula parameter|value|operation|phase|material|parameters|on_hold|on_restart|on_stop|on_abort) (\d+)$/.exec(x);
+        if (m) return t(`batch.problem.at.${PLACE[m[1]] ?? m[1]}`, { n: m[2] });
+        return x === 'condition' || x === 'completion' ? t(`batch.problem.at.${x}`) : null;
+    });
+    const what = PROBLEMS.map(([re, key]) => [re.exec(s.slice(at + 2)), key] as const).find(([m]) => m);
+    if (!what || where.includes(null)) return s;
+    return `${upperFirst(where.join(', '))}: ${t(`batch.problem.${what[1]}`, { key: what[0]?.[1] })}`;
 }
 
 /** What an event of the record says, in a line: nothing of its data is left out that a reviewer looks for. */

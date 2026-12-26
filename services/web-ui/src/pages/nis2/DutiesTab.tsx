@@ -70,7 +70,7 @@ export function DutiesTab({ org, manager, meta, open, setOpen }: TabProps) {
                                 <TableRow key={id(d)} className="cursor-pointer" onClick={() => setOpen(id(d))}>
                                     <TableCell className="sm:min-w-72"><div className="min-w-0">
                                         <RowTitle onOpen={() => setOpen(id(d))} sub={d.event_note ? `${d.event_note}, ${day(d.event_on)}` : undefined}>{tx(d.title)}{d.rule === 'yearly' ? ` ${d.occurrence}` : ''}</RowTitle>
-                                        {(d.custom_id || d.uncertain) && <span className="flex flex-wrap gap-1 pt-0.5 max-sm:justify-end">
+                                        {(d.custom_id || d.uncertain) && <span className="flex flex-wrap gap-1 pt-0.5">
                                             {d.custom_id ? <Badge variant="outline">{t('nis2reg.duty.own')}</Badge> : null}
                                             {d.uncertain && <Badge variant="outline" title={t('nis2reg.to_verify_help')}>{t('nis2reg.to_verify')}</Badge>}
                                         </span>}

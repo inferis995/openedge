@@ -343,6 +343,8 @@
         "abort_no": "Go back",
         "missing": "This batch does not exist",
         "missing_hint": "The address is wrong, or it has been deleted.",
-        "all": "All batches"
+        "all": "All batches",
+        "problem": {"empty": "add at least one unit procedure", "class": "choose the equipment class", "operations": "add at least one operation", "phases": "add at least one phase", "name": "the name is missing or too long", "key": "the key \"{{key}}\" must start with a lowercase letter and have only lowercase letters, digits and _ (at most 40)", "key_twice": "the key \"{{key}}\" is used twice", "min_max": "the minimum is above the maximum", "condition": "write the condition that ends it", "tag": "choose the unit's tag", "no_tag": "the equipment class has no tag \"{{key}}\"", "value": "the value is missing", "not_number": "\"{{key}}\" is not a number", "not_formula": "\"{{key}}\" is not a parameter of the formula", "timer": "write how long it lasts, at most 7 days", "record_confirm": "values to record need the operator to confirm", "article": "the article code is missing", "quantity": "the quantity cannot be negative", "tolerance": "the tolerance goes from 0 to 100 %", "no_phase": "the phase \"{{key}}\" is not in the procedure",
+"at": {"unit": "Unit procedure {{n}}", "operation": "operation {{n}}", "phase": "phase {{n}}", "formula": "Formula parameter {{n}}", "material": "Material {{n}}", "parameters": "value to write {{n}}", "on_hold": "value on hold {{n}}", "on_restart": "value on restart {{n}}", "on_stop": "value on stop {{n}}", "on_abort": "value on abort {{n}}", "record": "value to record {{n}}", "condition": "condition to wait for", "completion": "end condition"}}
     }
 }

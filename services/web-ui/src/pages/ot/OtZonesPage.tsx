@@ -187,7 +187,7 @@ export default function OtZonesPage() {
                                             <TableHead>{t('ota.conduit.rules')}</TableHead><TableHead>{t('ota.conduit.enforced_by')}</TableHead><TableHead className="text-right">{t('ota.finding.title')}</TableHead></TableRow></TableHeader>
                                         <TableBody>{conduits.map((c) => (
                                             <TableRow key={c.id} className={cn('cursor-pointer', sel.conduit === c.id && 'bg-primary/8 hover:bg-primary/8')} onClick={() => fromTable({ conduit: c.id })}>
-                                                <TableCell><button type="button" className="text-left font-medium hover:underline max-sm:text-right">{c.zone_a_name}, {c.zone_b_name}</button></TableCell>
+                                                <TableCell><button type="button" className="text-left font-medium hover:underline">{c.zone_a_name}, {c.zone_b_name}</button></TableCell>
                                                 <TableCell className={cn(!c.name && 'max-sm:hidden!')}>{c.name || none}</TableCell>
                                                 <TableCell><ConduitDirection conduit={c} /></TableCell>
                                                 <TableCell>{rulesText(c.rules, t('ota.any'))}</TableCell>

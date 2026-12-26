@@ -234,7 +234,8 @@
             "group_what": "What it is",
             "group_amount": "Quantity and dates",
             "create": "Create lot",
-            "pick_order": "Pick an order"
+            "pick_order": "Pick an order",
+            "lot_load_failed": "The lot did not load"
         },
         "oee": {
             "how": "How OEE is computed"
@@ -354,7 +355,7 @@
         },
         "reading": {
             "help": "Pick the point, type the value, record.",
-            "empty_hint": "Control points are created in the HACCP page.",
+            "empty_hint": "Critical points are created in the HACCP page.",
             "acceptable": "Limit",
             "value": "Reading"
         },

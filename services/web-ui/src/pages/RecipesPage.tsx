@@ -323,7 +323,7 @@ const RecipesPage = () => {
                     <DialogHeader>
                         <DialogTitle>{tr('recipesPage.load_title', { name: loadingRecipe?.name ?? '' })}</DialogTitle>
                         <DialogDescription>
-                            {tr('recipes.load_confirm', { count: loadingRecipe?.values?.length ?? 0 })} {tr('recipesPage.load_audited')}
+                            {loadResult ? tr('recipesPage.load_recorded') : `${tr('recipes.load_confirm', { count: loadingRecipe?.values?.length ?? 0 })} ${tr('recipesPage.load_audited')}`}
                         </DialogDescription>
                     </DialogHeader>
                     {loadResult && (

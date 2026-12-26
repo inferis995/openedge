@@ -343,6 +343,8 @@
         "abort_no": "Torna indietro",
         "missing": "Questo batch non esiste",
         "missing_hint": "L'indirizzo è sbagliato, o è stato eliminato.",
-        "all": "Tutti i batch"
+        "all": "Tutti i batch",
+        "problem": {"empty": "aggiungi almeno una procedura di unità", "class": "scegli la classe di apparecchiature", "operations": "aggiungi almeno un'operazione", "phases": "aggiungi almeno una fase", "name": "manca il nome, o è troppo lungo", "key": "la chiave «{{key}}» deve iniziare con una lettera minuscola e avere solo minuscole, cifre e _ (al massimo 40)", "key_twice": "la chiave «{{key}}» è usata due volte", "min_max": "il minimo è più alto del massimo", "condition": "scrivi la condizione che la fa finire", "tag": "scegli il tag dell'unità", "no_tag": "la classe di apparecchiature non ha il tag «{{key}}»", "value": "manca il valore", "not_number": "«{{key}}» non è un numero", "not_formula": "«{{key}}» non è un parametro della formula", "timer": "scrivi quanto dura, al massimo 7 giorni", "record_confirm": "i valori da registrare vogliono la conferma dell'operatore", "article": "manca il codice articolo", "quantity": "la quantità non può essere negativa", "tolerance": "la tolleranza va da 0 a 100 %", "no_phase": "la fase «{{key}}» non è nella procedura",
+"at": {"unit": "Procedura di unità {{n}}", "operation": "operazione {{n}}", "phase": "fase {{n}}", "formula": "Parametro {{n}} della formula", "material": "Materiale {{n}}", "parameters": "valore da scrivere {{n}}", "on_hold": "valore alla sospensione {{n}}", "on_restart": "valore alla ripresa {{n}}", "on_stop": "valore all'arresto {{n}}", "on_abort": "valore all'annullamento {{n}}", "record": "valore da registrare {{n}}", "condition": "condizione da attendere", "completion": "condizione di fine"}}
     }
 }

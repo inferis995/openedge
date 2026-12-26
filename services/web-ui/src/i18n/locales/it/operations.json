@@ -477,7 +477,8 @@
     "written": "Scritto",
     "runs_of": "Caricamenti di «{{name}}»",
     "when": "Quando",
-    "not_written": "Non scritti: {{tags}}"
+    "not_written": "Non scritti: {{tags}}",
+    "load_recorded": "Il caricamento è stato registrato con il tuo nome."
   },
   "tvSynoptics": {
     "empty": "Nessun sinottico fissato",

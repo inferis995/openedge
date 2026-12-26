@@ -46,7 +46,7 @@ export default function HaccpOverview({ onAction, onNew }: { onAction: (d: Devia
     const state = (p: PointStatus) => (p.ccp.enabled ? <StatusBadge tone={TONE[p.state]}>{t(`haccp.state.${p.state}`)}</StatusBadge> : <StatusBadge tone="neutral">{t('vx.ccp.off')}</StatusBadge>);
     const value = (p: PointStatus): ReactNode => p.last_record ? (
         <span title={String(p.last_record.value)} className={cn('font-semibold', p.ccp.enabled && p.state === 'deviation' && 'text-status-critical', p.ccp.enabled && p.state === 'out' && 'text-status-warning')}>
-            {fmtReading(p.last_record.value, lang)} <span className="text-xs font-normal text-muted-foreground">{p.ccp.unit}</span>
+            {fmtReading(p.last_record.value, lang, p.ccp)} <span className="text-xs font-normal text-muted-foreground">{p.ccp.unit}</span>
         </span>
     ) : <None />;
     const next = (p: PointStatus): ReactNode => {
@@ -66,7 +66,7 @@ export default function HaccpOverview({ onAction, onNew }: { onAction: (d: Devia
                             <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5 text-sm">
                                 <div className="min-w-0">
                                     <p className="font-medium">{d.ccp_name}</p>
-                                    <p className="text-muted-foreground">{t('haccp.waiting_line', { value: `${fmtReading(d.peak_value, lang)} ${unitOf(d)}`, limits: `${fmtLimits(d, lang, t)} ${unitOf(d)}`, at: fmtWhen(d.started_at) })}</p>
+                                    <p className="text-muted-foreground">{t('haccp.waiting_line', { value: `${fmtReading(d.peak_value, lang, d)} ${unitOf(d)}`, limits: `${fmtLimits(d, lang, t)} ${unitOf(d)}`, at: fmtWhen(d.started_at) })}</p>
                                 </div>
                                 <Button variant="outline" size="sm" className="max-sm:h-11 max-sm:w-full" onClick={() => onAction(d)}>{t('haccp.corrective.record_long')}</Button>
                             </li>

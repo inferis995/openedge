@@ -54,7 +54,7 @@ export default function HaccpRecords() {
                     <TableRow key={r.id}>
                         <TableCell className="whitespace-nowrap">{fmtTime(r.at)}</TableCell>
                         <TableCell className="font-medium">{r.ccp_name}</TableCell>
-                        <TableCell className="whitespace-nowrap text-right" title={String(r.value)}>{fmtReading(r.value, lang)} <span className="text-xs text-muted-foreground">{unitOf(r.ccp_id)}</span></TableCell>
+                        <TableCell className="whitespace-nowrap text-right" title={String(r.value)}>{fmtReading(r.value, lang, r)} <span className="text-xs text-muted-foreground">{unitOf(r.ccp_id)}</span></TableCell>
                         <TableCell className="whitespace-nowrap text-right text-muted-foreground">{fmtLimits(r, lang, t)}</TableCell>
                         <TableCell>{result(r)}</TableCell>
                         <TableCell>{t(`haccp.src.${r.source}`)}</TableCell>
@@ -70,7 +70,7 @@ export default function HaccpRecords() {
         <ul className="divide-y sm:hidden">
             {rows.map((r) => (
                 <li key={r.id} className="space-y-1 px-4 py-3 text-sm">
-                    <div className="flex items-baseline justify-between gap-3"><span className="min-w-0 font-medium">{r.ccp_name}</span><span className="shrink-0 text-base font-semibold">{fmtReading(r.value, lang)} <span className="text-xs font-normal text-muted-foreground">{unitOf(r.ccp_id)}</span></span></div>
+                    <div className="flex items-baseline justify-between gap-3"><span className="min-w-0 font-medium">{r.ccp_name}</span><span className="shrink-0 text-base font-semibold">{fmtReading(r.value, lang, r)} <span className="text-xs font-normal text-muted-foreground">{unitOf(r.ccp_id)}</span></span></div>
                     <div className="flex items-center justify-between gap-3">{result(r)}<span className="text-muted-foreground">{t('haccp.limit')} {fmtLimits(r, lang, t)} {unitOf(r.ccp_id)}</span></div>
                     <p className="text-xs text-muted-foreground">{[fmtTime(r.at), t(`haccp.src.${r.source}`), r.source === 'manual' && r.recorded_by].filter(Boolean).join(', ')}</p>
                     {r.note && <p>{r.note}</p>}

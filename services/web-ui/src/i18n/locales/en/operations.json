@@ -477,7 +477,8 @@
     "written": "Written",
     "runs_of": "Loads of \"{{name}}\"",
     "when": "When",
-    "not_written": "Not written: {{tags}}"
+    "not_written": "Not written: {{tags}}",
+    "load_recorded": "The load was recorded under your name."
   },
   "tvSynoptics": {
     "empty": "No pinned drawing",

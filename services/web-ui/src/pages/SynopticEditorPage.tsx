@@ -858,6 +858,8 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         else document.documentElement.requestFullscreen().catch(() => {});
     };
 
+    // The dots of the grid stay as big, and about as far apart, at any scale.
+    const dot = 0.8 / scale, grid = SNAP * (scale < 0.4 ? 4 : 2);
     const canvas = (
         <div ref={canvasWrapRef}
             className={cn('overflow-auto', isEdit
@@ -871,8 +873,8 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                     style={{
                         width: synoptic.canvas_w, height: synoptic.canvas_h, transform: `scale(${scale})`,
                         background: synoptic.background_color,
-                        backgroundImage: isEdit ? `radial-gradient(circle, hsl(var(--plant-idle) / 0.45) 1px, transparent 1px)` : undefined,
-                        backgroundSize: isEdit ? `${SNAP * 2}px ${SNAP * 2}px` : undefined,
+                        backgroundImage: isEdit ? `radial-gradient(circle, hsl(var(--plant-idle) / 0.6) ${dot}px, transparent ${dot}px)` : undefined,
+                        backgroundSize: isEdit ? `${grid}px ${grid}px` : undefined,
                     }}
                     onPointerMove={onCanvasPointerMove}
                     onPointerUp={onCanvasPointerUp}

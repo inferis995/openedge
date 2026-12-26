@@ -256,11 +256,12 @@
     "subtitle": "Valori pronti da scrivere sui PLC tutti insieme. Ogni caricamento resta registrato con il nome di chi lo fa.",
     "new": "Nuova ricetta",
     "value_count": "Valori",
-    "load_confirm": "Verranno scritti {{count}} valori sui PLC.",
     "load_pending": "Scrittura in corso…",
     "load_success": "Ricetta caricata",
     "load_partial": "Ricetta caricata parzialmente",
-    "load_failed": "Ricetta non caricata"
+    "load_failed": "Ricetta non caricata",
+    "load_confirm_one": "Verrà scritto {{count}} valore sui PLC.",
+    "load_confirm_other": "Verranno scritti {{count}} valori sui PLC."
   },
   "language": {
     "label": "Lingua",

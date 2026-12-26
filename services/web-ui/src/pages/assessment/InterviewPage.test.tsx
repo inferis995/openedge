@@ -74,11 +74,11 @@ describe('interview mode', () => {
         data.answers = [{ framework: 'quickcheck', question_id: 'QC-08', zone_id: 0, value: 'yes', notes: 'seen on site' } as Interview['answers'][number]];
         vi.spyOn(assessmentApi, 'interview').mockResolvedValue(data);
         renderPage();
-        expect(await screen.findByRole('textbox', { name: /notes/i })).toHaveValue('seen on site');
+        expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: /notes/i })).value).toBe('seen on site');
         fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-        expect(await screen.findByRole('heading', { name: 'Question QC-09?' })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: 'Question QC-09?' })).toBeTruthy();
         expect(screen.getAllByRole('textbox', { name: /notes/i })).toHaveLength(1);
-        expect(screen.getByRole('textbox', { name: /notes/i })).toHaveValue('');
+        expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /notes/i }).value).toBe('');
     });
 
     it('answers from the keyboard, advances, shows the progress and autosaves', async () => {

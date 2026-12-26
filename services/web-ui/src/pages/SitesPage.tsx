@@ -125,7 +125,7 @@ const SitesPage = () => {
                             {sites.map((site) => (
                                 <TableRow key={site.id} className="cursor-pointer" onClick={() => handleSelect(site.id)}>
                                     <TableCell>
-                                        <button type="button" className="text-left font-medium hover:underline max-sm:text-right"
+                                        <button type="button" className="text-left font-medium hover:underline"
                                             onClick={(e) => { e.stopPropagation(); handleSelect(site.id); }}>
                                             {site.name}
                                         </button>

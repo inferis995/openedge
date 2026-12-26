@@ -47,7 +47,7 @@ function CorrectiveForm({ deviation: d, onClose }: { deviation: Deviation; onClo
                 </DialogHeader>
                 <DetailList>
                     <DetailItem label={t('haccp.started')}>{fmtWhen(d.started_at)}</DetailItem>
-                    <DetailItem label={t('haccp.peak')}><span className="text-status-critical">{fmtReading(d.peak_value, i18n.language)}</span> {unit}</DetailItem>
+                    <DetailItem label={t('haccp.peak')}><span className="text-status-critical">{fmtReading(d.peak_value, i18n.language, d)}</span> {unit}</DetailItem>
                     <DetailItem label={t('haccp.limit')}>{fmtLimits(d, i18n.language, t)} {unit}</DetailItem>
                     {ccp?.corrective_plan && <DetailItem label={t('haccp.planned')}>{ccp.corrective_plan}</DetailItem>}
                 </DetailList>

@@ -38,7 +38,7 @@ export default function HaccpDeviations({ onAction }: { onAction: (d: Deviation)
                                 [t('haccp.started'), fmtWhen(d.started_at)],
                                 [t('haccp.ended'), d.ended_at ? fmtWhen(d.ended_at) : t('haccp.ongoing')],
                                 [t('haccp.lasted'), fmtSpan(lasted(d), lang)],
-                                [t('haccp.peak'), <>{fmtReading(d.peak_value, lang)} <span className="font-normal text-muted-foreground">{unit}</span></>],
+                                [t('haccp.peak'), <>{fmtReading(d.peak_value, lang, d)} <span className="font-normal text-muted-foreground">{unit}</span></>],
                                 [t('haccp.limit'), <>{fmtLimits(d, lang, t)} <span className="font-normal text-muted-foreground">{unit}</span></>],
                                 ...(d.alarm_event_id ? [[t('haccp.alarm'), <Link key="a" className="text-primary hover:underline" to={`/alarms/${d.alarm_event_id}`}>{t('compliance.audit.id_n', { id: d.alarm_event_id })}</Link>] as [string, ReactNode]] : []),
                             ];

@@ -311,7 +311,7 @@ export default function TenantBillingPage() {
                                     {rows.map((s) => (
                                         <TableRow key={s.id} className="cursor-pointer" onClick={() => setViewing(s)}>
                                             <TableCell>
-                                                <span className="flex flex-wrap items-center gap-2 max-sm:justify-end">
+                                                <span className="flex flex-wrap items-center gap-2">
                                                     <button type="button" className="text-left font-medium hover:underline">{s.tenant_name}</button>
                                                     {s.estimated && <StatusBadge tone="warning" dot={false}>{t('tb.estimated')}</StatusBadge>}
                                                 </span>

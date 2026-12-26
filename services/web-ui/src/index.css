@@ -582,10 +582,13 @@
         table-layout: auto !important;
     }
     table.responsive-table tbody td {
+        min-width: 0 !important;
         max-width: none !important;
     }
 
     table.responsive-table tbody tr {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) fit-content(55%) auto;
         border: 1px solid hsl(var(--border));
         border-radius: 6px;
         padding: 0.375rem 0.875rem;
@@ -598,10 +601,11 @@
         align-items: center;
         justify-content: space-between;
         gap: 1rem;
-        padding: 0.375rem 0;
+        grid-column: 1 / -1;
+        padding: 0.25rem 0;
         border: 0;
         text-align: right;
-        min-height: 2.25rem;
+        min-height: 2rem;
     }
 
     table.responsive-table tbody td::before {
@@ -621,6 +625,58 @@
     }
     table.responsive-table tbody td[data-label=""]::before {
         content: none;
+    }
+
+    /* The card opens with what the row is about, its state beside it, and
+       leaves out the values there are not. */
+    table.responsive-table tbody td[data-card="title"] {
+        display: block;
+        grid-row: 1;
+        grid-column: 2 / 4;
+        align-content: center;
+        min-height: 2.5rem;
+        font-size: 1rem;
+        font-weight: 600;
+        text-align: left;
+        white-space: normal;
+    }
+    table.responsive-table tbody td[data-card="title"] .text-muted-foreground {
+        font-size: 0.875rem;
+        font-weight: 400;
+    }
+    table.responsive-table tbody tr:has(> td[data-card="state"]) > td[data-card="title"] {
+        grid-column: 2;
+    }
+    table.responsive-table tbody td[data-card="state"] {
+        grid-row: 1;
+        grid-column: 3;
+        align-self: start;
+        justify-content: flex-end;
+        min-height: 2.5rem;
+        padding-left: 0.75rem;
+    }
+    table.responsive-table tbody td[data-card="select"] {
+        grid-row: 1;
+        grid-column: 1;
+        align-self: start;
+        min-height: 2.5rem;
+        padding-right: 0.75rem;
+    }
+    table.responsive-table tbody td[data-card="menu"] {
+        grid-row: 1;
+        grid-column: 4;
+        align-self: start;
+        min-height: 2.5rem;
+        margin-right: -0.5rem;
+        padding-left: 0.25rem;
+    }
+    table.responsive-table tbody td[data-card="title"]::before,
+    table.responsive-table tbody td[data-card="state"]::before {
+        content: none;
+    }
+    table.responsive-table tbody td[class~="max-sm:hidden"],
+    table.responsive-table tbody td[data-card="empty"] {
+        display: none;
     }
 
     /* The bordered box a table sits in on a desktop would draw a second

@@ -76,7 +76,7 @@ export function ProductionSection({ tags, tagsError, onRetryTags }: {
                                         {totals.map(tg => (
                                             <TableRow key={tg.tag_id}>
                                                 <TableCell data-label={t('forecast.col_tag')}>
-                                                    <div className="min-w-0 max-sm:text-right">
+                                                    <div className="min-w-0">
                                                         <div className="break-words font-medium">{tg.alias}</div>
                                                         <div className="text-xs text-muted-foreground">{tg.site_name}, {gatewayText(tg.gateway_name)}</div>
                                                     </div>
@@ -134,7 +134,7 @@ function OeeTable({ rows }: { rows: OEEForecast[] }) {
                             return (
                                 <TableRow key={o.profile_id}>
                                     <TableCell data-label={t('forecast.oee_profile')}>
-                                        <div className="min-w-0 max-sm:text-right">
+                                        <div className="min-w-0">
                                             <div className="font-medium">{o.name}</div>
                                             <div className="text-xs text-muted-foreground">
                                                 {o.oee ? until(o) : t('forecast.oee_no_pieces')}

@@ -355,7 +355,7 @@ export default function FddEquipmentPage() {
                                     <TableRow key={u.id} className={cn('cursor-pointer', u.id === shown.id && 'xl:bg-primary/8 xl:hover:bg-primary/8')} onClick={() => setPicked(u.id)}>
                                         <TableCell>
                                             <div className="min-w-0">
-                                                <button type="button" className="text-left font-medium hover:underline max-sm:text-right">{u.name}</button>
+                                                <button type="button" className="text-left font-medium hover:underline">{u.name}</button>
                                                 <span className="block text-xs text-muted-foreground">{templateName(u.template)}{!u.enabled && `, ${t('bld.fdd.disabled')}`}</span>
                                             </div>
                                         </TableCell>

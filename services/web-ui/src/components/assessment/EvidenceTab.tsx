@@ -35,7 +35,7 @@ export function EvidenceTab({ org, a }: { org: number; a: Assessment }) {
                         </TableRow></TableHeader>
                         <TableBody>{rows.map((e) => (
                             <TableRow key={e.id}>
-                                <TableCell><button type="button" className="text-left font-medium text-primary underline-offset-2 hover:underline max-sm:text-right"
+                                <TableCell><button type="button" className="text-left font-medium text-primary underline-offset-2 hover:underline"
                                     onClick={() => void download(() => assessmentApi.evidenceBlob(org, a.id, e.id), e.filename, t('asm.download_failed'))}>{e.filename}</button></TableCell>
                                 <TableCell className="whitespace-nowrap">{e.question_id || <span className="text-muted-foreground">–</span>}</TableCell>
                                 <TableCell className="whitespace-nowrap text-right">{formatBytes(e.size)}</TableCell>

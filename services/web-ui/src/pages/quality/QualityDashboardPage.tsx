@@ -48,7 +48,7 @@ function RankedCauses({ bars, metric, by, label, currency }: { bars: ParetoBar[]
                     const matters = i === 0 || bars[i - 1].cumulative < FEW;
                     return (
                         <TableRow key={b.key || '–'}>
-                            <TableCell className={cn('max-sm:text-left! max-sm:font-semibold max-sm:before:hidden!', matters && 'font-medium')}>{label(b)}</TableCell>
+                            <TableCell className={matters ? 'font-medium' : undefined}>{label(b)}</TableCell>
                             <TableCell aria-hidden data-label="" className="max-sm:!block">
                                 <div className={cn('h-4 min-w-0.5 rounded-[2px]', matters ? 'bg-chart-1' : 'bg-signal-neutral/60')} style={{ width: `${(b[metric] / longest) * 100}%` }} />
                             </TableCell>

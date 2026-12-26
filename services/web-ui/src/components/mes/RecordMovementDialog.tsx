@@ -71,7 +71,7 @@ export function RecordMovementDialog({ onClose }: { onClose: () => void }) {
                     <Field label={t('mes.trace.order')}>
                         <NativeSelect id="mv-order" value={order} onChange={(e) => change(() => setOrder(e.target.value))}>
                             <option value="">{t('vx.trace.pick_order')}</option>
-                            {orders.map((o) => <option key={o.id} value={o.id}>{o.code}, {o.item} ({t(`mes.status.${o.status}`)})</option>)}
+                            {orders.map((o) => <option key={o.id} value={o.id}>{o.code}{o.item && `, ${o.item}`} ({t(`mes.status.${o.status}`)})</option>)}
                         </NativeSelect>
                     </Field>
                     <Field label={kind === 'produced' ? t('mes.trace.lot_code_hint') : t('mes.trace.code')}>

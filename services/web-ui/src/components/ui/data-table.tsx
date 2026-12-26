@@ -56,7 +56,7 @@ export function ColumnVisibilityMenu({ columns, isVisible, toggle }: ReturnType<
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="gap-2">
-                    <Columns3 className="size-4" aria-hidden /> {t('shell.table.columns')}
+                    <Columns3 className="size-4" aria-hidden /> <span className="max-sm:sr-only">{t('shell.table.columns')}</span>
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

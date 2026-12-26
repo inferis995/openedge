@@ -234,7 +234,8 @@
             "group_what": "Che cos'è",
             "group_amount": "Quantità e date",
             "create": "Crea lotto",
-            "pick_order": "Scegli un ordine"
+            "pick_order": "Scegli un ordine",
+            "lot_load_failed": "Il lotto non è stato caricato"
         },
         "oee": {
             "how": "Come si calcola l'OEE"

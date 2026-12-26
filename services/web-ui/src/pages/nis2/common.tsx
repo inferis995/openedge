@@ -254,7 +254,7 @@ export function Register({ icon, empty, filtered, onClear, title, help, action, 
 export function RowTitle({ onOpen, sub, children }: { onOpen: () => void; sub?: ReactNode; children: ReactNode }) {
     return (
         <div className="min-w-0">
-            <button type="button" className="text-left font-medium hover:underline max-sm:text-right" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{children}</button>
+            <button type="button" className="text-left font-medium hover:underline" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{children}</button>
             {sub && <div className="line-clamp-2 text-xs text-muted-foreground">{sub}</div>}
         </div>
     );

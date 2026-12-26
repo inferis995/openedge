@@ -140,7 +140,7 @@ export default function CapaPage() {
                                     {page.visible.map((c) => (
                                         <TableRow key={c.id} className="cursor-pointer" onClick={() => show(c.id)}>
                                             <TableCell className="whitespace-nowrap text-muted-foreground max-sm:hidden!">{c.number}</TableCell>
-                                            <TableCell className="min-w-56 max-sm:block! max-sm:text-left! max-sm:before:hidden!">
+                                            <TableCell className="min-w-56">
                                                 <Link to={`?capa=${c.id}`} onClick={(e) => e.stopPropagation()} className="font-medium underline-offset-2 hover:underline max-sm:text-base max-sm:font-semibold">{c.title}</Link>
                                                 <span className="block text-muted-foreground sm:hidden">{c.number}</span>
                                             </TableCell>

@@ -263,8 +263,8 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
             <PageHeader title={a.title} breadcrumbs={[{ label: t('asm.title'), to: '/assessments' }, { label: a.number, to: `/assessments/${a.id}` }, { label: t('asm.interview') }]}
                 className="[&_h1]:text-xl" />
             {!writable && <Alert><Info aria-hidden /><AlertDescription>{t(a.status === 'in_progress' ? 'asm.iv.read_only' : a.status === 'review' ? 'asm.iv.closed_review' : 'asm.iv.closed_frozen')}</AlertDescription></Alert>}
-            <div ref={barRef} className="sticky -top-4 z-20 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-b bg-background px-4 py-2 md:-top-5 md:-mx-6 md:px-6">
-                <div className="h-2 min-w-24 flex-1 overflow-hidden rounded-[2px] bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prog.pct} aria-label={t('asm.progress')}>
+            <div ref={barRef} className="sticky -top-4 z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-background px-4 py-2 sm:gap-x-4 md:-top-5 md:-mx-6 md:px-6">
+                <div className="h-2 min-w-16 flex-1 overflow-hidden rounded-[2px] bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prog.pct} aria-label={t('asm.progress')}>
                     <div className="h-full bg-chart-1 transition-all" style={{ width: `${prog.pct}%` }} />
                 </div>
                 <span className="text-sm" data-testid="progress"><span className="font-semibold">{prog.done}/{prog.total}</span> <span className="text-muted-foreground max-sm:sr-only">{t('asm.iv.assessed')}</span></span>

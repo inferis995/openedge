@@ -1,9 +1,17 @@
 import type { TFunction } from 'i18next';
+import { withinLimits } from '@/lib/haccp';
 
 interface Limits { limit_min?: number | null; limit_max?: number | null }
 
-/** A reading as people write it: two decimals at most, a probe sends fifteen. */
-export const fmtReading = (v: number, lang: string): string => v.toLocaleString(lang, { maximumFractionDigits: 2 });
+/**
+ * A reading as people write it: two decimals, a probe sends fifteen. More of
+ * them when rounding would move it across a limit: 71.499 is not "71.5".
+ */
+export function fmtReading(v: number, lang: string, limits?: Limits): string {
+    let digits = 2;
+    while (limits && digits < 8 && withinLimits(limits, v) !== withinLimits(limits, Number(v.toFixed(digits)))) digits++;
+    return v.toLocaleString(lang, { maximumFractionDigits: digits });
+}
 
 /** The critical limits, without the unit: "≤ 4", "da 5,1 a 5,4". */
 export function fmtLimits(c: Limits, lang: string, t: TFunction): string {

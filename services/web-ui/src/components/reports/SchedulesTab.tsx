@@ -202,7 +202,7 @@ export default function SchedulesTab({ onTemplates }: { onTemplates: () => void 
                                     return (
                                         <TableRow key={s.id}>
                                             <TableCell>
-                                                <div className="max-sm:text-right">
+                                                <div className="">
                                                     <p className="font-medium">{s.name}</p>
                                                     <p className="text-xs text-muted-foreground">{s.template_name}</p>
                                                 </div>

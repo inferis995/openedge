@@ -256,11 +256,12 @@
     "subtitle": "Values ready to be written to the PLCs all together. Every load is recorded with the name of who did it.",
     "new": "New recipe",
     "value_count": "Values",
-    "load_confirm": "This will write {{count}} values to the PLCs.",
     "load_pending": "Writing…",
     "load_success": "Recipe loaded",
     "load_partial": "Recipe partially loaded",
-    "load_failed": "Recipe not loaded"
+    "load_failed": "Recipe not loaded",
+    "load_confirm_one": "This will write {{count}} value to the PLCs.",
+    "load_confirm_other": "This will write {{count}} values to the PLCs."
   },
   "language": {
     "label": "Language",

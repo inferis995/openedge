@@ -128,7 +128,7 @@ export default function NonConformitiesPage() {
                                 {page.visible.map((n) => (
                                     <TableRow key={n.id} className="cursor-pointer" onClick={() => show(n.id)}>
                                         <TableCell className="whitespace-nowrap text-muted-foreground max-sm:hidden!">{n.number}</TableCell>
-                                        <TableCell className="min-w-48 max-sm:block! max-sm:text-left! max-sm:before:hidden!">
+                                        <TableCell className="min-w-48">
                                             <Link to={`?nc=${n.id}`} onClick={(e) => e.stopPropagation()} className="font-medium underline-offset-2 hover:underline max-sm:text-base max-sm:font-semibold">{n.title}</Link>
                                             {n.occurrences > 1 && <span className="ml-1.5 text-muted-foreground">{t('qnc.times', { n: n.occurrences })}</span>}
                                             <span className="block text-muted-foreground sm:hidden">{n.number}</span>

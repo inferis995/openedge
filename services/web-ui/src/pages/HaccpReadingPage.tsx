@@ -72,9 +72,9 @@ const HaccpReadingPage = () => {
                         <Input id="haccp-value" autoFocus autoComplete="off" inputMode="decimal" className={cn('h-24 px-16 text-center text-5xl font-semibold max-sm:h-24 max-sm:text-5xl', out && 'border-2 border-signal-critical text-status-critical')}
                             value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={out} aria-describedby={out ? 'haccp-out' : undefined} />
                         <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-2xl text-muted-foreground">{picked.ccp.unit}</span>
+                        {/* Some phones' number keys have no minus. */}
+                        <Button type="button" variant="ghost" className="absolute left-2 top-1/2 h-12 w-12 -translate-y-1/2 p-0 text-lg sm:hidden" aria-label={t('haccp.reading.sign')} onClick={() => setValue(value.startsWith('-') ? value.slice(1) : `-${value}`)}>+/-</Button>
                     </div>
-                    {/* A phone's digits have no minus on some keyboards. */}
-                    <Button type="button" variant="outline" className="h-12 justify-self-center px-6 text-base sm:hidden" aria-label={t('haccp.reading.sign')} onClick={() => setValue(value.startsWith('-') ? value.slice(1) : `-${value}`)}>+/-</Button>
                 </div>
                 {out && <Alert variant="destructive" id="haccp-out" className="text-base font-medium"><AlertTriangle /><p>{t('haccp.reading.will_deviate')}</p></Alert>}
                 <div className="grid gap-2">
@@ -110,7 +110,7 @@ const HaccpReadingPage = () => {
                                             ? <span className="block text-sm font-medium text-status-warning">{p.next_due ? t('haccp.late_by', { time: fmtSpan(minutesSince(p.next_due), lang) }) : t('haccp.never_checked')}</span>
                                             : p.last_record && <span className="block text-sm text-muted-foreground">{fmtWhen(p.last_record.at)}</span>}
                                     </span>
-                                    {p.last_record && <span className={cn('shrink-0 text-xl font-semibold', p.state === 'deviation' && 'text-status-critical', p.state === 'out' && 'text-status-warning')}>{fmtReading(p.last_record.value, lang)} <span className="text-sm font-normal text-muted-foreground">{p.ccp.unit}</span></span>}
+                                    {p.last_record && <span className={cn('shrink-0 text-xl font-semibold', p.state === 'deviation' && 'text-status-critical', p.state === 'out' && 'text-status-warning')}>{fmtReading(p.last_record.value, lang, p.ccp)} <span className="text-sm font-normal text-muted-foreground">{p.ccp.unit}</span></span>}
                                     <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                                 </button>
                             </li>

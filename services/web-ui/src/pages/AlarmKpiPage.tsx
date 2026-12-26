@@ -75,7 +75,7 @@ function StandardTable({ k, num }: { k: AlarmKPI; num: (v: number, d?: number) =
                         return (
                             <TableRow key={r.id}>
                                 <TableCell data-label={t('alarmwf.kpi.measure')}>
-                                    <div className="max-sm:text-right">
+                                    <div className="">
                                         <div className="font-medium">{r.label}</div>
                                         {r.hint && <div className="text-xs text-muted-foreground">{r.hint}</div>}
                                     </div>
@@ -126,7 +126,7 @@ function PointTable({ title, description, rows, extra, bars, empty }: {
                             {rows.map((p) => (
                                 <TableRow key={p.point}>
                                     <TableCell data-label={t('alarmwf.kpi.alarm')}>
-                                        <div className="min-w-0 max-sm:text-right">
+                                        <div className="min-w-0">
                                             <div className="break-words font-medium">{p.message || p.tag}</div>
                                             {p.message && <div className="break-words text-xs text-muted-foreground">{p.tag}</div>}
                                         </div>

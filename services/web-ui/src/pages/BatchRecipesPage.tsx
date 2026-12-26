@@ -28,7 +28,7 @@ import { FormulaEditor, MaterialsEditor, ProcedureEditor } from '@/components/ba
 import { FormulaSheet, MaterialsSheet, ProcedureDocument } from '@/components/batch/RecipeDocument';
 import { NumInput } from '@/components/batch/NumInput';
 import { LoadState } from '@/components/batch/LoadState';
-import { retryUnlessMissing, serverText, typed } from '@/components/batch/text';
+import { problemText, retryUnlessMissing, serverText, typed } from '@/components/batch/text';
 import { useCan } from '@/components/batch/useCan';
 import { NewBatchDialog } from '@/pages/BatchesPage';
 import type { StatusTone } from '@/lib/status';
@@ -272,7 +272,7 @@ function VersionBody({ v, recipeId, version, canEdit, versions, openVersion, onV
                 <Alert variant="warning">
                     <AlertTriangle aria-hidden />
                     <AlertTitle>{t('batch.recipes.problems', { count: v.problems.length })}</AlertTitle>
-                    <AlertDescription className="mt-1"><ul className="list-inside list-disc space-y-0.5">{v.problems.slice(0, 20).map((x, i) => <li key={i}>{x}</li>)}</ul></AlertDescription>
+                    <AlertDescription className="mt-1"><ul className="list-inside list-disc space-y-0.5">{v.problems.slice(0, 20).map((x, i) => <li key={i}>{problemText(t, x)}</li>)}</ul></AlertDescription>
                 </Alert>
             )}
             {v.status === 'draft' && !canEdit && <p className="text-sm text-muted-foreground">{t('batch.recipes.read_only')}</p>}

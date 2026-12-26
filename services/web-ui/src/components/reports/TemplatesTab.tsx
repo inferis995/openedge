@@ -123,7 +123,7 @@ export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
                                     return (
                                         <TableRow key={tpl.id}>
                                             <TableCell>
-                                                <div className="max-sm:text-right">
+                                                <div className="">
                                                     <p className="font-medium">{tpl.name}</p>
                                                     <p className="text-xs text-muted-foreground">{tpl.description || tpl.definition.title}</p>
                                                 </div>

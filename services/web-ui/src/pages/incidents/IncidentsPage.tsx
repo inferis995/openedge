@@ -126,7 +126,7 @@ export default function IncidentsPage() {
                                     <TableRow key={r.id} className="cursor-pointer" onClick={() => navigate(`/incidents/${r.id}`)}>
                                         <TableCell className="sm:min-w-72"><div className="min-w-0">
                                             <Link to={`/incidents/${r.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.title}</Link>
-                                            <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground max-sm:justify-end">
+                                            <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                                                 {r.number}
                                                 {r.drill && <Badge variant="outline">{t('nis2.drill')}</Badge>}
                                                 {r.source === 'alarm' && <span>{t('nis2.from_alarm')}</span>}

@@ -182,7 +182,7 @@ const AreasPage = () => {
                             {areas.map((area) => (
                                 <TableRow key={area.id} className="cursor-pointer" onClick={() => handleSelect(area)}>
                                     <TableCell>
-                                        <button type="button" className="text-left font-medium hover:underline max-sm:text-right"
+                                        <button type="button" className="text-left font-medium hover:underline"
                                             onClick={(e) => { e.stopPropagation(); handleSelect(area); }}>
                                             {area.name}
                                         </button>

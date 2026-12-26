@@ -133,7 +133,7 @@ export default function OccupancyAnalyticsPage() {
                                     <TableBody>
                                         {rows.map((u) => (
                                             <TableRow key={u.space_id}>
-                                                <TableCell><span className="flex flex-wrap items-center gap-2 max-sm:justify-end"><span className="font-medium">{u.name}</span>{u.underused && <StatusBadge tone="warning" dot={false}>{t('occ.underused')}</StatusBadge>}</span></TableCell>
+                                                <TableCell><span className="flex flex-wrap items-center gap-2"><span className="font-medium">{u.name}</span>{u.underused && <StatusBadge tone="warning" dot={false}>{t('occ.underused')}</StatusBadge>}</span></TableCell>
                                                 <TableCell className="text-right"><Share v={u.occupancy_pct} /></TableCell>
                                                 <TableCell className="text-right"><Share v={u.work_occupancy_pct} /></TableCell>
                                                 <TableCell className="text-right"><div><Figure v={u.avg_count} />{u.avg_util_pct !== null && <span className="block text-xs text-muted-foreground">{t('occ.of_seats', { pct: fmtNum(u.avg_util_pct) })}</span>}</div></TableCell>

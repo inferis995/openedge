@@ -173,7 +173,7 @@ function Register() {
                                     const on = [e.order_code || e.work_order, e.operation_name].filter(Boolean).join(', ');
                                     return (
                                         <TableRow key={e.id}>
-                                            <TableCell className="font-medium max-sm:text-left! max-sm:text-base max-sm:font-semibold max-sm:before:hidden!">{e.operator}</TableCell>
+                                            <TableCell className="font-medium">{e.operator}</TableCell>
                                             <TableCell>{e.activity_name}</TableCell>
                                             <TableCell className={on || e.asset ? 'max-w-72' : 'max-sm:hidden!'}>
                                                 <span>{on || e.asset || '–'}{on && e.asset && <span className="block text-muted-foreground">{e.asset}</span>}</span>
@@ -243,7 +243,7 @@ function Summary() {
                                 <TableHead className="text-right">{t('lab.setup')}</TableHead><TableHead className="text-right">{t('lab.indirect')}</TableHead>
                                 <TableHead className="text-right">{t('lab.total')}</TableHead>{costs && <TableHead className="text-right">{t('lab.cost')}</TableHead>}</TableRow></TableHeader>
                             <TableBody>{rows.map((r) => (
-                                <TableRow key={r.key || '–'}><TableCell className="font-medium max-sm:text-left! max-sm:text-base max-sm:font-semibold max-sm:before:hidden!">{label(r.label)}</TableCell><TableCell className="text-right">{fmtHours(r.direct_s)}</TableCell>
+                                <TableRow key={r.key || '–'}><TableCell className="font-medium">{label(r.label)}</TableCell><TableCell className="text-right">{fmtHours(r.direct_s)}</TableCell>
                                     <TableCell className="text-right">{fmtHours(r.setup_s)}</TableCell><TableCell className="text-right">{fmtHours(r.indirect_s)}</TableCell>
                                     <TableCell className="text-right font-medium">{fmtHours(r.total_s)}</TableCell>
                                     {costs && <TableCell className="whitespace-nowrap text-right">{money(r.cost, currency, i18n.language)}</TableCell>}</TableRow>
@@ -291,7 +291,7 @@ function Efficiency() {
                             return (
                                 <Fragment key={o.order_id}>
                                     <TableRow>
-                                        <TableCell className="max-sm:text-left! max-sm:before:hidden!">
+                                        <TableCell>
                                             <button type="button" aria-expanded={shown} onClick={() => setOpen(shown ? null : o.order_id)}
                                                 className="-ml-1 inline-flex min-h-8 items-center gap-1 rounded-sm pr-1 font-medium hover:underline max-sm:min-h-11 max-sm:text-base">
                                                 <Chevron className="size-4 text-muted-foreground" aria-hidden />{o.code}
@@ -304,7 +304,7 @@ function Efficiency() {
                                     </TableRow>
                                     {shown && o.operations.map((op, i) => (
                                         <TableRow key={i} className="bg-muted/50">
-                                            <TableCell className="pl-9! max-sm:pl-3! max-sm:text-left! max-sm:before:hidden!">{op.seq ? `${op.seq} ` : ''}{op.name}</TableCell>
+                                            <TableCell className="pl-9! max-sm:pl-0!">{op.seq ? `${op.seq} ` : ''}{op.name}</TableCell>
                                             <TableCell><span>{op.machine}<span className="block text-muted-foreground">{t('lab.operators_n', { count: op.operators })}</span></span></TableCell>
                                             <TableCell className="text-right">{fmtHours(op.standard_s)}</TableCell><TableCell className="text-right">{fmtHours(op.actual_s)}</TableCell>
                                             <TableCell className="whitespace-nowrap text-right">{rate(op.efficiency)}</TableCell>

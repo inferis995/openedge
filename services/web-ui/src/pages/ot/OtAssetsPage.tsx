@@ -174,7 +174,7 @@ export default function OtAssetsPage() {
                                                     <Link to={`/ot/assets/${a.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{a.name}</Link>
                                                     <span className="block text-xs text-muted-foreground">{t(`ota.role.${a.role}`, { defaultValue: a.role })}<span className="lg:hidden">{a.zone_name && `, ${a.zone_name}`}</span></span>
                                                     {(a.lifecycle !== 'in_service' || Object.keys(a.pending).length > 0) && (
-                                                        <span className="mt-1 flex flex-wrap gap-1 max-sm:justify-end">
+                                                        <span className="mt-1 flex flex-wrap gap-1">
                                                             {a.lifecycle !== 'in_service' && <Badge variant="muted">{t(`ota.lifecycle.${a.lifecycle}`)}</Badge>}
                                                             {Object.keys(a.pending).length > 0 && <StatusBadge tone="info"><span title={t('ota.has_pending')}>{t('ota.pending_short')}</span></StatusBadge>}
                                                         </span>

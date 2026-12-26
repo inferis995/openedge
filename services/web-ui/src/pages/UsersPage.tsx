@@ -500,7 +500,7 @@ const UsersPage = () => {
                                             <TableCell className="sm:whitespace-nowrap">
                                                 <div className="flex items-center gap-2">
                                                     <button type="button" onClick={() => setEditor({ user })} aria-label={t('settingsUx.users.edit', { name: user.username })}
-                                                        className="text-left font-medium underline-offset-4 hover:underline max-sm:text-right">
+                                                        className="text-left font-medium underline-offset-4 hover:underline">
                                                         {user.full_name || user.username}
                                                     </button>
                                                     {user.id === currentUser?.id && <Badge variant="muted">{t('usersPage.you')}</Badge>}

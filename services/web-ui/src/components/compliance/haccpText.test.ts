@@ -12,6 +12,12 @@ describe('HACCP figures as people read them', () => {
         expect(fmtLimits({}, 'it', i18n.t)).toBe('');
     });
 
+    it('never rounds a reading across its limit', () => {
+        expect(fmtReading(71.4987, 'it', { limit_min: 71.5 })).toBe('71,499');
+        expect(fmtReading(4.0004, 'it', { limit_max: 4 })).toBe('4,0004');
+        expect(fmtReading(3.9999, 'it', { limit_max: 4 })).toBe('4');
+    });
+
     it('writes a length of time without losing the minutes', () => {
         expect(fmtSpan(25, 'it')).toMatch(/^25\smin$/);
         expect(fmtSpan(180, 'it')).toMatch(/^3\sh$/);

@@ -114,7 +114,7 @@ tasto di sola icona è `IconButton` e ha sempre un nome (`label`).
 | Più azioni su una riga | `RowActions` (menu dei tre punti) |
 | Più di tre azioni in testa | Le due più usate come tasti, le altre in `MoreActions` |
 | Cercare e filtrare | `Toolbar`, `SearchInput`, `FilterChip`, `Segmented` (`ui/filters`), oppure `DataTableToolbar` |
-| Un elenco | `Table` (diventa schede su telefono), `DataTablePagination` |
+| Un elenco | `Table`, `DataTablePagination`. Su telefono ogni riga diventa da sé una scheda: la prima colonna è il titolo, «Stato» e il menu gli stanno accanto, i valori mancanti (`–`) non si scrivono. Quindi: nella prima colonna ciò di cui parla la riga; l'intestazione delle azioni in `sr-only` |
 | I dati di una cosa sola | `DetailList` e `DetailItem`: nome e valore, incolonnati |
 | Un campo | `Field` (nome, comando, aiuto o errore), `Input`, `Textarea`, `NativeSelect`, `Select`, `Switch`, `PasswordInput`, `FormError` |
 | Schede di una pagina | `Tabs`, `TabsList`, `TabsTrigger`: sottolineate, senza icone |

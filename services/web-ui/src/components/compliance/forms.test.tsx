@@ -27,10 +27,10 @@ describe('compliance forms', () => {
         const client = wrap(<CorrectiveDialog deviation={deviation(1, 'A')} onClose={vi.fn()} />);
         const { rerender } = render(client);
         fireEvent.change(await screen.findByLabelText('Che cosa è stato fatto'), { target: { value: 'porta chiusa' } });
-        expect(screen.getByRole('button', { name: "Registra l'azione" })).toBeEnabled();
+        expect((screen.getByRole('button', { name: "Registra l'azione" }) as HTMLButtonElement).disabled).toBe(false);
         rerender(wrap(<CorrectiveDialog deviation={deviation(2, 'B')} onClose={vi.fn()} />));
-        expect(await screen.findByLabelText('Che cosa è stato fatto')).toHaveValue('');
-        expect(screen.getByRole('button', { name: "Registra l'azione" })).toBeDisabled();
+        expect((await screen.findByLabelText<HTMLTextAreaElement>('Che cosa è stato fatto')).value).toBe('');
+        expect((screen.getByRole('button', { name: "Registra l'azione" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     it('leaves out the tags of a hold that is no longer on the history', async () => {
