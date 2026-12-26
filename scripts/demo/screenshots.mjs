@@ -30,7 +30,7 @@ const SHOTS = [
   { name: '04-trend', path: '/trend', site: true, pens: ['Portata latte', 'Livello silo latte crudo', 'Potenza attiva generale'] },
   { name: '05-production-orders', path: '/production-orders', site: true },
   { name: '06-scheduling', path: '/scheduling', site: true },
-  { name: '07-operator-panel', path: '/operator-panel', view: TABLET, touch: true, site: true },
+  { name: '07-operator-panel', path: '/operator-panel', view: TABLET, touch: true, site: true, machine: 'Confezionatrice' },
   { name: '08-batch-recipe', path: '/batch-recipes/1', site: true },
   { name: '09-quality', path: '/quality/dashboard', site: true },
   { name: '10-energy', path: '/energy', site: true },
@@ -72,6 +72,14 @@ const login = await fetch(`${url}/api/auth/login`, {
 if (!login.ok) throw new Error(`sign-in as ${user}: ${login.status}`)
 const auth = await login.json()
 
+/** The id of the machine of this name, for the operator panel. */
+async function machineOf(name) {
+  const machines = await (await fetch(`${url}/api/scheduling/resources`, { headers: { authorization: `Bearer ${auth.token}` } })).json()
+  const found = machines.find((m) => m.name === name)
+  if (!found) throw new Error(`operator panel: no machine ${name}`)
+  return found.asset_id ?? found.id
+}
+
 /** The trend's address for the tags of these names. */
 async function trendOf(names) {
   const tags = await (await fetch(`${url}/api/tags?limit=500`, { headers: { authorization: `Bearer ${auth.token}` } })).json()
@@ -92,6 +100,7 @@ async function shoot(shot, lang) {
     localStorage.setItem('i18nextLng', lang)
     localStorage.setItem('navigation-storage', JSON.stringify({ state: { selectedOrgId: auth.user.org_id, selectedSiteId: null, selectedAreaId: null }, version: 0 }))
   }, { auth, theme: shot.theme ?? 'light', lang })
+  if (shot.machine) await context.addInitScript((id) => localStorage.setItem('openedge.operator-panel.machine', id), String(await machineOf(shot.machine)))
   const page = await context.newPage()
   await page.goto(url + shot.path + (shot.pens ? await trendOf(shot.pens) : ''))
   await page.waitForLoadState('networkidle').catch(() => {})
