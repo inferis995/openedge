@@ -17,6 +17,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/xuri/excelize/v2"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
@@ -360,6 +361,32 @@ func TestNotes(t *testing.T) {
 	}
 	a.ok(anna, "PUT", one, map[string]any{"start": now, "body": "new"}, nil)
 	a.ok(boss, "DELETE", one, nil, nil)
+}
+
+func TestReadingLeavesNoAuditRecord(t *testing.T) {
+	a := newHistoryAPI(t)
+	h := NewHistoryHandler(a.DB.DB)
+	g := a.r.Group("/api/recorded", audit.Changes(a.DB.DB))
+	g.POST("/query", h.Query)
+	g.POST("/analysis", h.Analysis)
+	g.POST("/notes", h.CreateNote)
+	period := map[string]any{"tag_ids": []int{1}, "start": "now-1h", "end": "now"}
+	a.ok(anna, "POST", "/api/recorded/query", period, nil)
+	a.ok(anna, "POST", "/api/recorded/analysis", period, nil)
+	a.ok(anna, "POST", "/api/recorded/notes", map[string]any{"start": time.Now().UnixMilli(), "body": "filter changed"}, nil)
+	var actions string
+	for range 50 { // the record is written beside the answer
+		if err := a.QueryRowContext(t.Context(), `SELECT COALESCE(string_agg(action, ' '), '') FROM audit_logs`).Scan(&actions); err != nil {
+			t.Fatal(err)
+		}
+		if actions != "" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if actions != "recorded.notes.create" {
+		t.Errorf("recorded: %q", actions)
+	}
 }
 
 func TestTheLongestIntervalOfTheInstallation(t *testing.T) {

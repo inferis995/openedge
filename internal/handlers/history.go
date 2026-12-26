@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
@@ -326,6 +327,7 @@ type historyAnswer struct {
 // @Router /api/history/query [get]
 // @Router /api/history/query [post]
 func (h *HistoryHandler) Query(c *gin.Context) {
+	audit.Skip(c) // a POST that changes nothing
 	a, ok := h.ask(c, maxHistoryTags)
 	if !ok {
 		return
@@ -367,6 +369,7 @@ func (h *HistoryHandler) Query(c *gin.Context) {
 // @Router /api/history/analysis [get]
 // @Router /api/history/analysis [post]
 func (h *HistoryHandler) Analysis(c *gin.Context) {
+	audit.Skip(c) // a POST that changes nothing
 	a, ok := h.ask(c, maxHistoryTags)
 	if !ok {
 		return
