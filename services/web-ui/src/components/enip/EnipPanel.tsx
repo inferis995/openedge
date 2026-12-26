@@ -1,165 +1,94 @@
-import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Cpu, Download, RefreshCw, Upload } from 'lucide-react';
-
-import { enipApi, enipTypeLabel, EnipTag } from '@/api/enip';
+import { enipApi, enipTypeLabel } from '@/api/enip';
+import { DiscoveryDialog, Facts, PointTable, ScanPanel, SourceList, SourceNote, SourceRow, TagCell } from '@/components/gateways/discovery';
+import { scanRunning, useNotice, withTags, type PanelProps } from '@/components/gateways/discoveryState';
+import { AlertTriangle, Cpu } from '@/components/icons';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { useAuthStore } from '@/stores/useAuthStore';
-
-interface Props {
-  gatewayId: number;
-  gatewayName: string;
-  open: boolean;
-  onClose: () => void;
-}
-
-function errorText(e: unknown): string {
-  const r = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
-  return r ?? String(e);
-}
 
 // A Logix controller's tags: upload the list, browse it (structures with
 // their members), import tags.
-export function EnipPanel({ gatewayId, gatewayName, open, onClose }: Props) {
+export function EnipPanel({ gatewayId, gatewayName, open, onClose }: PanelProps) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { isAdmin } = useAuthStore();
-  const [message, setMessage] = useState<string | null>(null);
-  const [filter, setFilter] = useState('');
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const isAdmin = useAuthStore().isAdmin();
+  const state = useNotice();
 
-  const { data, refetch, isFetching } = useQuery({
+  const query = useQuery({
     queryKey: ['enip-tags', gatewayId],
     queryFn: () => enipApi.tags(gatewayId),
     enabled: open,
-    refetchInterval: (q) => {
-      const s = q.state.data?.discovery?.status;
-      return open ? (s === 'requested' || s === 'running' ? 2000 : false) : false;
-    },
+    refetchInterval: (q) => (open && scanRunning(q.state.data?.discovery?.status) ? 2000 : false),
   });
-  const discovery = data?.discovery;
-  const uploading = discovery?.status === 'requested' || discovery?.status === 'running';
-  const tags = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    return (data?.tags ?? []).filter((x) => !f || x.name.toLowerCase().includes(f) || x.type.toLowerCase().includes(f));
-  }, [data, filter]);
+  const discovery = query.data?.discovery;
+  const tags = query.data?.tags ?? [];
 
   const upload = useMutation({
     mutationFn: () => enipApi.discover(gatewayId),
-    onSuccess: () => { setMessage(null); void refetch(); },
-    onError: (e) => setMessage(errorText(e)),
+    onSuccess: () => { state.clear(); void query.refetch(); },
+    onError: state.fail,
   });
   const importTags = useMutation({
     mutationFn: (body: Parameters<typeof enipApi.importTags>[1]) => enipApi.importTags(gatewayId, body),
     onSuccess: (r) => {
-      setMessage(t('enip.panel.imported', { created: r.created, skipped: r.skipped }) + (r.errors?.length ? ` — ${r.errors.join('; ')}` : ''));
+      state.imported(r);
       void qc.invalidateQueries({ queryKey: ['enip-tags', gatewayId] });
     },
-    onError: (e) => setMessage(errorText(e)),
+    onError: state.fail,
   });
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Cpu size={18} /> {t('enip.panel.title', { name: gatewayName })}</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <div className="text-muted-foreground">
-            {!discovery && t('enip.panel.never_uploaded')}
-            {uploading && <span className="flex items-center gap-2"><RefreshCw size={14} className="animate-spin" /> {t('enip.panel.uploading')}</span>}
-            {discovery?.status === 'done' && t('enip.panel.upload_done', { tags: discovery.tags })}
-            {discovery?.status === 'error' && <span className="text-destructive">{t('enip.panel.upload_error', { error: discovery.error ?? '' })}</span>}
-            {discovery?.product_name && (
-              <div className="text-xs">{discovery.product_name}{discovery.vendor ? ` · ${discovery.vendor}` : ''}{discovery.revision ? ` · rev ${discovery.revision}` : ''}{discovery.serial ? ` · SN ${discovery.serial}` : ''}</div>
+    <DiscoveryDialog title={t('enip.panel.title')} gatewayName={gatewayName} open={open} onClose={onClose} state={state}>
+      <ScanPanel query={query} scan={discovery} count={tags.length} icon={Cpu}
+        action={isAdmin && { label: t('enip.panel.upload'), run: () => upload.mutate(), pending: upload.isPending }}
+        text={{
+          summary: t('enip.panel.tags', { count: tags.length }),
+          never: t('enip.panel.never_uploaded'), none: t('enip.panel.no_tags'), hint: t('enip.panel.upload_hint'),
+          running: t('enip.panel.uploading'), failed: t('enip.panel.upload_error'),
+        }}
+        facts={(
+          <>
+            {discovery?.status === 'done' && discovery.error && (
+              <Alert variant="warning"><AlertTriangle aria-hidden /><AlertDescription>{discovery.error}</AlertDescription></Alert>
             )}
-            {discovery?.status === 'done' && discovery.error && <div className="text-xs text-amber-600">{discovery.error}</div>}
-          </div>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={14} /></Button>
-            {isAdmin() && (
-              <Button size="sm" onClick={() => upload.mutate()} disabled={upload.isPending || uploading}>
-                <Upload size={14} /> {t('enip.panel.upload')}
-              </Button>
-            )}
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">{t('enip.panel.upload_hint')}</p>
-        {message && <div className="text-sm rounded-md border p-2 bg-muted/40">{message}</div>}
-        <Input value={filter} placeholder={t('enip.panel.filter')} onChange={(e) => setFilter(e.target.value)} className="h-8" />
-        {tags.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-6 text-center">{t('enip.panel.no_tags')}</p>
-        ) : (
-          <div className="divide-y rounded-md border">
-            {tags.map((tag) => (
-              <TagRow key={tag.name} tag={tag} open={expanded === tag.name}
-                onToggle={() => setExpanded(expanded === tag.name ? null : tag.name)}
-                canImport={isAdmin()} importing={importTags.isPending}
-                onImportTag={() => importTags.mutate({ tags: [tag.name] })}
-                onImportLeaf={(path) => importTags.mutate({ points: [{ code: path }] })} />
-            ))}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface RowProps {
-  tag: EnipTag;
-  open: boolean;
-  onToggle: () => void;
-  canImport: boolean;
-  importing: boolean;
-  onImportTag: () => void;
-  onImportLeaf: (path: string) => void;
-}
-
-function TagRow({ tag, open, onToggle, canImport, importing, onImportTag, onImportLeaf }: RowProps) {
-  const { t } = useTranslation();
-  const imported = tag.leaves.filter((l) => l.imported).length;
-  return (
-    <div className="p-2">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <button type="button" onClick={onToggle} className="flex items-center gap-1 font-medium font-mono">
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          {tag.name}
-        </button>
-        <Badge variant="outline">{enipTypeLabel(tag)}</Badge>
-        <span className="text-xs text-muted-foreground">{t('enip.panel.leaves', { n: tag.leaves.length, tags: imported })}</span>
-        <div className="flex-1" />
-        {canImport && tag.leaves.length > 0 && (
-          <Button size="sm" variant="outline" className="h-7" onClick={onImportTag} disabled={importing}>
-            <Download size={12} /> {tag.leaves.length > 1 ? t('enip.panel.import_members') : t('enip.panel.make_tag')}
-          </Button>
-        )}
-      </div>
-      {open && (
-        <table className="w-full text-xs mt-2">
-          <tbody>
-            {tag.leaves.map((l) => (
-              <tr key={l.path} className="border-t">
-                <td className="p-1 font-mono">{l.path}</td>
-                <td className="p-1">{l.type} → {l.data_type}</td>
-                <td className="p-1 text-right">
-                  {l.imported ? <Badge variant="outline">{t('enip.panel.is_tag')}</Badge> : canImport && (
-                    <Button size="sm" variant="ghost" className="h-6" onClick={() => onImportLeaf(l.path)} disabled={importing}>
-                      {t('enip.panel.make_tag')}
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {tag.leaves.length === 0 && (
-              <tr><td className="p-1 text-muted-foreground">{t('enip.panel.no_leaves')}</td></tr>
-            )}
-          </tbody>
-        </table>
-      )}
-    </div>
+            <Facts items={[
+              [t('enip.panel.product'), discovery?.product_name], [t('enip.panel.vendor'), discovery?.vendor],
+              [t('enip.panel.revision'), discovery?.revision], [t('enip.panel.serial'), discovery?.serial && <span className="font-mono">{discovery.serial}</span>],
+            ]} />
+          </>
+        )}>
+        <SourceList items={tags} idOf={(tag) => tag.name} textOf={(tag) => `${tag.name} ${tag.type}`} search={t('enip.panel.filter')}>
+          {(tag, row) => (
+            <SourceRow {...row} name={tag.name} code detail={<span className="font-mono">{enipTypeLabel(tag)}</span>}
+              count={withTags(t('mbus.panel.values', { count: tag.leaves.length }), tag.leaves.filter((l) => l.imported).length, t)}
+              actions={isAdmin && tag.leaves.some((l) => !l.imported) && (
+                <Button size="sm" variant="outline" onClick={() => importTags.mutate({ tags: [tag.name] })} disabled={importTags.isPending}>
+                  {tag.leaves.length > 1 ? t('enip.panel.import_members') : t('gatewaysPage.scan.make_tag')}
+                </Button>
+              )}>
+              {tag.leaves.length === 0 ? <SourceNote>{t('enip.panel.no_leaves')}</SourceNote> : (
+                <PointTable nested heads={[
+                  { label: t('enip.panel.col_member') }, { label: t('enip.panel.col_type') }, { label: t('enip.panel.col_tag_type') }, { label: t('common.actions'), silent: true },
+                ]}>
+                  {tag.leaves.map((l) => (
+                    <TableRow key={l.path}>
+                      <TableCell className="break-all font-mono">{l.path}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground">{l.type}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground">{l.data_type}</TableCell>
+                      <TableCell className="text-right">
+                        <TagCell imported={l.imported} can={isAdmin} busy={importTags.isPending} onMake={() => importTags.mutate({ points: [{ code: l.path }] })} name={l.path} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </PointTable>
+              )}
+            </SourceRow>
+          )}
+        </SourceList>
+      </ScanPanel>
+    </DiscoveryDialog>
   );
 }

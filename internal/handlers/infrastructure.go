@@ -7,39 +7,25 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/ralph/industrial-edge-middleware/internal/otassets"
 )
 
-// parseGatewayConnConfig extracts host/port from the JSONB connection_config field
-// and fills in default ports and TLS detection for the given entry.
+// parseGatewayConnConfig fills in the device's address and port from the
+// connection_config of the gateway, and whether the link is encrypted.
 func parseGatewayConnConfig(connConfig []byte, entry *GatewayInfraEntry) {
 	var cfg map[string]interface{}
 	if len(connConfig) > 0 {
-		if err := json.Unmarshal(connConfig, &cfg); err == nil {
-			if h, ok := cfg["host"].(string); ok {
-				entry.Host = h
-			}
-			if p, ok := cfg["port"].(float64); ok {
-				entry.Port = int(p)
-			}
+		_ = json.Unmarshal(connConfig, &cfg)
+	}
+	entry.Host, entry.Port = otassets.GatewayEndpoint(entry.DriverType, cfg)
+	if h, ok := cfg["server_host"].(string); ok && entry.Host == "" {
+		entry.Host = h // the network server of a LoRaWAN gateway
+		if p, ok := cfg["server_port"].(float64); ok {
+			entry.Port = int(p)
 		}
 	}
-	if entry.Port == 0 {
-		switch entry.DriverType {
-		case "MODBUS":
-			entry.Port = 502
-		case "OPC_UA":
-			entry.Port = 4840
-		case "S7":
-			entry.Port = 102
-		case "MQTT":
-			entry.Port = 1883
-		}
-	}
-	if entry.DriverType == "LORAWAN" {
-		entry.TLSEnabled = true
-	} else {
-		entry.TLSEnabled = entry.Port == 8883 || entry.Port == 4843
-	}
+	entry.TLSEnabled = entry.DriverType == "LORAWAN" || entry.Port == 8883 || entry.Port == 4843
 }
 
 // computeInfraSummary aggregates online/offline/TLS/auth counts from a gateway list.
@@ -52,7 +38,8 @@ func computeInfraSummary(gateways []GatewayInfraEntry) InfrastructureSummary {
 		} else {
 			s.Offline++
 		}
-		if !g.TLSEnabled {
+		// Calculated tags have no link to encrypt.
+		if !g.TLSEnabled && g.DriverType != "CALCULATED" {
 			s.TLSMissing++
 		}
 		if g.MQTTAuth {

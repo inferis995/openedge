@@ -80,9 +80,9 @@ Per chi è inserito dal 2027 in poi si applica la regola generale (9 e 18
 mesi) e la voce è marcata *da verificare*: una determinazione può fissare
 altre date, com'è successo per il 2026.
 
-- **Dati cambiati (14 giorni)**: si registra la variazione con il giorno in
+- **Registra variazione** (14 giorni): i dati cambiati, con il giorno in
   cui è avvenuta; il termine parte da lì.
-- **Adempimento proprio**: una tantum o ogni anno (il riesame interno, la
+- **Nuovo adempimento** (segnato *interno*): una tantum o ogni anno (il riesame interno, la
   prova del piano di continuità). Con registrazioni non si elimina: si segna
   *non più dovuto*.
 - *Non applicabile* chiede il motivo; *fatto* chiede data e autore. Un

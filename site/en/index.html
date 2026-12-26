@@ -3,31 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenEdge — open industrial platform for plants and buildings</title>
+  <title>OpenEdge, the open industrial platform for plants and buildings</title>
   <meta name="description" content="SCADA, historian, MES, energy, BMS and OT/NIS2 security on one Unified Namespace. Open source (MIT), multi-tenant, on-prem or cloud. For system integrators and plants.">
   <link rel="canonical" href="https://openedge-landing.vercel.app/en/">
   <link rel="alternate" hreflang="it" href="https://openedge-landing.vercel.app/">
   <link rel="alternate" hreflang="en" href="https://openedge-landing.vercel.app/en/">
   <link rel="alternate" hreflang="x-default" href="https://openedge-landing.vercel.app/">
-  <meta name="theme-color" content="#f7f8f4" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#080a07" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#242e33">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OpenEdge">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="it_IT">
-  <meta property="og:title" content="OpenEdge — plants and buildings on one Unified Namespace">
-  <meta property="og:description" content="SCADA, MES, energy, BMS and OT/NIS2 security in one open-source, multi-tenant platform, on-prem or cloud.">
+  <meta property="og:title" content="OpenEdge: from the PLC to the boardroom, the same data">
+  <meta property="og:description" content="SCADA, MES, energy, BMS and OT/NIS2 security in one open source platform, multi-tenant, on-prem or cloud.">
   <meta property="og:url" content="https://openedge-landing.vercel.app/en/">
   <meta property="og:image" content="https://openedge-landing.vercel.app/img/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="../assets/style.css?v=a71f71067a">
+  <link rel="preload" href="../assets/fonts/sofia-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/style.css?v=1bfbd7e9bf">
   <script src="../assets/site.js?v=51b516f207"></script>
-  <script src="../assets/motion.js?v=a7798c285b" defer data-lenis="../assets/vendor/lenis.min.js?v=978450a5e7"></script>
+  <script src="../assets/page.js?v=59d218c052" defer></script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenEdge","applicationCategory":"BusinessApplication","operatingSystem":"Linux, Windows (Docker)","license":"https://opensource.org/licenses/MIT","url":"https://openedge-landing.vercel.app/en/","codeRepository":"https://github.com/inferis995/openedge","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenEdge","applicationCategory":"BusinessApplication","operatingSystem":"Linux, Windows (Docker)","license":"https://opensource.org/licenses/MIT","url":"https://openedge-landing.vercel.app/","codeRepository":"https://github.com/inferis995/openedge","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
   </script>
 </head>
 <body>
@@ -35,342 +35,309 @@
 
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"><span>OE</span></span>OpenEdge</a>
+    <a class="brand" href="#top"><svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="currentColor" stroke-width="4.5" aria-hidden="true"><path d="M23.6 7.4A11.5 11.5 0 1 0 23.6 24.6"/><path d="M12.5 16H30"/></svg>OpenEdge</a>
     <nav class="nav" aria-label="Sections">
-      <a href="#product">Product</a>
+      <a href="#protocolli">Protocols</a>
+      <a href="#prodotto">Product</a>
       <a href="#mes">MES</a>
-      <a href="#packs">Packs</a>
-      <a href="#protocols">Protocols</a>
+      <a href="#pacchetti">Packs</a>
       <a href="#ai">AI and MCP</a>
-      <a href="#deploy">Deployment</a>
-      <a href="#security">Security</a>
+      <a href="#installazione">Deployment</a>
+      <a href="#sicurezza">Security</a>
     </nav>
     <div class="header-actions">
-      <a class="lang" href="../" hreflang="it" lang="it" title="Versione italiana">IT</a>
-      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Dark theme" aria-pressed="false">
-        <svg class="theme-light-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-        <svg class="theme-dark-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <a class="quiet" href="../" hreflang="it" lang="it">Italiano</a>
+      <button class="quiet square" id="theme-toggle" type="button" aria-label="Dark theme" aria-pressed="false">
+        <svg class="i-moon" viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M13.5025,5.4136A15.0755,15.0755,0,0,0,25.096,23.6082a11.1134,11.1134,0,0,1-7.9749,3.3893c-.1385,0-.2782.0051-.4178,0A11.0944,11.0944,0,0,1,13.5025,5.4136M14.98,3a1.0024,1.0024,0,0,0-.1746.0156A13.0959,13.0959,0,0,0,16.63,28.9973c.1641.006.3282,0,.4909,0a13.0724,13.0724,0,0,0,10.702-5.5556,1.0094,1.0094,0,0,0-.7833-1.5644A13.08,13.08,0,0,1,15.8892,4.38,1.0149,1.0149,0,0,0,14.98,3Z"/></svg>
+        <svg class="i-sun" viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16,12.005a4,4,0,1,1-4,4,4.0045,4.0045,0,0,1,4-4m0-2a6,6,0,1,0,6,6,6,6,0,0,0-6-6Z"/><path d="M15 1.005H17V6.005H15zM15 26H17V31H15zM1 15.005H6V17.005H1zM26 15.005H31V17.005H26z"/><path d="M5.394 6.813 6.81 5.399 10.345 8.934 8.93 10.349zM21.666 23.07 23.08 21.656 26.616 25.19 25.202 26.605zM21.658 8.94 25.193 5.404 26.608 6.819 23.072 10.354zM5.399 25.191 8.935 21.656 10.35 23.07 6.814 26.605z"/></svg>
       </button>
-      <a class="btn btn-primary" href="https://github.com/inferis995/openedge">GitHub</a>
+      <a class="btn btn-rail" href="https://github.com/inferis995/openedge">GitHub</a>
+      <details class="menu">
+        <summary class="quiet square" aria-label="Menu"><svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M2 12H14V13H2zM2 9H14V10H2zM2 6H14V7H2zM2 3H14V4H2z"/></svg></summary>
+        <nav aria-label="Menu">
+          <a href="#protocolli">Protocols</a>
+          <a href="#prodotto">Product</a>
+          <a href="#mes">MES</a>
+          <a href="#pacchetti">Packs</a>
+          <a href="#ai">AI and MCP</a>
+          <a href="#installazione">Deployment</a>
+          <a href="#sicurezza">Security</a>
+          <a href="../" hreflang="it" lang="it">Italiano</a>
+        </nav>
+      </details>
     </div>
   </div>
 </header>
 
 <main id="main">
   <section class="hero" id="top" aria-labelledby="hero-h">
-    <div class="hero-bg" aria-hidden="true"><div class="grid-bg"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
-    <div class="wrap hero-inner">
-      <a class="pill" href="#ai"><span class="pill-badge">New</span> MCP server in code mode: 2 tools, the whole plant <span aria-hidden="true">→</span></a>
-      <h1 id="hero-h">From the PLC to the boardroom, on one <span class="grad">Unified Namespace</span>.</h1>
-      <p class="lead">OpenEdge reads PLCs, meters and BMS, keeps their history and turns it into synoptics, alarms, OEE, production orders, energy balances and NIS2 assessments. For the system integrator serving many customers and for the plant that wants its data in-house.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/inferis995/openedge#quick-start">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
-          Install in 5 minutes
-        </a>
-        <a class="btn btn-ghost" href="#contact">Talk about your plant <svg class="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-      </div>
-      <ul class="hero-meta">
-        <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Open source, MIT license</li>
-        <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Multi-tenant</li>
-        <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>On-prem, VPS or high availability</li>
-      </ul>
-    </div>
-
     <div class="wrap">
-      <div class="stage-wrap">
-        <div class="stage" id="hero-stage">
-          <div class="browser">
-            <div class="browser-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="url">openedge.local/dashboard</span></div>
-            <div class="screen">
-              <img class="only-light" src="../img/01-dashboard.webp" srcset="../img/01-dashboard-800.webp 800w, ../img/01-dashboard.webp 1600w" sizes="(min-width: 1200px) 1136px, 94vw" width="1600" height="1000" alt="OpenEdge dashboard: plant and machine OEE, active alarms, current shift" fetchpriority="high">
-              <img class="only-dark" src="../img/15-dashboard-dark.webp" srcset="../img/15-dashboard-dark-800.webp 800w, ../img/15-dashboard-dark.webp 1600w" sizes="(min-width: 1200px) 1136px, 94vw" width="1600" height="1000" alt="OpenEdge dashboard: plant and machine OEE, active alarms, current shift" loading="lazy">
-              <span class="sheen" aria-hidden="true"></span>
-            </div>
+      <div class="hero-text">
+        <h1 id="hero-h">From the PLC to the boardroom, the same data</h1>
+        <div>
+          <p class="lead">OpenEdge reads PLCs, meters and BMS, keeps their history and turns it into synoptics, alarms, OEE, production orders, energy balances and NIS2 assessments. For the system integrator serving many customers and for the plant that wants its data in-house.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="https://github.com/inferis995/openedge#avvio-rapido">Install in 5 minutes</a>
+            <a class="btn btn-line" href="#contatti">Talk about your plant</a>
           </div>
-          <div class="float float-oee" aria-hidden="true"><span class="k">OEE line 1</span><span><span class="v">82.4 %</span><span class="d">+3.1</span></span><span class="bar"><b></b></span></div>
-          <div class="float float-alarm" aria-hidden="true"><span class="sig"></span><span><strong>Pasteuriser</strong> · temperature below 72 °C</span></div>
-          <div class="float float-phone"><img src="../img/18-mobile-400.webp" srcset="../img/18-mobile-200.webp 200w, ../img/18-mobile-400.webp 400w, ../img/18-mobile.webp 600w" sizes="(min-width: 1000px) 210px, 21vw" width="400" height="866" alt="Phone app with the alarms to acknowledge"></div>
         </div>
-        <div class="stage-floor" aria-hidden="true"></div>
       </div>
 
-      <div class="facts" data-stagger>
-        <div class="fact" data-reveal><strong><span class="grad" data-count="14">14</span></strong><span>field protocols, from Modbus to DNP3</span></div>
-        <div class="fact" data-reveal><strong><span class="grad" data-count="8">8</span></strong><span>vertical packs, switched on per customer</span></div>
-        <div class="fact" data-reveal><strong><span class="grad" data-count="2">2</span></strong><span>MCP tools for the whole plant</span></div>
-        <div class="fact" data-reveal><strong><span class="grad">MIT</span></strong><span>license: no fees, no lock-in</span></div>
+      <div class="line-demo" id="line-demo" data-open="1"
+        data-t-close="Close the hot water" data-t-open="Open the hot water"
+        data-t-valve-open="open" data-t-valve-closed="closed"
+        data-t-ok="No active alarm" data-t-alarm="Pasteuriser below 72 °C"
+        data-t-for="recirculating for %s" data-t-last="last recirculation: %s">
+        <div class="line-screen">
+          <svg class="line-wide" viewBox="0 6 780 386" role="img" aria-label="Pasteurisation line: raw milk, pump, hot water exchanger, temperature reading, recirculation valve, pasteurised milk">
+            <g class="pipe"><path d="M130 280H310"/><path d="M400 210H650"/><path d="M355 22V170"/><path d="M560 210V372H80V310"/></g>
+            <g class="flow"><path class="f-main" d="M130 280H310"/><path class="f-main" d="M400 210H560"/><path class="f-good" d="M560 210H650"/><path class="f-hot" d="M355 22V170"/><path class="f-back" d="M560 210V372H80V310"/></g>
+            <g class="body"><rect x="20" y="110" width="110" height="200" rx="8"/><rect x="310" y="170" width="90" height="140" rx="3"/><rect x="650" y="110" width="110" height="200" rx="8"/></g>
+            <rect class="level" data-level="raw" data-top="116" data-height="188" x="26" y="116" width="98" height="188" rx="4"/>
+            <rect class="level" data-level="good" data-top="116" data-height="188" x="656" y="116" width="98" height="188" rx="4"/>
+            <path class="plates" d="M325 180V300M340 180V300M355 180V300M370 180V300M385 180V300"/>
+            <g class="pump"><circle cx="220" cy="280" r="25"/><g class="vane"><path d="M220 262V298M202 280H238"/></g></g>
+            <g class="valve" data-valve="hot"><path d="M339 72V108L371 72V108Z"/><path class="stem" d="M355 90V60M345 60H365"/></g>
+            <g class="valve" data-valve="divert"><path d="M542 194V226L578 194V226Z"/><path d="M546 238H574L560 211Z"/></g>
+            <path class="lead-line" d="M480 210V166"/>
+            <g class="plate"><rect x="424" y="126" width="112" height="40" rx="3"/><text class="val" x="480" y="153" data-v="temp">72,8 °C</text></g>
+            <g class="tag"><text x="75" y="96">Raw milk</text><text x="705" y="96">Pasteurised</text><text x="220" y="240">Pump</text><text x="355" y="334">Exchanger</text><text x="480" y="238">Temperature</text><text x="320" y="362">Recirculation</text></g>
+            <g class="tag start"><text x="384" y="40">Hot water</text><text x="384" y="95">Valve <tspan data-v="valve">open</tspan></text></g>
+          </svg>
+          <svg class="line-tall" viewBox="0 6 360 440" role="img" aria-label="Pasteurisation line: raw milk, pump, hot water exchanger, temperature reading, recirculation valve, pasteurised milk">
+            <g class="pipe"><path d="M96 176H176"/><path d="M246 126H322V370H278"/><path d="M211 14V96"/><path d="M322 268H50V204"/></g>
+            <g class="flow"><path class="f-main" d="M96 176H176"/><path class="f-main" d="M246 126H322V268"/><path class="f-good" d="M322 268V370H278"/><path class="f-hot" d="M211 14V96"/><path class="f-back" d="M322 268H50V204"/></g>
+            <g class="body"><rect x="8" y="64" width="88" height="140" rx="8"/><rect x="176" y="96" width="70" height="108" rx="3"/><rect x="190" y="304" width="88" height="134" rx="8"/></g>
+            <rect class="level" data-level="raw" data-top="70" data-height="128" x="14" y="70" width="76" height="128" rx="4"/>
+            <rect class="level" data-level="good" data-top="310" data-height="122" x="196" y="310" width="76" height="122" rx="4"/>
+            <path class="plates" d="M187 106V194M199 106V194M211 106V194M223 106V194M235 106V194"/>
+            <g class="pump"><circle cx="136" cy="176" r="20"/><g class="vane"><path d="M136 162V190M122 176H150"/></g></g>
+            <g class="valve" data-valve="hot"><path d="M197 42V74L225 42V74Z"/><path class="stem" d="M211 58V34M202 34H220"/></g>
+            <g class="valve" data-valve="divert"><path d="M307 252H337L307 284H337Z"/><path d="M294 254V282L321 268Z"/></g>
+            <path class="lead-line" d="M300 126V112"/>
+            <g class="plate"><rect x="254" y="74" width="98" height="38" rx="3"/><text class="val" x="303" y="100" data-v="temp">72,8 °C</text></g>
+            <g class="tag start"><text x="8" y="50">Raw milk</text><text x="236" y="26">Hot water</text><text x="236" y="46">Valve <tspan data-v="valve">open</tspan></text><text x="66" y="258">Recirculation</text></g>
+            <g class="tag end"><text x="178" y="376">Pasteurised</text></g>
+          </svg>
+          <div class="line-control">
+            <button class="btn btn-line" type="button" id="line-valve">Close the hot water</button>
+            <p>A line simulated in your browser. Below 72 °C the milk goes back, as in a real pasteuriser.</p>
+          </div>
+        </div>
+        <dl class="readouts">
+          <div><dt>Unified Namespace</dt><dd><code>uns/1/reggio-emilia/milk/<wbr>line-1/pasteuriser/<wbr>temperature</code><span class="num" data-v="temp-raw">72,8</span></dd></div>
+          <div><dt>Alarms</dt><dd class="alarm-row" data-state="ok" aria-live="polite"><span class="lamp" aria-hidden="true"></span><span data-v="alarm">No active alarm</span></dd></div>
+          <div><dt>History</dt><dd><svg class="spark" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"><path class="limit" d="M0 14.2H300"/><polyline points="" data-v="spark"/></svg><small class="limit-note">72 °C limit</small></dd></div>
+          <div><dt>Production order</dt><dd><span class="num" data-v="good">12.480</span> good litres<small data-v="back">no recirculation</small></dd></div>
+          <div><dt>OEE of the shift</dt><dd><span class="num big" data-v="oee">84,1 %</span></dd></div>
+        </dl>
       </div>
     </div>
   </section>
 
-  <section id="product" aria-labelledby="product-h">
+  <section id="protocolli" aria-labelledby="protocolli-h">
     <div class="wrap">
-      <div class="section-head center" data-reveal>
-        <div class="eyebrow">Product</div>
-        <h2 id="product-h">From the field to management, in one interface</h2>
-        <p>Control room, shop floor and on-call staff use the same platform: on the monitor, on the line's tablet and on the phone. Light and dark themes, in English and Italian.</p>
+      <div class="head">
+        <h2 id="protocolli-h">Every reading has an address</h2>
+        <p>The drivers read the machines you already have and publish on a single MQTT tree, the Unified Namespace. Synoptics, history, orders and AI agents all read from there, and each organization has its own isolated space on the broker.</p>
       </div>
-      <div class="devices">
-        <figure class="dev laptop">
-          <div class="laptop-screen">
-            <img class="only-light" src="../img/02-synoptic.webp" srcset="../img/02-synoptic-800.webp 800w, ../img/02-synoptic.webp 1600w" sizes="(min-width: 1140px) 820px, 72vw" width="1600" height="1000" loading="lazy" alt="Synoptic of the pasteurisation line with silo, tank, pumps, gauges and an HTML widget">
-            <img class="only-dark" src="../img/16-synoptic-dark.webp" srcset="../img/16-synoptic-dark-800.webp 800w, ../img/16-synoptic-dark.webp 1600w" sizes="(min-width: 1140px) 820px, 72vw" width="1600" height="1000" loading="lazy" alt="Synoptic of the pasteurisation line in the dark theme">
-          </div>
-          <div class="laptop-base" aria-hidden="true"></div>
+      <ol class="address" aria-label="Levels of an address">
+        <li><code>uns</code><span>root</span></li>
+        <li><code>1</code><span>organization</span></li>
+        <li><code>reggio-emilia</code><span>site</span></li>
+        <li><code>milk</code><span>area</span></li>
+        <li><code>line-1</code><span>line</span></li>
+        <li><code>pasteuriser</code><span>machine</span></li>
+        <li><code>temperature</code><span>reading</span></li>
+      </ol>
+      <div class="notes four">
+        <div><h3>Engineering units</h3><p>Scaling and conversions done in the driver.</p></div>
+        <div><h3>When the network drops</h3><p>The edge keeps the data and sends it when the network is back.</p></div>
+        <div><h3>Writes to the PLC</h3><p>Limits, confirmation and a record of every write.</p></div>
+        <div><h3>Sparkplug B</h3><p>The same values in Sparkplug B too, for those who already use it.</p></div>
+      </div>
+      <table class="ports" role="table" aria-label="Supported protocols">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Protocol</th><th scope="col" role="columnheader">What it connects</th><th scope="col" role="columnheader">How it arrives</th></tr></thead>
+        <tbody role="rowgroup">
+          <tr role="row"><th scope="row" role="rowheader">Siemens S7</th><td role="cell">Siemens PLCs</td><td role="cell">TCP 102</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">Modbus TCP, RTU</th><td role="cell">Drives, switchboards, instruments</td><td role="cell">TCP 502 or serial</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">OPC UA</th><td role="cell">Machines and existing SCADA</td><td role="cell">TCP 4840</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">EtherNet/IP</th><td role="cell">Rockwell ControlLogix and CompactLogix</td><td role="cell">TCP 44818</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">MQTT, Sparkplug B</th><td role="cell">IoT gateways and devices</td><td role="cell">TCP 1883, or 8883 with TLS</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">LoRaWAN</th><td role="cell">Battery sensors</td><td role="cell">Radio</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">BACnet/IP</th><td role="cell">Building controllers and plant rooms</td><td role="cell">UDP 47808</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">KNX/IP</th><td role="cell">Lights, blinds, climate</td><td role="cell">UDP 3671</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">M-Bus</th><td role="cell">Heat, water and electricity meters</td><td role="cell">Level converter</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">Wireless M-Bus</th><td role="cell">Radio meters and heat cost allocators</td><td role="cell">USB radio stick</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">SNMP v1, v2c, v3</th><td role="cell">UPS, PDU, switches</td><td role="cell">UDP 161</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">IEC 60870-5-104</th><td role="cell">RTUs and substations</td><td role="cell">TCP 2404</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">DNP3</th><td role="cell">RTUs, water and power grids</td><td role="cell">TCP 20000</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">Redis</th><td role="cell">Values already collected by other software</td><td role="cell">TCP 6379</td></tr>
+        </tbody>
+      </table>
+      <p class="after">OpenEdge also answers other systems: as an OPC UA and BACnet/IP server, and with the CESMII i3X API.</p>
+    </div>
+  </section>
+
+  <section class="white" id="prodotto" aria-labelledby="prodotto-h">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="prodotto-h">In the control room, on the floor, in your pocket</h2>
+        <p>One program for the monitor, the line's tablet and the phone. Light and dark themes, in English and Italian.</p>
+      </div>
+      <div class="places">
+        <figure class="p-wide">
+          <img class="only-light" src="../img/02-synoptic.webp" srcset="../img/02-synoptic-800.webp 800w, ../img/02-synoptic.webp 1600w" sizes="(min-width: 900px) 760px, 92vw" width="1600" height="1000" loading="lazy" alt="Synoptic of the pasteurisation line with silo, tank, pump, gauges and an HTML widget">
+          <img class="only-dark" src="../img/16-synoptic-dark.webp" srcset="../img/16-synoptic-dark-800.webp 800w, ../img/16-synoptic-dark.webp 1600w" sizes="(min-width: 900px) 760px, 92vw" width="1600" height="1000" loading="lazy" alt="Synoptic of the pasteurisation line in the dark theme">
+          <figcaption><h3>Control room</h3><p>Synoptics drawn in the browser with SCADA, HVAC and electrical symbols and HTML widgets bound to tags; an ISA-18.2 alarm console; trends and history.</p></figcaption>
         </figure>
-        <figure class="dev tablet"><div class="frame"><img src="../img/07-operator-panel.webp" srcset="../img/07-operator-panel-800.webp 800w, ../img/07-operator-panel.webp 1600w" sizes="(min-width: 1140px) 410px, 38vw" width="1600" height="1112" loading="lazy" alt="Operator panel on a tablet with the running order, good and scrap pieces, OEE"></div></figure>
-        <figure class="dev phone"><div class="frame"><img src="../img/18-mobile-400.webp" srcset="../img/18-mobile-200.webp 200w, ../img/18-mobile-400.webp 400w, ../img/18-mobile.webp 600w" sizes="(min-width: 1140px) 170px, 16vw" width="400" height="866" loading="lazy" alt="Phone app with the alarms to acknowledge"></div></figure>
-      </div>
-      <div class="dev-notes" data-stagger>
-        <div data-reveal>
-          <h3><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Control room</h3>
-          <p>Synoptics drawn in the browser with SCADA, HVAC and electrical symbols and HTML widgets bound to tags; an ISA-18.2 alarm console; trends and history.</p>
-        </div>
-        <div data-reveal>
-          <h3><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg>Shop floor</h3>
-          <p>An operator panel for tablets: the running order, pieces from the machine counter, stops to justify, badge sign-in.</p>
-        </div>
-        <div data-reveal>
-          <h3><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>On call</h3>
-          <p>An installable phone app with push notifications for alarms, acknowledgement with a comment, and escalation.</p>
-        </div>
+        <figure class="p-tablet">
+          <img src="../img/07-operator-panel.webp" srcset="../img/07-operator-panel-800.webp 800w, ../img/07-operator-panel.webp 1600w" sizes="(min-width: 900px) 560px, 92vw" width="1600" height="1112" loading="lazy" alt="Operator panel on a tablet with the running order, good and scrap pieces, OEE">
+          <figcaption><h3>Shop floor</h3><p>An operator panel for tablets: the running order, pieces from the machine counter, stops to justify, badge sign-in.</p></figcaption>
+        </figure>
+        <figure class="p-phone">
+          <img src="../img/18-mobile-400.webp" srcset="../img/18-mobile-400.webp 400w, ../img/18-mobile.webp 600w" sizes="(min-width: 900px) 300px, 62vw" width="400" height="866" loading="lazy" alt="Phone app with the alarms to acknowledge">
+          <figcaption><h3>On call</h3><p>An installable phone app with push notifications for alarms, acknowledgement with a comment, and escalation.</p></figcaption>
+        </figure>
       </div>
     </div>
   </section>
 
-  <section class="alt" id="mes" aria-labelledby="mes-h">
+  <section id="mes" aria-labelledby="mes-h">
     <div class="wrap">
-      <div class="section-head" data-reveal>
-        <div class="eyebrow">MES</div>
+      <div class="head">
         <h2 id="mes-h">From order to report, paperless</h2>
         <p>The MES pack follows the order from the ERP to the end-of-shift OEE. Every step reads the machines' real data.</p>
       </div>
-      <div class="story">
-        <div class="story-steps">
-          <ol>
-            <li class="step" data-label="Production orders">
-              <div class="step-n">01</div>
-              <h3>The order comes from the ERP</h3>
-              <p>ISA-95 orders imported from the ERP or SAP, or created by hand: routing, quantity, machine. Good and scrap pieces update from the counter.</p>
-              <figure class="step-shot"><img src="../img/05-production-orders.webp" srcset="../img/05-production-orders-800.webp 800w, ../img/05-production-orders.webp 1600w" sizes="92vw" width="1600" height="1000" loading="lazy" alt="List of production orders with state, good pieces, scrap and progress"></figure>
-            </li>
-            <li class="step" data-label="Scheduling">
-              <div class="step-n">02</div>
-              <h3>Finite-capacity scheduling</h3>
-              <p>Gantt by machine or by order, with setups, shifts and calendars. When the line stops, reschedule live.</p>
-              <figure class="step-shot"><img src="../img/06-scheduling.webp" srcset="../img/06-scheduling-800.webp 800w, ../img/06-scheduling.webp 1600w" sizes="92vw" width="1600" height="1000" loading="lazy" alt="Production scheduling Gantt by machine"></figure>
-            </li>
-            <li class="step" data-label="Operator panel">
-              <div class="step-n">03</div>
-              <h3>The shop floor works on a tablet</h3>
-              <p>The operator starts the order, sees progress in real time and justifies stops. The badge records who did what.</p>
-              <figure class="step-shot"><img src="../img/07-operator-panel.webp" srcset="../img/07-operator-panel-800.webp 800w, ../img/07-operator-panel.webp 1600w" sizes="92vw" width="1600" height="1112" loading="lazy" alt="Operator panel with the running order, good and scrap pieces, OEE"></figure>
-            </li>
-            <li class="step" data-label="Quality">
-              <div class="step-n">04</div>
-              <h3>Quality under control</h3>
-              <p>SPC control charts with the Nelson rules, non-conformances with disposition, 8D CAPA, Pareto and cost of poor quality.</p>
-              <figure class="step-shot"><img src="../img/09-quality.webp" srcset="../img/09-quality-800.webp 800w, ../img/09-quality.webp 1600w" sizes="92vw" width="1600" height="1000" loading="lazy" alt="Quality dashboard with the Pareto of non-conformances and the cost of poor quality"></figure>
-            </li>
-            <li class="step" data-label="OEE and reports">
-              <div class="step-n">05</div>
-              <h3>OEE and end-of-shift reports</h3>
-              <p>Live OEE per line and machine on the shop-floor monitor, downtime Pareto, scheduled PDF and Excel reports.</p>
-              <figure class="step-shot"><img src="../img/19-oee-live.webp" srcset="../img/19-oee-live-800.webp 800w, ../img/19-oee-live.webp 1600w" sizes="92vw" width="1600" height="1000" loading="lazy" alt="Live OEE screen with availability, performance and quality per machine"></figure>
-            </li>
-          </ol>
-        </div>
-        <div class="story-sticky">
-          <div class="story-frame">
-            <div class="browser">
-              <div class="browser-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="url">openedge.local/production</span></div>
-              <div class="story-screens">
-                <img class="is-active" src="../img/05-production-orders.webp" srcset="../img/05-production-orders-800.webp 800w, ../img/05-production-orders.webp 1600w" sizes="(min-width: 1200px) 640px, 55vw" width="1600" height="1000" loading="lazy" alt="List of production orders with state, good pieces, scrap and progress">
-                <img src="../img/06-scheduling.webp" srcset="../img/06-scheduling-800.webp 800w, ../img/06-scheduling.webp 1600w" sizes="(min-width: 1200px) 640px, 55vw" width="1600" height="1000" loading="lazy" alt="Production scheduling Gantt by machine">
-                <img src="../img/07-operator-panel.webp" srcset="../img/07-operator-panel-800.webp 800w, ../img/07-operator-panel.webp 1600w" sizes="(min-width: 1200px) 640px, 55vw" width="1600" height="1112" loading="lazy" alt="Operator panel with the running order, good and scrap pieces, OEE">
-                <img src="../img/09-quality.webp" srcset="../img/09-quality-800.webp 800w, ../img/09-quality.webp 1600w" sizes="(min-width: 1200px) 640px, 55vw" width="1600" height="1000" loading="lazy" alt="Quality dashboard with the Pareto of non-conformances and the cost of poor quality">
-                <img src="../img/19-oee-live.webp" srcset="../img/19-oee-live-800.webp 800w, ../img/19-oee-live.webp 1600w" sizes="(min-width: 1200px) 640px, 55vw" width="1600" height="1000" loading="lazy" alt="Live OEE screen with availability, performance and quality per machine">
-              </div>
-            </div>
-          </div>
-          <div class="story-rail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="story-label" aria-hidden="true">Production orders</div>
-        </div>
-      </div>
+      <ol class="steps">
+        <li>
+          <div><h3>The order comes from the ERP</h3><p>ISA-95 orders imported from the ERP or SAP, or created by hand: routing, quantity, machine. Good and scrap pieces update from the counter.</p></div>
+          <img src="../img/05-production-orders.webp" srcset="../img/05-production-orders-800.webp 800w, ../img/05-production-orders.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="List of production orders with state, good pieces, scrap and progress">
+        </li>
+        <li>
+          <div><h3>Finite-capacity scheduling</h3><p>Gantt by machine or by order, with setups, shifts and calendars. When the line stops, reschedule live.</p></div>
+          <img src="../img/06-scheduling.webp" srcset="../img/06-scheduling-800.webp 800w, ../img/06-scheduling.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Production scheduling Gantt by machine">
+        </li>
+        <li>
+          <div><h3>The shop floor works on a tablet</h3><p>The operator starts the order, sees progress in real time and justifies stops. The badge records who did what.</p></div>
+          <img src="../img/07-operator-panel.webp" srcset="../img/07-operator-panel-800.webp 800w, ../img/07-operator-panel.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1112" loading="lazy" alt="Operator panel with the running order, good and scrap pieces, OEE">
+        </li>
+        <li>
+          <div><h3>Quality under control</h3><p>SPC control charts with the Nelson rules, non-conformances with disposition, 8D CAPA, Pareto and cost of poor quality.</p></div>
+          <img src="../img/09-quality.webp" srcset="../img/09-quality-800.webp 800w, ../img/09-quality.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Quality dashboard with the Pareto of non-conformances and the cost of poor quality">
+        </li>
+        <li>
+          <div><h3>OEE and end-of-shift reports</h3><p>Live OEE per line and machine on the shop-floor monitor, downtime Pareto, scheduled PDF and Excel reports.</p></div>
+          <img src="../img/19-oee-live.webp" srcset="../img/19-oee-live-800.webp 800w, ../img/19-oee-live.webp 1600w" sizes="(min-width: 900px) 800px, 92vw" width="1600" height="1000" loading="lazy" alt="Live OEE screen with availability, performance and quality per machine">
+        </li>
+      </ol>
     </div>
   </section>
 
-  <section id="packs" aria-labelledby="packs-h">
+  <section class="white" id="pacchetti" aria-labelledby="pacchetti-h">
     <div class="wrap">
-      <div class="section-head center" data-reveal>
-        <div class="eyebrow">Modules</div>
-        <h2 id="packs-h">One core, eight vertical packs</h2>
+      <div class="head">
+        <h2 id="pacchetti-h">One core, eight packs</h2>
         <p>Plant, drivers, alarms, history, trends, synoptics, reports and users are always included. Packs are switched on per customer, so each one sees only what it uses.</p>
       </div>
-
-      <div class="deck" data-deck data-reveal>
-        <div class="deck-head">
-          <div class="tabs" role="tablist" aria-label="Screens by module">
-            <button class="tab" type="button" role="tab" id="tab-0" aria-controls="pan-0" aria-selected="true">Synoptics<span class="tprog" aria-hidden="true"></span></button>
-            <button class="tab" type="button" role="tab" id="tab-1" aria-controls="pan-1" aria-selected="false" tabindex="-1">Alarms<span class="tprog" aria-hidden="true"></span></button>
-            <button class="tab" type="button" role="tab" id="tab-2" aria-controls="pan-2" aria-selected="false" tabindex="-1">History<span class="tprog" aria-hidden="true"></span></button>
-            <button class="tab" type="button" role="tab" id="tab-3" aria-controls="pan-3" aria-selected="false" tabindex="-1">Batch recipes<span class="tprog" aria-hidden="true"></span></button>
-            <button class="tab" type="button" role="tab" id="tab-4" aria-controls="pan-4" aria-selected="false" tabindex="-1">Energy<span class="tprog" aria-hidden="true"></span></button>
-            <button class="tab" type="button" role="tab" id="tab-5" aria-controls="pan-5" aria-selected="false" tabindex="-1">Buildings<span class="tprog" aria-hidden="true"></span></button>
-            <button class="tab" type="button" role="tab" id="tab-6" aria-controls="pan-6" aria-selected="false" tabindex="-1">OT security<span class="tprog" aria-hidden="true"></span></button>
-          </div>
-          <button class="deck-toggle icon-btn" type="button" aria-pressed="false" aria-label="Stop automatic rotation">
-            <svg class="i-pause" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-            <svg class="i-play" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>
-          </button>
+      <div class="shots" data-tabs>
+        <div class="tabs" role="tablist" aria-label="Screens">
+          <button class="tab" type="button" role="tab" id="tab-0" aria-controls="pan-0" aria-selected="true">Synoptics</button>
+          <button class="tab" type="button" role="tab" id="tab-1" aria-controls="pan-1" aria-selected="false" tabindex="-1">Alarms</button>
+          <button class="tab" type="button" role="tab" id="tab-2" aria-controls="pan-2" aria-selected="false" tabindex="-1">Trends</button>
+          <button class="tab" type="button" role="tab" id="tab-3" aria-controls="pan-3" aria-selected="false" tabindex="-1">Batch recipes</button>
+          <button class="tab" type="button" role="tab" id="tab-4" aria-controls="pan-4" aria-selected="false" tabindex="-1">Energy</button>
+          <button class="tab" type="button" role="tab" id="tab-5" aria-controls="pan-5" aria-selected="false" tabindex="-1">HVAC faults</button>
+          <button class="tab" type="button" role="tab" id="tab-6" aria-controls="pan-6" aria-selected="false" tabindex="-1">NIS2 assessment</button>
         </div>
-        <div class="deck-stage">
-          <div class="card3d" role="tabpanel" id="pan-0" aria-labelledby="tab-0" data-pos="0"><img src="../img/02-synoptic.webp" srcset="../img/02-synoptic-800.webp 800w, ../img/02-synoptic.webp 1600w" sizes="(min-width: 1040px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Synoptic of the pasteurisation line with silo, tank, pumps, gauges and an HTML widget"><div class="cap"><span><strong>Synoptics and HTML widgets.</strong> SCADA, HVAC and electrical symbols; custom HTML pages bound to tags.</span></div></div>
-          <div class="card3d" role="tabpanel" id="pan-1" aria-labelledby="tab-1" data-pos="1" aria-hidden="true" inert><img src="../img/03-alarms.webp" srcset="../img/03-alarms-800.webp 800w, ../img/03-alarms.webp 1600w" sizes="(min-width: 1040px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Alarm console with priority, state, response times and acknowledgement"><div class="cap"><span><strong>ISA-18.2 alarms.</strong> Priorities, acknowledgement with a comment, shelving, escalation and on-call rotas.</span></div></div>
-          <div class="card3d" role="tabpanel" id="pan-2" aria-labelledby="tab-2" data-pos="2" aria-hidden="true" inert><img src="../img/04-trend.webp" srcset="../img/04-trend-800.webp 800w, ../img/04-trend.webp 1600w" sizes="(min-width: 1040px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Historical trend with flow, silo level and active power on several pens"><div class="cap"><span><strong>History and trends.</strong> Several pens, period comparison, forecast overlay, export.</span></div></div>
-          <div class="card3d" role="tabpanel" id="pan-3" aria-labelledby="tab-3" data-pos="3" aria-hidden="true" inert><img src="../img/08-batch-recipe.webp" srcset="../img/08-batch-recipe-800.webp 800w, ../img/08-batch-recipe.webp 1600w" sizes="(min-width: 1040px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="ISA-88 master recipe with its procedure, a version in review and the approve button"><div class="cap"><span><strong>ISA-88 batch recipes.</strong> Procedure, formula and materials in approved versions, with a fingerprint of each recipe.</span></div></div>
-          <div class="card3d" role="tabpanel" id="pan-4" aria-labelledby="tab-4" data-pos="3" aria-hidden="true" inert><img src="../img/10-energy.webp" srcset="../img/10-energy-800.webp 800w, ../img/10-energy.webp 1600w" sizes="(min-width: 1040px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Energy dashboard with daily consumption, costs, CO2 and F1 F2 F3 time bands"><div class="cap"><span><strong>ISO 50001 energy.</strong> Meter tree, F1/F2/F3 bands, costs, CO₂, baseline and peaks.</span></div></div>
-          <div class="card3d" role="tabpanel" id="pan-5" aria-labelledby="tab-5" data-pos="3" aria-hidden="true" inert><img src="../img/11-hvac-fdd.webp" srcset="../img/11-hvac-fdd-800.webp 800w, ../img/11-hvac-fdd.webp 1600w" sizes="(min-width: 1040px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="HVAC faults sorted by hourly energy cost"><div class="cap"><span><strong>HVAC diagnostics.</strong> Rules for AHUs, VAVs, chillers and boilers; faults sorted by what they cost.</span></div></div>
-          <div class="card3d" role="tabpanel" id="pan-6" aria-labelledby="tab-6" data-pos="3" aria-hidden="true" inert><img src="../img/12-ot-assessment.webp" srcset="../img/12-ot-assessment-800.webp 800w, ../img/12-ot-assessment.webp 1600w" sizes="(min-width: 1040px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="NIS2 assessment with a compliance radar per domain"><div class="cap"><span><strong>NIS2 and IEC 62443 assessment.</strong> Interview, scores per domain, gaps and remediation plan.</span></div></div>
-        </div>
+        <figure class="shot" role="tabpanel" id="pan-0" aria-labelledby="tab-0"><img src="../img/02-synoptic.webp" srcset="../img/02-synoptic-800.webp 800w, ../img/02-synoptic.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Synoptic of the pasteurisation line with silo, tank, pump, gauges and an HTML widget"><figcaption>SCADA, HVAC and electrical symbols; custom HTML pages bound to tags.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-1" aria-labelledby="tab-1" data-off><img src="../img/03-alarms.webp" srcset="../img/03-alarms-800.webp 800w, ../img/03-alarms.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Alarm console with priority, state, response times and acknowledgement"><figcaption>ISA-18.2: priorities, acknowledgement with a comment, shelving, escalation and on-call rotas.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-2" aria-labelledby="tab-2" data-off><img src="../img/04-trend.webp" srcset="../img/04-trend-800.webp 800w, ../img/04-trend.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Historical trend with flow, silo level and active power on several pens"><figcaption>Several pens, period comparison, forecast overlay, export.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-3" aria-labelledby="tab-3" data-off><img src="../img/08-batch-recipe.webp" srcset="../img/08-batch-recipe-800.webp 800w, ../img/08-batch-recipe.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="ISA-88 master recipe with its procedure, a version in review and the approve button"><figcaption>ISA-88: procedure, formula and materials in approved versions, with a fingerprint of each recipe.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-4" aria-labelledby="tab-4" data-off><img src="../img/10-energy.webp" srcset="../img/10-energy-800.webp 800w, ../img/10-energy.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="Energy dashboard with daily consumption, costs, CO2 and F1 F2 F3 time bands"><figcaption>ISO 50001: meter tree, F1, F2 and F3 bands, costs, CO₂, baseline and peaks.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-5" aria-labelledby="tab-5" data-off><img src="../img/11-hvac-fdd.webp" srcset="../img/11-hvac-fdd-800.webp 800w, ../img/11-hvac-fdd.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="HVAC faults sorted by hourly energy cost"><figcaption>Rules for AHUs, VAVs, chillers and boilers; faults sorted by what they cost.</figcaption></figure>
+        <figure class="shot" role="tabpanel" id="pan-6" aria-labelledby="tab-6" data-off><img src="../img/12-ot-assessment.webp" srcset="../img/12-ot-assessment-800.webp 800w, ../img/12-ot-assessment.webp 1600w" sizes="(min-width: 1000px) 980px, 92vw" width="1600" height="1000" loading="lazy" alt="NIS2 assessment with a compliance radar per domain"><figcaption>NIS2 and IEC 62443: interview, scores per domain, gaps and remediation plan.</figcaption></figure>
       </div>
-
-      <div class="grid grid-2 packs" data-stagger>
-        <div class="card" data-reveal><div class="tag">Production</div><h3>MES</h3><p>ISA-95 orders with routings, operator panel, downtime and Pareto, OEE, SPC, lot genealogy, ISA-88 batch, scheduling, labour, CMMS, ERP and SAP connectors.</p></div>
-        <div class="card" data-reveal><div class="tag">Quality</div><h3>Quality</h3><p>Control charts and Nelson rules, non-conformances with disposition, 8D CAPA, cost of poor quality, GS1 labels.</p></div>
-        <div class="card" data-reveal><div class="tag">Buildings / BMS</div><h3>Buildings</h3><p>BACnet and KNX, schedules, equipment from templates, HVAC fault diagnostics with energy cost, space occupancy, booked resources with their services charged to the customer.</p></div>
-        <div class="card" data-reveal><div class="tag">Energy</div><h3>Energy</h3><p>ISO 50001: meter trees, carriers and CO₂ factors, time-of-use tariffs, EnPI and baselines, quarter-hour peak forecasting.</p></div>
-        <div class="card" data-reveal><div class="tag">Utilities</div><h3>Utilities</h3><p>Telemetry for remote sites, water districts with night flow and leakage, photovoltaics with SunSpec and performance ratio.</p></div>
-        <div class="card" data-reveal><div class="tag">Compliance</div><h3>Compliance</h3><p>Hash-chained audit trail, 21 CFR Part 11 / Annex 11 electronic signatures, retention with legal hold, HACCP.</p></div>
-        <div class="card" data-reveal><div class="tag">OT security</div><h3>OT security and NIS2</h3><p>NIS2 and IEC 62443 assessments, OT asset inventory, zones and conduits, passive IDS, risk analysis, NIS2 incidents, SIEM export.</p></div>
-        <div class="card" data-reveal><div class="tag">Advanced analytics</div><h3>Forecasting</h3><p>Tag forecasts and machine health: a statistical engine always on, the optional Timestral model on CPU, a forecast band in the trend.</p></div>
-      </div>
+      <dl class="packs">
+        <div><dt>MES</dt><dd>ISA-95 orders with routings, operator panel, downtime and Pareto, OEE, SPC, lot genealogy, ISA-88 batch, scheduling, labour, CMMS, ERP and SAP connectors.</dd></div>
+        <div><dt>Quality</dt><dd>Control charts and Nelson rules, non-conformances with disposition, 8D CAPA, cost of poor quality, GS1 labels.</dd></div>
+        <div><dt>Buildings</dt><dd>BACnet and KNX, calendars, equipment from templates, HVAC fault detection with its energy cost, space occupancy, booked resources with their services charged to the customer.</dd></div>
+        <div><dt>Energy</dt><dd>ISO 50001: meter tree, carriers and CO₂ factors, time-of-use tariffs, EnPI and baseline, quarter-hour peak forecast.</dd></div>
+        <div><dt>Utility</dt><dd>Telecontrol of remote sites, water districts with night flow and leaks, photovoltaics with SunSpec and performance ratio.</dd></div>
+        <div><dt>Compliance</dt><dd>Hash-chained audit trail, 21 CFR Part 11 and Annex 11 electronic signatures, retention with legal hold, HACCP.</dd></div>
+        <div><dt>OT security and NIS2</dt><dd>NIS2 and IEC 62443 assessments, OT asset inventory, zones and conduits, passive IDS, risk analysis, NIS2 incidents, SIEM export.</dd></div>
+        <div><dt>Forecasting</dt><dd>When the tank runs empty, when the order is finished, how much this month will use. Tag forecasts and machine health: a statistical engine that is always on, an optional Timestral model on CPU.</dd></div>
+      </dl>
     </div>
   </section>
 
-  <section class="alt" id="protocols" aria-labelledby="protocols-h">
-    <div class="wrap">
-      <div class="section-head" data-reveal>
-        <div class="eyebrow">Drivers and Unified Namespace</div>
-        <h2 id="protocols-h">Talks to the machines you already have</h2>
-        <p>Every driver publishes to the MQTT Unified Namespace and in Sparkplug B, with engineering-unit scaling, store-and-forward and verified, audited writes.</p>
-      </div>
-    </div>
-    <div class="marquee" data-reveal>
-      <h3 class="sr-only">Supported protocols</h3>
-      <div class="mq-row">
-        <ul><li>Modbus TCP / RTU</li><li>Siemens S7</li><li>OPC UA</li><li>MQTT</li><li>Sparkplug B</li><li>BACnet/IP</li><li>KNX/IP</li><li>M-Bus</li></ul>
-        <ul aria-hidden="true"><li>Modbus TCP / RTU</li><li>Siemens S7</li><li>OPC UA</li><li>MQTT</li><li>Sparkplug B</li><li>BACnet/IP</li><li>KNX/IP</li><li>M-Bus</li></ul>
-        <ul aria-hidden="true"><li>Modbus TCP / RTU</li><li>Siemens S7</li><li>OPC UA</li><li>MQTT</li><li>Sparkplug B</li><li>BACnet/IP</li><li>KNX/IP</li><li>M-Bus</li></ul>
-      </div>
-      <div class="mq-row rev">
-        <ul><li>Wireless M-Bus</li><li>SNMP v1/v2c/v3</li><li>EtherNet/IP</li><li>IEC 60870-5-104</li><li>DNP3</li><li>LoRaWAN</li><li>Redis</li><li>CESMII i3X</li></ul>
-        <ul aria-hidden="true"><li>Wireless M-Bus</li><li>SNMP v1/v2c/v3</li><li>EtherNet/IP</li><li>IEC 60870-5-104</li><li>DNP3</li><li>LoRaWAN</li><li>Redis</li><li>CESMII i3X</li></ul>
-        <ul aria-hidden="true"><li>Wireless M-Bus</li><li>SNMP v1/v2c/v3</li><li>EtherNet/IP</li><li>IEC 60870-5-104</li><li>DNP3</li><li>LoRaWAN</li><li>Redis</li><li>CESMII i3X</li></ul>
-      </div>
-    </div>
-    <div class="wrap">
-      <ul class="proto-points" data-stagger>
-        <li data-reveal><strong>Unified Namespace</strong>One MQTT topic per measurement, in Sparkplug B too.</li>
-        <li data-reveal><strong>Engineering units</strong>Scaling and conversions right on the driver.</li>
-        <li data-reveal><strong>Store-and-forward</strong>The edge keeps the data while the network is down.</li>
-        <li data-reveal><strong>Verified writes</strong>Limits, confirmation and an audit trail for every PLC write.</li>
-      </ul>
-      <div class="uns-wrap" data-reveal>
-<svg class="uns uns-wide" viewBox="0 0 1120 490" role="img" aria-labelledby="uw-t uw-d"><title id="uw-t">OpenEdge architecture</title><desc id="uw-d">Field devices (Siemens S7 PLCs, Modbus, OPC UA, BACnet and KNX, M-Bus meters and LoRaWAN) publish to the MQTT Unified Namespace; from there data reaches synoptics and alarms, history, MES, energy, OT security and AI agents.</desc><text class="col" x="20" y="28">FIELD</text><text class="col" x="560" y="110" text-anchor="middle">EDGE + BROKER</text><text class="col" x="870" y="28">APPLICATIONS</text><g class="paths"><path id="uws0" class="ln" d="M250 80 C350 80 345 190 445 190"/><path class="ln-flow" d="M250 80 C350 80 345 190 445 190"/><path id="uws1" class="ln" d="M250 168 C350 168 345 220 445 220"/><path class="ln-flow" d="M250 168 C350 168 345 220 445 220"/><path id="uws2" class="ln" d="M250 256 C350 256 345 250 445 250"/><path class="ln-flow" d="M250 256 C350 256 345 250 445 250"/><path id="uws3" class="ln" d="M250 344 C350 344 345 280 445 280"/><path class="ln-flow" d="M250 344 C350 344 345 280 445 280"/><path id="uws4" class="ln" d="M250 432 C350 432 345 310 445 310"/><path class="ln-flow" d="M250 432 C350 432 345 310 445 310"/><path id="uwa0" class="ln" d="M675 180 C775 180 770 72 870 72"/><path class="ln-flow ln-out" d="M675 180 C775 180 770 72 870 72"/><path id="uwa1" class="ln" d="M675 208 C775 208 770 144 870 144"/><path class="ln-flow ln-out" d="M675 208 C775 208 770 144 870 144"/><path id="uwa2" class="ln" d="M675 236 C775 236 770 216 870 216"/><path class="ln-flow ln-out" d="M675 236 C775 236 770 216 870 216"/><path id="uwa3" class="ln" d="M675 264 C775 264 770 288 870 288"/><path class="ln-flow ln-out" d="M675 264 C775 264 770 288 870 288"/><path id="uwa4" class="ln" d="M675 292 C775 292 770 360 870 360"/><path class="ln-flow ln-out" d="M675 292 C775 292 770 360 870 360"/><path id="uwa5" class="ln" d="M675 320 C775 320 770 432 870 432"/><path class="ln-flow ln-out" d="M675 320 C775 320 770 432 870 432"/></g><g class="packets"><circle class="pk pk-in" r="3.6"><animateMotion dur="2.6s" begin="-0s" repeatCount="indefinite"><mpath href="#uws0"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="2.6s" begin="-1.3s" repeatCount="indefinite"><mpath href="#uws0"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="2.9s" begin="-0s" repeatCount="indefinite"><mpath href="#uws1"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="2.9s" begin="-1.5s" repeatCount="indefinite"><mpath href="#uws1"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.2s" begin="-0s" repeatCount="indefinite"><mpath href="#uws2"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.2s" begin="-1.6s" repeatCount="indefinite"><mpath href="#uws2"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.5s" begin="-0s" repeatCount="indefinite"><mpath href="#uws3"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.5s" begin="-1.8s" repeatCount="indefinite"><mpath href="#uws3"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.8s" begin="-0s" repeatCount="indefinite"><mpath href="#uws4"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.8s" begin="-1.9s" repeatCount="indefinite"><mpath href="#uws4"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.4s" begin="-0s" repeatCount="indefinite"><mpath href="#uwa0"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.4s" begin="-1.2s" repeatCount="indefinite"><mpath href="#uwa0"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.65s" begin="-0s" repeatCount="indefinite"><mpath href="#uwa1"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.65s" begin="-1.3s" repeatCount="indefinite"><mpath href="#uwa1"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.9s" begin="-0s" repeatCount="indefinite"><mpath href="#uwa2"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.9s" begin="-1.5s" repeatCount="indefinite"><mpath href="#uwa2"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="3.15s" begin="-0s" repeatCount="indefinite"><mpath href="#uwa3"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="3.15s" begin="-1.6s" repeatCount="indefinite"><mpath href="#uwa3"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="3.4s" begin="-0s" repeatCount="indefinite"><mpath href="#uwa4"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="3.4s" begin="-1.7s" repeatCount="indefinite"><mpath href="#uwa4"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="3.65s" begin="-0s" repeatCount="indefinite"><mpath href="#uwa5"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="3.65s" begin="-1.8s" repeatCount="indefinite"><mpath href="#uwa5"/></animateMotion></circle></g><g class="nd"><rect x="20" y="50" width="230" height="60" rx="12"/><circle class="dot" cx="42" cy="80" r="5"/><text class="t1" x="58" y="76">Siemens S7 PLCs</text><text class="t2" x="58" y="95">lines and machines</text></g><g class="nd"><rect x="20" y="138" width="230" height="60" rx="12"/><circle class="dot" cx="42" cy="168" r="5"/><text class="t1" x="58" y="164">Modbus TCP / RTU</text><text class="t2" x="58" y="183">drives, panels, instruments</text></g><g class="nd"><rect x="20" y="226" width="230" height="60" rx="12"/><circle class="dot" cx="42" cy="256" r="5"/><text class="t1" x="58" y="252">OPC UA</text><text class="t2" x="58" y="271">machines and existing SCADA</text></g><g class="nd"><rect x="20" y="314" width="230" height="60" rx="12"/><circle class="dot" cx="42" cy="344" r="5"/><text class="t1" x="58" y="340">BACnet · KNX</text><text class="t2" x="58" y="359">buildings and HVAC</text></g><g class="nd"><rect x="20" y="402" width="230" height="60" rx="12"/><circle class="dot" cx="42" cy="432" r="5"/><text class="t1" x="58" y="428">M-Bus · LoRaWAN</text><text class="t2" x="58" y="447">meters and sensors</text></g><g class="nd nd-app"><rect x="870" y="46" width="230" height="52" rx="12"/><text class="t1" x="892" y="77">Synoptics and alarms</text></g><g class="nd nd-app"><rect x="870" y="118" width="230" height="52" rx="12"/><text class="t1" x="892" y="149">History and trends</text></g><g class="nd nd-app"><rect x="870" y="190" width="230" height="52" rx="12"/><text class="t1" x="892" y="221">MES and OEE</text></g><g class="nd nd-app"><rect x="870" y="262" width="230" height="52" rx="12"/><text class="t1" x="892" y="293">Energy ISO 50001</text></g><g class="nd nd-app"><rect x="870" y="334" width="230" height="52" rx="12"/><text class="t1" x="892" y="365">OT security · NIS2</text></g><g class="nd nd-app"><rect x="870" y="406" width="230" height="52" rx="12"/><text class="t1" x="892" y="437">AI agents · MCP</text></g><g class="hub"><rect class="hub-glow" x="430" y="125" width="260" height="250" rx="28"/><rect class="hub-box" x="445" y="140" width="230" height="220" rx="20"/><text class="h1" x="560" y="214" text-anchor="middle">Unified Namespace</text><text class="mono" x="560" y="240" text-anchor="middle">uns/{org}/{site}/{area}/…</text><line class="sep" x1="475" y1="262" x2="645" y2="262"/><text class="t2" x="560" y="290" text-anchor="middle">MQTT · Sparkplug B</text><text class="t2" x="560" y="312" text-anchor="middle">store-and-forward</text></g></svg>
-<svg class="uns uns-tall" viewBox="0 0 400 760" role="img" aria-labelledby="ut-t ut-d"><title id="ut-t">OpenEdge architecture</title><desc id="ut-d">Field devices (Siemens S7 PLCs, Modbus, OPC UA, BACnet and KNX, M-Bus meters and LoRaWAN) publish to the MQTT Unified Namespace; from there data reaches synoptics and alarms, history, MES, energy, OT security and AI agents.</desc><text class="col" x="200" y="26" text-anchor="middle">FIELD</text><text class="col" x="200" y="296" text-anchor="middle">EDGE + BROKER</text><text class="col" x="200" y="546" text-anchor="middle">APPLICATIONS</text><g class="paths"><path id="uts0" class="ln" d="M102.5 96 C102.5 166 110 250 110 318"/><path class="ln-flow" d="M102.5 96 C102.5 166 110 250 110 318"/><path id="uts1" class="ln" d="M297.5 96 C297.5 166 155 250 155 318"/><path class="ln-flow" d="M297.5 96 C297.5 166 155 250 155 318"/><path id="uts2" class="ln" d="M102.5 162 C102.5 232 200 250 200 318"/><path class="ln-flow" d="M102.5 162 C102.5 232 200 250 200 318"/><path id="uts3" class="ln" d="M297.5 162 C297.5 232 245 250 245 318"/><path class="ln-flow" d="M297.5 162 C297.5 232 245 250 245 318"/><path id="uts4" class="ln" d="M199.5 228 C199.5 298 290 250 290 318"/><path class="ln-flow" d="M199.5 228 C199.5 298 290 250 290 318"/><path id="uta0" class="ln" d="M95 478 C95 520 102.5 510 102.5 560"/><path class="ln-flow ln-out" d="M95 478 C95 520 102.5 510 102.5 560"/><path id="uta1" class="ln" d="M137 478 C137 520 297.5 510 297.5 560"/><path class="ln-flow ln-out" d="M137 478 C137 520 297.5 510 297.5 560"/><path id="uta2" class="ln" d="M179 478 C179 520 102.5 572 102.5 622"/><path class="ln-flow ln-out" d="M179 478 C179 520 102.5 572 102.5 622"/><path id="uta3" class="ln" d="M221 478 C221 520 297.5 572 297.5 622"/><path class="ln-flow ln-out" d="M221 478 C221 520 297.5 572 297.5 622"/><path id="uta4" class="ln" d="M263 478 C263 520 102.5 634 102.5 684"/><path class="ln-flow ln-out" d="M263 478 C263 520 102.5 634 102.5 684"/><path id="uta5" class="ln" d="M305 478 C305 520 297.5 634 297.5 684"/><path class="ln-flow ln-out" d="M305 478 C305 520 297.5 634 297.5 684"/></g><g class="packets"><circle class="pk pk-in" r="3.6"><animateMotion dur="2.4s" begin="-0s" repeatCount="indefinite"><mpath href="#uts0"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="2.4s" begin="-1.2s" repeatCount="indefinite"><mpath href="#uts0"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="2.6999999999999997s" begin="-0s" repeatCount="indefinite"><mpath href="#uts1"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="2.6999999999999997s" begin="-1.3s" repeatCount="indefinite"><mpath href="#uts1"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3s" begin="-0s" repeatCount="indefinite"><mpath href="#uts2"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3s" begin="-1.5s" repeatCount="indefinite"><mpath href="#uts2"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.3s" begin="-0s" repeatCount="indefinite"><mpath href="#uts3"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.3s" begin="-1.7s" repeatCount="indefinite"><mpath href="#uts3"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.5999999999999996s" begin="-0s" repeatCount="indefinite"><mpath href="#uts4"/></animateMotion></circle><circle class="pk pk-in" r="3.6"><animateMotion dur="3.5999999999999996s" begin="-1.8s" repeatCount="indefinite"><mpath href="#uts4"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.2s" begin="-0s" repeatCount="indefinite"><mpath href="#uta0"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.4000000000000004s" begin="-0s" repeatCount="indefinite"><mpath href="#uta1"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.6s" begin="-0s" repeatCount="indefinite"><mpath href="#uta2"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="2.8000000000000003s" begin="-0s" repeatCount="indefinite"><mpath href="#uta3"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="3s" begin="-0s" repeatCount="indefinite"><mpath href="#uta4"/></animateMotion></circle><circle class="pk pk-out" r="3.6"><animateMotion dur="3.2s" begin="-0s" repeatCount="indefinite"><mpath href="#uta5"/></animateMotion></circle></g><g class="nd"><rect x="10" y="44" width="185" height="52" rx="12"/><circle class="dot" cx="28" cy="70" r="4.5"/><text class="t1 t-sm" x="42" y="75">Siemens S7 PLCs</text></g><g class="nd"><rect x="205" y="44" width="185" height="52" rx="12"/><circle class="dot" cx="223" cy="70" r="4.5"/><text class="t1 t-sm" x="237" y="75">Modbus TCP / RTU</text></g><g class="nd"><rect x="10" y="110" width="185" height="52" rx="12"/><circle class="dot" cx="28" cy="136" r="4.5"/><text class="t1 t-sm" x="42" y="141">OPC UA</text></g><g class="nd"><rect x="205" y="110" width="185" height="52" rx="12"/><circle class="dot" cx="223" cy="136" r="4.5"/><text class="t1 t-sm" x="237" y="141">BACnet · KNX</text></g><g class="nd"><rect x="107" y="176" width="185" height="52" rx="12"/><circle class="dot" cx="125" cy="202" r="4.5"/><text class="t1 t-sm" x="139" y="207">M-Bus · LoRaWAN</text></g><g class="nd nd-app"><rect x="10" y="560" width="185" height="48" rx="12"/><text class="t1 t-sm" x="102.5" y="589" text-anchor="middle">Synoptics and alarms</text></g><g class="nd nd-app"><rect x="205" y="560" width="185" height="48" rx="12"/><text class="t1 t-sm" x="297.5" y="589" text-anchor="middle">History and trends</text></g><g class="nd nd-app"><rect x="10" y="622" width="185" height="48" rx="12"/><text class="t1 t-sm" x="102.5" y="651" text-anchor="middle">MES and OEE</text></g><g class="nd nd-app"><rect x="205" y="622" width="185" height="48" rx="12"/><text class="t1 t-sm" x="297.5" y="651" text-anchor="middle">Energy ISO 50001</text></g><g class="nd nd-app"><rect x="10" y="684" width="185" height="48" rx="12"/><text class="t1 t-sm" x="102.5" y="713" text-anchor="middle">OT security · NIS2</text></g><g class="nd nd-app"><rect x="205" y="684" width="185" height="48" rx="12"/><text class="t1 t-sm" x="297.5" y="713" text-anchor="middle">AI agents · MCP</text></g><g class="hub"><rect class="hub-glow" x="40" y="304" width="320" height="188" rx="28"/><rect class="hub-box" x="55" y="318" width="290" height="160" rx="20"/><text class="h1" x="200" y="364" text-anchor="middle">Unified Namespace</text><text class="mono" x="200" y="390" text-anchor="middle">uns/{org}/{site}/{area}/…</text><line class="sep" x1="90" y1="410" x2="310" y2="410"/><text class="t2" x="200" y="436" text-anchor="middle">MQTT · Sparkplug B</text><text class="t2" x="200" y="458" text-anchor="middle">store-and-forward</text></g></svg>
-        <p class="uns-caption">One topic per measurement: <code>uns/{org}/{site}/{area}/{line}/{machine}/{measure}</code>. Every organization has its own isolated space on the broker.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="ai" aria-labelledby="ai-h">
-    <div class="wrap ai">
-      <div data-reveal>
-        <div class="eyebrow">AI and MCP</div>
-        <h2 id="ai-h">An agent that reads the plant, and builds it</h2>
-        <div class="big-num"><span class="grad" data-count="2">2</span><small>MCP tools: search and execute</small></div>
-        <p>The <code>openedge</code> CLI is also an MCP server in code mode. The agent does not load hundreds of tools: it finds the operations it needs (tags, alarms, OEE, orders, energy, OT security) and calls them from a short script, which filters the data on the server and returns only the answer.</p>
-        <ul class="checklist">
-          <li><strong>Light for the agent:</strong> about 650 tokens of definitions instead of 50,000, and the raw data never passes through its context.</li>
-          <li><strong>Read-only by default:</strong> writes to the plant are switched on with a flag, one installation at a time.</li>
-          <li><strong>The same permissions as a person:</strong> every request carries the token of whoever makes it, with OAuth 2.1 and read and write scopes.</li>
-          <li><strong>Signatures stay human:</strong> the agent does not sign, accept risks or notify the authority.</li>
-          <li><strong>Local or remote:</strong> stdio on the PC or Streamable HTTP for networked clients.</li>
+  <section class="night" id="ai" aria-labelledby="ai-h">
+    <div class="wrap two">
+      <div>
+        <h2 id="ai-h">Ask the plant</h2>
+        <p>The <code>openedge</code> CLI is also an MCP server. The agent sees only two tools, <code>search</code> and <code>execute</code>: it looks up the operations it needs among the 300 or so available, calls them from a short script and gets only the answer.</p>
+        <ul class="plain">
+          <li><strong>Light</strong>About 650 tokens of definitions instead of 50,000; raw data never passes through its context.</li>
+          <li><strong>Read-only</strong>Writes to the plant are switched on with a flag, one installation at a time.</li>
+          <li><strong>Permissions</strong>Every request carries the token of whoever makes it, with OAuth 2.1 and read and write scopes.</li>
+          <li><strong>Signatures</strong>They stay with people: the agent never signs, never accepts risks and never notifies the authority.</li>
         </ul>
       </div>
-      <div class="terminal" role="img" aria-label="Example conversation with the agent: find the active critical alarms and explain the overnight OEE drop" data-reveal>
-        <div class="terminal-bar" aria-hidden="true"><i></i><i></i><i></i><span>openedge mcp</span></div>
-        <div class="terminal-body" aria-hidden="true">
-          <span class="ln"><span class="p">›</span> Which critical alarms are active on line 1, and since when?</span>
-          <span class="ln c">  search "active alarms" · execute (1 script, 2 calls)</span>
-          <span class="ln ok">  ✓ 2 critical: pasteuriser below 72 °C since 05:40, pump P2 tripped since 06:12</span>
-          <span class="ln">&nbsp;</span>
-          <span class="ln"><span class="p">›</span> Why did the packer's OEE drop last night?</span>
-          <span class="ln c">  search "oee downtime" · execute (get_oee_history, list_downtime, get_tag_history)</span>
-          <span class="ln">  Two mechanical stops at 02:10 and 02:35 (41 min), availability 81 %. <span class="cursor"></span></span>
-        </div>
+      <div class="chat" role="img" aria-label="Example conversation with the agent: it finds the active critical alarms and explains last night's OEE drop">
+        <p class="q">Which critical alarms are active on line 1, and since when?</p>
+        <p class="call"><code>search</code> active alarms <code>execute</code> 2 calls</p>
+        <p class="a">Two. Pasteuriser below 72 °C since 05:40, pump P2 tripped since 06:12.</p>
+        <p class="q">Why did the packaging machine's OEE drop last night?</p>
+        <p class="call"><code>search</code> oee downtime <code>execute</code> 3 calls</p>
+        <p class="a">Two mechanical stops at 02:10 and 02:35, 41 minutes in all. Availability fell to 81%.</p>
       </div>
     </div>
   </section>
 
-  <section class="alt" id="deploy" aria-labelledby="deploy-h">
+  <section id="installazione" aria-labelledby="installazione-h">
     <div class="wrap">
-      <div class="section-head center" data-reveal>
-        <div class="eyebrow">Deployment</div>
-        <h2 id="deploy-h">Wherever you want</h2>
-        <p>The same containers, from the PC on the shop floor to the cloud server. The data stays where you decide.</p>
+      <div class="head">
+        <h2 id="installazione-h">Install it where you want</h2>
+        <p>The same containers, from the PC in the factory to the cloud server. The data stays where you decide.</p>
       </div>
-      <div class="grid grid-3" data-stagger>
-        <div class="card" data-reveal><h3><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>On-prem</h3><p>An industrial PC with Linux or Windows, Docker, <code>make start</code>. HTTPS with an internal CA, a system service, backups to disk or USB, kiosk mode for the shop-floor panel.</p></div>
-        <div class="card" data-reveal><h3><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19z"/></svg>VPS and Coolify</h3><p>Traefik with Let's Encrypt, MQTT over TLS for customers' edges, a preconfigured edge installer per organization, Prometheus and Grafana monitoring.</p></div>
-        <div class="card" data-reveal><h3><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1"/><circle cx="8" cy="12" r="1"/></svg>High availability</h3><p>An active/standby pair with streaming replication, drivers only on the active server, failover with database promotion. Signed releases, an LTS channel.</p></div>
+      <div class="installs">
+        <div><h3>In the factory</h3><p>An industrial PC with Linux or Windows and Docker. HTTPS with an internal CA, a system service, backups to disk or USB, a wall screen for the floor.</p>
+          <pre tabindex="0"><code>git clone https://github.com/inferis995/openedge.git
+cd openedge
+make start</code></pre></div>
+        <div><h3>VPS and Coolify</h3><p>Traefik with Let's Encrypt, MQTT over TLS for the customers' edges, an edge installer preset for each organization, Prometheus and Grafana.</p>
+          <pre tabindex="0"><code>make vps-up</code></pre></div>
+        <div><h3>High availability</h3><p>An active and standby pair with streaming replication, drivers only on the active server, database promotion. Signed releases, an LTS channel.</p>
+          <pre tabindex="0"><code>docker compose -f docker-compose.yml \
+  -f docker-compose.ha.yml up -d</code></pre></div>
       </div>
     </div>
   </section>
 
-  <section id="security" aria-labelledby="security-h">
-    <div class="wrap split">
-      <div data-reveal>
-        <div class="eyebrow">Security and NIS2</div>
-        <h2 id="security-h">It writes to PLCs, so it is strict</h2>
-        <p>Every organization is isolated in the database and on the broker. Every write is checked, scaled and logged. Every outbound connection goes through an anti-SSRF policy.</p>
+  <section class="white" id="sicurezza" aria-labelledby="sicurezza-h">
+    <div class="wrap two">
+      <div>
+        <h2 id="sicurezza-h">It writes to PLCs, so it is strict</h2>
+        <p>Every organization is isolated in the database and on the broker. Every write is checked, scaled and recorded. Every outgoing connection goes through an anti-SSRF policy.</p>
+        <p>The license is MIT: install it, change it and resell it in your integration projects. The code, the acceptance tests with device simulators and the documentation are public.</p>
       </div>
-      <ul class="checklist" data-stagger>
-        <li data-reveal><strong>Access:</strong> TOTP MFA, Google and Microsoft Entra SSO, account lockout, permissions per user and per site.</li>
-        <li data-reveal><strong>Traceability:</strong> audit of every sign-in, change and export; a verifiable hash chain.</li>
-        <li data-reveal><strong>NIS2:</strong> assessment, inventory and vulnerabilities, passive IDS, an incident register with the 24 h, 72 h and one-month deadlines.</li>
-        <li data-reveal><strong>Supply chain:</strong> signed images with SBOM and provenance, dependency checks in CI, private vulnerability reporting.</li>
+      <ul class="plain">
+        <li><strong>Access</strong>TOTP MFA, Google and Microsoft Entra SSO, account lockout, permissions per user and per site.</li>
+        <li><strong>Traceability</strong>A record of every sign-in, change and export, in a verifiable hash chain.</li>
+        <li><strong>NIS2</strong>Assessment, inventory and vulnerabilities, passive IDS, an incident register with the 24-hour, 72-hour and one-month deadlines.</li>
+        <li><strong>Supply chain</strong>Signed images with SBOM and provenance, dependency checks on every change, private vulnerability reporting.</li>
       </ul>
     </div>
   </section>
 
-  <section class="alt" id="open-source" aria-labelledby="os-h">
-    <div class="wrap split">
-      <div data-reveal>
-        <div class="eyebrow">Open source</div>
-        <h2 id="os-h">Open source, for real</h2>
-        <p>MIT license: install it, change it and resell it in your integration projects. The code, the acceptance tests with device simulators and the documentation are public.</p>
-      </div>
-      <div class="card" data-reveal>
-        <h3>For people who work with plants</h3>
-        <p>System integrators managing many customers from one multi-tenant installation; plants, buildings and utilities that want SCADA, MES and energy without silos and without per-tag fees.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="contact" aria-labelledby="contact-h">
+  <section class="contact" id="contatti" aria-labelledby="contatti-h">
     <div class="wrap">
       <!-- Contact -->
-      <div class="cta" data-reveal>
-        <h2 id="contact-h">Let's bring OpenEdge to your plant</h2>
-        <p>Tell us about your machines, protocols and goals: we will help you pick the packs and get started, on-prem or in the cloud.</p>
-        <div class="actions">
-          <a class="btn btn-primary" href="mailto:giovanniaddeo95@gmail.com?subject=OpenEdge">Write to us <svg class="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-          <a class="btn btn-ghost" href="https://github.com/inferis995/openedge">See the code on GitHub</a>
-        </div>
-        <span class="mail">or <a href="mailto:giovanniaddeo95@gmail.com?subject=OpenEdge">giovanniaddeo95@gmail.com</a></span>
+      <h2 id="contatti-h">Let's bring OpenEdge to your plant</h2>
+      <p>Tell us about your machines, protocols and goals: we will help you pick the packs and get started, on-prem or in the cloud.</p>
+      <div class="actions">
+        <a class="btn btn-light" href="mailto:giovanniaddeo95@gmail.com?subject=OpenEdge">Write to giovanniaddeo95@gmail.com</a>
+        <a class="btn btn-rail" href="https://github.com/inferis995/openedge">See the code</a>
       </div>
     </div>
   </section>
@@ -378,7 +345,7 @@
 
 <footer class="site-footer">
   <div class="wrap">
-    <div>© OpenEdge Contributors · MIT License</div>
+    <div>© OpenEdge Contributors, MIT License</div>
     <nav aria-label="Links">
       <a href="https://github.com/inferis995/openedge">GitHub</a>
       <a href="https://github.com/inferis995/openedge/tree/master/docs">Documentation</a>

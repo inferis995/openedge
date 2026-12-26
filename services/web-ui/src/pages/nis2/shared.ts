@@ -5,11 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { Text } from '@/api/incidents';
 import type { Day, Meta } from '@/api/nis2Registers';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
-
-const SELECT_BASE = 'h-9 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60';
-export const SELECT = `${SELECT_BASE} w-full`;
-/** A select among the filters of a list. */
-export const SELECT_FILTER = `${SELECT_BASE} max-w-full`;
+import { confirmAction } from '@/lib/confirm';
 
 /**
  * What every tab works with. open is the record shown in a dialog ('new' for
@@ -32,7 +28,7 @@ export function useText() {
 /** A plain day, written the reader's way. Not through UTC: it would slip by one. */
 export function useDay() {
     const { i18n } = useTranslation();
-    return (d: Day | undefined) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(i18n.language) : '—');
+    return (d: Day | undefined) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(i18n.language, { dateStyle: 'medium' }) : '–');
 }
 
 export function today(): Day {
@@ -44,16 +40,32 @@ export function daysTo(day: Day): number {
     return Math.round((new Date(`${day}T12:00:00`).getTime() - new Date(`${today()}T12:00:00`).getTime()) / 86_400_000);
 }
 
+/** The order of a register: what is late or missing first (a low rank), then by day, those without one last. */
+export function inOrder<T>(rows: T[], rank: (x: T) => number, day: (x: T) => Day, name: (x: T) => string): T[] {
+    return [...rows].sort((a, b) => rank(a) - rank(b) || (day(a) || '9999').localeCompare(day(b) || '9999') || name(a).localeCompare(name(b)));
+}
+
 /** Who may do what and the catalog do not change with a write. */
 const FIXED = ['me', 'meta'];
 
-/** A write to the registers: every list is read again, an error is shown. */
-export function useWrite<A = void, R = unknown>(fn: (a: A) => Promise<R>, onDone?: (r: R, a: A) => void) {
+/**
+ * A write to the registers: every list is read again, an error is shown.
+ * gone: the query of the single record just deleted, still on screen for a moment.
+ */
+export function useWrite<A = void, R = unknown>(fn: (a: A) => Promise<R>, onDone?: (r: R, a: A) => void, gone?: string) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     return useMutation({
         mutationFn: fn,
-        onSuccess: (r, a) => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'nis2reg' && !FIXED.includes(String(q.queryKey[1])) }); showApiSuccess(t('nis2reg.saved')); onDone?.(r, a); },
+        onSuccess: (r, a) => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'nis2reg' && !FIXED.includes(String(q.queryKey[1])) && q.queryKey[1] !== gone }); showApiSuccess(t('nis2reg.saved')); onDone?.(r, a); },
         onError: (e) => showApiError(e, t('nis2reg.save_failed')),
     });
+}
+
+/** Asks before deleting. */
+export function useAskDelete() {
+    const { t } = useTranslation();
+    return async (title: string, run: () => void, description?: string) => {
+        if (await confirmAction({ title, description, confirmLabel: t('common.delete'), destructive: true })) run();
+    };
 }

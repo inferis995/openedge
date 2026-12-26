@@ -2399,7 +2399,7 @@ type gatewayAnnouncer struct {
 }
 
 func (a gatewayAnnouncer) GatewayDown(gatewayID int, name, reason string) {
-	a.dispatch("critical", fmt.Sprintf("Gateway %q NON RAGGIUNGIBILE — %s. "+
+	a.dispatch("critical", fmt.Sprintf("Gateway %q NON RAGGIUNGIBILE: %s. "+
 		"I dati di questo gateway non stanno più arrivando.", name, reason), gatewayID)
 }
 
@@ -2651,7 +2651,7 @@ func announceForecastRisk(d *notifications.Dispatcher, n forecast.RiskNotice) {
 		"low": "soglia bassa", "low_low": "soglia bassissima",
 		"bool_true": "stato attivo", "bool_false": "stato non attivo",
 	}[n.Risk.Type]
-	desc := fmt.Sprintf("Previsione: %s raggiungerà la %s (%g) verso %s — %s.",
+	desc := fmt.Sprintf("Previsione: %s raggiungerà la %s (%g) verso %s, %s.",
 		n.Alias, limit, n.Risk.Value, n.Risk.At.In(time.Local).Format("02/01 15:04"), likelihood)
 	if n.Risk.Message != "" {
 		desc += " " + n.Risk.Message

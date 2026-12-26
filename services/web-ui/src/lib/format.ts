@@ -5,7 +5,7 @@
 import i18n from '@/i18n';
 
 export function formatLiveValue(value: unknown, decimals?: number, lang: string = i18n.language): string {
-    if (value === null || value === undefined) return '—';
+    if (value === null || value === undefined) return '–';
     if (typeof value !== 'number' || !Number.isFinite(value)) return String(value);
     // In the user's language (2,35 in Italian), the tag's decimals when set,
     // otherwise at most two with trailing zeros dropped.
@@ -13,6 +13,28 @@ export function formatLiveValue(value: unknown, decimals?: number, lang: string 
         return value.toLocaleString(lang, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
     }
     return value.toLocaleString(lang, { maximumFractionDigits: 2 });
+}
+
+const oneDecimal = (n: number) => n.toLocaleString(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** A size in bytes the way a person reads it: 2,0 KB. */
+export function formatBytes(n: number): string {
+    if (!Number.isFinite(n) || n < 1024) return `${n} B`;
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let value = n / 1024;
+    let i = 0;
+    while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+    return `${oneDecimal(value)} ${units[i]}`;
+}
+
+/** A delay in ms in the unit that fits it. */
+export function formatLag(ms: number | null): string {
+    if (ms === null || ms === undefined) return '–';
+    const a = Math.abs(ms);
+    if (a < 1000) return `${ms} ms`;
+    if (a < 60_000) return `${oneDecimal(ms / 1000)} s`;
+    if (a < 3_600_000) return `${oneDecimal(ms / 60_000)} min`;
+    return `${oneDecimal(ms / 3_600_000)} h`;
 }
 
 /**

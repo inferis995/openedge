@@ -1,53 +1,36 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { useSites } from '@/hooks/useSites';
-import { sitesApi } from '@/api/sites';
 import { useAreas } from '@/hooks/useAreas';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { areasApi } from '@/api/areas';
+import { sitesApi } from '@/api/sites';
+import { MapPin, Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogDescription,
-    DialogFooter,
-    DialogTrigger,
-} from '@/components/ui/dialog';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import { MapPin, Plus, Trash2, ChevronRight, Factory } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { confirmAction } from '@/lib/confirm';
-import i18n from '@/i18n';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { MapPin as MapPinIcon } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
-import { Textarea } from '@/components/ui/textarea';
+import { Field } from '@/components/ui/field';
+import { Toolbar } from '@/components/ui/filters';
+import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { Fold } from '@/components/gateways/formParts';
+import { RowActions } from '@/components/table/RowActions';
+import { confirmAction } from '@/lib/confirm';
+import type { Area, CreateAreaDto } from '@/types';
+import i18n from '@/i18n';
 
-// Verifica rapida che il testo incollato sia un GeoJSON geometry o Feature:
-// la validità vera la dice il server (400 su boundary non valido), qui si
-// evita solo di salvare testo che non è JSON.
+// A quick look that the pasted text is a GeoJSON geometry or Feature: whether
+// it is valid is the server's to say (400), this only keeps out what is not JSON.
 function looksLikeGeoJSON(text: string): boolean {
     const s = text.trim();
-    if (!s) return true; // vuoto = nessun boundary
+    if (!s) return true; // empty: no boundary
     try {
         const doc = JSON.parse(s) as { type?: string };
         return typeof doc.type === 'string';
@@ -56,321 +39,214 @@ function looksLikeGeoJSON(text: string): boolean {
     }
 }
 
+interface Draft {
+    /** Null for a new area. */
+    id: number | null;
+    siteId: string;
+    name: string;
+    boundary: string;
+}
+
 const AreasPage = () => {
     const navigate = useNavigate();
-    const { selectedSiteId, selectedOrgId, setSelectedAreaId } = useNavigationStore();
-    const { areas, isLoading, isError, error, refetch, create, remove, update } = useAreas(selectedSiteId);
-    const { sites } = useSites(selectedOrgId); // Get sites for current org to map names
-    const { isAdmin } = useAuthStore();
     const { t } = useTranslation();
+    const { selectedSiteId, selectedAreaId, selectedOrgId, setSelectedSiteId, setSelectedAreaId } = useNavigationStore();
+    const ofSite = useAreas(selectedSiteId);
+    // With no site picked, every area of the organization: the page used to
+    // say "no areas" to whoever came from the menu.
+    const everywhere = useQuery({
+        queryKey: ['areas', 'all', selectedOrgId],
+        queryFn: () => areasApi.getAll(),
+        enabled: !selectedSiteId,
+    });
+    const { areas, isLoading, isError, error, refetch } = selectedSiteId ? ofSite : { ...everywhere, areas: everywhere.data ?? [] };
+    const { create, remove, update } = ofSite;
+    const { sites } = useSites(selectedOrgId);
+    const { isAdmin, isGlobalAdmin, isOrgAdmin } = useAuthStore();
+    // Only a global admin and the admin of the organization change an area's
+    // boundary; the others read.
+    const canEdit = isAdmin() && (isGlobalAdmin() || isOrgAdmin());
 
-    const [isOpen, setIsOpen] = useState(false);
-    const [isEditOpen, setIsEditOpen] = useState(false);
-    const [newAreaName, setNewAreaName] = useState('');
-    const [newAreaBoundary, setNewAreaBoundary] = useState('');
+    const [draft, setDraft] = useState<Draft | null>(null);
     const [boundaryError, setBoundaryError] = useState(false);
-    const [editingArea, setEditingArea] = useState<{ id: number; name: string; boundary: string } | null>(null);
-    const { isAdmin: isUserAdmin, isGlobalAdmin, isOrgAdmin } = useAuthStore();
-    // Solo global admin e admin della propria org possono modificare (anche il
-    // boundary); gli altri vedono la pagina in sola lettura.
-    const canEdit = isUserAdmin() && (isGlobalAdmin() || isOrgAdmin());
-    const [selectedSiteForCreate, setSelectedSiteForCreate] = useState<string>(
-        selectedSiteId ? selectedSiteId.toString() : ''
-    );
+    const patch = (p: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...p } : d));
 
-    // Removed hook useSite to avoid race conditions. We fetch JIT.
+    const openCreate = () => {
+        setBoundaryError(false);
+        setDraft({ id: null, siteId: selectedSiteId ? String(selectedSiteId) : sites.length === 1 ? String(sites[0].id) : '', name: '', boundary: '' });
+    };
+    const openEdit = (area: Area) => {
+        setBoundaryError(false);
+        setDraft({ id: area.id, siteId: String(area.site_id), name: area.name, boundary: area.boundary ? JSON.stringify(area.boundary, null, 2) : '' });
+    };
 
-    const handleCreate = async () => {
-        if (!newAreaName || !selectedSiteForCreate) return;
-
-        let orgIdToUse = selectedOrgId || undefined;
-
-        // Always fetch the site to get the authoritative org_id
-        if (selectedSiteForCreate) {
-            try {
-                const siteData = await sitesApi.get(parseInt(selectedSiteForCreate));
-                orgIdToUse = siteData.org_id;
-            } catch (e) {
-                console.error("Could not fetch site details", e);
-                // Fallthrough, might fail
-            }
+    const handleSave = async (e: FormEvent) => {
+        e.preventDefault();
+        if (!draft || !draft.name || !draft.siteId) return;
+        const text = draft.boundary.trim();
+        if (text && !looksLikeGeoJSON(text)) {
+            setBoundaryError(true);
+            return;
         }
+        const boundary = text ? (JSON.parse(text) as Record<string, unknown>) : null;
 
         try {
-            const boundaryText = newAreaBoundary.trim();
-            if (boundaryText && !looksLikeGeoJSON(boundaryText)) {
-                setBoundaryError(true);
-                return;
+            if (draft.id !== null) {
+                // boundary: null removes the outline, so an emptied field is sent as null.
+                await update({ id: draft.id, data: { name: draft.name, boundary } });
+            } else {
+                let org_id = selectedOrgId || undefined;
+                // The site says whose it is: the selection may be another organization's.
+                try {
+                    org_id = (await sitesApi.get(parseInt(draft.siteId))).org_id;
+                } catch (err) {
+                    console.error('Could not fetch site details', err);
+                }
+                const dto: CreateAreaDto & { boundary?: Record<string, unknown> } = { site_id: parseInt(draft.siteId), name: draft.name, org_id };
+                if (boundary) dto.boundary = boundary;
+                await create(dto);
             }
-            await create({
-                site_id: parseInt(selectedSiteForCreate),
-                name: newAreaName,
-                org_id: orgIdToUse
-            });
-            setIsOpen(false);
-            setNewAreaName('');
-            setNewAreaBoundary('');
-            setBoundaryError(false);
-        } catch (error) {
-            console.error('Failed to create area', error);
+            setDraft(null);
+        } catch (err) {
+            console.error('Failed to save area', err);
         }
     };
 
-    const handleDelete = async (e: React.MouseEvent, id: number) => {
-        e.stopPropagation();
-        if (await confirmAction({ title: i18n.t('ask.delete_area'), description: i18n.t('ask.delete_area_desc'), destructive: true })) {
+    const handleDelete = async (area: Area) => {
+        if (await confirmAction({ title: i18n.t('ask.delete_area', { name: area.name }), description: i18n.t('ask.delete_area_desc'), destructive: true })) {
             try {
-                await remove(id);
+                await remove(area.id);
+                if (selectedAreaId === area.id) setSelectedAreaId(null);
             } catch (error) {
                 console.error('Failed to delete area', error);
             }
         }
     };
 
-    const handleSelect = (id: number) => {
-        setSelectedAreaId(id);
+    const handleSelect = (area: Area) => {
+        if (area.site_id !== selectedSiteId) setSelectedSiteId(area.site_id);
+        setSelectedAreaId(area.id);
         navigate('/gateways');
     };
 
-    if (isLoading) {
-        return <PageSkeleton />;
-    }
-    if (isError) {
-        return <ErrorState title={t('shell.state.error_title')} error={error} onRetry={() => void refetch()} />;
-    }
-
-    const handleEdit = (e: React.MouseEvent, area: { id: number; name: string; boundary?: Record<string, unknown> | null }) => {
-        e.stopPropagation();
-        setEditingArea({
-            id: area.id,
-            name: area.name,
-            boundary: area.boundary ? JSON.stringify(area.boundary, null, 2) : '',
-        });
-        setIsEditOpen(true);
-    };
-
-    const handleUpdate = async () => {
-        if (!editingArea || !editingArea.name) return;
-        const boundaryText = editingArea.boundary.trim();
-        if (boundaryText && !looksLikeGeoJSON(boundaryText)) {
-            setBoundaryError(true);
-            return;
-        }
-        setBoundaryError(false);
-        try {
-            // boundary: null rimuove il perimetro; assente = invariato. Qui il
-            // campo è sempre inviato: vuoto significa «togli il poligono».
-            await update({
-                id: editingArea.id,
-                data: {
-                    name: editingArea.name,
-                    boundary: boundaryText ? (JSON.parse(boundaryText) as Record<string, unknown>) : null,
-                },
-            });
-            setIsEditOpen(false);
-            setEditingArea(null);
-        } catch (error) {
-            console.error('Failed to update area', error);
-        }
-    };
+    if (isLoading) return <PageSkeleton />;
+    if (isError) return <ErrorState title={t('shell.state.error_title')} error={error} onRetry={() => void refetch()} />;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             <PageHeader
                 title={t('nav.areas')}
                 description={t('areas.subtitle')}
-                actions={<>
-                {isAdmin() && (
-                    <>
-                        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                            <DialogTrigger asChild>
-                                <Button className="gap-2">
-                                    <Plus size={16} /> {t('areas.add')}
-                                </Button>
-                            </DialogTrigger>
-                            <DialogContent>
-                                <DialogHeader>
-                                    <DialogTitle>{t('areas.create_title')}</DialogTitle>
-                                    <DialogDescription>
-                                        {t('empty.areas_desc')}
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <div className="grid gap-4 py-4">
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="site">{t('common.site')}</Label>
-                                        <Select
-                                            value={selectedSiteForCreate}
-                                            onValueChange={setSelectedSiteForCreate}
-                                        >
-                                            <SelectTrigger>
-                                                <SelectValue placeholder={t('common.select_site')} />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {sites.map((site) => (
-                                                    <SelectItem key={site.id} value={site.id.toString()}>
-                                                        {site.name}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="name">{t('areas.name')}</Label>
-                                        <Input
-                                            id="name"
-                                            value={newAreaName}
-                                            onChange={(e) => setNewAreaName(e.target.value)}
-                                            placeholder={t('areas.name_placeholder')}
-                                        />
-                                    </div>
-                                    {canEdit && (
-                                        <div className="grid gap-2">
-                                            <Label htmlFor="boundary">{t('areas.boundary')}</Label>
-                                            <Textarea
-                                                id="boundary"
-                                                rows={6}
-                                                className="font-mono text-xs"
-                                                value={newAreaBoundary}
-                                                onChange={(e) => { setNewAreaBoundary(e.target.value); setBoundaryError(false); }}
-                                                placeholder={t('areas.boundary_placeholder')}
-                                            />
-                                            {boundaryError && (
-                                                <p className="text-xs text-destructive">{t('areas.boundary_invalid')}</p>
-                                            )}
-                                            <p className="text-[11px] text-muted-foreground">{t('areas.boundary_hint')}</p>
-                                        </div>
-                                    )}
-                                </div>
-                                <DialogFooter>
-                                    <Button onClick={handleCreate}>{t('common.create')}</Button>
-                                </DialogFooter>
-                            </DialogContent>
-                        </Dialog>
-
-                        <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-                            <DialogContent>
-                                <DialogHeader>
-                                    <DialogTitle>{t('areas.edit_title')}</DialogTitle>
-                                    <DialogDescription>
-                                        {t('areas.edit_desc')}
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <div className="grid gap-4 py-4">
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="edit-name">{t('areas.name')}</Label>
-                                        <Input
-                                            id="edit-name"
-                                            value={editingArea?.name || ''}
-                                            onChange={(e) => setEditingArea(prev => prev ? { ...prev, name: e.target.value } : null)}
-                                            placeholder={t('areas.name_placeholder')}
-                                        />
-                                    </div>
-                                    {canEdit && (
-                                        <div className="grid gap-2">
-                                            <Label htmlFor="edit-boundary">{t('areas.boundary')}</Label>
-                                            <Textarea
-                                                id="edit-boundary"
-                                                rows={8}
-                                                className="font-mono text-xs"
-                                                value={editingArea?.boundary || ''}
-                                                onChange={(e) => {
-                                                    setEditingArea(prev => prev ? { ...prev, boundary: e.target.value } : null);
-                                                    setBoundaryError(false);
-                                                }}
-                                                placeholder={t('areas.boundary_placeholder')}
-                                            />
-                                            {boundaryError && (
-                                                <p className="text-xs text-destructive">{t('areas.boundary_invalid')}</p>
-                                            )}
-                                            <p className="text-[11px] text-muted-foreground">{t('areas.boundary_hint')}</p>
-                                        </div>
-                                    )}
-                                </div>
-                                <DialogFooter>
-                                    <Button onClick={handleUpdate}>{t('common.save')}</Button>
-                                </DialogFooter>
-                            </DialogContent>
-                        </Dialog>
-                    </>
+                actions={isAdmin() && areas.length > 0 && (
+                    <Button onClick={openCreate}><Plus size={16} aria-hidden /> {t('areas.add')}</Button>
                 )}
-                </>}
             />
 
-            <div className="clip-chamfer border bg-card">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead className="w-[80px]">ID</TableHead>
-                            <TableHead>{t('common.name')}</TableHead>
-                            <TableHead>{t('common.site')}</TableHead>
-                            <TableHead>{t('common.created_at')}</TableHead>
-                            {isAdmin() && <TableHead className="text-right">{t('common.actions')}</TableHead>}
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {areas.length === 0 ? (
+            {(sites.length > 1 || selectedSiteId) && (
+                <Toolbar>
+                    <Select value={selectedSiteId ? String(selectedSiteId) : 'all'} onValueChange={(v) => setSelectedSiteId(v === 'all' ? null : Number(v))}>
+                        <SelectTrigger className="w-full sm:w-72" aria-label={t('common.site')}><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{t('areas.all_sites')}</SelectItem>
+                            {sites.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </Toolbar>
+            )}
+
+            {areas.length === 0 ? (
+                <div className="rounded-lg border bg-card">
+                    <EmptyState
+                        icon={MapPin}
+                        title={t('empty.areas_title')}
+                        description={sites.length > 0 ? t('empty.areas_desc') : t('empty.areas_pick_site')}
+                        action={sites.length === 0
+                            ? <Button variant="outline" onClick={() => navigate('/sites')}>{t('empty.go_sites')}</Button>
+                            : isAdmin() ? <Button onClick={openCreate}>{t('empty.areas_create')}</Button> : undefined}
+                    />
+                </div>
+            ) : (
+                <div className="overflow-hidden rounded-lg border bg-card">
+                    <Table>
+                        <TableHeader>
                             <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState
-                                        icon={MapPinIcon}
-                                        title={t('empty.areas_title')}
-                                        description={selectedSiteId ? t('empty.areas_desc') : t('empty.areas_pick_site')}
-                                        action={selectedSiteId
-                                            ? (isAdmin() ? <Button onClick={() => setIsOpen(true)}>{t('empty.areas_create')}</Button> : undefined)
-                                            : <Button variant="outline" onClick={() => navigate('/sites')}>{t('empty.go_sites')}</Button>}
-                                    />
-                                </TableCell>
+                                <TableHead>{t('common.name')}</TableHead>
+                                <TableHead>{t('common.site')}</TableHead>
+                                <TableHead>{t('areas.boundary_short')}</TableHead>
+                                <TableHead>{t('common.created_at')}</TableHead>
+                                <TableHead className="text-right">ID</TableHead>
+                                <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                             </TableRow>
-                        ) : (
-                            areas.map((area) => {
-                                const siteName = sites.find(s => s.id === area.site_id)?.name || area.site_id;
-                                return (
-                                    <TableRow
-                                        key={area.id}
-                                        className="cursor-pointer hover:bg-muted/50"
-                                        onClick={() => handleSelect(area.id)}
-                                    >
-                                        <TableCell className="font-medium">{area.id}</TableCell>
-                                        <TableCell className="flex items-center gap-2">
-                                            <MapPin size={16} className="text-muted-foreground" />
-                                            <span className="font-semibold">{area.name}</span>
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center gap-2 text-muted-foreground text-xs">
-                                                <Factory size={12} />
-                                                {siteName}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>{new Date(area.created_at).toLocaleDateString(i18n.language)}</TableCell>
-                                        {isAdmin() && (
-                                            <TableCell className="text-right">
-                                                <div className="flex items-center justify-end gap-2">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={(e) => handleEdit(e, area)}
-                                                    >
-                                                        {t('common.edit')}
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-10 sm:h-8 w-10 sm:w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                                                        onClick={(e) => handleDelete(e, area.id)}
-                                                    >
-                                                        <Trash2 size={16} />
-                                                    </Button>
-                                                    <ChevronRight size={16} className="text-muted-foreground" />
-                                                </div>
-                                            </TableCell>
-                                        )}
-                                    </TableRow>
-                                );
-                            })
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+                        </TableHeader>
+                        <TableBody>
+                            {areas.map((area) => (
+                                <TableRow key={area.id} className="cursor-pointer" onClick={() => handleSelect(area)}>
+                                    <TableCell>
+                                        <button type="button" className="text-left font-medium hover:underline"
+                                            onClick={(e) => { e.stopPropagation(); handleSelect(area); }}>
+                                            {area.name}
+                                        </button>
+                                    </TableCell>
+                                    <TableCell>{sites.find((s) => s.id === area.site_id)?.name || area.site_id}</TableCell>
+                                    <TableCell className="text-muted-foreground">{area.boundary ? t('areas.boundary_drawn') : '–'}</TableCell>
+                                    <TableCell className="text-muted-foreground max-sm:hidden!">{new Date(area.created_at).toLocaleDateString(i18n.language)}</TableCell>
+                                    <TableCell className="text-right text-muted-foreground max-sm:hidden!">{area.id}</TableCell>
+                                    <TableCell className="text-right">
+                                        <RowActions label={area.name} actions={[
+                                            { id: 'gateways', label: t('areas.open_gateways'), primary: true, onSelect: () => handleSelect(area) },
+                                            ...(isAdmin() ? [
+                                                { id: 'edit', label: t('common.edit'), onSelect: () => openEdit(area) },
+                                                { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => void handleDelete(area) },
+                                            ] : []),
+                                        ]} />
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </div>
+            )}
+
+            <Dialog open={!!draft} onOpenChange={(open) => { if (!open) setDraft(null); }}>
+                <DialogContent {...(draft?.id != null ? { 'aria-describedby': undefined } : {})}>
+                    <DialogHeader>
+                        <DialogTitle>{draft?.id != null ? t('areas.edit_title') : t('areas.create_title')}</DialogTitle>
+                        {draft?.id == null && <DialogDescription>{t('areas.create_desc')}</DialogDescription>}
+                    </DialogHeader>
+                    {draft && (
+                        <form onSubmit={handleSave} className="grid gap-4">
+                            <Field label={t('areas.name')} htmlFor="area-name">
+                                <Input id="area-name" autoFocus value={draft.name} onChange={(e) => patch({ name: e.target.value })} placeholder={t('areas.name_placeholder')} />
+                            </Field>
+                            {draft.id === null && (
+                                <Field label={t('common.site')} htmlFor="area-site">
+                                    <Select value={draft.siteId} onValueChange={(v) => patch({ siteId: v })}>
+                                        <SelectTrigger id="area-site"><SelectValue placeholder={t('common.select_site')} /></SelectTrigger>
+                                        <SelectContent>
+                                            {sites.map((site) => <SelectItem key={site.id} value={site.id.toString()}>{site.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                            )}
+                            {canEdit && (
+                                <Fold title={t('areas.boundary')} summary={t(draft.boundary ? 'areas.boundary_drawn' : 'areas.boundary_none')} defaultOpen={!!draft.boundary}>
+                                    <Field label="GeoJSON" htmlFor="area-boundary" hint={t('areas.boundary_hint')}
+                                        error={boundaryError ? t('areas.boundary_invalid') : undefined}>
+                                        <Textarea id="area-boundary" rows={7} className="font-mono text-xs" spellCheck={false}
+                                            value={draft.boundary} aria-invalid={boundaryError}
+                                            onChange={(e) => { patch({ boundary: e.target.value }); setBoundaryError(false); }}
+                                            placeholder={t('areas.boundary_placeholder')} />
+                                    </Field>
+                                </Fold>
+                            )}
+                            <DialogFooter>
+                                <Button type="button" variant="outline" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
+                                <Button type="submit" disabled={!draft.name || !draft.siteId}>{draft.id !== null ? t('common.save') : t('areas.save_create')}</Button>
+                            </DialogFooter>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 };

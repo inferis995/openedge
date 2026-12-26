@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Check, ExternalLink, Minus } from 'lucide-react';
+import { ExternalLink } from '@/components/icons';
 import { customFieldsApi, type CustomEntity, type CustomFieldDef } from '@/api/customFields';
 import { formatValue, isEmpty, optionLabel } from '@/lib/customFields';
 import { OptionChip } from './CustomFieldInput';
@@ -12,13 +12,12 @@ const linkPath: Partial<Record<CustomEntity, (id: number) => string>> = {
 };
 
 /**
- * A value as it reads in a detail or a list: the option as its coloured
- * chip, a yes/no mark, a link to the record linked, a web address and an
- * e-mail address that open, a number with its unit. An empty value is a
- * dash.
+ * A value as it reads in a detail or a list: the option with its colour, a
+ * link to the record linked, a web address and an e-mail address that open,
+ * a number with its unit. An empty value is a dash.
  */
 export function CustomFieldValue({ def, value, lang, className }: { def: CustomFieldDef; value: unknown; lang: string; className?: string }) {
-    if (isEmpty(value)) return <span className="text-muted-foreground">—</span>;
+    if (isEmpty(value)) return <span className="text-muted-foreground">–</span>;
     switch (def.type) {
         case 'choice': {
             const o = def.options?.find((x) => x.value === value);
@@ -33,10 +32,6 @@ export function CustomFieldValue({ def, value, lang, className }: { def: CustomF
                     })}
                 </span>
             );
-        case 'boolean':
-            return value
-                ? <span className="inline-flex items-center gap-1 text-status-good"><Check className="size-4" aria-hidden />{formatValue(def, value, lang)}</span>
-                : <span className="inline-flex items-center gap-1 text-muted-foreground"><Minus className="size-4" aria-hidden />{formatValue(def, value, lang)}</span>;
         case 'url':
             return (
                 <a href={String(value)} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-primary underline-offset-2 hover:underline">

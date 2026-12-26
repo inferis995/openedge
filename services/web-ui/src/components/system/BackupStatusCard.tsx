@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, Loader2, PlayCircle, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertTriangle } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { backupApi, type BackupJob, type BackupOverview, type PreviousDatabase } from '@/api/backup';
 import { SettingsCard } from '@/components/settings/SettingsCard';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { showApiError } from '@/lib/api-error-handler';
 import { fileSize, howLong, isRunning, when, whenIn } from '@/lib/backup';
@@ -23,20 +25,20 @@ interface Props {
 const jobTone: Record<string, StatusTone> = { ok: 'good', warning: 'warning', failed: 'critical', skipped: 'neutral', running: 'info' };
 
 const Notice = ({ tone, title, children }: { tone: 'warning' | 'critical'; title: string; children?: ReactNode }) => (
-    <div role="alert" className={cn('flex gap-2 rounded-md border p-3 text-sm',
-        tone === 'critical' ? 'border-status-critical/30 bg-status-critical/10' : 'border-status-warning/30 bg-status-warning/10')}>
-        <AlertTriangle size={16} aria-hidden className={cn('mt-0.5 shrink-0', tone === 'critical' ? 'text-status-critical' : 'text-status-warning')} />
-        <div className="min-w-0 space-y-1">
-            <p className="font-medium">{title}</p>
-            {children && <div className="break-words text-xs text-muted-foreground">{children}</div>}
-        </div>
-    </div>
+    <Alert variant={tone === 'critical' ? 'destructive' : 'warning'}>
+        <AlertTriangle aria-hidden />
+        <AlertTitle>{title}</AlertTitle>
+        {children && <AlertDescription className="break-words text-muted-foreground">{children}</AlertDescription>}
+    </Alert>
 );
 
-const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-    <div className="space-y-1">
-        <dt className="text-xs text-muted-foreground">{label}</dt>
-        <dd className="space-y-0.5 text-sm">{children}</dd>
+const Fact = ({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) => (
+    <div className="min-w-0 py-3 sm:py-0">
+        <dt className="text-sm text-muted-foreground">{label}</dt>
+        <dd className="text-sm">
+            <span className="block text-base font-semibold">{value}</span>
+            {children && <span className="block text-muted-foreground">{children}</span>}
+        </dd>
     </div>
 );
 
@@ -80,10 +82,10 @@ const BackupStatusCard = ({ overview: o, unreachable, onChanged }: Props) => {
 
     if (!o) {
         return (
-            <SettingsCard title={t('backup.status')}>
+            <SettingsCard title={t('backup.status')} description={t('backup.status_desc')}>
                 {unreachable
                     ? <Notice tone="warning" title={t('backup.unreachable')} />
-                    : <Loader2 size={16} className="animate-spin text-muted-foreground" aria-label={t('backup.loading')} />}
+                    : <div aria-busy="true" aria-label={t('backup.loading')} className="grid gap-4 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />)}</div>}
             </SettingsCard>
         );
     }
@@ -94,8 +96,14 @@ const BackupStatusCard = ({ overview: o, unreachable, onChanged }: Props) => {
     const restored = o.last_restore;
 
     return (
-        <SettingsCard title={t('backup.status')} description={t('backup.status_desc')}>
-            <div className="space-y-4">
+        <SettingsCard title={t('backup.status')} description={t('backup.status_desc')}
+            footer={
+                <>
+                    <Button variant="outline" disabled={starting || !!job} onClick={() => void start(backupApi.test)} title={t('backup.test_now_hint')}>{t('backup.test_now')}</Button>
+                    <Button disabled={starting || !!job} onClick={() => void start(backupApi.run)}>{t('backup.run_now')}</Button>
+                </>
+            }>
+            <div className="space-y-5">
                 {unreachable && <Notice tone="warning" title={t('backup.unreachable')} />}
                 {!o.writable && <Notice tone="critical" title={t('backup.not_writable')}>{t('backup.not_writable_desc')}</Notice>}
                 {!o.enabled && !job && <Notice tone="warning" title={t('backup.off')}>{t('backup.off_desc')}</Notice>}
@@ -110,100 +118,63 @@ const BackupStatusCard = ({ overview: o, unreachable, onChanged }: Props) => {
                 )}
 
                 {job && (
-                    <div className="space-y-2 rounded-md border bg-muted/30 p-3" aria-live="polite">
-                        <p className="flex items-center gap-2 text-sm font-medium">
-                            <Loader2 size={16} className="shrink-0 animate-spin" aria-hidden />
-                            {t(`backup.job.${job.kind}`)}
-                            {job.phase && <span className="font-normal text-muted-foreground">· {t(`backup.phase.${job.phase}`, { defaultValue: job.phase })}</span>}
-                            {job.percent > 0 && <span className="ml-auto tabular-nums text-muted-foreground">{job.percent}%</span>}
+                    <div className="space-y-2" aria-live="polite">
+                        <p className="flex items-baseline gap-3 text-sm">
+                            <span className="font-semibold">{t(`backup.job.${job.kind}`)}</span>
+                            {job.phase && <span className="text-muted-foreground">{t(`backup.phase.${job.phase}`, { defaultValue: job.phase })}</span>}
+                            {job.percent > 0 && <span className="ml-auto font-medium">{job.percent}%</span>}
                         </p>
-                        <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+                        <div className="h-2 overflow-hidden rounded-[2px] bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={100}
                             aria-valuenow={job.percent || undefined} aria-label={t(`backup.job.${job.kind}`)}>
-                            <div className={cn('h-full rounded-full bg-primary transition-all', !job.percent && 'w-1/4 animate-pulse')}
+                            <div className={cn('h-full bg-signal-info transition-all', !job.percent && 'w-1/4 animate-pulse')}
                                 style={job.percent ? { width: `${job.percent}%` } : undefined} />
                         </div>
-                        {job.kind === 'restore' && <p className="text-xs text-muted-foreground">{t('backup.restore_running_note')}</p>}
+                        {job.kind === 'restore' && <p className="text-sm text-muted-foreground">{t('backup.restore_running_note')}</p>}
                     </div>
                 )}
 
-                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <Fact label={t('backup.last_good')}>
-                        {good
-                            ? <>
-                                <p className="font-medium">{when(good.started_at)}</p>
-                                {!!good.size_bytes && <p className="text-xs text-muted-foreground">{fileSize(good.size_bytes)}</p>}
-                            </>
-                            : <StatusBadge tone="warning">{t('backup.never')}</StatusBadge>}
+                <dl className="divide-y sm:grid sm:grid-cols-2 sm:gap-6 sm:divide-y-0 lg:grid-cols-4">
+                    <Fact label={t('backup.last_good')} value={good ? when(good.started_at) : <StatusBadge tone="warning">{t('backup.never')}</StatusBadge>}>
+                        {!!good?.size_bytes && fileSize(good.size_bytes)}
                     </Fact>
-                    <Fact label={t('backup.next')}>
-                        {o.next_run
-                            ? <>
-                                <p className="font-medium">{whenIn(o.next_run, o.timezone)}</p>
-                                <p className="text-xs text-muted-foreground">{t('backup.server_time', { zone: o.timezone })}</p>
-                            </>
-                            : <p>{t('backup.none')}</p>}
-                        {!o.active && <p className="text-xs text-muted-foreground">{t('backup.standby')}</p>}
+                    <Fact label={t('backup.next')} value={o.next_run ? whenIn(o.next_run, o.timezone) : t('backup.none')}>
+                        {!o.active ? t('backup.standby') : o.next_run && t('backup.server_time', { zone: o.timezone })}
                     </Fact>
-                    <Fact label={t('backup.last_test')}>
-                        {test
-                            ? <>
-                                <StatusBadge tone={jobTone[test.status] ?? 'neutral'}>{t(`backup.result_test.${test.status}`)}</StatusBadge>
-                                <p className="text-xs text-muted-foreground">
-                                    {when(test.started_at)}
-                                    {test.status === 'ok' && test.report && <> · {t('backup.test_took', { time: howLong(test.report.seconds) })}</>}
-                                </p>
-                                {test.status === 'skipped' && <p className="text-xs text-muted-foreground">{test.message}</p>}
-                            </>
-                            : <p>{t('backup.test_never')}</p>}
+                    <Fact label={t('backup.last_test')} value={test ? <StatusBadge tone={jobTone[test.status] ?? 'neutral'} className="text-sm">{t(`backup.result_test.${test.status}`)}</StatusBadge> : t('backup.test_never')}>
+                        {test && <>{when(test.started_at)}{test.status === 'ok' && test.report && `, ${t('backup.test_took', { time: howLong(test.report.seconds) })}`}{test.status === 'skipped' && test.message && <span className="block">{test.message}</span>}</>}
                     </Fact>
-                    <Fact label={t('backup.free_space')}>
-                        <p className="font-medium">{fileSize(o.free_bytes)}</p>
-                        <p className="text-xs text-muted-foreground">
-                            {o.encrypted ? t('backup.is_encrypted') : t('backup.not_encrypted')} · {o.offsite ? t('backup.has_offsite') : t('backup.no_offsite')}
-                        </p>
+                    <Fact label={t('backup.free_space')} value={fileSize(o.free_bytes)}>
+                        {o.encrypted ? t('backup.is_encrypted') : t('backup.not_encrypted')}, {o.offsite ? t('backup.has_offsite') : t('backup.no_offsite')}
                     </Fact>
                 </dl>
 
-                <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" disabled={starting || !!job} onClick={() => void start(backupApi.run)}>
-                        <PlayCircle size={16} className="mr-2" aria-hidden />{t('backup.run_now')}
-                    </Button>
-                    <Button variant="outline" disabled={starting || !!job} onClick={() => void start(backupApi.test)} title={t('backup.test_now_hint')}>
-                        <RotateCcw size={16} className="mr-2" aria-hidden />{t('backup.test_now')}
-                    </Button>
-                </div>
-
                 {restored && !job && (
-                    <div className="space-y-2 border-t pt-4 text-sm">
-                        <p className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium">{t('backup.last_restore')}</span>
-                            <StatusBadge tone={jobTone[restored.status] ?? 'neutral'}>{t(`backup.result.${restored.status}`)}</StatusBadge>
-                            <span className="text-muted-foreground">{when(restored.finished_at ?? restored.started_at)}</span>
-                        </p>
-                        <p className="break-all font-mono text-xs text-muted-foreground">{restored.filename}</p>
-                        {restored.message && <p className="break-words text-xs">{restored.message}</p>}
-                        {restored.status === 'failed' && <p className="text-xs">{t('backup.restore_untouched')}</p>}
-                        {restored.status !== 'failed' && restored.report && (
-                            <p className="text-xs text-muted-foreground">
-                                {t('backup.restore_took', { time: howLong(restored.report.seconds) })}{' '}
-                                <button type="button" className="inline-flex items-center gap-1 underline" onClick={() => void restartServices()}>
-                                    <RefreshCw size={12} aria-hidden />{t('backup.restart_services')}
-                                </button>
+                    <div className="flex flex-col gap-3 border-t pt-4 text-sm sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0 space-y-1">
+                            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span className="font-semibold">{t('backup.last_restore')}</span>
+                                <StatusBadge tone={jobTone[restored.status] ?? 'neutral'}>{t(`backup.result.${restored.status}`)}</StatusBadge>
+                                <span className="text-muted-foreground">{when(restored.finished_at ?? restored.started_at)}</span>
                             </p>
+                            <p className="break-all font-mono text-xs text-muted-foreground">{restored.filename}</p>
+                            {restored.message && <p className="break-words">{restored.message}</p>}
+                            {restored.status === 'failed' && <p>{t('backup.restore_untouched')}</p>}
+                            {restored.status !== 'failed' && restored.report && <p className="text-muted-foreground">{t('backup.restore_took', { time: howLong(restored.report.seconds) })}</p>}
+                        </div>
+                        {restored.status !== 'failed' && restored.report && (
+                            <Button variant="outline" size="sm" onClick={() => void restartServices()}>{t('backup.restart_services')}</Button>
                         )}
                     </div>
                 )}
 
                 {o.previous_databases.map((p) => (
-                    <div key={p.name} className="flex flex-col gap-3 rounded-md border p-3 text-sm sm:flex-row sm:items-start sm:justify-between">
+                    <div key={p.name} className="flex flex-col gap-3 border-t pt-4 text-sm sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 space-y-1">
-                            <p className="font-medium">{t('backup.previous', { when: when(p.replaced_at), size: fileSize(p.size_bytes) })}</p>
-                            <p className="text-xs text-muted-foreground">{t('backup.previous_desc')}</p>
+                            <p className="font-semibold">{t('backup.previous', { when: when(p.replaced_at), size: fileSize(p.size_bytes) })}</p>
+                            <p className="text-muted-foreground">{t('backup.previous_desc')}</p>
                             <p className="break-all font-mono text-xs text-muted-foreground">./scripts/restore.sh --undo {p.name}</p>
                         </div>
-                        <Button variant="outline" size="sm" disabled={!!job} onClick={() => void dropPrevious(p)}>
-                            <Trash2 size={14} className="mr-2" aria-hidden />{t('backup.previous_free')}
-                        </Button>
+                        <Button variant="outline" size="sm" disabled={!!job} onClick={() => void dropPrevious(p)}>{t('backup.previous_free')}</Button>
                     </div>
                 ))}
             </div>

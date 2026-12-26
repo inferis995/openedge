@@ -4,12 +4,14 @@ import { useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { isSameDay } from 'date-fns';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown } from 'lucide-react';
+import { AlertTriangle, ChevronDown } from '@/components/icons';
 
 import { resourcesApi, type Booking, type ResourceAction, type ResourceStatus } from '@/api/resources';
+import { useNote } from '@/components/automation/useNote';
 import { useCan } from '@/components/batch/useCan';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { InfoTip } from '@/components/verticals/kit';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -45,6 +47,7 @@ export function ResourceCard({ r, last, bookings, now, open, onToggle, onEdit, o
 }) {
     const { t, i18n } = useTranslation();
     const reread = useReread();
+    const note = useNote();
     const mayForce = useCan('can_write_tags');
     const [forcing, setForcing] = useState(false);
     const lang = i18n.language;
@@ -93,14 +96,14 @@ export function ResourceCard({ r, last, bookings, now, open, onToggle, onEdit, o
                     {why.kind === 'manual' ? <StatusBadge tone="warning" className="h-auto max-w-full whitespace-normal rounded-md [overflow-wrap:anywhere]">{because}</StatusBadge> : because}
                 </Fact>
                 <Fact label={t('res.next_label')}>
-                    {r.next ? <><span className="tabular-nums">{spanText(r.next.start, r.next.end, lang, today)}</span>{nextUp && <span className="block text-xs text-muted-foreground">{nextUp}</span>}</>
+                    {r.next ? <><span>{spanText(r.next.start, r.next.end, lang, today)}</span>{nextUp && <span className="block text-xs text-muted-foreground">{nextUp}</span>}</>
                         : <span className="text-muted-foreground">{t('res.next_none')}</span>}
                 </Fact>
             </dl>
             {run === 'failed' && last && (
-                <p role="alert" className="mt-3 break-words rounded-md border border-status-critical/30 bg-status-critical/5 px-3 py-2 text-sm text-status-critical">
-                    {t('res.failure', { ...at(last.at), detail: last.detail })} ({t('res.attempts', { count: last.attempts })})
-                </p>
+                <Alert variant="destructive" className="mt-3"><AlertTriangle aria-hidden />
+                    <AlertDescription className="break-words">{t('res.failure', { ...at(last.at), detail: note(last.detail) })} ({t('res.attempts', { count: last.attempts })})</AlertDescription>
+                </Alert>
             )}
             <Button variant="ghost" size="sm" className="-mb-2 -ml-2 mt-2 gap-1 px-2 text-muted-foreground" aria-expanded={open} onClick={onToggle}>
                 <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden />

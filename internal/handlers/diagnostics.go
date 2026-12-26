@@ -246,7 +246,7 @@ func collectCPULinux() CPUInfo {
 // sampleCPUUsage takes a quick before/after read of /proc/stat with a
 // 100 ms delay and reports the % of CPU spent in non-idle states across
 // all cores. Best-effort; on read errors we return (0, false) and the
-// UI shows "—" rather than a fake 0.
+// UI shows "–" rather than a fake 0.
 func sampleCPUUsage() (float64, bool) {
 	t1, i1, ok1 := readCPUStat()
 	if !ok1 {

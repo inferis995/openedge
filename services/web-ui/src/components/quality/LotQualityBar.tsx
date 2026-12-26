@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { mesApi, type Lot } from '@/api/mes';
 import { qualityApi } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
@@ -11,6 +10,7 @@ import { useOrgModules } from '@/hooks/useOrgModules';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { rereadLots } from '@/lib/lots';
+import { upperFirst } from '@/lib/text';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { StatusTone } from '@/lib/status';
 
@@ -47,19 +47,19 @@ export default function LotQualityBar({ lot }: { lot: Lot }) {
     const status = lot.status ?? 'available';
     const inHold = status === 'quarantine' || status === 'blocked';
     return (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
-            <ToneBadge tone={TONE[status] ?? 'neutral'}>{t(`customFields.state.${status}`, { defaultValue: status })}</ToneBadge>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card px-4 py-3 text-sm">
+            <ToneBadge tone={TONE[status] ?? 'neutral'}>{upperFirst(t(`customFields.state.${status}`, { defaultValue: status }))}</ToneBadge>
             {(status === 'available' || status === 'released') && (
-                <Button size="sm" variant="outline" className="gap-1" disabled={move.isPending} onClick={() => void quarantine()}><ShieldAlert className="h-4 w-4" aria-hidden />{t('qnc.lot.quarantine')}</Button>
+                <Button size="sm" variant="outline" disabled={move.isPending} onClick={() => void quarantine()}>{t('qnc.lot.quarantine')}</Button>
             )}
-            {inHold && !held && !quality && <span className="text-xs text-muted-foreground">{t('qnc.lot.quality_releases')}</span>}
+            {inHold && !held && !quality && <span className="text-muted-foreground">{t('qnc.lot.quality_releases')}</span>}
             {inHold && !held && quality && (
-                <Button size="sm" variant="outline" className="gap-1" disabled={move.isPending} onClick={() => to('released')}><ShieldCheck className="h-4 w-4" aria-hidden />{t('qnc.lot.release')}</Button>
+                <Button size="sm" variant="outline" disabled={move.isPending} onClick={() => to('released')}>{t('qnc.lot.release')}</Button>
             )}
             {nc && (open.data ?? []).map((n) => (
-                <Link key={n.id} className="underline" to={`/quality/nc?nc=${n.id}`}>{n.number}</Link>
+                <Link key={n.id} className="text-primary underline-offset-2 hover:underline" to={`/quality/nc?nc=${n.id}`}>{n.number}</Link>
             ))}
-            {held && <span className="text-xs text-muted-foreground">{t('qnc.lot.held_by_nc')}</span>}
+            {held && <span className="text-muted-foreground">{t('qnc.lot.held_by_nc')}</span>}
         </div>
     );
 }

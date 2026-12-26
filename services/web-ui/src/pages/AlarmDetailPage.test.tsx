@@ -73,7 +73,7 @@ describe('alarm detail', () => {
         wrap(<AlarmDetailPage />, '/alarms/42', '/alarms/:id');
         await screen.findByText('visto');
         expect(screen.queryByLabelText('Commento (facoltativo)')).toBeNull();
-        expect(screen.getByText('Riconosciuto da')).toBeTruthy();
+        expect(screen.getByText('Confermato da')).toBeTruthy();
     });
 
     it('says when the alarm is not there', async () => {

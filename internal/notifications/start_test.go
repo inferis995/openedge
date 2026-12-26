@@ -61,7 +61,7 @@ func TestARelayThatHangsUpAfterTakingTheMessage(t *testing.T) {
 	if err := c.Send(ctx, &Event{Severity: "critical", Status: "ACTIVE", TagAlias: "oven", Description: "hot"}); err != nil {
 		t.Errorf("the relay took it: %v", err)
 	}
-	if subject, body := readMail(t, <-taken); !strings.Contains(body, "hot") || subject != "[OpenEdge][CRITICAL] ACTIVE — oven" {
+	if subject, body := readMail(t, <-taken); !strings.Contains(body, "hot") || subject != "[OpenEdge][CRITICAL] ACTIVE: oven" {
 		t.Errorf("taken: %q, %q", subject, body)
 	}
 }

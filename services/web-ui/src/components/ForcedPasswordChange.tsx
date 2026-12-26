@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, LogOut } from 'lucide-react';
 import { profileApi } from '@/api/profile';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { AuthFrame } from '@/components/auth/AuthFrame';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, FormError, PasswordInput } from '@/components/ui/field';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 /**
  * What an account still on the default password sees instead of any page.
@@ -23,6 +22,7 @@ export default function ForcedPasswordChange() {
     const [confirmPw, setConfirmPw] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [relogin, setRelogin] = useState(false);
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -36,8 +36,7 @@ export default function ForcedPasswordChange() {
                 login(res.token, { ...user, must_change_password: false });
             } else {
                 // No new token: the old one is still confined. Sign in again.
-                logout();
-                window.alert(t('forcedPassword.relogin'));
+                setRelogin(true);
             }
         } catch (err) {
             const ax = err as { response?: { data?: { error?: string } } };
@@ -47,49 +46,41 @@ export default function ForcedPasswordChange() {
         }
     };
 
+    if (relogin) {
+        return (
+            <AuthFrame title={t('forcedPassword.title')} description={t('forcedPassword.relogin')}>
+                <Button type="button" className="min-h-11 w-full text-base" onClick={logout}>{t('login.sign_in')}</Button>
+            </AuthFrame>
+        );
+    }
+
     return (
-        <div className="min-h-screen flex items-center justify-center bg-background p-4">
-            <form onSubmit={submit} className="w-full max-w-md rounded-xl border bg-card p-6 space-y-5">
-                <div className="flex items-start gap-3">
-                    <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 shrink-0">
-                        <KeyRound className="h-5 w-5" />
-                    </div>
-                    <div>
-                        <h1 className="text-lg font-semibold">{t('forcedPassword.title')}</h1>
-                        <p className="text-sm text-muted-foreground mt-1">{t('forcedPassword.intro')}</p>
-                        {user && <p className="text-xs text-muted-foreground mt-2 font-mono">{user.username}</p>}
-                    </div>
-                </div>
+        <AuthFrame title={t('forcedPassword.title')} description={t('forcedPassword.intro')}>
+            <form onSubmit={submit} className="space-y-5">
+                {/* The password manager needs to know whose password this is. */}
+                <input type="text" name="username" autoComplete="username" value={user?.username ?? ''} readOnly hidden />
+                {user && (
+                    <p className="text-sm text-muted-foreground">{t('forcedPassword.account')} <span className="font-medium text-foreground">{user.username}</span></p>
+                )}
+                <Field label={t('profilePage.current_password')} htmlFor="fpc-old">
+                    <PasswordInput id="fpc-old" autoComplete="current-password" required className="h-11 text-base" value={oldPw} onChange={(e) => setOldPw(e.target.value)} />
+                </Field>
+                <Field label={t('profilePage.new_password')} htmlFor="fpc-new" hint={t('profilePage.new_password_placeholder')}>
+                    <PasswordInput id="fpc-new" autoComplete="new-password" required minLength={12} className="h-11 text-base" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                </Field>
+                <Field label={t('profilePage.confirm_password')} htmlFor="fpc-confirm">
+                    <PasswordInput id="fpc-confirm" autoComplete="new-password" required className="h-11 text-base" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
+                </Field>
 
-                <div className="space-y-1.5">
-                    <Label htmlFor="fpc-old">{t('profilePage.current_password')}</Label>
-                    <Input id="fpc-old" type="password" autoComplete="current-password" required
-                        value={oldPw} onChange={(e) => setOldPw(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                    <Label htmlFor="fpc-new">{t('profilePage.new_password')}</Label>
-                    <Input id="fpc-new" type="password" autoComplete="new-password" required minLength={12}
-                        placeholder={t('profilePage.new_password_placeholder')}
-                        value={newPw} onChange={(e) => setNewPw(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                    <Label htmlFor="fpc-confirm">{t('profilePage.confirm_password')}</Label>
-                    <Input id="fpc-confirm" type="password" autoComplete="new-password" required
-                        placeholder={t('profilePage.confirm_placeholder')}
-                        value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
-                </div>
+                <FormError>{error}</FormError>
 
-                {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-
-                <div className="flex items-center justify-between gap-3">
-                    <Button type="button" variant="ghost" onClick={logout} disabled={busy}>
-                        <LogOut className="h-4 w-4 mr-2" /> {t('forcedPassword.logout')}
-                    </Button>
-                    <Button type="submit" disabled={busy || !token}>
+                <div className="space-y-2">
+                    <Button type="submit" className="min-h-11 w-full text-base" disabled={busy || !token}>
                         {busy ? t('profilePage.updating') : t('forcedPassword.submit')}
                     </Button>
+                    <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={logout} disabled={busy}>{t('forcedPassword.logout')}</Button>
                 </div>
             </form>
-        </div>
+        </AuthFrame>
     );
 }

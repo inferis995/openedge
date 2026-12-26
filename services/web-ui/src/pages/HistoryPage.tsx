@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, Activity, Users, Calendar, Wifi, WifiOff, LogIn, LogOut } from 'lucide-react';
+import { Download, Activity, Users, Calendar, Wifi, WifiOff, LogIn, LogOut } from '@/components/icons';
 import { format, startOfDay, endOfDay } from 'date-fns';
 import { it as itLocale, enUS } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
@@ -149,7 +149,7 @@ const HistoryPage = () => {
                 description={t('historyPage.subtitle')}
                 actions={<>
                 <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground z-10 pointer-events-none" />
+                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground z-10 pointer-events-none" />
                     <input
                         type="date"
                         className="flex h-10 w-full pl-10 pr-3 rounded-md border border-input bg-card text-foreground text-sm focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary"
@@ -165,14 +165,14 @@ const HistoryPage = () => {
 
             {/* Tab Buttons */}
             <div className="flex gap-2">
-                <Button variant={logType === 'plc' ? 'default' : 'outline'} onClick={() => setLogType('plc')} className="gap-2">
-                    <Activity className="h-4 w-4" /> {t('historyPage.tab_plc')}
+                <Button variant={logType === 'plc' ? 'default' : 'outline'} onClick={() => setLogType('plc')}>
+                    <Activity className="size-4" /> {t('historyPage.tab_plc')}
                     {filteredEvents.length > 0 && logType === 'plc' && (
                         <Badge variant="secondary" className="ml-1">{filteredEvents.length}</Badge>
                     )}
                 </Button>
-                <Button variant={logType === 'users' ? 'default' : 'outline'} onClick={() => setLogType('users')} className="gap-2">
-                    <Users className="h-4 w-4" /> {t('historyPage.tab_users')}
+                <Button variant={logType === 'users' ? 'default' : 'outline'} onClick={() => setLogType('users')}>
+                    <Users className="size-4" /> {t('historyPage.tab_users')}
                     {auditLogs && auditLogs.length > 0 && logType === 'users' && (
                         <Badge variant="secondary" className="ml-1">{auditLogs.length}</Badge>
                     )}
@@ -191,9 +191,9 @@ const HistoryPage = () => {
                                 <CardTitle>{t('historyPage.plc_title')}</CardTitle>
                                 <CardDescription>{t('historyPage.plc_desc')}</CardDescription>
                             </div>
-                            <Button variant="outline" size="sm" className="gap-2" onClick={exportEventsCSV}
+                            <Button variant="outline" size="sm" onClick={exportEventsCSV}
                                 disabled={filteredEvents.length === 0}>
-                                <Download className="h-4 w-4" /> {t('historyPage.export_csv')}
+                                <Download className="size-4" /> {t('historyPage.export_csv')}
                             </Button>
                         </div>
                     </CardHeader>
@@ -231,8 +231,8 @@ const HistoryPage = () => {
                                         <TableCell>
                                             <div className="flex items-center gap-2">
                                                 {event.status === 'online'
-                                                    ? <Wifi className="w-4 h-4 text-status-good" aria-hidden />
-                                                    : <WifiOff className="w-4 h-4 text-status-critical" aria-hidden />}
+                                                    ? <Wifi className="size-4 text-status-good" aria-hidden />
+                                                    : <WifiOff className="size-4 text-status-critical" aria-hidden />}
                                                 <StatusBadge tone={event.status === 'online' ? 'good' : event.status === 'offline' ? 'critical' : 'neutral'}>
                                                     {statusLabel(event.status)}
                                                 </StatusBadge>
@@ -269,9 +269,9 @@ const HistoryPage = () => {
                                         <SelectItem value="logout">{t('historyPage.action_logout')}</SelectItem>
                                     </SelectContent>
                                 </Select>
-                                <Button variant="outline" size="sm" className="gap-2" onClick={exportAuditCSV}
+                                <Button variant="outline" size="sm" onClick={exportAuditCSV}
                                     disabled={!auditLogs || auditLogs.length === 0}>
-                                    <Download className="h-4 w-4" /> {t('historyPage.export_csv')}
+                                    <Download className="size-4" /> {t('historyPage.export_csv')}
                                 </Button>
                             </div>
                         </div>
@@ -312,8 +312,8 @@ const HistoryPage = () => {
                                         <TableCell>
                                             <div className="flex items-center gap-1.5">
                                                 {log.action === 'login'
-                                                    ? <LogIn className="w-3.5 h-3.5 text-status-good" aria-hidden />
-                                                    : <LogOut className="w-3.5 h-3.5 text-muted-foreground" />}
+                                                    ? <LogIn className="size-4 text-status-good" aria-hidden />
+                                                    : <LogOut className="size-4 text-muted-foreground" />}
                                                 <Badge variant={log.action === 'login' ? 'default' : 'secondary'}>
                                                     {actionLabel(log.action)}
                                                 </Badge>

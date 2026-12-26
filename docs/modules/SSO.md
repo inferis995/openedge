@@ -7,9 +7,9 @@ configurandolo, senza codice: Keycloak, Microsoft Entra ID (Azure AD),
 Google Workspace, Okta, Authentik, Auth0, ADFS, Zitadel e altri.
 
 Ogni organizzazione ha il suo provider. La configurazione è in
-**Impostazioni → Utenti → Accesso → Single sign-on** (amministratore
-dell'organizzazione) oppure, per l'amministratore della piattaforma, in
-**Sistema → SSO / OIDC** con l'organizzazione selezionata.
+**Impostazioni → Utenti e permessi → Accesso e MFA** (amministratore
+dell'organizzazione; l'amministratore della piattaforma sceglie prima
+l'organizzazione nella barra in alto).
 
 ## Come funziona
 

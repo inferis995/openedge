@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decHours, efficiencyTone, fmtHours, parseScan, shiftEndsIn } from './labor';
+import { decHours, efficiencyTone, fmtHours, isLaborCode, parseScan, shiftEndsIn } from './labor';
 
 describe('labor helpers', () => {
     it('writes hours and minutes', () => {
@@ -7,8 +7,13 @@ describe('labor helpers', () => {
         expect(fmtHours(59)).toBe('0:01');
         expect(fmtHours(0)).toBe('0:00');
         expect(fmtHours(-5)).toBe('0:00');
-        expect(fmtHours(undefined)).toBe('—');
+        expect(fmtHours(undefined)).toBe('–');
         expect(decHours(5400)).toBe(1.5);
+    });
+
+    it('knows the codes the server takes', () => {
+        for (const ok of ['a', 'setup', 'line_2', 'x'.repeat(40)]) expect(isLaborCode(ok)).toBe(true);
+        for (const no of [undefined, '', '2nd', '_a', 'pulizia linea', 'è', 'Setup', 'x'.repeat(41)]) expect(isLaborCode(no)).toBe(false);
     });
 
     it('reads a scanned code: the OE: prefixes, a badge reader\'s Enter, a plain code', () => {

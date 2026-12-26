@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bell, FolderTree, Home, Menu, Star } from 'lucide-react';
+import { Bell, FolderTree, Home, Menu, Star } from '@/components/icons';
 import { isActivePath } from '@/components/layout/navigation';
 import { useUnackedAlarmCount } from '@/hooks/useNavigation';
 import { cn } from '@/lib/utils';
@@ -23,20 +23,20 @@ export default function BottomNav({ onMenuClick }: { onMenuClick: () => void }) 
     ];
     return (
         <nav aria-label={t('mobile.nav.label')}
-            className="md:hidden fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 pb-[env(safe-area-inset-bottom)]">
+            className="md:hidden print:hidden fixed inset-x-0 bottom-0 z-50 border-t bg-card pb-[env(safe-area-inset-bottom)]">
             <ul className="grid grid-cols-5">
                 {items.map(({ to, label, icon: Icon, badge }) => {
                     const on = isActivePath(to, pathname);
                     return (
                         <li key={to}>
                             <Link to={to} aria-current={on ? 'page' : undefined}
-                                className={cn('relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
-                                    on ? 'text-foreground' : 'text-muted-foreground')}>
+                                className={cn('relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium',
+                                    on ? 'text-foreground before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:bg-primary' : 'text-muted-foreground')}>
                                 <span className="relative">
-                                    <Icon className={cn('size-6', on && 'stroke-[2.5]')} aria-hidden />
+                                    <Icon className={cn('size-6', on && 'text-primary')} aria-hidden />
                                     {!!badge && (
                                         <>
-                                            <span aria-hidden className="absolute -right-2.5 -top-1.5 min-w-5 rounded-full bg-red-700 px-1 text-center text-[10px] leading-5 text-white">
+                                            <span aria-hidden className="absolute -right-3 -top-1.5 min-w-5 rounded-sm bg-destructive px-1 text-center text-xs font-semibold leading-[1.125rem] text-white">
                                                 {badge > 99 ? '99+' : badge}
                                             </span>
                                             <span className="sr-only">{t('mobile.nav.unacked', { count: badge })}</span>
@@ -50,7 +50,7 @@ export default function BottomNav({ onMenuClick }: { onMenuClick: () => void }) 
                 })}
                 <li>
                     <button type="button" onClick={onMenuClick} aria-haspopup="dialog"
-                        className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted-foreground">
+                        className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-xs font-medium text-muted-foreground">
                         <Menu className="size-6" aria-hidden />
                         <span>{t('mobile.nav.menu')}</span>
                     </button>

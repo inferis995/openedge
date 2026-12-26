@@ -2,7 +2,7 @@
 // they were used for; what nobody can be charged for comes last, apart.
 import { Fragment, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown } from '@/components/icons';
 
 import type { ChargesReport, Usage } from '@/api/resources';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -27,13 +27,13 @@ export function ChargesTable({ report }: { report: ChargesReport }) {
         </>
     );
     const narrow = (u: Usage) => <div className="text-xs text-muted-foreground md:hidden">{num(u.hours, lang)} h, {num(u.kwh, lang)} kWh</div>;
-    const heading = (text: string) => <TableRow className="bg-muted/40 hover:bg-muted/40"><TableCell colSpan={6} className="py-1.5 pl-10 text-xs font-medium text-muted-foreground">{text}</TableCell></TableRow>;
+    const heading = (text: string) => <TableRow className="bg-muted/40 hover:bg-muted/40"><TableCell colSpan={6} className="py-1.5 first:pl-10 text-xs font-medium text-muted-foreground">{text}</TableCell></TableRow>;
     const detail = (key: string, name: ReactNode, u: Usage) => (
-        <TableRow key={key} className="bg-muted/40 hover:bg-muted/40"><TableCell className="pl-10">{name}{narrow(u)}</TableCell>{figures(u)}</TableRow>
+        <TableRow key={key} className="bg-muted/40 hover:bg-muted/40"><TableCell className="first:pl-10">{name}{narrow(u)}</TableCell>{figures(u)}</TableRow>
     );
     return (
-        <div className="overflow-x-auto rounded-md border">
-            {/* Not a Table, which on a phone makes a card of each row: a customer and what is under it stay together. */}
+        <div className="overflow-x-auto rounded-lg border bg-card">
+            {/* design-ok: not a Table, which on a phone makes a card of each row: a customer and what is under it stay together. */}
             <table className="w-full text-sm">
                 <TableHeader>
                     <TableRow>

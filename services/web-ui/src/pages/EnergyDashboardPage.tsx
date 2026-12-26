@@ -1,97 +1,85 @@
-import { useMemo, useState } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import ReactECharts from 'echarts-for-react';
-import type { EChartsOption } from 'echarts';
-import { Download, Gauge, Network, Settings2, Zap } from 'lucide-react';
+import { Download, Gauge, TriangleAlert } from '@/components/icons';
 import { toast } from 'sonner';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { sitesApi } from '@/api/sites';
-import {
-    bandTotals, energyApi, monthPeriod, sankeyOf, saveBlob,
-    type Amount, type BalanceNode, type CarrierKey, type Period,
-} from '@/api/energy';
-import { PeriodPicker, Tile } from '@/components/energy/common';
-import { apiError, fmt, money, selectClass } from '@/lib/energyFormat';
-import { cn } from '@/lib/utils';
+import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { KpiGrid, Section } from '@/components/verticals/kit';
-import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
+import { Skeleton } from '@/components/ui/skeleton';
+import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
+import { sitesApi } from '@/api/sites';
+import { energyApi, monthPeriod, saveBlob, type Period } from '@/api/energy';
+import { PeriodPicker, useCarrierUnits } from '@/components/energy/common';
+import { Consumption } from '@/components/energy/Consumption';
+import { MeterBalance } from '@/components/energy/MeterBalance';
+import { PeakPower } from '@/components/energy/PeakPower';
+import { BaselineReport } from '@/components/energy/BaselineReport';
+import { changePct, previousPeriod } from '@/components/energy/period';
+import { apiError, fmt } from '@/lib/energyFormat';
+import { localDay } from '@/lib/automation';
 import { periodText } from '@/lib/verticals';
 
-function BalanceRows({ node, depth, bands, lang }: { node: BalanceNode; depth: number; bands: string[]; lang: string }) {
+/** A block of the page with its own data: "nothing here" is said only once the answer has come. */
+function Block({ of, children }: { of: Pick<UseQueryResult, 'data' | 'error' | 'refetch'>[]; children: ReactNode }) {
     const { t } = useTranslation();
-    return (
-        <>
-            <TableRow>
-                <TableCell style={{ paddingLeft: 12 + depth * 18 }} className={cn(depth === 0 && 'font-semibold')}>{node.meter.name}</TableCell>
-                <TableCell className="text-muted-foreground">{t(`energy.carriers.${node.meter.carrier}`)}</TableCell>
-                <TableCell className="text-right tabular-nums">{fmt(node.amount.quantity, 1, lang)}</TableCell>
-                {bands.map((b) => <TableCell key={b} className="text-right tabular-nums">{fmt(node.amount.by_band?.[b] ?? 0, 1, lang)}</TableCell>)}
-                <TableCell className="text-right tabular-nums">{money(node.amount.cost, lang)}</TableCell>
-            </TableRow>
-            {(node.children ?? []).map((c) => <BalanceRows key={c.meter.id} node={c} depth={depth + 1} bands={bands} lang={lang} />)}
-            {node.unmetered && (
-                <TableRow className="text-muted-foreground italic">
-                    <TableCell style={{ paddingLeft: 12 + (depth + 1) * 18 }}>
-                        {t('energy.unmetered')}{node.unmetered_pct != null && ` (${fmt(node.unmetered_pct, 1, lang)} %)`}
-                    </TableCell>
-                    <TableCell />
-                    <TableCell className="text-right tabular-nums">{fmt(node.unmetered.quantity, 1, lang)}</TableCell>
-                    {bands.map((b) => <TableCell key={b} className="text-right tabular-nums">{fmt(node.unmetered?.by_band?.[b] ?? 0, 1, lang)}</TableCell>)}
-                    <TableCell className="text-right tabular-nums">{money(node.unmetered.cost, lang)}</TableCell>
-                </TableRow>
-            )}
-        </>
-    );
+    const failed = of.filter((q) => q.data === undefined && q.error);
+    if (failed.length > 0) {
+        return (
+            <Card role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                <span className="text-status-critical">{t('shell.state.error_title')}. {apiError(failed[0].error)}</span>
+                <Button variant="outline" size="sm" onClick={() => failed.forEach((q) => void q.refetch())}>{t('shell.state.retry')}</Button>
+            </Card>
+        );
+    }
+    if (of.some((q) => q.data === undefined)) return <Card className="p-4" aria-busy="true"><Skeleton className="h-16 w-full" /></Card>;
+    return children;
 }
 
-/** Energy, ISO 50001: what the plant used and what it cost in a period, the EnPIs, where the energy goes, the peaks. */
+/** Energy, ISO 50001: what the plant used and what it cost in a period, where it goes, the peaks, the EnPIs, the CO₂. */
 export default function EnergyDashboardPage() {
     const { t, i18n } = useTranslation();
     const lang = i18n.language?.startsWith('en') ? 'en' : 'it';
-    const ct = useChartTheme();
+    const units = useCarrierUnits();
     const [period, setPeriod] = useState<Period>(() => monthPeriod(new Date()));
     const [siteId, setSiteId] = useState(0);
-    const [baselineId, setBaselineId] = useState<number | null>(null);
+    const before = previousPeriod(period, localDay());
     const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.getAll() });
     const meters = useQuery({ queryKey: ['energy-meters'], queryFn: energyApi.meters });
     const { data, isLoading, error, refetch } = useQuery({
         queryKey: ['energy-dashboard', period, siteId],
         queryFn: () => energyApi.dashboard({ ...period, site_id: siteId || undefined }),
     });
-    const { data: co2 } = useQuery({ queryKey: ['energy-co2', period], queryFn: () => energyApi.co2(period) });
-    const { data: forecasts = [] } = useQuery({ queryKey: ['energy-forecast'], queryFn: energyApi.forecast, refetchInterval: 10_000 });
-    const { data: peaks = [] } = useQuery({ queryKey: ['energy-peaks', period], queryFn: () => energyApi.peaks(period, 10) });
-    const { data: baselines = [] } = useQuery({ queryKey: ['energy-baselines'], queryFn: energyApi.baselines });
-    const { data: enpis = [] } = useQuery({ queryKey: ['energy-enpis'], queryFn: energyApi.enpis });
+    const { data: old } = useQuery({
+        queryKey: ['energy-dashboard', before, siteId],
+        queryFn: () => energyApi.dashboard({ ...before, site_id: siteId || undefined }),
+    });
+    const co2Query = useQuery({ queryKey: ['energy-co2', period], queryFn: () => energyApi.co2(period) });
+    const co2 = co2Query.data;
+    const forecastQuery = useQuery({ queryKey: ['energy-forecast'], queryFn: energyApi.forecast, refetchInterval: 10_000 });
+    const peakQuery = useQuery({ queryKey: ['energy-peaks', period], queryFn: () => energyApi.peaks(period, 10) });
+    const baselineQuery = useQuery({ queryKey: ['energy-baselines'], queryFn: energyApi.baselines });
+    const enpiQuery = useQuery({ queryKey: ['energy-enpis'], queryFn: energyApi.enpis });
+    const forecasts = forecastQuery.data ?? [];
+    const enpis = enpiQuery.data ?? [];
     const enpiReports = useQueries({
         queries: enpis.filter((e) => e.id).map((e) => ({
             queryKey: ['energy-enpi-series', e.id, period],
             queryFn: () => energyApi.enpiSeries(e.id as number, period),
         })),
     });
-    const chosenBaseline = baselineId ?? baselines.find((b) => b.model)?.id ?? null;
-    const { data: cusum } = useQuery({
-        queryKey: ['energy-cusum', chosenBaseline],
-        queryFn: () => energyApi.cusum(chosenBaseline as number),
-        enabled: chosenBaseline !== null,
-    });
-    const periodLabel = periodText(period, lang);
 
     const balance = data?.balance;
-    const bands = balance?.bands ?? [];
+    const totals = balance?.totals;
+    const was = old?.balance.totals;
     const unmeteredPct = useMemo(() => {
-        const roots = balance?.roots ?? [];
         let total = 0;
         let un = 0;
-        for (const r of roots) {
+        for (const r of balance?.roots ?? []) {
             if (r.unmetered) {
                 total += r.amount.kwh;
                 un += r.unmetered.kwh;
@@ -99,80 +87,16 @@ export default function EnergyDashboardPage() {
         }
         return total > 0 ? (un / total) * 100 : null;
     }, [balance]);
+    const noData = !!balance && !Object.values(balance.by_carrier ?? {}).some((a) => a.quantity > 0);
+    const over = forecasts.filter((f) => f.over_threshold);
+    // The API gives these for the whole organization: said when one site is chosen above.
+    const everySite = siteId ? t('energy.every_site') : undefined;
 
-    const carrierColor = useMemo<Record<string, string>>(() => ({
-        electricity: ct.series[0], natural_gas: ct.series[1], heat: ct.critical, water: ct.info, compressed_air: ct.series[4], steam: ct.neutral,
-    }), [ct]);
-
-    const dailyOption = useMemo<EChartsOption>(() => {
-        const days = [...new Set((data?.days ?? []).map((d) => d.day))].sort();
-        const carriers = [...new Set((data?.days ?? []).map((d) => d.carrier))];
-        return {
-            ...chartBase(ct),
-            tooltip: { ...chartBase(ct).tooltip, trigger: 'axis' },
-            legend: { ...chartBase(ct).legend, data: carriers.map((c) => t(`energy.carriers.${c}`)), top: 0 },
-            grid: { left: 56, right: 16, top: 36, bottom: 30 },
-            xAxis: themedAxis(ct, { type: 'category' as const, data: days.map((d) => d.slice(8, 10) + '/' + d.slice(5, 7)) }),
-            yAxis: themedAxis(ct, { type: 'value' as const, name: 'kWh' }),
-            series: carriers.map((c) => ({
-                name: t(`energy.carriers.${c}`), type: 'bar', stack: 'kwh', itemStyle: { color: carrierColor[c] },
-                data: days.map((d) => data?.days.find((x) => x.day === d && x.carrier === c)?.kwh ?? 0),
-            })),
-        };
-    }, [data, t, ct, carrierColor]);
-
-    const bandOption = useMemo<EChartsOption>(() => {
-        const totals = bandTotals(balance?.roots ?? [], 'electricity' as CarrierKey);
-        // The Italian bands in their usual colours (F1 red, F2 amber, F3 green), the others from the series.
-        const known: Record<string, string> = { F1: ct.critical, F2: ct.warning, F3: ct.good };
-        const bandColor = (k: string, i: number) => known[k] ?? ct.series[i % ct.series.length];
-        return {
-            ...chartBase(ct),
-            tooltip: { ...chartBase(ct).tooltip, trigger: 'item', formatter: '{b}: {c} kWh ({d}%)' },
-            legend: { ...chartBase(ct).legend, bottom: 0 },
-            series: [{
-                type: 'pie', radius: ['45%', '70%'], label: { color: ct.text, formatter: '{b} {d}%' },
-                data: Object.entries(totals).map(([k, v], i) => ({ name: k, value: Math.round(v * 10) / 10, itemStyle: { color: bandColor(k, i) } })),
-            }],
-        };
-    }, [balance, ct]);
-
-    const sankeyOption = useMemo<EChartsOption>(() => {
-        const s = sankeyOf(balance?.roots ?? [], t('energy.unmetered'));
-        return {
-            ...chartBase(ct),
-            tooltip: { ...chartBase(ct).tooltip, trigger: 'item' },
-            series: [{
-                type: 'sankey', data: s.nodes, links: s.links, emphasis: { focus: 'adjacency' }, label: { color: ct.text },
-                lineStyle: { color: 'gradient', curveness: 0.5, opacity: ct.dark ? 0.35 : 0.2 },
-            }],
-        };
-    }, [balance, t, ct]);
-
-    const cusumOption = useMemo<EChartsOption>(() => {
-        const pts = cusum?.points ?? [];
-        return {
-            ...chartBase(ct),
-            tooltip: { ...chartBase(ct).tooltip, trigger: 'axis' },
-            legend: { ...chartBase(ct).legend, data: [t('energy.actual'), t('energy.expected'), t('energy.cusum')] },
-            grid: { left: 60, right: 60, top: 36, bottom: 30 },
-            xAxis: themedAxis(ct, { type: 'category' as const, data: pts.map((p) => p.day.slice(8, 10) + '/' + p.day.slice(5, 7)) }),
-            yAxis: [themedAxis(ct, { type: 'value' as const, name: cusum?.unit ?? '' }), themedAxis(ct, { type: 'value' as const, name: t('energy.cusum'), splitLine: { show: false } })],
-            series: [
-                { name: t('energy.actual'), type: 'bar', data: pts.map((p) => Math.round(p.actual * 10) / 10), itemStyle: { color: ct.series[0] } },
-                { name: t('energy.expected'), type: 'line', data: pts.map((p) => Math.round(p.expected * 10) / 10), itemStyle: { color: ct.neutral } },
-                { name: t('energy.cusum'), type: 'line', yAxisIndex: 1, data: pts.map((p) => Math.round(p.cusum * 10) / 10), itemStyle: { color: ct.good } },
-            ],
-        };
-    }, [cusum, t, ct]);
-
-    const costCenters = useMemo(() => {
-        const out: { cc: string; carrier: string; a: Amount }[] = [];
-        for (const [cc, byC] of Object.entries(balance?.cost_centers ?? {})) {
-            for (const [carrier, a] of Object.entries(byC)) out.push({ cc, carrier, a });
-        }
-        return out.sort((x, y) => y.a.cost - x.a.cost);
-    }, [balance]);
+    const change = (now?: number, then?: number) => {
+        const pct = changePct(now, then);
+        return pct === null ? undefined : t('energy.change', { pct: `${pct > 0 ? '+' : ''}${fmt(pct, 1, lang)}` });
+    };
+    const againstBaseline = (pct: number) => t(pct >= 0 ? 'energy.better' : 'energy.worse', { pct: fmt(Math.abs(pct), 1, lang) });
 
     const exportCO2 = async (format: 'csv' | 'xlsx') => {
         try {
@@ -185,21 +109,22 @@ export default function EnergyDashboardPage() {
     const header = (
         <PageHeader
             title={t('energy.title')}
-            icon={Zap}
             description={t('vx.energy.help')}
             secondaryActions={<>
-                <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/energy/meters"><Network size={14} /> {t('vx.energy.meters_link')}</Link></Button>
-                <Button asChild variant="ghost" size="sm" className="gap-1"><Link to="/settings/modules/energy"><Settings2 size={14} /> {t('vx.energy.settings_link')}</Link></Button>
+                <Button asChild variant="outline"><Link to="/energy/meters">{t('vx.energy.meters_link')}</Link></Button>
+                <Button asChild variant="outline"><Link to="/settings/modules/energy">{t('vx.energy.settings_link')}</Link></Button>
             </>}
         />
     );
 
     if (meters.isSuccess && meters.data.length === 0) {
         return (
-            <div className="space-y-4">
+            <div className="space-y-6">
                 {header}
-                <EmptyState icon={Gauge} title={t('vx.energy.no_meters')} description={t('vx.energy.no_meters_hint')}
-                    action={<Button asChild><Link to="/energy/meters">{t('vx.energy.create_tree')}</Link></Button>} />
+                <Card>
+                    <EmptyState icon={Gauge} title={t('vx.energy.no_meters')} description={t('vx.energy.no_meters_hint')}
+                        action={<Button asChild><Link to="/energy/meters">{t('vx.energy.create_tree')}</Link></Button>} />
+                </Card>
             </div>
         );
     }
@@ -207,205 +132,88 @@ export default function EnergyDashboardPage() {
     return (
         <div className="space-y-6">
             {header}
-            <div className="rounded-lg border bg-card p-3">
+            {over.length > 0 && (
+                <Alert variant="destructive">
+                    <TriangleAlert aria-hidden />
+                    <AlertTitle>{t('energy.over_title')}</AlertTitle>
+                    <AlertDescription>
+                        {over.map((f) => (
+                            <p key={f.meter_id}>{t('energy.over_line', { meter: f.meter, forecast: fmt(f.forecast.forecast_kw, 0, lang), threshold: fmt(f.threshold_kw, 0, lang) })}</p>
+                        ))}
+                    </AlertDescription>
+                </Alert>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
                 <PeriodPicker period={period} onPeriod={setPeriod} sites={sites} siteId={siteId} onSite={setSiteId} />
+                <p className="text-sm text-muted-foreground">
+                    {periodText(period, lang)}{was && (was.kwh > 0 ? `, ${t('energy.compared', { period: periodText(before, lang) })}` : `, ${t('energy.not_compared', { period: periodText(before, lang) })}`)}
+                </p>
             </div>
-            {error ? <ErrorState title={t('vx.energy.load_failed')} error={error} onRetry={() => void refetch()} /> : isLoading ? <PageSkeleton variant="cards" rows={3} /> : (
+            {error ? <ErrorState title={t('vx.energy.load_failed')} error={error} onRetry={() => void refetch()} /> : isLoading || !balance ? <PageSkeleton variant="cards" rows={3} /> : noData ? (
+                <Card>
+                    <EmptyState icon={Gauge} title={t('energy.no_data')} description={t('energy.no_data_hint')}
+                        action={<Button asChild variant="outline"><Link to="/settings/modules/energy?tab=general">{t('energy.settings.backfill')}</Link></Button>} />
+                </Card>
+            ) : (
                 <>
-                    <Section title={t('vx.overview')} description={periodLabel}>
-                        <KpiGrid>
-                            <Tile label={t('energy.tiles.energy')} value={fmt((balance?.totals.kwh ?? 0) / 1000, 2, lang)} unit="MWh" hint={periodLabel} help={t('vx.energy.kpi.energy')} />
-                            <Tile label={t('energy.tiles.primary')} value={fmt((balance?.totals.primary_kwh ?? 0) / 1000, 2, lang)} unit="MWh" hint={periodLabel} help={t('vx.energy.kpi.primary')} />
-                            <Tile label={t('energy.tiles.cost')} value={money(balance?.totals.cost, lang)} hint={periodLabel} help={t('vx.energy.kpi.cost')} />
-                            <Tile label={t('energy.tiles.co2')} value={fmt((balance?.totals.co2_location ?? 0) / 1000, 2, lang)} unit="t" hint={periodLabel} help={t('vx.energy.kpi.co2')} />
-                            <Tile label={t('energy.tiles.tep')} value={fmt(balance?.totals.tep, 3, lang)} unit="tep" hint={periodLabel} help={t('vx.energy.kpi.tep')} />
-                            <Tile label={t('energy.tiles.unmetered')} value={fmt(unmeteredPct, 1, lang)} unit="%" hint={periodLabel} help={t('vx.energy.kpi.unmetered')} />
-                        </KpiGrid>
-                        {balance && balance.roots.length === 0 && <p className="text-sm text-muted-foreground">{t('energy.no_data')}</p>}
-                    </Section>
-
-                    <div className="grid gap-4 lg:grid-cols-3">
-                        <Card className="lg:col-span-2">
-                            <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.by_carrier_day')}</CardTitle></CardHeader>
-                            <CardContent><ReactECharts option={dailyOption} style={{ height: 280 }} notMerge /></CardContent>
-                        </Card>
-                        <Card>
-                            <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.by_band')}</CardTitle></CardHeader>
-                            <CardContent><ReactECharts option={bandOption} style={{ height: 280 }} notMerge /></CardContent>
-                        </Card>
-                    </div>
-
-                    <Section title={t('vx.energy.enpi')} description={t('vx.energy.enpi_help')}>
-                        {enpis.length === 0 ? (
-                            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t('vx.energy.no_enpi')}</p>
-                        ) : (
-                            <KpiGrid className="xl:grid-cols-4">
-                                {enpis.map((e, i) => {
-                                    const r = enpiReports[i]?.data;
-                                    const imp = r?.improvement_pct;
-                                    return (
-                                        <Tile key={e.id} label={e.name} value={fmt(r?.value, 3, lang)} unit={e.unit}
-                                            hint={imp != null ? t('vx.energy.vs_baseline', { pct: fmt(imp, 1, lang) }) : periodLabel}
-                                            help={t('vx.energy.kpi.enpi', { unit: e.unit || '—' })} />
-                                    );
-                                })}
-                            </KpiGrid>
-                        )}
-                        <Card>
-                            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
-                                <CardTitle className="text-base">{t('energy.enpi_title')}</CardTitle>
-                                {baselines.length > 0 && (
-                                    <select className={selectClass} value={chosenBaseline ?? ''} aria-label={t('energy.baseline')} onChange={(e) => setBaselineId(Number(e.target.value) || null)}>
-                                        <option value="">{t('energy.choose_baseline')}</option>
-                                        {baselines.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                                    </select>
-                                )}
-                            </CardHeader>
-                            <CardContent>
-                                {baselines.length === 0 ? <p className="text-sm text-muted-foreground">{t('energy.no_baselines')}</p> : (
-                                    <>
-                                        {cusum && (
-                                            <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-                                                <Tile label={t('energy.expected')} value={fmt(cusum.expected, 0, lang)} unit={cusum.unit} />
-                                                <Tile label={t('energy.actual')} value={fmt(cusum.actual, 0, lang)} unit={cusum.unit} />
-                                                <Tile label={t('energy.savings')} value={fmt(cusum.savings_pct, 1, lang)} unit="%" help={t('vx.energy.kpi.savings')} />
-                                                <Tile label="R² · CV(RMSE)" value={`${fmt(cusum.baseline.model?.r2, 3, lang)} · ${fmt((cusum.baseline.model?.cv_rmse ?? 0) * 100, 1, lang)} %`} help={t('vx.energy.kpi.model')} />
-                                            </div>
-                                        )}
-                                        <ReactECharts option={cusumOption} style={{ height: 300 }} notMerge />
-                                    </>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </Section>
-
-                    <Section title={t('vx.energy.where')}>
-                        <div className="grid gap-4 lg:grid-cols-2">
-                            <Card>
-                                <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.sankey')}</CardTitle></CardHeader>
-                                <CardContent><ReactECharts option={sankeyOption} style={{ height: 320 }} notMerge /></CardContent>
-                            </Card>
-                            <Card>
-                                <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.cost_centers')}</CardTitle></CardHeader>
-                                <CardContent className="overflow-x-auto p-0">
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>{t('energy.cost_center')}</TableHead>
-                                                <TableHead>{t('energy.carrier')}</TableHead>
-                                                <TableHead className="text-right">{t('energy.quantity')}</TableHead>
-                                                <TableHead className="text-right">{t('energy.cost')}</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {costCenters.map((r) => (
-                                                <TableRow key={r.cc + r.carrier}>
-                                                    <TableCell className="font-medium">{r.cc || t('energy.unassigned')}</TableCell>
-                                                    <TableCell>{t(`energy.carriers.${r.carrier}`)}</TableCell>
-                                                    <TableCell className="text-right tabular-nums">{fmt(r.a.quantity, 1, lang)}</TableCell>
-                                                    <TableCell className="text-right tabular-nums">{money(r.a.cost, lang)}</TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </CardContent>
-                            </Card>
-                        </div>
-                        <Card>
-                            <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.balance')}</CardTitle></CardHeader>
-                            <CardContent className="overflow-x-auto p-0">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('energy.meters.name')}</TableHead>
-                                            <TableHead>{t('energy.carrier')}</TableHead>
-                                            <TableHead className="text-right">{t('energy.total')}</TableHead>
-                                            {bands.map((b) => <TableHead key={b} className="text-right">{b}</TableHead>)}
-                                            <TableHead className="text-right">{t('energy.cost')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {(balance?.roots ?? []).map((r) => <BalanceRows key={r.meter.id} node={r} depth={0} bands={bands} lang={lang} />)}
-                                    </TableBody>
-                                </Table>
-                            </CardContent>
-                        </Card>
-                    </Section>
-
-                    <Section title={t('vx.energy.power')}>
-                        <div className="grid gap-4 lg:grid-cols-2">
-                            <Card>
-                                <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.peak_title')}</CardTitle></CardHeader>
-                                <CardContent className="overflow-x-auto p-0">
-                                    {forecasts.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{t('energy.peak_none')}</p> : (
-                                        <Table>
-                                            <TableHeader>
-                                                <TableRow>
-                                                    <TableHead>{t('energy.meters.name')}</TableHead>
-                                                    <TableHead className="text-right">{t('energy.peak_now')}</TableHead>
-                                                    <TableHead className="text-right">{t('energy.peak_average')}</TableHead>
-                                                    <TableHead className="text-right">{t('energy.peak_forecast')}</TableHead>
-                                                    <TableHead className="text-right">{t('energy.peak_threshold')}</TableHead>
-                                                </TableRow>
-                                            </TableHeader>
-                                            <TableBody>
-                                                {forecasts.map((f) => (
-                                                    <TableRow key={f.meter_id} className={cn(f.over_threshold && 'bg-status-critical/5')}>
-                                                        <TableCell className="font-medium">{f.meter}{f.over_threshold && <StatusBadge tone="critical" pulse className="ml-2">{t('energy.peak_over')}</StatusBadge>}</TableCell>
-                                                        <TableCell className="text-right tabular-nums">{fmt(f.forecast.current_kw, 0, lang)} kW</TableCell>
-                                                        <TableCell className="text-right tabular-nums">{fmt(f.forecast.average_kw, 0, lang)} kW</TableCell>
-                                                        <TableCell className="text-right font-semibold tabular-nums">{fmt(f.forecast.forecast_kw, 0, lang)} kW</TableCell>
-                                                        <TableCell className="text-right tabular-nums">{fmt(f.threshold_kw, 0, lang)} kW</TableCell>
-                                                    </TableRow>
-                                                ))}
-                                            </TableBody>
-                                        </Table>
-                                    )}
-                                </CardContent>
-                            </Card>
-                            <Card>
-                                <CardHeader className="pb-2"><CardTitle className="text-base">{t('energy.peaks_history')}</CardTitle></CardHeader>
-                                <CardContent className="overflow-x-auto p-0">
-                                    {peaks.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{t('vx.energy.no_peaks')}</p> : (
-                                        <Table>
-                                            <TableHeader>
-                                                <TableRow>
-                                                    <TableHead>{t('energy.meters.name')}</TableHead>
-                                                    <TableHead>{t('energy.quarter')}</TableHead>
-                                                    <TableHead className="text-right">kW</TableHead>
-                                                    <TableHead className="text-right">{t('energy.exceeded')}</TableHead>
-                                                </TableRow>
-                                            </TableHeader>
-                                            <TableBody>
-                                                {peaks.map((p) => (
-                                                    <TableRow key={p.meter_id + p.quarter_start}>
-                                                        <TableCell>{p.meter}</TableCell>
-                                                        <TableCell className="tabular-nums">{new Date(p.quarter_start).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB')}</TableCell>
-                                                        <TableCell className="text-right tabular-nums">{fmt(p.average_kw, 0, lang)}</TableCell>
-                                                        <TableCell className="text-right">{p.exceeded ? <StatusBadge tone="critical">{t('energy.exceeded')}</StatusBadge> : ''}</TableCell>
-                                                    </TableRow>
-                                                ))}
-                                            </TableBody>
-                                        </Table>
-                                    )}
-                                </CardContent>
-                            </Card>
-                        </div>
-                    </Section>
-
-                    <Section title={t('energy.co2_title')} description={t('vx.energy.co2_help')}
-                        actions={<>
-                            <Button variant="outline" size="sm" className="gap-1" onClick={() => void exportCO2('csv')}><Download size={14} /> CSV</Button>
-                            <Button variant="outline" size="sm" className="gap-1" onClick={() => void exportCO2('xlsx')}><Download size={14} /> Excel</Button>
-                        </>}>
-                        <div className="grid gap-3 sm:grid-cols-3">
-                            <Tile label={t('energy.scope1')} value={fmt(co2?.scope1_t, 2, lang)} unit="t CO₂" hint={periodLabel} help={t('vx.energy.kpi.scope1')} />
-                            <Tile label={t('energy.scope2_location')} value={fmt(co2?.scope2_location_t, 2, lang)} unit="t CO₂" hint={periodLabel} help={t('vx.energy.kpi.scope2_location')} />
-                            <Tile label={t('energy.scope2_market')} value={fmt(co2?.scope2_market_t, 2, lang)} unit="t CO₂" hint={periodLabel} help={t('vx.energy.kpi.scope2_market')} />
-                        </div>
-                    </Section>
+                    <KpiGrid>
+                        <KpiTile label={t('energy.tiles.cost')} value={fmt(totals?.cost, (totals?.cost ?? 0) >= 1000 ? 0 : 2, lang)} unit="€" period={change(totals?.cost, was?.cost)} help={t('vx.energy.kpi.cost')} />
+                        <KpiTile label={t('energy.tiles.energy')} value={fmt((totals?.kwh ?? 0) / 1000, 2, lang)} unit="MWh" period={change(totals?.kwh, was?.kwh)} help={t('vx.energy.kpi.energy')} />
+                        <KpiTile label={t('energy.tiles.primary')} value={fmt((totals?.primary_kwh ?? 0) / 1000, 2, lang)} unit="MWh" period={change(totals?.primary_kwh, was?.primary_kwh)} help={t('vx.energy.kpi.primary')} />
+                        <KpiTile label={t('energy.tiles.tep')} value={fmt(totals?.tep, 2, lang)} unit={t('energy.tep_unit')} period={change(totals?.tep, was?.tep)} help={t('vx.energy.kpi.tep')} />
+                        <KpiTile label={t('energy.tiles.co2')} value={fmt((totals?.co2_location ?? 0) / 1000, 2, lang)} unit="t" period={change(totals?.co2_location, was?.co2_location)} help={t('vx.energy.kpi.co2')} />
+                        <KpiTile label={t('energy.tiles.unmetered')} value={fmt(unmeteredPct, 1, lang)} unit="%" help={t('vx.energy.kpi.unmetered')} />
+                    </KpiGrid>
+                    <Consumption balance={balance} days={data?.days ?? []} before={old?.days ?? []} units={units} lang={lang} />
+                    <Section title={t('vx.energy.where')}><MeterBalance balance={balance} units={units} lang={lang} /></Section>
                 </>
             )}
+
+            <Section title={t('vx.energy.power')} description={everySite}>
+                <Block of={[forecastQuery, peakQuery]}>
+                    <PeakPower forecasts={forecasts} peaks={peakQuery.data ?? []} lang={lang}
+                        empty={<>{t('energy.peak_none')} <Link to="/energy/meters" className="font-medium text-primary hover:underline">{t('energy.open_meters')}</Link></>} />
+                </Block>
+            </Section>
+
+            <Section title={t('vx.energy.enpi')} description={everySite ?? t('vx.energy.enpi_help')}>
+                <Block of={[enpiQuery]}>
+                    {enpis.length === 0 ? (
+                        <Card className="p-4 text-sm text-muted-foreground">
+                            {t('vx.energy.no_enpi')} <Link to="/settings/modules/energy?tab=enpi" className="font-medium text-primary hover:underline">{t('energy.create_enpi')}</Link>
+                        </Card>
+                    ) : (
+                        <KpiGrid className="md:grid-cols-3 xl:grid-cols-4">
+                            {enpis.map((e, i) => {
+                                const r = enpiReports[i]?.data;
+                                return (
+                                    <KpiTile key={e.id} label={e.name} value={fmt(r?.value, 3, lang)} unit={r?.value == null ? undefined : e.unit}
+                                        period={r && r.value === null ? t('energy.no_variable') : r?.improvement_pct != null ? againstBaseline(r.improvement_pct) : undefined}
+                                        help={t('vx.energy.kpi.enpi', { unit: e.unit || 'kWh' })} />
+                                );
+                            })}
+                        </KpiGrid>
+                    )}
+                </Block>
+            </Section>
+
+            {baselineQuery.data ? <BaselineReport baselines={baselineQuery.data} lang={lang} /> : (
+                <Section title={t('energy.enpi_title')}><Block of={[baselineQuery]}>{null}</Block></Section>
+            )}
+
+            <Section title={t('energy.co2_title')} description={everySite ?? t('vx.energy.co2_help')}
+                actions={<>
+                    <Button variant="outline" size="sm" onClick={() => void exportCO2('csv')}><Download size={16} /> CSV</Button>
+                    <Button variant="outline" size="sm" onClick={() => void exportCO2('xlsx')}><Download size={16} /> Excel</Button>
+                </>}>
+                <Block of={[co2Query]}>
+                    <KpiGrid className="grid-cols-1 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
+                        <KpiTile label={t('energy.scope1')} value={fmt(co2?.scope1_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope1')} />
+                        <KpiTile label={t('energy.scope2_location')} value={fmt(co2?.scope2_location_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope2_location')} />
+                        <KpiTile label={t('energy.scope2_market')} value={fmt(co2?.scope2_market_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope2_market')} />
+                    </KpiGrid>
+                </Block>
+            </Section>
         </div>
     );
 }

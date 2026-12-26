@@ -1,39 +1,57 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { FileDown, ListOrdered, Search, Settings2, X } from 'lucide-react';
+import { AlertTriangle, FileDown, ListOrdered, X } from '@/components/icons';
 
 import { soeApi, type SoeEvent, type SoeQuery } from '@/api/shiftlog';
 import { TagPicker, TagsField } from '@/components/automation/common';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoreActions } from '@/components/ui/more-actions';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
+import { PriorityMark } from '@/components/ui/priority-mark';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { InfoTip } from '@/components/verticals/kit';
 import { useSites } from '@/hooks/useSites';
 import { showApiError } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
+import { gatewayText } from '@/lib/forecastUi';
+import { driverLabel } from '@/lib/gatewayDrivers';
 import { formatDelta, formatMicro, isoToLocalInput, localInputToIso } from '@/lib/soe';
-import { severityTone } from '@/lib/status';
+import { severityPriority } from '@/lib/status';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
 // The sequence of events (docs/modules/SOE.md): state changes of the tags
 // flagged SOE and the alarms, ordered on the device's own time when the
-// protocol gives one, the first event of each burst highlighted.
+// protocol gives one, the first event of each burst standing out.
 
 const ALL = '__all';
 
-function eventText(e: SoeEvent, transition: (tr: string) => string): string {
-    if (e.kind === 'alarm') return `${transition(e.transition ?? '')}${e.message ? `: ${e.message}` : ''}`;
-    return e.previous ? `${e.previous} → ${e.value}` : e.value;
-}
+const EventText = ({ e }: { e: SoeEvent }) => {
+    const { t } = useTranslation();
+    if (e.kind === 'alarm') {
+        return (
+            <span className="inline-flex items-center gap-1.5">
+                <PriorityMark level={severityPriority(e.severity)} active={e.transition === 'raise'} label={t(`alarmsPage.severity_${(e.severity || '').toLowerCase()}`, { defaultValue: e.severity })} className="size-[1.125rem]" />
+                {t(`soe.transition.${e.transition}`)}{e.message ? `: ${e.message}` : ''}
+            </span>
+        );
+    }
+    return <>{e.previous ? <><span className="text-muted-foreground">{e.previous} →</span> {e.value}</> : e.value}</>;
+};
 
 export default function SoePage() {
     const { t, i18n } = useTranslation();
@@ -47,7 +65,6 @@ export default function SoePage() {
     const [windowMs, setWindowMs] = useState(1000);
     const [alarms, setAlarms] = useState(true);
     const [query, setQuery] = useState<SoeQuery | null>(null);
-    const [config, setConfig] = useState(false);
 
     const build = (): SoeQuery => ({
         from: localInputToIso(from), to: localInputToIso(to), site_id: site === ALL ? undefined : Number(site),
@@ -68,99 +85,136 @@ export default function SoePage() {
         }
     };
 
-    if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('shiftlog.pick_org')}</p>;
-    return (
-        <div className="space-y-4">
-            <PageHeader title={t('soe.title')} icon={ListOrdered} description={t('soe.hint')}
-                secondaryActions={<>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('csv')}><FileDown size={14} className="mr-1" />CSV</Button>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('pdf')}><FileDown size={14} className="mr-1" />PDF</Button>
-                    {isAdmin && <Button variant="outline" size="sm" onClick={() => setConfig(!config)}><Settings2 size={14} className="mr-1" />{t('soe.tags_title')}</Button>}
-                </>}
-                actions={<Button onClick={() => setQuery(build())}><Search size={16} className="mr-1" />{t('soe.show')}</Button>} />
+    const header = (
+        <PageHeader title={t('soe.title')} description={t('soe.hint')}
+            secondaryActions={selectedOrgId ? (
+                <MoreActions actions={[
+                    { id: 'pdf', label: t('soe.export_pdf'), icon: FileDown, onSelect: () => void exportAs('pdf') },
+                    { id: 'csv', label: t('soe.export_csv'), icon: FileDown, onSelect: () => void exportAs('csv') },
+                ]} />
+            ) : undefined} />
+    );
+    if (!selectedOrgId) {
+        return <div className="space-y-6">{header}<Card><EmptyState icon={ListOrdered} title={t('shiftlog.pick_org')} /></Card></div>;
+    }
 
-            {config && isAdmin && <SoeTagsCard />}
-
+    const analysis = (
+        <div className="space-y-5">
             <Card>
-                <CardContent className="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-6">
-                    <div className="grid gap-1"><Label>{t('soe.from')}</Label><Input type="datetime-local" step={1} value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-                    <div className="grid gap-1"><Label>{t('soe.to')}</Label><Input type="datetime-local" step={1} value={to} onChange={(e) => setTo(e.target.value)} /></div>
-                    <div className="grid gap-1"><Label>{t('shiftlog.site')}</Label>
+                <form className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => { e.preventDefault(); setQuery(build()); }}>
+                    <Field label={t('soe.from')} htmlFor="soe-from">
+                        <Input id="soe-from" type="datetime-local" step={1} value={from} onChange={(e) => setFrom(e.target.value)} />
+                    </Field>
+                    <Field label={t('soe.to')} htmlFor="soe-to">
+                        <Input id="soe-to" type="datetime-local" step={1} value={to} onChange={(e) => setTo(e.target.value)} />
+                    </Field>
+                    <Field label={t('common.site')} htmlFor="soe-site">
                         <Select value={site} onValueChange={setSite}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectTrigger id="soe-site"><SelectValue /></SelectTrigger>
                             <SelectContent>
-                                <SelectItem value={ALL}>{t('shiftlog.all')}</SelectItem>
+                                <SelectItem value={ALL}>{t('shiftlog.all_sites')}</SelectItem>
                                 {sites.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
                             </SelectContent>
                         </Select>
+                    </Field>
+                    <Field label={t('soe.window')} htmlFor="soe-window" action={<InfoTip label={t('soe.window')} className="-my-2">{t('soe.window_help')}</InfoTip>}>
+                        <div className="flex items-center gap-2">
+                            <Input id="soe-window" type="number" min={0} max={3600000} value={windowMs} className="text-right"
+                                onChange={(e) => setWindowMs(Math.max(0, Number(e.target.value) || 0))} />
+                            <span className="text-sm text-muted-foreground">ms</span>
+                        </div>
+                    </Field>
+                    <Field label={t('soe.tags_filter')} optional className="sm:col-span-2"><TagsField value={tags} onChange={setTags} /></Field>
+                    <div className="flex flex-wrap items-end justify-between gap-4 sm:col-span-2">
+                        <div className="flex h-9 items-center gap-2.5">
+                            <Switch id="soe-alarms" checked={alarms} onCheckedChange={setAlarms} />
+                            <Label htmlFor="soe-alarms" className="cursor-pointer">{t('soe.with_alarms')}</Label>
+                        </div>
+                        <Button type="submit" className="max-sm:w-full">{t('soe.show')}</Button>
                     </div>
-                    <div className="grid gap-1"><Label>{t('soe.window')}</Label>
-                        <Input type="number" min={0} max={3600000} value={windowMs} onChange={(e) => setWindowMs(Math.max(0, Number(e.target.value) || 0))} />
-                    </div>
-                    <label className="flex items-end gap-2 pb-2 text-sm"><Switch checked={alarms} onCheckedChange={setAlarms} />{t('soe.with_alarms')}</label>
-                    <div className="grid gap-1 lg:col-span-6"><Label>{t('soe.tags_filter')}</Label><TagsField value={tags} onChange={setTags} /></div>
-                </CardContent>
+                </form>
             </Card>
 
             {!query
-                ? <EmptyState icon={ListOrdered} title={t('soe.pick_window')} description={t('soe.pick_window_hint')} />
+                ? <Card><EmptyState icon={ListOrdered} title={t('soe.pick_window')} description={t('soe.pick_window_hint')} /></Card>
                 : (
                     <QueryState isLoading={events.isLoading} error={events.error} onRetry={() => void events.refetch()}>
-                        <Card>
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-sm font-normal text-muted-foreground">
-                                    {t('soe.summary', { total: sources.total, device: sources.device, bursts: list.length ? list[list.length - 1].burst : 0 })}
-                                    {events.data?.truncated && <span className="ml-2 text-status-warning">{t('soe.truncated')}</span>}
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="overflow-x-auto">
-                                {list.length === 0 ? <p className="text-sm text-muted-foreground">{t('soe.empty')}</p> : (
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>{t('soe.burst')}</TableHead>
-                                                <TableHead>{t('soe.time')}</TableHead>
-                                                <TableHead>{t('soe.time_source')}</TableHead>
-                                                <TableHead className="text-right">Δ</TableHead>
-                                                <TableHead>{t('soe.where')}</TableHead>
-                                                <TableHead>{t('soe.tag')}</TableHead>
-                                                <TableHead>{t('soe.event')}</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {list.map((e) => (
-                                                <TableRow key={`${e.kind}-${e.id}-${e.transition ?? ''}`} className={e.first_out ? 'bg-status-critical/10 font-medium' : undefined}>
-                                                    <TableCell className="whitespace-nowrap">{e.burst}{e.first_out && <StatusBadge tone="critical" className="ml-2">{t('soe.first_out')}</StatusBadge>}</TableCell>
-                                                    <TableCell className="whitespace-nowrap font-mono text-xs">{formatMicro(e.ts)}</TableCell>
-                                                    <TableCell>
-                                                        {e.ts_source
-                                                            ? <StatusBadge tone="good" dot={false}>{t('soe.device')}</StatusBadge>
-                                                            : <StatusBadge tone="warning" dot={false} >{t('soe.received')}</StatusBadge>}
-                                                    </TableCell>
-                                                    <TableCell className="whitespace-nowrap text-right font-mono text-xs">{e.first_out ? '' : formatDelta(e.delta_us)}</TableCell>
-                                                    <TableCell className="text-xs">{e.site} / {e.gateway}{e.protocol ? ` (${e.protocol})` : ''}</TableCell>
-                                                    <TableCell>{e.tag}</TableCell>
-                                                    <TableCell>
-                                                        {e.kind === 'alarm'
-                                                            ? <StatusBadge tone={severityTone(e.severity)}>{eventText(e, (tr) => t(`soe.transition.${tr}`))}</StatusBadge>
-                                                            : <span className="font-mono">{eventText(e, (tr) => t(`soe.transition.${tr}`))}</span>}
-                                                    </TableCell>
+                        {events.data?.truncated && (
+                            <Alert variant="warning"><AlertTriangle /><AlertDescription>{t('soe.truncated')}</AlertDescription></Alert>
+                        )}
+                        {list.length === 0
+                            ? <Card><EmptyState icon={ListOrdered} title={t('soe.empty')} description={t('soe.empty_hint')} /></Card>
+                            : (
+                                <section className="space-y-2">
+                                    <div className="flex items-center gap-1">
+                                        <p className="text-sm">{t('soe.summary', { total: sources.total, device: sources.device, bursts: list[list.length - 1].burst })}</p>
+                                        <InfoTip label={t('soe.legend_title')}>{t('soe.legend')}</InfoTip>
+                                    </div>
+                                    <Card className="overflow-hidden">
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>{t('soe.time')}</TableHead>
+                                                    <TableHead className="text-right">{t('soe.delay')}</TableHead>
+                                                    <TableHead>{t('soe.tag')}</TableHead>
+                                                    <TableHead>{t('soe.event')}</TableHead>
+                                                    <TableHead>{t('soe.burst')}</TableHead>
+                                                    <TableHead>{t('soe.time_source')}</TableHead>
                                                 </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                )}
-                                <p className="mt-3 text-xs text-muted-foreground">{t('soe.legend')}</p>
-                            </CardContent>
-                        </Card>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {list.map((e, i) => {
+                                                    const [day, time] = formatMicro(e.ts).split(' ');
+                                                    return (
+                                                        <TableRow key={`${e.kind}-${e.id}-${e.transition ?? ''}`}
+                                                            className={cn(e.first_out && 'bg-muted/60', e.first_out && i > 0 && 'sm:border-t-2 sm:border-t-input')}>
+                                                            <TableCell className="whitespace-nowrap"><span><span className="text-muted-foreground">{day}</span> {time}</span></TableCell>
+                                                            <TableCell className="whitespace-nowrap text-right">{e.first_out ? <span className="text-muted-foreground">–</span> : formatDelta(e.delta_us)}</TableCell>
+                                                            <TableCell>
+                                                                <div className="min-w-0">
+                                                                    <div className={e.first_out ? 'font-semibold' : undefined}>{e.tag}</div>
+                                                                    <div className="text-xs text-muted-foreground">{[e.gateway && gatewayText(e.gateway), e.site].filter(Boolean).join(', ')}</div>
+                                                                </div>
+                                                            </TableCell>
+                                                            <TableCell className={e.first_out ? 'font-semibold' : undefined}><span><EventText e={e} /></span></TableCell>
+                                                            <TableCell className={cn('whitespace-nowrap', !e.first_out && 'text-muted-foreground')}>
+                                                                <span className="inline-flex items-center gap-2">{e.burst}{e.first_out && <Badge>{t('soe.first_out')}</Badge>}</span>
+                                                            </TableCell>
+                                                            <TableCell>
+                                                                <span>{t(e.ts_source ? 'soe.device' : 'soe.received')}{e.protocol && <span className="text-muted-foreground">, {driverLabel(e.protocol)}</span>}</span>
+                                                            </TableCell>
+                                                        </TableRow>
+                                                    );
+                                                })}
+                                            </TableBody>
+                                        </Table>
+                                    </Card>
+                                </section>
+                            )}
                     </QueryState>
                 )}
+        </div>
+    );
+
+    return (
+        <div className="space-y-5">
+            {header}
+            {isAdmin ? (
+                <Tabs defaultValue="events">
+                    <TabsList>
+                        <TabsTrigger value="events">{t('soe.tab_events')}</TabsTrigger>
+                        <TabsTrigger value="tags">{t('soe.tags_title')}</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="events">{analysis}</TabsContent>
+                    <TabsContent value="tags"><SoeTags /></TabsContent>
+                </Tabs>
+            ) : analysis}
         </div>
     );
 }
 
 /** The tags flagged SOE, for the administrators. */
-function SoeTagsCard() {
+function SoeTags() {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const flagged = useQuery({ queryKey: ['soe-tags'], queryFn: () => soeApi.tags(true) });
@@ -169,25 +223,45 @@ function SoeTagsCard() {
         onSuccess: () => void qc.invalidateQueries({ queryKey: ['soe-tags'] }),
         onError: (e) => showApiError(e, t('soe.flag_failed')),
     });
+    const rows = flagged.data ?? [];
     return (
-        <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-base">{t('soe.tags_title')}</CardTitle>
-                <p className="text-sm text-muted-foreground">{t('soe.tags_hint')}</p>
-            </CardHeader>
-            <CardContent className="space-y-3">
-                <div className="max-w-md"><TagPicker onChange={(id) => set.mutate({ id, on: true })} placeholder={t('soe.add_tag')} /></div>
-                <div className="flex flex-wrap gap-2">
-                    {(flagged.data ?? []).map((tg) => (
-                        <span key={tg.id} className="inline-flex items-center gap-1.5 rounded border px-2 py-1 text-xs">
-                            {tg.alias || tg.code} · {tg.gateway} ({tg.protocol})
-                            <StatusBadge tone={tg.source_time ? 'good' : 'warning'} dot={false}>{tg.source_time ? t('soe.device') : t('soe.received')}</StatusBadge>
-                            <button type="button" aria-label={t('common.delete')} onClick={() => set.mutate({ id: tg.id, on: false })}><X size={12} /></button>
-                        </span>
-                    ))}
-                    {flagged.data?.length === 0 && <span className="text-sm text-muted-foreground">{t('soe.no_tags')}</span>}
-                </div>
-            </CardContent>
-        </Card>
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                <p className="max-w-[72ch] text-sm text-muted-foreground">{t('soe.tags_hint')}</p>
+                <div className="w-full sm:w-64"><TagPicker onChange={(id) => set.mutate({ id, on: true })} placeholder={t('soe.add_tag')} /></div>
+            </div>
+            <QueryState isLoading={flagged.isLoading} error={flagged.error} onRetry={() => void flagged.refetch()}>
+                <Card className="overflow-hidden">
+                    {rows.length === 0
+                        ? <EmptyState icon={ListOrdered} title={t('soe.no_tags')} description={t('soe.no_tags_hint')} />
+                        : (
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('soe.tag')}</TableHead>
+                                        <TableHead>{t('common.gateway')}</TableHead>
+                                        <TableHead>{t('soe.protocol')}</TableHead>
+                                        <TableHead>{t('soe.time_source')}</TableHead>
+                                        <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {rows.map((tg) => (
+                                        <TableRow key={tg.id}>
+                                            <TableCell className="font-medium">{tg.alias || <span className="font-mono">{tg.code}</span>}</TableCell>
+                                            <TableCell>{gatewayText(tg.gateway)}</TableCell>
+                                            <TableCell>{driverLabel(tg.protocol)}</TableCell>
+                                            <TableCell>{t(tg.source_time ? 'soe.device' : 'soe.received')}</TableCell>
+                                            <TableCell className="text-right">
+                                                <IconButton size="sm" icon={X} label={t('soe.remove_tag', { name: tg.alias || tg.code })} onClick={() => set.mutate({ id: tg.id, on: false })} />
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        )}
+                </Card>
+            </QueryState>
+        </div>
     );
 }

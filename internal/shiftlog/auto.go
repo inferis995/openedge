@@ -69,6 +69,85 @@ type AuditRecord struct {
 	Details  map[string]interface{}
 }
 
+// auditWords says an audit record's details as a person would write them in
+// the logbook: what was touched by its name, then the value, the reason.
+func auditWords(d map[string]interface{}) []string {
+	get := func(k string) string {
+		if v, ok := d[k]; ok && v != nil {
+			return strings.TrimSpace(fmt.Sprint(v))
+		}
+		return ""
+	}
+	var parts []string
+	what := get("name")
+	for _, k := range []string{"alias", "code"} {
+		if what == "" {
+			what = get(k)
+		}
+	}
+	if what == "" {
+		for _, t := range namedThings {
+			if id := get(t.key); id != "" {
+				what = "n. " + id
+				break
+			}
+		}
+	}
+	if what != "" {
+		parts = append(parts, what)
+	}
+	switch v := get("value"); v {
+	case "":
+	case "true":
+		parts = append(parts, "valore vero")
+	case "false":
+		parts = append(parts, "valore falso")
+	default:
+		if _, number := d["value"].(float64); number {
+			v = strings.Replace(v, ".", ",", 1)
+		}
+		parts = append(parts, "valore "+v)
+	}
+	for _, x := range []struct{ key, before, after string }{
+		{"command", "comando ", ""}, {"minutes", "per ", " min"}, {"reason", "motivo: ", ""}, {"error", "errore: ", ""},
+	} {
+		if v := get(x.key); v != "" {
+			parts = append(parts, x.before+v+x.after)
+		}
+	}
+	return parts
+}
+
+// namedThings are the things an audit record names by number, and where their
+// name is. Fixed names, never input.
+var namedThings = []struct{ key, query string }{
+	{"interlock_id", `SELECT name FROM interlocks WHERE id = $1`},
+	{"sequence_id", `SELECT name FROM sequences WHERE id = $1`},
+	{"schedule_id", `SELECT name FROM automation_schedules WHERE id = $1`},
+	{"scene_id", `SELECT name FROM automation_scenes WHERE id = $1`},
+	{"recipe_id", `SELECT name FROM recipes WHERE id = $1`},
+	{"tag_id", `SELECT alias FROM tags WHERE id = $1`},
+}
+
+// nameIt adds to an audit record the name of what it is about, while it still
+// has one: a record keeps only the number, which says nothing to a reader.
+func (f *Follower) nameIt(ctx context.Context, d map[string]interface{}) {
+	if d == nil || d["name"] != nil {
+		return
+	}
+	for _, t := range namedThings {
+		id, ok := d[t.key].(float64)
+		if !ok {
+			continue
+		}
+		var name string
+		if f.Store.DB.QueryRowContext(ctx, t.query, int64(id)).Scan(&name) == nil && name != "" {
+			d["name"] = name
+		}
+		return
+	}
+}
+
 // AutoFromAudit turns an audit record into an automatic entry; nil when the
 // settings leave it out or it is not one a person should read in the log.
 func AutoFromAudit(st *Settings, r *AuditRecord) *NewEntry {
@@ -81,14 +160,8 @@ func AutoFromAudit(st *Settings, r *AuditRecord) *NewEntry {
 	if (r.Action == "tag.write" || r.Action == "recipe.load") && r.UserID == nil {
 		return nil
 	}
-	var parts []string
-	for _, k := range []string{"name", "code", "alias", "tag_id", "interlock_id", "sequence_id", "schedule_id", "scene_id", "value", "reason", "minutes", "command", "error"} {
-		if v, ok := r.Details[k]; ok && v != nil && fmt.Sprint(v) != "" {
-			parts = append(parts, k+"="+fmt.Sprint(v))
-		}
-	}
 	text := a.it
-	if len(parts) > 0 {
+	if parts := auditWords(r.Details); len(parts) > 0 {
 		text += ": " + strings.Join(parts, ", ")
 	}
 	if r.Username != "" {
@@ -134,16 +207,13 @@ func AutoFromAlarm(st *Settings, r *AlarmRecord) *NewEntry {
 		if !st.AutoAlarmAck {
 			return nil
 		}
-		text, category = "Allarme riconosciuto", "allarme"
+		text, category = "Allarme confermato", "allarme"
 	default:
 		return nil
 	}
 	text += ": " + r.Alias
 	if r.Message != "" {
-		text += " — " + r.Message
-	}
-	if r.Severity != "" {
-		text += " [" + r.Severity + "]"
+		text += ", " + r.Message
 	}
 	if r.By != "" {
 		text += " (" + r.By + ")"
@@ -291,6 +361,7 @@ func (f *Follower) followAudit(ctx context.Context, org int, st *Settings, after
 	_ = rows.Close()
 	last := after
 	for i := range recs {
+		f.nameIt(ctx, recs[i].Details)
 		if in := AutoFromAudit(st, &recs[i]); in != nil {
 			if _, err := f.Store.Append(ctx, org, in); err != nil {
 				return last, err

@@ -310,7 +310,7 @@ func (e *Engine) notifyFailures(org int, kind, name string, r *Run) {
 	}
 	label := map[string]string{"schedule": "Programma orario", "scene": "Scenario"}[kind]
 	e.Notify(org, "warning", fmt.Sprintf("%s %s", label, name),
-		fmt.Sprintf("%s %q (%s): scrittura non riuscita — %s", label, name, r.Trigger, strings.Join(failed, "; ")))
+		fmt.Sprintf("%s %q (%s): scrittura non riuscita, %s", label, name, r.Trigger, strings.Join(failed, "; ")))
 }
 
 // ---- operator actions ------------------------------------------------------------

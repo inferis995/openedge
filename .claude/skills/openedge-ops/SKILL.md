@@ -466,7 +466,7 @@ CP56Time2a, `gi_interval_s`/`ci_interval_s`; codice tag `CA/IOA[:tipo][>IOA coma
 (select-before-operate). Lo stato del collegamento e la coda di store-and-forward sono nella pagina
 Utility → Siti remoti (docs/modules/UTILITY.md).
 
-**Inoltro MQTT per organizzazione**: Impostazioni organizzazione → MQTT → "Inoltro verso broker esterni" (o
+**Inoltro MQTT per organizzazione**: Impostazioni → Integrazioni → Inoltro MQTT (o
 `openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix sede/bms --site 3`).
 Invia solo i valori di quell'organizzazione (eventualmente solo alcuni siti) al broker del destinatario, JSON
 `{"tag","tag_id","v","ts","q","unit"}` su `prefisso/sito/area/gateway/tag`; solo in uscita. Da preferire al Cloud Sync
@@ -1000,11 +1000,11 @@ subito il maintainer, la procedura è in `SECURITY.md`.
 ## OTA Edge Updates
 
 ```
-Super admin → UI → Releases → "Pubblica Release"
+Super admin → Impostazioni → Sistema → Versioni → "Pubblica versione"
   Richiede: versione, URL artifact, SHA256 checksum (64 char hex)
   Crea approvazione "pending" per ogni org automaticamente
 
-Org admin → banner dashboard "Aggiornamento disponibile" → "Rivedi & Approva"
+Org admin → avviso "Aggiornamento … disponibile" in cima alle pagine → "Controlla e approva"
 
 Edge agent (driver-manager) → ogni 5 min controlla /api/edge/update-check
   Se approved=true: scarica → verifica SHA256 → applica → health check
@@ -1045,7 +1045,7 @@ Lo stesso relay invia i **report programmati** (`docs/modules/REPORTS.md`): per 
 report grandi l'email porta un link firmato invece degli allegati, e il link
 usa `OPENEDGE_PUBLIC_URL` (senza, i file vanno sempre in allegato). Fuso
 orario dei report, conservazione in archivio e soglia del link si impostano per
-organizzazione da Report → Report programmati → Impostazioni
+organizzazione da Report → Impostazioni
 (`PUT /api/reports/settings`).
 
 ---
@@ -1451,6 +1451,7 @@ openedge orgs create "Cliente Srl"                        # solo global admin
 openedge sites create "Stabilimento" --org 1
 openedge areas create <site-id> "Reparto A"
 openedge gateways create --area 3 --name PLC1 --driver MODBUS_TCP --config '{"ip":"192.168.1.10","port":502}'
+#   --disabled lo crea spento: il driver parte solo quando lo si attiva
 openedge tags import <gateway-id> foglio.csv [--apply]
 # Edifici grandi: N apparecchiature da un modello di punti (docs/modules/ENGINEERING.md)
 openedge engineering preview --template uta-px --sheet istanze.xlsx      # anteprima

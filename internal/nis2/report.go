@@ -117,7 +117,7 @@ func init() {
 		},
 	})
 	reports.RegisterTemplate(TemplateReport, &reports.Definition{
-		Title: "Incidente NIS2 — comunicazione", Language: "it", Vertical: modules.NIS2Incidents,
+		Title: "Incidente NIS2, comunicazione", Language: "it", Vertical: modules.NIS2Incidents,
 		Header:   reports.Header{ShowOrganization: true, ShowLogo: true, HidePeriod: true},
 		Sections: []reports.Section{{Type: SectionReport}},
 	})
@@ -146,7 +146,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		}
 	}
 	w := wb{d.Language}
-	b := reports.Block{Title: d.StageName + " — " + d.Number}
+	b := reports.Block{Title: d.StageName + ", " + d.Number}
 	var head []string
 	if d.Drill {
 		head = append(head, w.w("ESERCITAZIONE: incidente simulato, da non inviare all'autorità.", "DRILL: simulated incident, not to be submitted to the authority."))
@@ -157,7 +157,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		if !sent.Valid {
 			state = w.w("ATTENZIONE: il contenuto non corrisponde più all'impronta", "WARNING: the content no longer matches its fingerprint")
 		}
-		head = append(head, fmt.Sprintf(w.w("Inviata il %s da %s (%s), protocollo %s. Impronta SHA-256 %s — %s.", "Submitted on %s by %s (%s), protocol %s. SHA-256 fingerprint %s — %s."),
+		head = append(head, fmt.Sprintf(w.w("Inviata il %s da %s (%s), protocollo %s. Impronta SHA-256 %s, %s.", "Submitted on %s by %s (%s), protocol %s. SHA-256 fingerprint %s, %s."),
 			sent.SubmittedAt.UTC().Format("2006-01-02 15:04 UTC"), sent.SubmittedBy, sent.Channel, orDash(sent.Protocol), sent.SHA256, state))
 	} else {
 		head = append(head, w.w("Bozza non inviata, preparata dal registro dell'incidente.", "Draft, not submitted, prepared from the incident record."))
@@ -171,7 +171,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		for _, f := range fields {
 			v := f.Value
 			if v == "" {
-				v = "—"
+				v = "–"
 				if f.Missing {
 					v = w.w("— MANCANTE (obbligatorio)", "— MISSING (required)")
 				}
@@ -200,7 +200,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		t := reports.Table{Caption: w.w("Scadenze (art. 23(4) NIS2, art. 25 D.Lgs. 138/2024, art. 33 GDPR)", "Deadlines (NIS2 Art. 23(4), GDPR Art. 33)"), Text: true,
 			Columns: []string{w.w("Comunicazione", "Notification"), w.w("Scadenza", "Due"), w.w("Stato", "State"), w.w("Inviata", "Submitted")}}
 		for _, dl := range x.Deadlines {
-			due, subm := "—", "—"
+			due, subm := "–", "–"
 			if dl.DueAt != nil {
 				due = dl.DueAt.UTC().Format("2006-01-02 15:04 UTC")
 				if dl.Provisional {
@@ -220,7 +220,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 
 func orDash(s string) string {
 	if s == "" {
-		return "—"
+		return "–"
 	}
 	return s
 }
@@ -270,7 +270,7 @@ func renderKPIs(env *reports.SectionEnv, title string, k *KPIs) reports.Block {
 		if x == nil || x.Met+x.Late+x.Overdue == 0 {
 			continue
 		}
-		rate := "—"
+		rate := "–"
 		if x.Rate != nil {
 			rate = reports.FormatNumber(*x.Rate, 0, env.Language)
 		}

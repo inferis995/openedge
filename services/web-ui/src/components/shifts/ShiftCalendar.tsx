@@ -6,28 +6,38 @@ import { cn } from '@/lib/utils';
 // Monday first: a plant's week starts on Monday.
 const DAYS = [1, 2, 3, 4, 5, 6, 0];
 const HOURS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
-const COLORS = [
-    'bg-sky-500/80 border-sky-600', 'bg-amber-500/80 border-amber-600', 'bg-indigo-500/80 border-indigo-600',
-    'bg-emerald-500/80 border-emerald-600', 'bg-rose-500/80 border-rose-600', 'bg-teal-500/80 border-teal-600',
-];
+const DAY_MIN = 24 * 60;
+const LANE = 30; // px
 
 const minutes = (hhmm: string) => {
     const [h, m] = hhmm.split(':').map(Number);
     return (h || 0) * 60 + (m || 0);
 };
+const at = (min: number) => `${(min / DAY_MIN) * 100}%`;
 
 interface Block {
     shift: Shift;
-    color: string;
-    from: number; // minutes into the day column
+    from: number; // minutes into the day
     to: number;
-    continues: boolean; // the second half of a night shift
+    lane: number; // shifts that overlap stand one under the other
+}
+
+/** Gives each block the first lane that is free at its start. */
+function lanes(blocks: Omit<Block, 'lane'>[]): Block[] {
+    const ends: number[] = [];
+    return [...blocks].sort((a, b) => a.from - b.from || b.to - a.to).map((b) => {
+        const free = ends.findIndex((e) => e <= b.from);
+        const lane = free === -1 ? ends.length : free;
+        ends[lane] = b.to;
+        return { ...b, lane };
+    });
 }
 
 /**
- * The week at a glance: every active shift as a block on the days it runs.
+ * The week at a glance: a line per day, the hours from left to right, every
+ * active shift as a bar on the days it runs. The one on now is lit.
  *
- * The table listed "22:00–06:00, Mon–Fri" and left the reader to work out
+ * The table lists "22:00–06:00, Mon–Fri" and leaves the reader to work out
  * that Friday night runs into Saturday morning, that nobody covers Sunday,
  * and where two shifts overlap. Drawn, each of those is visible at once. A
  * night shift is split at midnight and its morning half drawn on the next day.
@@ -40,17 +50,16 @@ export default function ShiftCalendar({ shifts, onSelect }: { shifts: Shift[]; o
         return () => clearInterval(id);
     }, []);
 
-    const byDay = new Map<number, Block[]>(DAYS.map((d) => [d, []]));
-    shifts.filter((s) => s.active).forEach((s, i) => {
-        const color = COLORS[i % COLORS.length];
+    const byDay = new Map<number, Omit<Block, 'lane'>[]>(DAYS.map((d) => [d, []]));
+    shifts.filter((s) => s.active).forEach((s) => {
         const a = minutes(s.start_time);
         const b = minutes(s.end_time);
         for (const d of s.weekdays) {
             if (a < b) {
-                byDay.get(d)?.push({ shift: s, color, from: a, to: b, continues: false });
+                byDay.get(d)?.push({ shift: s, from: a, to: b });
             } else {
-                byDay.get(d)?.push({ shift: s, color, from: a, to: 24 * 60, continues: false });
-                byDay.get((d + 1) % 7)?.push({ shift: s, color, from: 0, to: b, continues: true });
+                byDay.get(d)?.push({ shift: s, from: a, to: DAY_MIN });
+                if (b > 0) byDay.get((d + 1) % 7)?.push({ shift: s, from: 0, to: b });
             }
         }
     });
@@ -60,52 +69,59 @@ export default function ShiftCalendar({ shifts, onSelect }: { shifts: Shift[]; o
     const uncovered = DAYS.filter((d) => (byDay.get(d) ?? []).length === 0);
 
     return (
-        <div className="rounded-md border bg-card p-3 space-y-2">
-            <div className="grid grid-cols-[2.5rem_repeat(7,minmax(0,1fr))] gap-1 text-xs">
+        <div className="space-y-2 rounded-lg border bg-card p-4 max-sm:px-3">
+            <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-2 text-sm">
                 <div />
-                {DAYS.map((d) => (
-                    <div key={d} className={cn('text-center font-medium py-1 rounded', d === today && 'bg-primary/10 text-primary')}>
-                        {t(`shiftsPage.wd_${d}`)}
-                    </div>
-                ))}
-
-                {/* Hour labels */}
-                <div className="relative h-72">
+                <div className="relative h-5 text-xs text-muted-foreground">
                     {HOURS.map((h) => (
-                        <span key={h} className="absolute right-1 -translate-y-1/2 text-[10px] text-muted-foreground tabular-nums"
-                            style={{ top: `${(h / 24) * 100}%` }}>
+                        <span key={h} style={{ left: at(h * 60) }}
+                            className={cn('absolute', h === 0 ? '' : h === 24 ? '-translate-x-full' : '-translate-x-1/2', h % 6 !== 0 && 'max-sm:hidden')}>
                             {String(h).padStart(2, '0')}
                         </span>
                     ))}
                 </div>
 
-                {DAYS.map((d) => (
-                    <div key={d} className="relative h-72 rounded bg-muted/40 overflow-hidden">
-                        {HOURS.slice(1, -1).map((h) => (
-                            <div key={h} className="absolute inset-x-0 border-t border-border/60" style={{ top: `${(h / 24) * 100}%` }} />
-                        ))}
-                        {(byDay.get(d) ?? []).map((b, i) => (
-                            <button
-                                key={`${b.shift.id}-${i}`}
-                                type="button"
-                                onClick={() => onSelect?.(b.shift)}
-                                title={`${b.shift.name} ${b.shift.start_time}–${b.shift.end_time}`}
-                                className={cn('absolute inset-x-0.5 rounded border text-white text-[10px] leading-tight px-1 overflow-hidden text-left hover:brightness-110', b.color,
-                                    b.continues && 'border-t-0 rounded-t-none')}
-                                style={{ top: `${(b.from / 1440) * 100}%`, height: `${((b.to - b.from) / 1440) * 100}%` }}
-                            >
-                                {!b.continues && <span className="font-semibold">{b.shift.name}</span>}
-                            </button>
-                        ))}
-                        {d === today && (
-                            <div className="absolute inset-x-0 border-t-2 border-red-500 z-10" style={{ top: `${(nowMin / 1440) * 100}%` }}
-                                title={t('shiftsPage.now')} />
-                        )}
-                    </div>
-                ))}
+                {DAYS.map((d) => {
+                    const blocks = lanes(byDay.get(d) ?? []);
+                    const rows = Math.max(1, ...blocks.map((b) => b.lane + 1));
+                    return (
+                        <div key={d} className="col-span-2 grid grid-cols-subgrid border-t">
+                            <div className={cn('self-center', d === today ? 'font-semibold' : 'text-muted-foreground')}>{t(`shiftsPage.wd_${d}`)}</div>
+                            <div className="relative" style={{ height: rows * LANE + 8 }}>
+                                {HOURS.slice(1, -1).map((h) => (
+                                    <div key={h} aria-hidden className="absolute inset-y-0 border-l border-border/70" style={{ left: at(h * 60) }} />
+                                ))}
+                                {d === today && (
+                                    <div className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: at(nowMin) }}
+                                        title={t('shiftsPage.now')} />
+                                )}
+                                {blocks.map((b, i) => {
+                                    const on = d === today && nowMin >= b.from && nowMin < b.to;
+                                    const hours = `${b.shift.start_time}–${b.shift.end_time}`;
+                                    return (
+                                        <button
+                                            key={`${b.shift.id}-${i}`}
+                                            type="button"
+                                            onClick={() => onSelect?.(b.shift)}
+                                            title={`${b.shift.name} ${hours}`}
+                                            style={{ left: at(b.from), width: `calc(${at(b.to - b.from)} - 2px)`, top: 4 + b.lane * LANE, height: LANE - 2 }}
+                                            className={cn('absolute flex items-center gap-2 overflow-hidden whitespace-nowrap rounded-[3px] border px-2 text-left max-sm:px-1.5',
+                                                on ? 'border-primary bg-primary font-medium text-primary-foreground' : 'border-input/70 bg-secondary hover:bg-accent')}
+                                        >
+                                            <span className="truncate">{b.to - b.from >= 180 ? b.shift.name : ''}</span>
+                                            {b.to - b.from >= 300 && (
+                                                <span className={cn('text-xs max-md:hidden', on ? '' : 'text-muted-foreground')}>{hours}</span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    );
+                })}
             </div>
             {uncovered.length > 0 && shifts.length > 0 && (
-                <p className="text-xs text-muted-foreground">
+                <p className="border-t pt-2 text-sm text-muted-foreground">
                     {t('shiftsPage.uncovered', { days: uncovered.map((d) => t(`shiftsPage.wd_${d}`)).join(', ') })}
                 </p>
             )}

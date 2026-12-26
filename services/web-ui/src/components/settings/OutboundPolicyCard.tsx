@@ -8,7 +8,8 @@ import { useTranslation } from 'react-i18next';
 import { systemApi } from '@/api/system';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { SettingsCard } from '@/components/settings/SettingsCard';
-import { Label } from '@/components/ui/label';
+import { SettingsField } from '@/components/settings/SettingsForm';
+import { ErrorState } from '@/components/ui/page-state';
 import { Switch } from '@/components/ui/switch';
 
 type Key = 'outbound_block_private' | 'mqtt_forward_block_private';
@@ -16,7 +17,7 @@ type Key = 'outbound_block_private' | 'mqtt_forward_block_private';
 export function OutboundPolicyCard() {
     const { t } = useTranslation();
     const qc = useQueryClient();
-    const { data } = useQuery({ queryKey: ['system-settings'], queryFn: systemApi.getSettings });
+    const { data, isError, error, refetch } = useQuery({ queryKey: ['system-settings'], queryFn: systemApi.getSettings });
     const save = useMutation({
         mutationFn: (v: Partial<Record<Key, boolean>>) => systemApi.updateSettings(v),
         onSuccess: () => {
@@ -28,19 +29,18 @@ export function OutboundPolicyCard() {
     const on = (k: Key) => data?.[k] === 'true';
     return (
         <SettingsCard title={t('outboundPolicy.title')} description={t('outboundPolicy.description')}
-            footer={<span className="text-sm text-muted-foreground">{t('outboundPolicy.saved_at_once')}</span>}>
-            <div className="space-y-4">
-                {(['outbound_block_private', 'mqtt_forward_block_private'] as Key[]).map((k) => (
-                    <div key={k} className="flex items-start justify-between gap-4">
-                        <div className="space-y-0.5">
-                            <Label htmlFor={`policy-${k}`}>{t(`outboundPolicy.${k}`)}</Label>
-                            <p className="text-sm text-muted-foreground">{t(`outboundPolicy.${k}_hint`)}</p>
-                        </div>
-                        <Switch id={`policy-${k}`} checked={on(k)} disabled={!data || save.isPending}
-                            onCheckedChange={(v) => save.mutate({ [k]: v })} />
-                    </div>
-                ))}
-            </div>
+            footer={<span className="mr-auto text-xs text-muted-foreground">{t('outboundPolicy.saved_at_once')}</span>}>
+            {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : (
+                <div className="divide-y">
+                    {(['outbound_block_private', 'mqtt_forward_block_private'] as Key[]).map((k) => (
+                        <SettingsField key={k} id={`policy-${k}`} label={t(`outboundPolicy.${k}`)} help={t(`outboundPolicy.${k}_hint`)}
+                            className="grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto]">
+                            <Switch id={`policy-${k}`} checked={on(k)} disabled={!data || save.isPending}
+                                onCheckedChange={(v) => save.mutate({ [k]: v })} />
+                        </SettingsField>
+                    ))}
+                </div>
+            )}
         </SettingsCard>
     );
 }

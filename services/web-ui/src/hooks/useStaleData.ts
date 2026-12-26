@@ -93,7 +93,8 @@ export function getDataStatus(
 }
 
 /**
- * Get CSS classes for data status
+ * Classes for a value by its quality: a good one is plain, one that cannot be
+ * trusted is dimmed, a bad one is in the alarm colour.
  */
 export function getStatusClasses(status: DataStatus): {
     bg: string;
@@ -102,23 +103,11 @@ export function getStatusClasses(status: DataStatus): {
 } {
     switch (status) {
         case 'good':
-            return {
-                bg: 'bg-green-50 dark:bg-green-900/20',
-                border: 'border-green-200 dark:border-green-800',
-                text: 'text-green-700 dark:text-green-400',
-            };
+            return { bg: '', border: 'border-border', text: 'text-foreground' };
         case 'unknown':
-            return {
-                bg: 'bg-slate-50 dark:bg-slate-800/50',
-                border: 'border-slate-300 dark:border-slate-700',
-                text: 'text-slate-500 dark:text-slate-400',
-            };
+            return { bg: 'bg-muted', border: 'border-border', text: 'text-muted-foreground' };
         case 'bad':
         default:
-            return {
-                bg: 'bg-red-50 dark:bg-red-900/20',
-                border: 'border-red-200 dark:border-red-800',
-                text: 'text-red-600 dark:text-red-400',
-            };
+            return { bg: 'bg-status-critical/8', border: 'border-status-critical/35', text: 'text-status-critical' };
     }
 }

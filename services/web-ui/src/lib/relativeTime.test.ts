@@ -9,7 +9,7 @@ describe('timeAgo', () => {
         expect(timeAgo(now - 3 * 3600e3, 'en', now)).toBe('3 hr. ago');
     });
     it('is a dash for no time', () => {
-        expect(timeAgo(undefined, 'it', now)).toBe('—');
-        expect(timeAgo(Number.NaN, 'it', now)).toBe('—');
+        expect(timeAgo(undefined, 'it', now)).toBe('–');
+        expect(timeAgo(Number.NaN, 'it', now)).toBe('–');
     });
 });

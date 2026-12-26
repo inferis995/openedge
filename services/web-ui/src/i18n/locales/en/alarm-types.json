@@ -1,30 +1,32 @@
 {
     "alarmTypes": {
         "bool_true": {
-            "label": "When it becomes TRUE (ON)",
-            "helper": "Fires on the rising edge 0 → 1."
+            "label": "When it becomes true (On)",
+            "helper": "Fires when the signal goes from 0 to 1.",
+            "badge": "Signal at 1"
         },
         "bool_false": {
-            "label": "When it becomes FALSE (OFF)",
-            "helper": "Fires on the falling edge 1 → 0."
+            "label": "When it becomes false (Off)",
+            "helper": "Fires when the signal goes from 1 to 0.",
+            "badge": "Signal at 0"
         },
         "high": {
             "label": "Value too high",
             "threshold": "High limit",
-            "helper": "Fires when value > high limit."
+            "helper": "Fires when the value goes above the limit."
         },
         "low": {
             "label": "Value too low",
             "threshold": "Low limit",
-            "helper": "Fires when value < low limit."
+            "helper": "Fires when the value goes below the limit."
         },
         "high_high": {
-            "label": "CRITICAL high value",
+            "label": "Critical high value",
             "threshold": "Critical high limit",
             "helper": "A limit beyond “too high”: for urgent alarms."
         },
         "low_low": {
-            "label": "CRITICAL low value",
+            "label": "Critical low value",
             "threshold": "Critical low limit",
             "helper": "A limit beyond “too low”: for urgent alarms."
         },
@@ -37,6 +39,51 @@
             "label": "Value frozen (sensor or PLC stuck)",
             "helper": "Readings arrive but the value does not move for the time set below. Useful on a watchdog counter.",
             "badge": "Value frozen"
+        },
+        "rule": {
+            "badge": "Rule"
+        },
+        "fdd": {
+            "badge": "Fault diagnostics"
+        },
+        "ot_ids": {
+            "badge": "OT network security"
+        },
+        "spc": {
+            "badge": "Control chart"
+        },
+        "energy_peak": {
+            "badge": "Energy peak"
+        },
+        "interlock": {
+            "badge": "Interlock"
+        },
+        "mnf_leak": {
+            "badge": "Water leak at night"
+        },
+        "haccp_ccp": {
+            "badge": "HACCP critical point"
+        },
+        "snmp_trap": {
+            "badge": "SNMP trap"
+        },
+        "special_fire": {
+            "badge": "Fire detection"
+        },
+        "special_intrusion": {
+            "badge": "Intrusion detection"
+        },
+        "special_access": {
+            "badge": "Access control"
+        },
+        "special_cctv": {
+            "badge": "Video surveillance"
+        },
+        "special_elevator": {
+            "badge": "Lifts"
+        },
+        "special_emergency_lighting": {
+            "badge": "Emergency lighting"
         }
     }
 }

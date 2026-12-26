@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Receipt } from 'lucide-react';
+import { Receipt } from '@/components/icons';
 
 import { resourcesApi, type ResourceKpis } from '@/api/resources';
-import { NativeSelect } from '@/components/mes/common';
+import { PickOrg } from '@/components/buildings/common';
 import { ChargesTable } from '@/components/resources/ChargesTable';
 import { FormField } from '@/components/resources/common';
 import { useResourceSettings } from '@/components/resources/useResources';
 import { isValidTimeZone } from '@/components/settings/timezones';
+import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Toolbar } from '@/components/ui/filters';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -44,7 +47,7 @@ export default function ResourceChargesPage() {
     const charges = useQuery({ queryKey: key('charges'), queryFn: period ? () => resourcesApi.charges(period) : skipToken, ...ask });
     const savings = useQuery({ queryKey: key('savings'), queryFn: period ? () => resourcesApi.savings(period) : skipToken, ...ask });
     const kpis = useQuery({ queryKey: key('kpis'), queryFn: period ? () => resourcesApi.kpis(period) : skipToken, ...ask });
-    if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('bld.pick_org')}</p>;
+    if (!selectedOrgId) return <PickOrg title={t('res.ch.title')} />;
 
     const lang = i18n.language;
     const label = kind === 'free' ? (period ? periodText({ from: first, to: dayAfter(last) }, lang) : undefined)
@@ -53,30 +56,32 @@ export default function ResourceChargesPage() {
     const sums = c && totals(c);
     const s = savings.data;
     const k = kpis.data;
-    const figure = 'text-right tabular-nums';
+    const figure = 'text-right';
+    // On a phone two tiles share the line: the sign of the currency stays with its figure.
+    const amount = (v: number | undefined, currency?: string) => <span className="whitespace-nowrap max-sm:text-xl">{money(v, lang, currency)}</span>;
     return (
         <div className="space-y-6">
-            <PageHeader title={t('res.ch.title')} icon={Receipt} description={t('res.ch.help')} />
-            <div className="flex flex-wrap items-end gap-3">
-                <FormField id="ch-period" label={t('res.ch.period')}>
-                    <NativeSelect id="ch-period" className="w-44" value={kind} onChange={(e) => setKind(e.target.value as PeriodKind)}>
+            <PageHeader title={t('res.ch.title')} description={t('res.ch.help')} />
+            <Toolbar className="items-end gap-3">
+                <FormField id="ch-period" label={t('res.ch.period')} className="max-sm:w-full">
+                    <NativeSelect id="ch-period" className="w-full sm:w-44" value={kind} onChange={(e) => setKind(e.target.value as PeriodKind)}>
                         {(['month', 'last_month', 'free'] as const).map((v) => <option key={v} value={v}>{t(`res.ch.${v}`)}</option>)}
                     </NativeSelect>
                 </FormField>
                 {kind === 'free' && (
                     <>
-                        <FormField id="ch-first" label={t('res.ch.first')}><Input id="ch-first" type="date" className="w-40" max={day} value={first} onChange={(e) => setChosen({ ...chosen, first: e.target.value })} /></FormField>
-                        <FormField id="ch-last" label={t('res.ch.last')}><Input id="ch-last" type="date" className="w-40" max={day} value={last} onChange={(e) => setChosen({ ...chosen, last: e.target.value })} /></FormField>
+                        <FormField id="ch-first" label={t('res.ch.first')} className="max-sm:flex-1"><Input id="ch-first" type="date" className="min-w-0 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0 sm:w-40" max={day} value={first} onChange={(e) => setChosen({ ...chosen, first: e.target.value })} /></FormField>
+                        <FormField id="ch-last" label={t('res.ch.last')} className="max-sm:flex-1"><Input id="ch-last" type="date" className="min-w-0 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0 sm:w-40" max={day} value={last} onChange={(e) => setChosen({ ...chosen, last: e.target.value })} /></FormField>
                     </>
                 )}
-                {zone && <p className="pb-2 text-xs text-muted-foreground">{t('res.ch.zone', { zone })}</p>}
-            </div>
+                {zone && <p className="text-xs text-muted-foreground sm:pb-2">{t('res.ch.zone', { zone })}</p>}
+            </Toolbar>
             {zone && !period ? <p role="status" className="text-sm text-muted-foreground">{t('res.ch.no_period')}</p> : (
                 <>
                     <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
-                        <KpiTile label={t('res.ch.kpi.charged')} value={money(sums?.charged, lang, c?.currency)} period={label} help={t('res.ch.kpi.charged_help')} />
-                        <KpiTile label={t('res.ch.kpi.unattributed')} value={money(sums?.unattributed, lang, c?.currency)} period={label} tone={sums?.unattributed ? 'warning' : undefined} help={t('res.ch.kpi.unattributed_help')} />
-                        <KpiTile label={t('res.ch.kpi.saved')} value={money(s?.total.saved_cost, lang, s?.currency)} period={s ? `${num(s.total.saved_kwh, lang)} kWh` : label} help={t('res.ch.kpi.saved_help')} />
+                        <KpiTile label={t('res.ch.kpi.charged')} value={amount(sums?.charged, c?.currency)} period={label} help={t('res.ch.kpi.charged_help')} />
+                        <KpiTile label={t('res.ch.kpi.unattributed')} value={amount(sums?.unattributed, c?.currency)} period={label} tone={sums?.unattributed ? 'warning' : undefined} help={t('res.ch.kpi.unattributed_help')} />
+                        <KpiTile label={t('res.ch.kpi.saved')} value={amount(s?.total.saved_cost, s?.currency)} period={s ? `${num(s.total.saved_kwh, lang)} kWh` : label} help={t('res.ch.kpi.saved_help')} />
                         <KpiTile label={t('res.ch.kpi.bookings')} value={num(k?.bookings, lang, 0)} period={k ? t('res.ch.kpi.cancelled', { count: k.cancelled }) : label} help={t('res.ch.kpi.bookings_help')} />
                         <KpiTile label={t('res.ch.kpi.people')} value={num(k?.people, lang, 0)} period={label} />
                         <KpiTile label={t('res.ch.kpi.per_person')} value={num(k?.kwh_per_person, lang)} unit={k?.kwh_per_person != null && 'kWh'} period={label} help={t('res.ch.kpi.per_person_help')} />
@@ -86,7 +91,7 @@ export default function ResourceChargesPage() {
 
                     <Section title={t('res.ch.by_customer')} description={t('res.ch.by_customer_help')}>
                         <QueryState isLoading={charges.isLoading} error={charges.error} onRetry={() => void charges.refetch()} errorTitle={t('res.ch.load_failed')}>
-                            {c && (c.by_customer.length === 0 ? <EmptyState icon={Receipt} title={t('res.ch.none')} description={t('res.ch.none_help')} /> : (
+                            {c && (c.by_customer.length === 0 ? <Card><EmptyState icon={Receipt} title={t('res.ch.none')} description={t('res.ch.none_help')} /></Card> : (
                                 <>
                                     <ChargesTable report={c} />
                                     <p className="text-xs text-muted-foreground">
@@ -99,9 +104,9 @@ export default function ResourceChargesPage() {
 
                     <Section title={t('res.ch.savings')} description={t('res.ch.savings_help')}>
                         <QueryState isLoading={savings.isLoading} error={savings.error} onRetry={() => void savings.refetch()} errorTitle={t('res.ch.savings_failed')}>
-                            {s && (s.resources.length === 0 ? <p className="text-sm text-muted-foreground">{t('res.ch.savings_none')}</p> : (
+                            {s && (s.resources.length === 0 ? <Card className="p-4 text-sm text-muted-foreground">{t('res.ch.savings_none')}</Card> : (
                                 <>
-                                    <div className="overflow-x-auto rounded-md border">
+                                    <div className="overflow-hidden rounded-lg border bg-card">
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
@@ -120,7 +125,7 @@ export default function ResourceChargesPage() {
                                                         <TableCell className="font-medium">{r.resource}</TableCell>
                                                         <TableCell className={figure}>{num(r.run_hours, lang)}</TableCell>
                                                         <TableCell className={figure}>{num(r.fixed_hours, lang)}</TableCell>
-                                                        <TableCell className={figure}>{num(r.saved_hours, lang)}<div className="text-xs text-muted-foreground">{num(r.saved_pct, lang)}%</div></TableCell>
+                                                        <TableCell className={figure}><span>{num(r.saved_hours, lang)} <span className="block text-xs text-muted-foreground">{num(r.saved_pct, lang)}%</span></span></TableCell>
                                                         <TableCell className={figure}>{num(r.saved_kwh, lang)}</TableCell>
                                                         <TableCell className={figure}>{money(r.saved_cost, lang, s.currency)}</TableCell>
                                                         <TableCell>{t(`res.ch.basis_kind.${r.basis}`)}</TableCell>
@@ -149,10 +154,10 @@ export default function ResourceChargesPage() {
 function UsageTable({ kpis }: { kpis: ResourceKpis }) {
     const { t, i18n } = useTranslation();
     const codes = [...new Set([...Object.keys(kpis.utilization), ...Object.keys(kpis.availability)])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (codes.length === 0) return <p className="text-sm text-muted-foreground">{t('res.ch.usage_none')}</p>;
-    const pct = (v: number | undefined) => (v === undefined ? '—' : `${num(v, i18n.language)}%`);
+    if (codes.length === 0) return <Card className="p-4 text-sm text-muted-foreground">{t('res.ch.usage_none')}</Card>;
+    const pct = (v: number | undefined) => (v === undefined ? '–' : `${num(v, i18n.language)}%`);
     return (
-        <div className="overflow-x-auto rounded-md border">
+        <div className="overflow-hidden rounded-lg border bg-card">
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -165,8 +170,8 @@ function UsageTable({ kpis }: { kpis: ResourceKpis }) {
                     {codes.map((code) => (
                         <TableRow key={code}>
                             <TableCell className="font-medium">{code}</TableCell>
-                            <TableCell className="text-right tabular-nums">{pct(kpis.utilization[code])}</TableCell>
-                            <TableCell className="text-right tabular-nums">{pct(kpis.availability[code])}</TableCell>
+                            <TableCell className="text-right">{pct(kpis.utilization[code])}</TableCell>
+                            <TableCell className="text-right">{pct(kpis.availability[code])}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>

@@ -1,3 +1,4 @@
+import type { StatusTone } from '@/lib/status';
 import type { TFunction } from 'i18next';
 import type { Outlook, OutlookTrust, Question, QuestionInput } from '@/api/outlook';
 
@@ -11,21 +12,22 @@ export const outlookKeys = {
     questions: (org: number | null) => ['forecast-questions', org] as const,
 };
 
-export const TRUST_VARIANT: Record<OutlookTrust, 'success' | 'info' | 'warning'> = {
-    high: 'success', medium: 'info', low: 'warning',
+/** The word says how far to trust it; colour is left for what asks for somebody. */
+export const TRUST_TONE: Record<OutlookTrust, StatusTone> = {
+    high: 'good', medium: 'neutral', low: 'neutral',
 };
 
 /** An amount as a person says it: no more digits than it deserves. */
 export function amount(v: number | undefined, unit: string | undefined, lang: string): string {
-    if (v === undefined || !Number.isFinite(v)) return '—';
+    if (v === undefined || !Number.isFinite(v)) return '–';
     const a = Math.abs(v);
     const n = v.toLocaleString(lang, a > 0 && a < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: a >= 100 ? 0 : a >= 10 ? 1 : 2 });
-    return unit ? `${n} ${unit}` : n;
+    return unit ? `${n} ${unit === 'EUR' ? '€' : unit}` : n;
 }
 
 /** A target as it was asked: every digit of it. */
 export const exactly = (v: number, unit: string | undefined, lang: string) =>
-    `${v.toLocaleString(lang, { maximumFractionDigits: 6 })}${unit ? ` ${unit}` : ''}`;
+    `${v.toLocaleString(lang, { maximumFractionDigits: 6 })}${unit ? ` ${unit === 'EUR' ? '€' : unit}` : ''}`;
 
 /** An amount of money; the currency is free text in the tariffs ("€" as well as "EUR"). */
 export function money(v: number | undefined, currency: string, lang: string): string {
@@ -161,7 +163,7 @@ function tellReach(o: Outlook, n: (v?: number) => string, t: TFunction, lang: st
                 details: [t('outlook.recurrent_detail', { count: o.times ?? 0, days: Math.round(o.history_days) })], tone: 'plain' };
         case 'expected': {
             const range = rangeText(o, t, lang, now);
-            if (o.p50) details.push([dayText(o.p50, lang, now, true), range && t('outlook.eight_in_ten', { range })].filter(Boolean).join(' · '));
+            if (o.p50) details.push([dayText(o.p50, lang, now, true), range && t('outlook.eight_in_ten', { range })].filter(Boolean).join(', '));
             details.push(paceText(o, n, t));
             return { headline: o.p50 ? inWords(o.p50, lang, now) : t('outlook.expected'), details: details.filter(Boolean), tone: 'plain' };
         }
@@ -214,7 +216,7 @@ export function trustText(o: Outlook, t: TFunction, lang: string): string {
     if (o.typical_error !== undefined && o.tests) {
         parts.unshift(t('outlook.error', { error: o.typical_error < 0.01 ? '<1' : (o.typical_error * 100).toLocaleString(lang, { maximumFractionDigits: 0 }), count: o.tests }));
     }
-    return parts.join(' · ');
+    return parts.join(', ');
 }
 
 export type Bucket = 'now' | 'today' | 'week' | 'month' | 'later';

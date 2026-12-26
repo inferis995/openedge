@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { Barcode, PackageSearch, Pencil, Plus, QrCode, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { PackageSearch, Pencil, Plus, QrCode, Search, Trash2 } from '@/components/icons';
 import { articlesApi, type Article } from '@/api/articles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoreActions } from '@/components/ui/more-actions';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { RowActions } from '@/components/table/RowActions';
+import { Field } from '@/components/mes/common';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
 import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
@@ -57,14 +59,19 @@ export default function ArticlesPage() {
         onError: (e) => showApiError(e),
     });
     const filtered = !!text || list.active;
+    const navigate = useNavigate();
+    const remove = async (a: Article) => { if (await confirmAction({ title: t('articles.delete_confirm', { code: a.code }), destructive: true })) del.mutate(a.id); };
     return (
         <div className="space-y-6">
-            <PageHeader title={t('articles.title')} icon={PackageSearch} description={t('articles.subtitle')}
-                secondaryActions={isAdmin() ? <>
-                    <Button variant="outline" className="gap-2" onClick={() => setGs1Settings(true)}><Barcode className="size-4" aria-hidden /> {t('gs1.settings')}</Button>
-                    <Button asChild variant="outline" className="gap-2"><Link to="/settings/modules/custom-fields?entity=article"><SlidersHorizontal className="size-4" aria-hidden /> {t('customFields.manage')}</Link></Button>
-                </> : undefined}
-                actions={isAdmin() ? <Button className="gap-2" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button> : undefined} />
+            <PageHeader title={t('articles.title')} description={t('articles.subtitle')}
+                actions={isAdmin() ? <>
+                    {(rows.length > 0 || filtered) && <Button onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button>}
+                    <MoreActions actions={[
+                        { id: 'gs1', label: t('gs1.settings'), onSelect: () => setGs1Settings(true) },
+                        { id: 'fields', label: t('customFields.manage'), onSelect: () => navigate('/settings/modules/custom-fields?entity=article') },
+                    ]} />
+                </> : undefined} />
+            <div className="space-y-3">
             <DataTableToolbar search={text} onSearch={setText} searchPlaceholder={t('articles.search')}
                 filters={<CustomFilterMenu list={list} />}
                 actions={<>
@@ -74,12 +81,12 @@ export default function ArticlesPage() {
             <ActiveCustomFilters list={list} />
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('articles.load_failed')}>
                 {rows.length === 0 ? (
-                    filtered ? <EmptyState icon={Search} title={t('articles.no_match')} description={t('articles.no_match_hint')} />
-                        : <EmptyState icon={PackageSearch} title={t('articles.empty')} description={t('articles.empty_hint')}
-                            action={isAdmin() ? <Button className="gap-2" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button> : undefined} />
+                    filtered ? <EmptyState className="rounded-lg border bg-card" icon={Search} title={t('articles.no_match')} description={t('articles.no_match_hint')} />
+                        : <EmptyState className="rounded-lg border bg-card" icon={PackageSearch} title={t('articles.empty')} description={t('articles.empty_hint')}
+                            action={isAdmin() ? <Button onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button> : undefined} />
                 ) : (
-                    <>
-                        <div className="overflow-x-auto rounded-md border">
+                    <div>
+                        <div className="overflow-hidden rounded-lg border bg-card max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
                             <Table>
                                 <TableHeader>
                                     <TableRow>
@@ -89,7 +96,7 @@ export default function ArticlesPage() {
                                         {cols.isVisible('gtin') && <TableHead>{t('gs1.gtin')}</TableHead>}
                                         {cols.isVisible('active') && <TableHead>{t('articles.active')}</TableHead>}
                                         {list.defs.filter((d) => cols.isVisible(`cf.${d.key}`)).map((d) => <CustomSortHead key={d.key} d={d} list={list} />)}
-                                        <TableHead className="w-32"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                        <TableHead className="w-28"><span className="sr-only">{t('common.actions')}</span></TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -98,22 +105,19 @@ export default function ArticlesPage() {
                                             <TableCell className="font-medium">{a.code}</TableCell>
                                             {cols.isVisible('name') && <TableCell>{a.name}</TableCell>}
                                             {cols.isVisible('uom') && <TableCell>{a.uom}</TableCell>}
-                                            {cols.isVisible('gtin') && <TableCell className="font-mono text-xs">{a.gtin}</TableCell>}
-                                            {cols.isVisible('active') && <TableCell>{a.active ? <StatusBadge tone="good">{t('articles.yes')}</StatusBadge> : <StatusBadge tone="neutral">{t('articles.no')}</StatusBadge>}</TableCell>}
+                                            {cols.isVisible('gtin') && <TableCell>{a.gtin ? <span className="font-mono text-xs">{a.gtin}</span> : <span className="text-muted-foreground">–</span>}</TableCell>}
+                                            {cols.isVisible('active') && <TableCell>{a.active ? t('articles.in_use') : <span className="text-muted-foreground">{t('articles.not_in_use')}</span>}</TableCell>}
                                             {list.defs.filter((d) => cols.isVisible(`cf.${d.key}`)).map((d) => (
                                                 <TableCell key={d.key}><CustomFieldValue def={d} value={a.custom?.[d.key]} lang={list.lang} /></TableCell>
                                             ))}
-                                            <TableCell className="whitespace-nowrap text-right">
-                                                {a.gtin && (
-                                                    <Button variant="ghost" size="icon" className="size-9" onClick={() => setLabelOf(a)} aria-label={t('gs1.article_label', { code: a.code })}><QrCode className="size-4" /></Button>
-                                                )}
-                                                {isAdmin() && <>
-                                                    <Button variant="ghost" size="icon" className="size-9" onClick={() => setEditing(a)} aria-label={t('articles.edit', { code: a.code })}><Pencil className="size-4" /></Button>
-                                                    <Button variant="ghost" size="icon" className="size-9 text-status-critical" aria-label={t('articles.delete', { code: a.code })}
-                                                        onClick={async () => { if (await confirmAction({ title: t('articles.delete_confirm', { code: a.code }), destructive: true })) del.mutate(a.id); }}>
-                                                        <Trash2 className="size-4" />
-                                                    </Button>
-                                                </>}
+                                            <TableCell>
+                                                {(isAdmin() || a.gtin) && <RowActions label={a.code} actions={[
+                                                    ...(a.gtin ? [{ id: 'label', label: t('gs1.label'), icon: QrCode, onSelect: () => setLabelOf(a) }] : []),
+                                                    ...(isAdmin() ? [
+                                                        { id: 'edit', label: t('common.edit'), icon: Pencil, onSelect: () => setEditing(a) },
+                                                        { id: 'delete', label: t('common.delete'), icon: Trash2, destructive: true, separatorBefore: true, onSelect: () => void remove(a) },
+                                                    ] : []),
+                                                ]} />}
                                             </TableCell>
                                         </TableRow>
                                     ))}
@@ -121,9 +125,10 @@ export default function ArticlesPage() {
                             </Table>
                         </div>
                         <DataTablePagination {...page} />
-                    </>
+                    </div>
                 )}
             </QueryState>
+            </div>
             {editing && <ArticleDialog article={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
             {labelOf && <Gs1LabelDialog target={{ kind: 'article', id: labelOf.id, code: labelOf.code }} onClose={() => setLabelOf(null)} />}
             {gs1Settings && <Gs1SettingsDialog onClose={() => setGs1Settings(false)} />}
@@ -150,26 +155,23 @@ function ArticleDialog({ article, onClose }: { article: Article | null; onClose:
     });
     return (
         <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+            <DialogContent className="max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>{article ? t('articles.edit', { code: article.code }) : t('articles.new')}</DialogTitle>
                     <DialogDescription>{t('articles.dialog_desc')}</DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid gap-1.5"><Label htmlFor="art-code">{t('articles.code')}</Label>
-                        <Input id="art-code" value={form.code} maxLength={80} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
-                    <div className="grid gap-1.5"><Label htmlFor="art-name">{t('articles.name')}</Label>
-                        <Input id="art-name" value={form.name} maxLength={200} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-                    <div className="grid gap-1.5"><Label htmlFor="art-uom">{t('articles.uom')}</Label>
-                        <Input id="art-uom" value={form.uom} maxLength={20} onChange={(e) => setForm({ ...form, uom: e.target.value })} /></div>
-                    <div className="grid gap-1.5"><Label htmlFor="art-gtin">{t('gs1.gtin')}</Label>
-                        <Input id="art-gtin" inputMode="numeric" value={form.gtin} maxLength={18} placeholder={t('gs1.gtin_placeholder')}
-                            onChange={(e) => setForm({ ...form, gtin: e.target.value })} aria-describedby="art-gtin-hint" />
-                        <p id="art-gtin-hint" className="text-xs text-muted-foreground">{t('gs1.gtin_hint')}</p></div>
-                    <div className="flex items-center justify-between gap-3 rounded-md border px-3"><Label htmlFor="art-active">{t('articles.active')}</Label>
-                        <Switch id="art-active" checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} /></div>
-                    <div className="grid gap-1.5 sm:col-span-2"><Label htmlFor="art-desc">{t('articles.description')}</Label>
-                        <Input id="art-desc" value={form.description} maxLength={2000} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+                    <Field label={t('articles.code')}><Input id="art-code" value={form.code} maxLength={80} onChange={(e) => setForm({ ...form, code: e.target.value })} /></Field>
+                    <Field label={t('articles.name')}><Input id="art-name" value={form.name} maxLength={200} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+                    <Field label={t('articles.description')} className="sm:col-span-2"><Input id="art-desc" value={form.description} maxLength={2000} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+                    <Field label={t('gs1.gtin')} hint={t('gs1.gtin_hint')}>
+                        <Input id="art-gtin" inputMode="numeric" value={form.gtin} maxLength={18} placeholder={t('gs1.gtin_placeholder')} onChange={(e) => setForm({ ...form, gtin: e.target.value })} />
+                    </Field>
+                    <Field label={t('articles.uom')}><Input id="art-uom" className="w-24" value={form.uom} maxLength={20} onChange={(e) => setForm({ ...form, uom: e.target.value })} /></Field>
+                    <div className="flex min-h-9 items-center gap-3 sm:col-span-2">
+                        <Switch id="art-active" checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
+                        <Label htmlFor="art-active">{t('articles.in_use')}</Label>
+                    </div>
                 </div>
                 {cf.has && (
                     <div className="border-t pt-4">
@@ -178,7 +180,7 @@ function ArticleDialog({ article, onClose }: { article: Article | null; onClose:
                 )}
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button disabled={!form.code.trim() || save.isPending} onClick={() => { if (cf.validate()) save.mutate(); }}>{t('common.save')}</Button>
+                    <Button disabled={!form.code.trim() || save.isPending} onClick={() => { if (cf.validate()) save.mutate(); }}>{article ? t('common.save') : t('articles.create')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

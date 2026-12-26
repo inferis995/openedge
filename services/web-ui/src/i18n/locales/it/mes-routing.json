@@ -5,10 +5,7 @@
     "count_other": "{{count}} fasi",
     "seq": "Fase",
     "operation": "Operazione",
-    "machine": "Macchina",
     "no_machine": "nessuna macchina",
-    "standards": "Attrezzaggio · ciclo/pezzo",
-    "setup_run": "{{setup}} · {{run}} s",
     "state": "Stato",
     "good": "Buoni",
     "scrap": "Scarti",
@@ -31,9 +28,10 @@
       "complete": "Completa"
     },
     "panel": {
-      "current": "Fase in corso su questa macchina",
       "ready_one": "{{count}} fase pronta da avviare qui",
       "ready_other": "{{count}} fasi pronte da avviare qui"
-    }
+    },
+    "setup": "Attrezzaggio",
+    "cycle": "Ciclo per pezzo"
   }
 }

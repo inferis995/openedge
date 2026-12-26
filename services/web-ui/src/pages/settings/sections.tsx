@@ -1,17 +1,19 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Building2, LayoutGrid } from 'lucide-react';
+import { Building2, ChevronRight } from '@/components/icons';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
-import { PageSkeleton } from '@/components/ui/page-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SettingsCard } from '@/components/settings/SettingsCard';
-import { OrgGeneralSection, OrgMark, SavedNote } from '@/components/settings/OrgGeneralSettings';
+import { OrgGeneralSection, SavedNote } from '@/components/settings/OrgGeneralSettings';
 import { OrgModulesField } from '@/components/OrgModulesField';
 import { OrgMFAField } from '@/components/OrgMFAField';
+import { OidcSettingsPanel } from '@/components/settings/OidcSettingsPanel';
 import OrgSettingsSections, { type OrgIntegrationSection } from '@/components/OrgSettingsSections';
 import MqttClientsPanel from '@/components/MqttClientsPanel';
 import MqttForwardsPanel from '@/components/MqttForwardsPanel';
+import { Section } from '@/components/verticals/kit';
 import SystemPage from '@/pages/SystemPage';
 import { navSections } from '@/components/layout/navigation';
 import { useNavigation } from '@/hooks/useNavigation';
@@ -29,53 +31,48 @@ function SettingsHeader({ actions, children }: { actions?: ReactNode; children?:
  * The organization the settings are about: the user's own, or the one a
  * global admin selected in the header.
  */
-function useSettingsOrg(): { org?: Organization; isLoading: boolean } {
+function useSettingsOrg() {
     const { user } = useAuthStore();
     const { selectedOrgId } = useNavigationStore();
-    const { organizations, isLoading } = useOrganizations();
+    const { organizations, isLoading, error, refetch } = useOrganizations();
     const id = user?.org_id ?? selectedOrgId;
-    return { org: organizations.find((o) => o.id === id), isLoading };
+    return { org: organizations.find((o) => o.id === id) as Organization | undefined, isLoading, error, refetch };
 }
 
-/** Renders the children with the organization, or says to pick one first. */
-function WithOrg({ children }: { children: (org: Organization) => ReactNode }) {
+/** Renders the children with the organization, or says to pick one first. `header`: above both, when the children draw their own. */
+function WithOrg({ header, children }: { header?: ReactNode; children: (org: Organization) => ReactNode }) {
     const { t } = useTranslation();
-    const { org, isLoading } = useSettingsOrg();
-    if (isLoading) return <PageSkeleton variant="form" rows={3} />;
+    const { org, isLoading, error, refetch } = useSettingsOrg();
+    if (isLoading) return <>{header}<PageSkeleton variant="form" rows={3} /></>;
+    if (!org && error) return <>{header}<ErrorState error={error} onRetry={() => void refetch()} /></>;
     if (!org) {
         return (
-            <EmptyState icon={Building2} title={t('shell.settings.no_org_title')}
-                description={t('shell.settings.no_org_desc')} className="rounded-lg border bg-card" />
+            <>
+                {header}
+                <EmptyState icon={Building2} title={t('shell.settings.no_org_title')}
+                    description={t('shell.settings.no_org_desc')} className="rounded-lg border bg-card" />
+            </>
         );
     }
     return <>{children(org)}</>;
 }
 
-/** Organizzazione › Generale: name, colour, logo. */
+/** Organizzazione › Generale: name, colour, time zone, logo. */
 export function OrganizationSettings() {
     return (
         <>
             <SettingsHeader />
-            <WithOrg>{(org) => (
-                <div className="space-y-6">
-                    <div className="flex items-center gap-3">
-                        <OrgMark org={org} />
-                        <p className="text-sm font-medium">{org.name}</p>
-                    </div>
-                    <OrgGeneralSection key={org.id} org={org} />
-                </div>
-            )}</WithOrg>
+            <WithOrg>{(org) => <OrgGeneralSection key={org.id} org={org} />}</WithOrg>
         </>
     );
 }
 
-/** One section of the organization settings components (invites, API keys, edge, webhooks). */
+/** One section of the organization settings components (invites, API keys, edge, webhooks): each draws its header, with its actions. */
 export function OrgSection({ section }: { section: OrgIntegrationSection }) {
     return (
-        <>
-            <SettingsHeader />
-            <WithOrg>{(org) => <OrgSettingsSections key={`${org.id}-${section}`} org={org} section={section} />}</WithOrg>
-        </>
+        <WithOrg header={<SettingsHeader />}>
+            {(org) => <OrgSettingsSections key={`${org.id}-${section}`} org={org} section={section} />}
+        </WithOrg>
     );
 }
 
@@ -87,16 +84,10 @@ export function AccessSettings() {
             <SettingsHeader />
             <WithOrg>{(org) => (
                 <div className="space-y-6">
-                    <SettingsCard title={t('orgSettings.mfa_title')} description={t('orgSettings.desc_security')} footer={<SavedNote />}>
+                    <SettingsCard title={t('orgSettings.mfa_title')} footer={<SavedNote />}>
                         <OrgMFAField key={org.id} orgId={org.id} initial={!!org.mfa_required} />
                     </SettingsCard>
-                    <section className="space-y-3">
-                        <div>
-                            <h2 className="text-base font-semibold">{t('orgSettings.sso')}</h2>
-                            <p className="text-sm text-muted-foreground">{t('orgSettings.desc_sso')}</p>
-                        </div>
-                        <OrgSettingsSections key={`${org.id}-sso`} org={org} section="sso" />
-                    </section>
+                    <OidcSettingsPanel key={`${org.id}-sso`} orgId={org.id} />
                 </div>
             )}</WithOrg>
         </>
@@ -105,19 +96,17 @@ export function AccessSettings() {
 
 export function MqttLoginsSettings() {
     return (
-        <>
-            <SettingsHeader />
-            <WithOrg>{(org) => <MqttClientsPanel key={org.id} orgId={org.id} />}</WithOrg>
-        </>
+        <WithOrg header={<SettingsHeader />}>
+            {(org) => <MqttClientsPanel key={org.id} orgId={org.id} />}
+        </WithOrg>
     );
 }
 
 export function MqttForwardsSettings() {
     return (
-        <>
-            <SettingsHeader />
-            <WithOrg>{(org) => <MqttForwardsPanel key={org.id} orgId={org.id} />}</WithOrg>
-        </>
+        <WithOrg header={<SettingsHeader />}>
+            {(org) => <MqttForwardsPanel key={org.id} orgId={org.id} />}
+        </WithOrg>
     );
 }
 
@@ -139,36 +128,23 @@ export function ModulesSettings() {
     return (
         <>
             <SettingsHeader />
-            <WithOrg>{(org) => (
-                <SettingsCard title={t('orgSettings.modules_card_title')} description={t('orgSettings.modules_card')} footer={<SavedNote />}>
-                    <OrgModulesField orgId={org.id} />
-                </SettingsCard>
-            )}</WithOrg>
+            <WithOrg>{(org) => <OrgModulesField key={org.id} orgId={org.id} />}</WithOrg>
             {links.length > 0 && (
-                <section className="space-y-3">
-                    <div>
-                        <h2 className="text-base font-semibold">{t('shell.settings.module_config_title')}</h2>
-                        <p className="text-sm text-muted-foreground">{t('shell.settings.module_config_desc')}</p>
-                    </div>
-                    <ul className="grid gap-3 sm:grid-cols-2">
+                <Section title={t('shell.settings.module_config_title')} description={t('shell.settings.module_config_desc')}>
+                    <ul className="divide-y overflow-hidden rounded-lg border bg-card">
                         {links.map((item) => (
                             <li key={item.path}>
-                                <Link to={item.path}
-                                    className="group flex h-full items-start gap-3 rounded-lg border bg-card p-4 transition-colors hover:border-foreground/30 hover:bg-muted/40">
-                                    <item.icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block font-medium">{t(item.key)}</span>
-                                        {item.hint && <span className="block text-sm text-muted-foreground">{t(item.hint)}</span>}
+                                <Link to={item.path} className="flex items-center gap-4 px-4 py-2.5 text-sm transition-colors hover:bg-muted/60 focus-visible:-outline-offset-2 sm:px-5">
+                                    <span className="grid min-w-0 flex-1 gap-x-6 sm:grid-cols-[13rem_minmax(0,1fr)]">
+                                        <span className="font-medium">{t(item.key)}</span>
+                                        {item.hint && <span className="text-muted-foreground">{t(item.hint)}</span>}
                                     </span>
-                                    <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+                                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                                 </Link>
                             </li>
                         ))}
                     </ul>
-                </section>
-            )}
-            {links.length === 0 && (
-                <EmptyState icon={LayoutGrid} title={t('shell.settings.no_module_config')} />
+                </Section>
             )}
         </>
     );

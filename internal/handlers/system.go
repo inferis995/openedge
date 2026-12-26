@@ -709,7 +709,7 @@ func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 		return
 	}
 
-	query := `SELECT t.id, t.alias, s.org_id, o.name, st.name, a.name, g.name, g.id
+	query := `SELECT t.id, t.alias, st.org_id, o.name, st.name, a.name, g.name, g.id
 		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id

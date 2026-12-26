@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Plus } from '@/components/icons';
 
 import { resourcesApi, type Resource, type Service } from '@/api/resources';
+import { RowActions } from '@/components/table/RowActions';
 import { Section } from '@/components/verticals/kit';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { QueryState } from '@/components/ui/page-state';
@@ -68,10 +70,10 @@ export function ServicesSection({ resources }: { resources: Resource[] }) {
     };
     return (
         <Section title={t('res.service.title')} description={t('res.service.help')}
-            actions={<Button size="sm" variant="outline" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('res.service.new')}</Button>}>
+            actions={<Button size="sm" variant="outline" onClick={() => setEditing('new')}><Plus size={16} aria-hidden />{t('res.service.new')}</Button>}>
             <QueryState isLoading={services.isLoading} error={services.error} onRetry={() => void services.refetch()} errorTitle={t('res.service.load_failed')}>
-                {services.data?.length === 0 ? <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t('res.service.empty')}</p> : (
-                    <div className="overflow-x-auto rounded-md border">
+                {services.data?.length === 0 ? <Card className="p-4 text-sm text-muted-foreground">{t('res.service.empty')}</Card> : (
+                    <div className="overflow-hidden rounded-lg border bg-card">
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -85,15 +87,17 @@ export function ServicesSection({ resources }: { resources: Resource[] }) {
                             <TableBody>
                                 {(services.data ?? []).map((s) => (
                                     <TableRow key={s.id}>
-                                        <TableCell><span className="font-medium">{s.code}</span>{s.name && <div className="text-xs text-muted-foreground">{s.name}</div>}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{money(s.rate_per_hour, i18n.language, settings?.currency)}</TableCell>
-                                        <TableCell className="text-right tabular-nums">
+                                        <TableCell><div><span className="font-medium">{s.code}</span>{s.name && <span className="block text-xs text-muted-foreground">{s.name}</span>}</div></TableCell>
+                                        <TableCell className="text-right">{money(s.rate_per_hour, i18n.language, settings?.currency)}</TableCell>
+                                        <TableCell className="text-right">
                                             {s.price_kwh === null ? <span className="text-muted-foreground">{t('res.service.price_org')}</span> : unitPrice(s.price_kwh, i18n.language, settings?.currency)}
                                         </TableCell>
-                                        <TableCell className="text-sm text-muted-foreground">{offeredBy(s) || '—'}</TableCell>
-                                        <TableCell className="whitespace-nowrap text-right">
-                                            <Button size="icon" variant="ghost" aria-label={`${t('common.edit')} ${s.code}`} onClick={() => setEditing(s)}><Pencil className="size-4" aria-hidden /></Button>
-                                            <Button size="icon" variant="ghost" aria-label={`${t('common.delete')} ${s.code}`} onClick={() => void askRemove(s)}><Trash2 className="size-4" aria-hidden /></Button>
+                                        <TableCell>{offeredBy(s) || <span className="text-muted-foreground">–</span>}</TableCell>
+                                        <TableCell className="text-right">
+                                            <RowActions label={s.code} actions={[
+                                                { id: 'edit', label: t('common.edit'), onSelect: () => setEditing(s) },
+                                                { id: 'delete', label: t('common.delete'), onSelect: () => void askRemove(s), destructive: true, separatorBefore: true },
+                                            ]} />
                                         </TableCell>
                                     </TableRow>
                                 ))}

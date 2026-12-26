@@ -1,11 +1,7 @@
 {
   "modulesPage": {
-    "loading": "Caricamento moduli…",
     "load_failed": "Impossibile leggere i moduli dell'organizzazione.",
-    "core": "Core",
-    "always_on": "Sempre attivo",
-    "locked": "Bloccato: fa parte del core",
-    "core_desc": "Il core è sempre attivo e non si può spegnere: edge con store-and-forward, tutti i driver, impianto, allarmi, storico, trend, sinottici, report, MQTT, i3X, integrazioni e utenti.",
+    "core_desc": "{{count}} moduli che ogni organizzazione ha e che non si spengono.",
     "pack_count": "{{on}} di {{total}} attivi",
     "pack_switch": "Tutto il pacchetto {{pack}}",
     "requires": "Richiede: {{modules}}",
@@ -16,7 +12,11 @@
     "confirm_desc": "{{dependents}} non funziona senza {{modules}}: verrà spento anche questo. I dati restano: riaccendendo i moduli tornano visibili.",
     "confirm_ok": "Spegni",
     "confirm_cancel": "Annulla",
-    "keeps_data": "Spegnere un modulo ne conserva i dati: riaccendendolo tornano visibili. Tutti i moduli sono gratuiti e attivi per le nuove organizzazioni.",
-    "read_only": "Solo un amministratore globale può accendere o spegnere i moduli di un'organizzazione."
+    "keeps_data": "Spegnere un modulo ne conserva i dati: riaccendendolo tornano visibili.",
+    "read_only": "Solo un amministratore globale può accendere o spegnere i moduli di un'organizzazione.",
+    "search": "Cerca un modulo",
+    "no_match": "Nessun modulo corrisponde alla ricerca",
+    "core_title": "Core, sempre attivo",
+    "needed_by": "Serve a: {{modules}}"
   }
 }

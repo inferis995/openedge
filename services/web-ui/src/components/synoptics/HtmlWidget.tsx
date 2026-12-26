@@ -170,7 +170,13 @@ const BRIDGE_JS = `
 const AVEVA_SCRIPT_RE = /<script[^>]+src=["'][^"']*resources\/apis\/[^"']*["'][^>]*>\s*<\/script>\s*/gi;
 
 export function sanitizeImportedHtml(raw: string): string {
-    return raw.replace(AVEVA_SCRIPT_RE, '');
+    // Until nothing is left: taking one out can bring the halves of another together.
+    let page = raw;
+    for (let before = ''; before !== page;) {
+        before = page;
+        page = page.replace(AVEVA_SCRIPT_RE, '');
+    }
+    return page;
 }
 
 // Custom-property names the page expects. Declared first via
@@ -404,7 +410,7 @@ export default function HtmlWidget({
 
     if (!srcDoc) {
         return (
-            <div className="w-full h-full flex items-center justify-center rounded-md border border-dashed border-slate-600 text-[11px] text-slate-400 px-3 text-center">
+            <div className="w-full h-full flex items-center justify-center rounded-md border border-dashed border-input text-xs text-muted-foreground px-3 text-center">
                 {title ?? 'HTML'}
             </div>
         );

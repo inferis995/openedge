@@ -1032,7 +1032,7 @@ func buildClassicTools() []mcpTool {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":             propStr("Page name"),
 				"description":      propStr("What this page shows"),
-				"background_color": propStr("Canvas background, e.g. #0f172a"),
+				"background_color": propStr("Canvas background, e.g. #D9DEDD"),
 				"canvas_w":         propInt("Canvas width in pixels (default 1280)"),
 				"canvas_h":         propInt("Canvas height in pixels (default 720)"),
 				"layout":           propAny("Array of widget objects"),
@@ -1795,7 +1795,7 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		}
 		return s.toolPost("/api/synoptics", map[string]interface{}{
 			"name":             name,
-			"background_color": "#0f172a",
+			"background_color": "#D9DEDD",
 			"canvas_w":         width,
 			"canvas_h":         height,
 			"layout": []map[string]interface{}{
@@ -1922,7 +1922,7 @@ func synopticBody(args map[string]interface{}, name string) map[string]interface
 	body := map[string]interface{}{
 		"name":             name,
 		"description":      strArg(args, "description"),
-		"background_color": "#0f172a",
+		"background_color": "#D9DEDD",
 		"canvas_w":         1280,
 		"canvas_h":         720,
 		"layout":           []interface{}{},

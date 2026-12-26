@@ -26,7 +26,7 @@ describe('SelfCheckSection', () => {
         });
         show();
         expect(await screen.findByText('Free disk space /backups')).toBeTruthy();
-        expect(screen.getByText(/3% \(4\.1 GB\) — since /)).toBeTruthy();
+        expect(screen.getByText(/3% \(4\.1 GB\), since /)).toBeTruthy();
         expect(screen.getByText('not known')).toBeTruthy();
         expect(screen.getByText('MQTT broker')).toBeTruthy();
     });

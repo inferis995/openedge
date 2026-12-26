@@ -16,7 +16,7 @@ import {
     Table,
     PanelLeft,
     Activity,
-} from 'lucide-react';
+} from '@/components/icons';
 import { TimePicker } from './TimePicker';
 import { useTrendStore } from '@/stores/useTrendStore';
 import { AggregationType } from '@/types/trend';
@@ -78,14 +78,14 @@ export const TrendToolbar: React.FC<TrendToolbarProps> = ({
                         title={t('trend.toggle_tags')}
                         aria-label={t('trend.toggle_tags')}
                     >
-                        <PanelLeft className={`w-4 h-4 ${sidebarOpen ? 'text-primary' : 'text-muted-foreground'}`} />
+                        <PanelLeft className={`size-4 ${sidebarOpen ? 'text-primary' : 'text-muted-foreground'}`} />
                     </Button>
                     <div className="p-1.5 bg-primary/10 rounded">
-                        <Activity className="w-4 h-4 text-primary" />
+                        <Activity className="size-4 text-primary" />
                     </div>
                     <div>
                         <h1 className="text-base font-semibold text-foreground">{t('trend.title')}</h1>
-                        <p className="text-[10px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             {t('trend.points_count', { count: dataPointsCount, formatted: dataPointsCount.toLocaleString(i18n.language) })} | {t('trend.tags_count', { count: tagsCount })}
                             {liveMode && isLiveCapable && isMqttConnected && (
                                 <span className="ml-2 inline-flex items-center gap-1 text-green-600">

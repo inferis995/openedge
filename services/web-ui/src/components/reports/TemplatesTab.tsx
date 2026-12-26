@@ -1,0 +1,227 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { FileText, Plus } from '@/components/icons';
+
+import {
+    parseEmails, reportsApi, saveBlob, type Definition, type PeriodSpec, type ReportFormat, type ReportTemplate,
+} from '@/api/reports';
+import { sitesApi } from '@/api/sites';
+import { tagsApi } from '@/api/tags';
+import { RowActions } from '@/components/table/RowActions';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { QueryState } from '@/components/ui/page-state';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { showApiError } from '@/lib/api-error-handler';
+import { confirmAction } from '@/lib/confirm';
+import { useNavigationStore } from '@/stores/useNavigationStore';
+import PeriodFields from './PeriodFields';
+import { contentsText, dateTime, FORMAT_LABEL, useCanManageReports } from './shared';
+import TemplateEditor, { type TemplateDraft } from './TemplateEditor';
+
+const YESTERDAY: PeriodSpec = { kind: 'day', offset: -1 };
+const blankDefinition = (): Definition => ({ title: '', language: 'it', orientation: 'portrait', header: { show_organization: true, show_logo: true }, sections: [] });
+
+/** What a report holds and how it looks, with the ready-made examples to start from. */
+export default function TemplatesTab({ onArchive }: { onArchive: () => void }) {
+    const { t, i18n } = useTranslation();
+    const qc = useQueryClient();
+    const canManage = useCanManageReports();
+    const orgId = useNavigationStore((s) => s.selectedOrgId);
+    const { data: meta } = useQuery({ queryKey: ['reports-meta'], queryFn: reportsApi.meta, staleTime: 3600_000 });
+    const { data: templates = [], isLoading, error, refetch } = useQuery({ queryKey: ['report-templates', orgId], queryFn: reportsApi.templates });
+    const { data: cal } = useQuery({ queryKey: ['report-calendars', orgId], queryFn: reportsApi.calendars });
+    const { data: tags = [] } = useQuery({ queryKey: ['tags-with-hierarchy'], queryFn: tagsApi.getAllWithHierarchy, staleTime: 60_000 });
+    const { data: sites = [] } = useQuery({ queryKey: ['sites-of-org', orgId], queryFn: () => (orgId ? sitesApi.getByOrg(orgId) : Promise.resolve([])) });
+    const presets = meta?.preset_calendars ?? cal?.presets ?? {};
+    const calendars = cal?.calendars ?? [];
+    const examples = Object.entries(meta?.shipped_templates ?? {});
+
+    const [draft, setDraft] = useState<TemplateDraft | null>(null);
+    const [picking, setPicking] = useState(false);
+    const [runFor, setRunFor] = useState<{ tpl: ReportTemplate; period: PeriodSpec; emails: string } | null>(null);
+    const [busy, setBusy] = useState<string | null>(null);
+    const refresh = (key: string) => void qc.invalidateQueries({ queryKey: [key] });
+
+    const save = useMutation({
+        mutationFn: (d: TemplateDraft) => reportsApi.saveTemplate(d),
+        onSuccess: () => { setDraft(null); refresh('report-templates'); toast.success(t('scheduledReports.template_saved')); },
+        onError: (e) => showApiError(e),
+    });
+    const remove = useMutation({
+        mutationFn: reportsApi.deleteTemplate,
+        onSuccess: () => { refresh('report-templates'); refresh('report-schedules'); },
+        onError: (e) => showApiError(e),
+    });
+    const run = useMutation({
+        mutationFn: (r: { tpl: ReportTemplate; period: PeriodSpec; emails: string }) =>
+            reportsApi.runTemplate(r.tpl.id, r.period, { user_ids: [], emails: parseEmails(r.emails) }, ['pdf', 'xlsx']),
+        onSuccess: () => {
+            setRunFor(null);
+            toast.success(t('scheduledReports.queued'), { action: { label: t('scheduledReports.go_archive'), onClick: onArchive } });
+            setTimeout(() => refresh('report-archive'), 3000);
+        },
+        onError: (e) => showApiError(e),
+    });
+
+    /** Yesterday's report as a file, from the saved template or from the draft on screen. */
+    const preview = async (key: string, format: ReportFormat, make: () => Promise<{ blob: Blob; name: string }>) => {
+        setBusy(`${key}-${format}`);
+        try {
+            const { blob, name } = await make();
+            saveBlob(blob, name);
+        } catch (e) {
+            showApiError(e, t('scheduledReports.preview_failed'));
+        } finally {
+            setBusy(null);
+        }
+    };
+    const previewLabel = (key: string, format: ReportFormat) =>
+        (busy === `${key}-${format}` ? t('reportsPage.preparing') : t(`scheduledReports.preview_${format}`));
+
+    const calendarName = (ref: string) => presets[ref]?.name ?? calendars.find((c) => `calendar:${c.id}` === ref)?.name ?? ref;
+    const newTemplate = () => setDraft({ name: '', description: '', definition: blankDefinition() });
+    const actions = canManage && (
+        <div className="flex flex-wrap gap-2">
+            {examples.length > 0 && <Button variant="outline" onClick={() => setPicking(true)}>{t('scheduledReports.from_example')}</Button>}
+            <Button onClick={newTemplate}><Plus size={16} aria-hidden /> {t('scheduledReports.new_template')}</Button>
+        </div>
+    );
+
+    return (
+        <QueryState isLoading={isLoading} error={templates.length === 0 ? error : undefined} onRetry={() => void refetch()}>
+            {templates.length === 0 ? (
+                <EmptyState icon={FileText} title={t('scheduledReports.no_templates')} description={t('scheduledReports.no_templates_desc')}
+                    action={actions || undefined} className="rounded-lg border bg-card" />
+            ) : (
+                <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="max-w-[72ch] text-sm text-muted-foreground">{t('scheduledReports.templates_intro')}</p>
+                        {actions}
+                    </div>
+                    <Card className="overflow-hidden">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('scheduledReports.schedule.template')}</TableHead>
+                                    <TableHead>{t('scheduledReports.editor.sections')}</TableHead>
+                                    <TableHead>{t('scheduledReports.editor.calendar_short')}</TableHead>
+                                    <TableHead>{t('scheduledReports.updated')}</TableHead>
+                                    <TableHead className="w-12" />
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {templates.map((tpl) => {
+                                    const key = String(tpl.id);
+                                    const file = (format: ReportFormat) => void preview(key, format, () => reportsApi.previewTemplate(tpl.id, YESTERDAY, format));
+                                    return (
+                                        <TableRow key={tpl.id}>
+                                            <TableCell>
+                                                <div className="">
+                                                    <p className="font-medium">{tpl.name}</p>
+                                                    <p className="text-xs text-muted-foreground">{tpl.description || tpl.definition.title}</p>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="max-w-96">{contentsText(tpl.definition.sections, t)}</TableCell>
+                                            <TableCell>{tpl.definition.calendar ? calendarName(tpl.definition.calendar) : <span className="text-muted-foreground">–</span>}</TableCell>
+                                            <TableCell className="text-muted-foreground">{dateTime(tpl.updated_at, i18n.language)}</TableCell>
+                                            <TableCell className="py-1">
+                                                <RowActions label={tpl.name} actions={[
+                                                    { id: 'pdf', label: previewLabel(key, 'pdf'), primary: true, disabled: busy !== null, onSelect: () => file('pdf') },
+                                                    { id: 'xlsx', label: previewLabel(key, 'xlsx'), disabled: busy !== null, onSelect: () => file('xlsx') },
+                                                    ...(canManage ? [
+                                                        { id: 'run', label: t('scheduledReports.run_now'), onSelect: () => setRunFor({ tpl, period: YESTERDAY, emails: '' }) },
+                                                        { id: 'edit', label: t('common.edit'), onSelect: () => setDraft({ id: tpl.id, name: tpl.name, description: tpl.description, definition: tpl.definition }) },
+                                                        {
+                                                            id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true,
+                                                            onSelect: () => void confirmAction({
+                                                                title: t('scheduledReports.delete_template', { name: tpl.name }), description: t('scheduledReports.delete_template_desc'), destructive: true,
+                                                            }).then((ok) => ok && remove.mutate(tpl.id)),
+                                                        },
+                                                    ] : []),
+                                                ]} />
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    </Card>
+                </div>
+            )}
+
+            <Dialog open={picking} onOpenChange={setPicking}>
+                <DialogContent className="max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>{t('scheduledReports.from_example')}</DialogTitle>
+                        <DialogDescription>{t('scheduledReports.from_example_desc')}</DialogDescription>
+                    </DialogHeader>
+                    <ul className="-mx-6 divide-y border-t max-sm:-mx-5">
+                        {examples.map(([key, d]) => (
+                            <li key={key}>
+                                <button type="button" className="w-full px-6 py-2.5 text-left hover:bg-muted/60 focus-visible:-outline-offset-2 max-sm:px-5"
+                                    onClick={() => {
+                                        setPicking(false);
+                                        setDraft({ name: d.title, description: '', definition: JSON.parse(JSON.stringify(d)) as Definition });
+                                    }}>
+                                    <span className="block text-sm font-medium">{d.title}</span>
+                                    <span className="block text-xs text-muted-foreground">{contentsText(d.sections, t)}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
+                <DialogContent className="max-w-4xl">
+                    <DialogHeader><DialogTitle>{t(draft?.id ? 'scheduledReports.edit_template' : 'scheduledReports.new_template')}</DialogTitle></DialogHeader>
+                    {draft && (
+                        <>
+                            <TemplateEditor draft={draft} onChange={setDraft} tags={tags} sites={sites} presets={presets} calendars={calendars} />
+                            <DialogFooter>
+                                <div className="flex items-center gap-2 max-sm:mt-1 sm:mr-auto" title={t('scheduledReports.editor.preview_hint')}>
+                                    {(['pdf', 'xlsx'] as const).map((f) => (
+                                        <Button key={f} variant="ghost" className="max-sm:flex-1" disabled={busy !== null}
+                                            onClick={() => void preview('draft', f, () => reportsApi.previewDefinition(draft.definition, YESTERDAY, f))}>
+                                            {previewLabel('draft', f)}
+                                        </Button>
+                                    ))}
+                                </div>
+                                <Button variant="outline" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
+                                <Button disabled={save.isPending} onClick={() => save.mutate(draft)}>{t('scheduledReports.save_template')}</Button>
+                            </DialogFooter>
+                        </>
+                    )}
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={!!runFor} onOpenChange={(o) => !o && setRunFor(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t('scheduledReports.run_title', { name: runFor?.tpl.name })}</DialogTitle>
+                        <DialogDescription>{t('scheduledReports.run_hint', { formats: `${FORMAT_LABEL.pdf}, ${FORMAT_LABEL.xlsx}` })}</DialogDescription>
+                    </DialogHeader>
+                    {runFor && (
+                        <div className="space-y-4">
+                            <PeriodFields value={runFor.period} onChange={(period) => setRunFor({ ...runFor, period })} />
+                            <Field label={t('scheduledReports.run_emails')} htmlFor="run-emails" optional hint={t('scheduledReports.schedule.emails_hint')}>
+                                <Textarea id="run-emails" rows={2} value={runFor.emails} onChange={(e) => setRunFor({ ...runFor, emails: e.target.value })} />
+                            </Field>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setRunFor(null)}>{t('common.cancel')}</Button>
+                        <Button disabled={run.isPending} onClick={() => runFor && run.mutate(runFor)}>{t('scheduledReports.run_now')}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </QueryState>
+    );
+}

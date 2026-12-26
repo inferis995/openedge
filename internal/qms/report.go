@@ -109,14 +109,14 @@ func init() {
 }
 
 var titles8D = [8][2]string{
-	{"D1 · Gruppo di lavoro", "D1 · Team"},
-	{"D2 · Descrizione del problema", "D2 · Problem description"},
-	{"D3 · Azioni di contenimento", "D3 · Containment actions"},
-	{"D4 · Causa radice", "D4 · Root cause"},
-	{"D5 · Azioni correttive scelte", "D5 · Chosen corrective actions"},
-	{"D6 · Attuazione e verifica", "D6 · Implementation and validation"},
-	{"D7 · Azioni preventive", "D7 · Preventive actions"},
-	{"D8 · Chiusura e riconoscimento", "D8 · Closure and recognition"},
+	{"D1. Gruppo di lavoro", "D1. Team"},
+	{"D2. Descrizione del problema", "D2. Problem description"},
+	{"D3. Azioni di contenimento", "D3. Containment actions"},
+	{"D4. Causa radice", "D4. Root cause"},
+	{"D5. Azioni correttive scelte", "D5. Chosen corrective actions"},
+	{"D6. Attuazione e verifica", "D6. Implementation and validation"},
+	{"D7. Azioni preventive", "D7. Preventive actions"},
+	{"D8. Chiusura e riconoscimento", "D8. Closure and recognition"},
 }
 
 func textTable(caption string, cols []string, rows [][]string) reports.Table {
@@ -167,7 +167,7 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 	day := func(t interface{ Format(string) string }) string { return t.Format("2006-01-02") }
 	dash := func(x string) string {
 		if strings.TrimSpace(x) == "" {
-			return "—"
+			return "–"
 		}
 		return x
 	}
@@ -180,7 +180,7 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 				if a.Kind != k {
 					continue
 				}
-				line := "• " + a.Description + " — " + dash(a.Owner)
+				line := "• " + a.Description + ", " + dash(a.Owner)
 				if a.DueAt != nil {
 					line += ", " + w("scadenza", "due") + " " + day(a.DueAt.In(env.Zone))
 				}
@@ -207,7 +207,7 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 	}
 	switch p.D {
 	case 1:
-		b.Text = fmt.Sprintf("%s %s · %s\n%s: %s · %s: %s · %s: %s", c.Number, c.Title, w(map[string]string{"corrective": "correttiva",
+		b.Text = fmt.Sprintf("%s %s, %s\n%s: %s, %s: %s, %s: %s", c.Number, c.Title, w(map[string]string{"corrective": "correttiva",
 			"preventive": "preventiva"}[c.Kind], c.Kind), w("Responsabile", "Owner"), dash(c.Owner), w("Aperta il", "Opened on"),
 			day(c.CreatedAt.In(env.Zone)), w("Stato", "Status"), c.Status)
 		rows := [][]string{}
@@ -225,7 +225,7 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 				for _, d := range n.Defects {
 					defects = append(defects, fmt.Sprintf("%s ×%g", d.Code, d.Qty))
 				}
-				line := fmt.Sprintf("• %s %s — %s", n.Number, n.Title, n.Source)
+				line := fmt.Sprintf("• %s %s: %s", n.Number, n.Title, n.Source)
 				if n.Article != "" {
 					line += ", " + w("articolo", "article") + " " + n.Article
 				}
@@ -282,7 +282,7 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 				open++
 			}
 		}
-		b.Text = fmt.Sprintf("%s: %d · %s: %d", w("Azioni fatte", "Actions done"), done, w("Azioni aperte", "Actions open"), open)
+		b.Text = fmt.Sprintf("%s: %d, %s: %d", w("Azioni fatte", "Actions done"), done, w("Azioni aperte", "Actions open"), open)
 		if c.EffectivenessDueAt != nil {
 			b.Text += fmt.Sprintf("\n%s: %s", w("Verifica di efficacia prevista il", "Effectiveness check due on"), day(c.EffectivenessDueAt.In(env.Zone)))
 		}

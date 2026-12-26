@@ -227,6 +227,11 @@ func ruleAlarm(ctx context.Context, db *sql.DB, org, ruleID int, a *calc.Action,
 		out.Detail = fmt.Sprintf("tag %d is not a tag of this organization", a.TagID)
 		return out
 	}
+	// The alarm sits under a tag and is read with its unit: the tag's own value,
+	// not the 1 of a condition that came true.
+	if v, ok := currentValue(a.TagID); ok {
+		value = v
+	}
 	var eventID int
 	if status == "ACTIVE" {
 		id, err := alarms.OpenEvent(ctx, db, a.TagID, "rule", severity, message, value, at)

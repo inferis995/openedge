@@ -41,7 +41,7 @@ func TestPackRendering(t *testing.T) {
 		System: [][2]string{{"Version", "1.0"}}, Config: []Section{{Title: "Modules", Columns: []string{"a|b", "c"}, Rows: [][]string{{"x", "y"}}}},
 		Tests: Tests, Matrix: Matrix}
 	md := string(p.Markdown())
-	for _, want := range []string{"TEMPLATE — NOT A CERTIFICATION", "21 CFR 11.10(e)", "Annex 11", "OQ-07", "Traceability matrix", "a\\|b"} {
+	for _, want := range []string{"TEMPLATE, NOT A CERTIFICATION", "21 CFR 11.10(e)", "Annex 11", "OQ-07", "Traceability matrix", "a\\|b"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the Markdown misses %q", want)
 		}

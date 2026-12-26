@@ -102,4 +102,16 @@ describe('tags page', () => {
         expect(within(row).getByRole('button', { name: /storico/i })).toBeTruthy();
         expect(within(row).getByRole('button', { name: 'Azioni per pressione_aria' })).toBeTruthy();
     });
+
+    it('says that a tag was never read instead of calling it good', async () => {
+        vi.spyOn(tagsApi, 'getShadowBatch').mockResolvedValue([
+            { tag_id: 1, value: 4.2, quality: 0, ts: Date.now(), source: 'plc' },
+            { tag_id: 3, value: null as never, quality: 0, ts: 0, source: '' },
+        ]);
+        renderAt('/tags');
+        await waitFor(() => expect(tableNames()).toHaveLength(4));
+        const row = (name: string) => within(within(screen.getByRole('table')).getByText(name).closest('tr') as HTMLElement);
+        await waitFor(() => expect(row('temperatura_cella_1').getByText('OK')).toBeTruthy());
+        expect(row('pressione_aria').getByText('Nessun dato')).toBeTruthy();
+    });
 });

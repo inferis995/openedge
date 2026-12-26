@@ -75,7 +75,7 @@ func num(v float64, dec int, lang string) reports.Cell {
 
 func readingText(r *Reading, loc *time.Location, lang string) (string, string) {
 	if r == nil {
-		return "—", "—"
+		return "–", "–"
 	}
 	src := word(lang, "storico", "history")
 	if r.Source == SourceManual {
@@ -105,9 +105,13 @@ func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
 	if len(st.Warnings) > 0 || st.Estimated {
 		text := ""
 		if st.Estimated {
-			text = word(lang, "ATTENZIONE: alcuni consumi sono stimati (vedi le letture). ", "NOTE: some consumption is estimated (see the readings). ")
+			text = word(lang, "Attenzione: alcuni consumi sono stimati (vedi le letture). ", "Note: some consumption is estimated (see the readings). ")
 		}
-		doc.Blocks = append(doc.Blocks, reports.Block{Title: word(lang, "Avvertenze", "Warnings"), Text: text + strings.Join(st.Warnings, "\n")})
+		lines := make([]string, 0, len(st.Warnings))
+		for _, w := range st.Warnings {
+			lines = append(lines, WarningText(w, lang))
+		}
+		doc.Blocks = append(doc.Blocks, reports.Block{Title: word(lang, "Avvertenze", "Warnings"), Text: text + strings.Join(lines, "\n")})
 	}
 	doc.Blocks = append(doc.Blocks, reports.Block{Text: word(lang,
 		"Documento di ripartizione e addebito dei consumi. Non è una fattura elettronica né un documento fiscale (FatturaPA/SdI non gestiti).",
@@ -179,7 +183,7 @@ func linesBlock(st *Statement, lang string) reports.Block {
 		l := &st.Lines[i]
 		item := l.Text
 		if item == "" {
-			item = utilityName(l.Utility, lang) + " — " + l.Rule
+			item = utilityName(l.Utility, lang) + ", " + l.Rule
 		}
 		if l.Estimated {
 			item += word(lang, " (stima)", " (estimate)")

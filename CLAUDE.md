@@ -83,6 +83,7 @@ api.POST("/tags", middleware.RequireRole(models.RoleAdmin), ...)  // admin only
 - Pages: `src/pages/*.tsx` — one per route
 - Routes: `src/App.tsx`
 - Sidebar nav: `src/components/layout/Sidebar.tsx`
+- Look: `docs/development/UI.md` (tokens, components, rules). Icons from `@/components/icons`, colours by token, never a raw Tailwind colour or `dark:`; `npm run lint` checks it
 - Auth guard: `<RequireAuth>` and `<RequireAdmin>` wrapper components
 
 ## Deployment Modes

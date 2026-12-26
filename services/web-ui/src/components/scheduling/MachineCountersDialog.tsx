@@ -7,8 +7,7 @@ import type { MachineCounters } from '@/api/scheduling';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { TagSelect } from '@/components/mes/common';
+import { Field, TagSelect } from '@/components/mes/common';
 
 export function MachineCountersDialog({ machine, value, saving, onSave, onClose }: {
     machine: string; value: MachineCounters; saving: boolean; onSave: (v: MachineCounters) => void; onClose: () => void;
@@ -17,22 +16,20 @@ export function MachineCountersDialog({ machine, value, saving, onSave, onClose 
     const [c, setC] = useState(value);
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent>
+            <DialogContent className="max-w-xl">
                 <DialogHeader>
                     <DialogTitle>{t('sched.res.counters_of', { machine })}</DialogTitle>
                     <DialogDescription>{t('sched.res.counters_help')}</DialogDescription>
                 </DialogHeader>
-                <div className="grid gap-3">
+                <div className="grid gap-4 sm:grid-cols-2">
                     {([['good_tag_id', 'mes.orders.good_tag'], ['total_tag_id', 'mes.orders.total_tag'], ['scrap_tag_id', 'mes.orders.scrap_tag']] as const).map(([k, label]) => (
-                        <div key={k} className="grid gap-1">
-                            <Label htmlFor={`mc-${k}`}>{t(label)}</Label>
+                        <Field key={k} label={t(label)}>
                             <TagSelect id={`mc-${k}`} value={c[k] ?? ''} onChange={(v) => setC({ ...c, [k]: v || null })} />
-                        </div>
+                        </Field>
                     ))}
-                    <div className="grid gap-1">
-                        <Label htmlFor="mc-max">{t('sched.res.counter_max')}</Label>
+                    <Field label={t('mes.orders.counter_max')} hint={t('sched.res.counter_max_hint')}>
                         <Input id="mc-max" type="number" min={0} value={c.counter_max || ''} onChange={(e) => setC({ ...c, counter_max: Number(e.target.value) || 0 })} />
-                    </div>
+                    </Field>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>

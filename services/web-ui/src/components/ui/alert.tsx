@@ -2,14 +2,23 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
+/* eslint-disable react-refresh/only-export-components -- shadcn: variants live with the component */
+
+/*
+ * A message that belongs to the page or to a block of it: the icon says how
+ * serious it is in the signal colour, the words stay dark so they can be read.
+ * An icon goes first, as a direct child: it is placed and coloured here.
+ */
 const alertVariants = cva(
-  "relative w-full rounded-lg border px-4 py-3 text-sm [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground [&>svg~*]:pl-7",
+  "relative w-full rounded-lg border px-4 py-3 text-sm text-foreground [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-3 [&>svg]:size-5 [&>svg~*]:pl-8",
   {
     variants: {
       variant: {
-        default: "bg-background text-foreground",
-        destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive",
+        default: "bg-card [&>svg]:text-muted-foreground",
+        info: "border-status-info/35 bg-status-info/8 [&>svg]:text-status-info",
+        success: "border-status-good/35 bg-status-good/8 [&>svg]:text-status-good",
+        warning: "border-status-warning/40 bg-status-warning/10 [&>svg]:text-status-warning",
+        destructive: "border-status-critical/40 bg-status-critical/8 [&>svg]:text-status-critical",
       },
     },
     defaultVariants: {
@@ -24,7 +33,7 @@ const Alert = React.forwardRef<
 >(({ className, variant, ...props }, ref) => (
   <div
     ref={ref}
-    role="alert"
+    role={variant === "destructive" || variant === "warning" ? "alert" : "status"}
     className={cn(alertVariants({ variant }), className)}
     {...props}
   />
@@ -37,7 +46,7 @@ const AlertTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h5
     ref={ref}
-    className={cn("mb-1 font-medium leading-none tracking-tight", className)}
+    className={cn("font-semibold leading-5", className)}
     {...props}
   />
 ))
@@ -49,7 +58,7 @@ const AlertDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("text-sm [&_p]:leading-relaxed", className)}
+    className={cn("text-sm", className)}
     {...props}
   />
 ))

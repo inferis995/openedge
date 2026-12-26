@@ -1,18 +1,25 @@
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-    Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import { RefreshCw, RotateCcw, Upload, Wifi, WifiOff, Loader2 } from 'lucide-react';
-import { useAuthStore } from '@/stores/useAuthStore';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+
+import { RefreshCw, RotateCcw, Server, Upload } from '@/components/icons';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { RowActions } from '@/components/table/RowActions';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
+import { Input } from '@/components/ui/input';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import i18n from '@/i18n';
+import { when } from '@/lib/backup';
 import { confirmAction } from '@/lib/confirm';
 import { startLoad } from '@/lib/startLoad';
-import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 interface EdgeStatus {
     org_id: number;
@@ -50,23 +57,27 @@ const fleetApi = {
     },
 };
 
+/** A box that never called is not a fault: most organizations on one server have none. */
+const stateOf = (o: EdgeStatus) => (o.online ? 'online' : o.last_ping ? 'offline' : 'never');
+
 const FleetPage = () => {
     const { t } = useTranslation();
-    const [fleet, setFleet] = useState<EdgeStatus[]>([]);
+    const [fleet, setFleet] = useState<EdgeStatus[] | null>(null);
+    const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [actionOrgId, setActionOrgId] = useState<number | null>(null);
     const [updateDialog, setUpdateDialog] = useState<{ orgId: number; orgName: string } | null>(null);
     const [updateVersion, setUpdateVersion] = useState('');
     const [updateImage, setUpdateImage] = useState('');
-    const [actionLoading, setActionLoading] = useState(false);
-    const [toast, setToast] = useState<string | null>(null);
+    const [sending, setSending] = useState(false);
 
     // Fetch without flipping the loading flag first: on mount it is already true.
     const fetchFleet = async () => {
         try {
             setFleet(await fleetApi.getStatus());
+            setFailed(false);
         } catch {
-            setFleet([]);
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -79,11 +90,6 @@ const FleetPage = () => {
 
     useEffect(() => { startLoad(fetchFleet); }, []);
 
-    const showToast = (msg: string) => {
-        setToast(msg);
-        setTimeout(() => setToast(null), 3000);
-    };
-
     const handleRestart = async (orgId: number, orgName: string) => {
         // It restarts every service on the plant's box, which stops reading
         // the PLCs for a while: not something a stray click should do.
@@ -94,191 +100,129 @@ const FleetPage = () => {
             destructive: true,
         }))) return;
         setActionOrgId(orgId);
-        setActionLoading(true);
         try {
             await fleetApi.restartEdge(orgId);
-            showToast(t('fleetPage.restart_sent'));
+            toast.success(t('fleetPage.restart_sent'));
         } catch {
-            showToast(t('fleetPage.restart_failed'));
+            toast.error(t('fleetPage.restart_failed'));
         } finally {
-            setActionLoading(false);
             setActionOrgId(null);
         }
     };
 
     const handleUpdate = async () => {
         if (!updateDialog || !updateVersion.trim()) return;
-        setActionLoading(true);
+        setSending(true);
         try {
             await fleetApi.updateEdge(updateDialog.orgId, updateVersion.trim(), updateImage.trim());
-            showToast(t('fleetPage.ota_sent', { name: updateDialog.orgName }));
+            toast.success(t('fleetPage.ota_sent', { name: updateDialog.orgName }));
             setUpdateDialog(null);
         } catch {
-            showToast(t('fleetPage.ota_failed'));
+            toast.error(t('fleetPage.ota_failed'));
         } finally {
-            setActionLoading(false);
+            setSending(false);
         }
     };
+
+    const openUpdate = (org: EdgeStatus) => {
+        setUpdateDialog({ orgId: org.org_id, orgName: org.org_name });
+        setUpdateVersion('');
+        setUpdateImage('');
+    };
+
+    const count = (state: ReturnType<typeof stateOf>) => (fleet ?? []).filter((o) => stateOf(o) === state).length;
+    const offline = count('offline');
 
     return (
         <div className="space-y-6">
             <SettingsPageHeader
                 title={t('fleetPage.title')}
                 description={t('fleetPage.subtitle')}
-                actions={<>
-                <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-                    <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-                    {t('fleetPage.refresh')}
-                </Button>
-                </>}
+                actions={<IconButton icon={RefreshCw} label={t('common.refresh')} variant="outline" onClick={() => void load()} disabled={loading} spin={loading} />}
             />
 
-            {/* Summary cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="rounded-lg border bg-card p-4">
-                    <div className="text-sm text-muted-foreground font-semibold mb-1">{t('fleetPage.total_orgs')}</div>
-                    <div className="text-3xl font-bold">{fleet.length}</div>
-                </div>
-                <div className="rounded-lg border bg-card p-4">
-                    <div className="text-sm text-muted-foreground font-semibold mb-1">{t('fleetPage.online')}</div>
-                    <div className="text-3xl font-bold text-status-good">{fleet.filter(f => f.online).length}</div>
-                </div>
-                <div className="rounded-lg border bg-card p-4">
-                    <div className="text-sm text-muted-foreground font-semibold mb-1">{t('fleetPage.offline')}</div>
-                    <div className="text-3xl font-bold text-destructive">{fleet.filter(f => !f.online).length}</div>
-                </div>
-            </div>
+            {!fleet && loading && <PageSkeleton rows={6} />}
+            {failed && !loading && <ErrorState title={t('fleetPage.load_failed')} onRetry={() => void load()} className={fleet ? 'py-4' : undefined} />}
 
-            <div className="rounded-lg border bg-card">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>{t('fleetPage.col_status')}</TableHead>
-                            <TableHead>{t('common.organization')}</TableHead>
-                            <TableHead>{t('nav.gateways')}</TableHead>
-                            <TableHead>{t('fleetPage.col_last_ping')}</TableHead>
-                            <TableHead className="text-right">{t('common.actions')}</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="text-center py-8">
-                                    <Loader2 className="h-9 sm:h-6 w-9 sm:w-6 animate-spin mx-auto text-muted-foreground" />
-                                </TableCell>
-                            </TableRow>
-                        ) : fleet.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                                    {t('fleetPage.empty')}
-                                </TableCell>
-                            </TableRow>
-                        ) : fleet.map((org) => (
-                            <TableRow key={org.org_id}>
-                                <TableCell>
-                                    {org.online ? (
-                                        <div className="flex items-center gap-2">
-                                            <Wifi className="h-4 w-4 text-status-good" />
-                                            <span className="text-xs font-semibold text-status-good">{t('fleetPage.online')}</span>
-                                        </div>
-                                    ) : (
-                                        <div className="flex items-center gap-2">
-                                            <WifiOff className="h-4 w-4 text-destructive" />
-                                            <span className="text-xs font-semibold text-destructive">{t('fleetPage.offline')}</span>
-                                        </div>
-                                    )}
-                                </TableCell>
-                                <TableCell>
-                                    <div className="font-medium">{org.org_name}</div>
-                                    <div className="text-xs text-muted-foreground">{t('fleetPage.org_id', { id: org.org_id })}</div>
-                                </TableCell>
-                                <TableCell>{org.gateway_count}</TableCell>
-                                <TableCell className="text-sm text-muted-foreground">
-                                    {org.last_ping
-                                        ? new Date(org.last_ping).toLocaleString(i18n.language)
-                                        : '—'}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                    <div className="flex gap-2 justify-end">
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => void handleRestart(org.org_id, org.org_name)}
-                                            disabled={actionLoading && actionOrgId === org.org_id}
-                                        >
-                                            {actionLoading && actionOrgId === org.org_id ? (
-                                                <Loader2 className="h-4 w-4 animate-spin" />
-                                            ) : (
-                                                <RotateCcw className="h-4 w-4" />
-                                            )}
-                                            <span className="ml-1">{t('fleetPage.restart')}</span>
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => {
-                                                setUpdateDialog({ orgId: org.org_id, orgName: org.org_name });
-                                                setUpdateVersion('');
-                                                setUpdateImage('');
-                                            }}
-                                        >
-                                            <Upload className="h-4 w-4" />
-                                            <span className="ml-1">{t('fleetPage.update')}</span>
-                                        </Button>
-                                    </div>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-            </div>
+            {fleet?.length === 0 && (
+                <EmptyState icon={Server} title={t('fleetPage.empty')} description={t('fleetPage.empty_desc')} className="rounded-lg border bg-card" />
+            )}
+            {!!fleet?.length && (
+                <>
+                    <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
+                        <KpiTile label={t('fleetPage.total_orgs')} value={fleet.length} />
+                        <KpiTile label={t('fleetPage.online')} value={count('online')} />
+                        <KpiTile label={t('fleetPage.offline')} value={offline} tone={offline > 0 ? 'critical' : undefined} />
+                        <KpiTile label={t('fleetPage.never')} value={count('never')} />
+                    </KpiGrid>
 
-            {/* OTA Update Dialog */}
-            <Dialog open={!!updateDialog} onOpenChange={() => setUpdateDialog(null)}>
-                <DialogContent>
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('common.organization')}</TableHead>
+                                    <TableHead>{t('fleetPage.col_status')}</TableHead>
+                                    <TableHead>{t('fleetPage.col_last_ping')}</TableHead>
+                                    <TableHead className="text-right">{t('nav.gateways')}</TableHead>
+                                    <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {fleet.map((org) => {
+                                    const state = stateOf(org);
+                                    return (
+                                        <TableRow key={org.org_id}>
+                                            <TableCell>
+                                                <div className="sm:min-w-44">
+                                                    <div className="font-medium">{org.org_name}</div>
+                                                    <div className="text-xs text-muted-foreground">{t('fleetPage.org_id', { id: org.org_id })}</div>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <StatusBadge tone={state === 'online' ? 'good' : state === 'offline' ? 'critical' : 'neutral'}>{t(`fleetPage.st_${state}`)}</StatusBadge>
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap">
+                                                {org.last_ping ? when(org.last_ping) : <span className="text-muted-foreground">–</span>}
+                                            </TableCell>
+                                            <TableCell className="text-right">{org.gateway_count}</TableCell>
+                                            <TableCell className="text-right">
+                                                <RowActions label={org.org_name} actions={[
+                                                    { id: 'update', label: t('fleetPage.update'), icon: Upload, onSelect: () => openUpdate(org), primary: true },
+                                                    { id: 'restart', label: t('fleetPage.restart'), icon: RotateCcw, onSelect: () => void handleRestart(org.org_id, org.org_name), destructive: true, separatorBefore: true, disabled: actionOrgId === org.org_id },
+                                                ]} />
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </>
+            )}
+
+            <Dialog open={!!updateDialog} onOpenChange={(open) => !open && setUpdateDialog(null)}>
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>{t('fleetPage.ota_title', { name: updateDialog?.orgName })}</DialogTitle>
                     </DialogHeader>
-                    <div className="space-y-4 pt-2">
-                        <div className="space-y-2">
-                            <Label>{t('fleetPage.version')} <span className="text-destructive">*</span></Label>
-                            <Input
-                                placeholder={t('fleetPage.version_ph')}
-                                value={updateVersion}
-                                onChange={(e) => setUpdateVersion(e.target.value)}
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>{t('fleetPage.image')}</Label>
-                            <Input
-                                placeholder="ghcr.io/inferis995/openedge-driver-manager:v1.2.0"
-                                value={updateImage}
-                                onChange={(e) => setUpdateImage(e.target.value)}
-                            />
-                            <p className="text-xs text-muted-foreground">
-                                {t('fleetPage.image_hint')}
-                            </p>
-                        </div>
-                        <div className="flex justify-end gap-2">
-                            <Button variant="outline" onClick={() => setUpdateDialog(null)}>{t('common.cancel')}</Button>
-                            <Button
-                                onClick={handleUpdate}
-                                disabled={!updateVersion.trim() || actionLoading}
-                            >
-                                {actionLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                                {t('fleetPage.send_ota')}
-                            </Button>
-                        </div>
+                    <div className="space-y-4">
+                        <Field label={t('fleetPage.version')} htmlFor="fleet-version">
+                            <Input id="fleet-version" placeholder={t('fleetPage.version_ph')} value={updateVersion}
+                                onChange={(e) => setUpdateVersion(e.target.value)} className="font-mono" />
+                        </Field>
+                        <Field label={t('fleetPage.image')} htmlFor="fleet-image" optional hint={t('fleetPage.image_hint')}>
+                            <Input id="fleet-image" placeholder="ghcr.io/inferis995/openedge-driver-manager:v1.2.0" value={updateImage}
+                                onChange={(e) => setUpdateImage(e.target.value)} className="font-mono" />
+                        </Field>
                     </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setUpdateDialog(null)}>{t('common.cancel')}</Button>
+                        <Button onClick={() => void handleUpdate()} disabled={!updateVersion.trim() || sending}>
+                            {sending ? t('fleetPage.sending') : t('fleetPage.send_ota')}
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
-
-            {/* Toast */}
-            {toast && (
-                <div className="fixed bottom-6 right-6 z-50 rounded-lg border bg-card px-4 py-3 shadow-lg text-sm font-medium">
-                    {toast}
-                </div>
-            )}
         </div>
     );
 };

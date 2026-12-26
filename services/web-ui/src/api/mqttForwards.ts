@@ -56,8 +56,8 @@ export const mqttForwardsApi = {
         (await api.post(`/organizations/${orgId}/mqtt-forwards/test`, { ...f, forward_id: forwardId })).data,
 };
 
-// The topic a value of a tag arrives on, at the receiver.
-export function forwardTopicExample(prefix: string): string {
+/** The topic a value of a tag arrives on, at the receiver: `path` names its levels in the reader's language. */
+export function forwardTopicExample(prefix: string, path: string): string {
     const p = prefix.trim().replace(/^\/+|\/+$/g, '');
-    return `${p ? p + '/' : ''}<sito>/<area>/<gateway>/<tag>`;
+    return `${p ? p + '/' : ''}${path}`;
 }

@@ -1,52 +1,44 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2 } from 'lucide-react';
+import { CalendarClock } from '@/components/icons';
 
 import { oeeApi, OEEShiftRow } from '@/api/dashboard';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { AnalysisBar, num, oeeTone, TYPICAL } from './shared';
 
-// OEEShiftMatrix — la matrice "turni × giorni" che la direzione di
-// produzione richiede sempre come prima cosa. Aggregato lato server da
-// /api/oee/by-shift (basato sugli snapshot orari del cron).
-//
-// UX: righe = turni (mattina/pomeriggio/notte ordinati per id),
-//     colonne = giorni (più recente a sinistra),
-//     celle = numero OEE colorato per banda ISO 22400.
-// Click su cella → potrebbe espandere il dettaglio (TODO commit successivo).
+// Shifts down, days across, the most recent day first: the sheet a production
+// manager asks for in the morning. The figures come from the hourly snapshots
+// (/api/oee/by-shift).
 
 interface Props {
-    profileId: number | null; // null = rollup fabbrica
+    profileId: number | null; // null = the whole plant
+    target?: number;
+    picker?: ReactNode;
+    onExport?: () => void;
 }
 
 type Range = '7d' | '30d';
 
-// label = i18n key, resolved with t() at render.
 const RANGE_CFG: Record<Range, { days: number; label: string }> = {
     '7d':  { days: 7,  label: 'oee.range_7d' },
     '30d': { days: 30, label: 'oee.range_30d' },
 };
 
-const bandColor = (v: number): string => {
-    if (v === 0) return 'bg-muted/30 text-muted-foreground';
-    if (v >= 85) return 'bg-status-good/20 text-status-good border-status-good/40';
-    if (v >= 65) return 'bg-status-warning/20 text-status-warning border-status-warning/40';
-    if (v >= 40) return 'bg-status-warning/20 text-status-warning border-status-warning/40';
-    return 'bg-status-critical/20 text-status-critical border-status-critical/40';
-};
+const formatDayLabel = (iso: string, lang: string): string =>
+    new Date(iso).toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'numeric' });
 
-const formatDayLabel = (iso: string, lang: string): string => {
-    const d = new Date(iso);
-    return d.toLocaleDateString(lang, { day: '2-digit', month: '2-digit' });
-};
-
-export const OEEShiftMatrix = ({ profileId }: Props) => {
+export const OEEShiftMatrix = ({ profileId, target, picker, onExport }: Props) => {
     const { t, i18n } = useTranslation();
+    const lang = i18n.language;
     const [range, setRange] = useState<Range>('7d');
     const cfg = RANGE_CFG[range];
 
-    const { data, isLoading, isError } = useQuery({
+    const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ['oee-by-shift', profileId, range],
         // Window computed at fetch time: reading the clock during render is impure.
         queryFn: () => {
@@ -59,118 +51,68 @@ export const OEEShiftMatrix = ({ profileId }: Props) => {
         },
     });
 
-    // Trasformazione: { shift_id → { shift_name, byDate: {date → row} } }.
     const { shifts, dates } = useMemo(() => {
-        if (!data || data.length === 0) return { shifts: [], dates: [] };
         const shiftMap = new Map<number, { id: number; name: string; byDate: Map<string, OEEShiftRow> }>();
         const dateSet = new Set<string>();
-        for (const r of data) {
+        for (const r of data ?? []) {
             dateSet.add(r.date);
-            if (!shiftMap.has(r.shift_id)) {
-                shiftMap.set(r.shift_id, { id: r.shift_id, name: r.shift_name, byDate: new Map() });
-            }
-            let shift = shiftMap.get(r.shift_id);
-            if (!shift) {
-                shift = { id: r.shift_id, name: r.shift_name, byDate: new Map() };
-                shiftMap.set(r.shift_id, shift);
-            }
+            const shift = shiftMap.get(r.shift_id) ?? { id: r.shift_id, name: r.shift_name, byDate: new Map<string, OEEShiftRow>() };
+            shiftMap.set(r.shift_id, shift);
             shift.byDate.set(r.date, r);
         }
         return {
             shifts: Array.from(shiftMap.values()).sort((a, b) => a.id - b.id),
-            // Date ordinate dalla più recente alla più vecchia (visivo).
             dates: Array.from(dateSet).sort().reverse(),
         };
     }, [data]);
 
+    const detail = (r: OEEShiftRow) => t('oee.shift_cell', {
+        oee: num(r.oee, lang, 1), a: num(r.availability, lang), p: num(r.performance, lang), q: num(r.quality, lang), h: num(r.hours, lang),
+    });
+
     return (
-        <Card>
-            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-                <CardTitle className="text-sm font-semibold text-muted-foreground">
-                    {t('oee.shift_matrix_title')}
-                </CardTitle>
-                <div className="flex items-center gap-1">
-                    {(Object.keys(RANGE_CFG) as Range[]).map((r) => (
-                        <Button
-                            key={r}
-                            size="sm"
-                            variant={r === range ? 'default' : 'outline'}
-                            onClick={() => setRange(r)}
-                            className="h-9 sm:h-7 px-2 text-xs"
-                        >
-                            {t(RANGE_CFG[r].label)}
-                        </Button>
-                    ))}
-                </div>
-            </CardHeader>
-            <CardContent>
-                {isLoading ? (
-                    <div className="flex items-center justify-center h-48 text-muted-foreground">
-                        <Loader2 className="animate-spin" /> &nbsp; {t('common.loading')}
-                    </div>
-                ) : isError ? (
-                    <div className="h-48 flex items-center justify-center text-sm text-status-critical">
-                        {t('oee.shift_matrix_error')}
-                    </div>
-                ) : shifts.length === 0 ? (
-                    <div className="py-12 text-center text-sm text-muted-foreground">
-                        {t('oee.shift_matrix_empty')}
-                        <ul className="text-xs mt-2 inline-block text-left">
-                            <li>• {t('oee.shift_matrix_check_shifts')}</li>
-                            <li>• {t('oee.shift_matrix_check_cron')}</li>
-                            <li>• {t('oee.shift_matrix_check_profile')} <code>respect_shifts</code></li>
-                        </ul>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm border-collapse">
-                            <thead>
-                                <tr>
-                                    <th className="text-left text-xs font-semibold text-muted-foreground p-2 border-b">{t('oee.shift')}</th>
-                                    {dates.map((d) => (
-                                        <th key={d} className="text-center text-xs font-medium text-muted-foreground p-2 border-b min-w-[60px]">
-                                            {formatDayLabel(d, i18n.language)}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {shifts.map((s) => (
-                                    <tr key={s.id}>
-                                        <td className="p-2 text-xs font-semibold border-b">
-                                            {s.name}
-                                        </td>
-                                        {dates.map((d) => {
-                                            const row = s.byDate.get(d);
-                                            const v = row?.oee ?? 0;
-                                            return (
-                                                <td
-                                                    key={d}
-                                                    className={`p-1 border-b text-center`}
-                                                    title={row
-                                                        ? `OEE ${v.toFixed(1)}% — A ${row.availability.toFixed(0)}% P ${row.performance.toFixed(0)}% Q ${row.quality.toFixed(0)}% (${row.hours}h)`
-                                                        : '—'}
-                                                >
-                                                    {row ? (
-                                                        <div className={`rounded border px-2 py-1.5 ${bandColor(v)}`}>
-                                                            <span className="font-mono font-bold text-sm">{v.toFixed(0)}</span>
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-muted-foreground">—</span>
-                                                    )}
-                                                </td>
-                                            );
-                                        })}
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                        <p className="text-[11px] text-muted-foreground mt-3">
-                            {t('oee.shift_matrix_legend')}
-                        </p>
-                    </div>
-                )}
-            </CardContent>
-        </Card>
+        <div className="space-y-4">
+            <AnalysisBar picker={picker} range={range} onRange={setRange} onExport={onExport}
+                ranges={(Object.keys(RANGE_CFG) as Range[]).map((r) => ({ value: r, label: t(RANGE_CFG[r].label) }))}
+                help={t('oeeProfiles.by_shift_hint')} />
+            {isLoading ? <PageSkeleton variant="table" rows={3} />
+                : isError ? <ErrorState title={t('oee.shift_matrix_error')} error={error} onRetry={() => void refetch()} />
+                    : shifts.length === 0 ? (
+                        <Card><EmptyState icon={CalendarClock} title={t('oee.shift_matrix_empty')} description={t('oee.shift_matrix_check')} /></Card>
+                    ) : (
+                        <>
+                            <Card className="overflow-hidden">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="sticky left-0 bg-muted">{t('oee.shift')}</TableHead>
+                                            {dates.map((d) => <TableHead key={d} className="whitespace-nowrap text-right">{formatDayLabel(d, lang)}</TableHead>)}
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {shifts.map((s) => (
+                                            <TableRow key={s.id}>
+                                                <TableCell className="sticky left-0 whitespace-nowrap bg-card font-medium">{s.name}</TableCell>
+                                                {dates.map((d) => {
+                                                    const row = s.byDate.get(d);
+                                                    if (!row) return <TableCell key={d} className="text-right text-muted-foreground">–</TableCell>;
+                                                    const low = oeeTone(row.oee, target) === 'warning';
+                                                    return (
+                                                        <TableCell key={d} className="text-right" title={detail(row)}>
+                                                            <span className={cn('rounded-sm px-1.5 py-0.5 text-base', low ? 'bg-status-warning/12 font-semibold text-status-warning' : 'font-medium')}>
+                                                                {num(row.oee, lang)}
+                                                            </span>
+                                                        </TableCell>
+                                                    );
+                                                })}
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </Card>
+                            <p className="text-sm text-muted-foreground">{t('oee.shift_matrix_legend', { target: target || TYPICAL })}</p>
+                        </>
+                    )}
+        </div>
     );
 };

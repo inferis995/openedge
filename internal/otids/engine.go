@@ -510,7 +510,7 @@ func Evaluate(b *otwire.Batch, e *Env) ([]Learn, []Candidate) {
 		}
 		id, zone, name := e.asset(ev.IP)
 		addCand(Candidate{Kind: KindIPConflict, Severity: "high", Key: KindIPConflict + "|" + ev.IP, SrcIP: ev.IP, SrcAsset: id, SrcZone: zone,
-			Title: "Indirizzo conteso da più MAC (possibile ARP spoofing): " + label(ev.IP, name) + " — " + strings.Join(ev.MACs, ", "),
+			Title: "Indirizzo conteso da più MAC (possibile ARP spoofing): " + label(ev.IP, name) + ": " + strings.Join(ev.MACs, ", "),
 			First: ev.At, Last: ev.At, Count: 1, Evidence: map[string]interface{}{"macs": ev.MACs, "detail": ev.Detail}})
 	}
 

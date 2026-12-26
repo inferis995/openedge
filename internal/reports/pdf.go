@@ -9,27 +9,41 @@ import (
 	"github.com/signintech/gopdf"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/sfnt"
+
+	"github.com/ralph/industrial-edge-middleware/internal/brand"
 )
 
 // The PDF is drawn with signintech/gopdf (MIT, pure Go, no CGO and no
-// headless browser in the container) using the Go fonts, which ship inside
-// golang.org/x/image under a BSD license and cover every Latin accent. The
+// headless browser in the container), in the letters of the web interface:
+// Sofia Sans (OFL, internal/brand), with figures of one width. It has every Latin
+// accent but no Greek and few mathematical signs: a text with one of those is
+// written whole in the Go fonts, which ship inside golang.org/x/image. The
 // charts are vector drawings made of lines and rectangles: they scale when
 // printed and add almost nothing to the file.
+
+// sofia tells which letters the font has.
+var sofia = func() *sfnt.Font {
+	f, err := sfnt.Parse(brand.SofiaSansRegular)
+	if err != nil {
+		panic("reports: embedded font: " + err.Error())
+	}
+	return f
+}()
 
 const (
 	pdfMargin   = 40.0
 	pdfFooter   = 24.0
-	fontRegular = "go"
-	fontBold    = "go-bold"
+	fontRegular = "sofia"
+	fontBold    = "sofia-semibold"
+	fontOther   = "go" // and "go-bold": the letters Sofia Sans does not have
 )
 
-// Palette for chart series: distinct in hue and in lightness, so a
-// printout in grey still tells them apart.
+// The series of a chart: the six colors of the web interface in their order,
+// told apart also by who does not see red or green, then the same six lighter.
 var palette = [][3]uint8{
-	{37, 99, 235}, {234, 88, 12}, {22, 163, 74}, {147, 51, 234}, {220, 38, 38},
-	{8, 145, 178}, {202, 138, 4}, {219, 39, 119}, {71, 85, 105}, {101, 163, 13},
-	{124, 58, 237}, {190, 18, 60},
+	{0, 116, 185}, {213, 113, 19}, {0, 166, 146}, {100, 57, 157}, {131, 90, 0}, {175, 70, 135},
+	{122, 180, 219}, {234, 178, 130}, {120, 206, 195}, {173, 149, 203}, {190, 167, 120}, {213, 157, 192},
 }
 
 type pdfWriter struct {
@@ -37,10 +51,13 @@ type pdfWriter struct {
 	doc  *Document
 	w, h float64 // page size
 	y    float64
+
+	bold bool // the weight and size asked for last (font)
+	size float64
 }
 
-// RenderPDF draws the document as a PDF.
-func RenderPDF(doc *Document) ([]byte, error) {
+// newPDFWriter opens the document on its first, empty page.
+func newPDFWriter(doc *Document) (*pdfWriter, error) {
 	pdf := &gopdf.GoPdf{}
 	size := *gopdf.PageSizeA4
 	if doc.Landscape {
@@ -48,15 +65,26 @@ func RenderPDF(doc *Document) ([]byte, error) {
 	}
 	pdf.Start(gopdf.Config{PageSize: size})
 	pdf.SetInfo(gopdf.PdfInfo{Title: doc.Title, Author: doc.Organization, Creator: "OpenEdge", Producer: "OpenEdge", CreationDate: doc.GeneratedAt})
-	if err := pdf.AddTTFFontData(fontRegular, goregular.TTF); err != nil {
-		return nil, fmt.Errorf("pdf font: %w", err)
-	}
-	if err := pdf.AddTTFFontData(fontBold, gobold.TTF); err != nil {
-		return nil, fmt.Errorf("pdf font: %w", err)
+	for _, f := range []struct {
+		name string
+		ttf  []byte
+	}{{fontRegular, brand.SofiaSansRegular}, {fontBold, brand.SofiaSansSemiBold}, {fontOther, goregular.TTF}, {fontOther + "-bold", gobold.TTF}} {
+		if err := pdf.AddTTFFontData(f.name, f.ttf); err != nil {
+			return nil, fmt.Errorf("pdf font: %w", err)
+		}
 	}
 	p := &pdfWriter{pdf: pdf, doc: doc, w: size.W, h: size.H}
 	pdf.AddPage()
 	p.y = pdfMargin
+	return p, nil
+}
+
+// RenderPDF draws the document as a PDF.
+func RenderPDF(doc *Document) ([]byte, error) {
+	p, err := newPDFWriter(doc)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.header(); err != nil {
 		return nil, err
 	}
@@ -67,26 +95,71 @@ func RenderPDF(doc *Document) ([]byte, error) {
 	}
 	p.footers()
 	var buf bytes.Buffer
-	if _, err := pdf.WriteTo(&buf); err != nil {
+	if _, err := p.pdf.WriteTo(&buf); err != nil {
 		return nil, fmt.Errorf("pdf: %w", err)
 	}
 	return buf.Bytes(), nil
 }
 
 func (p *pdfWriter) font(bold bool, size float64) {
-	name := fontRegular
-	if bold {
+	p.bold, p.size = bold, size
+	p.fontFor("")
+}
+
+// fontFor selects the font that has every letter of s, at the weight and size
+// asked for last. Sofia Sans is drawn small on its body: it takes a tenth more.
+func (p *pdfWriter) fontFor(s string) {
+	name, size := fontRegular, p.size*1.1
+	if p.bold {
 		name = fontBold
 	}
+	if !hasLetters(s) {
+		name, size = fontOther, p.size
+		if p.bold {
+			name += "-bold"
+		}
+	}
 	_ = p.pdf.SetFont(name, "", size)
+}
+
+func hasLetters(s string) bool {
+	var buf sfnt.Buffer
+	for _, r := range s {
+		if r < 0x7f { // the font has all of ASCII
+			continue
+		}
+		if i, err := sofia.GlyphIndex(&buf, r); err != nil || i == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// split wraps s, a paragraph of whole, to a width, in the font whole is
+// written in: its lines are then drawn with textOf.
+func (p *pdfWriter) split(s, whole string, width float64) []string {
+	p.fontFor(whole)
+	// The library never ends on a letter wider than the line.
+	for _, r := range s {
+		if w, err := p.pdf.MeasureTextWidth(string(r)); err == nil && w > width {
+			return []string{s}
+		}
+	}
+	lines, err := p.pdf.SplitTextWithWordWrap(s, width)
+	if err != nil || len(lines) == 0 {
+		return []string{s}
+	}
+	return lines
 }
 
 func (p *pdfWriter) color(c [3]uint8) { p.pdf.SetTextColor(c[0], c[1], c[2]) }
 
 var (
-	ink   = [3]uint8{24, 24, 27}
-	muted = [3]uint8{113, 113, 122}
-	rule  = [3]uint8{228, 228, 231}
+	ink   = [3]uint8{27, 35, 40}
+	muted = [3]uint8{84, 94, 100}
+	rule  = [3]uint8{206, 212, 211}
+	faint = [3]uint8{232, 235, 234} // between the rows of a table
+	band  = [3]uint8{241, 243, 242} // behind the names of the columns
 )
 
 func (p *pdfWriter) contentWidth() float64 { return p.w - 2*pdfMargin }
@@ -101,6 +174,13 @@ func (p *pdfWriter) ensure(h float64) {
 
 // text writes one line at (x, y), cut with an ellipsis to fit width.
 func (p *pdfWriter) text(x, y, width float64, s string, align int) {
+	p.textOf(x, y, width, s, s, align)
+}
+
+// textOf is text for a line of a longer one: every line of a paragraph is in
+// the font the whole of it asks for, the one it was wrapped in.
+func (p *pdfWriter) textOf(x, y, width float64, s, whole string, align int) {
+	p.fontFor(whole)
 	s = p.fit(s, width)
 	p.pdf.SetXY(x, y)
 	_ = p.pdf.CellWithOption(&gopdf.Rect{W: width, H: 12}, s, gopdf.CellOption{Align: align | gopdf.Top})
@@ -142,7 +222,7 @@ func (p *pdfWriter) header() error {
 		}
 	}
 	width := p.contentWidth() - logoW
-	p.font(true, 18)
+	p.font(true, 19)
 	p.color(ink)
 	p.text(pdfMargin, top, width, p.doc.Title, gopdf.Left)
 	p.y = top + 24
@@ -156,7 +236,7 @@ func (p *pdfWriter) header() error {
 		line = append(line, p.doc.Site)
 	}
 	if len(line) > 0 {
-		p.text(pdfMargin, p.y, width, strings.Join(line, " · "), gopdf.Left)
+		p.text(pdfMargin, p.y, width, strings.Join(line, ", "), gopdf.Left)
 		p.y += 14
 	}
 	if p.doc.Subtitle != "" {
@@ -176,7 +256,7 @@ func (p *pdfWriter) header() error {
 		p.y += 15
 		p.font(false, 8)
 		p.color(muted)
-		p.text(pdfMargin, p.y, width, fmt.Sprintf("%s %s – %s (%s) · %s %s",
+		p.text(pdfMargin, p.y, width, fmt.Sprintf("%s %s – %s (%s), %s %s",
 			p.doc.word("Dal", "From"), p.doc.From.Format("02/01/2006 15:04"), p.doc.To.Format("02/01/2006 15:04"), p.doc.Zone,
 			p.doc.word("generato il", "generated"), p.doc.GeneratedAt.Format("02/01/2006 15:04")), gopdf.Left)
 		p.y += 14
@@ -258,13 +338,9 @@ func (p *pdfWriter) paragraphs(text string) {
 	p.font(false, 10)
 	p.color(ink)
 	for _, para := range strings.Split(text, "\n") {
-		lines, err := p.pdf.SplitTextWithWordWrap(para, p.contentWidth())
-		if err != nil || len(lines) == 0 {
-			lines = []string{para}
-		}
-		for _, l := range lines {
+		for _, l := range p.split(para, para, p.contentWidth()) {
 			p.ensure(14)
-			p.text(pdfMargin, p.y, p.contentWidth(), l, gopdf.Left)
+			p.textOf(pdfMargin, p.y, p.contentWidth(), l, para, gopdf.Left)
 			p.y += 13
 		}
 	}
@@ -348,7 +424,9 @@ func numericColumns(t *Table) []bool {
 	return numeric
 }
 
-func (p *pdfWriter) row(cells []string, widths []float64, numeric []bool, rowH float64) {
+// row writes a line of cells; whole holds the full texts, of which cells may
+// be one line each.
+func (p *pdfWriter) row(cells, whole []string, widths []float64, numeric []bool, rowH float64) {
 	x := pdfMargin
 	for i, c := range cells {
 		if i >= len(widths) {
@@ -358,7 +436,7 @@ func (p *pdfWriter) row(cells []string, widths []float64, numeric []bool, rowH f
 		if numeric[i] {
 			align = gopdf.Right
 		}
-		p.text(x+2, p.y+2, widths[i]-4, c, align)
+		p.textOf(x+4, p.y+2, widths[i]-8, c, whole[i], align)
 		x += widths[i]
 	}
 	p.y += rowH
@@ -374,7 +452,7 @@ func (p *pdfWriter) table(t *Table) {
 	if t.Caption != "" {
 		p.ensure(36)
 		p.font(true, 9)
-		p.color(muted)
+		p.color(ink)
 		p.text(pdfMargin, p.y, p.contentWidth(), t.Caption, gopdf.Left)
 		p.y += 13
 	}
@@ -386,12 +464,24 @@ func (p *pdfWriter) table(t *Table) {
 	widths := p.fittedWidths(columnWidths(cw, t), t, size)
 	numeric := numericColumns(t)
 	rowH := size + 6
+	p.font(true, size)
+	headLines := p.headerLines(t.Columns, widths)
 	drawHeader := func() {
 		p.font(true, size)
-		p.color(muted)
-		p.row(t.Columns, widths, numeric, rowH)
+		h := rowH + float64(len(headLines)-1)*(size+3)
+		p.pdf.SetFillColor(band[0], band[1], band[2])
+		p.pdf.RectFromUpperLeftWithStyle(pdfMargin, p.y-1, cw, h, "F")
+		p.color(ink)
+		top := p.y
+		for i, l := range headLines {
+			p.y = top + float64(i)*(size+3)
+			p.row(l, t.Columns, widths, numeric, 0)
+		}
+		p.y = top + h
+		p.pdf.SetLineWidth(0.8)
 		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
 		p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
+		p.pdf.SetLineWidth(0.5)
 	}
 	p.ensure(rowH * 2)
 	drawHeader()
@@ -409,15 +499,32 @@ func (p *pdfWriter) table(t *Table) {
 		}
 		if t.Wrap {
 			p.wrappedRow(cells, widths, size, drawHeader)
-			p.pdf.SetStrokeColor(244, 244, 245)
+			p.pdf.SetStrokeColor(faint[0], faint[1], faint[2])
 			p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
 			continue
 		}
-		p.row(cells, widths, numeric, rowH)
-		p.pdf.SetStrokeColor(244, 244, 245)
+		p.row(cells, cells, widths, numeric, rowH)
+		p.pdf.SetStrokeColor(faint[0], faint[1], faint[2])
 		p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
 	}
 	p.y += 10
+}
+
+// headerLines breaks the names of the columns that do not fit into two lines:
+// cut short, "Consumption F1" and "Consumption F2" are the same name.
+func (p *pdfWriter) headerLines(names []string, widths []float64) [][]string {
+	out := [][]string{make([]string, len(names))}
+	for i, name := range names {
+		ls := p.split(name, name, math.Max(widths[i]-8, 8))
+		if len(ls) > 1 && len(out) == 1 {
+			out = append(out, make([]string, len(names)))
+		}
+		out[0][i] = strings.TrimSpace(ls[0])
+		if len(ls) > 1 {
+			out[1][i] = strings.TrimSpace(strings.Join(ls[1:], " "))
+		}
+	}
+	return out
 }
 
 // wrappedRow writes a row whose cells wrap, at most six lines each; the
@@ -432,11 +539,7 @@ func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, h
 		}
 		var ls []string
 		for _, para := range strings.Split(c, "\n") {
-			l, err := p.pdf.SplitTextWithWordWrap(para, math.Max(widths[i]-4, 8))
-			if err != nil || len(l) == 0 {
-				l = []string{para}
-			}
-			ls = append(ls, l...)
+			ls = append(ls, p.split(para, c, math.Max(widths[i]-8, 8))...)
 		}
 		if len(ls) > 6 {
 			ls = append(ls[:5], ls[5]+"…")
@@ -455,7 +558,7 @@ func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, h
 	x := pdfMargin
 	for i := range lines {
 		for j, l := range lines[i] {
-			p.text(x+2, p.y+2+float64(j)*lineH, widths[i]-4, l, gopdf.Left)
+			p.textOf(x+4, p.y+2+float64(j)*lineH, widths[i]-8, l, cells[i], gopdf.Left)
 		}
 		x += widths[i]
 	}
@@ -546,6 +649,8 @@ func (p *pdfWriter) radar(c *Chart) {
 	p.legend(c)
 }
 
+// tiles writes the figures of a section as strips of gauges, divided by thin
+// lines: the look they have on the screen.
 func (p *pdfWriter) tiles(tiles []TileValue) {
 	if len(tiles) == 0 {
 		return
@@ -554,38 +659,44 @@ func (p *pdfWriter) tiles(tiles []TileValue) {
 	if p.doc.Landscape {
 		cols = 5
 	}
-	gap := 8.0
-	tw := (p.contentWidth() - gap*float64(cols-1)) / float64(cols)
-	th := 52.0
-	for i := range tiles {
-		t := &tiles[i]
-		c := i % cols
-		if c == 0 {
-			if i > 0 {
-				p.y += th + gap
-			}
-			p.ensure(th + 4)
-		}
-		x := pdfMargin + float64(c)*(tw+gap)
+	cols = min(cols, len(tiles))
+	tw := p.contentWidth() / float64(cols)
+	th := 46.0
+	p.pdf.SetLineWidth(0.8)
+	for from := 0; from < len(tiles); from += cols {
+		p.ensure(th + 4)
+		line := tiles[from:min(from+cols, len(tiles))]
 		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
-		p.pdf.SetLineWidth(1)
-		_ = p.pdf.Rectangle(x, p.y, x+tw, p.y+th, "D", 4, 6)
-		label := t.Label
-		if t.Band != "" {
-			label += " (" + t.Band + ")"
+		if from == 0 || p.y == pdfMargin {
+			p.pdf.Line(pdfMargin, p.y, pdfMargin+p.contentWidth(), p.y)
 		}
-		p.font(false, 8)
-		p.color(muted)
-		p.text(x+8, p.y+7, tw-16, strings.ToUpper(label), gopdf.Left)
-		p.font(true, 16)
-		p.color(ink)
-		v := t.Value
-		if t.Unit != "" && t.Num != nil {
-			v += " " + t.Unit
+		p.pdf.Line(pdfMargin, p.y+th, pdfMargin+p.contentWidth(), p.y+th)
+		for i := range line {
+			t := &line[i]
+			x := pdfMargin + float64(i)*tw
+			pad := 0.0
+			if i > 0 {
+				pad = 10
+				p.pdf.Line(x, p.y+8, x, p.y+th-8)
+			}
+			label := t.Label
+			if t.Band != "" {
+				label += " (" + t.Band + ")"
+			}
+			p.font(false, 8)
+			p.color(muted)
+			p.text(x+pad, p.y+7, tw-pad-8, label, gopdf.Left)
+			p.font(true, 16)
+			p.color(ink)
+			v := t.Value
+			if t.Unit != "" && t.Num != nil {
+				v += " " + t.Unit
+			}
+			p.text(x+pad, p.y+20, tw-pad-8, v, gopdf.Left)
 		}
-		p.text(x+8, p.y+24, tw-16, v, gopdf.Left)
+		p.y += th
 	}
-	p.y += th + 14
+	p.y += 14
 }
 
 // chartRange is the span of the values (a stacked bar adds them up); ok is
@@ -658,7 +769,7 @@ func (p *pdfWriter) chart(c *Chart) {
 		p.lines(c, pl)
 	}
 	p.pdf.SetLineWidth(0.8)
-	p.pdf.SetStrokeColor(161, 161, 170)
+	p.pdf.SetStrokeColor(muted[0], muted[1], muted[2])
 	p.pdf.Line(pl.left, pl.bottom, pl.right, pl.bottom)
 	p.y = pl.bottom + 20
 	p.legend(c)
@@ -805,9 +916,9 @@ func (p *pdfWriter) footers() {
 		p.font(false, 7)
 		p.color(muted)
 		y := p.h - pdfMargin + 6
-		left := "OpenEdge · " + p.doc.Title
+		left := "OpenEdge, " + p.doc.Title
 		if p.doc.Organization != "" {
-			left += " · " + p.doc.Organization
+			left += ", " + p.doc.Organization
 		}
 		p.text(pdfMargin, y, p.contentWidth()*0.7, left, gopdf.Left)
 		p.text(pdfMargin, y, p.contentWidth(), fmt.Sprintf(p.doc.word("Pagina %d di %d", "Page %d of %d"), i, total), gopdf.Right)

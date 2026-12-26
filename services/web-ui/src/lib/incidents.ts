@@ -168,7 +168,7 @@ export function fromLocalInput(v: string): string | undefined {
 /** The draft as plain text, to paste into the authority's form. */
 export function draftText(d: { stage_name: string; number: string; reference: string; entity: { label: string; value: string }[];
     fields: { label: string; value: string }[] }): string {
-    const lines = [`${d.stage_name} — ${d.number}`, d.reference, ''];
-    for (const f of [...d.entity, ...d.fields]) lines.push(`${f.label}: ${f.value || '—'}`);
+    const lines = [`${d.stage_name}, ${d.number}`, d.reference, ''];
+    for (const f of [...d.entity, ...d.fields]) lines.push(`${f.label}: ${f.value || '–'}`);
     return lines.join('\n');
 }

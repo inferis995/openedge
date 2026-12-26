@@ -6,6 +6,7 @@ import i18n from '@/i18n';
 import { batchApi, type Batch, type PhaseRun, type Procedure } from '@/api/batch';
 import { changeValue, groupChanges, groupPhases, keyOf, move, newUnitProcedure, orderedCommands, stagesOf, timerProgress } from '@/lib/batch';
 import { BatchStateBadge, CommandBar, ConfirmDialog, ProcedureView } from './BatchParts';
+import { problemText } from './text';
 
 const phase = (key: string, seq: number, state: PhaseRun['state'], extra: Partial<PhaseRun> = {}): PhaseRun => ({
     id: seq, key, name: key.toUpperCase(), up_key: 'up1', up_name: 'Reattore', op_key: seq < 3 ? 'prep' : 'keep', op_name: seq < 3 ? 'Preparazione' : 'Mantenimento',
@@ -34,6 +35,19 @@ describe('batch logic', () => {
         expect(orderedCommands(['abort', 'hold', 'stop', 'pause'])).toEqual(['hold', 'pause', 'stop', 'abort']);
         expect(orderedCommands(['restart', 'abort', 'stop'])).toEqual(['restart', 'stop', 'abort']);
         expect(orderedCommands([])).toEqual([]);
+    });
+
+    it('says in the language of the page what a recipe still needs', async () => {
+        await i18n.changeLanguage('it');
+        const say = (s: string) => problemText(i18n.t, s);
+        expect(say('the procedure needs at least one unit procedure')).toBe('Aggiungi almeno una procedura di unità');
+        expect(say('unit procedure 1: an equipment class is required')).toBe('Procedura di unità 1: scegli la classe di apparecchiature');
+        expect(say('unit procedure 1, operation 2, phase 3, on_hold 1: the equipment class has no tag "temp"'))
+            .toBe('Procedura di unità 1, operazione 2, fase 3, valore alla sospensione 1: la classe di apparecchiature non ha il tag «temp»');
+        expect(say('formula parameter 2 (acqua): min above max')).toBe('Parametro 2 della formula: il minimo è più alto del massimo');
+        // Not known here: as the server wrote it.
+        expect(say('unit procedure 1: something new')).toBe('unit procedure 1: something new');
+        expect(say('at most 500 phases')).toBe('at most 500 phases');
     });
 
     it('groups phases into unit procedures and operations, parallel ones in one stage', () => {
@@ -70,7 +84,7 @@ describe('batch logic', () => {
             { path: 'procedure.formula.temp.max', kind: 'changed', from: 90, to: 95 }]);
         expect(Object.keys(g)).toEqual(['batch_size', 'formula']);
         expect(changeValue({ a: 1 })).toBe('{"a":1}');
-        expect(changeValue(undefined)).toBe('—');
+        expect(changeValue(undefined)).toBe('–');
     });
 });
 

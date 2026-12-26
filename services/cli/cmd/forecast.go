@@ -167,7 +167,7 @@ func filterForecastOverview(rows []forecastRowOut, status, site string) []foreca
 
 func fmtNum(p *float64) string {
 	if p == nil {
-		return "—"
+		return "–"
 	}
 	return strconv.FormatFloat(*p, 'g', 4, 64)
 }
@@ -188,11 +188,11 @@ func runForecastList(_ *cobra.Command, _ []string) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, ColorBold+"ID\tTAG\tWHERE\tKIND\tSTATUS\tSKILL\tEXPECTED\tRISK"+ColorReset)
 	for _, r := range rows {
-		expected := "—"
+		expected := "–"
 		if r.Status == "ok" && r.End != nil {
 			expected = fmt.Sprintf("%s %s (%s–%s) in %d h", fmtNum(r.End.Q50), r.Unit, fmtNum(r.End.Q10), fmtNum(r.End.Q90), r.HorizonHours)
 		}
-		risk := "—"
+		risk := "–"
 		if len(r.Risks) > 0 {
 			k := r.Risks[0]
 			risk = fmt.Sprintf("%s %s %g at %s", k.Likelihood, k.Type, k.Threshold, k.At)
@@ -209,7 +209,7 @@ func runForecastList(_ *cobra.Command, _ []string) {
 
 func orDash(s string) string {
 	if s == "" {
-		return "—"
+		return "–"
 	}
 	return s
 }

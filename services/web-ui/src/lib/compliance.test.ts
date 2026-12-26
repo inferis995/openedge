@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { limitsText, parseReading, withinLimits } from './haccp';
+import { parseReading, withinLimits } from './haccp';
 import { RETRY_CODES, useSignatureStore, withSignature } from './signature';
 
 describe('HACCP helpers', () => {
-    it('writes the critical limits as an inspector reads them', () => {
-        expect(limitsText({ limit_max: 4, unit: '°C' })).toBe('≤ 4 °C');
-        expect(limitsText({ limit_min: 75, unit: '°C' })).toBe('≥ 75 °C');
-        expect(limitsText({ limit_min: 0, limit_max: 4, unit: '°C' })).toBe('0 … 4 °C');
-        expect(limitsText({})).toBe('');
-    });
     it('keeps a value on the limit within it', () => {
         expect(withinLimits({ limit_max: 4 }, 4)).toBe(true);
         expect(withinLimits({ limit_max: 4 }, 4.01)).toBe(false);
