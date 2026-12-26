@@ -197,14 +197,16 @@
       "edit_baseline": "Edit baseline",
       "model_variables": "Variables of the model",
       "train_period": "Reference period",
-      "report_hint": "From this day on, measured is compared with expected.",
+      "report_hint": "From this day on, measured is compared with expected. If left empty, from the day after the reference period.",
       "compared_from": "compared from {{day}}",
       "model_ok": "Baseline saved, model accepted",
       "model_not_ok": "Baseline saved, model not accepted",
       "on_days_one": "on {{count}} day",
       "on_days_other": "on {{count}} days",
       "quality_help": "R² and CV(RMSE) say how reliable the model is.",
-      "need_report": "It cannot come before the reference period."
+      "need_report": "It cannot come before the reference period.",
+      "need_shorter": "Three years at most.",
+      "need_fewer": "Six variables at most."
     },
     "other_days": "Other days",
     "to_day": "to",

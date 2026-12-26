@@ -84,8 +84,12 @@ function BaselineDialog({ initial, meters, vars, onSave, onClose }: {
     const need = t('energy.settings.need_day');
     const errors = {
         name: !bl.name.trim() && t('energy.settings.need_name'), meters: bl.meter_ids.length === 0 && t('energy.settings.need_meter'),
-        from: !bl.train_from && need, to: bl.train_to ? bl.train_to <= bl.train_from && t('energy.settings.need_order') : need,
-        report: bl.report_from ? bl.report_from < bl.train_from && t('energy.settings.need_report') : need,
+        vars: bl.variable_ids.length > 6 && t('energy.settings.need_fewer'),
+        from: !bl.train_from && need,
+        to: !bl.train_to ? need : bl.train_to <= bl.train_from ? t('energy.settings.need_order')
+            : !!bl.train_from && bl.train_to > addDays(bl.train_from, 3 * 366) && t('energy.settings.need_shorter'),
+        // Left empty, the server takes the day after the reference period.
+        report: !!bl.report_from && bl.report_from < bl.train_from && t('energy.settings.need_report'),
     };
     const save = () => {
         setTried(true);
@@ -102,7 +106,7 @@ function BaselineDialog({ initial, meters, vars, onSave, onClose }: {
                     <Field label={t('energy.settings.enpi_meters')} error={tried && errors.meters} className="sm:col-span-2">
                         <CheckList items={items} value={bl.meter_ids} onChange={(ids) => setBl({ ...bl, meter_ids: ids })} label={t('energy.settings.enpi_meters')} empty={t('vx.energy.no_meters')} />
                     </Field>
-                    <Field label={t('energy.settings.model_variables')} className="sm:col-span-2">
+                    <Field label={t('energy.settings.model_variables')} error={tried && errors.vars} className="sm:col-span-2">
                         <CheckList items={vars.map((v) => ({ id: v.id as number, name: v.name, note: v.unit }))} value={bl.variable_ids} onChange={(ids) => setBl({ ...bl, variable_ids: ids })}
                             label={t('energy.settings.variables')} empty={t('energy.settings.no_variables')} />
                     </Field>
@@ -115,7 +119,7 @@ function BaselineDialog({ initial, meters, vars, onSave, onClose }: {
                     <Field label={t('energy.settings.train_to')} htmlFor="bl-to" error={tried && errors.to}>
                         <Input id="bl-to" type="date" value={bl.train_to ? addDays(bl.train_to, -1) : ''} onChange={(e) => setBl({ ...bl, train_to: e.target.value ? addDays(e.target.value, 1) : '' })} />
                     </Field>
-                    <Field label={t('energy.settings.report_from')} htmlFor="bl-report" error={tried && errors.report} hint={t('energy.settings.report_hint')}>
+                    <Field label={t('energy.settings.report_from')} htmlFor="bl-report" optional error={tried && errors.report} hint={t('energy.settings.report_hint')}>
                         <Input id="bl-report" type="date" value={bl.report_from} onChange={(e) => setBl({ ...bl, report_from: e.target.value })} />
                     </Field>
                 </FieldGroup>

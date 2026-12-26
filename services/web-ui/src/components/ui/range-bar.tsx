@@ -55,7 +55,7 @@ export function MiniColumns({ items, max, target, format = String, height = 72, 
                 )}
                 {items.map((i) => (
                     <div key={i.key} title={i.title} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-                        <span className={cn('h-[18px] text-xs leading-[18px]', i.value ? 'text-foreground' : 'text-muted-foreground')}>
+                        <span className={cn('relative h-[18px] bg-card px-0.5 text-xs leading-[18px]', i.value ? 'text-foreground' : 'text-muted-foreground')}>
                             {i.value === null ? '–' : format(i.value)}
                         </span>
                         <div className={cn('w-full max-w-9 rounded-t-[2px]', FILL[i.tone ?? 'neutral'])}

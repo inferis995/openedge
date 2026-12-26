@@ -271,7 +271,7 @@
       "layout_failed": "Impossibile salvare il diagramma",
       "sl": { "1": "violazione casuale", "2": "attacco semplice", "3": "attacco sofisticato", "4": "attacco con molte risorse" },
       "assessments": "Assessment collegati",
-      "assessments_help": "Una zona di un assessment che si riferisce a questa: da lì viene il livello raggiunto. Il livello voluto si copia dall'uno all'altro solo quando lo chiedete.",
+      "assessments_help": "Una zona di un assessment che si riferisce a questa: da lì viene il livello raggiunto. Il livello voluto si copia dall'uno all'altro solo quando lo chiedi.",
       "no_assessment": "Nessuno: il livello raggiunto non si conosce.",
       "link": "Collega la zona di un assessment",
       "link_failed": "Impossibile aggiornare il collegamento",

@@ -220,7 +220,7 @@ func (h *LaborHandler) Scan(c *gin.Context) {
 		x.OrderID, x.AssetID = order, asset
 		return x
 	}
-	const qOp = `SELECT op.id, o.code || ' · ' || op.seq || ' ' || op.name, op.order_id, op.asset_id::bigint FROM production_order_operations op
+	const qOp = `SELECT op.id, o.code || ', ' || op.seq || ' ' || op.name, op.order_id, op.asset_id::bigint FROM production_order_operations op
 		JOIN production_orders o ON o.id = op.order_id WHERE op.org_id = $1 AND op.id::text = $2`
 	const qOrderID = `SELECT id, code || ' ' || item, NULL::bigint, asset_id::bigint FROM production_orders WHERE org_id = $1 AND id::text = $2`
 	const qOrderCode = `SELECT id, code || ' ' || item, NULL::bigint, asset_id::bigint FROM production_orders WHERE org_id = $1 AND code = $2`

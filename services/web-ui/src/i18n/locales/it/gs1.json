@@ -33,7 +33,7 @@
     "company_prefix": "Prefisso aziendale GS1",
     "company_prefix_hint": "Da 4 a 12 cifre, come assegnato da GS1 Italy. Serve a segnalare i GTIN che non sono dell'azienda.",
     "resolver": "Resolver dei QR code",
-    "resolver_hint": "Lascia vuoto per usare quello di GS1 ({{url}}), che funziona con qualsiasi app. Con un indirizzo https dell'azienda il QR porta alla vostra pagina del prodotto.",
+    "resolver_hint": "Lascia vuoto per usare quello di GS1 ({{url}}), che funziona con qualsiasi app. Con un indirizzo https dell'azienda il QR porta alla tua pagina del prodotto.",
     "settings_saved": "Impostazioni GS1 salvate",
     "settings_failed": "Impostazioni GS1 non salvate",
     "ai_title": {
