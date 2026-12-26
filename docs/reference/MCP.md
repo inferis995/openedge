@@ -2,7 +2,7 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **360 tool**, uno per operazione, che per default l'agente
+agire su di essi. **367 tool**, uno per operazione, che per default l'agente
 raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, storico
 (letture, medie e statistiche pesate nel tempo, file, note, impostazioni di
 salvataggio) e viste salvate del trend, allarmi
@@ -76,7 +76,7 @@ Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
 | Modalità | Tool offerti | Peso di `tools/list` |
 |---|---|---|
 | `code` (predefinita) | `search` ed `execute` | circa 2,6 KB, 650 token |
-| `tools` | un tool per operazione, 360 tool | circa 220 KB, 55.000 token |
+| `tools` | un tool per operazione, 367 tool | circa 220 KB, 55.000 token |
 | `all` | entrambi | la somma |
 
 **Code mode** segue l'approccio descritto da

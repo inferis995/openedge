@@ -645,9 +645,9 @@ func (s *Store) writeCSV(ctx context.Context, org int, c *Connector, mark, byOpe
 	var claimed []int64
 	st := &erp.JSONStyle{Layout: c.Config.DateLayout}
 	for i := range list {
-		m, err := s.nextOutgoing(ctx, org, c, &list[i])
-		if err != nil {
-			return nil, r, claimed, err
+		m, nerr := s.nextOutgoing(ctx, org, c, &list[i])
+		if nerr != nil {
+			return nil, r, claimed, nerr
 		}
 		if m == nil {
 			continue

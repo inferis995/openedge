@@ -68,6 +68,7 @@ func (e *erpStub) take() string {
 	return out
 }
 
+//nolint:gocritic // a configuration written in the call reads better
 func stubConnector(t *testing.T, st *Store, e *erpStub, cfg ConnectorConfig) *Connector {
 	t.Helper()
 	cfg.PullURL, cfg.PushURL, cfg.ConfirmationIDPath, cfg.ConfirmOn = e.srv.URL+"/orders", e.srv.URL+"/conf", "id", StatusCompleted

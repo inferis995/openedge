@@ -31,7 +31,7 @@ func TestMESERPTools(t *testing.T) {
 	if d := annotateTool("send_erp_message").DestructiveHint; d == nil || !*d {
 		t.Error("sending to the ERP is not marked as such")
 	}
-	if r := annotateTool("test_erp_connector").ReadOnlyHint; r == nil || !*r {
-		t.Error("a connection test is read-only")
+	if r := annotateTool("test_erp_connector").ReadOnlyHint; r != nil {
+		t.Error("a connection test signs in to the ERP: a read-only token may not")
 	}
 }

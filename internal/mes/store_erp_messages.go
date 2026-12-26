@@ -184,6 +184,7 @@ func (s *Store) ordersDue(ctx context.Context, org int, c *Connector, only int64
 	if c.Config.PartialConfirmations {
 		begun = []string{StatusRunning, StatusPaused, StatusCompleted}
 	}
+	//nolint:gosec // G202: only constants of this package are joined in; every value is an argument
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+orderCols+orderFrom+fmt.Sprintf(targetStats, "order_id", "operation_id IS NULL", "o.id")+`
 		WHERE o.org_id = $1 AND o.connector_id = $2 AND ($6 = 0 OR o.id = $6) AND `+
 		fmt.Sprintf(targetDue, "o.status = ANY($3)", "o.good_qty", "o.scrap_qty", "o.status = ANY($4)", "o.good_qty", "o.scrap_qty")+`
@@ -411,6 +412,7 @@ func (s *Store) pushTarget(ctx context.Context, org int, c *Connector, snd *erpS
 // and does not have them — sending is at most once, so this and
 // ResendMessage are the only ways a message goes out twice.
 func (s *Store) RequeueConfirmations(ctx context.Context, org, connectorID int) (int, error) {
+	//nolint:gosec // G202: only constants of this package are joined in; every value is an argument
 	res, err := s.DB.ExecContext(ctx, `UPDATE erp_messages m SET status = 'queued' WHERE m.connector_id = $1 AND m.org_id = $2 AND `+msgStatus+` = 'unknown'`,
 		connectorID, org)
 	if err != nil {
@@ -474,6 +476,7 @@ func (s *Store) ERPMessages(ctx context.Context, org int, f ERPMessageFilter) ([
 	default:
 		return nil, invalid("status: open, all, refused, unknown, queued, sending, sent or handled")
 	}
+	//nolint:gosec // G202: only constants of this package are joined in; every value is an argument
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.connector_id, c.name, c.kind, m.order_id, o.code, m.operation_id,
 			COALESCE(NULLIF(p.external_ref, ''), LPAD(p.seq::text, 4, '0'), '') || COALESCE(' ' || NULLIF(p.name, ''), ''),
 			m.kind, m.good, m.scrap, o.uom, `+msgStatus+`, m.reversed, m.external_id, m.error, m.attempts, m.created_at, m.sent_at,
@@ -542,6 +545,7 @@ func (s *Store) ResendMessage(ctx context.Context, org int, id int64) (*ERPMessa
 		return nil, err
 	}
 	if m.Status == MsgUnknown {
+		//nolint:gosec // G202: only constants of this package are joined in; every value is an argument
 		if _, err = s.DB.ExecContext(ctx, `UPDATE erp_messages m SET status = 'queued' WHERE m.id = $1 AND `+msgStatus+` = 'unknown'`, id); err != nil {
 			return nil, err
 		}
@@ -555,7 +559,8 @@ func (s *Store) ResendMessage(ctx context.Context, org int, id int64) (*ERPMessa
 		if m.OperationID != nil {
 			only.Op = &Operation{ID: *m.OperationID}
 		}
-		res, err := s.pushOnly(ctx, org, c, only)
+		var res *RunResult
+		res, err = s.pushOnly(ctx, org, c, only)
 		if res.Created+res.Errors > 0 || err != nil {
 			s.logRun(ctx, c, res, err)
 		}
@@ -587,6 +592,7 @@ func (s *Store) HandleMessage(ctx context.Context, org int, id int64, externalID
 	if _, err := s.openMessage(ctx, org, id); err != nil {
 		return nil, err
 	}
+	//nolint:gosec // G202: only constants of this package are joined in; every value is an argument
 	res, err := s.DB.ExecContext(ctx, `UPDATE erp_messages m SET status = 'handled', handled_by = $3, note = $4,
 		external_id = CASE WHEN $5 <> '' THEN $5 ELSE external_id END WHERE m.id = $1 AND m.org_id = $2 AND `+msgStatus+` IN ('refused','unknown','queued')`,
 		id, org, by, strings.TrimSpace(note), strings.TrimSpace(externalID))

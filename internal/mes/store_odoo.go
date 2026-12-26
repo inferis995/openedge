@@ -273,7 +273,8 @@ func newOdooSession(ctx context.Context, c *Connector) (*odooSession, error) {
 		return nil, err
 	}
 	od := &odooSession{o: c.Config.Odoo, key: key}
-	return od, od.login(ctx)
+	err = od.login(ctx)
+	return od, err
 }
 
 func (od *odooSession) execute(ctx context.Context, model, method string, args []interface{}, kwargs map[string]interface{}, tracked bool) (json.RawMessage, error) {

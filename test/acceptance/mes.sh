@@ -265,10 +265,31 @@ check "the confirmations: order, operation, yield and scrap as OData v2 strings,
 	"1000777/0010/8/1/ 1000777/0020/5/0/ 1000777/0030/4/1/X" \
 	"$(sap_state "' '.join('/'.join([c['OrderID'], c['OrderOperation'], c['ConfirmationYieldQuantity'], c['ConfirmationScrapQuantity'], c['FinalConfirmationType']]) for c in s['confirmations'])")"
 check "SAP's confirmation ids kept, one per operation" 3 \
-	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT COUNT(DISTINCT external_id) FROM erp_operation_confirmations WHERE connector_id = $SAPC AND external_id <> ''")"
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT COUNT(DISTINCT external_id) FROM erp_messages WHERE connector_id = $SAPC AND operation_id IS NOT NULL AND external_id <> ''")"
 curl -s -X POST http://127.0.0.1:18084/expire > /dev/null
 check "run again (SAP's tokens expired): nothing sent twice" "200 0 3" \
 	"$(api POST "/erp/connectors/$SAPC/run") $(json '["results"][1]["created"]') $(sap_state 'len(s["confirmations"])')"
+# A correction after the confirmation: the last operation is taken back, one
+# piece fewer. SAP's period is closed at first: the refusal is kept with
+# SAP's words, and one message is sent again by itself.
+check "the connection test: login and orders, nothing booked" "200 True 1000777 3" \
+	"$(api POST "/erp/connectors/$SAPC/test") $(json '["ok"]') $(json '["steps"][0]["sample"][0]["code"]') $(sap_state 'len(s["confirmations"])')"
+check "a confirmed operation taken back, one piece fewer" "200 200 200" \
+	"$(opact "$OP3" reopen) $(api POST "/production-orders/$OR/quantities" '{"good":-1}') $(opact "$OP3" complete)"
+curl -s -X POST http://127.0.0.1:18084/close-period > /dev/null
+api POST "/erp/connectors/$SAPC/run" > /dev/null
+check "SAP refuses the reversal: kept with its words" "200 1 reversal refused True" \
+	"$(api GET "/erp/messages?connector_id=$SAPC") $(json '.__len__()') $(json '[0]["kind"]') $(json '[0]["status"]') $(json '[0]["error"].__contains__("Posting only possible")')"
+MSG=$(json '[0]["id"]')
+check "CLI: openedge mes erp messages" 1 "$("$WORK/cli" mes erp messages 2>&1 | grep -c 'reversal .*refused .*Posting only possible')"
+check "rival: our messages are not listed, sent or settled" "200 0 404 404" \
+	"$(rapi GET "/erp/messages?status=all") $(json '.__len__()') $(rapi POST "/erp/messages/$MSG/resend") $(rapi POST "/erp/messages/$MSG/settle" '{}')"
+curl -s -X POST http://127.0.0.1:18084/open-period > /dev/null
+check "CLI: openedge mes erp resend: taken back in SAP" "1 00100003/1" \
+	"$("$WORK/cli" mes erp resend "$MSG" 2>&1 | grep -c '"status": "sent"') $(sap_state "s['cancelled'][0]")"
+check "the next run confirms the new quantity, once" "200 4 0030/3 4" \
+	"$(api POST "/erp/connectors/$SAPC/run") $(sap_state "len(s['confirmations'])") $(sap_state "s['confirmations'][-1]['OrderOperation']+'/'+s['confirmations'][-1]['ConfirmationYieldQuantity']") $(api POST "/erp/connectors/$SAPC/run" > /dev/null; sap_state "len(s['confirmations'])")"
+check "nothing left to sort out" "200 0" "$(api GET "/erp/messages?connector_id=$SAPC") $(json '.__len__()')"
 check "CLI: openedge mes ops list" 3 "$("$WORK/cli" mes ops list "$OR" 2>&1 | grep -c 'Cella 1 .*completed')"
 check "rival: our operations are not found" "404 404" \
 	"$(rapi GET "/production-orders/$OR/operations") $(rapi POST "/production-orders/$OR/operations/$OP1/actions" '{"action":"start"}')"

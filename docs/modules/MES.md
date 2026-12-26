@@ -87,7 +87,7 @@ Ogni tabella porta `org_id`; ogni query filtra su di esso. Create da
 | `lots`, `lot_links` | lotti (materia prima, semilavorato, finito; date di produzione e di scadenza per l'etichetta GS1, [GS1.md](GS1.md)) e gli archi lotto → ordine (`consumed`) e ordine → lotto (`produced`) |
 | `articles` | l'anagrafica articoli: codice, nome, descrizione, unità, GTIN ([GS1.md](GS1.md)), attivo ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
 | `custom` (colonna) | su ordini, fasi, lotti, fermi e campioni: i campi personalizzati dell'organizzazione (JSONB) |
-| `erp_connectors`, `erp_imports`, `erp_confirmations`, `erp_operation_confirmations`, `erp_runs` | connettori (`rest`, `csv`, `sap`: configurazione, mappatura dei campi, segreto cifrato), ciò che ciascuno ha importato (riferimento + hash del contenuto), ciò che ciascuno ha consuntivato (una volta per ordine, una volta per fase, con l'id assegnato dall'ERP), il registro delle esecuzioni |
+| `erp_connectors`, `erp_imports`, `erp_messages`, `erp_import_errors`, `erp_runs` | connettori (`rest`, `csv`, `sap`: configurazione, mappatura dei campi, segreto cifrato), ciò che ciascuno ha importato (riferimento + hash del contenuto), ogni messaggio mandato (ordine o fase, tipo, quantità, esito, errore, id assegnato dall'ERP), gli ordini dell'ERP non presi con il motivo, il registro delle esecuzioni |
 
 `oee_loss_events.source` acquisisce `downtime`; `oee_loss_categories`
 acquisisce `unjustified_stop`.
@@ -616,33 +616,74 @@ formula sono racchiuse tra virgolette.
 **Idempotente**: un record già importato con lo stesso contenuto viene
 saltato; uno modificato aggiorna il suo ordine (e il suo ciclo) finché
 l'ordine non è stato avviato, e dopo viene segnalato; un codice ordine che
-esiste da un'altra fonte non viene toccato. Un consuntivo viene inviato o
-esportato una volta per ordine (`erp_confirmations`), quando l'ordine viene
-chiuso (o completato, `confirm_on`), e una volta per fase quando questa si
-completa (`erp_operation_confirmations`; l'ordine di un ciclo non viene
-allora consuntivato di nuovo nel suo insieme).
+esiste da un'altra fonte non viene toccato. Un record che non si può usare
+(quantità illeggibile, macchina sconosciuta) resta tra gli **ordini non
+presi** (`erp_import_errors`) con il motivo, finché non arriva corretto.
 
-**Al massimo una volta**: ogni consuntivo viene **preso in carico** nel
-database prima di essere inviato (una riga con chiave connettore e ordine o
-fase, `status` `sending`): di due esecuzioni o due core-api che si
-incontrano, una presa in carico vince e l'altra lo salta. Poi, a seconda di
-come è andato l'invio:
+### Scambio con l'ERP
+
+Un consuntivo parte quando l'ordine viene chiuso (o completato,
+`confirm_on`), e per ogni fase quando questa si completa
+(`confirm_operations`; l'ordine di un ciclo non viene allora consuntivato di
+nuovo nel suo insieme). Ogni messaggio è una riga di `erp_messages` con le
+sue quantità: ciò che manca da dire all'ERP è ciò che è stato fatto meno ciò
+che i messaggi arrivati hanno già detto.
+
+| Tipo (`kind`) | Quando |
+|---|---|
+| `partial` | con `partial_confirmations`, a ogni esecuzione mentre il lavoro è in corso, se ci sono pezzi nuovi |
+| `final` | il lavoro è finito: il resto, anche zero |
+| `correction` | le quantità sono cambiate dopo: la differenza, anche negativa |
+| `reversal` | lo storno di un messaggio precedente, quando le quantità sono scese e l'ERP sa stornare |
+
+- **Quantità** (`confirm_quantities`): `difference` (predefinito), i pezzi
+  fatti dall'ultimo messaggio; `total`, tutti quelli fatti finora. SAP vuole
+  le differenze; Odoo i totali con il metodo `write`, le differenze con
+  `create`. Le ore di manodopera vanno una volta sola, con il finale. Il
+  campo `kind` si manda solo se la mappatura lo nomina.
+- **Storni**: con SAP la function import `cancel_function` (predefinita
+  `CancelProdnOrdConf` su v2; `-` per nessuna) con la chiave della conferma;
+  con un ERP REST `reversal_url` (`{confirmation}` è l'id dato dall'ERP), un
+  `POST` con `code`, `external_ref`, `operation` e `confirmation`. I messaggi
+  arrivati si stornano dall'ultimo al primo finché serve, poi parte un nuovo
+  consuntivo. Senza storno parte la differenza negativa; SAP non ne accetta,
+  e il messaggio resta da sistemare a mano.
+- **Correzioni**: un ordine o una fase si può riaprire anche dopo il
+  consuntivo; la correzione parte quando torna finito. Non si può finché un
+  suo messaggio è senza risposta.
+
+**Al massimo una volta**: ogni messaggio viene **preso in carico** nel
+database prima di essere inviato: di due esecuzioni o due core-api che si
+incontrano, una vince e l'altra lo salta. Poi, a seconda di come è andato
+l'invio:
 
 | Esito | `status` | Reinviato? |
 |---|---|---|
 | l'ERP lo ha accettato (2xx) | `sent`, con l'id dell'ERP | mai |
-| l'ERP lo ha rifiutato (un'altra risposta), o la richiesta non è mai partita (nessuna connessione, policy in uscita) | riga cancellata | sì, alla prossima esecuzione |
-| la richiesta è stata scritta e non è arrivata risposta (timeout, connessione interrotta, `502`/`504` di un gateway) | `unknown` | **no**: verificare l'ERP, poi `POST /api/erp/connectors/:id/requeue` |
-| core-api si è fermato durante l'invio | resta `sending` | no; il requeue lo considera abbandonato dopo 15 minuti |
+| l'ERP lo ha rifiutato (un'altra risposta), o la richiesta non è mai partita (nessuna connessione, policy in uscita) | `refused`, con l'errore | sì, alla prossima esecuzione, con le quantità di quel momento |
+| la richiesta è stata scritta e non è arrivata risposta (timeout, connessione interrotta, `502`/`504` di un gateway) | `unknown` | **no**, e nemmeno altro su quell'ordine: verificare l'ERP, poi rimandarlo o segnarlo come sistemato |
+| core-api si è fermato durante l'invio | `sending`, dopo 15 minuti `unknown` | no |
+| rimesso in coda da una persona | `queued` | sì, uguale a prima |
+| registrato nell'ERP a mano | `handled` | mai: le sue quantità contano come comunicate |
 
-Lo stesso consuntivo porta sempre la stessa chiave — `Idempotency-Key:
-openedge-{org}-{connector}-{order}` (`…-op-{operation}`) su REST, un UUID
-fisso in `ExternalSystemConfirmation` su SAP (sotto) — così uno rimesso in
-coda può essere riconosciuto da un ERP che deduplica, o cercato a mano in
-uno che non lo fa. Il client HTTP di Go non ripete mai un consuntivo di sua
-iniziativa. Un file CSV o un download viene preso in carico allo stesso
-modo: vengono scritti solo i consuntivi presi in carico, un file che non può
-essere scritto restituisce le sue prese in carico.
+In **Impostazioni › Integrazioni › Connettori ERP**, la scheda **Da
+sistemare** elenca i consuntivi non arrivati e gli ordini non presi, ciascuno
+con il suo motivo; un amministratore rimanda un singolo messaggio (parte
+subito) o lo segna come sistemato, con il numero che ha nell'ERP. **Messaggi
+inviati** è lo storico. **Prova il collegamento**, dal menu di un connettore,
+prova l'accesso e legge la prima pagina di ordini come li interpreta la
+mappatura, senza importare né registrare nulla; l'invio si prova solo con SAP
+(il servizio risponde e dà il token CSRF), perché altrove una prova
+registrerebbe un consuntivo vero.
+
+Lo stesso messaggio porta sempre la stessa chiave: `Idempotency-Key:
+openedge-{org}-{connector}-{order}` (`…-op-{operation}`; dal secondo
+messaggio in poi con il suo numero in coda) su REST, un UUID fisso in
+`ExternalSystemConfirmation` su SAP (sotto), così uno rimandato può essere
+riconosciuto da un ERP che deduplica, o cercato a mano in uno che non lo fa.
+Il client HTTP di Go non ripete mai un messaggio di sua iniziativa. Un file
+CSV o un download prende in carico allo stesso modo; se il file non può
+essere scritto i suoi messaggi risultano rifiutati e vanno nel prossimo.
 
 Con `interval_s` (≥ 60) il connettore gira da solo; ogni esecuzione viene
 presa in carico nel database, così con più core-api la esegue uno solo. Le
@@ -668,7 +709,7 @@ cliente (il suo `$metadata`).
    "confirmation_entity_set": "ProdnOrdConf2",
    "confirmation_id_fields": ["ConfirmationGroup", "ConfirmationCount"],
    "client": "100", "auth": "basic", "username": "RFC_OPENEDGE",
-   "default_operation": "0010", "final_value": "1"}}}
+   "default_operation": "0010", "cancel_function": "CancelProdnOrdConf"}}}
 ```
 
 - **Autenticazione**: `basic` (`username`, il segreto è la password) o
@@ -690,12 +731,17 @@ cliente (il suo `$metadata`).
   cookie accompagnano ogni `POST` dell'esecuzione. Un `403` (token scaduto,
   o `x-csrf-token: Required`) ottiene un nuovo token e invia ancora una
   volta; un altro 4xx è SAP che rifiuta il consuntivo (il suo messaggio è nel
-  registro dell'esecuzione, il consuntivo resta in sospeso). Gli id
+  registro dell'esecuzione e sul messaggio, che resta rifiutato). Gli id
   assegnati da SAP (`confirmation_id_fields`, uniti da `/`) vengono
   conservati: un consuntivo viene inviato al massimo una volta (vedi **Al
   massimo una volta** sopra). Su v2 ogni consuntivo porta un UUID fisso per
   consuntivo in `ExternalSystemConfirmation` (`external_key_field`, `-` per
   nessuno): cercarlo in SAP prima di rimettere in coda uno `unknown`.
+- **Storni**: `POST {confirmation_service_url}/{cancel_function}` con i
+  `confirmation_id_fields` come parametri
+  (`?ConfirmationGroup='…'&ConfirmationCount='…'`) e il token CSRF. Il nome
+  della function import non è stato verificato su un sistema vero: va
+  controllato nel `$metadata` del cliente.
 - **Valori**: in OData v2 le quantità sono stringhe e le date `/Date(ms)/`,
   in v4 numeri semplici e date ISO; `final` viene scritto come
   `final_value` ("X" per impostazione predefinita) o "" per un consuntivo
@@ -1082,7 +1128,10 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | POST, DELETE | `/api/traceability/links[/:id]` `{"kind","order_id","lot_code"\|"lot_id","quantity","uom","create_lot","lot_quantity","override"}` | membri (cancellazione: admin; `override`: qualità) |
 | GET | `/api/erp/fields`, `/api/erp/presets`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
 | POST, PUT, DELETE | `/api/erp/connectors[/:id]` | admin |
-| POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import` | admin |
+| POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import`, `/api/erp/connectors/:id/test`, `/api/erp/connectors/:id/requeue` | admin |
+| GET | `/api/erp/messages?status=&connector_id=&order_id=&q=&before=&limit=`, `/api/erp/import-errors?connector_id=` | membri |
+| POST | `/api/erp/messages/:id/resend`, `/api/erp/messages/:id/settle` | admin |
+| DELETE | `/api/erp/import-errors/:id` | admin |
 | GET | `/api/erp/connectors/:id/export.csv?mark=true&kind=operations` | admin |
 
 Ogni scrittura è registrata nell'audit (`mes.order.start`,
@@ -1118,6 +1167,9 @@ openedge mes lots set <lot-code> [--qty 500] [--status quarantine] [--expiry 202
 openedge mes trace <lot-code> [--backward]        # con --id, il lotto è indicato dal suo id
 openedge mes erp list | presets | run <id> | import <id> orders.csv | export <id> [--mark]
 openedge mes erp create -f connettore.json   # anche con "config": {"preset": …} e "preset_params"
+openedge mes erp test <id>                    # accesso e primi ordini, senza importare né registrare
+openedge mes erp messages [--status all] [--order <id>] | import-errors
+openedge mes erp resend <messaggio> | settle <messaggio> --erp-id 00001004/1 --note "…" | dismiss <errore>
 ```
 
 Strumenti MCP: `list_production_orders`, `get_production_order`,
@@ -1131,7 +1183,9 @@ indica con il suo codice, `lot`, anche se è fatto di sole cifre, o con
 `lot_id`), `update_production_order`, `get_production_report`,
 `list_scrap_reasons`, `record_downtime`, `correct_downtime`, `split_downtime`,
 `void_downtime`, `list_downtime_changes`, `list_micro_stops`,
-`list_production_roles`. I ruoli e le causali li cambia una persona, dalla
+`list_production_roles`, `list_erp_connectors`, `test_erp_connector`,
+`run_erp_connector`, `list_erp_messages`, `send_erp_message`,
+`settle_erp_message`, `list_erp_import_errors`. I ruoli e le causali li cambia una persona, dalla
 pagina o dalla CLI.
 
 ## Test
@@ -1235,11 +1289,11 @@ pagina o dalla CLI.
 - I campioni SPC automatici sono presi dai valori che core-api riceve: i
   valori scartati da una coda piena sotto carico non entrano in un
   sottogruppo.
-- Un consuntivo viene inviato al massimo una volta: uno il cui esito è
-  sconosciuto (o che core-api ha smesso di inviare) attende che qualcuno
-  verifichi l'ERP e lo rimetta in coda
-  (`POST /api/erp/connectors/:id/requeue`); non esiste ancora una schermata
-  per farlo.
+- Un messaggio all'ERP viene inviato al massimo una volta: uno senza risposta
+  aspetta che una persona verifichi l'ERP e lo rimandi o lo segni come
+  sistemato. Finché aspetta, su quell'ordine non parte altro.
+- I consuntivi parziali seguono l'intervallo del connettore, non i singoli
+  pezzi. Lo storno SAP è provato solo contro un simulatore.
 - I predefiniti SAP sono gli esempi dei servizi PP: nomi dei campi, valore
   del flag finale e navigazione verso le fasi vanno verificati sul sistema
   del cliente. I consuntivi riportano quantità, non attività o tempi.

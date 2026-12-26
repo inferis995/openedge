@@ -172,6 +172,7 @@ func annotateTool(name string) *mcpToolAnnotations {
 // writes.
 var notReadOnly = map[string]bool{
 	"test_siem_destination":     true, // sends an event to the SIEM
+	"test_erp_connector":        true, // signs in to the ERP with the stored credentials
 	"get_nis2_registers_report": true, // puts the report in the archive
 }
 

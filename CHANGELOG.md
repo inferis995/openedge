@@ -649,6 +649,11 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Changed
 
+- An operation the ERP already has confirmed can be taken back: its new
+  quantities are sent as a correction once it is completed again. The tables
+  `erp_confirmations` and `erp_operation_confirmations` became
+  `erp_messages`; what they held is carried over.
+
 - **The history takes less space.** Fewer rows for tags that do not change, and
   the 1-minute summary is compressed after a week, about 50 bytes a row
   instead of 200. Late readings still reach it for 30 days.
@@ -719,6 +724,17 @@ How this file is kept (docs/development/RELEASES.md):
 - Gateway events are written when the status changes, not at every heartbeat.
 
 ### Added
+
+- **The exchange with the ERP, in the open** ([MES.md](docs/modules/MES.md)).
+  Settings › Integrations › ERP connectors now lists what is to sort out:
+  every confirmation the ERP refused or did not answer to, with its words,
+  and every order that could not be taken, with the reason. One message can
+  be sent again by itself, or marked as settled in the ERP by hand. Partial
+  confirmations while an order runs (`partial_confirmations`), corrections
+  when quantities change after the confirmation, reversals where the ERP takes
+  them (SAP, or a REST `reversal_url`). A connection test that imports and
+  books nothing. The same in `openedge mes erp test|messages|resend|settle|
+  import-errors|dismiss` and in seven MCP tools.
 
 - **Production orders changed, cancelled and taken back.** An order can be
   edited from its page (once started: quantity, dates, ideal cycle, notes),
