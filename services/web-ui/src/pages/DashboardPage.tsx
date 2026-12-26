@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { dashboardApi, type ActivityEvent, type AlarmSummary, type KPIWidget } from '@/api/dashboard';
 import { OEEPanel } from '@/components/oee/OEEPanel';
 import { formatKpi, kpiChange, kpiRemark } from '@/lib/kpi';
-import { formatPercent, MISSING } from '@/lib/oee';
+import { dayOf, formatPercent, MISSING, onClock } from '@/lib/oee';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { SeverityBadge } from '@/components/alarms/SeverityBadge';
@@ -28,10 +28,7 @@ import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
-// Local wall-clock time. toISOString() gave UTC: a 06:00–14:00 shift read
-// 04:00–12:00 in Italy in summer.
-const hhmm = (iso: string) =>
-    new Date(iso).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit', hour12: false });
+const hhmm = (iso: string, tz: string) => onClock(iso, tz, i18n.language, { hour: '2-digit', minute: '2-digit' });
 
 // Refresh ogni 30s — bilancia "dati freschi" col carico DB. Sparkplug WS
 // (già in piedi globalmente via useSparkplugListener) aggiorna i tag tra
@@ -73,10 +70,6 @@ const formatRelative = (iso: string): string => {
     if (diffSec < 86400) return i18n.t('dashboardPage.ago_h', { n: Math.floor(diffSec / 3600) });
     return i18n.t('dashboardPage.ago_d', { n: Math.floor(diffSec / 86400) });
 };
-
-/** "gio 24": the bucket is a UTC day, read as such. */
-const dayLabel = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { weekday: 'short', timeZone: 'UTC' });
-const dayTitle = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
 
 // The server writes the KPI labels and the activity titles in Italian; the
 // page says them in the user's language from the KPI key and the event type.
@@ -171,7 +164,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                             <Figure>{shift.name}</Figure>
                             <RangeBar value={totalMin - shift.time_left_min} max={totalMin} className="mt-2.5 h-1.5" />
                             <div className="mt-1.5 flex justify-between gap-2 text-xs text-muted-foreground">
-                                <span className="whitespace-nowrap">{hhmm(shift.started_at)}–{hhmm(shift.ends_at)}</span>
+                                <span className="whitespace-nowrap">{hhmm(shift.started_at, data.tz)}–{hhmm(shift.ends_at, data.tz)}</span>
                                 <span className="truncate" title={shift.operators.join(', ')}>
                                     {shift.operators.length > 0 ? shift.operators.join(', ') : t('dashboardPage.no_operators')}
                                 </span>
@@ -284,7 +277,7 @@ const AlarmsWeekCard = ({ data }: { data: Overview }) => {
             <CardHeader><CardTitle>{t('dashboardPage.alarms_7d')}</CardTitle></CardHeader>
             <CardContent>
                 <MiniColumns height={128} items={a.trend_7d.map((d) => ({
-                    key: d.bucket, label: dayLabel(d.bucket), value: d.count, title: `${dayTitle(d.bucket)}: ${d.count}`,
+                    key: d.date, label: dayOf(d.date, i18n.language, { weekday: 'short' }), value: d.count, title: `${dayOf(d.date, i18n.language, { dateStyle: 'medium' })}: ${d.count}`,
                 }))} />
                 <dl className="mt-4 space-y-1 text-sm">
                     <Pair label={t('dashboardPage.last_24h')}>{a.last_24h_fired}</Pair>
@@ -465,7 +458,7 @@ const DashboardPage = () => {
                     <div className="min-w-0 flex-1">
                         <p className="font-semibold">{t('dashboardPage.maintenance_active', { title: data.maintenance.title })}</p>
                         <p className="text-sm text-muted-foreground">
-                            {t('dashboardPage.maintenance_muted', { until: new Date(data.maintenance.ends_at).toLocaleString(i18n.language) })}
+                            {t('dashboardPage.maintenance_muted', { until: onClock(data.maintenance.ends_at, data.tz, i18n.language, { dateStyle: 'short', timeStyle: 'short' }) })}
                             {data.maintenance.reason && ` (${data.maintenance.reason})`}
                         </p>
                     </div>

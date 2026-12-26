@@ -630,6 +630,13 @@ func serverZone() *time.Location {
 			return loc
 		}
 	}
+	if at, err := os.Readlink("/etc/localtime"); err == nil {
+		if _, name, ok := strings.Cut(at, "zoneinfo/"); ok {
+			if loc, err := time.LoadLocation(name); err == nil {
+				return loc
+			}
+		}
+	}
 	if name, _ := time.Now().Zone(); name == "UTC" {
 		return time.UTC
 	}

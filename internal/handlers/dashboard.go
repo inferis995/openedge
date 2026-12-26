@@ -21,10 +21,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/memo"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
@@ -58,6 +60,7 @@ func NewDashboardHandler(db *sql.DB) *DashboardHandler {
 // DashboardOverview è la response shape consumata dal frontend.
 type DashboardOverview struct {
 	GeneratedAt time.Time         `json:"generated_at"`
+	TZ          string            `json:"tz"` // the plant's clock, for the times
 	System      SystemStatus      `json:"system"`
 	Alarms      AlarmsBlock       `json:"alarms"`
 	Gateways    GatewaysBlock     `json:"gateways"`
@@ -127,9 +130,10 @@ type AlarmSummary struct {
 	GatewayName string    `json:"gateway_name"`
 }
 
-// TrendBucket è un giorno della sparkline a 7 punti.
+// TrendBucket is a day of the plant.
 type TrendBucket struct {
-	Bucket time.Time `json:"bucket"`
+	Bucket time.Time `json:"bucket"` // when it began
+	Date   string    `json:"date"`
 	Count  int       `json:"count"`
 }
 
@@ -209,11 +213,13 @@ func (w *KPIWidget) judge() {
 // un fallimento in una query NON impedisce alle altre di tornare valori.
 func (h *DashboardHandler) Overview(c *gin.Context) {
 	sc := dashScopeOf(c)
+	loc := h.zone(c.Request.Context(), sc)
 	resp := DashboardOverview{
 		GeneratedAt: time.Now().UTC(),
+		TZ:          loc.String(),
 		System:      h.system(),
 	}
-	resp.Alarms = h.alarms(sc)
+	resp.Alarms = h.alarms(c.Request.Context(), sc, loc)
 	resp.Gateways = h.gateways(sc)
 	resp.Operations = h.operations(sc)
 	resp.Activity = h.activity(sc)
@@ -233,7 +239,7 @@ func (h *DashboardHandler) Overview(c *gin.Context) {
 		resp.KPI = append(resp.KPI, custom...)
 	}
 	if on(modules.Shifts) {
-		resp.Shift = h.currentShift(ctx, sc)
+		resp.Shift = h.currentShift(ctx, sc, loc)
 	}
 	if on(modules.Maintenance) {
 		resp.Maintenance = h.currentMaintenance(sc)
@@ -273,13 +279,13 @@ func (h *DashboardHandler) currentMaintenance(sc dashScope) *MaintenanceBlock {
 // currentShift riusa la stessa logica di ShiftsHandler.Current ma rende
 // solo i campi che la dashboard mostra (nome + tempo restante + operatori
 // + conteggio allarmi del turno). Nil se nessun turno è in corso.
-func (h *DashboardHandler) currentShift(ctx context.Context, sc dashScope) *ShiftBlock {
+func (h *DashboardHandler) currentShift(ctx context.Context, sc dashScope, loc *time.Location) *ShiftBlock {
 	list, err := shifts.Load(ctx, h.db, sc.shifts())
 	if err != nil {
 		return nil
 	}
 	now := time.Now()
-	sh, startedAt, endsAt := shifts.ActiveAt(list, now)
+	sh, startedAt, endsAt := shifts.ActiveAtIn(list, now, loc)
 	if sh == nil {
 		return nil
 	}
@@ -292,16 +298,16 @@ func (h *DashboardHandler) currentShift(ctx context.Context, sc dashScope) *Shif
 		Operators:   []string{},
 	}
 
-	// Operatori designati per oggi (string list — basta lo username per
-	// la card "turno corrente"; il dettaglio sta nella pagina Shifts).
+	// The people assigned on the day the shift began: a night shift is still
+	// theirs after midnight.
 	opsRows, err := h.db.QueryContext(ctx, `
 		SELECT u.username FROM shift_assignments a
 		JOIN users u ON u.id = a.user_id
 		WHERE a.shift_id = $1
-		  AND a.valid_from <= CURRENT_DATE
-		  AND (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
+		  AND a.valid_from <= $2::date
+		  AND (a.valid_to IS NULL OR a.valid_to >= $2::date)
 		  AND `+sc.users("u.id")+`
-		ORDER BY u.username`, sh.ID)
+		ORDER BY u.username`, sh.ID, startedAt.Format(time.DateOnly))
 	if err == nil {
 		defer opsRows.Close()
 		for opsRows.Next() {
@@ -322,6 +328,15 @@ func (h *DashboardHandler) currentShift(ctx context.Context, sc dashScope) *Shif
 	return out
 }
 
+// zone is the clock of the organization's days and shifts, the server's when
+// the dashboard is of all of them.
+func (h *DashboardHandler) zone(ctx context.Context, sc dashScope) *time.Location {
+	if sc.all {
+		return serverZone()
+	}
+	return orgzone.Load(ctx, h.db, sc.org).Location(0, serverZone())
+}
+
 func (h *DashboardHandler) system() SystemStatus {
 	dbOk := h.db.Ping() == nil
 	return SystemStatus{
@@ -331,7 +346,7 @@ func (h *DashboardHandler) system() SystemStatus {
 	}
 }
 
-func (h *DashboardHandler) alarms(sc dashScope) AlarmsBlock {
+func (h *DashboardHandler) alarms(ctx context.Context, sc dashScope, loc *time.Location) AlarmsBlock {
 	out := AlarmsBlock{
 		ActiveByLevel: map[string]int{"critical": 0, "high": 0, "medium": 0, "low": 0},
 		Trend7d:       []TrendBucket{},
@@ -353,31 +368,28 @@ func (h *DashboardHandler) alarms(sc dashScope) AlarmsBlock {
 		}
 	}
 	// Fired last 24h.
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM alarm_events WHERE trigger_time > NOW() - INTERVAL '24 hours' AND `+sc.tags("tag_id")).
+	_ = h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_events WHERE trigger_time > NOW() - INTERVAL '24 hours' AND `+sc.tags("tag_id")).
 		Scan(&out.Last24hFired)
 
-	// 7d trend — one bucket per day, oldest first. Empty days are zero
-	// so the sparkline doesn't have gaps the frontend has to fill.
-	now := time.Now().UTC()
-	rows2, err := h.db.Query(`
-		SELECT date_trunc('day', trigger_time) AS bucket, COUNT(*)
+	// The last seven days, oldest first; one without alarms is a zero.
+	days := lastDays(time.Now().In(loc), 7)
+	from := make([]time.Time, len(days))
+	for i, d := range days {
+		from[i] = d.From
+		out.Trend7d = append(out.Trend7d, TrendBucket{Bucket: d.From, Date: d.From.Format(time.DateOnly)})
+	}
+	rows2, err := h.db.QueryContext(ctx, `
+		SELECT width_bucket(trigger_time, $1::timestamptz[]) - 1 AS day, COUNT(*)
 		FROM alarm_events
-		WHERE trigger_time > NOW() - INTERVAL '7 days' AND ` + sc.tags("tag_id") + `
-		GROUP BY bucket ORDER BY bucket`)
+		WHERE trigger_time >= $2 AND trigger_time < $3 AND `+sc.tags("tag_id")+`
+		GROUP BY day`, pq.Array(from), from[0], days[len(days)-1].To)
 	if err == nil {
 		defer rows2.Close()
-		seen := map[time.Time]int{}
 		for rows2.Next() {
-			var t time.Time
-			var n int
-			if err := rows2.Scan(&t, &n); err == nil {
-				seen[t.UTC()] = n
+			var day, n int
+			if err := rows2.Scan(&day, &n); err == nil {
+				out.Trend7d[day].Count = n
 			}
-		}
-		// Backfill missing days with zero to make the sparkline always 7 long.
-		for i := 6; i >= 0; i-- {
-			d := time.Date(now.Year(), now.Month(), now.Day()-i, 0, 0, 0, 0, time.UTC)
-			out.Trend7d = append(out.Trend7d, TrendBucket{Bucket: d, Count: seen[d]})
 		}
 	}
 
@@ -405,9 +417,7 @@ func (h *DashboardHandler) alarms(sc dashScope) AlarmsBlock {
 func (h *DashboardHandler) gateways(sc dashScope) GatewaysBlock {
 	out := GatewaysBlock{OfflineList: []GatewayBrief{}}
 	// The health is in Redis (gateway_health:<id>), as GET /api/gateways
-	// reads it. This block used to count every gateway as unknown, on the
-	// claim that the page would fill in the rest from /api/gateways; it never
-	// did, and the status bar said "0/N gateways online" on every plant.
+	// reads it.
 	rows, err := h.db.QueryContext(context.Background(),
 		`SELECT id, name, driver_type FROM gateways WHERE enabled = true AND `+sc.gateways("id")+` ORDER BY name`)
 	if err != nil {
