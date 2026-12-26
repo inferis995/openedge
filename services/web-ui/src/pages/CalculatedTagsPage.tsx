@@ -236,7 +236,7 @@ const CalculatedTagsPage = () => {
                                     placeholder="energia_linea_1" />
                                 <p className="text-xs text-muted-foreground">{t('coreTables.calc.alias_hint')}</p>
                             </div>
-                            <div className="grid gap-1">
+                            <div className="grid content-start gap-1">
                                 <Label>{t('calcPage.area')}</Label>
                                 <Select value={draft.area_id ? String(draft.area_id) : ''} disabled={editing !== null}
                                     onValueChange={(v) => set('area_id', Number(v))}>
@@ -285,7 +285,7 @@ const CalculatedTagsPage = () => {
                                 <Input id="calc-dec" type="number" min={0} max={10} value={draft.decimals}
                                     onChange={(e) => set('decimals', e.target.value)} />
                             </div>
-                            <div className="grid gap-1">
+                            <div className={draft.trigger === 'periodic' ? 'grid gap-1' : 'col-span-2 grid gap-1'}>
                                 <Label title={t('coreTables.calc.trigger_hint')}>{t('calcPage.trigger')}</Label>
                                 <Select value={draft.trigger} onValueChange={(v) => set('trigger', v as CalcTrigger)}>
                                     <SelectTrigger><SelectValue /></SelectTrigger>
