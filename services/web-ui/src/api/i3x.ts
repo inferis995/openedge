@@ -30,11 +30,6 @@ export interface I3XProperty {
     current?: I3XPropertyValue;
 }
 
-export interface I3XHistoryPoint {
-    value: number | null;
-    timestamp: string;
-}
-
 export interface I3XAlarm {
     id: string;
     propertyId: string;
@@ -75,18 +70,6 @@ export const i3xApi = {
 
     writePropertyValue: (id: string, value: unknown): Promise<void> =>
         apiClient.put(`/i3x/v1/properties/${id}/value`, { value }).then(r => r.data),
-
-    getPropertyHistory: (
-        id: string,
-        from: string,
-        to: string,
-        limit = 500,
-    ): Promise<I3XListResponse<I3XHistoryPoint>> =>
-        apiClient
-            .get(`/i3x/v1/properties/${id}/history`, {
-                params: { from, to, limit },
-            })
-            .then(r => r.data),
 
     batchReadProperties: (ids: string[]): Promise<I3XListResponse<I3XProperty>> =>
         apiClient.post('/i3x/v1/properties/values', { ids }).then(r => r.data),

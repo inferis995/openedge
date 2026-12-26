@@ -71,7 +71,7 @@ function StatementView({ st }: { st: Statement }) {
         <div className="space-y-6 text-sm">
             {st.warnings.length > 0 && (
                 <Alert variant="warning"><AlertTriangle aria-hidden />
-                    <AlertDescription><ul className="space-y-1">{st.warnings.map((w, i) => <li key={i}>{noteText(w, t)}</li>)}</ul></AlertDescription>
+                    <AlertDescription><ul className="space-y-1">{st.warnings.map((w, i) => <li key={i} className="first-letter:uppercase">{noteText(w, t)}</li>)}</ul></AlertDescription>
                 </Alert>
             )}
             <DetailList columns={2}>
@@ -136,13 +136,13 @@ function StatementView({ st }: { st: Statement }) {
                                         <TableCell className="font-medium">{m.name}</TableCell>
                                         <TableCell className="text-right"><Reading r={m.start} /></TableCell>
                                         <TableCell className="text-right"><Reading r={m.end} /></TableCell>
-                                        <TableCell className="whitespace-nowrap text-right"><span>{num(m.quantity)} <span className="text-muted-foreground">{m.unit}</span></span></TableCell>
+                                        <TableCell className="whitespace-nowrap text-right">{m.method === 'missing' ? <span className="text-muted-foreground">–</span> : <span>{num(m.quantity)} <span className="text-muted-foreground">{m.unit}</span></span>}</TableCell>
                                         <TableCell>
                                             <div>
                                                 {m.estimated ? <StatusBadge tone="warning" dot={false}>{t(`tb.cons_${m.method}`)}</StatusBadge> : t(`tb.cons_${m.method}`)}
                                                 {(m.replacements?.length ?? 0) > 0 && <span className="block text-xs text-muted-foreground">{t('tb.replacements', { n: m.replacements?.length })}</span>}
                                                 {(m.rollovers ?? 0) > 0 && <span className="block text-xs text-muted-foreground">{t('tb.rollover')}</span>}
-                                                {m.note && <span className="block text-xs text-muted-foreground">{noteText(m.note, t)}</span>}
+                                                {m.note && <span className="block text-xs text-muted-foreground first-letter:uppercase">{noteText(m.note, t)}</span>}
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -183,7 +183,7 @@ export default function TenantBillingPage() {
         onSuccess: (r) => {
             refresh();
             setPreviewed(null);
-            showApiSuccess(t('tb.generated', { n: r.statements.length }) + (r.skipped_issued.length ? ` ${t('tb.skipped', { names: r.skipped_issued.join(', ') })}` : ''));
+            showApiSuccess(t('tb.generated', { count: r.statements.length }) + (r.skipped_issued.length ? ` ${t('tb.skipped', { names: r.skipped_issued.join(', ') })}` : ''));
         },
         onError: (e) => showApiError(e),
     });

@@ -292,16 +292,23 @@ docker compose exec engine-historian wget -qO- http://127.0.0.1:9464/health
 
 ### Che cosa resta di un campione che non è buono
 
+Quali letture vengono salvate, e come si calcola con i buchi, è in
+[HISTORIAN.md](../modules/HISTORIAN.md); qui ciò che conta quando qualcosa si
+rompe.
+
 | Campione | Nello storico (`tag_history`) |
 |---|---|
-| qualità cattiva, senza valore (null, NaN), gateway o dispositivo non più collegato | una riga vuota (`source` = `offline`) quando comincia, e nessun'altra finché il valore non torna: il grafico si interrompe lì |
-| qualità incerta | il valore, con `source` = `uncertain` |
-| orario più avanti di 60 secondi rispetto al server (`HISTORIAN_MAX_FUTURE_SECONDS`) | il valore, all'ora in cui è arrivato |
+| qualità cattiva, senza valore (null, NaN) | una riga vuota (`quality` = 2) quando comincia, e nessun'altra finché il valore non torna: il grafico si interrompe lì |
+| gateway o dispositivo non più collegato | la stessa riga vuota, con `source` = `offline`; quando il collegamento torna, se dopo 15 secondi non è arrivata una lettura nuova, l'ultimo valore ripreso (`source` = `held`, `quality` = 1) |
+| broker spento per più di un minuto (tutto il server, o la corrente) | alla ripartenza la stessa riga vuota (`source` = `offline`), da quando il broker è stato visto l'ultima volta, e in `system_events` una riga `OpenEdge was off` per gateway; poi come per un gateway che torna |
+| qualità incerta | il valore, con `quality` = 1 |
+| orario più avanti di 5 minuti rispetto al server, prima del 2001 o prima di quanto lo storico conserva | il valore, all'ora in cui è arrivato |
+| registro di un dispositivo che comincia prima di quanto lo storico conserva | niente per le letture troppo vecchie, contate con `reason="too_old"`; le altre al loro orario |
 | orario nel passato | il valore, al suo orario |
 
-Un orario nel futuro vuol dire che l'orologio del dispositivo, o il suo fuso
-orario, è sbagliato: il log dell'historian dice quale gateway (al massimo una
-volta all'ora) e `openedge_historian_sample_faults_total{reason="future_timestamp"}`
+Un orario che non può essere vuol dire che l'orologio del dispositivo, o il suo
+fuso orario, è sbagliato: il log dell'historian dice quale gateway (al massimo una
+volta all'ora) e `openedge_historian_sample_faults_total{reason="wrong_clock"}`
 conta i campioni. In `system_events` c'è una riga per ogni cambio di stato di un
 gateway, non per ogni heartbeat; restano 90 giorni.
 

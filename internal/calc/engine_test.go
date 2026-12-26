@@ -34,7 +34,7 @@ func (f *fakeStore) RuleStates(context.Context) (map[int]RuleState, error) {
 	}
 	return out, nil
 }
-func (f *fakeStore) History(_ context.Context, id int, from, to int64, _ int) ([]Sample, error) {
+func (f *fakeStore) Samples(_ context.Context, id int, from, to int64, each func(Sample)) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []Sample
@@ -46,7 +46,10 @@ func (f *fakeStore) History(_ context.Context, id int, from, to int64, _ int) ([
 			out = append(out, s)
 		}
 	}
-	return out, nil
+	for _, s := range out {
+		each(s)
+	}
+	return nil
 }
 func (f *fakeStore) SaveStatus(_ context.Context, c []CalcStatus, r []RuleStatus) error {
 	f.mu.Lock()
@@ -252,4 +255,38 @@ func TestEngineRuleWithFor(t *testing.T) {
 	if st.states[5].State != StateCleared {
 		t.Fatalf("the state is recorded: %+v", st.states[5])
 	}
+}
+
+// Values that come hours late, for a tag with more samples than are kept one
+// by one, reach the windows from the history.
+func TestLateValuesReachTheWindow(t *testing.T) {
+	st := plantStore()
+	st.defs = []Definition{{TagID: 20, OrgID: 7, Expression: `max(power, "12h")`, Trigger: Periodic, PeriodMs: 1000, Enabled: true}}
+	now := int64(1_700_000_000_000)
+	var h []Sample
+	for ts := now - 13*3_600_000; ts < now; ts += 1000 {
+		h = append(h, Sample{Ts: ts, V: 5})
+	}
+	st.hist[1] = h
+	e, out, clk := newEngine(t, st)
+	eventually(t, "the window from the history", func() bool {
+		clk.add(time.Second)
+		s, _ := out.last(20)
+		return s.V == 5 && s.Q == Good
+	})
+	late := Sample{Ts: now - 5*3_600_000 + 500, V: 80}
+	e.Observe(1, late.V, late.Ts, Good)
+	st.mu.Lock()
+	for i := range h {
+		if h[i].Ts > late.Ts {
+			st.hist[1] = append(append(append([]Sample(nil), h[:i]...), late), h[i:]...)
+			break
+		}
+	}
+	st.mu.Unlock()
+	eventually(t, "the late value", func() bool {
+		clk.add(10 * time.Second)
+		s, _ := out.last(20)
+		return s.V == 80
+	})
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { historyParams, historyPoints, makeHtmlRequestHandler, pageAlarms, parseTimeArg } from './htmlRequests';
 import type { ConsoleAlarm, ItemResult } from '@/api/alarmWorkflow';
+import type { HistoryAnswer, HistorySeries } from '@/api/history';
 
 const NOW = Date.parse('2026-12-09T12:00:00Z');
 
@@ -12,6 +13,14 @@ function row(over: Partial<ConsoleAlarm>): ConsoleAlarm {
         response_target_s: 300, overdue: false, comment_required: false, ...over,
     } as ConsoleAlarm;
 }
+
+const answer = (s: Partial<HistorySeries>): HistoryAnswer => ({
+    start: 500_000, end: 4_000_000, now: 4_000_000, tz: 'Europe/Rome',
+    series: [{
+        id: 5, name: 'P', code: 'P', path: '', data_type: 'REAL', unit: '', decimals: 1, historize: true, line: 'step',
+        mode: 'raw', source: 'raw', times: [], columns: { value: [] }, ...s,
+    }],
+});
 
 describe('times and history', () => {
     it('reads relative, absolute and unix times', () => {
@@ -27,21 +36,29 @@ describe('times and history', () => {
 
     it('builds the history query and refuses bad options', () => {
         expect(historyParams(5, { from: '-8h', step: '5m', agg: 'max' }, NOW)).toEqual({
-            tag_id: 5, start: new Date(NOW - 8 * 3_600_000).toISOString(), end: new Date(NOW).toISOString(), interval: '5m', agg: 'max',
+            tag_ids: [5], start: new Date(NOW - 8 * 3_600_000).toISOString(), end: new Date(NOW).toISOString(), mode: 'interval', interval: '5m', functions: ['max'],
         });
-        expect(historyParams(5, undefined, NOW)).toMatchObject({ start: new Date(NOW - 3_600_000).toISOString() });
+        expect(historyParams(5, { step: '1h', agg: 'avg' }, NOW)).toMatchObject({ functions: ['average'] });
+        expect(historyParams(5, undefined, NOW)).toMatchObject({ start: new Date(NOW - 3_600_000).toISOString(), mode: 'auto' });
+        expect(historyParams(5, { agg: 'constructor' }, NOW)).toMatch(/^agg:/);
         expect(historyParams(5, { from: '-1h', to: '-2h' }, NOW)).toBe('from must come before to');
         expect(historyParams(5, { step: '5 minuti' }, NOW)).toMatch(/^step:/);
         expect(historyParams(5, { agg: 'sum' }, NOW)).toMatch(/^agg:/);
         expect(historyParams(5, { from: '-400d' }, NOW)).toMatch(/at most/);
     });
 
-    it('gives points in seconds with quality names', () => {
-        expect(historyPoints([
-            { timestamp: 1_000_000, value: 3, quality: 0 },
-            { timestamp: 2_000_000, value: null, quality: 1 },
-            { timestamp: 3_000_000, value: 4, quality: 2 },
-        ])).toEqual([{ t: 1000, v: 3, q: 'good' }, { t: 2000, v: null, q: 'uncertain' }, { t: 3000, v: 4, q: 'bad' }]);
+    it('gives points in seconds with quality names, from the value the period begins with', () => {
+        expect(historyPoints(answer({
+            times: [1_000_000, 2_000_000, 3_000_000], columns: { value: [3, 4, null] }, quality: [0, 1, 2], before: { time: 100, value: 2, quality: 0 },
+        }))).toEqual([{ t: 500, v: 2, q: 'good' }, { t: 1000, v: 3, q: 'good' }, { t: 2000, v: 4, q: 'uncertain' }, { t: 3000, v: null, q: 'bad' }]);
+    });
+
+    it('gives the figure asked for of each interval, and the texts of a STRING tag', () => {
+        const s = { mode: 'interval' as const, times: [1_000_000, 2_000_000], columns: { value: [3, null], min: [1, null], max: [9, null] } };
+        expect(historyPoints(answer(s), 'max')).toEqual([{ t: 1000, v: 9, q: 'good' }, { t: 2000, v: null, q: 'bad' }]);
+        expect(historyPoints(answer(s))[0].v).toBe(3);
+        expect(historyPoints(answer({ times: [1_000_000], columns: { value: [1] }, texts: ['Rossa', 'Verde'] }))[0].v).toBe('Verde');
+        expect(historyPoints({ ...answer({}), series: [] })).toEqual([]);
     });
 });
 
@@ -61,7 +78,7 @@ describe('alarms', () => {
 describe('the request handler', () => {
     const bindings = [{ prop: 'p1', tagId: 10 }];
     const deps = () => ({
-        history: vi.fn(async () => [{ timestamp: 1000, value: 1, quality: 0 }]),
+        history: vi.fn(async () => answer({ times: [1000], columns: { value: [1] } })),
         console: vi.fn(async (tagId: number) => [row({ id: 5, tag_id: tagId })]),
         alarm: vi.fn(async (id: number) => ({ tag_id: id === 5 ? 10 : 99, message: 'Pressione alta', comment_required: false })),
         ack: vi.fn(async (ids: number[]): Promise<{ acknowledged: number; results: ItemResult[] }> => ({ acknowledged: 1, results: [{ id: ids[0], ok: true }] })),

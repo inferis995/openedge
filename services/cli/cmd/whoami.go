@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/config"
 	"github.com/spf13/cobra"
@@ -10,9 +11,9 @@ import (
 
 var whoamiCmd = &cobra.Command{
 	Use:   "whoami",
-	Short: "Show the current authenticated user",
-	Long:  `Display the current user profile and active configuration.`,
-	Run:   runWhoami,
+	Short: "The signed-in user, and where the CLI connects",
+	Args:  cobra.NoArgs,
+	RunE:  runWhoami,
 }
 
 type meResponse struct {
@@ -24,48 +25,61 @@ type meResponse struct {
 	OrgID    *int   `json:"org_id"`
 }
 
-func runWhoami(cmd *cobra.Command, args []string) {
-	client := GetClient()
-	cfg, _ := config.Load()
+// connection is where the CLI connects. Not the token: what a command prints
+// ends up in logs.
+type connection struct {
+	URL        string `json:"url"`
+	OrgID      int    `json:"org_id"`
+	Insecure   bool   `json:"insecure"`
+	ConfigFile string `json:"config_file"`
+}
 
+func runWhoami(cmd *cobra.Command, _ []string) error {
 	var me meResponse
-	if err := client.Get("/api/auth/me", &me); err != nil {
-		PrintError("%v", err)
+	if err := GetClient().Get("/api/auth/me", &me); err != nil {
+		return err
 	}
+	cfg := settings()
+	at := connection{URL: cfg.URL, OrgID: cfg.OrgID, Insecure: cfg.Insecure, ConfigFile: config.Path()}
 
 	if flagJSON {
-		out := map[string]interface{}{
-			"user":   me,
-			"config": cfg,
-		}
-		data, _ := json.MarshalIndent(out, "", "  ")
-		fmt.Println(string(data))
-		return
+		enc := json.NewEncoder(cmd.OutOrStdout())
+		enc.SetIndent("", "  ")
+		return enc.Encode(map[string]interface{}{"user": me, "connection": at})
 	}
+	writeWhoami(cmd.OutOrStdout(), &me, &at)
+	return nil
+}
 
-	orgLabel := ColorYellow + "global admin" + ColorReset
-	if me.OrgID != nil {
-		orgLabel = fmt.Sprintf("org %d", *me.OrgID)
+func writeWhoami(w io.Writer, me *meResponse, at *connection) {
+	line := func(name, format string, args ...interface{}) {
+		_, _ = fmt.Fprintf(w, "  %-14s"+format+"\n", append([]interface{}{name}, args...)...)
 	}
-
-	fmt.Printf("%sUser%s\n", ColorBold, ColorReset)
-	fmt.Printf("  ID:       %d\n", me.ID)
-	fmt.Printf("  Username: %s\n", me.Username)
+	_, _ = fmt.Fprintf(w, "%sUser%s\n", ColorBold, ColorReset)
+	line("ID", "%d", me.ID)
+	line("Username", "%s", me.Username)
 	if me.FullName != "" {
-		fmt.Printf("  Name:     %s\n", me.FullName)
+		line("Name", "%s", me.FullName)
 	}
 	if me.Email != "" {
-		fmt.Printf("  Email:    %s\n", me.Email)
+		line("Email", "%s", me.Email)
 	}
-	fmt.Printf("  Role:     %s\n", me.Role)
-	fmt.Printf("  Scope:    %s\n", orgLabel)
-
-	fmt.Printf("\n%sConnection%s\n", ColorBold, ColorReset)
-	fmt.Printf("  URL:      %s\n", cfg.URL)
-	fmt.Printf("  Config:   %s\n", config.Path())
-	if cfg.Insecure {
-		fmt.Printf("  TLS:      %sskip verification%s\n", ColorYellow, ColorReset)
+	line("Role", "%s", me.Role)
+	if me.OrgID != nil {
+		line("Belongs to", "organization %d", *me.OrgID)
 	} else {
-		fmt.Printf("  TLS:      %sverified%s\n", ColorGreen, ColorReset)
+		line("Belongs to", "%severy organization (global admin)%s", ColorYellow, ColorReset)
 	}
+
+	_, _ = fmt.Fprintf(w, "\n%sConnection%s\n", ColorBold, ColorReset)
+	line("URL", "%s", at.URL)
+	if at.OrgID != 0 {
+		line("Organization", "%d", at.OrgID)
+	}
+	if at.Insecure {
+		line("TLS", "%scertificate not verified%s", ColorYellow, ColorReset)
+	} else {
+		line("TLS", "%scertificate verified%s", ColorGreen, ColorReset)
+	}
+	line("Config file", "%s", at.ConfigFile)
 }

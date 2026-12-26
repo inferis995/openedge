@@ -540,6 +540,9 @@ type Line struct {
 	VATPct    float64 `json:"vat_pct"`
 	Estimated bool    `json:"estimated,omitempty"`
 	Text      string  `json:"text,omitempty"`
+	// Note is what the reader of the line has to know of the meters behind it:
+	// one was replaced or reset, some data is missing.
+	Note string `json:"note,omitempty"`
 }
 
 // key identifies a line across two computations of the same period.

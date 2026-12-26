@@ -1,58 +1,101 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useMemo } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import ReactECharts from 'echarts-for-react';
 import type { EChartsOption } from 'echarts';
+import { oeeApi, type OEEFactor, type OEEHistoryAnswer, type OEEHistoryRow } from '@/api/dashboard';
 import { TrendingUp } from '@/components/icons';
-
-import { oeeApi, OEEHistoryRow } from '@/api/dashboard';
 import { Card, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/page-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { chartBase, themedAxis, useChartTheme, type ChartTheme } from '@/hooks/useChartTheme';
-import { AnalysisBar, num } from './shared';
+import {
+    dayOf, formatMinutes, formatNumber, formatPercent, OEE_FACTORS, OEE_PERIODS, rowTitle, standsAlone, tickLabel, timeTicks, trendPoints, whyNoOee,
+    type OEEPeriodName, type OEETrendPoint,
+} from '@/lib/oee';
+import { cn } from '@/lib/utils';
+import { PlantClock } from './AnalysisBar';
 
-// The history of a profile, or of the whole plant, from /api/oee/history-v2:
-// the hourly and daily figures the server has already saved, so a long window
-// costs nothing. OEE first and large; under it the three factors that make it,
-// on the same scale, to see which one moved.
+type Metric = 'oee' | OEEFactor;
+const METRICS: Metric[] = ['oee', ...OEE_FACTORS];
 
-interface Props {
-    profileId: number | null; // null = the whole plant
-    target?: number;
-    picker?: ReactNode;
-    onExport?: () => void;
+/** The OEE over a period, by the hour for a week and by the day beyond; under it the three factors that make it. What is not known is a hole. */
+export function OEEHistoryChart({ line, period, target }: { line: number | null; period: OEEPeriodName; target?: number }) {
+    const { t, i18n } = useTranslation();
+    const { from, bucket } = OEE_PERIODS[period];
+    const { data, isPending, isError, error, refetch, isPlaceholderData } = useQuery({
+        queryKey: ['oee-history-v2', line, period],
+        queryFn: ({ signal }) => oeeApi.historyV2({ profile_id: line, from, bucket }, signal),
+        placeholderData: keepPreviousData,
+        refetchInterval: 5 * 60_000,
+    });
+    const known = data?.rows.some((r) => METRICS.some((m) => r[m] !== null));
+    return (
+        <div className="space-y-3">
+            <Card>
+                {isPending ? <div className="p-4" aria-busy="true"><Skeleton className="h-72 w-full" /></div>
+                    : isError && !data ? <ErrorState title={t('oee.history_error')} error={error} onRetry={() => void refetch()} className="border-0" />
+                        : !data || !known ? <EmptyState icon={TrendingUp} title={t('oee.history_empty')} description={t('oee.history_empty_hint')} />
+                            : (
+                                <div className={cn('@container', isPlaceholderData && 'opacity-60')}>
+                                    <div className="p-4 pb-2">
+                                        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+                                            <CardTitle>{t(data.rows[0]?.bucket_size === 'day' ? 'oee.history_by_day' : 'oee.history_by_hour')}</CardTitle>
+                                            {target !== undefined && (
+                                                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                                                    <span className="w-6 border-t border-dashed border-foreground" aria-hidden />
+                                                    {t('oee.target_of', { value: formatPercent(target, Number.isInteger(target) ? 0 : 1, i18n.language) })}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Curve data={data} metric="oee" target={target} />
+                                    </div>
+                                    <div className="grid border-t @max-2xl:divide-y @2xl:grid-cols-3 @2xl:divide-x">
+                                        {OEE_FACTORS.map((m) => (
+                                            <div key={m} className="min-w-0 p-4 pb-2">
+                                                <h4 className="mb-1 text-sm font-medium">{t(`oee.${m}`)}</h4>
+                                                {data.rows.some((r) => r[m] !== null)
+                                                    ? <Curve data={data} metric={m} />
+                                                    : <p className="flex h-[130px] items-center justify-center text-sm text-muted-foreground">{t(measured(data.rows, m) ? 'oee.no_data' : 'oee.not_measured')}</p>}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+            </Card>
+            <PlantClock tz={data?.tz} at={data?.to} />
+        </div>
+    );
 }
 
-type Range = '7d' | '30d' | '90d';
+/** Whether a factor has something to be measured with, although it said nothing. */
+const measured = (rows: OEEHistoryRow[], m: OEEFactor) => rows.some((r) => r[`${m}_source`] !== undefined && r[`${m}_source`] !== 'none');
 
-const RANGE_CONFIG: Record<Range, { days: number; bucket: 'hour' | 'day'; label: string }> = {
-    '7d':  { days: 7,  bucket: 'hour', label: 'oee.range_7d' },
-    '30d': { days: 30, bucket: 'day',  label: 'oee.range_30d' },
-    '90d': { days: 90, bucket: 'day',  label: 'oee.range_90d' },
-};
+function Curve({ data, metric, target }: { data: OEEHistoryAnswer; metric: Metric; target?: number }) {
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language;
+    const theme = useChartTheme();
+    const option = useMemo(() => curveOption({ c: theme, data, metric, target, lang, t }), [theme, data, metric, target, lang, t]);
+    const label = t('oee.chart_label', { of: metric === 'oee' ? 'OEE' : t(`oee.${metric}`), from: dayOf(data.rows[0]?.date ?? data.from.slice(0, 10), lang), to: dayOf(data.to.slice(0, 10), lang) });
+    return (
+        <div role="img" aria-label={label}>
+            <ReactECharts style={{ height: metric === 'oee' ? 260 : 130 }} notMerge option={option} />
+        </div>
+    );
+}
 
-type Metric = 'oee' | 'availability' | 'performance' | 'quality';
-const FACTORS: Metric[] = ['availability', 'performance', 'quality'];
-
-/** A hole in the data stays a hole: no line drawn across a night without production. */
-const points = (rows: OEEHistoryRow[], metric: Metric, stepMs: number): [number, number | null][] => {
-    const out: [number, number | null][] = [];
-    for (const r of rows) {
-        const at = Date.parse(r.bucket_start);
-        const prev = out[out.length - 1];
-        if (prev && at - prev[0] > stepMs * 1.5) out.push([prev[0] + stepMs, null]);
-        out.push([at, Math.round(r[metric] * 10) / 10]);
-    }
-    return out;
-};
-
-function lineOption({ c, data, name, lang, bucket, target, small }: {
-    c: ChartTheme; data: [number, number | null][]; name: string; lang: string; bucket: 'hour' | 'day';
-    target?: number; small?: boolean;
+function curveOption({ c, data, metric, target, lang, t }: {
+    c: ChartTheme; data: OEEHistoryAnswer; metric: Metric; target?: number; lang: string; t: TFunction;
 }): EChartsOption {
-    const day = (ms: number) => new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+    const small = metric !== 'oee';
+    const points = trendPoints(data.rows);
+    const from = points[0]?.at ?? Date.parse(data.from), to = points[points.length - 1]?.at ?? Date.parse(data.to);
+    // The days begin at the plant's midnight, wherever the reader is.
+    const ticks = timeTicks(from, to, data.tz, small ? 3 : 7);
+    const few = points.length <= 31;
+    const name = small ? t(`oee.${metric}`) : 'OEE';
     return {
         ...chartBase(c),
         legend: { show: false },
@@ -60,98 +103,46 @@ function lineOption({ c, data, name, lang, bucket, target, small }: {
         tooltip: {
             ...chartBase(c).tooltip, trigger: 'axis',
             axisPointer: { type: 'line', lineStyle: { color: c.muted, width: 1 } },
-            formatter: (p: unknown) => {
-                const v = (p as { value: [number, number | null] }[])[0]?.value;
-                if (!v || v[1] === null) return '';
-                const when = bucket === 'hour'
-                    ? new Date(v[0]).toLocaleString(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-                    : day(v[0]);
-                return `${when}<br/>${name} <b>${num(v[1], lang, 1)}%</b>`;
-            },
+            formatter: (p: unknown) => told(points[(p as { dataIndex: number }[])[0]?.dataIndex], metric, data.tz, lang, t),
         },
         xAxis: themedAxis(c, {
-            type: 'time' as const, splitLine: { show: false }, axisTick: { show: false }, splitNumber: small ? 3 : 7, minInterval: 86400_000,
-            axisLabel: { formatter: (v: number) => day(v), hideOverlap: true },
+            type: 'time' as const, min: from, max: to, splitLine: { show: false }, axisTick: { show: false },
+            axisLabel: { customValues: ticks, hideOverlap: true, formatter: (v: number) => tickLabel(v, data.tz, lang) },
         }),
         yAxis: themedAxis(c, {
             type: 'value' as const, min: 0, max: 100, interval: small ? 50 : 25, axisLine: { show: false },
             axisLabel: { formatter: '{value}%' },
         }),
         series: [{
-            type: 'line', name, data, connectNulls: false, showSymbol: data.length <= 31, symbolSize: 5, symbol: 'circle',
-            lineStyle: { width: small ? 1.5 : 2, color: c.series[0] }, itemStyle: { color: c.series[0] },
-            markLine: target ? {
-                silent: true, symbol: 'none', lineStyle: { color: c.text, type: 'dashed', width: 1 },
-                label: { show: false },
-                data: [{ yAxis: target }],
+            type: 'line', name, connectNulls: false, showAllSymbol: true,
+            // Between two holes a line has nothing to join: that point is a dot.
+            data: points.map((p, i) => ({ value: [p.at, p[metric]], symbol: few || standsAlone(points, i, metric) ? 'circle' : 'none' })),
+            symbolSize: 5, lineStyle: { width: small ? 1.5 : 2, color: c.series[0] }, itemStyle: { color: c.series[0] },
+            markLine: target !== undefined ? {
+                silent: true, symbol: 'none', animation: false, lineStyle: { color: c.text, type: 'dashed', width: 1 }, label: { show: false }, data: [{ yAxis: target }],
             } : undefined,
         }],
     };
 }
 
-export const OEEHistoryChart = ({ profileId, target, picker, onExport }: Props) => {
-    const { t, i18n } = useTranslation();
-    const c = useChartTheme();
-    const [range, setRange] = useState<Range>('7d');
-    const cfg = RANGE_CONFIG[range];
-
-    const { data, isLoading, isError, error, refetch } = useQuery({
-        queryKey: ['oee-history-v2', profileId, range],
-        // Window computed at fetch time: reading the clock during render is impure.
-        queryFn: () => {
-            const now = Date.now();
-            return oeeApi.historyV2({
-                profile_id: profileId,
-                from: new Date(now - cfg.days * 86400_000).toISOString(),
-                to: new Date(now).toISOString(),
-                bucket: cfg.bucket,
-            });
-        },
-    });
-
-    // The endpoint once answered 200 with an empty body (NaN poisoned the JSON):
-    // r.data was "" and "".map crashed the whole tab. Only arrays render.
-    const rows = Array.isArray(data) ? [...data].sort((a, b) => a.bucket_start.localeCompare(b.bucket_start)) : [];
-    const stepMs = cfg.bucket === 'hour' ? 3600_000 : 86400_000;
-    const common = { c, lang: i18n.language, bucket: cfg.bucket };
-
-    return (
-        <div className="space-y-4">
-            <AnalysisBar picker={picker} range={range} onRange={setRange} onExport={onExport}
-                ranges={(Object.keys(RANGE_CONFIG) as Range[]).map((r) => ({ value: r, label: t(RANGE_CONFIG[r].label) }))}
-                help={t('oee.history_help')} />
-            <Card>
-                {isLoading ? (
-                    <div className="p-4" aria-busy="true"><Skeleton className="h-72 w-full" /></div>
-                ) : isError ? (
-                    <ErrorState title={t('oee.history_error')} error={error} onRetry={() => void refetch()} className="border-0" />
-                ) : rows.length === 0 ? (
-                    <EmptyState icon={TrendingUp} title={t('oee.history_empty')} description={t('oee.history_empty_hint')} />
-                ) : (
-                    <>
-                        <div className="p-4 pb-2">
-                            <div className="mb-2 flex items-baseline justify-between gap-3">
-                                <CardTitle>OEE</CardTitle>
-                                {target ? (
-                                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                                        <span className="w-6 border-t border-dashed border-foreground" aria-hidden />{t('oee.target_line', { value: target })}
-                                    </p>
-                                ) : null}
-                            </div>
-                            <ReactECharts style={{ height: 260 }} notMerge aria-label={t('oee.history_title')}
-                                option={lineOption({ ...common, name: 'OEE', data: points(rows, 'oee', stepMs), target })} />
-                        </div>
-                        <div className="grid border-t max-md:divide-y md:grid-cols-3 md:divide-x">
-                            {FACTORS.map((m) => (
-                                <div key={m} className="min-w-0 p-4 pb-2">
-                                    <h4 className="mb-1 text-sm font-medium">{t(`oee.${m}`)}</h4>
-                                    <ReactECharts style={{ height: 130 }} notMerge option={lineOption({ ...common, name: t(`oee.${m}`), data: points(rows, m, stepMs), small: true })} />
-                                </div>
-                            ))}
-                        </div>
-                    </>
-                )}
-            </Card>
-        </div>
-    );
-};
+/** What a point is: when, the figure, and on the OEE what it is made of; or why there is none. */
+function told(p: OEETrendPoint | undefined, metric: Metric, tz: string, lang: string, t: TFunction): string {
+    const row = p?.row;
+    if (!row) return '';
+    const line = (name: string, value: string, strong = false) =>
+        `<div style="display:flex;justify-content:space-between;gap:24px"><span>${name}</span>${strong ? `<b>${value}</b>` : `<span>${value}</span>`}</div>`;
+    const title = `<div>${rowTitle(row, tz, lang)}${row.ongoing ? `, ${t('oee.ongoing')}` : ''}</div>`;
+    const why = whyNoOee(row);
+    if (metric !== 'oee') return title + (row[metric] === null ? (why ? t(`oee.why_${why}`) : t('oee.no_data')) : line(t(`oee.${metric}`), formatPercent(row[metric], 1, lang), true));
+    return [
+        title,
+        why && `<div>${t(`oee.why_${why}`)}</div>`,
+        row.oee !== null && line('OEE', formatPercent(row.oee, 1, lang), true),
+        ...(why === 'off_shift' ? [] : [
+            ...OEE_FACTORS.map((f) => row[f] !== null && line(t(`oee.${f}`), formatPercent(row[f], 1, lang))),
+            row.coverage !== null && row.known_min > 0 && line(t('oee.downtime'), formatMinutes(row.downtime_min, lang)),
+            row.pieces_produced !== null && line(t('oee.pieces_produced'), formatNumber(row.pieces_produced, 0, lang)),
+            row.coverage !== null && row.coverage < 95 && line(t('oee.known_time'), formatPercent(row.coverage, 0, lang)),
+        ]),
+    ].filter(Boolean).join('');
+}

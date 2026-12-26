@@ -176,17 +176,8 @@ var namespaceCheckNow namespaceCheck
 // checkNamespace runs after every connection: it tells the Syncer what the
 // broker holds, and the Syncer publishes the rest.
 func checkNamespace(c *mqtt.Client, syncer *uns.Syncer) {
-	subscribed := func() bool {
-		if !c.IsConnected() {
-			return false
-		}
-		for _, f := range c.Unsubscribed() {
-			if f == topics.UNSFilter {
-				return false // it sends nothing: not the same as having nothing
-			}
-		}
-		return true
-	}
+	// Not subscribed, the broker sends nothing: not the same as having nothing.
+	subscribed := func() bool { return receivesValues(c) }
 	if docs := namespaceCheckNow.collect(subscribed, 3*time.Second, time.Minute); docs != nil {
 		syncer.Held(docs)
 	}

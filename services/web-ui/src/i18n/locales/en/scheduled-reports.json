@@ -174,7 +174,7 @@
       "max": "Maximum",
       "last": "Last",
       "sum": "Sum",
-      "count": "Samples",
+      "count": "Readings",
       "delta": "Consumption (counter)",
       "integral": "Hourly integral"
     },
@@ -245,7 +245,16 @@
       "tile_value": "Value",
       "tile_band": "Band",
       "severities": "Severity",
-      "params_bad": "Not valid JSON: it will not be saved."
+      "params_bad": "Not valid JSON: it will not be saved.",
+      "need": {
+        "name": "Enter the name of the template.",
+        "title": "Enter the title printed on the report.",
+        "tags": "Choose at least one tag.",
+        "tiles": "Add at least one KPI.",
+        "tile_tags": "Choose the tag of each KPI.",
+        "text": "Write the text.",
+        "calendar": "This section is split by time band: choose a calendar."
+      }
     },
     "no_archive_desc": "Reports made on a schedule or on request stay here, with their files to download.",
     "no_schedules_desc": "A scheduled report runs by itself, goes to the archive and is emailed to whoever you choose.",
@@ -284,6 +293,17 @@
       "retrying": "Retrying",
       "failed": "Failed"
     },
-    "catalog": {}
+    "catalog": {},
+    "name_needed": "Enter a name.",
+    "problem": {
+      "date": "Choose a date.",
+      "order": "It comes before the start.",
+      "long": "400 days at most.",
+      "cron": "It takes five fields: minute, hour, day, month, day of the week. For example 30 6 * * 1.",
+      "zone": "Unknown time zone. For example Europe/Rome.",
+      "email": "\"{{address}}\" is not an email address.",
+      "files": "Choose at least one type of file.",
+      "range": "From {{min}} to {{max}}."
+    }
   }
 }

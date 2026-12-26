@@ -5,6 +5,7 @@ import { RangeBar } from '@/components/ui/range-bar';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { Peak, PeakForecast } from '@/api/energy';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { usePlantZone } from '@/hooks/usePlantZone';
 import { cn } from '@/lib/utils';
 import { Qty } from './common';
 
@@ -20,7 +21,8 @@ function Figure({ label, value, lang, strong, critical }: { label: ReactNode; va
 /** The quarter hour in progress against what the contract allows, and the highest ones of the period. */
 export function PeakPower({ forecasts, peaks, lang, empty }: { forecasts: PeakForecast[]; peaks: Peak[]; lang: string; empty: ReactNode }) {
     const { t } = useTranslation();
-    const when = (at: string) => new Date(at).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const timeZone = usePlantZone();
+    const when = (at: string) => new Date(at).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone });
     const power = (p: Peak) => (
         <span className={cn(p.exceeded && 'text-status-critical')}>
             <Qty value={p.average_kw} unit="kW" decimals={0} lang={lang} strong />

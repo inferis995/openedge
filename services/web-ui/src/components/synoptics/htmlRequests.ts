@@ -1,6 +1,6 @@
 import type { HtmlBinding, HtmlRequest, HtmlRequestResult } from './HtmlWidget';
 import type { ConsoleAlarm, ItemResult } from '@/api/alarmWorkflow';
-import type { HistoryDataPoint, HistoryQueryParams } from '@/api/history';
+import type { HistoryAnswer, HistoryFunction, HistoryQuery } from '@/api/history';
 
 // What an html page gets from cwidget.history / cwidget.alarms / cwidget.ack
 // (docs/modules/HTML_WIDGETS.md). The checks against the widget's bindings are in
@@ -8,10 +8,10 @@ import type { HistoryDataPoint, HistoryQueryParams } from '@/api/history';
 // the answers into the shapes the page reads. Everything a page receives is
 // plain data: it crosses postMessage into a sandboxed frame.
 
-/** One sample of cwidget.history: unix seconds, the value (null = gap), its quality. */
+/** One sample of cwidget.history: unix seconds, the value (text of a STRING tag, null = gap), its quality. */
 export interface HtmlHistoryPoint {
     t: number;
-    v: number | null;
+    v: number | string | null;
     q: 'good' | 'uncertain' | 'bad';
 }
 
@@ -38,7 +38,9 @@ export interface HtmlAlarm {
 const RELATIVE = /^-(\d+(?:\.\d+)?)\s*(s|m|h|d)$/;
 const UNIT_MS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 const STEP = /^\d+(s|m|h|d)$/;
-const AGGS = new Set(['mean', 'avg', 'min', 'max', 'last']);
+const AGGS: Record<string, HistoryFunction> = { mean: 'average', avg: 'average', min: 'min', max: 'max', last: 'last' };
+/** Without a step: about as many points as a widget has pixels. */
+const POINTS = 600;
 /** A page asks for at most this much history at once. */
 export const MAX_HISTORY_DAYS = 366;
 
@@ -63,7 +65,7 @@ export function parseTimeArg(v: unknown, now: number): number | null {
 }
 
 /** cwidget.history's options as the /history query, or what is wrong with them. */
-export function historyParams(tagId: number, options: unknown, now: number): HistoryQueryParams | string {
+export function historyParams(tagId: number, options: unknown, now: number): HistoryQuery | string {
     const o = (options && typeof options === 'object' ? options : {}) as Record<string, unknown>;
     const from = parseTimeArg(o.from ?? '-1h', now);
     const to = parseTimeArg(o.to, now);
@@ -71,24 +73,29 @@ export function historyParams(tagId: number, options: unknown, now: number): His
     if (to === null) return `to: ${String(o.to)} is not a time`;
     if (from >= to) return 'from must come before to';
     if (to - from > MAX_HISTORY_DAYS * UNIT_MS.d) return `at most ${MAX_HISTORY_DAYS} days at once`;
-    const params: HistoryQueryParams = { tag_id: tagId, start: new Date(from).toISOString(), end: new Date(to).toISOString() };
-    if (o.step !== undefined && o.step !== null && o.step !== '') {
-        if (typeof o.step !== 'string' || !STEP.test(o.step)) return `step: ${String(o.step)} is not like 30s, 5m, 1h, 1d`;
-        params.interval = o.step;
-    }
-    if (o.agg !== undefined && o.agg !== null && o.agg !== '') {
-        if (typeof o.agg !== 'string' || !AGGS.has(o.agg)) return `agg: ${String(o.agg)} is not one of mean, min, max, last`;
-        params.agg = (o.agg === 'avg' ? 'mean' : o.agg) as HistoryQueryParams['agg'];
-    }
-    return params;
+    const agg = o.agg === undefined || o.agg === null || o.agg === '' ? 'mean' : o.agg;
+    if (typeof agg !== 'string' || !Object.keys(AGGS).includes(agg)) return `agg: ${String(o.agg)} is not one of mean, min, max, last`;
+    const query: HistoryQuery = { tag_ids: [tagId], start: new Date(from).toISOString(), end: new Date(to).toISOString() };
+    if (o.step === undefined || o.step === null || o.step === '') return { ...query, mode: 'auto', points: POINTS };
+    if (typeof o.step !== 'string' || !STEP.test(o.step)) return `step: ${String(o.step)} is not like 30s, 5m, 1h, 1d`;
+    return { ...query, mode: 'interval', interval: o.step, functions: [AGGS[agg]] };
 }
 
-export function historyPoints(points: HistoryDataPoint[]): HtmlHistoryPoint[] {
-    return points.map(p => ({
-        t: Math.floor(p.timestamp / 1000),
-        v: p.value ?? null,
-        q: p.quality >= 2 ? 'bad' : p.quality === 1 ? 'uncertain' : 'good',
-    }));
+const QUALITY = ['good', 'uncertain', 'bad'] as const;
+
+/** The first series of an answer as points. agg: which figure of an interval, when the server chose the step. */
+export function historyPoints(answer: HistoryAnswer, agg?: unknown): HtmlHistoryPoint[] {
+    const s = answer.series[0];
+    if (!s) return [];
+    const wanted = s.columns[AGGS[String(agg)] ?? ''] ?? s.columns.value ?? Object.values(s.columns)[0] ?? [];
+    const value = (v: number | null | undefined) => (v === null || v === undefined ? null : s.texts ? s.texts[v] ?? null : v);
+    const out: HtmlHistoryPoint[] = s.times.map((t, i) => {
+        const v = value(wanted[i]);
+        return { t: Math.floor(t / 1000), v, q: QUALITY[s.quality?.[i] ?? (v === null ? 2 : 0)] };
+    });
+    // The value the period begins with, so that a curve starts at its left edge.
+    if (s.before && s.times[0] !== answer.start) out.unshift({ t: Math.floor(answer.start / 1000), v: value(s.before.value), q: QUALITY[s.before.quality] });
+    return out;
 }
 
 const seconds = (iso: string | undefined | null) => {
@@ -123,7 +130,7 @@ export function pageAlarms(rows: ConsoleAlarm[], bindings: HtmlBinding[]): HtmlA
 
 /** What the handler needs from the platform: the APIs, the confirmation, the names. */
 export interface HtmlRequestDeps {
-    history: (params: HistoryQueryParams) => Promise<HistoryDataPoint[]>;
+    history: (query: HistoryQuery) => Promise<HistoryAnswer>;
     /** The console's open alarms of one tag. */
     console: (tagId: number) => Promise<ConsoleAlarm[]>;
     alarm: (id: number) => Promise<{ tag_id: number; message: string; comment_required?: boolean; state?: string }>;
@@ -147,9 +154,9 @@ export function makeHtmlRequestHandler(deps: HtmlRequestDeps) {
         try {
             switch (req.kind) {
                 case 'history': {
-                    const params = historyParams(req.binding.tagId as number, req.options, now());
-                    if (typeof params === 'string') return { ok: false, message: params };
-                    return { ok: true, message: '', data: historyPoints(await deps.history(params)) };
+                    const query = historyParams(req.binding.tagId as number, req.options, now());
+                    if (typeof query === 'string') return { ok: false, message: query };
+                    return { ok: true, message: '', data: historyPoints(await deps.history(query), (req.options as { agg?: unknown } | undefined)?.agg) };
                 }
                 case 'alarms': {
                     // One query per tag: the console's own filter, so an

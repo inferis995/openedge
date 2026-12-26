@@ -174,7 +174,7 @@
       "max": "Massimo",
       "last": "Ultimo",
       "sum": "Somma",
-      "count": "Campioni",
+      "count": "Letture",
       "delta": "Consumo (contatore)",
       "integral": "Integrale orario"
     },
@@ -245,7 +245,16 @@
       "tile_value": "Valore",
       "tile_band": "Fascia",
       "severities": "Gravità",
-      "params_bad": "Non è un JSON valido: non viene salvato."
+      "params_bad": "Non è un JSON valido: non viene salvato.",
+      "need": {
+        "name": "Scrivi il nome del modello.",
+        "title": "Scrivi il titolo che si legge sul report.",
+        "tags": "Scegli almeno un tag.",
+        "tiles": "Aggiungi almeno un KPI.",
+        "tile_tags": "Scegli il tag di ogni KPI.",
+        "text": "Scrivi il testo.",
+        "calendar": "Questa sezione è divisa per fascia oraria: scegli un calendario."
+      }
     },
     "no_archive_desc": "Qui restano i report generati a orario o a richiesta, con i file da scaricare.",
     "no_schedules_desc": "Un report programmato parte da solo, va in archivio e arriva per email a chi scegli.",
@@ -284,6 +293,17 @@
       "retrying": "Nuovo tentativo",
       "failed": "Non riuscito"
     },
-    "catalog": {}
+    "catalog": {},
+    "name_needed": "Scrivi un nome.",
+    "problem": {
+      "date": "Scegli una data.",
+      "order": "Viene prima dell'inizio.",
+      "long": "Al massimo 400 giorni.",
+      "cron": "Servono cinque campi: minuto, ora, giorno, mese, giorno della settimana. Per esempio 30 6 * * 1.",
+      "zone": "Fuso non riconosciuto. Per esempio Europe/Rome.",
+      "email": "\"{{address}}\" non è un indirizzo email.",
+      "files": "Scegli almeno un tipo di file.",
+      "range": "Da {{min}} a {{max}}."
+    }
   }
 }

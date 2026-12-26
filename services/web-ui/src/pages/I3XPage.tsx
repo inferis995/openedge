@@ -81,13 +81,13 @@ export default function I3XPage() {
                         {items.length === 0 || !selected ? (
                             <p className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">{t('i3xPage.no_equipment')}</p>
                         ) : (
-                            <div className="grid overflow-hidden rounded-lg border bg-card lg:grid-cols-[18rem_minmax(0,1fr)]">
-                                <nav aria-label={t('i3xPage.hierarchy')} className="max-lg:border-b lg:border-r">
+                            <div className="grid overflow-hidden rounded-lg border bg-card xl:grid-cols-[14rem_minmax(0,1fr)] 2xl:grid-cols-[18rem_minmax(0,1fr)]">
+                                <nav aria-label={t('i3xPage.hierarchy')} className="max-xl:border-b xl:border-r">
                                     <div className="px-4 pb-2 pt-4">
                                         <h2 className="text-sm font-semibold">{t('i3xPage.hierarchy')}</h2>
                                         <p className="text-xs text-muted-foreground">{t('i3xPage.tree_counts', { gateways, nodes: items.length - gateways })}</p>
                                     </div>
-                                    <div className="overflow-y-auto px-2 pb-3 max-lg:max-h-72">
+                                    <div className="overflow-y-auto px-2 pb-3 max-xl:max-h-72">
                                         <EquipmentTree nodes={roots} selected={selected.id} expanded={expanded} onSelect={select} onToggle={toggle} />
                                     </div>
                                 </nav>

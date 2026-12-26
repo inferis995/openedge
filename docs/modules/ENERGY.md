@@ -32,8 +32,8 @@ Un contatore appartiene a un sito (e facoltativamente a un'area), ha un
 
 | Modalità | Tag | Quantità di un periodo |
 |---|---|---|
-| `counter` | un contatore di energia (kWh, Sm³, m³) | il suo incremento, il `delta` dei report: la lettura precedente al periodo è il punto di partenza, un contatore che scende è stato azzerato o ha fatto il giro e ciò che mostra dopo viene contato |
-| `power` | una grandezza di portata (kW, Sm³/h) | il suo integrale nel tempo, l'`integral` dei report (valore × ore, per intervallo dello storico) |
+| `counter` | un contatore di energia (kWh, Sm³, m³) | il suo incremento, il `delta` dei report. Tra due letture il consumo è distribuito in modo uniforme: di un contatore letto ogni otto ore, ogni ora ha la sua parte. Un contatore che scende è stato azzerato o ha fatto il giro, e ciò che mostra dopo viene contato; ciò che ha contato mentre il gateway era scollegato è la differenza tra i registri prima e dopo |
+| `power` | una grandezza di portata (kW, Sm³/h) | il suo integrale nel tempo, l'`integral` dei report (valore × ore), sul solo tempo in cui il valore è noto |
 
 `multiplier` converte l'unità del tag in quella del vettore (0,001 per Wh,
 un rapporto di TA). Tipi:
@@ -44,6 +44,11 @@ un rapporto di TA). Tipi:
 - `virtual`: associato a un **tag calcolato** — l'aritmetica tra contatori
   (`t12 - t13 - t14`, una somma di tre linee) è un'espressione di
   `internal/calc`, valutata, storicizzata e pubblicata come qualsiasi tag.
+
+Ogni totale dice **quanta parte del periodo è nota** (`coverage`, da 0 a 1,
+con `known_hours` e `period_hours`): se un contatore non ha dati per due
+giorni su trenta il totale è dei ventotto noti, e sotto il 95 % lo si legge
+accanto al numero, nei report e nel PDF.
 
 L'albero viene verificato al salvataggio: nessun ciclo, un figlio ha il
 vettore e il sito del padre, ogni tag e il sito appartengono
@@ -119,9 +124,9 @@ per ultima. Un vettore senza tariffa viene suddiviso in fasce secondo il
 calendario predefinito dell'organizzazione (impostazioni) e non ha costo.
 
 **Profili a 15 minuti**: `GET /api/energy/meters/:id/profile?day=`
-restituisce i 96 (92, 100) quarti d'ora di un giorno di un contatore dagli
-intervalli al minuto dello storico: quantità e, per l'elettricità, i kW
-medi.
+restituisce i 96 (92, 100) quarti d'ora di un giorno di un contatore:
+quantità e, per l'elettricità, i kW medi. Un contatore letto meno spesso del
+quarto d'ora ha il consumo distribuito tra una lettura e l'altra.
 
 ## Il job `energy_daily`
 
@@ -135,17 +140,17 @@ contatori sono qualche migliaio di righe anziché milioni di campioni.
   impostazioni dei report: il fuso del sito, altrimenti quello
   dell'organizzazione; poi il fuso proprio del sito e dell'organizzazione;
   altrimenti quello del server): 23 o 25 ore nei giorni del cambio dell'ora,
-  con i bordi delle fasce in ora locale ogni giorno. Ogni intervallo dello
-  storico (un'ora, o un minuto quando un bordo di fascia non cade sull'ora)
-  appartiene alla fascia in cui inizia, come nei report. La lettura di un
-  contatore appartiene all'intervallo in cui è stata presa: l'incremento fino
-  a una lettura alle 08:00:00 è contato nell'intervallo delle 08:00 di F1 —
-  un contatore che registra le letture alla fine di ogni periodo (07:59:59) o
-  un'interrogazione a pochi secondi di distanza mantiene esatto il bordo
-  della fascia.
+  con i bordi delle fasce in ora locale ogni giorno. Il taglio cade
+  esattamente sul bordo della fascia, qualunque sia: il consumo tra la
+  lettura delle 07:50 e quella delle 08:10 va per metà a F2 e per metà a F1.
 - **Ogni 15 minuti** (`OPENEDGE_ENERGY_DAILY_MINUTES`) oggi e ieri vengono
-  ricalcolati (le ultime letture di ieri possono arrivare in ritardo). Un
-  giorno viene riscritto per intero, in un'unica transazione.
+  ricalcolati. Un giorno viene riscritto per intero, in un'unica
+  transazione; un giorno di cui non ci sono più le letture né le sintesi
+  resta com'è, non diventa vuoto.
+- **Letture in ritardo**: ogni ora si guarda se nei giorni passati sono
+  arrivate letture nuove (un gateway che consegna ciò che aveva conservato,
+  un file importato) e quei giorni si ricalcolano, fino a 35 giorni indietro
+  (`OPENEDGE_ENERGY_LATE_DAYS`, 0 = mai) e finché le letture sono conservate.
 - **Ricalcolo su richiesta**: `POST /api/energy/backfill {"from", "to"}`
   (entrambi inclusi, al massimo 800 giorni), `openedge energy backfill`, lo
   strumento MCP `backfill_energy`, il pulsante nelle impostazioni — dopo aver

@@ -254,9 +254,9 @@ export interface Band {
 
 /**
  * An OEE profile's OEE expected by the end of the shift (or the day), from
- * the forecasts of its run, pieces and good-pieces tags — the OEE page's
- * formula over the period. missing: inputs without a reliable forecast (run
- * time and good pieces then count as 100%, as on the OEE page).
+ * what the line did so far, as on the OEE page, and the forecasts of its run,
+ * pieces and good-pieces tags for the rest. missing: inputs without a reliable
+ * forecast; planned_time when none of the period is planned.
  */
 export interface OEEForecast {
     profile_id: number;
@@ -273,7 +273,9 @@ export interface OEEForecast {
     produced?: Band;
     good?: Band;
     run_hours?: Band;
-    missing: ('run_time' | 'produced' | 'good')[];
+    /** The planned production time of the whole period. */
+    planned_hours?: number;
+    missing: ('run_time' | 'produced' | 'good' | 'planned_time')[];
     extrapolated?: boolean;
 }
 

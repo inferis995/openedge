@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/config"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 var (
@@ -51,11 +53,76 @@ Quick start:
 	PersistentPreRun: func(c *cobra.Command, _ []string) { c.SilenceUsage = true },
 }
 
-// Execute runs the root command.
+// Exit codes: 0 done, 1 it failed, 2 the command line was not understood.
+const (
+	exitFailed = 1
+	exitUsage  = 2
+)
+
+// usageError is a mistake on the command line rather than a refusal of the
+// server's.
+type usageError struct{ error }
+
+func (e usageError) Unwrap() error { return e.error }
+
+// badUsage is the error of a wrong argument or flag.
+func badUsage(format string, args ...interface{}) error {
+	return usageError{fmt.Errorf(format, args...)}
+}
+
+// Execute runs the root command and says once what went wrong.
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	started := false
+	cmd, err := runRoot(&started)
+	if err == nil {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "%sError: %v%s\n", ColorRed, err, ColorReset)
+	// What cobra refuses before a command starts is a wrong command line.
+	var usage usageError
+	if started && !errors.As(err, &usage) {
+		os.Exit(exitFailed)
+	}
+	fmt.Fprintf(os.Stderr, "  See: %s --help\n", cmd.CommandPath())
+	os.Exit(exitUsage)
+}
+
+// runRoot runs the command; started tells whether it got as far as its own
+// code.
+func runRoot(started *bool) (*cobra.Command, error) {
+	rootCmd.SilenceErrors, rootCmd.SilenceUsage = true, true
+	noteStart(rootCmd, started)
+	return rootCmd.ExecuteC()
+}
+
+// noteStart sets started when the code of a command of the tree begins: cobra's
+// own hooks run before it has looked at the arguments and the required flags.
+// A group of commands given a name it does not have refuses it: cobra would
+// print the help and exit 0.
+func noteStart(c *cobra.Command, started *bool) {
+	if !c.Runnable() && c.HasSubCommands() {
+		c.DisableFlagsInUseLine = true
+		c.RunE = func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return cmd.Help()
+			}
+			return badUsage("unknown command %q for %q", args[0], cmd.CommandPath())
+		}
+	}
+	if run := c.RunE; run != nil {
+		c.RunE = func(cmd *cobra.Command, args []string) error {
+			*started = true
+			return run(cmd, args)
+		}
+	}
+	if run := c.Run; run != nil {
+		c.Run = func(cmd *cobra.Command, args []string) {
+			*started = true
+			run(cmd, args)
+		}
+	}
+	for _, sub := range c.Commands() {
+		noteStart(sub, started)
 	}
 }
 
@@ -83,12 +150,11 @@ func init() {
 	rootCmd.AddCommand(synopticsCmd)
 }
 
-// GetClient returns an API client built from config file → env vars → CLI flags.
+// settings are where the CLI connects and as whom.
 // Priority (highest wins): CLI flags > env vars > ~/.openedge/config.json
-func GetClient() *api.Client {
+func settings() config.Config {
 	cfg, _ := config.Load()
 
-	// Layer 2: environment variable overrides
 	if v := os.Getenv("OPENEDGE_URL"); v != "" {
 		cfg.URL = v
 	}
@@ -104,7 +170,6 @@ func GetClient() *api.Client {
 		cfg.Insecure = true
 	}
 
-	// Layer 3: CLI flag overrides (highest priority)
 	if flagURL != "" {
 		cfg.URL = flagURL
 	}
@@ -117,7 +182,12 @@ func GetClient() *api.Client {
 	if flagInsecure {
 		cfg.Insecure = true
 	}
+	return cfg
+}
 
+// GetClient returns an API client on the settings.
+func GetClient() *api.Client {
+	cfg := settings()
 	if cfg.URL == "" {
 		fmt.Fprintln(os.Stderr, ColorRed+"Error: no API URL configured."+ColorReset)
 		fmt.Fprintln(os.Stderr, "  Run:  openedge login --url <url>")
@@ -128,15 +198,23 @@ func GetClient() *api.Client {
 	return api.NewWithOptions(cfg.URL, cfg.Token, cfg.OrgID, cfg.Insecure)
 }
 
-// ANSI color codes.
-const (
-	ColorReset  = "\033[0m"
-	ColorRed    = "\033[31m"
-	ColorGreen  = "\033[32m"
-	ColorYellow = "\033[33m"
-	ColorCyan   = "\033[36m"
-	ColorBold   = "\033[1m"
+// ANSI color codes: nothing when the output is not a terminal, so that what
+// is piped or kept in a file is plain text (and with NO_COLOR, no-color.org).
+var (
+	ColorReset  = ansi("0")
+	ColorRed    = ansi("31")
+	ColorGreen  = ansi("32")
+	ColorYellow = ansi("33")
+	ColorCyan   = ansi("36")
+	ColorBold   = ansi("1")
 )
+
+func ansi(code string) string {
+	if os.Getenv("NO_COLOR") != "" || !term.IsTerminal(int(os.Stdout.Fd())) {
+		return ""
+	}
+	return "\033[" + code + "m"
+}
 
 // PrintError prints an error to stderr in red and exits with code 1.
 func PrintError(msg string, args ...interface{}) {

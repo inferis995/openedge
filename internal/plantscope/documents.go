@@ -46,6 +46,7 @@ var Documents = map[string]string{
 		FROM batch_equipment_units u JOIN assets a ON a.id = u.asset_id WHERE u.class_id = ANY($1) GROUP BY 1`,
 	"batch_recipes":    `SELECT recipe_id, jsonb_agg(v.procedure) FROM batch_recipe_versions v WHERE v.recipe_id = ANY($1) GROUP BY 1`,
 	"synoptics":        `SELECT id, to_jsonb(x) FROM synoptics x WHERE id = ANY($1)`,
+	"trend_notes":      `SELECT id, jsonb_build_object('tag_id', tag_id) FROM trend_notes WHERE id = ANY($1)`,
 	"energy_meters":    `SELECT id, to_jsonb(x) FROM energy_meters x WHERE id = ANY($1)`,
 	"energy_variables": `SELECT id, to_jsonb(x) FROM energy_variables x WHERE id = ANY($1)`,
 	"forecast_questions": `SELECT q.id, jsonb_build_object('tag_id', q.tag_id, 'meter', to_jsonb(m))

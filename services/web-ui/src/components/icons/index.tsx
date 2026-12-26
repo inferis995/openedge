@@ -117,8 +117,8 @@ export const Cable = /* @__PURE__ */ icon('Cable', 32, <><path d="M18,28c-3.5928
 export const Calculator = /* @__PURE__ */ icon('Calculator', 32, <><path d="M26,4V28H6V4H26m0-2H6A2,2,0,0,0,4,4V28a2,2,0,0,0,2,2H26a2,2,0,0,0,2-2V4A2,2,0,0,0,26,2Z" /><path d="M9 23H11V25H9z" /><path d="M21 23H23V25H21z" /><path d="M9 18H11V20H9z" /><path d="M21 18H23V20H21z" /><path d="M9 13H11V15H9z" /><path d="M15 23H17V25H15z" /><path d="M15 18H17V20H15z" /><path d="M15 13H17V15H15z" /><path d="M21 13H23V15H21z" /><path d="M9 7H23V10H9z" /></>);
 /** Carbon: Calendar */
 export const Calendar = /* @__PURE__ */ icon('Calendar', 32, <path d="M26,4h-4V2h-2v2h-8V2h-2v2H6C4.9,4,4,4.9,4,6v20c0,1.1,0.9,2,2,2h20c1.1,0,2-0.9,2-2V6C28,4.9,27.1,4,26,4z M26,26H6V12h20 V26z M26,10H6V6h4v2h2V6h8v2h2V6h4V10z" />);
-/** Carbon: EventChange */
-export const CalendarCheck = /* @__PURE__ */ icon('CalendarCheck', 32, <><path d="M17 15H19V22H17z" /><circle cx="18" cy="25" r="1.25" /><path d="m29,30H7c-.3499,0-.6743-.1829-.8555-.4823s-.1926-.6718-.0303-.9817L17.1143,7.536c.1726-.3296.5292-.536.8857-.536s.7131.2064.8857.536l11,21c.1624.3099.1509.6823-.0303.9817s-.5056.4823-.8555.4823Zm-20.3474-2h18.6948l-9.3474-17.8448-9.3474,17.8448Z" /><path d="m7,23H3c-.3467,0-.6685-.1794-.8506-.4742-.1824-.2948-.1987-.663-.0439-.973l2.5-5,1.7891.8945-1.7766,3.5527h2.3821v2Z" /><path d="M4.955 11.5H10.545V13.5H4.955z" transform="rotate(-63.435 7.75 12.5)" /><path d="m10.8945,8.4473l-1.7891-.8945,2.5-5c.1694-.3387.532-.5527.8945-.5527s.7251.214.8945.5527l2,4-1.7891.8945-1.1055-2.2112-1.6055,3.2112Z" /></>);
+/** Carbon: Calendar, with its Checkmark */
+export const CalendarCheck = /* @__PURE__ */ icon('CalendarCheck', 32, <><path d="M26,4h-4V2h-2v2h-8V2h-2v2H6C4.9,4,4,4.9,4,6v20c0,1.1,0.9,2,2,2h20c1.1,0,2-0.9,2-2V6C28,4.9,27.1,4,26,4z M26,26H6V12h20 V26z M26,10H6V6h4v2h2V6h8v2h2V6h4V10z" /><path d="M8 13.2 3.6 8.8 2.7 9.7 7.1 14.1 8 15 16.5 6.5 15.6 5.6z" transform="translate(6.4 8.7)" /></>);
 /** Carbon: EventSchedule */
 export const CalendarClock = /* @__PURE__ */ icon('CalendarClock', 32, <><path d="M21,30a8,8,0,1,1,8-8A8,8,0,0,1,21,30Zm0-14a6,6,0,1,0,6,6A6,6,0,0,0,21,16Z" /><path d="M22.59 25 20 22.41 20 18 22 18 22 21.59 24 23.59 22.59 25z" /><path d="M28,6a2,2,0,0,0-2-2H22V2H20V4H12V2H10V4H6A2,2,0,0,0,4,6V26a2,2,0,0,0,2,2h4V26H6V6h4V8h2V6h8V8h2V6h4v6h2Z" /></>);
 /** Carbon: Calendar */
@@ -329,6 +329,8 @@ export const GitCompareArrows = /* @__PURE__ */ icon('GitCompareArrows', 32, <pa
 export const GitFork = /* @__PURE__ */ icon('GitFork', 32, <path d="M30,20V12H22v3H17V7a2,2,0,0,0-2-2H10V2H2v8h8V7h5V25a2,2,0,0,0,2,2h5v3h8V22H22v3H17V17h5v3ZM8,8H4V4H8ZM24,24h4v4H24Zm0-10h4v4H24Z" />);
 /** Carbon: Globe */
 export const Globe = /* @__PURE__ */ icon('Globe', 32, <><path d="M14,4a7,7,0,1,1-7,7,7,7,0,0,1,7-7m0-2a9,9,0,1,0,9,9A9,9,0,0,0,14,2Z" /><path d="M28,11a13.9563,13.9563,0,0,0-4.1051-9.8949L22.4813,2.5187A11.9944,11.9944,0,0,1,5.5568,19.5194l-.0381-.0381L4.1051,20.8949A13.9563,13.9563,0,0,0,14,25v3H10v2H20V28H16V24.84A14.0094,14.0094,0,0,0,28,11Z" /></>);
+/** Carbon: Education */
+export const GraduationCap = /* @__PURE__ */ icon('GraduationCap', 32, <><path d="M26,30H24V27a5.0059,5.0059,0,0,0-5-5H13a5.0059,5.0059,0,0,0-5,5v3H6V27a7.0082,7.0082,0,0,1,7-7h6a7.0082,7.0082,0,0,1,7,7Z" /><path d="M5,6A1,1,0,0,0,4,7v9H6V7A1,1,0,0,0,5,6Z" /><path d="M4,2V4H9v7a7,7,0,0,0,14,0V4h5V2Zm7,2H21V7H11Zm5,12a5,5,0,0,1-5-5V9H21v2A5,5,0,0,1,16,16Z" /></>);
 /** Carbon: Grid */
 export const Grid3x3 = /* @__PURE__ */ icon('Grid3x3', 32, <><path d="M12,4H6A2,2,0,0,0,4,6v6a2,2,0,0,0,2,2h6a2,2,0,0,0,2-2V6A2,2,0,0,0,12,4Zm0,8H6V6h6Z" /><path d="M26,4H20a2,2,0,0,0-2,2v6a2,2,0,0,0,2,2h6a2,2,0,0,0,2-2V6A2,2,0,0,0,26,4Zm0,8H20V6h6Z" /><path d="M12,18H6a2,2,0,0,0-2,2v6a2,2,0,0,0,2,2h6a2,2,0,0,0,2-2V20A2,2,0,0,0,12,18Zm0,8H6V20h6Z" /><path d="M26,18H20a2,2,0,0,0-2,2v6a2,2,0,0,0,2,2h6a2,2,0,0,0,2-2V20A2,2,0,0,0,26,18Zm0,8H20V20h6Z" /></>);
 /** Carbon: Draggable */

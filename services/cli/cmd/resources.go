@@ -517,7 +517,8 @@ func bookedResourceTools() []mcpTool {
 			InputSchema: jsonSchema(bldPeriodProps(map[string]interface{}{}))},
 		{Name: "get_resource_kpis", Description: "Figures of the booked resources over a period (default the last 30 days): bookings, cancelled " +
 			"ones, people, energy and kWh per person, utilization (how much of its fixed hours each resource was booked, %) and availability " +
-			"(how long its availability tag was on, %), per resource and on average.",
+			"(how long its availability tag was on, %), per resource and on average. energy_coverage and availability_coverage (0 to 1) say over how " +
+			"much of the period that is known: below 1, say so with the figure.",
 			InputSchema: jsonSchema(bldPeriodProps(map[string]interface{}{}))},
 	}
 }

@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -17,7 +19,7 @@ import (
 // Reading sources.
 const (
 	SourceManual  = "manual"  // typed in (tenant_meter_readings)
-	SourceHistory = "history" // the historian's sample nearest the boundary
+	SourceHistory = "history" // the historian's, at the boundary or read last before it
 )
 
 // Reading is a counter's value at a boundary of the period.
@@ -33,6 +35,8 @@ type Replacement struct {
 	At         time.Time `json:"at"`
 	OldFinal   float64   `json:"old_final"`
 	NewInitial float64   `json:"new_initial"`
+
+	drop *history.Drop // nobody wrote it down: the history shows it
 }
 
 // Consumption methods of a meter.
@@ -53,23 +57,31 @@ const (
 // MeterResult is what a meter measured over the period, frozen in the
 // statement.
 type MeterResult struct {
-	MeterID      int                `json:"meter_id"`
-	Name         string             `json:"name"`
-	Code         string             `json:"code,omitempty"`
-	Utility      string             `json:"utility"`
-	Unit         string             `json:"unit"`
-	Multiplier   float64            `json:"multiplier"`
-	Start        *Reading           `json:"start,omitempty"`
-	End          *Reading           `json:"end,omitempty"`
-	Replacements []Replacement      `json:"replacements,omitempty"`
-	Rollovers    int                `json:"rollovers,omitempty"`
-	Resets       int                `json:"resets,omitempty"`
-	Quantity     float64            `json:"quantity"`
-	Method       string             `json:"method"`
-	Estimated    bool               `json:"estimated"`
-	Note         string             `json:"note,omitempty"`
-	ByBand       map[string]float64 `json:"by_band,omitempty"`
-	BandSource   string             `json:"band_source,omitempty"`
+	MeterID      int           `json:"meter_id"`
+	Name         string        `json:"name"`
+	Code         string        `json:"code,omitempty"`
+	Utility      string        `json:"utility"`
+	Unit         string        `json:"unit"`
+	Multiplier   float64       `json:"multiplier"`
+	Start        *Reading      `json:"start,omitempty"`
+	End          *Reading      `json:"end,omitempty"`
+	Replacements []Replacement `json:"replacements,omitempty"`
+	Rollovers    int           `json:"rollovers,omitempty"`
+	Resets       int           `json:"resets,omitempty"`
+	// Drops are the times the history shows the counter going back without a
+	// replacement written down.
+	Drops []history.Drop `json:"drops,omitempty"`
+	// Coverage is the part, 0 to 1, of the period so far in which the history
+	// knows the consumption; nil when it comes from readings typed in.
+	Coverage   *float64           `json:"coverage,omitempty"`
+	Quantity   float64            `json:"quantity"`
+	Method     string             `json:"method"`
+	Estimated  bool               `json:"estimated"`
+	Note       string             `json:"note,omitempty"`
+	ByBand     map[string]float64 `json:"by_band,omitempty"`
+	BandSource string             `json:"band_source,omitempty"`
+
+	flag string // what an invoice line made of it has to say
 }
 
 // ReadingConsumption is what a counter counted from start to end, through
@@ -77,7 +89,8 @@ type MeterResult struct {
 // meter's growth. A stretch whose end is lower than its start rolled over
 // when rolloverAt (the value at which the register goes back to zero) is
 // set and the start was within it; otherwise the counter was reset (or
-// replaced without a record) and what it shows counts from zero.
+// replaced without a record) and what it shows counts from zero. What it
+// counted before that is then not known, unless the history shows when it was.
 func ReadingConsumption(start, end float64, repl []Replacement, rolloverAt float64) (q float64, rollovers, resets int) {
 	sorted := append([]Replacement(nil), repl...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].At.Before(sorted[j].At) })
@@ -93,8 +106,18 @@ func ReadingConsumption(start, end float64, repl []Replacement, rolloverAt float
 		return b
 	}
 	cur := start
-	for _, r := range sorted {
-		q += stretch(cur, r.OldFinal)
+	for i := range sorted {
+		r := &sorted[i]
+		if r.drop != nil { // what is typed in may be a little ahead of the last sample
+			q += max(0, r.OldFinal-cur)
+			if r.drop.Rollover {
+				rollovers++
+			} else {
+				resets++
+			}
+		} else {
+			q += stretch(cur, r.OldFinal)
+		}
 		cur = r.NewInitial
 	}
 	q += stretch(cur, end)
@@ -142,14 +165,15 @@ func TimeShares(iv []reports.Interval) map[string]float64 {
 	return s
 }
 
-// SplitQuantity divides q by the shares (nil: all under the flat band).
+// SplitQuantity divides q by the shares (nil: all under the flat band), to a
+// millionth: the lines are rounded to thousandths.
 func SplitQuantity(q float64, shares map[string]float64) map[string]float64 {
 	if len(shares) == 0 {
 		return map[string]float64{FlatBand: q}
 	}
 	out := make(map[string]float64, len(shares))
 	for k, s := range shares {
-		out[k] = q * s
+		out[k] = math.Round(q*s*1e6) / 1e6
 	}
 	return out
 }
@@ -167,6 +191,8 @@ type Allocation struct {
 	ByBand    map[string]float64 `json:"by_band"`
 	Quantity  float64            `json:"quantity"`
 	Estimated bool               `json:"estimated"`
+	// Note is what has to be said of the meters the quantity comes from.
+	Note string `json:"note,omitempty"`
 }
 
 // RuleQuantity is a rule's formula over the meters, band by band: the sum of
@@ -202,6 +228,17 @@ func RuleQuantity(r *Rule, meters map[int]*MeterResult) (map[string]float64, boo
 	return out, estimated, warn
 }
 
+// ruleNote is what has to be said of a rule's meters.
+func ruleNote(r *Rule, meters map[int]*MeterResult) string {
+	var out []string
+	for _, id := range append(append([]int{}, r.Plus...), r.Minus...) {
+		if m := meters[id]; m != nil && m.flag != "" {
+			out = append(out, m.Name+": "+m.flag)
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
 // Party is a tenant as the allocation sees it: its area on the rule's site.
 type Party struct {
 	TenantID int
@@ -223,6 +260,7 @@ func Allocate(rules []Rule, meters map[int]*MeterResult, parties map[int][]Party
 		r := &ordered[i]
 		q, est, w := RuleQuantity(r, meters)
 		warn = append(warn, w...)
+		note := ruleNote(r, meters)
 		weights, why := ruleWeights(r, parties[r.SiteID], vacantM2[r.SiteID], own[r.Utility])
 		if why != "" {
 			warn = append(warn, fmt.Sprintf("rule %q: %s", r.Name, why))
@@ -236,7 +274,7 @@ func Allocate(rules []Rule, meters map[int]*MeterResult, parties map[int][]Party
 		for _, t := range tenants {
 			w := weights[t]
 			a := Allocation{TenantID: t, RuleID: r.ID, Rule: r.Name, Method: r.Method, Utility: r.Utility, SharePct: w * 100,
-				ByBand: map[string]float64{}, Estimated: est}
+				ByBand: map[string]float64{}, Estimated: est, Note: note}
 			for b, v := range q {
 				a.ByBand[b] = v * w
 				a.Quantity += v * w
@@ -377,7 +415,7 @@ func Price(in *PriceInput) ([]Line, []string) {
 		sort.Strings(bands) // F1, F2, F3
 		for _, b := range bands {
 			l := Line{Kind: LineEnergy, Utility: a.Utility, RuleID: a.RuleID, Rule: a.Rule, Method: a.Method, Band: b,
-				Quantity: round3(byBand[b]), Unit: u.Unit, SharePct: math.Round(a.SharePct*10000) / 10000, Estimated: a.Estimated}
+				Quantity: round3(byBand[b]), Unit: u.Unit, SharePct: math.Round(a.SharePct*10000) / 10000, Estimated: a.Estimated, Note: a.Note}
 			if t != nil {
 				if _, ok := t.Prices[b]; !ok && !t.Flat() {
 					warn = append(warn, fmt.Sprintf("tariff %q has no price for band %s", t.Name, b))

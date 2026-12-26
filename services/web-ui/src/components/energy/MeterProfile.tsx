@@ -9,11 +9,12 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/page-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { KpiGrid, KpiTile } from '@/components/verticals/kit';
+import { KpiGrid, KpiTile, PartNote } from '@/components/verticals/kit';
 import { energyApi, type Meter } from '@/api/energy';
 import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
-import { localDay } from '@/lib/automation';
+import { isPartial } from '@/lib/coverage';
 import { fmt } from '@/lib/energyFormat';
+import { formatClock } from '@/lib/historyFormat';
 import { useCarrierUnits } from './common';
 import { addDays, dayText } from './period';
 
@@ -23,18 +24,29 @@ export function MeterProfile({ meter, onClose }: { meter: Meter; onClose: () => 
     const lang = i18n.language?.startsWith('en') ? 'en' : 'it';
     const ct = useChartTheme();
     const units = useCarrierUnits();
-    const [day, setDay] = useState(() => localDay());
-    const { data, isLoading, error, refetch } = useQuery({ queryKey: ['energy-profile', meter.id, day], queryFn: () => energyApi.profile(meter.id, day) });
+    // Without a day it is today at the meter's site, which the server knows.
+    const [picked, setDay] = useState('');
+    const of = (day: string) => ({ queryKey: ['energy-profile', meter.id, day], queryFn: () => energyApi.profile(meter.id, day || undefined) });
+    const today = useQuery(of('')).data?.day ?? '';
+    const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery(of(picked));
+    const day = picked || today;
     const kw = meter.carrier === 'electricity';
     const unit = kw ? 'kW' : units[meter.carrier] ?? '';
     const threshold = kw ? meter.peak_threshold_kw ?? meter.contracted_kw : null;
     const points = useMemo(() => (data?.points ?? []).map((p) => ({
         // The site's clock, whatever the clock of who is looking.
-        at: new Date(p.start).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit', timeZone: data?.timezone || undefined }),
+        at: formatClock(Date.parse(p.start), data?.timezone || 'UTC', lang, 'minute'),
         value: kw ? p.average_kw : p.quantity, quantity: p.quantity ?? 0,
     })), [data, kw, lang]);
     const measured = points.filter((p) => p.value !== null) as { at: string; value: number; quantity: number }[];
     const top = measured.reduce<{ at: string; value: number } | null>((m, p) => (!m || p.value > m.value ? p : m), null);
+
+    // How much of the day, up to when it was read, the total is of.
+    const known = (data?.points ?? []).reduce((s, p) => {
+        const past = Math.min(Math.max((dataUpdatedAt - Date.parse(p.start)) / 1000, 0), 900);
+        return { s: s.s + Math.min(p.known_s, past), of: s.of + past };
+    }, { s: 0, of: 0 });
+    const coverage = known.of > 0 ? known.s / known.of : null;
 
     const option = useMemo<EChartsOption>(() => {
         const base = chartBase(ct);
@@ -47,7 +59,7 @@ export function MeterProfile({ meter, onClose }: { meter: Meter; onClose: () => 
             yAxis: themedAxis(ct, {
                 type: 'value' as const, name: unit, nameTextStyle: { align: 'right' as const }, splitNumber: 4,
                 max: threshold ? (v: { max: number }) => Math.ceil(Math.max(v.max, threshold) * 1.1) : undefined,
-                axisLabel: { showMaxLabel: false, formatter: (v: number) => fmt(v, 0, lang) },
+                axisLabel: { showMaxLabel: false, formatter: (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 2 }) },
             }),
             series: [{
                 name: meter.name, type: 'line', step: 'start', symbol: 'none', data: points.map((p) => p.value),
@@ -63,11 +75,11 @@ export function MeterProfile({ meter, onClose }: { meter: Meter; onClose: () => 
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
             <DialogContent className="max-w-4xl">
-                <DialogHeader><DialogTitle>{meter.name}, {dayText(day, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{meter.name}{day && `, ${dayText(day, lang, { weekday: 'long', day: 'numeric', month: 'long' })}`}</DialogTitle></DialogHeader>
                 <div className="flex flex-wrap items-center gap-1">
-                    <IconButton icon={ChevronLeft} label={t('energy.meters.day_before')} variant="outline" onClick={() => setDay(addDays(day, -1))} />
-                    <Input type="date" className="w-40" aria-label={t('energy.meters.profile_day')} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-                    <IconButton icon={ChevronRight} label={t('energy.meters.day_after')} variant="outline" disabled={day >= localDay()} onClick={() => setDay(addDays(day, 1))} />
+                    <IconButton icon={ChevronLeft} label={t('energy.meters.day_before')} variant="outline" disabled={!day} onClick={() => setDay(addDays(day, -1))} />
+                    <Input type="date" className="w-44" aria-label={t('energy.meters.profile_day')} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+                    <IconButton icon={ChevronRight} label={t('energy.meters.day_after')} variant="outline" disabled={day >= today} onClick={() => setDay(addDays(day, 1))} />
                     {data?.timezone && data.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone && (
                         <span className="ml-2 text-sm text-muted-foreground">{t('energy.meters.clock_of', { zone: data.timezone })}</span>
                     )}
@@ -77,7 +89,8 @@ export function MeterProfile({ meter, onClose }: { meter: Meter; onClose: () => 
                 ) : (
                     <>
                         <KpiGrid className="sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
-                            <KpiTile className="max-sm:col-span-2" label={t('energy.meters.day_total')} value={fmt(points.reduce((s, p) => s + p.quantity, 0), 1, lang)} unit={units[meter.carrier]} />
+                            <KpiTile className="max-sm:col-span-2" label={t('energy.meters.day_total')} value={fmt(points.reduce((s, p) => s + p.quantity, 0), 1, lang)} unit={units[meter.carrier]}
+                                period={isPartial(coverage) && <PartNote coverage={coverage} />} />
                             <KpiTile label={t('energy.meters.day_top')} value={fmt(top?.value, 1, lang)} unit={unit} period={top ? t('energy.meters.at_time', { time: top.at }) : undefined}
                                 tone={threshold && top && top.value > threshold ? 'critical' : undefined} />
                             <KpiTile label={t('energy.meters.day_mean')} value={fmt(measured.reduce((s, p) => s + p.value, 0) / measured.length, 1, lang)} unit={unit} />

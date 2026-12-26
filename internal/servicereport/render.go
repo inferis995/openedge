@@ -92,6 +92,7 @@ var reportTemplate = template.Must(template.New("report").Funcs(reportFuncs).Par
 <div class="brand">{{brandMark}}OpenEdge</div>
 <h1>Rapporto di servizio di {{.Organization}}</h1>
 <p class="sub">Periodo dal {{date .From}} al {{endOfPeriod .To}}, generato il {{datetime .GeneratedAt}}</p>
+{{if .Open}}<p class="sub">Il periodo non è finito: i dati arrivano al {{datetime .Until}}.</p>{{end}}
 
 <h2>Impianto</h2>
 <div class="tiles">
@@ -148,7 +149,7 @@ var reportTemplate = template.Must(template.New("report").Funcs(reportFuncs).Par
 
 <h2>Storico</h2>
 <div class="tiles">
-  <div class="tile"><div class="k">Campioni registrati</div><div class="v">{{.History.Samples}}</div></div>
+  <div class="tile"><div class="k">Letture registrate</div><div class="v">{{.History.Samples}}</div></div>
   <div class="tile"><div class="k">Tag con dati</div><div class="v">{{.History.Tags}}</div></div>
 </div>
 

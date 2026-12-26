@@ -22,7 +22,7 @@ export interface AuditFilters {
 }
 
 export const auditApi = {
-    getLogs: async (filters: AuditFilters = {}): Promise<AuditLog[]> => {
+    getLogs: async (filters: AuditFilters = {}, signal?: AbortSignal): Promise<AuditLog[]> => {
         const params: Record<string, string | number> = {};
         if (filters.start) params.start = filters.start;
         if (filters.end) params.end = filters.end;
@@ -30,7 +30,7 @@ export const auditApi = {
         if (filters.user_id) params.user_id = filters.user_id;
         if (filters.success !== undefined) params.success = filters.success;
         if (filters.limit) params.limit = filters.limit;
-        const response = await api.get('/audit/logs', { params });
+        const response = await api.get('/audit/logs', { params, signal });
         return response.data ?? [];
     },
 

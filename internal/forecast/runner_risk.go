@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"log"
 	"math"
 	"time"
@@ -12,6 +11,8 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
+	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
 // RiskNotice is a predicted alarm worth telling the operator about: a rule
@@ -191,8 +192,8 @@ func MaskStopped(s *Series, state Series) int {
 	return hidden
 }
 
-// calendars reads each organization's shifts (its own and the platform's)
-// and its maintenance windows around now. An organization that switched the
+// calendars reads each organization's clock, its shifts (the platform's when it
+// has none) and the maintenance windows around now. An organization that switched the
 // shifts or the maintenance module off has none: what a module keeps while
 // it is off does not steer anything.
 func (r *Runner) calendars(ctx context.Context, orgs []int, now time.Time) map[int]*Calendar {
@@ -200,31 +201,29 @@ func (r *Runner) calendars(ctx context.Context, orgs []int, now time.Time) map[i
 	noMaint := modules.OrgsWithout(ctx, r.DB, modules.Maintenance)
 	out := map[int]*Calendar{}
 	for _, o := range orgs {
-		out[o] = &Calendar{Loc: time.Local}
-	}
-	rows, err := r.DB.QueryContext(ctx, `
-		SELECT o.id, s.name, s.start_time::text, s.end_time::text, s.weekdays
-		FROM shifts s JOIN organizations o ON s.org_id = o.id OR s.org_id IS NULL
-		WHERE s.active AND o.id = ANY($1)`, pq.Array(orgs))
-	if err == nil {
-		for rows.Next() {
-			var org int
-			var name, st, et string
-			var days pq.Int64Array
-			if rows.Scan(&org, &name, &st, &et, &days) != nil || out[org] == nil || noShifts[org] {
-				continue
-			}
-			w := ShiftWindow{Name: name, Start: clock(st), End: clock(et), Weekdays: map[time.Weekday]bool{}}
-			for _, d := range days {
+		cal := &Calendar{Loc: orgzone.Load(ctx, r.DB, o).Location(0, time.Local)}
+		out[o] = cal
+		if noShifts[o] {
+			continue
+		}
+		list, err := shifts.Load(ctx, r.DB, shifts.Scope{OrgID: o})
+		if err != nil {
+			log.Printf("[FORECAST] organization %d: shifts: %v", o, err)
+		}
+		for i := range list {
+			sh := &list[i]
+			w := ShiftWindow{Name: sh.Name, Start: time.Duration(sh.StartMin) * time.Minute, End: time.Duration(sh.EndMin) * time.Minute,
+				Weekdays: map[time.Weekday]bool{}}
+			for _, d := range sh.Weekdays {
 				w.Weekdays[time.Weekday(d)] = true
 			}
-			out[org].Shifts = append(out[org].Shifts, w)
+			cal.Shifts = append(cal.Shifts, w)
 		}
-		_ = rows.Close()
 	}
-	rows, err = r.DB.QueryContext(ctx, `
-		SELECT org_id, start_at, end_at FROM maintenance_windows
-		WHERE org_id = ANY($1) AND end_at > $2 AND start_at < $3`,
+	rows, err := r.DB.QueryContext(ctx, `
+		SELECT o.id, m.start_at, m.end_at
+		FROM maintenance_windows m JOIN organizations o ON m.org_id = o.id OR m.org_id IS NULL
+		WHERE o.id = ANY($1) AND m.end_at > $2 AND m.start_at < $3`,
 		pq.Array(orgs), now.Add(-MaxContextDays*24*time.Hour), now.Add(MaxHorizonHours*time.Hour))
 	if err == nil {
 		for rows.Next() {
@@ -237,13 +236,6 @@ func (r *Runner) calendars(ctx context.Context, orgs []int, now time.Time) map[i
 		_ = rows.Close()
 	}
 	return out
-}
-
-// clock parses "HH:MM[:SS]" into the time since midnight.
-func clock(s string) time.Duration {
-	var h, m, sec int
-	_, _ = fmt.Sscanf(s, "%d:%d:%d", &h, &m, &sec)
-	return time.Duration(h)*time.Hour + time.Duration(m)*time.Minute + time.Duration(sec)*time.Second
 }
 
 // machineGroups are, among these tags, the members of each machine: indexes

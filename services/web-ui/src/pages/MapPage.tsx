@@ -7,7 +7,8 @@ import { setWorkerUrl, type MapGeoJSONFeature } from 'maplibre-gl';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { LineLayerSpecification, FillLayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-import { formatLiveValue, agoParts, shortTagNames } from '@/lib/format';
+import { agoParts, shortTagNames } from '@/lib/format';
+import { formatTagValue } from '@/components/tags/page/tagRows';
 import { predictPositions } from '@/lib/predictPosition';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -22,7 +23,7 @@ import { gatewaysApi } from '@/api/gateways';
 import { areasApi } from '@/api/areas';
 import { parseCoords, formatCoord, searchPlace, type PlaceResult } from '@/lib/coords';
 import { AlertTriangle, ArrowDown, ArrowUp } from '@/components/icons';
-import TagHistoryChart from '@/components/TagHistoryChart';
+import { HistoryChart } from '@/components/trend/HistoryChart';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
@@ -36,11 +37,8 @@ import { useChartTheme } from '@/hooks/useChartTheme';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { gatewayName } from '@/lib/gatewayDrivers';
 import type { StatusTone } from '@/lib/status';
+import { trendUrl } from '@/lib/trendView';
 import { cn } from '@/lib/utils';
-
-// The library looks for its worker next to its own file, where a bundle does
-// not put it: without this the areas were never drawn and the map never "loaded".
-setWorkerUrl(mapWorkerUrl);
 
 // The library looks for its worker beside its own file, by a name the build
 // changes: without this no line or area is drawn on the map.
@@ -775,8 +773,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                                     tagLive={liveSnapshot}
                                     onClose={() => setSelectedGwId(null)}
                                     onOpenTag={openTagDetail}
-                                    onOpenTrend={(gid, tid) => navigate(`/trend?gateway=${gid}${tid ? `&tag=${tid}` : ''}`)}
-                                    onOpenTrendPens={(pens) => navigate(`/trend?${pens}`)}
+                                    onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
                                     canEdit={canEdit}
                                     predicted={selectedGw.predicted}
                                     onConfirm={() => {
@@ -804,7 +801,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                                     gateway={gatewayName(openTagGw)}
                                     live={openTagLive}
                                     onClose={() => setOpenTagId(null)}
-                                    onOpenTrend={(_gid, tid) => navigate(`/trend?pens=${tid}`)}
+                                    onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
                                 />
                             </Popup>
                         )}
@@ -868,7 +865,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                     tagsById={tagsById}
                     tagLive={liveSnapshot}
                     onClose={() => setListGwId(null)}
-                    onOpenTrend={(_gid, tid) => navigate(`/trend?pens=${tid}`)}
+                    onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
                 />
             )}
 
@@ -936,7 +933,7 @@ function Reading({ tag, live, className }: { tag: Tag; live?: TagLive; className
         <span className={cn('inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold', stale && 'text-muted-foreground', className)}
             title={stale ? t('map.offline_no_new_data') : undefined}>
             {stale && <AlertTriangle className="size-3.5 text-status-warning" aria-label={t('map.offline_no_new_data')} />}
-            {formatLiveValue(live?.value, tag.eu_decimals)}
+            {formatTagValue(tag, live && { value: live.value, timestamp: live.ts, quality: live.quality })}
             {tag.eu_unit && live?.value != null && <span className="font-normal text-muted-foreground">{tag.eu_unit}</span>}
         </span>
     );
@@ -955,8 +952,7 @@ interface GatewayPopupProps {
     tagLive: Map<number, TagLive>;
     onClose: () => void;
     onOpenTag: (tagId: number) => void;
-    onOpenTrend: (gatewayId: number, tagId?: number) => void;
-    onOpenTrendPens: (query: string) => void;
+    onOpenTrend: (tagIds: number[]) => void;
     canEdit: boolean;
     onPlace: () => void;
     /** Shown where it probably is, not where someone put it. */
@@ -965,7 +961,7 @@ interface GatewayPopupProps {
 }
 
 // Popup del gateway cliccato: nome, stato, batteria, valori live dei tag.
-function GatewayPopup({ gateway, status, tagsById, tagLive, onClose, onOpenTag, onOpenTrend, onOpenTrendPens, canEdit, onPlace, predicted, onConfirm }: GatewayPopupProps) {
+function GatewayPopup({ gateway, status, tagsById, tagLive, onClose, onOpenTag, onOpenTrend, canEdit, onPlace, predicted, onConfirm }: GatewayPopupProps) {
     const { t } = useTranslation();
     const battery = extractBattery(gateway.connection_config);
     const tags = [...tagsById.values()].filter((tg) => tg.gateway_id === gateway.id);
@@ -1016,11 +1012,8 @@ function GatewayPopup({ gateway, status, tagsById, tagLive, onClose, onOpenTag, 
                     size="sm"
                     variant={predicted ? 'outline' : 'default'}
                     onClick={() => {
-                        // Open the trend with THIS gateway's pens preloaded:
-                        // ?pens=<ids> is the format the trend page understands.
-                        const ids = tags.map((tg) => tg.id).join(',');
-                        if (ids) onOpenTrendPens(`pens=${ids}`);
-                        else onOpenTrend(gateway.id);
+                        // With its tags, as many of them as a trend can hold.
+                        onOpenTrend(tags.map((tg) => tg.id));
                         onClose();
                     }}
                 >
@@ -1039,7 +1032,7 @@ interface TagDetailProps {
     gateway: string;
     live: TagLive;
     onClose: () => void;
-    onOpenTrend: (gatewayId: number, tagId: number) => void;
+    onOpenTrend: (tagIds: number[]) => void;
 }
 
 // Dettaglio di un tag: valore grande, unità, aggiornamento.
@@ -1047,7 +1040,7 @@ function TagDetailPopup({ tag, gateway, live, onClose, onOpenTrend }: TagDetailP
     const { t } = useTranslation();
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => { const id = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(id); }, []);
-    // Same samples-and-range history as I3X and the Tags table, inside the popup.
+    // The same history as in the tag list: a popup on the map has no room for it.
     const [showHistory, setShowHistory] = useState(false);
     const ago = live.ts > 0 ? Math.max(0, Math.round((now - live.ts) / 1000)) : null;
     const agoText = (() => {
@@ -1068,23 +1061,22 @@ function TagDetailPopup({ tag, gateway, live, onClose, onOpenTrend }: TagDetailP
             </div>
             <div>
                 <p className={cn('text-3xl font-semibold leading-tight', bad && 'text-muted-foreground')}>
-                    {formatLiveValue(live.value, tag.eu_decimals)}
+                    {formatTagValue(tag, { value: live.value, timestamp: live.ts, quality: live.quality })}
                     {tag.eu_unit && <span className="ml-1 text-base font-normal text-muted-foreground">{tag.eu_unit}</span>}
                 </p>
                 <p className="text-xs text-muted-foreground">{agoText}</p>
                 {bad && <p className="mt-1 text-xs font-medium text-status-warning">{t('map.offline_no_new_data')}</p>}
             </div>
-            {showHistory && (
-                <div className="overflow-hidden">
-                    <TagHistoryChart tagId={tag.id} tagName={tagName(tag)} height={120} />
-                </div>
-            )}
             <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => { onOpenTrend(tag.gateway_id, tag.id); onClose(); }}>{t('map.open_trend')}</Button>
-                <Button size="sm" variant="outline" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
-                    {t(showHistory ? 'map.hide_history' : 'map.history')}
-                </Button>
+                <Button size="sm" onClick={() => { onOpenTrend([tag.id]); onClose(); }}>{t('map.open_trend')}</Button>
+                <Button size="sm" variant="outline" onClick={() => setShowHistory(true)}>{t('map.history')}</Button>
             </div>
+            <Dialog open={showHistory} onOpenChange={setShowHistory}>
+                <DialogContent className="max-w-3xl" aria-describedby={undefined}>
+                    <DialogHeader><DialogTitle>{tagName(tag)}</DialogTitle></DialogHeader>
+                    <HistoryChart tagId={tag.id} name={tagName(tag)} height={280} />
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
@@ -1094,7 +1086,7 @@ interface GatewayListProps {
     tagsById: Map<number, Tag>;
     tagLive: Map<number, TagLive>;
     onClose: () => void;
-    onOpenTrend: (gatewayId: number, tagId?: number) => void;
+    onOpenTrend: (tagIds: number[]) => void;
 }
 
 // Tutti i tag del gateway, quando sulla mappa non ci stanno.
@@ -1118,7 +1110,7 @@ function GatewayListDialog({ gateway, tagsById, tagLive, onClose, onOpenTrend }:
                                 <Reading tag={tg} live={tagLive.get(tg.id)} />
                                 <Button size="sm" variant="ghost" className="text-primary"
                                     aria-label={`${t('map.open_trend')}: ${tagName(tg)}`}
-                                    onClick={() => { onOpenTrend(gateway.id, tg.id); onClose(); }}>
+                                    onClick={() => { onOpenTrend([tg.id]); onClose(); }}>
                                     {t('map.trend_short')}
                                 </Button>
                             </li>

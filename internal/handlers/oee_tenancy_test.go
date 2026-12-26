@@ -95,79 +95,10 @@ func TestAProfileTargetFiltersByProfileOnly(t *testing.T) {
 	}
 }
 
-// A rollup never matched UNIQUE (profile_id, ...) and was inserted again on
-// every run; each kind of row conflicts on its own unique index.
-func TestEachHistoryRowUpsertsOnItsOwnUniqueIndex(t *testing.T) {
-	pid, org := 1, 2
-	cases := []struct {
-		profileID, orgID *int
-		want             string
-	}{
-		{&pid, &org, "(profile_id, bucket_start, bucket_size)"},
-		{nil, &org, "(org_id, bucket_start, bucket_size) WHERE profile_id IS NULL AND org_id IS NOT NULL"},
-		{nil, nil, "(bucket_start, bucket_size) WHERE profile_id IS NULL AND org_id IS NULL"},
-	}
-	for _, tc := range cases {
-		if got := historyConflict(tc.profileID, tc.orgID); got != tc.want {
-			t.Errorf("historyConflict(%v, %v) = %q, want %q", tc.profileID, tc.orgID, got, tc.want)
-		}
-	}
-}
-
-func TestProfilesAreGroupedByOrganization(t *testing.T) {
-	profiles := []OEEProfile{
-		{ID: 1, OrgID: 10}, {ID: 2, OrgID: 20}, {ID: 3, OrgID: 10}, {ID: 4, OrgID: 30},
-	}
-	groups := profilesByOrg(profiles)
-	if len(groups) != 3 {
-		t.Fatalf("%d groups, want 3", len(groups))
-	}
-	want := map[int][]int{10: {1, 3}, 20: {2}, 30: {4}}
-	for i, g := range groups {
-		if wantOrg := []int{10, 20, 30}[i]; g.orgID != wantOrg {
-			t.Errorf("group %d is organization %d, want %d", i, g.orgID, wantOrg)
-		}
-		var ids []int
-		for _, p := range g.profiles {
-			if p.OrgID != g.orgID {
-				t.Errorf("profile %d of organization %d in organization %d's group", p.ID, p.OrgID, g.orgID)
-			}
-			ids = append(ids, p.ID)
-		}
-		if len(ids) != len(want[g.orgID]) {
-			t.Errorf("organization %d has profiles %v, want %v", g.orgID, ids, want[g.orgID])
-		}
-	}
-	if profilesByOrg(nil) != nil {
-		t.Error("no profiles should give no groups")
-	}
-}
-
-// Each organization's rollup averages its own profiles only.
-func TestTheRollupAveragesOneOrganizationsProfiles(t *testing.T) {
-	a := []OEESnapshot{
-		{OEE: 80, Availability: 90, Performance: 95, Quality: 99, PiecesProduced: 100, PiecesGood: 98, CriticalDowntimeMin: 5},
-		{OEE: 60, Availability: 70, Performance: 85, Quality: 97, PiecesProduced: 50, PiecesGood: 45, CriticalDowntimeMin: 15},
-	}
-	r := averageSnapshots(a, 60)
-	if r.OEE != 70 || r.Availability != 80 || r.Performance != 90 || r.Quality != 98 {
-		t.Errorf("averages = %.1f/%.1f/%.1f/%.1f, want 70/80/90/98", r.OEE, r.Availability, r.Performance, r.Quality)
-	}
-	if r.PiecesProduced != 150 || r.PiecesGood != 143 || r.CriticalDowntimeMin != 20 {
-		t.Errorf("sums = %.0f/%.0f/%.0f, want 150/143/20", r.PiecesProduced, r.PiecesGood, r.CriticalDowntimeMin)
-	}
-	if r.WindowMinutes != 60 {
-		t.Errorf("window = %d, want 60", r.WindowMinutes)
-	}
-	if empty := averageSnapshots(nil, 60); empty.OEE != 0 {
-		t.Errorf("empty rollup OEE = %v", empty.OEE)
-	}
-}
-
 func TestAnAlertIsNotifiedWithItsOrganization(t *testing.T) {
 	org := 4
-	if orgOrZero(&org) != 4 || orgOrZero(nil) != 0 {
-		t.Error("orgOrZero")
+	if idOrZero(&org) != 4 || idOrZero(nil) != 0 {
+		t.Error("idOrZero")
 	}
 }
 
@@ -175,7 +106,7 @@ func TestALossRequestNeedsAValidProfile(t *testing.T) {
 	org := 1
 	for _, raw := range []string{"", "0", "x", "-3"} {
 		c, w := oeeTestContext("", jwt.MapClaims{"role": "viewer", "org_id": float64(org)}, &org)
-		if _, ok := lossProfileOf(c, nil, raw); ok {
+		if _, ok := NewLossesHandler(nil, NewOEEHandler(nil)).profileOf(c, raw); ok {
 			t.Errorf("profile %q was accepted", raw)
 		}
 		if w.Code != http.StatusBadRequest {

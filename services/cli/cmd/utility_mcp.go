@@ -98,7 +98,7 @@ func utilityTools() []mcpTool {
 		},
 		{
 			Name:        "get_water_balance",
-			Description: "A district's water balance over a period: input m³, output m³, loss m³ and % (non-revenue water), coverage of the meters' data.",
+			Description: "A district's water balance over a period: input m³, output m³, loss m³ and % (non-revenue water; null without data), coverage: the share of the period every meter has data for.",
 			InputSchema: jsonSchemaRequired(with(period, map[string]interface{}{"district_id": propInt("District ID")}), []string{"district_id"}),
 		},
 		{
@@ -141,7 +141,8 @@ func utilityTools() []mcpTool {
 		{
 			Name: "get_pv_performance",
 			Description: "A PV plant's performance over a period (IEC 61724-1): energy kWh, irradiation kWh/m², reference " +
-				"yield, specific yield kWh/kWp, performance ratio, availability %, export; by_day adds each day.",
+				"yield, specific yield kWh/kWp, performance ratio, availability %, export, null when not known; the coverage fields are the " +
+				"share of the period with data; by_day adds each day.",
 			InputSchema: jsonSchemaRequired(with(period, map[string]interface{}{
 				"plant_id": propInt("Plant ID"), "by_day": propBool("Day by day too"), "tz": propStr("Zone of the days"),
 			}), []string{"plant_id"}),

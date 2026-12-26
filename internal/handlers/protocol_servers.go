@@ -481,4 +481,3 @@ func RequireProtocolServerToken() gin.HandlerFunc {
 		c.Next()
 	}
 }
-

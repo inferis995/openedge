@@ -245,9 +245,7 @@ func TestPublishedValueIsHistorised(t *testing.T) {
 		"q":      0,
 	})
 
-	// raw=true bypasses the continuous aggregates, which only materialise on
-	// their own schedule and would make a fresh point look missing.
-	query := fmt.Sprintf("/api/history?tag_id=%d&start=%s&end=%s&raw=true",
+	query := fmt.Sprintf("/api/history/query?tag_ids=%d&start=%s&end=%s&mode=raw",
 		fx.tagID,
 		time.Now().Add(-1*time.Hour).UTC().Format(time.RFC3339),
 		time.Now().Add(1*time.Hour).UTC().Format(time.RFC3339))
@@ -256,14 +254,10 @@ func TestPublishedValueIsHistorised(t *testing.T) {
 	for {
 		status, raw := orgScoped.do(http.MethodGet, query, nil)
 		if status == http.StatusOK {
-			var resp struct {
-				Data []struct {
-					Value *float64 `json:"value"`
-				} `json:"data"`
-			}
+			var resp historySeries
 			if err := json.Unmarshal(raw, &resp); err == nil {
-				for _, p := range resp.Data {
-					if p.Value != nil && *p.Value == want {
+				for _, v := range resp.values() {
+					if v != nil && *v == want {
 						return // the historian is alive and writing
 					}
 				}

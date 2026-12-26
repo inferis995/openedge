@@ -7,6 +7,7 @@ import { AxiosError, isAxiosError } from 'axios';
 import { CheckCircle2, Loader2 } from '@/components/icons';
 import { alarmsApi } from '@/api/alarms';
 import type { AlarmState } from '@/api/alarmWorkflow';
+import { AlarmTrendLink } from '@/components/alarms/AlarmTrendLink';
 import { AlarmStateBadge, AlarmStatusBadge, SeverityBadge } from '@/components/alarms/SeverityBadge';
 import { IncidentFromAlarmButton } from '@/components/incidents/FromAlarmButton';
 import { FavoriteStar } from '@/components/mobile/FavoriteStar';
@@ -103,8 +104,10 @@ export default function AlarmDetailPage() {
             ? !alarm.ack_time : false
         : alarm.status === 'ACTIVE' && !alarm.ack_time && !alarm.clear_time;
     const commentRequired = !!alarm.comment_required;
+    // A power peak is in kW, whatever the unit of the meter's tag.
+    const unit = alarm.alarm_type === 'energy_peak' ? 'kW' : alarm.unit;
     const value = alarm.value_at_trigger != null
-        ? `${formatLiveValue(alarm.value_at_trigger, 2)}${alarm.unit ? ' ' + alarm.unit : ''}` : '–';
+        ? `${formatLiveValue(alarm.value_at_trigger, 2)}${unit ? ' ' + unit : ''}` : '–';
     const typeName = alarm.alarm_type ? alarmTypeBadgeLabel(alarm.alarm_type) : '';
     const side = ackable || !!alarm.ack_time;
 
@@ -114,7 +117,13 @@ export default function AlarmDetailPage() {
                 breadcrumbs={crumbs}
                 title={<span className="break-words">{alarm.tag_name}</span>}
                 description={alarm.message || undefined}
-                actions={<div className="flex items-center gap-2"><IncidentFromAlarmButton alarmId={alarmId} /><FavoriteStar tagId={alarm.tag_id} /></div>}
+                actions={(
+                    <div className="flex flex-wrap items-center gap-2">
+                        <AlarmTrendLink tagId={alarm.tag_id} from={alarm.trigger_time} to={alarm.clear_time} />
+                        <IncidentFromAlarmButton alarmId={alarmId} />
+                        <FavoriteStar tagId={alarm.tag_id} />
+                    </div>
+                )}
             >
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-sm">
                     <SeverityBadge severity={alarm.severity} active={!alarm.clear_time} />

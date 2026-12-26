@@ -149,7 +149,7 @@ func (x *xlsxWriter) header() {
 		{x.doc.word("Dal", "From"), x.doc.From.Format("2006-01-02 15:04")},
 		{x.doc.word("Al", "To"), x.doc.To.Format("2006-01-02 15:04")},
 		{x.doc.word("Fuso orario", "Time zone"), x.doc.Zone},
-		{x.doc.word("Generato il", "Generated"), x.doc.GeneratedAt.Format("2006-01-02 15:04")},
+		{x.doc.word("Generato il", "Generated"), x.doc.generated("2006-01-02 15:04")},
 	} {
 		x.set(1, kv[0], bold)
 		x.set(2, kv[1], 0)
@@ -174,6 +174,9 @@ func (x *xlsxWriter) tiles(tiles []TileValue) {
 			x.set(2, t.Value, 0)
 		}
 		x.set(3, t.Unit, mutedS)
+		if t.Note != "" {
+			x.set(4, t.Note, mutedS)
+		}
 		x.row++
 	}
 	x.row++
@@ -199,6 +202,10 @@ func (x *xlsxWriter) table(t *Table) {
 				x.set(i+1, c.Text, 0)
 			}
 		}
+		x.row++
+	}
+	for _, n := range t.Notes {
+		x.set(1, n, mutedS)
 		x.row++
 	}
 	x.row++

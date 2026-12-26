@@ -159,18 +159,6 @@ export interface ReportsMeta {
     server_timezone: string;
 }
 
-/** Saves a file the browser received as a blob. */
-export function saveBlob(data: Blob, filename: string) {
-    const url = window.URL.createObjectURL(data);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
-}
-
 /** The file name the server gave in Content-Disposition, or a fallback. */
 export function dispositionName(header: string | undefined, fallback: string): string {
     const m = /filename="?([^";]+)"?/.exec(header ?? '');

@@ -91,15 +91,15 @@ def quarters(day, zone):
 def run_day(cfg):
     """Yesterday, a quarter hour at a time: a main counter, two lines on
     counters, an HVAC on a power, and 2 kWh a quarter nobody meters. Each
-    counter is read one second before the quarter ends (the meter's end of
-    period record), the power holds for its quarter."""
+    counter is read as the quarter ends (the meter's end of period record),
+    the power when it begins: it holds until the next."""
     zone = zoneinfo.ZoneInfo(cfg["zone"])
     today = dt.datetime.now(zone).date()
     day = today - dt.timedelta(days=1)
     tags = cfg["tags"]
     prices, fixed = cfg["prices"], cfg["fixed"]
     counters = {"main": 100000.0, "line1": 20000.0, "line2": 30000.0}
-    first = dt.datetime.combine(day, dt.time(0), zone) - dt.timedelta(seconds=1)
+    first = dt.datetime.combine(day, dt.time(0), zone)
     readings = [(k, counters[k], first) for k in counters]
     exp = {k: {"F1": 0.0, "F2": 0.0, "F3": 0.0} for k in ("main", "line1", "line2", "hvac", "unmetered")}
     n = 0
@@ -114,12 +114,11 @@ def run_day(cfg):
         main = l1 + l2 + hv + un
         for k, q in (("main", main), ("line1", l1), ("line2", l2), ("hvac", hv), ("unmetered", un)):
             exp[k][band] += q
-        at = qe - dt.timedelta(seconds=1)
         counters["main"] += main
         counters["line1"] += l1
         counters["line2"] += l2
-        readings += [("main", counters["main"], at), ("line1", counters["line1"], at), ("line2", counters["line2"], at),
-                     ("hvac", hvac_kw, at)]
+        readings += [("main", counters["main"], qe), ("line1", counters["line1"], qe), ("line2", counters["line2"], qe),
+                     ("hvac", hvac_kw, qs)]
         n += 1
     br = Broker(cfg)
     for k, v, at in readings:

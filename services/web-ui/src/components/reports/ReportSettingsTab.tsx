@@ -19,7 +19,7 @@ import { bandColor, gridFromCalendar, hoursByBand, parseCalendar } from '@/lib/b
 import { confirmAction } from '@/lib/confirm';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import BandCalendarEditor from './BandCalendarEditor';
-import { useCanManageReports } from './shared';
+import { knownZone, useCanManageReports } from './shared';
 import WeekStrip from './WeekStrip';
 
 type CalendarDraft = { id?: number; name: string; json: string };
@@ -68,6 +68,15 @@ export default function ReportSettingsTab() {
     const [draft, setDraft] = useState<ReportSettings | null>(null);
     const s = draft ?? settings;
     const set = (p: Partial<ReportSettings>) => s && setDraft({ ...s, ...p });
+    const outside = (v: number, min: number, max: number) => (Number.isInteger(v) && v >= min && v <= max ? undefined : t('scheduledReports.problem.range', { min, max }));
+    const badZone = (zone: string) => (knownZone(zone) ? undefined : t('scheduledReports.problem.zone'));
+    const wrong = s && {
+        zone: badZone(s.timezone),
+        keep: outside(s.retention_days, 1, 3650),
+        size: outside(s.link_threshold_kb, 0, 51200),
+        ttl: outside(s.link_ttl_hours, 1, 2160),
+    };
+    const valid = !!s && !!wrong && Object.values(wrong).every((w) => !w) && Object.values(s.site_timezones).every(knownZone);
     const save = useMutation({
         mutationFn: reportsApi.saveSettings,
         onSuccess: () => { setDraft(null); refresh('report-settings'); toast.success(t('scheduledReports.settings.saved')); },
@@ -96,25 +105,26 @@ export default function ReportSettingsTab() {
         <div className="space-y-8">
             <Section title={t('scheduledReports.settings.title')}>
                 <QueryState isLoading={isLoading} error={s ? undefined : error} onRetry={() => void refetch()} skeleton="form">
-                    {s && (
+                    {s && wrong && (
                         <div className="rounded-lg border bg-card">
                             <div className="grid gap-x-8 gap-y-5 p-4 sm:grid-cols-2 xl:grid-cols-4">
-                                <Field label={t('scheduledReports.settings.timezone')} htmlFor="rs-zone" hint={t('scheduledReports.settings.timezone_hint')}>
-                                    <Input id="rs-zone" value={s.timezone} placeholder={meta?.server_timezone ?? 'Europe/Rome'} disabled={!canManage} onChange={(e) => set({ timezone: e.target.value })} />
+                                <Field label={t('scheduledReports.settings.timezone')} htmlFor="rs-zone" hint={t('scheduledReports.settings.timezone_hint')} error={wrong.zone}>
+                                    <Input id="rs-zone" value={s.timezone} aria-invalid={!!wrong.zone} placeholder={meta?.server_timezone ?? 'Europe/Rome'} disabled={!canManage} onChange={(e) => set({ timezone: e.target.value })} />
                                 </Field>
-                                <Field label={t('scheduledReports.settings.retention')} htmlFor="rs-keep">
+                                <Field label={t('scheduledReports.settings.retention')} htmlFor="rs-keep" error={wrong.keep}>
                                     <Unit unit={t('scheduledReports.settings.days')}>
-                                        <Input id="rs-keep" type="number" min={1} max={3650} className="w-28" value={s.retention_days} disabled={!canManage} onChange={(e) => set({ retention_days: Number(e.target.value) })} />
+                                        <Input id="rs-keep" type="number" min={1} max={3650} className="w-28" aria-invalid={!!wrong.keep} value={s.retention_days || ''} disabled={!canManage} onChange={(e) => set({ retention_days: Number(e.target.value) })} />
                                     </Unit>
                                 </Field>
-                                <Field label={t('scheduledReports.settings.threshold')} htmlFor="rs-size" hint={t('scheduledReports.settings.threshold_hint')}>
+                                <Field label={t('scheduledReports.settings.threshold')} htmlFor="rs-size" hint={t('scheduledReports.settings.threshold_hint')} error={wrong.size}>
                                     <Unit unit="KB">
-                                        <Input id="rs-size" type="number" min={0} className="w-28" value={s.link_threshold_kb} disabled={!canManage} onChange={(e) => set({ link_threshold_kb: Number(e.target.value) })} />
+                                        <Input id="rs-size" type="number" min={0} max={51200} className="w-28" aria-invalid={!!wrong.size} value={Number.isNaN(s.link_threshold_kb) ? '' : s.link_threshold_kb} disabled={!canManage}
+                                            onChange={(e) => set({ link_threshold_kb: e.target.value === '' ? NaN : Number(e.target.value) })} />
                                     </Unit>
                                 </Field>
-                                <Field label={t('scheduledReports.settings.link_ttl')} htmlFor="rs-ttl">
+                                <Field label={t('scheduledReports.settings.link_ttl')} htmlFor="rs-ttl" error={wrong.ttl}>
                                     <Unit unit={t('scheduledReports.settings.hours')}>
-                                        <Input id="rs-ttl" type="number" min={1} max={2160} className="w-28" value={s.link_ttl_hours} disabled={!canManage} onChange={(e) => set({ link_ttl_hours: Number(e.target.value) })} />
+                                        <Input id="rs-ttl" type="number" min={1} max={2160} className="w-28" aria-invalid={!!wrong.ttl} value={s.link_ttl_hours || ''} disabled={!canManage} onChange={(e) => set({ link_ttl_hours: Number(e.target.value) })} />
                                     </Unit>
                                 </Field>
                             </div>
@@ -123,8 +133,9 @@ export default function ReportSettingsTab() {
                                     <p className="text-sm font-medium">{t('scheduledReports.settings.site_timezones')}</p>
                                     <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
                                         {sites.map((site) => (
-                                            <Field key={site.id} label={<span className="font-normal">{site.name}</span>} htmlFor={`rs-site-${site.id}`}>
-                                                <Input id={`rs-site-${site.id}`} value={s.site_timezones[String(site.id)] ?? ''} disabled={!canManage}
+                                            <Field key={site.id} label={<span className="font-normal">{site.name}</span>} htmlFor={`rs-site-${site.id}`}
+                                                error={badZone(s.site_timezones[String(site.id)] ?? '')}>
+                                                <Input id={`rs-site-${site.id}`} value={s.site_timezones[String(site.id)] ?? ''} aria-invalid={!knownZone(s.site_timezones[String(site.id)] ?? '')} disabled={!canManage}
                                                     placeholder={s.timezone || meta?.server_timezone}
                                                     onChange={(e) => {
                                                         const z = { ...s.site_timezones };
@@ -139,7 +150,7 @@ export default function ReportSettingsTab() {
                             {canManage && (
                                 <div className="flex justify-end gap-2 border-t px-4 py-3">
                                     {draft && <Button variant="outline" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>}
-                                    <Button disabled={!draft || save.isPending} onClick={() => draft && save.mutate(draft)}>{t('scheduledReports.settings.save')}</Button>
+                                    <Button disabled={!draft || !valid || save.isPending} onClick={() => draft && save.mutate(draft)}>{t('scheduledReports.settings.save')}</Button>
                                 </div>
                             )}
                         </div>
@@ -177,8 +188,8 @@ export default function ReportSettingsTab() {
                     <DialogHeader><DialogTitle>{t('scheduledReports.settings.calendar_edit')}</DialogTitle></DialogHeader>
                     {calDraft && (
                         <div className="space-y-6">
-                            <Field label={t('vx.cal.calendar_name')} htmlFor="cal-name" className="max-w-md">
-                                <Input id="cal-name" value={calDraft.name} onChange={(e) => setCalDraft({ ...calDraft, name: e.target.value })} />
+                            <Field label={t('vx.cal.calendar_name')} htmlFor="cal-name" className="max-w-md" error={calDraft.name.trim() ? undefined : t('scheduledReports.name_needed')}>
+                                <Input id="cal-name" value={calDraft.name} maxLength={200} aria-invalid={!calDraft.name.trim()} onChange={(e) => setCalDraft({ ...calDraft, name: e.target.value })} />
                             </Field>
                             {parsed ? (
                                 <BandCalendarEditor value={parsed} onChange={(c) => setCalDraft({ ...calDraft, json: JSON.stringify(c, null, 2) })} />
@@ -191,7 +202,7 @@ export default function ReportSettingsTab() {
                     )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setCalDraft(null)}>{t('common.cancel')}</Button>
-                        <Button disabled={saveCalendar.isPending} onClick={() => calDraft && saveCalendar.mutate(calDraft)}>{t('scheduledReports.settings.save_calendar')}</Button>
+                        <Button disabled={saveCalendar.isPending || !calDraft?.name.trim()} onClick={() => calDraft && saveCalendar.mutate(calDraft)}>{t('scheduledReports.settings.save_calendar')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

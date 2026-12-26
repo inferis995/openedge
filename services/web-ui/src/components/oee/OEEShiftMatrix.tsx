@@ -1,118 +1,108 @@
-import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { oeeApi, type OEEHistoryRow } from '@/api/dashboard';
 import { CalendarClock } from '@/components/icons';
-
-import { oeeApi, OEEShiftRow } from '@/api/dashboard';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { RangeBar } from '@/components/ui/range-bar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { dayOf, formatMinutes, formatPercent, MISSING, OEE_FACTORS, OEE_PERIODS, oeeTone, shiftGrid, whyNoOee, type OEEPeriodName } from '@/lib/oee';
 import { cn } from '@/lib/utils';
-import { AnalysisBar, num, oeeTone, TYPICAL } from './shared';
+import { PlantClock } from './AnalysisBar';
+import { OEEFigure } from './figures';
 
-// Shifts down, days across, the most recent day first: the sheet a production
-// manager asks for in the morning. The figures come from the hourly snapshots
-// (/api/oee/by-shift).
-
-interface Props {
-    profileId: number | null; // null = the whole plant
-    target?: number;
-    picker?: ReactNode;
-    onExport?: () => void;
-}
-
-type Range = '7d' | '30d';
-
-const RANGE_CFG: Record<Range, { days: number; label: string }> = {
-    '7d':  { days: 7,  label: 'oee.range_7d' },
-    '30d': { days: 30, label: 'oee.range_30d' },
-};
-
-const formatDayLabel = (iso: string, lang: string): string =>
-    new Date(iso).toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'numeric' });
-
-export const OEEShiftMatrix = ({ profileId, target, picker, onExport }: Props) => {
+/** The OEE of every shift, a day under the other: a night shift is of the day it began. */
+export function OEEShiftMatrix({ line, period, target }: { line: number | null; period: OEEPeriodName; target?: number }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
-    const [range, setRange] = useState<Range>('7d');
-    const cfg = RANGE_CFG[range];
-
-    const { data, isLoading, isError, error, refetch } = useQuery({
-        queryKey: ['oee-by-shift', profileId, range],
-        // Window computed at fetch time: reading the clock during render is impure.
-        queryFn: () => {
-            const now = Date.now();
-            return oeeApi.byShift({
-                profile_id: profileId,
-                from: new Date(now - cfg.days * 86400_000).toISOString(),
-                to: new Date(now).toISOString(),
-            });
-        },
+    const { data, isPending, isError, error, refetch, isPlaceholderData } = useQuery({
+        queryKey: ['oee-by-shift', line, period],
+        queryFn: ({ signal }) => oeeApi.byShift({ profile_id: line, from: OEE_PERIODS[period].from }, signal),
+        placeholderData: keepPreviousData,
+        refetchInterval: 5 * 60_000,
     });
-
-    const { shifts, dates } = useMemo(() => {
-        const shiftMap = new Map<number, { id: number; name: string; byDate: Map<string, OEEShiftRow> }>();
-        const dateSet = new Set<string>();
-        for (const r of data ?? []) {
-            dateSet.add(r.date);
-            const shift = shiftMap.get(r.shift_id) ?? { id: r.shift_id, name: r.shift_name, byDate: new Map<string, OEEShiftRow>() };
-            shiftMap.set(r.shift_id, shift);
-            shift.byDate.set(r.date, r);
-        }
-        return {
-            shifts: Array.from(shiftMap.values()).sort((a, b) => a.id - b.id),
-            dates: Array.from(dateSet).sort().reverse(),
-        };
-    }, [data]);
-
-    const detail = (r: OEEShiftRow) => t('oee.shift_cell', {
-        oee: num(r.oee, lang, 1), a: num(r.availability, lang), p: num(r.performance, lang), q: num(r.quality, lang), h: num(r.hours, lang),
-    });
-
+    const grid = useMemo(() => (data ? shiftGrid(data.rows, data.tz) : null), [data]);
+    if (isPending) return <PageSkeleton variant="table" rows={7} />;
+    if (isError && !data) return <ErrorState title={t('oee.shifts_error')} error={error} onRetry={() => void refetch()} />;
+    if (!grid || grid.shifts.length === 0) {
+        return (
+            <Card>
+                <EmptyState icon={CalendarClock} title={t('oee.shifts_empty')} description={t('oee.shifts_empty_hint')}
+                    action={<Button variant="outline" asChild><Link to="/shifts">{t('oee.open_shifts')}</Link></Button>} />
+            </Card>
+        );
+    }
     return (
-        <div className="space-y-4">
-            <AnalysisBar picker={picker} range={range} onRange={setRange} onExport={onExport}
-                ranges={(Object.keys(RANGE_CFG) as Range[]).map((r) => ({ value: r, label: t(RANGE_CFG[r].label) }))}
-                help={t('oeeProfiles.by_shift_hint')} />
-            {isLoading ? <PageSkeleton variant="table" rows={3} />
-                : isError ? <ErrorState title={t('oee.shift_matrix_error')} error={error} onRetry={() => void refetch()} />
-                    : shifts.length === 0 ? (
-                        <Card><EmptyState icon={CalendarClock} title={t('oee.shift_matrix_empty')} description={t('oee.shift_matrix_check')} /></Card>
-                    ) : (
-                        <>
-                            <Card className="overflow-hidden">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead className="sticky left-0 bg-muted">{t('oee.shift')}</TableHead>
-                                            {dates.map((d) => <TableHead key={d} className="whitespace-nowrap text-right">{formatDayLabel(d, lang)}</TableHead>)}
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {shifts.map((s) => (
-                                            <TableRow key={s.id}>
-                                                <TableCell className="sticky left-0 whitespace-nowrap bg-card font-medium">{s.name}</TableCell>
-                                                {dates.map((d) => {
-                                                    const row = s.byDate.get(d);
-                                                    if (!row) return <TableCell key={d} className="text-right text-muted-foreground">–</TableCell>;
-                                                    const low = oeeTone(row.oee, target) === 'warning';
-                                                    return (
-                                                        <TableCell key={d} className="text-right" title={detail(row)}>
-                                                            <span className={cn('rounded-sm px-1.5 py-0.5 text-base', low ? 'bg-status-warning/12 font-semibold text-status-warning' : 'font-medium')}>
-                                                                {num(row.oee, lang)}
-                                                            </span>
-                                                        </TableCell>
-                                                    );
-                                                })}
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </Card>
-                            <p className="text-sm text-muted-foreground">{t('oee.shift_matrix_legend', { target: target || TYPICAL })}</p>
-                        </>
-                    )}
+        <div className={cn('space-y-3', isPlaceholderData && 'opacity-60')}>
+            <Card className="hidden overflow-hidden sm:block">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead className="w-32">{t('oee.day')}</TableHead>
+                            {grid.shifts.map((s) => <TableHead key={s.id}>{s.name}</TableHead>)}
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {grid.days.map((d) => (
+                            <TableRow key={d.date}>
+                                <TableCell className="whitespace-nowrap align-top font-medium">{dayOf(d.date, lang)}</TableCell>
+                                {d.cells.map((r, i) => <TableCell key={grid.shifts[i].id} className="align-top"><Shift r={r} target={target} /></TableCell>)}
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </Card>
+            {/* On a phone a card a day, its shifts one under the other. */}
+            <ul className="space-y-3 sm:hidden">
+                {grid.days.map((d) => (
+                    <li key={d.date}>
+                        <Card className="p-4">
+                            <h3 className="font-semibold">{dayOf(d.date, lang)}</h3>
+                            <dl className="divide-y">
+                                {d.cells.map((r, i) => (
+                                    <div key={grid.shifts[i].id} className="py-3 last:pb-0">
+                                        <dt className="mb-1 text-sm">{grid.shifts[i].name}</dt>
+                                        <dd><Shift r={r} target={target} /></dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </Card>
+                    </li>
+                ))}
+            </ul>
+            <PlantClock tz={data?.tz} at={data?.to}>
+                {target !== undefined && <p>{t('oee.notch_target', { value: formatPercent(target, Number.isInteger(target) ? 0 : 1, lang) })}</p>}
+            </PlantClock>
         </div>
     );
-};
+}
+
+function Shift({ r, target }: { r?: OEEHistoryRow; target?: number }) {
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language;
+    if (!r) return <span className="text-muted-foreground">{MISSING}</span>;
+    const why = whyNoOee(r);
+    if (why) return <span className="text-muted-foreground">{t(`oee.why_${why}`)}</span>;
+    const partly = r.coverage !== null && r.coverage < 95;
+    const facts = [
+        r.downtime_min > 0 && t('oee.stopped_for', { value: formatMinutes(r.downtime_min, lang) }),
+        partly && t('oee.remark_coverage', { value: formatPercent(r.coverage, 0, lang) }),
+    ].filter(Boolean);
+    return (
+        <div className="min-w-0 sm:max-w-72">
+            <div className="flex items-center gap-3">
+                <OEEFigure value={r.oee} className="text-base" />
+                <RangeBar value={r.oee} target={target} tone={oeeTone(r.oee, target)} />
+                {r.ongoing && <span className="shrink-0 text-xs text-muted-foreground">{t('oee.ongoing')}</span>}
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+                {OEE_FACTORS.filter((f) => r[f] !== null).map((f) => `${t(`oee.${f}`)} ${formatPercent(r[f], 0, lang)}`).join(', ')}
+            </p>
+            {facts.map((x) => <p key={String(x)} className="text-xs text-muted-foreground">{x}</p>)}
+        </div>
+    );
+}

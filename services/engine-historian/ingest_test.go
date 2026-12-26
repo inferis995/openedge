@@ -3,7 +3,6 @@ package main
 import (
 	"math"
 	"testing"
-	"time"
 )
 
 // ---------------------------------------------------------------------------
@@ -93,42 +92,5 @@ func TestNaNAndInfinityAreRefused(t *testing.T) {
 			t.Errorf("historianFloat(%#v) returned %v, ok — every aggregate over "+
 				"the window containing it becomes NaN", v, got)
 		}
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Timestamps
-// ---------------------------------------------------------------------------
-
-var fixedNow = func() time.Time { return time.UnixMilli(1_700_000_000_000) }
-
-func TestTheFirstUsableTimestampWins(t *testing.T) {
-	if got := sampleTimestamp(fixedNow, 111, 222); got != 111 {
-		t.Errorf("got %d, want the metric's own timestamp 111", got)
-	}
-	if got := sampleTimestamp(fixedNow, 0, 222); got != 222 {
-		t.Errorf("got %d, want the payload timestamp 222 when the metric has none", got)
-	}
-}
-
-func TestWithNoTimestampAtAllTheSampleIsStampedNow(t *testing.T) {
-	if got := sampleTimestamp(fixedNow, 0, 0); got != 1_700_000_000_000 {
-		t.Errorf("got %d, want now; a zero timestamp puts the row in 1970 where "+
-			"no trend shows it and the retention worker deletes it", got)
-	}
-	if got := sampleTimestamp(fixedNow); got != 1_700_000_000_000 {
-		t.Errorf("got %d, want now when there are no candidates at all", got)
-	}
-}
-
-// The Sparkplug path only rejected zero, so a negative timestamp — a device
-// with a badly set clock, or a signed overflow — went through and buried the
-// row before 1970 just as surely.
-func TestANegativeTimestampIsRejectedToo(t *testing.T) {
-	if got := sampleTimestamp(fixedNow, -1); got != 1_700_000_000_000 {
-		t.Errorf("got %d for a negative timestamp, want now", got)
-	}
-	if got := sampleTimestamp(fixedNow, -1, 222); got != 222 {
-		t.Errorf("got %d, want the next usable candidate 222", got)
 	}
 }

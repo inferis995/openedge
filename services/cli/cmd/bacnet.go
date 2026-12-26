@@ -365,7 +365,7 @@ func bacnetTools() []mcpTool {
 			Name: "list_bacnet_schedules",
 			Description: "A BACnet device's schedules and calendars: the week (times and values per day, Monday first, null " +
 				"= release), the exceptions (a date, a range or a calendar's days, with values and priority) and the " +
-				"calendars' dates. refresh reads them from the controller first (wait a few seconds, then list again).",
+				"calendars' dates. refresh has the controller asked again (wait a few seconds, then list again; not with a read-only token).",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"gateway_id": propInt("The BACnet gateway ID"),
 				"device":     propInt("The device instance"),

@@ -13,6 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/buildingstest"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 )
 
 // The outlooks against a real Postgres (OPENEDGE_TEST_DSN) and the real
@@ -31,7 +32,7 @@ func outlookDB(t *testing.T) (*sql.DB, *forecast.Outlooks) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	exec(`ALTER TABLE tags ADD COLUMN historize BOOLEAN NOT NULL DEFAULT TRUE`)
+	historytest.Extend(t, conn)
 	exec(`ALTER TABLE organizations ADD COLUMN timezone TEXT`)
 	exec(`ALTER TABLE sites ADD COLUMN timezone TEXT`)
 	exec(`UPDATE organizations SET timezone = 'Europe/Rome'`)
@@ -534,5 +535,50 @@ func TestOneQuestionDoesNotStopTheOthers(t *testing.T) {
 	}
 	if q, err := a.Question(ctx, 1, other.ID); err != nil || q.Answer != nil || *q.Target != 1 {
 		t.Errorf("the old answer over the new question: %+v, %v", q, err)
+	}
+}
+
+// A value counts for as long as it lasts, however few its readings are.
+func TestFewReadings(t *testing.T) {
+	conn, a := outlookDB(t)
+	ctx := context.Background()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := conn.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`UPDATE tags SET eu_unit = CASE id WHEN 1 THEN '%' WHEN 2 THEN 'kW' ELSE '' END WHERE id <= 3`)
+	exec(`UPDATE tags SET data_type = 'BOOL' WHERE id = 3`)
+	exec(`UPDATE tags SET trend_line = 'step', historize_max_interval_s = 0 WHERE id IN (2, 3)`)
+	start := outlookClock.AddDate(0, 0, -40)
+	pump, power, level := map[time.Time]float64{}, map[time.Time]float64{}, map[time.Time]float64{}
+	for d := 0; d < 40; d++ { // stored when they change: 18 hours a day on, from 10 to 4
+		day := start.AddDate(0, 0, d).Truncate(24 * time.Hour)
+		pump[day.Add(10*time.Hour)], pump[day.Add(28*time.Hour)] = 1, 0
+		power[day.Add(10*time.Hour)], power[day.Add(28*time.Hour)] = 10, 0
+	}
+	for i := 0; i <= 120; i++ { // sent three times a day: down 2.4 a day, 20 four hours ago
+		level[outlookClock.Add(-4*time.Hour-time.Duration(i)*8*time.Hour)] = 20 + 0.8*float64(i)
+	}
+	buildingstest.History(t, conn, 3, pump)
+	buildingstest.History(t, conn, 2, power)
+	buildingstest.History(t, conn, 1, level)
+
+	for tag, each := range map[int]float64{3: 18, 2: 180} {
+		q := &forecast.Question{OrgID: 1, Kind: forecast.AskTotal, TagID: id(tag), Period: "custom", From: "2026-10-19", To: "2026-11-18"}
+		if err := a.Ask(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+		if o := q.Answer; o.Q50 == nil || math.Abs(*o.Q50-31*each) > each/2 || o.Partial {
+			t.Errorf("tag %d: %+v, want %v", tag, o, 31*each)
+		}
+	}
+	q := &forecast.Question{OrgID: 1, Kind: forecast.AskReach, TagID: id(1), Target: num(8)}
+	if err := a.Ask(ctx, q); err != nil {
+		t.Fatal(err)
+	}
+	if o := q.Answer; math.Abs(inDays(o.P50)-5) > 0.4 || o.Current == nil || *o.Current != 20 {
+		t.Errorf("8 %% in five days: %+v", o)
 	}
 }

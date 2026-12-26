@@ -40,7 +40,11 @@
                 "scope1": "Scope 1: emissioni dirette dei combustibili bruciati in sito (gas, gasolio).",
                 "scope2_location": "Scope 2 location-based: elettricità acquistata × fattore medio della rete nazionale.",
                 "scope2_market": "Scope 2 market-based: elettricità acquistata × fattore del fornitore (zero con garanzie d'origine)."
-            }
+            },
+            "partial": "Tempo con dati dei contatori: {{value}}. Consumi, costi ed emissioni sono di quella parte.",
+            "partial_days": "Più chiari i giorni con dati incompleti.",
+            "skipped_days_one": "{{count}} giorno escluso: non sono noti la sua energia o una variabile.",
+            "skipped_days_other": "{{count}} giorni esclusi: non sono note la loro energia o una variabile."
         },
         "cal": {
             "calendar_name": "Nome del calendario",
@@ -126,7 +130,7 @@
             "no_loss": "Nessuna",
             "create": "Crea causale"
         },
-        "oee_formula": "OEE = Disponibilità × Prestazione × Qualità. Disponibilità = tempo di marcia / tempo pianificato; Prestazione = (pezzi × tempo ciclo ideale) / tempo di marcia; Qualità = pezzi buoni / pezzi totali. Riferimento classe mondiale: 85 %.",
+        "oee_formula": "OEE = Disponibilità × Prestazioni × Qualità. Disponibilità: tempo di marcia diviso tempo pianificato, dove ci sono dati. Prestazioni: pezzi prodotti diviso quelli possibili in quel tempo di marcia alla cadenza massima. Qualità: pezzi buoni diviso pezzi prodotti. Riferimento internazionale: 85%.",
         "availability_formula": "Disponibilità = tempo di marcia / tempo pianificato (esclusi i fermi pianificati).",
         "performance_formula": "Prestazione = (pezzi prodotti × tempo ciclo ideale) / tempo di marcia.",
         "quality_formula": "Qualità = pezzi buoni / pezzi totali.",
@@ -244,6 +248,7 @@
         "last_24h": "ultime 24 ore",
         "water": {
             "no_leak": "Notte sotto la soglia",
+            "no_verdict": "Nessuna notte valutata",
             "delete_confirm": "Eliminare il distretto {{name}}? Il suo storico resta nei tag.",
             "mnf": "Portata minima notturna",
             "night_of": "notte del {{night}}",
@@ -261,7 +266,11 @@
                 "loss": "Perdite (acqua non fatturata) = immesso − erogato.",
                 "loss_pct": "Quota persa = (immesso − erogato) / immesso × 100. Da guardare oltre il 15 %, critica oltre il 25 %.",
                 "mnf": "MNF (portata minima notturna) = la portata netta più bassa nella finestra notturna, quando i consumi sono quasi nulli: ciò che resta sono perdite."
-            }
+            },
+            "partial": "Tempo in cui tutti i contatori sono noti: {{value}}. Il bilancio è di quella parte.",
+            "unknown": "Nel periodo non c'è un momento in cui tutti i contatori sono noti: il bilancio non si può fare.",
+            "night_part": "{{known}} intervalli su {{all}}",
+            "night_short": "Dati insufficienti"
         },
         "pv": {
             "delete_confirm": "Eliminare l'impianto {{name}}? Il suo storico resta nei tag.",
@@ -279,7 +288,8 @@
                 "yield": "Produzione specifica = energia / potenza di picco: confronta impianti di taglia diversa.",
                 "irradiation": "Energia solare arrivata su 1 m² di moduli nel periodo (somma dell'irraggiamento nel tempo).",
                 "availability": "Disponibilità = ore con produzione / ore con irraggiamento sopra la soglia."
-            }
+            },
+            "partial": "Tempo in cui energia e irraggiamento sono noti insieme: {{value}}. Il PR è di quella parte."
         },
         "remote": {
             "empty_hint": "Qui compaiono i siti con almeno un gateway: aggiungi un gateway a un'area di un sito.",
@@ -545,6 +555,7 @@
         },
         "reviews": {
             "empty_hint": "Una revisione si apre da sola alla scadenza prevista dalle regole degli account, oppure subito da qui."
-        }
+        },
+        "data_for": "tempo con dati: {{value}}"
     }
 }

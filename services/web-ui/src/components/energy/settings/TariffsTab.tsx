@@ -165,7 +165,7 @@ export function TariffsTab({ admin }: { admin: boolean }) {
                                         {bySite && <TableCell>{x.site_id ? sites.find((s) => s.id === x.site_id)?.name : t('energy.settings.all_sites')}</TableCell>}
                                         <TableCell>
                                             <div>
-                                            <div className="flex flex-wrap gap-x-4 max-sm:justify-end sm:flex-nowrap">
+                                            <div className="flex flex-wrap gap-x-4 max-sm:justify-end xl:flex-nowrap">
                                                 {Object.entries(x.prices).map(([k, v]) => (
                                                     <span key={k} className="whitespace-nowrap"><span className="text-muted-foreground">{k}</span> {fmt(v, 4, lang)}</span>
                                                 ))}

@@ -17,7 +17,7 @@ multi-tenant, condomini con contabilizzazione, poli logistici.
 | Contatori, tag, modo (contatore o potenza), moltiplicatore, sito | il pacchetto Energia (`energy_meters`, [ENERGY.md](ENERGY.md)) |
 | Fasce F1/F2/F3 e altri calendari | i calendari dei report (`it-arera-f123` o `calendar:<id>`, [REPORTS.md](REPORTS.md)) |
 | Festività aggiuntive (patrono, chiusure) | un calendario dell'automazione ([AUTOMATION.md](AUTOMATION.md)) |
-| Dati a intervalli e letture | lo storico (`tag_history` e i suoi aggregati) |
+| Dati a intervalli e letture | lo storico ([HISTORIAN.md](HISTORIAN.md)) |
 | PDF | il motore dei report |
 
 Il modulo aggiunge solo ciò che serve alla ripartizione: inquilini, unità,
@@ -67,24 +67,32 @@ mezzanotte dopo l'ultimo, quindi un giorno di cambio dell'ora ha 23 o 25 ore.
 
 Per ogni contatore nominato dalle regole:
 
-1. **Letture agli estremi**: una lettura manuale entro ±24 h dall'estremo,
-   altrimenti il campione dello storico più vicino entro ±24 h.
-2. **Consumo dalle letture** (contatori in modo `counter`): fine meno inizio,
-   tratto per tratto attraverso le sostituzioni. Un tratto che scende è un
-   **giro del registro** se il contatore ha il valore di giro
-   (`giro − inizio + fine`), altrimenti un azzeramento (contato da zero) e il
-   rendiconto lo segnala. Il risultato è moltiplicato per il moltiplicatore
-   del contatore. Un contatore in modo `power` usa l'integrale della potenza.
-3. **Dati mancanti**: senza una delle due letture il consumo è **stimato**
-   con la media giornaliera dei 30 giorni precedenti per i giorni del periodo,
-   ed è segnalato come stima nel rendiconto, nelle righe e nel PDF. Senza
-   nemmeno quelle il consumo è zero, segnalato come "dati mancanti": si
-   aggiunge una lettura manuale e si ricalcola la bozza.
+1. **Registri agli estremi**: una lettura manuale entro ±24 h dall'estremo,
+   altrimenti il registro dello storico in quell'istante (tra due letture un
+   contatore ha contato in modo uniforme).
+2. **Consumo dalle letture** (contatori in modo `counter`): ciò che il
+   contatore ha contato tra i due registri, attraverso sostituzioni,
+   azzeramenti e giri. Una discesa è un **giro del registro** se il contatore
+   ha il valore di giro, altrimenti un azzeramento o una sostituzione che
+   nessuno ha scritto: si conta ciò che mostra dopo, e la riga del rendiconto
+   lo dice ("contatore sostituito o azzerato nel periodo"). Ciò che è stato
+   contato durante un'interruzione è compreso. Il risultato è moltiplicato
+   per il moltiplicatore del contatore. Un contatore in modo `power` usa
+   l'integrale della potenza sul tempo in cui è nota, e se sotto il 95 % la
+   riga dice quanta parte del periodo è.
+3. **Dati mancanti**: un contatore letto l'ultima volta più di un giorno prima
+   della fine conta ciò che ha segnato fino a quella lettura, e i giorni che
+   restano sono **stimati** con la media giornaliera dei giorni noti, quelli
+   letti del periodo e i 30 prima. Senza nessuna lettura nel periodo tutto il
+   consumo è stimato con la media dei 30 giorni precedenti. La stima è
+   segnalata nel rendiconto, nelle righe e nel PDF. Con meno di 7 giorni noti
+   non c'è nulla da cui stimare: si conta ciò che è stato letto, o zero con
+   "dati mancanti"; si aggiunge una lettura manuale e si ricalcola la bozza.
 4. **Ripartizione per fasce**: con una tariffa a fasce, le quote di ogni
-   fascia vengono dai dati a intervalli dello storico (l'incremento del
-   contatore ora per ora, ogni ora nella fascia in cui inizia, sul calendario
-   del sito con le sue festività); senza dati a intervalli (o con un consumo
-   stimato) in proporzione alle ore di ogni fascia nel periodo. Le quote si
+   fascia vengono dallo storico (quanto il contatore ha contato in ogni
+   fascia, tagliata esattamente al suo bordo, sul calendario del sito con le
+   sue festività); senza dati a intervalli, e per i giorni
+   stimati, in proporzione alle ore di ogni fascia. Le quote si
    applicano al consumo dalle letture, che resta la grandezza di riferimento.
 
 Poi le regole (prima quelle per quote, poi superficie e consumi) danno a ogni

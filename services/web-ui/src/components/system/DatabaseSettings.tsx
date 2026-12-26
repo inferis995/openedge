@@ -10,7 +10,9 @@ import { IconButton } from '@/components/ui/icon-button';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
+import { formatNumber } from '@/lib/historyFormat';
 import { startLoad } from '@/lib/startLoad';
+import { DEFAULT_MAX_INTERVAL_S } from '@/lib/storageSettings';
 
 const REFRESH = 60_000;
 
@@ -50,7 +52,7 @@ export default function DatabaseSettings({ settings, orgId, onSaved }: {
         return () => clearInterval(timer);
     }, [orgId, fetchStats, load]);
 
-    const n = (v: number, digits = 0) => v.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    const n = (v: number, digits = 0) => formatNumber(v, digits, i18n.language);
     const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(i18n.language, { dateStyle: 'medium' }) : <Missing />);
     const time = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString(i18n.language, { timeStyle: 'short' }) : undefined);
 
@@ -100,7 +102,8 @@ export default function DatabaseSettings({ settings, orgId, onSaved }: {
                 )}
             </Section>
 
-            <HistoryRetentionCard current={settings?.historian_retention_days} onSaved={() => void onSaved()} />
+            <HistoryRetentionCard current={settings?.historian_retention_days}
+                longest={settings ? settings.historian_max_interval_s ?? String(DEFAULT_MAX_INTERVAL_S) : undefined} onSaved={() => void onSaved()} />
 
             <SettingsCard title={t('systemPage.cli_title')} description={t('systemPage.cli_desc')}>
                 <dl className="divide-y text-sm">

@@ -112,8 +112,11 @@ var Routes = []Route{
 	{Method: "GET", Path: "/api/calculated-tags", Access: Part, Params: id("tags")},
 	{Method: "GET", Path: "/api/calculated-tags/dependencies", Access: Whole},
 	{Path: "/api/rules", Access: Whole},
+	// The tags are named, in the address or in the body, and the queries
+	// behind the lists are narrowed (history.Visible).
 	{Path: "/api/history", Access: Part},
-	{Path: "/api/history/export.xlsx", Access: Part, Files: true},
+	{Path: "/api/history/export", Access: Part, Files: true},
+	{Path: "/api/history/notes", Access: Part, Params: id("trend_notes")},
 	{Path: "/api/ws/realtime", Access: Part, Raw: true},
 	// The broker's login for browsers reads the whole organization's topics.
 	{Path: "/api/mqtt/ui-credentials", Access: Whole},
@@ -158,6 +161,7 @@ var Routes = []Route{
 
 	// Production figures by line.
 	{Path: "/api/oee", Access: Part, Refs: map[string]string{"profile_id": "oee_profiles"}},
+	{Path: "/api/oee/recompute", Access: Whole},
 	{Path: "/api/oee/test-tag", Access: Part, Params: id("tags")},
 	{Path: "/api/oee/profiles", Access: Part, Params: id("oee_profiles")},
 	{Path: "/api/oee/alert-rules", Access: Part, Params: id("oee_alert_rules"), Rows: "oee_alert_rules", Query: map[string]string{"profile_id": "oee_profiles"},
@@ -245,7 +249,6 @@ var Routes = []Route{
 	{Path: "/api/protocol-servers", Access: Whole},
 	{Path: "/api/releases", Access: Whole},
 	{Path: "/api/reports", Access: Whole},
-	{Path: "/api/reports/history.csv", Access: Part, Files: true},
 	{Path: "/api/reports/alarms.csv", Access: Part, Files: true},
 	// What is booked, and when, is its own; the figures, the settings and the
 	// systems the bookings come from are the organization's. A booking names

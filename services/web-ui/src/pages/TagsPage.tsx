@@ -21,6 +21,7 @@ import { confirmAction } from '@/lib/confirm';
 import { saveBlob } from '@/lib/download';
 import { showApiError } from '@/lib/api-error-handler';
 import { DRIVERS } from '@/lib/gatewayDrivers';
+import { DEFAULT_MAX_INTERVAL_S } from '@/lib/storageSettings';
 import i18n from '@/i18n';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -34,13 +35,14 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/page-state';
 import { ColumnVisibilityMenu, DataTablePagination } from '@/components/ui/data-table';
 import type { RowAction } from '@/components/table/RowActions';
-import TagHistoryChart from '@/components/TagHistoryChart';
+import { useTagStorage } from '@/components/storage/useStorage';
 import TagImportDialog from '@/components/tags/TagImportDialog';
 import { GatewayPickDialog } from '@/components/tags/page/GatewayPickDialog';
 import { TagFormDialog } from '@/components/tags/page/TagFormDialog';
 import { TagList, type TagRowData } from '@/components/tags/page/TagList';
 import { OpcUaBrowseDialog } from '@/components/tags/page/OpcUaBrowseDialog';
 import { TagWriteDialog, type WriteTarget } from '@/components/tags/page/TagWriteDialog';
+import { HistoryChart } from '@/components/trend/HistoryChart';
 import {
     filterAndSortTags, type CurrentValue, type TagSortField, type TagState, type TagStatusFilter,
 } from '@/components/tags/page/tagRows';
@@ -57,6 +59,8 @@ const CALCULATED = 'CALCULATED';
 const TagsPage = () => {
     const { t: tr } = useTranslation();
     const queryClient = useQueryClient();
+    // How often, at least, the installation stores a tag that has no interval of its own.
+    const { data: storage } = useTagStorage(null);
     const [searchParams] = useSearchParams();
     const gatewayIdParam = searchParams.get('gateway_id');
     const [selectedGatewayId, setSelectedGatewayId] = useState<string>(gatewayIdParam || 'all');
@@ -456,6 +460,7 @@ const TagsPage = () => {
             rows={rows}
             valuesReady={valuesReady}
             show={columns.isVisible}
+            defaultMaxS={storage?.default_max_interval_s ?? DEFAULT_MAX_INTERVAL_S}
             selectable={admin}
             allSelected={selectedTagIds.length === tagsList.length}
             onSelectAll={handleSelectAll}
@@ -602,7 +607,7 @@ const TagsPage = () => {
                     <DialogHeader>
                         <DialogTitle>{historyTag?.alias}</DialogTitle>
                     </DialogHeader>
-                    {historyTag && <TagHistoryChart tagId={historyTag.id} tagName={tr('tagsPage.col_history')} height={280} />}
+                    {historyTag && <HistoryChart tagId={historyTag.id} name={historyTag.alias} height={280} />}
                 </DialogContent>
             </Dialog>
         </div>

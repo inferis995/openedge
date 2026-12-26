@@ -14,6 +14,8 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/energy"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
@@ -253,62 +255,131 @@ func (h *Hours) addUp(perHour float64) {
 	h.Counter, h.Last, h.rate = true, nil, true
 }
 
-// hours reads a tag's hourly history: from the continuous aggregate, or from
-// the raw rows on a database without TimescaleDB. A counter is told from the
-// data.
+// hours reads a tag's hourly history. A value is weighted by how long it
+// lasted: one stored when it changes counts for all the time until the next,
+// one that comes three times a day fills the hours in between. A counter, told
+// from the data, gives the hours in which it was read.
 func (a *Outlooks) hours(ctx context.Context, tagID int, since time.Time, loc *time.Location) (*Hours, error) {
 	now := a.now()
 	since = since.UTC().Truncate(time.Hour)
 	h := &Hours{Start: since, Loc: loc, Now: now}
-	mean, top, err := a.readHours(ctx, `
-		SELECT bucket, avg_value, max_value FROM tag_history_1h
-		WHERE tag_id = $1 AND bucket >= $2 AND bucket <= $3 AND avg_value IS NOT NULL ORDER BY bucket`, tagID, since, now)
-	if err != nil {
-		mean, top, err = a.readHours(ctx, `
-			SELECT date_bin('1 hour', time, TIMESTAMPTZ 'epoch') AS b, AVG(value), MAX(value) FROM tag_history
-			WHERE tag_id = $1 AND time >= $2 AND time <= $3 AND value IS NOT NULL GROUP BY b ORDER BY b`, tagID, since, now)
-	}
+	mean, err := a.hourMeans(ctx, tagID, since, now)
 	if err != nil {
 		return nil, err
 	}
 	h.Values = mean
-	if a.isCounter(ctx, tagID, mean) {
+	top, err := a.hourTops(ctx, tagID, since, now)
+	if err != nil {
+		return nil, err
+	}
+	if a.isCounter(ctx, tagID, top) {
 		h.Counter, h.Values = true, top
 	}
 	var last sql.NullFloat64
 	// The middle of the latest three readings: one bad one is not where it is.
+	// Those of the hours before it are not where it is either.
 	err = a.DB.QueryRowContext(ctx, `
 		SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY value) FROM (
-			SELECT value FROM tag_history WHERE tag_id = $1 AND time <= $2 AND value IS NOT NULL
-			ORDER BY time DESC LIMIT 3) x`, tagID, now).Scan(&last)
+			SELECT value, time, max(time) OVER () AS newest FROM (
+				SELECT value, time FROM tag_history WHERE tag_id = $1 AND time <= $2 AND value IS NOT NULL
+				ORDER BY time DESC LIMIT 3) x) y WHERE time > newest - INTERVAL '1 hour'`, tagID, now).Scan(&last)
 	if err == nil && last.Valid {
 		h.Last = &last.Float64
 	}
 	return h, nil
 }
 
-func (a *Outlooks) readHours(ctx context.Context, q string, tagID int, since, now time.Time) (mean, top []float64, err error) {
+// hourRows is how many readings of a tag are gone through for its hours;
+// beyond that, the averages of its minutes do.
+const hourRows = 100_000
+
+// hourMeans are the averages of the hours from since to now, NaN where nothing
+// is known.
+func (a *Outlooks) hourMeans(ctx context.Context, tagID int, since, now time.Time) ([]float64, error) {
+	hist := history.NewAt(a.DB, a.now)
+	tags, _, err := hist.Tags(ctx, history.Caller{}, []int{tagID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]float64, int(now.Sub(since)/time.Hour)+1)
+	for i := range out {
+		out[i] = math.NaN()
+	}
+	until, err := a.heardUntil(ctx, tagID, now)
+	if err != nil || len(tags) == 0 || !until.After(since) {
+		return out, err
+	}
+	windows := make([]history.Window, 0, len(out))
+	for at := since; !at.After(until) && len(windows) < len(out); at = at.Add(time.Hour) {
+		windows = append(windows, history.Window{From: at, To: at.Add(time.Hour)})
+	}
+	b, err := hist.TimeInBand(ctx, tags, windows, nil, hourRows)
+	if err != nil {
+		return nil, err
+	}
+	for i := range b[0] {
+		out[i] = b[0][i].Avg()
+	}
+	return out, nil
+}
+
+// heardUntil is the instant up to which a tag's last value holds: now, or its
+// last reading when it is late. While readings come one is stored at least
+// every so often, even of a value that stands still.
+func (a *Outlooks) heardUntil(ctx context.Context, tagID int, now time.Time) (time.Time, error) {
+	var last sql.NullTime
+	var every int
+	err := a.DB.QueryRowContext(ctx, `
+		SELECT (SELECT max(time) FROM tag_history WHERE tag_id = t.id AND time <= $2),
+		       COALESCE(t.historize_max_interval_s,
+		                (SELECT value::int FROM global_settings WHERE key = 'historian_max_interval_s' AND value ~ '^[0-9]{1,8}$'), $3)
+		FROM tags t WHERE t.id = $1`, tagID, now, models.DefaultHistorizeMaxIntervalS).Scan(&last, &every)
+	if err != nil || !last.Valid {
+		return time.Time{}, err
+	}
+	if every > 0 && now.Sub(last.Time) > 2*time.Duration(every)*time.Second {
+		return last.Time, nil
+	}
+	return now, nil
+}
+
+// hourTops are the highest readings of the hours from since to now, NaN where
+// there is none: from the continuous aggregate, or from the raw rows on a
+// database without TimescaleDB.
+func (a *Outlooks) hourTops(ctx context.Context, tagID int, since, now time.Time) ([]float64, error) {
+	top, err := a.readTops(ctx, `
+		SELECT bucket, max_value FROM tag_history_1h
+		WHERE tag_id = $1 AND bucket >= $2 AND bucket <= $3 AND max_value IS NOT NULL ORDER BY bucket`, tagID, since, now)
+	if err != nil {
+		top, err = a.readTops(ctx, `
+			SELECT date_bin('1 hour', time, TIMESTAMPTZ 'epoch') AS b, MAX(value) FROM tag_history
+			WHERE tag_id = $1 AND time >= $2 AND time <= $3 AND value IS NOT NULL GROUP BY b ORDER BY b`, tagID, since, now)
+	}
+	return top, err
+}
+
+func (a *Outlooks) readTops(ctx context.Context, q string, tagID int, since, now time.Time) ([]float64, error) {
 	rows, err := a.DB.QueryContext(ctx, q, tagID, since, now)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	n := int(now.Sub(since)/time.Hour) + 1
-	mean, top = make([]float64, n), make([]float64, n)
-	for i := range mean {
-		mean[i], top[i] = math.NaN(), math.NaN()
+	top := make([]float64, n)
+	for i := range top {
+		top[i] = math.NaN()
 	}
 	for rows.Next() {
 		var t time.Time
-		var avg, highest float64
-		if err := rows.Scan(&t, &avg, &highest); err != nil {
-			return nil, nil, err
+		var highest float64
+		if err := rows.Scan(&t, &highest); err != nil {
+			return nil, err
 		}
 		if i := int(t.Sub(since) / time.Hour); i >= 0 && i < n {
-			mean[i], top[i] = avg, highest
+			top[i] = highest
 		}
 	}
-	return mean, top, rows.Err()
+	return top, rows.Err()
 }
 
 // isCounter: the tag's own forecast found it to be one, or was told; or it is

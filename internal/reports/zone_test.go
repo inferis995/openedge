@@ -2,7 +2,10 @@ package reports
 
 import (
 	"context"
+	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 )
@@ -40,6 +43,25 @@ func TestZoneOrChain(t *testing.T) {
 	}
 }
 
+// The server's zone has a name, also where nobody has set TZ.
+func TestServerZone(t *testing.T) {
+	t.Setenv("TZ", "Asia/Tokyo") // put back at the end
+	if got := ServerZone().String(); got != "Asia/Tokyo" {
+		t.Errorf("TZ: %s", got)
+	}
+	at, err := os.Readlink("/etc/localtime")
+	_, want, ok := strings.Cut(at, "zoneinfo/")
+	if err != nil || !ok {
+		t.Skip("the system does not say its zone")
+	}
+	if err := os.Unsetenv("TZ"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ServerZone().String(); got != want {
+		t.Errorf("without TZ: %s, want %s", got, want)
+	}
+}
+
 // Service.Zone reads the organization's and the site's own zone.
 func TestServiceZoneFallsBackToOrgAndSite(t *testing.T) {
 	d := testDB(t)
@@ -67,6 +89,21 @@ func TestServiceZoneFallsBackToOrgAndSite(t *testing.T) {
 	}
 	if loc, _ := svc.Zone(ctx, 1, "", def); loc.String() != "America/New_York" {
 		t.Fatalf("site's zone: %v", loc)
+	}
+	// A schedule's first run is on that clock too.
+	tpl := mustTemplate(t, svc.Store, 1, 1)
+	tpl.Definition.Header = def.Header
+	if _, err := svc.Store.SaveTemplate(ctx, 1, tpl, "a"); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	sc, err := svc.Store.SaveSchedule(ctx, 1, &Schedule{TemplateID: tpl.ID, Name: "S", Cron: "0 6 * * *",
+		Period: PeriodSpec{Kind: PeriodDay, Offset: -1}, Enabled: true}, "a", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 3, 3, 11, 0, 0, 0, time.UTC); sc.NextRunAt == nil || !sc.NextRunAt.Equal(want) {
+		t.Errorf("six in New York is %v, the first run is at %v", want, sc.NextRunAt)
 	}
 	// Org 2 is not touched by org 1's zones.
 	def.Header.SiteID = 2
