@@ -1,6 +1,5 @@
 {
   "mqttClients": {
-    "tab": "MQTT",
     "intro": "Each one reads only this organization's values and alarms, and cannot write until you allow it.",
     "what_for": "What it is for",
     "what_for_ph": "For example: Node-RED line 1, control room SCADA.",
@@ -10,9 +9,6 @@
     "username": "User",
     "password": "Password",
     "topics": "Topic of the values and alarms",
-    "copy": "Copy",
-    "copied": "Copied",
-    "copy_failed": "Could not copy: select the text and copy it by hand",
     "saved_it": "Close",
     "empty_title": "No credentials yet",
     "empty_desc": "No external system has MQTT access to this organization's data yet.",

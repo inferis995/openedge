@@ -120,8 +120,10 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                 {clients.map((c) => (
                                     <TableRow key={c.id}>
                                         <TableCell>
-                                            <p className="font-medium">{c.description}</p>
-                                            <p className="break-all font-mono text-xs text-muted-foreground">{c.username}</p>
+                                            <div className="min-w-0">
+                                                <p className="font-medium">{c.description}</p>
+                                                <p className="break-all font-mono text-xs text-muted-foreground">{c.username}</p>
+                                            </div>
                                         </TableCell>
                                         <TableCell>
                                             <StatusBadge tone={!c.on_broker ? 'critical' : c.enabled ? 'good' : 'neutral'}>

@@ -43,7 +43,7 @@ const COL_GAP = 96;
 const ROW_GAP = 84;
 
 /** A row of zones per level, the highest on top, each row centred on the widest. */
-export function levelLayout(zones: { id: number; assets: number; level: Level }[], maxWidth = 860): Record<number, Layout> {
+export function levelLayout(zones: { id: number; assets: number; level: Level }[], maxWidth = 940): Record<number, Layout> {
     const rows: { id: number; w: number; h: number }[][] = [];
     for (const l of LEVELS) {
         let row: { id: number; w: number; h: number }[] = [];
@@ -95,8 +95,9 @@ export function levelBands(boxes: Record<number, Layout>, levels: Record<number,
 // ---- lines -------------------------------------------------------------------
 
 export interface Pt { x: number; y: number }
-export interface LinkSpec { key: string; a: number; b: number; label: string }
-export interface Route { key: string; points: Pt[]; label: { x: number; y: number; anchor: 'start' | 'middle' }; labelBox: Layout }
+/** `short`: what to write where the label has no room but over a box. */
+export interface LinkSpec { key: string; a: number; b: number; label: string; short?: string }
+export interface Route { key: string; points: Pt[]; text: string; label: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }; labelBox: Layout }
 
 type Side = 'top' | 'bottom' | 'left' | 'right';
 const LANES = [0, 12, -12, 24, -24];
@@ -131,7 +132,7 @@ function paths(p: Pt, q: Pt, sa: Side, sb: Side, boxes: Layout[]): Pt[][] {
     }
     if (sa === sb) {
         const low = Math.max(p.y, q.y);
-        return [18, 30, 42, 54].map((d) => [p, { x: p.x, y: low + d }, { x: q.x, y: low + d }, q]);
+        return [24, 36, 48, 60].map((d) => [p, { x: p.x, y: low + d }, { x: q.x, y: low + d }, q]);
     }
     const down = sa === 'bottom' ? 1 : -1;
     const mid = (p.y + q.y) / 2;
@@ -165,7 +166,7 @@ function cost(pts: Pt[], boxes: Layout[], drawn: [Pt, Pt][]): number {
     return c;
 }
 
-function placeLabel(pts: Pt[], text: string, boxes: Layout[], taken: Layout[]): Pick<Route, 'label' | 'labelBox'> {
+function placeLabel(pts: Pt[], text: string, boxes: Layout[], taken: Layout[], drawn: [Pt, Pt][]): Pick<Route, 'label' | 'labelBox'> & { free: boolean } {
     const w = textWidth(text);
     let best: Pick<Route, 'label' | 'labelBox'> | null = null;
     let bestCost = Infinity;
@@ -178,14 +179,14 @@ function placeLabel(pts: Pt[], text: string, boxes: Layout[], taken: Layout[]): 
             const y = p.y + (q.y - p.y) * f;
             const spots = p.y === q.y
                 ? [{ x, y: y - 6, anchor: 'middle' as const }, { x, y: y + 15, anchor: 'middle' as const }]
-                : [{ x: x + 7, y: y + 4, anchor: 'start' as const }, { x: x - 7 - w, y: y + 4, anchor: 'start' as const }];
+                : [{ x: x + 10, y: y + 4, anchor: 'start' as const }, { x: x - 10, y: y + 4, anchor: 'end' as const }];
             for (const [k, s] of spots.entries()) {
-                const box = { x: s.anchor === 'middle' ? s.x - w / 2 : s.x, y: s.y - 11, w, h: 14 };
+                const box = { x: s.anchor === 'middle' ? s.x - w / 2 : s.anchor === 'end' ? s.x - w : s.x, y: s.y - 11, w, h: 14 };
                 let c = k * 3 + Math.abs(f - 0.5) * 10 - Math.min(len, 200) / 10;
                 if (p.y === q.y && w > len) c += 40;
                 for (const b of boxes) if (hits(b, box)) c += 1000;
                 for (const b of taken) if (hits(b, box)) c += 500;
-                for (let j = 1; j < pts.length; j++) if (hits(box, segBox(pts[j - 1], pts[j]))) c += 80;
+                for (const [m, n] of drawn) if (hits(box, segBox(m, n))) c += 80;
                 if (c < bestCost) {
                     bestCost = c;
                     best = { label: s, labelBox: box };
@@ -193,7 +194,7 @@ function placeLabel(pts: Pt[], text: string, boxes: Layout[], taken: Layout[]): 
             }
         }
     }
-    return best ?? { label: { x: pts[0].x, y: pts[0].y, anchor: 'start' }, labelBox: { x: pts[0].x, y: pts[0].y, w, h: 14 } };
+    return { ...(best ?? { label: { x: pts[0].x, y: pts[0].y, anchor: 'start' }, labelBox: { x: pts[0].x, y: pts[0].y, w, h: 14 } }), free: bestCost < 1000 };
 }
 
 /** The lines between the boxes: each side shares its links out evenly, and each line takes the free way round. */
@@ -221,8 +222,7 @@ export function routes(boxes: Record<number, Layout>, links: LinkSpec[]): Route[
         }
     }
     const drawn: [Pt, Pt][] = [];
-    const taken: Layout[] = [];
-    const out: Route[] = [];
+    const ways: { key: string; label: string; short: string; points: Pt[] }[] = [];
     for (const l of ends) {
         const a = boxes[l.a];
         const b = boxes[l.b];
@@ -234,15 +234,24 @@ export function routes(boxes: Record<number, Layout>, links: LinkSpec[]): Route[
             const p = { ...(port.get(`${l.key}/a`) as Pt) };
             const q = { ...(port.get(`${l.key}/b`) as Pt) };
             straighten(p, q, a, b, l.sides, count.get(`${l.key}/a`) === 1, count.get(`${l.key}/b`) === 1);
-            const ways = paths(p, q, l.sides[0], l.sides[1], all).map(flat);
-            pts = ways.reduce((m, w) => (cost(w, all, drawn) < cost(m, all, drawn) ? w : m), ways[0]);
+            const costs = paths(p, q, l.sides[0], l.sides[1], all).map(flat).map((w) => ({ w, c: cost(w, all, drawn) }));
+            pts = costs.reduce((m, x) => (x.c < m.c ? x : m)).w;
         }
         for (let i = 1; i < pts.length; i++) drawn.push([pts[i - 1], pts[i]]);
-        const at = placeLabel(pts, l.label, all, taken);
-        if (l.label) taken.push(at.labelBox);
-        out.push({ key: l.key, points: pts, ...at });
+        ways.push({ key: l.key, label: l.label, short: l.short ?? '', points: pts });
     }
-    return out;
+    // The labels last, when it is known where every line goes.
+    const taken: Layout[] = [];
+    return ways.map(({ key, label, short, points }) => {
+        let text = label;
+        let at = placeLabel(points, text, all, taken, drawn);
+        if (!at.free) {
+            text = short;
+            at = placeLabel(points, text, all, taken, drawn);
+        }
+        if (text) taken.push(at.labelBox);
+        return { key, points, text, label: at.label, labelBox: at.labelBox };
+    });
 }
 
 /** Two boxes that face each other are joined by a straight line where the ends are free to slide. */

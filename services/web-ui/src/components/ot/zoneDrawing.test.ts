@@ -76,6 +76,13 @@ describe('the lines', () => {
         const over = { 1: { x: 0, y: 0, w: 100, h: 100 }, 2: { x: 50, y: 50, w: 100, h: 100 } };
         expect(routes(over, [{ key: 'a', a: 1, b: 2, label: '' }])[0].points).toHaveLength(2);
     });
+    it('writes the short label, or none, where the whole one would cover a box', () => {
+        const near = { 1: { x: 0, y: 0, w: 200, h: 200 }, 2: { x: 234, y: 0, w: 200, h: 200 } };
+        const [flow] = routes(near, [{ key: 'a', a: 1, b: 2, label: 's7comm, modbus (2)', short: '2' }]);
+        expect(flow.text).toBe('2');
+        expect(routes(near, [{ key: 'a', a: 1, b: 2, label: 'any service' }])[0].text).toBe('');
+        expect(routes(boxes, [{ key: 'a', a: 1, b: 2, label: 'https' }])[0].text).toBe('https');
+    });
     it('writes a path with rounded corners', () => {
         expect(pathOf([{ x: 0, y: 0 }, { x: 0, y: 10 }])).toBe('M0,0 L0,10');
         expect(pathOf([{ x: 0, y: 0 }, { x: 0, y: 20 }, { x: 20, y: 20 }], 5)).toBe('M0,0 L0,15 Q0,20 5,20 L20,20');

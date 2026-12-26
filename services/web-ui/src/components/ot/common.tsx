@@ -38,8 +38,8 @@ export function ExposureBadge({ value, plain }: { value: number; plain?: boolean
     const tone = exposureTone(value);
     return (
         <span className="inline-flex items-center gap-2" title={t('ota.exposure_help')}>
-            <span className="w-[3ch] text-right tabular-nums">{new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value)}</span>
-            <RangeBar value={value} tone={plain || tone === 'info' ? 'neutral' : tone} className="h-1.5 w-14" />
+            <span className="min-w-[3ch] shrink-0 whitespace-nowrap text-right">{new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value)}</span>
+            <RangeBar value={value} tone={plain || tone === 'info' ? 'neutral' : tone} className="h-1.5 w-14 shrink-0" />
         </span>
     );
 }

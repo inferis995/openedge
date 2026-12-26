@@ -20,7 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 
 type Drag =
-    | { kind: 'asset'; id: number; from: number | null; x: number; y: number }
+    | { kind: 'asset'; id: number; from: number | null; x: number; y: number; moved?: boolean }
     | { kind: 'move'; id: number; dx: number; dy: number; moved?: boolean }
     | { kind: 'resize'; id: number; moved?: boolean };
 
@@ -100,7 +100,7 @@ export function ZoneDiagram({ diagram, writer, selected, reached, onSelect, onMo
             ...diagram.conduits.map((c) => ({ key: `c${c.id}`, a: c.zone_a, b: c.zone_b, label: fitText(c.name || rulesText(c.rules, any), 190) })),
             ...orphans.map((f) => ({
                 key: `f${f.src_zone_id}-${f.dst_zone_id}`, a: f.src_zone_id, b: f.dst_zone_id,
-                label: `${fitText(f.services.join(', '), 130)} (${f.kinds.no_conduit})`,
+                label: `${fitText(f.services.join(', '), 130)} (${f.kinds.no_conduit})`, short: String(f.kinds.no_conduit),
             })),
         ];
         return new Map(routes(boxes, links).map((r) => [r.key, r]));
@@ -120,7 +120,9 @@ export function ZoneDiagram({ diagram, writer, selected, reached, onSelect, onMo
         if (!drag) return;
         const p = toSvg(e);
         if (drag.kind === 'asset') {
-            setDrag({ ...drag, x: p.x, y: p.y });
+            // A click on an asset picks its zone: it lifts only once it moves.
+            const moved = drag.moved || Math.hypot(p.x - drag.x, p.y - drag.y) > 4;
+            if (moved) setDrag({ ...drag, x: p.x, y: p.y, moved });
             return;
         }
         if (!drag.moved) setDrag({ ...drag, moved: true });
@@ -132,7 +134,7 @@ export function ZoneDiagram({ diagram, writer, selected, reached, onSelect, onMo
         if (drag.kind === 'asset') {
             const p = toSvg(e);
             const z = zoneAt(boxes, p.x, p.y);
-            if (z !== drag.from) onMoveAsset(drag.id, z ?? 0);
+            if (drag.moved && z !== drag.from) onMoveAsset(drag.id, z ?? 0);
         } else if (drag.moved) onSaveLayout(boxes);
         setDrag(null);
     };
@@ -246,8 +248,8 @@ export function ZoneDiagram({ diagram, writer, selected, reached, onSelect, onMo
                         const level = levels[z.id];
                         const sub = [t('ota.diagram.assets', { count: list.length }), bands.length === 0 && level !== 'none' && t('ota.level.in_box', { level })].filter(Boolean).join(', ');
                         return (
-                            <g key={z.id} {...pick({ zone: z.id })} aria-label={`${z.name}, ${sl}, ${sub}`} className="cursor-pointer">
-                                <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={4} strokeWidth={sel ? 2 : 1} className={cn('fill-card', sel ? 'stroke-primary' : 'stroke-muted-foreground')} />
+                            <g key={z.id} {...pick({ zone: z.id })} aria-label={`${z.name}, ${sl}, ${sub}`} className="group cursor-pointer outline-none!">
+                                <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={4} strokeWidth={sel ? 2 : 1} className={cn('fill-card group-focus-visible:stroke-ring group-focus-visible:stroke-[3px]', sel ? 'stroke-primary' : 'stroke-muted-foreground')} />
                                 <rect x={b.x + 1} y={b.y + 1} width={b.w - 2} height={38} className={cn('fill-card', writer && 'cursor-move')}
                                     onPointerDown={writer ? (e) => {
                                         const p = toSvg(e);
@@ -264,7 +266,7 @@ export function ZoneDiagram({ diagram, writer, selected, reached, onSelect, onMo
                                 {columns.size > 0 && <path className="pointer-events-none stroke-muted-foreground" strokeWidth={1} d={`M${b.x + 6},${b.y + 40} H${b.x + Math.max(...columns.keys()) - 6}`} />}
                                 {shown.map((a, i) => {
                                     const p = chipPosition(b, i);
-                                    if (drag?.kind === 'asset' && drag.id === a.id) return null;
+                                    if (drag?.kind === 'asset' && drag.moved && drag.id === a.id) return null;
                                     return chip(a, b.x + p.x, b.y + p.y);
                                 })}
                                 {list.length > cap && cap > 0 && (() => {
@@ -292,15 +294,16 @@ export function ZoneDiagram({ diagram, writer, selected, reached, onSelect, onMo
                         const gate = { x: (mid.x + after.x) / 2, y: (mid.y + after.y) / 2 };
                         const name = `${c.zone_a_name}, ${c.zone_b_name}: ${rulesText(c.rules, any)}`;
                         return (
-                            <g key={c.id} {...pick({ conduit: c.id })} aria-label={name} className="cursor-pointer">
+                            <g key={c.id} {...pick({ conduit: c.id })} aria-label={name} className="group cursor-pointer outline-none!">
                                 <title>{name}{c.enforced_by_name ? `, ${t('ota.conduit.enforced_by')} ${c.enforced_by_name}` : ''}</title>
                                 <path d={d} fill="none" strokeWidth={14} className="stroke-transparent" />
-                                <path d={d} fill="none" strokeWidth={sel ? 2.5 : 1.5} className={bad ? 'stroke-signal-critical' : sel ? 'stroke-primary' : 'stroke-muted-foreground'}
+                                <path d={d} fill="none" strokeWidth={sel ? 2.5 : 1.5}
+                                    className={cn('group-focus-visible:stroke-[4px]', bad ? 'stroke-signal-critical' : sel ? 'stroke-primary' : 'stroke-muted-foreground')}
                                     markerEnd={c.direction !== 'b_to_a' ? arrow : undefined} markerStart={c.direction !== 'a_to_b' ? arrow : undefined} />
                                 {c.enforced_by_asset_id && <rect x={gate.x - 5} y={gate.y - 5} width={10} height={10} strokeWidth={1.5} className={cn('fill-card', bad ? 'stroke-signal-critical' : sel ? 'stroke-primary' : 'stroke-muted-foreground')} />}
                                 <text x={r.label.x} y={r.label.y} textAnchor={r.label.anchor} fontSize={12} paintOrder="stroke" strokeWidth={4} strokeLinejoin="round"
                                     className={cn('stroke-card', bad ? 'fill-status-critical' : 'fill-foreground')}>
-                                    {fitText(c.name || rulesText(c.rules, any), 190)}
+                                    {r.text}
                                 </text>
                             </g>
                         );
@@ -315,12 +318,12 @@ export function ZoneDiagram({ diagram, writer, selected, reached, onSelect, onMo
                                 <path d={pathOf(r.points)} fill="none" strokeWidth={12} className="stroke-transparent" />
                                 <path d={pathOf(r.points)} fill="none" strokeWidth={1.5} strokeDasharray="6 4" className="stroke-signal-critical" markerEnd="url(#ota-arrow-bad)" />
                                 <text x={r.label.x} y={r.label.y} textAnchor={r.label.anchor} fontSize={12} paintOrder="stroke" strokeWidth={4} strokeLinejoin="round" className="fill-status-critical stroke-card">
-                                    {`${fitText(f.services.join(', '), 130)} (${f.kinds.no_conduit})`}
+                                    {r.text}
                                 </text>
                             </g>
                         );
                     })}
-                    {drag?.kind === 'asset' && (() => {
+                    {drag?.kind === 'asset' && drag.moved && (() => {
                         const a = diagram.assets.find((x) => x.id === drag.id);
                         return a ? chip(a, drag.x - CHIP_W / 2, drag.y - CHIP_H / 2, true) : null;
                     })()}

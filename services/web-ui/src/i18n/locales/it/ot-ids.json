@@ -6,30 +6,31 @@
       "settings": "Sensori IDS",
       "settings_hint": "Sensori passivi, token, periodo di apprendimento, allarmi"
     },
-    "title": "Rilevamenti di rete (IDS passivo)",
-    "help": "Ciò che i sensori passivi vedono sulle porte mirror, confrontato con il comportamento atteso appreso: nuovi dispositivi, nuove comunicazioni e protocolli, comandi di scrittura, programmazione, arresto e firmware da sorgenti inattese, flussi tra zone senza condotto, scansioni. Non è un IDS certificato: è un aiuto a vedere.",
-    "sensors": "Sensori",
+    "title": "Rilevamenti di rete",
+    "help": "Ciò che i sensori passivi hanno visto di diverso dal solito, da valutare caso per caso. È un aiuto a vedere, non un IDS certificato.",
+    "sensors": "Gestisci sensori",
     "add_sensor": "Aggiungi un sensore",
     "no_sensor": "Nessun sensore",
-    "no_sensor_help": "Installa il sensore su una porta mirror (SPAN) dello switch e registralo qui: riceverà un token per inviare a OpenEdge ciò che vede. Il sensore non invia pacchetti sulla rete dell'impianto.",
-    "learning_until": "Periodo di apprendimento in corso fino al {{date}}: il traffico visto diventa il comportamento atteso, nessun rilevamento viene aperto (tranne i flussi tra zone non ammessi dai condotti).",
-    "end_learning": "Termina l'apprendimento",
+    "no_sensor_help": "Collega un sensore a una porta mirror (SPAN) dello switch e registralo qui: ascolta soltanto, non invia mai pacchetti sulla rete dell'impianto.",
+    "learning_until": "Apprendimento in corso fino al {{date}}",
+    "end_learning": "Termina apprendimento",
     "end_learning_q": "Terminare ora il periodo di apprendimento?",
     "end_learning_help": "Da questo momento ciò che non è nel comportamento atteso apre un rilevamento.",
     "done": "Fatto per {{count}} rilevamenti",
     "act_failed": "Operazione non riuscita",
     "incident_opened": "Incidente aperto",
     "kpi": {
-      "open": "Rilevamenti aperti",
+      "open": "Aperti",
       "critical": "Critici o alti",
       "sensors": "Sensori attivi",
-      "hosts": "Host visti",
-      "hosts_help": "Indirizzi e MAC visti in rete dai sensori; entrano nell'inventario OT come fonte «Sensore passivo»."
+      "hosts": "Dispositivi visti",
+      "hosts_help": "Indirizzi e MAC visti in rete dai sensori. Entrano nell'inventario OT con la fonte «Sensore passivo».",
+      "of": "su {{n}}"
     },
-    "tab": { "detections": "Rilevamenti", "baseline": "Comportamento atteso", "coverage": "Copertura" },
+    "tab": { "detections": "Rilevamenti", "baseline": "Comportamento atteso", "coverage": "Sensori e copertura" },
     "f": {
       "status": "Stato", "severity": "Gravità", "any_severity": "Ogni gravità", "at_least": "Almeno {{s}}", "kind": "Tipo", "any_kind": "Ogni tipo",
-      "search": "Cerca indirizzo o testo", "origin": "Origine", "any_origin": "Ogni origine"
+      "search": "Cerca indirizzo o testo", "origin": "Origine", "any_origin": "Tutte", "from_warning": "Avviso o più grave", "from_high": "Alto o più grave", "from_critical": "Solo critico"
     },
     "status": {
       "active": "Aperti e presi in carico", "open": "Aperto", "acknowledged": "Preso in carico", "whitelisted": "Atteso", "closed": "Chiuso", "all": "Tutti"
@@ -50,9 +51,9 @@
       "new_device": "{{src}} {{hostname}} è comparso in rete.",
       "new_pair": "{{src}} comunica con {{dst}} ({{protocol}} {{port}}/{{transport}}) per la prima volta.",
       "new_protocol": "{{src}} usa con {{dst}} un protocollo mai visto tra loro: {{protocol}} {{port}}/{{transport}}.",
-      "dangerous_op": "{{src}} invia «{{fn}}» ({{protocol}}) a {{dst}}: mai vista da questa sorgente.",
+      "dangerous_op": "{{src}} invia «{{fn}}» ({{protocol}}) a {{dst}}: mai visto da questa sorgente.",
       "off_hours": "{{src}} comunica con {{dst}} alle {{hour}}, fuori dagli orari abituali.",
-      "cross_zone": "{{src}} → {{dst}} ({{protocol}} {{port}}/{{transport}}) attraversa zone senza un condotto che lo ammetta.",
+      "cross_zone": "{{src}} comunica con {{dst}} ({{protocol}} {{port}}/{{transport}}) tra due zone senza un condotto che lo ammetta.",
       "scan": "{{src}} ha cercato {{targets}} destinazioni senza risposta e {{hosts}} nuovi host sulla stessa porta.",
       "ip_conflict": "L'indirizzo {{src}} è rivendicato da più MAC: {{macs}}.",
       "sensor_offline": "Il sensore {{sensor}} non trasmette più."
@@ -67,31 +68,31 @@
     },
     "origin": { "learned": "Appreso", "accepted": "Accettato" },
     "col": {
-      "severity": "Gravità", "what": "Cosa", "zones": "Zone", "last": "Ultimo", "count": "Volte", "status": "Stato", "zone": "Zona", "assets": "Asset",
-      "seen": "Visti 24 h", "covered": "Coperta", "from": "Da", "to": "A", "protocol": "Protocollo", "when": "Quando", "sensor": "Sensore", "alarm": "Allarme",
-      "incident": "Incidente", "hours": "Ore"
+      "severity": "Gravità", "what": "Cosa", "zones": "Zone", "last": "Ultima volta", "count": "Volte", "status": "Stato", "zone": "Zona", "assets": "Dispositivi",
+      "seen": "Visti in 24 ore", "covered": "Copertura", "from": "Da", "to": "A", "protocol": "Protocollo", "when": "Quando", "sensor": "Sensore", "alarm": "Allarme",
+      "incident": "Incidente", "hours": "Ore del giorno", "finding": "Rilevamento", "device": "Dispositivo", "expected": "Traffico atteso", "last_traffic": "Ultimo traffico"
     },
     "act": {
-      "acknowledge": "Prendi in carico", "whitelist": "Aggiungi al comportamento atteso", "close": "Chiudi", "reopen": "Riapri",
+      "acknowledge": "Prendi in carico", "whitelist": "Segna come atteso", "close": "Chiudi", "reopen": "Riapri",
       "whitelist_help": "Il traffico che ha aperto questo rilevamento diventa atteso: non verrà più segnalato."
     },
     "picked": "{{count}} selezionati",
     "pick_all": "Seleziona tutti",
-    "none": "Nessun rilevamento",
+    "none": "Nessun rilevamento da seguire",
     "none_help": "Ciò che i sensori vedono corrisponde al comportamento atteso.",
     "more": "Mostrati {{shown}} di {{total}}",
     "times": "{{count}} volte",
-    "functions": "Funzioni richieste",
-    "evidence": "Evidenze",
+    "functions": "Funzioni",
+    "evidence": "Dati grezzi del sensore",
     "note": "Nota",
     "open_incident": "Apri incidente NIS2",
     "cross_zone_hint": "Se il flusso è legittimo, la correzione giusta è un condotto (o una regola) tra le due zone.",
     "to_zones": "Zone e condotti",
-    "broadcast": "broadcast/multicast",
-    "baseline_help": "Ciò che i sensori hanno appreso o che una persona ha accettato. Eliminare una voce la fa tornare un rilevamento la prossima volta che si presenta.",
+    "broadcast": "Tutta la rete (broadcast)",
+    "baseline_help": "Il traffico appreso dai sensori o accettato da una persona. Se elimini una voce, quel traffico tornerà a essere segnalato.",
     "baseline_delete_q": "Eliminare questa voce del comportamento atteso?",
     "baseline_delete_help": "Se il traffico si ripresenta fuori dall'apprendimento sarà un rilevamento.",
-    "coverage_help": "Una zona è coperta quando un sensore ha visto almeno uno dei suoi asset nelle ultime 24 ore. La copertura conta come contromisura nell'analisi del rischio.",
+    "coverage_help": "Una zona è coperta quando un sensore ha visto almeno uno dei suoi dispositivi nelle ultime 24 ore. Conta come contromisura nell'analisi del rischio.",
     "covered": "Coperta", "not_covered": "Non coperta",
     "health": { "online": "Attivo", "stale": "In ritardo", "offline": "Muto", "never": "Mai collegato", "disabled": "Spento" },
     "set": {
@@ -125,6 +126,30 @@
       "offline_minutes": "Sensore muto dopo (minuti)", "offline_minutes_help": "Un sensore che non invia nulla da tanto apre un rilevamento.",
       "retention": "Conserva i rilevamenti chiusi (giorni)", "retention_help": "I rilevamenti chiusi o accettati più vecchi vengono eliminati.",
       "saved": "Impostazioni salvate", "save_failed": "Salvataggio non riuscito"
-    }
+    },
+    "learning_help": "Il traffico visto ora diventa il comportamento atteso. Fino ad allora si segnalano solo i flussi tra zone non ammessi dai condotti.",
+    "coverage": "Copertura delle zone",
+    "many": {"active": "Da seguire", "open": "Aperti", "acknowledged": "Presi in carico", "whitelisted": "Attesi", "closed": "Chiusi", "all": "Tutti", "learned": "Apprese", "accepted": "Accettate"},
+    "all": "Tutti i rilevamenti",
+    "port": "porta {{port}}/{{transport}}",
+    "fact": {"hour": "alle ore {{hour}}", "unanswered_one": "{{count}} destinazione senza risposta", "unanswered_other": "{{count}} destinazioni senza risposta", "hosts_one": "{{count}} nuovo host sulla stessa porta", "hosts_other": "{{count}} nuovi host sulla stessa porta", "macs": "rivendicato da {{count}} MAC"},
+    "what_to_do": "Cosa fare",
+    "todo": {"new_device": "Chiedi a chi segue l'area se l'apparecchio è stato collegato di proposito. Se sì, segnalo come atteso e completalo nell'inventario; se no, scollegalo.", "new_pair": "Verifica se è cambiata una configurazione o se è stato collegato un programma nuovo. Una comunicazione verso Internet va sempre spiegata.", "new_protocol": "Verifica se su uno dei due apparecchi è stato attivato un servizio nuovo. Se non serve, disattivalo.", "dangerous_op": "Chiedi subito chi stava lavorando su questo apparecchio. Se nessuno lo riconosce, confronta il programma con la copia di sicurezza e isola la sorgente.", "off_hours": "Verifica se a quell'ora era previsto un intervento o un'attività programmata.", "cross_zone": "Se il flusso serve, ammettilo con un condotto o una regola tra le due zone. Se non serve, bloccalo sul firewall.", "scan": "Se è uno strumento di inventario autorizzato, segnalo come atteso. Altrimenti isola la sorgente e controllala: una scansione precede spesso un attacco.", "ip_conflict": "Trova i due apparecchi dal loro MAC e correggi l'indirizzo di uno. Se uno dei due è sconosciuto, trattalo come un'intrusione.", "sensor_offline": "Controlla alimentazione, porta mirror e rete del sensore. Il rilevamento si chiude da solo quando il sensore riprende a inviare."},
+    "did": {"acknowledge": "Rilevamento preso in carico", "whitelist": "Segnato come atteso", "close": "Rilevamento chiuso", "reopen": "Rilevamento riaperto"},
+    "pick_one": "Seleziona: {{name}}",
+    "picked_one": "{{count}} selezionato",
+    "picked_other": "{{count}} selezionati",
+    "times_one": "{{count}} volta",
+    "times_other": "{{count}} volte",
+    "seen_times": "visto {{count}} volte",
+    "first_time": "Prima volta",
+    "last_time": "Ultima volta",
+    "note_hint": "Si salva con il tasto che scegli qui sotto.",
+    "baseline_delete": "Elimina la voce",
+    "baseline_empty": "Nessun traffico appreso",
+    "baseline_empty_help": "Durante l'apprendimento i sensori riempiono questo elenco con ciò che è normale per l'impianto.",
+    "no_zones": "Nessuna zona",
+    "no_zones_help": "Dividi l'impianto in zone per sapere quali sono sorvegliate.",
+    "from_to": "Da {{from}} a {{to}}"
   }
 }

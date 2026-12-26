@@ -93,19 +93,25 @@ export default function MqttForwardsPanel({ orgId }: { orgId: number }) {
                                 {forwards.map((f) => (
                                     <TableRow key={f.id}>
                                         <TableCell className="align-top">
-                                            <p className="font-medium">{f.name}</p>
-                                            <p className="break-all font-mono text-xs text-muted-foreground">{f.tls ? 'mqtts' : 'mqtt'}://{f.host}:{f.port}</p>
+                                            <div className="min-w-0">
+                                                <p className="font-medium">{f.name}</p>
+                                                <p className="break-all font-mono text-xs text-muted-foreground">{f.tls ? 'mqtts' : 'mqtt'}://{f.host}:{f.port}</p>
+                                            </div>
                                         </TableCell>
                                         <TableCell className="align-top">
-                                            <StatusBadge tone={!f.enabled ? 'neutral' : f.connected ? 'good' : 'critical'}>
-                                                {!f.enabled ? t('mqttForwards.paused') : f.connected ? t('mqttForwards.connected') : t('mqttForwards.disconnected')}
-                                            </StatusBadge>
-                                            {f.last_error && f.enabled && <p className="mt-1 max-w-72 break-words text-xs text-muted-foreground">{f.last_error}</p>}
+                                            <div className="min-w-0">
+                                                <StatusBadge tone={!f.enabled ? 'neutral' : f.connected ? 'good' : 'critical'}>
+                                                    {!f.enabled ? t('mqttForwards.paused') : f.connected ? t('mqttForwards.connected') : t('mqttForwards.disconnected')}
+                                                </StatusBadge>
+                                                {f.last_error && f.enabled && <p className="mt-1 max-w-72 break-words text-xs text-muted-foreground">{f.last_error}</p>}
+                                            </div>
                                         </TableCell>
                                         <TableCell className="align-top">{f.site_ids.length ? f.site_ids.map(siteName).join(', ') : t('mqttForwards.all_sites')}</TableCell>
                                         <TableCell className="text-right align-top">
-                                            {f.sent.toLocaleString(i18n.language)}
-                                            {f.last_sent_at && <p className="text-xs text-muted-foreground">{timeAgo(Date.parse(f.last_sent_at), i18n.language)}</p>}
+                                            <div>
+                                                {f.sent.toLocaleString(i18n.language)}
+                                                {f.last_sent_at && <p className="text-xs text-muted-foreground">{timeAgo(Date.parse(f.last_sent_at), i18n.language)}</p>}
+                                            </div>
                                         </TableCell>
                                         <TableCell className="align-top">
                                             <RowActions label={f.name} actions={[

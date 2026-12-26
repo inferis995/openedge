@@ -530,7 +530,10 @@
     "sev_low": "Low",
     "state_pass": "Passed",
     "state_fail": "Failed",
-    "state_not_assessed": "To be assessed"
+    "state_not_assessed": "To be assessed",
+    "ev_audit_chain_broken": "Audit trail altered",
+    "ev_ota_failed": "Edge box update failed",
+    "ev_ota_rolled_back": "Edge box went back to the previous version"
   },
   "auditPage": {
     "range_1": "Last hour",

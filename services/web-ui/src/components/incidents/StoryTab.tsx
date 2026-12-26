@@ -17,7 +17,6 @@ import { fromLocalInput } from '@/lib/incidents';
 
 /** What happened, in order, with the note to add; beside it the facts of the incident. */
 export function StoryTab({ org, x, meta }: { org: number; x: Incident; meta: Meta }) {
-    const { t } = useTranslation();
     const { day } = useTimes(x.timezone);
     const tl = useQuery({ queryKey: ['nis2', 'timeline', org, x.id, x.updated_at], queryFn: () => incidentsApi.timeline(org, x.id) });
     const days: { day: string; events: TimelineEvent[] }[] = [];
@@ -30,7 +29,7 @@ export function StoryTab({ org, x, meta }: { org: number; x: Incident; meta: Met
     return (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div className="min-w-0 rounded-lg border bg-card">
-                {x.description && <p className="max-w-[80ch] whitespace-pre-wrap border-b p-4 text-sm sm:px-5">{x.description}</p>}
+                {x.description && <div className="border-b p-4 text-sm sm:px-5"><p className="max-w-[80ch] whitespace-pre-wrap">{x.description}</p></div>}
                 <AddEvent org={org} x={x} meta={meta} />
                 <QueryState isLoading={tl.isLoading} error={tl.error} onRetry={() => void tl.refetch()}>
                     {days.map((g) => (
@@ -58,7 +57,7 @@ function EventRow({ e, tz }: { e: TimelineEvent; tz?: string }) {
                 {e.text && <p className="whitespace-pre-wrap break-words">{e.text}</p>}
                 <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                     <span>{t(`nis2.kinds.${e.kind}`, { defaultValue: e.kind })}</span>
-                    {e.by && <span>{e.by}</span>}
+                    {e.by && <span>{e.by === 'system' ? 'OpenEdge' : e.by}</span>}
                 </p>
             </div>
         </li>
@@ -77,9 +76,9 @@ function AddEvent({ org, x, meta }: { org: number; x: Incident; meta: Meta }) {
         onError: (e) => showApiError(e, t('nis2.update_failed')),
     });
     return (
-        <form className="grid items-end gap-3 p-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:px-5 xl:grid-cols-[minmax(0,1fr)_10rem_13rem_auto]"
+        <form className="grid items-end gap-3 p-4 sm:grid-cols-[10rem_14rem_minmax(0,1fr)] sm:px-5"
             onSubmit={(e) => { e.preventDefault(); if (text.trim()) add.mutate(); }}>
-            <Field label={t('nis2.what_happened')} htmlFor="ev-text" className="sm:col-span-2 xl:col-span-1">
+            <Field label={t('nis2.what_happened')} htmlFor="ev-text" className="sm:col-span-3">
                 <Input id="ev-text" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('nis2.what_placeholder')} />
             </Field>
             <Field label={t('nis2.kind')} htmlFor="ev-kind">

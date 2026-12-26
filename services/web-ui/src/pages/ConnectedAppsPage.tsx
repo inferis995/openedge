@@ -70,10 +70,12 @@ const ConnectedAppsPage = () => {
                                 {items.map((a) => (
                                     <TableRow key={a.client_id}>
                                         <TableCell className="align-top">
-                                            <p className="font-medium">{a.client_name}</p>
-                                            <p className="font-mono text-xs text-muted-foreground" title={a.client_id}>{a.client_id.slice(0, 12)}…</p>
+                                            <div className="min-w-0">
+                                                <p className="font-medium">{a.client_name}</p>
+                                                <p className="font-mono text-xs text-muted-foreground" title={a.client_id}>{a.client_id.slice(0, 12)}…</p>
+                                            </div>
                                         </TableCell>
-                                        <TableCell className="align-top">{scopes(a.scope).map((s) => <p key={s}>{s}</p>)}</TableCell>
+                                        <TableCell className="align-top"><div>{scopes(a.scope).map((s) => <p key={s}>{s}</p>)}</div></TableCell>
                                         <TableCell className="align-top">{fmt(a.authorized_at)}</TableCell>
                                         <TableCell className="align-top">{fmt(a.last_issued_at)}</TableCell>
                                         <TableCell className="align-top">

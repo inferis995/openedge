@@ -3,7 +3,6 @@
         "title": "Broker di destinazione",
         "intro": "Escono solo i valori di questa organizzazione, dai siti scelti. Da quei broker non entra nulla.",
         "add": "Nuovo inoltro",
-        "empty": "Nessun inoltro: i dati restano sul broker di OpenEdge.",
         "paused": "In pausa",
         "connected": "Collegato",
         "disconnected": "Non collegato",

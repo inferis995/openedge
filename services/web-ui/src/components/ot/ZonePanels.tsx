@@ -27,6 +27,14 @@ export function SlText({ target, reached }: { target: number; reached?: Reached 
     return <span className={cn(reached.level < target && 'text-status-warning')}>{t('ota.sl.of', { reached: reached.level, target })}</span>;
 }
 
+/** Who opens the connections, with the zones' names. */
+export function ConduitDirection({ conduit: c }: { conduit: Conduit }) {
+    const { t } = useTranslation();
+    if (c.direction === 'both') return <>{t('ota.conduit.dir_both')}</>;
+    const [from, to] = c.direction === 'a_to_b' ? [c.zone_a_name, c.zone_b_name] : [c.zone_b_name, c.zone_a_name];
+    return <>{t('ota.conduit.dir_from_to', { from, to })}</>;
+}
+
 function PanelHead({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
     return (
         <div className="space-y-1 p-4">
@@ -69,7 +77,7 @@ export function ZoneFacts({ zone, conduits, reached, writer, free, onSelect, onE
                         <Button size="sm" variant="outline" title={t('ota.zone.to_assessment_help')} onClick={() => onSync(l.zone_id, 'to_assessment')}>{t('ota.zone.to_assessment', { sl: zone.sl_target })}</Button>
                         <Button size="sm" variant="outline" onClick={() => onSync(l.zone_id, 'from_assessment')}>{t('ota.zone.from_assessment', { sl: l.sl_target })}</Button>
                     </>}
-                    <Button size="sm" variant="ghost" onClick={() => onLink(l.zone_id, true)}>{t('ota.zone.unlink')}</Button>
+                    <Button size="sm" variant="ghost" className="first:-ml-3" onClick={() => onLink(l.zone_id, true)}>{t('ota.zone.unlink')}</Button>
                 </div>
             )}
         </li>
@@ -139,7 +147,7 @@ export function ConduitFacts({ conduit, writer, onSelect, onEdit, onDelete }: {
             <DetailList className="px-4 py-2">
                 <DetailItem label={t('ota.conduit.zone_a')}>{zone(conduit.zone_a, conduit.zone_a_name)}</DetailItem>
                 <DetailItem label={t('ota.conduit.zone_b')}>{zone(conduit.zone_b, conduit.zone_b_name)}</DetailItem>
-                <DetailItem label={t('ota.conduit.direction')}>{t(`ota.conduit.dir_${conduit.direction}`)}</DetailItem>
+                <DetailItem label={t('ota.conduit.direction')}><ConduitDirection conduit={conduit} /></DetailItem>
                 <DetailItem label={t('ota.conduit.rules')}>{rulesText(conduit.rules, t('ota.any'))}</DetailItem>
                 <DetailItem label={t('ota.conduit.enforced_by')}>{conduit.enforced_by_asset_id
                     ? <Link className="text-primary hover:underline" to={`/ot/assets/${conduit.enforced_by_asset_id}`}>{conduit.enforced_by_name}</Link>

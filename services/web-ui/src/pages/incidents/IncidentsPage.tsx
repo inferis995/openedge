@@ -50,7 +50,8 @@ export default function IncidentsPage() {
         }),
         enabled: !!org && !!me.data,
         refetchInterval: 60_000,
-        placeholderData: (prev) => prev,
+        // While a filter loads the rows stay; never those of another organization.
+        placeholderData: (prev, q) => (q?.queryKey[2] === org ? prev : undefined),
     });
     // The figures are the plant's, not the filter's: they come from the list as it opens.
     const openList = useQuery({
@@ -92,7 +93,7 @@ export default function IncidentsPage() {
                 <KpiTile label={t('nis2.kpi.next_deadline')} help={t('nis2.kpi.next_deadline_help')}
                     value={left === null ? none : left < 0 ? t('nis2.overdue_by', { time: formatCountdown(-left, i18n.language) }) : formatCountdown(left, i18n.language)}
                     tone={left === null ? undefined : left < 0 ? 'critical' : left < 6 * 3600 ? 'warning' : undefined}
-                    period={nextDue?.next_deadline ? `${t(`nis2.stage.${nextDue.next_deadline.stage}`)}, ${nextDue.number}` : undefined} />
+                    period={nextDue?.number} />
                 <KpiTile label={t('nis2.kpi.overdue')} value={String(overdue)} tone={overdue > 0 ? 'critical' : undefined} />
                 <KpiTile label={t('nis2.kpi.open')} value={String(openRows.length)} />
                 <KpiTile label={t('nis2.kpi.significant_open')} value={String(openRows.filter((r) => r.significant).length)} />
@@ -123,23 +124,23 @@ export default function IncidentsPage() {
                                 </TableRow></TableHeader>
                                 <TableBody>{rows.map((r) => (
                                     <TableRow key={r.id} className="cursor-pointer" onClick={() => navigate(`/incidents/${r.id}`)}>
-                                        <TableCell className="sm:min-w-72">
+                                        <TableCell className="sm:min-w-72"><div className="min-w-0">
                                             <Link to={`/incidents/${r.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.title}</Link>
-                                            <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                                            <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground max-sm:justify-end">
                                                 {r.number}
                                                 {r.drill && <Badge variant="outline">{t('nis2.drill')}</Badge>}
                                                 {r.source === 'alarm' && <span>{t('nis2.from_alarm')}</span>}
                                             </span>
-                                        </TableCell>
-                                        <TableCell className="whitespace-nowrap">
-                                            {r.next_deadline ? (<>
+                                        </div></TableCell>
+                                        <TableCell>
+                                            {r.next_deadline ? (<div className="min-w-0">
                                                 <DeadlineTime d={r.next_deadline} now={now} />
                                                 <span className="block text-xs text-muted-foreground">{t(`nis2.stage.${r.next_deadline.stage}`)}</span>
-                                            </>) : none}
+                                            </div>) : none}
                                         </TableCell>
                                         <TableCell><IncidentStatusBadge status={r.status} /></TableCell>
                                         <TableCell><IncidentSeverity severity={r.severity} active={isOpen(r)} /></TableCell>
-                                        <TableCell><Significance significant={r.significant} /></TableCell>
+                                        <TableCell className="whitespace-nowrap"><Significance significant={r.significant} /></TableCell>
                                         <TableCell className="whitespace-nowrap">{short(r.detected_at)}</TableCell>
                                     </TableRow>
                                 ))}</TableBody>

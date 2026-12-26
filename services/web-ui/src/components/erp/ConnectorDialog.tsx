@@ -259,7 +259,7 @@ export function ConnectorDialog({ initial, onClose }: { initial: Partial<Connect
                             <div key={side} role="group" aria-label={t(`mes.erp.mapping_${side}`)} className="min-w-0 space-y-2">
                                 <p className="text-sm font-medium">{t(`mes.erp.mapping_${side}`)}</p>
                                 {(fields?.[side] ?? []).map((f) => (
-                                    <label key={f} className="grid grid-cols-2 items-center gap-2">
+                                    <label key={f} className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-2">
                                         <span className="break-all font-mono text-xs">{f}</span>
                                         <Input placeholder={f} value={mapping(side, f)} onChange={(e) => setMapping(side, f, e.target.value)} />
                                     </label>
@@ -268,7 +268,7 @@ export function ConnectorDialog({ initial, onClose }: { initial: Partial<Connect
                                     <>
                                         <p className="pt-2 text-sm font-medium">{t('customFields.erp_title')}</p>
                                         {(fields?.custom_orders ?? []).map((f) => (
-                                            <div key={f.field} className="grid grid-cols-2 items-center gap-2">
+                                            <div key={f.field} className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-2">
                                                 <span className="min-w-0 text-sm"><span className="block break-words">{f.label}</span><span className="block break-all font-mono text-xs text-muted-foreground">{f.field}</span></span>
                                                 <Input placeholder={side === 'orders' ? t('customFields.erp_ph_in') : t('customFields.erp_ph_out')}
                                                     aria-label={`${f.label}, ${t(`mes.erp.mapping_${side}`)}`}

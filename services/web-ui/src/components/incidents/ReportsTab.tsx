@@ -45,10 +45,10 @@ export function ReportsTab({ org, x, manager, onDone }: { org: number; x: Incide
                         </TableRow></TableHeader>
                         <TableBody>{reports.map((r) => (
                             <TableRow key={r.id}>
-                                <TableCell>
+                                <TableCell><div>
                                     <button type="button" className="text-left font-medium hover:underline" onClick={() => setReading(r)}>{t(`nis2.stage.${r.stage}`)}</button>
                                     {r.drill && <Badge variant="outline" className="ml-2">{t('nis2.drill')}</Badge>}
-                                </TableCell>
+                                </div></TableCell>
                                 <TableCell className="whitespace-nowrap">{short(r.submitted_at)}</TableCell>
                                 <TableCell>{r.protocol || <span className="text-muted-foreground">–</span>}</TableCell>
                                 <TableCell>{t(`nis2.channels.${r.channel}`, { defaultValue: r.channel })}</TableCell>
