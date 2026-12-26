@@ -5,20 +5,28 @@ import (
 	"testing"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/dbtest"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 )
 
 // A district of flow meters has a calculated tag of its own; one of
 // totalizers is filed under its first meter, which may be a calculated tag
 // too and is not the district's to change.
 func TestDistrictNetInflowTag(t *testing.T) {
-	a := newHistoryAPI(t)
-	a.Exec(`ALTER TABLE gateways ADD connection_config JSONB, ADD enabled BOOL`)
-	a.Exec(`CREATE TABLE calculated_tags (tag_id INT PRIMARY KEY, org_id INT, expression TEXT, inputs INT[], bindings JSONB, trigger TEXT,
-		period_ms INT, enabled BOOL, description TEXT, created_by INT, updated_at TIMESTAMPTZ DEFAULT now())`)
-	a.Exec(`CREATE TABLE calc_status (tag_id INT, last_value FLOAT8, last_quality INT, last_eval_at TIMESTAMPTZ, last_error TEXT, evaluations BIGINT)`)
-	a.Exec(`CREATE TABLE water_districts (id SERIAL PRIMARY KEY, org_id INT, name TEXT, inputs INT[], outputs INT[], measure TEXT, net_tag_id INT,
-		night_start_min INT, night_end_min INT, bucket_min INT, mnf_threshold_m3h FLOAT8, time_zone TEXT, alarm_event_id INT,
-		created_at TIMESTAMPTZ DEFAULT now(), UNIQUE (org_id, name))`)
+	d := &historytest.DB{DB: dbtest.Open(t), T: t}
+	for _, q := range []string{
+		`TRUNCATE organizations RESTART IDENTITY CASCADE`,
+		`INSERT INTO organizations (name) VALUES ('Acme')`,
+		`INSERT INTO users (id, username, password_hash, role, org_id) VALUES (12, 'boss', '-', 'admin', 1)`,
+		`INSERT INTO sites (org_id, name) VALUES (1, 'Plant')`,
+		`INSERT INTO areas (site_id, name) VALUES (1, 'Line')`,
+		`INSERT INTO gateways (area_id, name, driver_type, connection_config) VALUES (1, 'PLC', 'S7', '{}')`,
+		`INSERT INTO tags (gateway_id, code, alias, data_type) VALUES (1, 'MD0', 'in', 'REAL'), (1, 'MD4', 'out', 'REAL'), (1, 'MD8', 'tank', 'REAL'), (1, 'MD12', 'meter', 'REAL')`,
+	} {
+		d.Exec(q)
+	}
+	a := historyAPIOn(d)
 	calcs := NewCalcHandler(a.DB.DB, nil, nil)
 	h := NewUtilityHandler(a.DB.DB, calcs)
 	a.r.POST("/districts", h.CreateDistrict)

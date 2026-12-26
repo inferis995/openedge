@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { wmbusApi, type WmbusMeter } from '@/api/wmbus';
+import { normalizeWmbusKey, wmbusApi, type WmbusMeter } from '@/api/wmbus';
 import { DiscoveryDialog, ScanPanel, SourceList, SourceRow } from '@/components/gateways/discovery';
 import { useNotice, withTags, type PanelProps } from '@/components/gateways/discoveryState';
 import { AlertTriangle, RadioTower } from '@/components/icons';
@@ -14,7 +14,6 @@ import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { confirmAction } from '@/lib/confirm';
 import { timeAgo } from '@/lib/relativeTime';
-import { normalizeWmbusKey } from '@/lib/wmbusConfig';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 // The meters a wireless M-Bus stick hears: their identity and signal,
@@ -76,7 +75,7 @@ export function WmbusPanel({ gatewayId, gatewayName, open, onClose }: PanelProps
                     <KeyForm meter={m} storable={keysStorable} busy={busy} onKey={(key) => setKey.mutate({ meter: m.id, key })} />
                   )}
                   {(records.length > 0 || !m.encrypted || !isAdmin) && (
-                    <MeterRecords address={m.id} records={records} imported={m.imported} can={isAdmin} busy={busy}
+                    <MeterRecords address={m.id} wireless records={records} imported={m.imported} can={isAdmin} busy={busy}
                       onMake={(record) => importTags.mutate({ points: [{ meter: m.id, record }] })} />
                   )}
                 </SourceRow>

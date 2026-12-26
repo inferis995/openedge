@@ -3,18 +3,20 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"net/http"
+	"fmt"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/redis/go-redis/v9"
+	"github.com/gorilla/websocket"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
+	"github.com/ralph/industrial-edge-middleware/internal/redistest"
 )
 
 // scopeDB has two areas of one site, each with a gateway and a tag (1 and 2),
@@ -44,38 +46,43 @@ func scopeDB(t *testing.T) *sql.DB {
 	return db
 }
 
-const wsCheckInTests = 20 * time.Millisecond
-
-// feedOf is the feed as guardFeed gives it to a user, and whether the
-// connection was ended.
-func feedOf(t *testing.T, db *sql.DB, user int, in <-chan *redis.Message) (<-chan *redis.Message, context.Context) {
+// opened is a connection of a user to the live values, and what arrives on
+// it, "closed" once it has ended.
+func opened(t *testing.T, h *RealtimeHandler, db *sql.DB, user int) (*websocket.Conn, <-chan string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	var out <-chan *redis.Message
 	r := gin.New()
 	r.GET("/api/ws/realtime", func(c *gin.Context) {
-		c.Set(middleware.UserKey, jwt.MapClaims{"user_id": float64(user)})
-	}, plantscope.Guard(db, func(*gin.Context) (int, bool) { return user, true }), func(c *gin.Context) {
-		var err error
-		if out, err = guardFeed(ctx, cancel, c, wsCheckInTests, in); err != nil {
-			t.Error(err)
-		}
-	})
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/ws/realtime", nil))
-	if out == nil {
-		t.Fatalf("no feed: %d %s", w.Code, w.Body)
+		c.Set(middleware.UserKey, jwt.MapClaims{"user_id": float64(user), "org_id": 1.0})
+		c.Set(middleware.ContextKeyOrganizationID, 1)
+	}, plantscope.Guard(db, func(*gin.Context) (int, bool) { return user, true }), h.HandleRealtime)
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/api/ws/realtime", nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return out, ctx
+	t.Cleanup(func() { _ = conn.Close() })
+	got := make(chan string, 100)
+	go func() {
+		defer close(got)
+		for {
+			_, msg, err := conn.ReadMessage()
+			if err != nil {
+				got <- "closed"
+				return
+			}
+			got <- string(msg)
+		}
+	}()
+	return conn, got
 }
 
-func next(t *testing.T, feed <-chan *redis.Message) string {
+func arrived(t *testing.T, got <-chan string) string {
 	t.Helper()
 	select {
-	case m := <-feed:
-		return m.Payload
+	case m := <-got:
+		return m
 	case <-time.After(5 * time.Second):
 		t.Fatal("nothing arrived")
 		return ""
@@ -84,6 +91,8 @@ func next(t *testing.T, feed <-chan *redis.Message) string {
 
 // Who is limited to some areas gets the values and the alarms of those, live
 // too, and a change of the limits reaches the connections already open.
+//
+//nolint:gocyclo // one scenario, step by step
 func TestWebSocketWithinTheUsersOwnAreas(t *testing.T) {
 	db := scopeDB(t)
 	versions := middleware.TokenVersionLookup
@@ -91,20 +100,38 @@ func TestWebSocketWithinTheUsersOwnAreas(t *testing.T) {
 	var version atomic.Int64
 	middleware.TokenVersionLookup = func(context.Context, int) (int, error) { return int(version.Load()), nil }
 
-	in := make(chan *redis.Message, 10)
-	send := func() {
-		for _, m := range []string{
-			`{"tag_id":2,"org_id":1,"v":1}`, `not json`, `{"kind":"alarm","tag_id":2}`,
-			`{"tag_id":1,"org_id":1,"v":1}`, `{"kind":"alarm","tag_id":1}`, `{"kind":"operation","order":"A"}`,
-		} {
-			in <- &redis.Message{Payload: m}
+	rdb := redistest.Start(t).Client()
+	h := NewRealtimeHandler(rdb, nil)
+	h.timings.check = 20 * time.Millisecond
+	send := func(msgs ...string) {
+		t.Helper()
+		for _, m := range msgs {
+			if err := rdb.Publish("realtime_updates:1", m); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	feed, _ := feedOf(t, db, 7, in)
-	send()
-	for _, want := range []string{`{"tag_id":1,"org_id":1,"v":1}`, `{"kind":"alarm","tag_id":1}`, `{"kind":"operation","order":"A"}`} {
-		if got := next(t, feed); got != want {
-			t.Fatalf("got %s, want %s", got, want)
+	value := func(tag, v int) string { return fmt.Sprintf(`{"tag_id":%d,"org_id":1,"v":%d,"ts":1,"q":0}`, tag, v) }
+	values := func(of ...string) string { return `{"kind":"values","values":[` + strings.Join(of, ",") + `]}` }
+
+	for tag := 1; tag <= 2; tag++ {
+		if err := rdb.Set(fmt.Sprintf("realtime:%d", tag), value(tag, 5), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn, got := opened(t, h, db, 7)
+	// The current values it asks for are its own too.
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"tags":[1,2]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if m := arrived(t, got); !strings.Contains(m, `"tag_id":1,`) || strings.Contains(m, `"tag_id":2,`) {
+		t.Fatalf("the current values: %s", m)
+	}
+	send(`not json`, `{"kind":"alarm","tag_id":2}`, values(value(2, 1), value(1, 1)), `{"kind":"alarm","tag_id":1}`,
+		`{"kind":"operation","order":"A"}`)
+	for _, want := range []string{values(value(1, 1)), `{"kind":"alarm","tag_id":1}`, `{"kind":"operation","order":"A"}`} {
+		if m := arrived(t, got); m != want {
+			t.Fatalf("got %s, want %s", m, want)
 		}
 	}
 
@@ -113,45 +140,42 @@ func TestWebSocketWithinTheUsersOwnAreas(t *testing.T) {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for got := ""; got != `{"tag_id":2,"org_id":1,"v":2}`; {
+	for m := ""; m != values(value(2, 2)); {
 		if time.Now().After(deadline) {
 			t.Fatal("the new area never arrived")
 		}
+		send(values(value(2, 2)))
 		select {
-		case in <- &redis.Message{Payload: `{"tag_id":2,"org_id":1,"v":2}`}:
-		case m := <-feed:
-			got = m.Payload
+		case m = <-got:
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
 
 	// An account without limits is given everything, until it gets some: then
 	// the connection is opened again.
-	all := make(chan *redis.Message, 10)
-	free, open := feedOf(t, db, 8, all)
-	all <- &redis.Message{Payload: `{"tag_id":2}`}
-	if got := next(t, free); got != `{"tag_id":2}` {
-		t.Fatalf("without limits: %s", got)
+	conn, all := opened(t, h, db, 8)
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"tags":[2]}`)); err != nil {
+		t.Fatal(err)
 	}
-	time.Sleep(3 * wsCheckInTests)
-	if open.Err() != nil {
-		t.Fatal("closed for no reason")
+	if m := arrived(t, all); !strings.Contains(m, `"tag_id":2,`) {
+		t.Fatalf("without limits: %s", m)
+	}
+	time.Sleep(3 * h.timings.check)
+	send(values(value(2, 3)))
+	if m := arrived(t, all); m != values(value(2, 3)) {
+		t.Fatalf("closed for no reason: %s", m)
 	}
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO user_sites VALUES (8, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case <-open.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("a connection opened without limits went on after they were set")
+	if m := arrived(t, all); m != "closed" {
+		t.Fatalf("a connection opened without limits went on after they were set: %s", m)
 	}
 
 	// The password is changed: the connections of the old session end.
-	_, open = feedOf(t, db, 8, make(chan *redis.Message))
+	_, old := opened(t, h, db, 8)
 	version.Store(1)
-	select {
-	case <-open.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("the connection of a retired session went on")
+	if m := arrived(t, old); m != "closed" {
+		t.Fatalf("the connection of a retired session went on: %s", m)
 	}
 }

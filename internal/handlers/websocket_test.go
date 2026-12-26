@@ -6,21 +6,31 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/ralph/industrial-edge-middleware/internal/redistest"
 )
+
+// kept are the current values a test's Redis holds, by key.
+type kept map[string]string
+
+func (k kept) GetMany([]string) (map[string]string, error) { return k, nil }
 
 // wsServe is a server that streams feed to its one client, and closes ended
 // when it has let go of it.
-func wsServe(t *testing.T, timings wsTimings, feed <-chan *redis.Message) (url string, ended <-chan struct{}) {
+func wsServe(t *testing.T, timings wsTimings, now kept, feed <-chan *redis.Message) (url string, ended <-chan struct{}) {
 	t.Helper()
 	done := make(chan struct{})
 	h := NewRealtimeHandler(nil, nil)
-	h.timings = timings
+	f := newWSFeed(1, now, nil)
+	go f.run(t.Context(), feed)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := h.newUpgrader()
 		conn, err := u.Upgrade(w, r, nil)
@@ -28,7 +38,10 @@ func wsServe(t *testing.T, timings wsTimings, feed <-chan *redis.Message) (url s
 			t.Errorf("upgrade: %v", err)
 			return
 		}
-		h.serve(context.Background(), conn, feed)
+		c := &wsConn{conn: conn, out: newWSOutbox(), timings: timings}
+		f.join(c)
+		c.run(context.Background(), f.ask)
+		f.leave(c)
 		close(done)
 	}))
 	t.Cleanup(srv.Close)
@@ -36,7 +49,16 @@ func wsServe(t *testing.T, timings wsTimings, feed <-chan *redis.Message) (url s
 }
 
 func value(tag, v int, pad string) *redis.Message {
-	return &redis.Message{Payload: fmt.Sprintf(`{"tag_id":%d,"org_id":1,"v":%d,"ts":1,"q":192,"pad":%q}`, tag, v, pad)}
+	return &redis.Message{Payload: fmt.Sprintf(`{"kind":"values","values":[{"tag_id":%d,"org_id":1,"v":%d,"ts":1,"q":0,"pad":%q}]}`, tag, v, pad)}
+}
+
+// wsMessage is a message as a client reads it.
+type wsMessage struct {
+	Kind   string `json:"kind"`
+	Values []struct {
+		Tag int `json:"tag_id"`
+		V   int `json:"v"`
+	} `json:"values"`
 }
 
 // Values, alarm events and a ping every millisecond on the same connection:
@@ -44,7 +66,7 @@ func value(tag, v int, pad string) *redis.Message {
 // connection") and the race detector complains.
 func TestWebSocketHasOneWriter(t *testing.T) {
 	feed := make(chan *redis.Message)
-	url, ended := wsServe(t, wsTimings{ping: time.Millisecond, pong: 5 * time.Second, write: 5 * time.Second}, feed)
+	url, ended := wsServe(t, wsTimings{ping: time.Millisecond, pong: 5 * time.Second, write: 5 * time.Second}, nil, feed)
 	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -76,11 +98,7 @@ func TestWebSocketHasOneWriter(t *testing.T) {
 		if err != nil {
 			t.Fatalf("after %d pings: %v", pings, err)
 		}
-		var m struct {
-			Kind string `json:"kind"`
-			Tag  int    `json:"tag_id"`
-			V    int    `json:"v"`
-		}
+		var m wsMessage
 		if err := json.Unmarshal(msg, &m); err != nil {
 			t.Fatalf("%v: %s", err, msg)
 		}
@@ -88,12 +106,14 @@ func TestWebSocketHasOneWriter(t *testing.T) {
 			alarms++
 			continue
 		}
-		if m.V <= last[m.Tag] {
-			t.Fatalf("tag %d went from %d back to %d", m.Tag, last[m.Tag], m.V)
-		}
-		last[m.Tag] = m.V
-		if m.V == rounds {
-			finished++
+		for _, v := range m.Values {
+			if v.V <= last[v.Tag] {
+				t.Fatalf("tag %d went from %d back to %d", v.Tag, last[v.Tag], v.V)
+			}
+			last[v.Tag] = v.V
+			if v.V == rounds {
+				finished++
+			}
 		}
 	}
 	if pings == 0 {
@@ -111,7 +131,7 @@ func TestWebSocketHasOneWriter(t *testing.T) {
 // and is closed when a write has been stuck for the write timeout.
 func TestWebSocketSlowClient(t *testing.T) {
 	feed := make(chan *redis.Message)
-	url, ended := wsServe(t, wsTimings{ping: 50 * time.Millisecond, pong: 10 * time.Second, write: 500 * time.Millisecond}, feed)
+	url, ended := wsServe(t, wsTimings{ping: 50 * time.Millisecond, pong: 10 * time.Second, write: 500 * time.Millisecond}, nil, feed)
 	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +163,7 @@ func TestWebSocketGoneClient(t *testing.T) {
 		// Nobody reads, so nobody answers the pings either.
 		"vanishes": func(*websocket.Conn) {},
 	} {
-		url, ended := wsServe(t, wsTimings{ping: 50 * time.Millisecond, pong: 300 * time.Millisecond, write: time.Second}, make(chan *redis.Message))
+		url, ended := wsServe(t, wsTimings{ping: 50 * time.Millisecond, pong: 300 * time.Millisecond, write: time.Second}, nil, make(chan *redis.Message))
 		conn, _, err := websocket.DefaultDialer.Dial(url, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -160,11 +180,15 @@ func TestWebSocketGoneClient(t *testing.T) {
 
 func TestWebSocketOutbox(t *testing.T) {
 	o := newWSOutbox()
-	for i := 1; i <= 100; i++ {
-		o.put([]byte(value(7, i, "").Payload))
-		o.put([]byte(value(8, i, "").Payload))
+	put := func(tag, v int) {
+		o.putValues([]wsValue{{tag, json.RawMessage(strconv.Itoa(v))}}, func(int) bool { return true })
 	}
-	o.put([]byte(`{"kind":"alarm","tag_id":7}`))
+	for i := 1; i <= 100; i++ {
+		put(7, i)
+		put(8, i)
+	}
+	o.putEvent([]byte(`{"kind":"alarm","tag_id":7}`))
+	put(7, 101) // in the place of the one that waits
 	var got []string
 	for {
 		m, ok := o.take()
@@ -173,17 +197,108 @@ func TestWebSocketOutbox(t *testing.T) {
 		}
 		got = append(got, string(m))
 	}
-	if len(got) != 3 || !strings.Contains(got[0], `"tag_id":7,"org_id":1,"v":100`) ||
-		!strings.Contains(got[1], `"tag_id":8,"org_id":1,"v":100`) || !strings.Contains(got[2], "alarm") {
-		t.Fatalf("waiting: %q", got)
+	if want := []string{`{"kind":"values","values":[101,100]}`, `{"kind":"alarm","tag_id":7}`}; !slices.Equal(got, want) {
+		t.Fatalf("sent %q, want %q", got, want)
 	}
-	for i := 0; i < wsMaxEvents; i++ {
-		if !o.put([]byte(`{"kind":"alarm"}`)) {
+	for i := range wsMaxEvents {
+		if !o.putEvent([]byte(`{"kind":"alarm"}`)) {
 			t.Fatalf("event %d refused", i)
 		}
 	}
-	if o.put([]byte(`{"kind":"alarm"}`)) {
+	if o.putEvent([]byte(`{"kind":"alarm"}`)) {
 		t.Error("a client may fall behind without end")
+	}
+}
+
+// A screen that says which tags it shows gets their current values, then
+// their changes, and nothing of the others; events always come.
+func TestWebSocketOnlyTheTagsAsked(t *testing.T) {
+	now := kept{
+		"realtime:1": `{"tag_id":1,"org_id":1,"v":10,"ts":1,"q":0}`,
+		"realtime:2": `{"tag_id":2,"org_id":1,"v":20,"ts":1,"q":0}`,
+		"realtime:3": `{"tag_id":3,"org_id":9,"v":30,"ts":1,"q":0}`,
+	}
+	feed := make(chan *redis.Message)
+	url, _ := wsServe(t, wsDefaults, now, feed)
+	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	next := func() string {
+		_, msg, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m wsMessage
+		if err := json.Unmarshal(msg, &m); err != nil {
+			t.Fatal(err)
+		}
+		out := m.Kind
+		for _, v := range m.Values {
+			out += fmt.Sprintf(" %d=%d", v.Tag, v.V)
+		}
+		return out
+	}
+	expect := func(want string) {
+		t.Helper()
+		if got := next(); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+
+	feed <- value(2, 21, "")
+	expect("values 2=21")
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"tags":[1,3]}`)); err != nil {
+		t.Fatal(err)
+	}
+	expect("values 1=10")
+	feed <- value(2, 22, "")
+	feed <- value(1, 11, "")
+	expect("values 1=11")
+	feed <- &redis.Message{Payload: `{"kind":"alarm","tag_id":2}`}
+	expect("alarm")
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"tags":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"tags":[2]}`)); err != nil {
+		t.Fatal(err)
+	}
+	expect("values 2=20")
+	feed <- value(1, 12, "")
+	feed <- value(2, 23, "")
+	expect("values 2=23")
+}
+
+// Two screens of one organization cost one subscription, which ends with the
+// last of them.
+func TestWebSocketFeedIsShared(t *testing.T) {
+	c := redistest.Start(t).Client()
+	h := NewRealtimeHandler(c, nil)
+	one, two := &wsConn{out: newWSOutbox()}, &wsConn{out: newWSOutbox()}
+	f := h.watch(1, one)
+	if h.watch(1, two) != f {
+		t.Fatal("a second feed")
+	}
+	f.ask(t.Context(), one, []byte(`{"tags":[5]}`)) // taken once subscribed
+	if err := c.Publish("realtime_updates:1", value(5, 1, "").Payload); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []*wsConn{one, two} {
+		select {
+		case <-w.out.wake():
+		case <-time.After(5 * time.Second):
+			t.Fatal("a screen got nothing")
+		}
+	}
+	h.leave(f, one)
+	if len(h.feeds) != 1 {
+		t.Error("the feed ended with a screen still there")
+	}
+	h.leave(f, two)
+	if len(h.feeds) != 0 {
+		t.Error("the feed outlived its screens")
 	}
 }
 
@@ -191,7 +306,7 @@ func TestWebSocketOutbox(t *testing.T) {
 // server's own IP, or behind HTTPS on the plant's network, they never came.
 func TestWebSocketFromTheServersOwnPages(t *testing.T) {
 	feed := make(chan *redis.Message)
-	url, _ := wsServe(t, wsDefaults, feed)
+	url, _ := wsServe(t, wsDefaults, nil, feed)
 	own := "http" + strings.TrimPrefix(url, "ws")
 	conn, _, err := websocket.DefaultDialer.Dial(url, http.Header{"Origin": {own}})
 	if err != nil {

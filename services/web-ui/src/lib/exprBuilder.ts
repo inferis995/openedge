@@ -2,6 +2,7 @@
 // picked from a list and filled in with tags and numbers, written out as the
 // expression the editor takes. Nothing here evaluates anything: the preview
 // is the API's own test endpoint, on the text this produces.
+import { numberOrNull } from '@/lib/numbers';
 
 export type CalcRecipe = 'sum' | 'average' | 'difference' | 'energy' | 'counter';
 export const CALC_RECIPES: CalcRecipe[] = ['sum', 'average', 'difference', 'energy', 'counter'];
@@ -83,7 +84,6 @@ export interface ThresholdRuleResult {
     forText: string;
 }
 
-const num = (s: string) => (s.trim() !== '' && Number.isFinite(Number(s.trim().replace(',', '.'))) ? Number(s.trim().replace(',', '.')) : null);
 const fmt = (n: number) => String(Math.round(n * 1e6) / 1e6);
 
 /**
@@ -92,11 +92,11 @@ const fmt = (n: number) => String(Math.round(n * 1e6) / 1e6);
  * hovering on the threshold does not open and close the alarm every second.
  */
 export function buildThresholdRule(p: ThresholdRuleParams): ThresholdRuleResult | null {
-    const th = num(p.threshold);
+    const th = numberOrNull(p.threshold);
     if (!p.ref || th === null) return null;
     const duration = p.duration.trim() || '0';
     if (duration !== '0' && !isWindow(duration)) return null;
-    const h = p.hysteresis ? num(p.hysteresis) : null;
+    const h = p.hysteresis ? numberOrNull(p.hysteresis) : null;
     if (p.hysteresis && p.hysteresis.trim() !== '' && (h === null || h < 0)) return null;
     let clearCondition = '';
     if (h !== null && h > 0) {

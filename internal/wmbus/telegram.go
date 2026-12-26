@@ -1,244 +1,230 @@
+// Package wmbus receives wireless M-Bus (EN 13757-4 and -7, OMS): the meters
+// that send their values by radio, every few seconds or minutes, whether
+// anybody listens or not. The records are those of wired M-Bus
+// (internal/mbus).
 package wmbus
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
+	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/mbus"
 )
 
-// Telegram is a decoded wireless M-Bus telegram.
+// Telegram is what a meter sent.
 type Telegram struct {
-	ID           string        `json:"id"` // eight digits
-	Manufacturer string        `json:"manufacturer"`
-	Version      byte          `json:"version"`
-	DeviceType   byte          `json:"device_type"`
-	MediumName   string        `json:"medium_name"`
-	C            byte          `json:"c"`
-	CI           byte          `json:"ci"` // the transport layer's
-	Access       byte          `json:"access"`
-	Status       byte          `json:"status"`
-	Security     int           `json:"security"` // TPL security mode (5: AES-CBC), 0 none
-	ELLEncrypted bool          `json:"ell_encrypted"`
-	Records      []mbus.Record `json:"records"`
+	mbus.Telegram
+	// Security is how it was encrypted: 0 not at all, else the security mode
+	// (5 is AES-CBC), LinkLayer for the encryption of the extended link layer.
+	Security int
+	// access numbers the telegrams of a meter; numbered is false when it does
+	// not say.
+	access   byte
+	numbered bool
+	plain    []byte
 }
 
-// Errors a telegram can end with; the identity (ID, manufacturer…) is
-// filled in even then.
+// LinkLayer is the Security of a telegram encrypted by the extended link
+// layer, with AES-CTR.
+const LinkLayer = -1
+
+// The errors of a telegram whose meter is known.
 var (
-	// ErrNoKey: the telegram is encrypted and the meter has no key.
-	ErrNoKey = errors.New("encrypted: the meter has no key")
-	// ErrDecrypt: the key does not decrypt the telegram (a wrong key).
-	ErrDecrypt = errors.New("the key does not decrypt the telegram (wrong key?)")
-	// ErrUnsupported: a layer the driver does not decode.
-	ErrUnsupported = errors.New("not supported")
+	ErrNoKey   = errors.New("encrypted: the meter has no key")
+	ErrDecrypt = errors.New("the key does not decrypt the telegram: it is not this meter's")
 )
 
-// Decode reads a telegram (the L-field first, no CRCs). key is the meter's
-// AES-128 key, nil when it has none. The identity is returned with any
-// error after the link layer.
-func Decode(frame []byte, key []byte) (*Telegram, error) {
+// errNotAMeter is a telegram that no meter sent: a gateway that answers one.
+var errNotAMeter = errors.New("not a telegram of a meter")
+
+// Decode reads a telegram, from its length on and without the CRCs of the
+// radio, which the receiver has checked. Key gives a meter's key, nil if it has
+// none. With an error after the first header the telegram says at least who the
+// meter is; without that there is none.
+func Decode(frame []byte, key func(id string) []byte) (*Telegram, error) {
 	if len(frame) < 11 {
-		return nil, fmt.Errorf("wmbus: a telegram of %d bytes", len(frame))
+		return nil, errNotAMeter
 	}
-	t := &Telegram{C: frame[1]}
-	t.Manufacturer = mbus.ManufacturerName(binary.LittleEndian.Uint16(frame[2:4]))
-	t.ID = bcdID(frame[4:8])
-	t.Version, t.DeviceType = frame[8], frame[9]
-	t.MediumName = mbus.MediumName(t.DeviceType)
-	addr := frame[2:10] // M-field and A-field: the IV's start
-	ci, rest, err := t.extendedLinkLayer(frame[10], frame[11:], addr, key)
+	switch frame[1] {
+	case 0x44, 0x46, 0x47, 0x48, 0x08, 0x18, 0x28, 0x38: // sent by itself, or asked for
+	default:
+		return nil, errNotAMeter
+	}
+	t := &Telegram{}
+	sender := frame[2:10] // manufacturer, number, version, medium
+	t.identify(sender)
+	ci, rest, err := t.linkLayer(frame[10], frame[11:], sender, key)
 	if err != nil {
 		return t, err
 	}
-	t.CI = ci
-	if rest, err = t.transportLayer(ci, rest, addr, key); err != nil {
+	if t.plain, err = t.transportLayer(ci, rest, sender, key); err != nil {
 		return t, err
 	}
-	recs, err := mbus.ParseRecords(rest)
-	t.Records = recs
-	if err != nil {
-		return t, fmt.Errorf("wmbus: records: %w", err)
-	}
+	t.Records, _ = mbus.ParseRecords(t.plain)
 	return t, nil
 }
 
-// extendedLinkLayer reads EN 13757-4's extended link layer when there is
-// one: CC and ACC, and with 0x8D the session number of an AES-CTR
-// encryption of what follows. It returns the next CI and what follows it.
-func (t *Telegram) extendedLinkLayer(ci byte, rest, addr, key []byte) (byte, []byte, error) {
-	switch ci {
-	case 0x8C:
-		if len(rest) < 3 {
-			return 0, nil, fmt.Errorf("wmbus: extended link layer cut short")
-		}
-		return rest[2], rest[3:], nil
-	case 0x8E, 0x8F:
-		return 0, nil, fmt.Errorf("wmbus: extended link layer 0x%02X: %w", ci, ErrUnsupported)
-	case 0x8D:
-	default:
+var errShort = errors.New("the telegram ends within its headers")
+
+func (t *Telegram) identify(address []byte) {
+	t.Header.ID = fmt.Sprintf("%02X%02X%02X%02X", address[5], address[4], address[3], address[2])
+	t.Header.Manufacturer = mbus.ManufacturerName(binary.LittleEndian.Uint16(address))
+	t.Header.Version, t.Header.Medium, t.Header.MediumName = address[6], address[7], mbus.MediumName(address[7])
+}
+
+// linkLayer reads the extended link layer, if there is one, and decrypts what
+// it encrypts. It returns the code of the next layer and its bytes.
+func (t *Telegram) linkLayer(ci byte, rest, sender []byte, key func(string) []byte) (byte, []byte, error) {
+	// The communication control and the access number; whom it is for; the
+	// session number.
+	size := map[byte]int{0x8C: 2, 0x8D: 6, 0x8E: 10, 0x8F: 14}[ci]
+	if size == 0 {
 		return ci, rest, nil
 	}
-	if len(rest) < 9 {
-		return 0, nil, fmt.Errorf("wmbus: extended link layer cut short")
+	if len(rest) < size+1 {
+		return 0, nil, errShort
 	}
-	cc, sn := rest[0], rest[2:6]
-	mode := binary.LittleEndian.Uint32(sn) >> 29
-	payload := rest[6:]
-	switch {
-	case mode == 0:
-	case mode != 1:
-		return 0, nil, fmt.Errorf("wmbus: ELL encryption %d: %w", mode, ErrUnsupported)
-	case key == nil:
-		t.ELLEncrypted = true
-		return 0, nil, ErrNoKey
-	default:
-		iv := make([]byte, 0, 16)
-		iv = append(iv, addr...)
-		iv = append(iv, cc)
-		iv = append(iv, sn...)
-		iv = append(iv, 0, 0, 0) // frame number, block counter
-		plain, err := ctr(key, iv, payload)
-		if err != nil {
-			return 0, nil, err
+	t.access, t.numbered = rest[1], true
+	if ci == 0x8C || ci == 0x8E {
+		return rest[size], rest[size+1:], nil
+	}
+	session, payload := rest[size-4:size], rest[size:]
+	if mode := session[3] >> 5; mode > 1 {
+		return 0, nil, fmt.Errorf("the encryption %d of the extended link layer is not read", mode)
+	} else if mode == 1 {
+		t.Security = LinkLayer
+		k := key(t.Header.ID)
+		if k == nil {
+			return 0, nil, ErrNoKey
 		}
-		t.ELLEncrypted = true
-		if len(plain) < 3 || binary.LittleEndian.Uint16(plain) != CRC(plain[2:]) {
+		if payload = decryptCTR(k, sender, rest[0], session, payload); payload == nil {
 			return 0, nil, ErrDecrypt
 		}
-		payload = plain
 	}
 	if len(payload) < 3 {
-		return 0, nil, fmt.Errorf("wmbus: extended link layer cut short")
+		return 0, nil, errShort
 	}
-	return payload[2], payload[3:], nil
+	return payload[2], payload[3:], nil // after the CRC
 }
 
-// transportLayer reads EN 13757-7's transport layer — a short header, a
-// long one (another address: a radio converter's meter), or none — and
-// decrypts what security mode 5 encrypted. It returns the records' bytes.
-func (t *Telegram) transportLayer(ci byte, rest, addr, key []byte) ([]byte, error) {
-	var cfg uint16
+// decryptCTR decrypts what follows the extended link layer, nil if the key is
+// wrong. The communication control is a part of the counter, as the meter sent
+// it: a repeater changes two of its bits.
+func decryptCTR(key, sender []byte, control byte, session, data []byte) []byte {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil
+	}
+	plain := make([]byte, len(data))
+	for _, repeated := range []byte{0, 0x02, 0x10, 0x12} {
+		if control&repeated != repeated {
+			continue
+		}
+		counter := append(append(bytes.Clone(sender), control&^repeated), session...)
+		cipher.NewCTR(block, append(counter, 0, 0, 0)).XORKeyStream(plain, data)
+		if len(plain) > 2 && binary.LittleEndian.Uint16(plain) == CRC(plain[2:]) {
+			return plain
+		}
+	}
+	return nil
+}
+
+// transportLayer reads the header of the transport layer, the short one, the
+// long one (of another meter: the sender is its radio converter) or none, and
+// decrypts what it encrypts. It returns the records.
+func (t *Telegram) transportLayer(ci byte, rest, sender []byte, key func(string) []byte) ([]byte, error) {
+	address, from := sender, t.Header.ID
 	switch ci {
-	case 0x7A:
-		if len(rest) < 4 {
-			return nil, fmt.Errorf("wmbus: short header cut short")
-		}
-		t.Access, t.Status, cfg = rest[0], rest[1], binary.LittleEndian.Uint16(rest[2:4])
-		rest = rest[4:]
-	case 0x72:
-		if len(rest) < 12 {
-			return nil, fmt.Errorf("wmbus: long header cut short")
-		}
-		h := rest[:12]
-		t.ID = bcdID(h[0:4])
-		t.Manufacturer = mbus.ManufacturerName(binary.LittleEndian.Uint16(h[4:6]))
-		t.Version, t.DeviceType = h[6], h[7]
-		t.MediumName = mbus.MediumName(t.DeviceType)
-		addr = append(append([]byte{}, h[4:6]...), h[0:4]...)
-		addr = append(addr, h[6], h[7])
-		t.Access, t.Status, cfg = h[8], h[9], binary.LittleEndian.Uint16(h[10:12])
-		rest = rest[12:]
 	case 0x78:
+		return rest, nil
+	case 0x7A:
+	case 0x72:
+		if len(rest) < 8 {
+			return nil, errShort
+		}
+		address = append(append(bytes.Clone(rest[4:6]), rest[:4]...), rest[6:8]...)
+		t.identify(address)
+		rest = rest[8:]
+	case 0x79:
+		return nil, errors.New("a compact telegram: only the meter's full ones are read")
 	default:
-		return nil, fmt.Errorf("wmbus: CI 0x%02X: %w", ci, ErrUnsupported)
+		return nil, fmt.Errorf("the format 0x%02X of the telegram is not read", ci)
 	}
-	t.Security = int(cfg >> 8 & 0x1F)
-	switch t.Security {
-	case 0:
+	if len(rest) < 4 {
+		return nil, errShort
+	}
+	t.Header.Access, t.Header.Status = rest[0], rest[1]
+	if !t.numbered {
+		t.access, t.numbered = rest[0], true
+	}
+	control := binary.LittleEndian.Uint16(rest[2:])
+	rest = rest[4:]
+	mode, encrypted := int(control>>8&0x1F), 16*int(control>>4&0x0F)
+	if mode != 0 {
+		t.Security = mode
+	}
+	switch {
+	case mode == 0, mode == 5 && encrypted == 0:
 		return rest, nil
-	case 5:
-		return t.decryptMode5(cfg, rest, addr, key)
+	case mode != 5:
+		return nil, fmt.Errorf("the security mode %d of the telegram is not read, only 5 is", mode)
+	case len(rest) < encrypted:
+		return nil, errShort
 	}
-	return nil, fmt.Errorf("wmbus: security mode %d: %w (5 is)", t.Security, ErrUnsupported)
-}
-
-// decryptMode5 decrypts the configuration word's number of blocks with
-// AES-128-CBC, IV = address and eight times the access number; the clear
-// text starts with 2F 2F.
-func (t *Telegram) decryptMode5(cfg uint16, rest, addr, key []byte) ([]byte, error) {
-	blocks := int(cfg >> 4 & 0x0F)
-	if blocks == 0 {
-		return rest, nil
+	k := key(t.Header.ID)
+	if k == nil {
+		k = key(from)
 	}
-	if key == nil {
+	if k == nil {
 		return nil, ErrNoKey
 	}
-	n := blocks * 16
-	if len(rest) < n {
-		return nil, fmt.Errorf("wmbus: %d encrypted blocks in %d bytes", blocks, len(rest))
-	}
-	iv := make([]byte, 0, 16)
-	iv = append(iv, addr...)
-	for i := 0; i < 8; i++ {
-		iv = append(iv, t.Access)
-	}
-	plain, err := DecryptCBC(key, iv, rest[:n])
+	block, err := aes.NewCipher(k)
 	if err != nil {
 		return nil, err
 	}
+	plain := make([]byte, encrypted)
+	cipher.NewCBCDecrypter(block, append(bytes.Clone(address), bytes.Repeat([]byte{t.Header.Access}, 8)...)).CryptBlocks(plain, rest[:encrypted])
 	if plain[0] != 0x2F || plain[1] != 0x2F {
 		return nil, ErrDecrypt
 	}
-	return append(plain, rest[n:]...), nil
+	return append(plain, rest[encrypted:]...), nil
 }
 
-// MeterID is the id of a telegram's link layer (the meter, or the radio
-// converter that sent a long header's meter).
-func MeterID(frame []byte) string {
-	if len(frame) < 8 {
-		return ""
-	}
-	return bcdID(frame[4:8])
+// Order takes the telegrams of a meter once and in their order: a repeater
+// sends each of them again, and it can arrive after the next one.
+type Order struct {
+	at     time.Time
+	access byte
+	plain  []byte
 }
 
-// bcdID is the eight digits of a BCD address (least significant byte
-// first).
-func bcdID(b []byte) string {
-	return strings.ToUpper(fmt.Sprintf("%02x%02x%02x%02x", b[3], b[2], b[1], b[0]))
+// repeats is how long after a telegram its repetitions arrive. A meter that
+// started again counts from anywhere: after this it is believed.
+const repeats = 2 * time.Minute
+
+// Next says whether a telegram is a new one.
+func (o *Order) Next(t *Telegram, now time.Time) bool {
+	if t.numbered && now.Sub(o.at) < repeats {
+		step := int8(t.access - o.access)
+		if step < 0 || (step == 0 && bytes.Equal(t.plain, o.plain)) {
+			return false
+		}
+	}
+	o.at, o.access, o.plain = now, t.access, t.plain
+	return true
 }
 
-// DecryptCBC decrypts AES-128-CBC (security mode 5).
-func DecryptCBC(key, iv, data []byte) ([]byte, error) {
-	if len(key) != 16 {
-		return nil, fmt.Errorf("wmbus: an AES-128 key is 16 bytes, not %d", len(key))
-	}
-	if len(data)%16 != 0 {
-		return nil, fmt.Errorf("wmbus: %d encrypted bytes, not whole blocks", len(data))
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]byte, len(data))
-	cipher.NewCBCDecrypter(block, iv).CryptBlocks(out, data)
-	return out, nil
-}
-
-func ctr(key, iv, data []byte) ([]byte, error) {
-	if len(key) != 16 {
-		return nil, fmt.Errorf("wmbus: an AES-128 key is 16 bytes, not %d", len(key))
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]byte, len(data))
-	cipher.NewCTR(block, iv).XORKeyStream(out, data)
-	return out, nil
-}
-
-// CRC is the CRC of EN 13757-4 (polynomial 0x3D65, complemented).
+// CRC is the CRC of EN 13757-4.
 func CRC(b []byte) uint16 {
 	var crc uint16
 	for _, x := range b {
 		crc ^= uint16(x) << 8
-		for i := 0; i < 8; i++ {
+		for range 8 {
 			if crc&0x8000 != 0 {
 				crc = crc<<1 ^ 0x3D65
 			} else {
@@ -247,23 +233,4 @@ func CRC(b []byte) uint16 {
 		}
 	}
 	return ^crc
-}
-
-// ParseKey reads a meter's key: 32 hex digits (spaces, colons and dashes
-// allowed between them).
-func ParseKey(s string) ([]byte, error) {
-	clean := strings.Map(func(r rune) rune {
-		if r == ' ' || r == ':' || r == '-' {
-			return -1
-		}
-		return r
-	}, strings.TrimSpace(s))
-	if len(clean) != 32 {
-		return nil, fmt.Errorf("an AES-128 key is 32 hex digits")
-	}
-	out, err := hex.DecodeString(clean)
-	if err != nil {
-		return nil, fmt.Errorf("an AES-128 key is 32 hex digits")
-	}
-	return out, nil
 }

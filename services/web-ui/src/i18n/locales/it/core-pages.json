@@ -30,14 +30,17 @@
             "filter_status": "Filtra per stato",
             "all_drivers": "Tutti i protocolli",
             "status_online": "In linea",
-            "status_offline": "Non risponde",
+            "status_offline": "Driver fermo",
             "status_unknown": "Nessun dato",
             "status_disabled": "Disattivato",
             "open_tags": "Apri i tag",
             "toggle_enabled": "Attiva o disattiva {{name}}",
             "empty_desc": "Un gateway è il collegamento a un PLC o a un bus di campo (Siemens S7, Modbus, OPC UA, BACnet, M-Bus…). Aggiungilo qui, oppure segui la procedura guidata che crea anche sito, area e tag.",
             "add_first": "Aggiungi il primo gateway",
-            "status_all": "Tutti"
+            "status_all": "Tutti",
+            "status_error": "In errore",
+            "status_starting": "In avvio",
+            "status_simulated": "Simulato"
         },
         "tags": {
             "load_error": "I tag non sono stati caricati",
@@ -90,7 +93,8 @@
             "WMBUS": "Contatori radio wireless M-Bus (169/868 MHz) tramite ricevitore.",
             "SNMP": "Apparati di rete, UPS e PDU interrogati via SNMP, con le trap.",
             "IEC_104": "Telecontrollo IEC 60870-5-104 per cabine e sottostazioni elettriche.",
-            "DNP3": "Telecontrollo DNP3 su TCP: acquedotti, reti elettriche, RTU."
+            "DNP3": "Telecontrollo DNP3 su TCP: acquedotti, reti elettriche, RTU.",
+            "REDIS": "Valori che un programma tiene in un server Redis, come chiavi o campi di hash."
         }
     },
     "plantWizard": {
@@ -124,11 +128,6 @@
         "family_it": "Rete e IT",
         "no_test": "Per questo protocollo il server non può provare la connessione prima di salvare. Dopo, lo stato del gateway dice se risponde, e al passo successivo puoi cercare i dispositivi.",
         "save_next": "Salva e continua",
-        "modbus_more": "Lo Slave ID è l'indirizzo del dispositivo sul bus, di solito 1. Seriale RS-485 e indirizzi da 0 si impostano poi dalla pagina Gateway.",
-        "opcua_hint": "Il collegamento è anonimo: accesso e sicurezza si impostano poi dalla pagina Gateway.",
-        "broker_host": "Broker esterno",
-        "broker_hint": "Lascia vuoto se i dispositivi pubblicano sul broker di OpenEdge.",
-        "lora_more": "Credenziali e TLS si impostano poi dalla pagina Gateway.",
         "tags_desc": "I tag sono le variabili da leggere da «{{gateway}}»: temperature, stati, contatori. Puoi usare più di un modo.",
         "tags_import": "Importa da Excel o CSV",
         "tags_discover": "Trova sul dispositivo",

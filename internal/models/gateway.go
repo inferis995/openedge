@@ -21,7 +21,7 @@ type Gateway struct {
 	// nobody has been told. An organization with one box can leave every
 	// gateway unassigned and nothing changes; with two, an unassigned gateway
 	// is one neither of them will touch.
-	EdgeAgentID *int      `json:"edge_agent_id,omitempty" db:"edge_agent_id"`
+	EdgeAgentID *int `json:"edge_agent_id,omitempty" db:"edge_agent_id"`
 	// Map placement, decimal degrees WGS84. Both nil until someone places
 	// the gateway; the CHECK constraint keeps them always paired.
 	Latitude  *float64  `json:"latitude,omitempty" db:"latitude"`

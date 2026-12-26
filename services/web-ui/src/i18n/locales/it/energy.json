@@ -206,7 +206,7 @@
       "enter_values": "Inserisci valori",
       "values_of": "Valori di {{name}}",
       "values_in": "Un giorno per riga, in {{unit}}",
-      "bad_line": "Questa riga non si legge: «{{line}}». Serve un giorno come 2026-01-31 e un numero.",
+      "bad_line": "Questa riga non si legge: «{{line}}». Serve un giorno come 2026-01-31 e un numero, con la virgola per i decimali e senza separare le migliaia.",
       "no_lines": "Scrivi almeno una riga.",
       "new_enpi": "Nuovo EnPI",
       "edit_enpi": "Modifica EnPI",

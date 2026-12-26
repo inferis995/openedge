@@ -24,7 +24,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -35,117 +34,46 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
-// Field is a column the importer understands.
-type Field string
-
-// The columns, by their canonical (English) name.
-const (
-	FAlias     Field = "alias"
-	FAddress   Field = "address"
-	FDataType  Field = "data_type"
-	FHistorize Field = "historize"
-	FDeadband  Field = "deadband"
-	FMode      Field = "historize_mode"
-	FLeast     Field = "min_interval"
-	FMost      Field = "max_interval"
-	FLine      Field = "trend_line"
-	FUnit      Field = "unit"
-	FDecimals  Field = "decimals"
-	FScaling   Field = "scaling"
-	FRawMin    Field = "raw_min"
-	FRawMax    Field = "raw_max"
-	FEuMin     Field = "eu_min"
-	FEuMax     Field = "eu_max"
-	FClamp     Field = "clamp"
-	FInvert    Field = "invert"
-	FJSONPath  Field = "json_path"
-)
-
-// Columns is the order a sheet is written in, and the order the template
-// shows.
-var Columns = []Field{
-	FAlias, FAddress, FDataType, FHistorize, FDeadband, FMode, FLeast, FMost, FLine, FUnit, FDecimals,
-	FScaling, FRawMin, FRawMax, FEuMin, FEuMax, FClamp, FInvert, FJSONPath,
-}
-
-// Headers are the column titles written out, per language. Any of them — and
-// the aliases below — are accepted when reading.
-var Headers = map[string]map[Field]string{
-	"it": {
-		FAlias: "Nome", FAddress: "Indirizzo", FDataType: "Tipo", FHistorize: "Storicizza",
-		FMode: "Cosa salvare", FLeast: "Intervallo minimo (s)", FMost: "Intervallo massimo (s)", FLine: "Linea nel trend",
-		FDeadband: "Banda morta", FUnit: "Unità", FDecimals: "Decimali", FScaling: "Scalatura",
-		FRawMin: "Grezzo min", FRawMax: "Grezzo max", FEuMin: "Min EU", FEuMax: "Max EU",
-		FClamp: "Limita", FInvert: "Inverti", FJSONPath: "Percorso JSON",
-	},
-	"en": {
-		FAlias: "Name", FAddress: "Address", FDataType: "Type", FHistorize: "Historize",
-		FMode: "What to store", FLeast: "Shortest interval (s)", FMost: "Longest interval (s)", FLine: "Trend line",
-		FDeadband: "Deadband", FUnit: "Unit", FDecimals: "Decimals", FScaling: "Scaling",
-		FRawMin: "Raw min", FRawMax: "Raw max", FEuMin: "EU min", FEuMax: "EU max",
-		FClamp: "Clamp", FInvert: "Invert", FJSONPath: "JSON path",
-	},
-}
-
-// aliases are further names people give these columns: the database's own
-// names, and the words a signal list from a PLC project tends to use.
-var aliases = map[Field][]string{
-	FAlias:     {"alias", "tag", "tagname", "nome tag", "variabile", "symbol", "simbolo"},
-	FAddress:   {"code", "codice", "indirizzo plc", "plc address", "register", "registro", "nodeid", "node id", "topic"},
-	FDataType:  {"datatype", "data type", "tipo dato", "tipo di dato"},
-	FHistorize: {"storico", "history", "storicizzazione"},
-	FDeadband:  {"historize_deadband", "historize deadband", "banda"},
-	FMode:      {"mode", "modo", "storage mode"},
-	FLeast:     {"intervallo minimo", "shortest interval", "historize_min_interval"},
-	FMost:      {"intervallo massimo", "longest interval", "historize_max_interval_s"},
-	FLine:      {"linea", "line"},
-	FUnit:      {"eu_unit", "eu unit", "unita di misura", "um", "u.m."},
-	FDecimals:  {"eu_decimals", "eu decimals"},
-	FScaling:   {"scaling_enabled", "scaling enabled", "scala"},
-	FRawMin:    {"scaling_raw_min", "raw_min", "raw min"},
-	FRawMax:    {"scaling_raw_max", "raw_max", "raw max"},
-	FEuMin:     {"scaling_eu_min", "eu_min"},
-	FEuMax:     {"scaling_eu_max", "eu_max"},
-	FClamp:     {"scaling_clamp", "limita al range"},
-	FInvert:    {"inverti bool", "invert bool"},
-	FJSONPath:  {"json_path", "json"},
-}
-
-// DataTypes are the types a tag may have — the CHECK constraint on
-// tags.data_type.
-var DataTypes = []string{"BOOL", "INT", "DINT", "REAL", "STRING"}
-
-// Limits the database imposes on the text columns.
-const (
-	MaxAlias   = 100
-	MaxAddress = 500
-	// MaxRows bounds one import. A gateway with more tags than this is not a
-	// gateway, and a file with more rows than this is a mistake.
-	MaxRows = 20000
-)
+// MaxRows bounds one import. A gateway with more tags than this is not a
+// gateway, and a file with more rows than this is a mistake.
+const MaxRows = 20000
 
 // Problem is one thing wrong with a row, or with the sheet when Line is 0.
 type Problem struct {
 	Line  int    `json:"line"`
 	Field Field  `json:"field,omitempty"`
 	Code  string `json:"code"`
-	// Value is what the cell held, for the message.
+	// Value is what the cell held, for the message; for a tag that cannot be
+	// as the row says, why (Refusal).
 	Value string `json:"value,omitempty"`
+	// Min and Max are the limits the value broke.
+	Min *float64 `json:"min,omitempty"`
+	Max *float64 `json:"max,omitempty"`
 }
 
-// Problem codes. The web UI has a sentence for each.
+// Refusal is the problem of a row whose tag was refused with err.
+func Refusal(line int, err error) Problem {
+	p := Problem{Line: line, Code: CodeInvalid, Value: err.Error()}
+	if e := models.AsFieldError(err); e != nil {
+		p.Field, p.Code, p.Min, p.Max = Field(e.Field), e.Code, e.Min, e.Max
+	}
+	return p
+}
+
+// Problem codes, with those of models.FieldError. The web UI has a sentence
+// for each.
 const (
-	CodeRequired       = "required"
-	CodeBadType        = "bad_type"
-	CodeBadNumber      = "bad_number"
-	CodeBadBool        = "bad_bool"
-	CodeTooLong        = "too_long"
-	CodeDuplicate      = "duplicate_address"
-	CodeScalingRange   = "scaling_range"
-	CodeNegative       = "negative"
-	CodeBadChoice      = "bad_choice"
-	CodeIntervalRange  = "interval_range"
-	CodeDecimalsRange  = "decimals_range"
+	CodeRequired         = "required"
+	CodeBadNumber        = "bad_number"
+	CodeAmbiguousNumber  = "ambiguous_number"
+	CodeBadBool          = "bad_bool"
+	CodeBadChoice        = "bad_choice"
+	CodeBadPairs         = "bad_pairs"
+	CodeDuplicate        = "duplicate_address"
+	CodeDuplicateName    = "duplicate_alias"
+	CodeAmbiguousAddress = "ambiguous_address"
+	// CodeInvalid is a tag that cannot be as the row says; Value says why.
+	CodeInvalid        = "invalid"
 	CodeUnknownColumn  = "unknown_column"
 	CodeMissingColumn  = "missing_column"
 	CodeNoRows         = "no_rows"
@@ -153,31 +81,33 @@ const (
 	CodeUnreadableFile = "unreadable_file"
 )
 
-// Row is one tag read from a sheet. The optional fields are nil when the
-// column is absent or the cell is empty.
+// Row is what a source says of one tag: a line of a sheet, or a point made by
+// bulk engineering (internal/engineering).
 type Row struct {
-	Line      int    `json:"line"`
-	Alias     string `json:"alias"`
-	Address   string `json:"address"`
-	DataType  string `json:"data_type"`
-	Historize *bool  `json:"historize,omitempty"`
-	Deadband  *float64
-	// Mode to TrendLine are how its readings are stored: see
-	// models.Tag.
-	Mode          *string
-	MinIntervalMs *int
-	MaxIntervalS  models.OptionalInt
-	TrendLine     *string
-	Unit          *string
-	Decimals      *int
-	Scaling       *bool
-	RawMin        *float64
-	RawMax        *float64
-	EuMin         *float64
-	EuMax         *float64
-	Clamp         *bool
-	Invert        *bool
-	JSONPath      *string
+	Line int
+	// Tag has the values, and Set the columns of it that were given; the
+	// others are not the row's to say.
+	Tag models.Tag
+	Set map[Field]bool
+}
+
+// Give marks columns of Tag as given.
+func (r *Row) Give(fields ...Field) {
+	if r.Set == nil {
+		r.Set = make(map[Field]bool, len(fields))
+	}
+	for _, f := range fields {
+		r.Set[f] = true
+	}
+}
+
+// Apply writes what the row says on a tag.
+func (r *Row) Apply(t *models.Tag) error {
+	names := make([]string, 0, len(r.Set))
+	for f := range r.Set {
+		names = append(names, string(f))
+	}
+	return models.CopyTagColumns(t, &r.Tag, names)
 }
 
 // Key identifies a tag within a gateway's sheet: its address, plus its JSON
@@ -192,12 +122,12 @@ func Key(address, jsonPath string) string {
 	return address + "\x00" + jsonPath
 }
 
-// RowKey is Key for a sheet row.
-func RowKey(r *Row) string {
-	if r.JSONPath == nil {
-		return Key(r.Address, "")
+// TagKey is Key for a tag.
+func TagKey(t *models.Tag) string {
+	if t.JsonPath == nil {
+		return Key(t.Code, "")
 	}
-	return Key(r.Address, *r.JSONPath)
+	return Key(t.Code, *t.JsonPath)
 }
 
 // Sheet is what a file contained.
@@ -207,6 +137,24 @@ type Sheet struct {
 	Problems []Problem
 	// Present lists the columns the sheet has.
 	Present map[Field]bool
+
+	lines map[string]int // by TagKey
+}
+
+// Add appends a row, and reports a second one about the same tag.
+func (s *Sheet) Add(r Row) { //nolint:gocritic // hugeParam: it is kept
+	if s.lines == nil {
+		s.lines = map[string]int{}
+	}
+	if r.Set[FAddress] {
+		key := TagKey(&r.Tag)
+		if first, dup := s.lines[key]; dup {
+			s.Problems = append(s.Problems, Problem{Line: r.Line, Field: FAddress, Code: CodeDuplicate, Value: strconv.Itoa(first)})
+		} else {
+			s.lines[key] = r.Line
+		}
+	}
+	s.Rows = append(s.Rows, r)
 }
 
 // RowProblems returns the problems of one line.
@@ -231,22 +179,46 @@ func (s *Sheet) Blocking() bool {
 	return false
 }
 
+// table is the cells of a file, one record per line of the spreadsheet, blank
+// ones kept, so that record i is line i+1.
+type table struct {
+	rows [][]string
+	// raw is what the cells of a workbook hold, where rows is how they are
+	// shown ("27.648"); nil for a CSV.
+	raw [][]string
+	// isNumber says that a cell of the workbook holds a number, not text.
+	isNumber func(line, col int) bool
+}
+
 // Parse reads a CSV or XLSX file. The format is taken from the content, not
 // the name: an .xlsx is a ZIP archive and starts with "PK".
 func Parse(data []byte) *Sheet {
-	records, err := ReadRecords(data)
+	var t *table
+	var err error
+	if isXLSX(data) {
+		t, err = readXLSX(data)
+	} else {
+		t = &table{}
+		t.rows, err = readCSV(data)
+	}
 	if err != nil {
 		return &Sheet{Problems: []Problem{{Code: CodeUnreadableFile, Value: err.Error()}}}
 	}
-	return fromRecords(records)
+	return t.sheet()
 }
+
+func isXLSX(data []byte) bool { return bytes.HasPrefix(data, []byte("PK\x03\x04")) }
 
 // ReadRecords reads the cells of a CSV (any of the usual separators) or XLSX
 // file, one record per spreadsheet row, blank rows kept so that record i is
 // line i+1. Other importers (internal/engineering) read their sheets with it.
 func ReadRecords(data []byte) ([][]string, error) {
-	if bytes.HasPrefix(data, []byte("PK\x03\x04")) {
-		return readXLSX(data)
+	if isXLSX(data) {
+		t, err := readXLSX(data)
+		if err != nil {
+			return nil, err
+		}
+		return t.rows, nil
 	}
 	return readCSV(data)
 }
@@ -265,7 +237,7 @@ func findHeader(records [][]string) int {
 		}
 		known := 0
 		for _, c := range r {
-			if _, ok := FieldFor(c); ok {
+			if col, _ := find(c); col != nil {
 				known++
 			}
 		}
@@ -281,24 +253,19 @@ func findHeader(records [][]string) int {
 	return -1
 }
 
-func fromRecords(records [][]string) *Sheet {
+func (t *table) sheet() *Sheet {
 	s := &Sheet{Present: map[Field]bool{}}
-
-	head := findHeader(records)
+	head := findHeader(t.rows)
 	if head < 0 {
 		s.Problems = append(s.Problems, Problem{Code: CodeNoRows})
 		return s
 	}
-
-	cols := s.mapColumns(records[head])
+	cols, lang := s.mapColumns(t.rows[head])
 	if !s.Present[FAlias] || !s.Present[FAddress] || !s.Present[FDataType] {
 		return s
 	}
-
-	seen := map[string]int{}
-	for i := head + 1; i < len(records); i++ {
-		rec := records[i]
-		if blank(rec) {
+	for i := head + 1; i < len(t.rows); i++ {
+		if blank(t.rows[i]) {
 			continue
 		}
 		line := i + 1 // 1-based, as a spreadsheet numbers its rows
@@ -307,25 +274,22 @@ func fromRecords(records [][]string) *Sheet {
 			break
 		}
 		row := Row{Line: line}
-		cell := map[Field]string{}
-		for j, f := range cols {
-			if f != "" && j < len(rec) {
-				cell[f] = csvsafe.Raw(strings.TrimSpace(rec[j]))
+		for j, c := range cols {
+			if c == nil {
+				continue
+			}
+			cell, l := t.cell(i, j, c, lang)
+			set, code := c.read(cell, l, &row.Tag)
+			switch {
+			case code != "":
+				s.Problems = append(s.Problems, Problem{Line: line, Field: c.field, Code: code, Value: cell})
+			case cell == "" && (c.field == FAlias || c.field == FAddress || c.field == FDataType):
+				s.Problems = append(s.Problems, Problem{Line: line, Field: c.field, Code: CodeRequired})
+			case set:
+				row.Give(c.field)
 			}
 		}
-		s.readRow(&row, cell)
-
-		if row.Address != "" {
-			key := RowKey(&row)
-			if first, dup := seen[key]; dup {
-				s.Problems = append(s.Problems, Problem{
-					Line: line, Field: FAddress, Code: CodeDuplicate, Value: strconv.Itoa(first),
-				})
-			} else {
-				seen[key] = line
-			}
-		}
-		s.Rows = append(s.Rows, row)
+		s.Add(row)
 	}
 	if len(s.Rows) == 0 && !s.Blocking() {
 		s.Problems = append(s.Problems, Problem{Code: CodeNoRows})
@@ -333,213 +297,85 @@ func fromRecords(records [][]string) *Sheet {
 	return s
 }
 
-// mapColumns matches the header's titles to fields, noting unknown columns
-// and missing required ones.
-func (s *Sheet) mapColumns(header []string) []Field {
-	cols := make([]Field, len(header))
+// cell is a cell to read, and the language its numbers are written in.
+func (t *table) cell(line, col int, c *column, lang string) (cell, numbers string) {
+	if col < len(t.rows[line]) {
+		cell = t.rows[line][col]
+	}
+	if c.kind.numeric() && line < len(t.raw) && col < len(t.raw[line]) && t.isNumber(line, col) {
+		return t.raw[line][col], numbersExact
+	}
+	return csvsafe.Raw(strings.TrimSpace(cell)), lang
+}
+
+// mapColumns matches the header's titles to columns, noting unknown columns
+// and missing required ones, and tells the language of the header, which is
+// the one its numbers are written in ("" when the titles do not say).
+func (s *Sheet) mapColumns(header []string) (cols []*column, lang string) {
+	cols = make([]*column, len(header))
+	it, en := 0, 0
 	for i, title := range header {
-		f, ok := FieldFor(title)
-		if !ok {
+		c, l := find(title)
+		if c == nil {
 			if strings.TrimSpace(title) != "" {
 				s.Problems = append(s.Problems, Problem{Code: CodeUnknownColumn, Value: title})
 			}
 			continue
 		}
-		cols[i] = f
-		s.Present[f] = true
+		if s.Present[c.field] { // a second column with the same meaning
+			s.Problems = append(s.Problems, Problem{Code: CodeUnknownColumn, Value: title})
+			continue
+		}
+		cols[i] = c
+		s.Present[c.field] = true
+		switch l {
+		case "it":
+			it++
+		case "en":
+			en++
+		}
 	}
 	for _, f := range []Field{FAlias, FAddress, FDataType} {
 		if !s.Present[f] {
 			s.Problems = append(s.Problems, Problem{Field: f, Code: CodeMissingColumn})
 		}
 	}
-	return cols
-}
-
-func (s *Sheet) readRow(row *Row, cell map[Field]string) {
-	s.readRequired(row, cell)
-	s.readOptional(row, cell)
-}
-
-func (s *Sheet) add(line int, f Field, code, value string) {
-	s.Problems = append(s.Problems, Problem{Line: line, Field: f, Code: code, Value: value})
-}
-
-func (s *Sheet) readRequired(row *Row, cell map[Field]string) {
-	add := func(f Field, code, value string) { s.add(row.Line, f, code, value) }
-
-	row.Alias = cell[FAlias]
-	row.Address = cell[FAddress]
-	row.DataType = strings.ToUpper(cell[FDataType])
-	if row.Alias == "" {
-		add(FAlias, CodeRequired, "")
-	} else if len([]rune(row.Alias)) > MaxAlias {
-		add(FAlias, CodeTooLong, strconv.Itoa(MaxAlias))
-	}
-	if row.Address == "" {
-		add(FAddress, CodeRequired, "")
-	} else if len([]rune(row.Address)) > MaxAddress {
-		add(FAddress, CodeTooLong, strconv.Itoa(MaxAddress))
-	}
 	switch {
-	case row.DataType == "":
-		add(FDataType, CodeRequired, "")
-	case !validType(row.DataType):
-		add(FDataType, CodeBadType, cell[FDataType])
+	case it > en:
+		lang = "it"
+	case en > it:
+		lang = "en"
 	}
+	return cols, lang
 }
 
-func (s *Sheet) readOptional(row *Row, cell map[Field]string) {
-	add := func(f Field, code, value string) { s.add(row.Line, f, code, value) }
-
-	boolean := func(f Field) *bool {
-		v, present := cell[f]
-		if !present || v == "" {
-			return nil
-		}
-		b, ok := ParseBool(v)
-		if !ok {
-			add(f, CodeBadBool, v)
-			return nil
-		}
-		return &b
-	}
-	number := func(f Field) *float64 {
-		v, present := cell[f]
-		if !present || v == "" {
-			return nil
-		}
-		n, ok := ParseNumber(v)
-		if !ok {
-			add(f, CodeBadNumber, v)
-			return nil
-		}
-		return &n
-	}
-	text := func(f Field) *string {
-		v, present := cell[f]
-		if !present {
-			return nil
-		}
-		return &v
-	}
-
-	row.Historize = boolean(FHistorize)
-	row.Deadband = number(FDeadband)
-	if row.Deadband != nil && *row.Deadband < 0 {
-		add(FDeadband, CodeNegative, cell[FDeadband])
-	}
-	s.readStoring(row, cell, number)
-	row.Unit = text(FUnit)
-	if d := number(FDecimals); d != nil {
-		if *d < 0 || *d > 10 || *d != float64(int(*d)) {
-			add(FDecimals, CodeDecimalsRange, cell[FDecimals])
-		} else {
-			n := int(*d)
-			row.Decimals = &n
-		}
-	}
-	row.Scaling = boolean(FScaling)
-	row.RawMin = number(FRawMin)
-	row.RawMax = number(FRawMax)
-	row.EuMin = number(FEuMin)
-	row.EuMax = number(FEuMax)
-	row.Clamp = boolean(FClamp)
-	row.Invert = boolean(FInvert)
-	row.JSONPath = text(FJSONPath)
-
-	// Scaling divides by (raw max − raw min). Equal bounds are a division by
-	// zero at ingestion; the tag would read NaN forever.
-	if row.Scaling != nil && *row.Scaling && row.RawMin != nil && row.RawMax != nil && *row.RawMin == *row.RawMax {
-		add(FRawMax, CodeScalingRange, cell[FRawMax])
-	}
-}
-
-// readStoring reads how the readings of a tag are stored.
-func (s *Sheet) readStoring(row *Row, cell map[Field]string, number func(Field) *float64) {
-	add := func(f Field, code string) { s.add(row.Line, f, code, cell[f]) }
-	choice := func(f Field) *string {
-		if cell[f] == "" {
-			return nil
-		}
-		for _, w := range words[f] {
-			if k := key(cell[f]); k == key(w.value) || k == key(w.it) || k == key(w.en) {
-				return &w.value
-			}
-		}
-		add(f, CodeBadChoice)
-		return nil
-	}
-	seconds := func(f Field, most float64) *float64 {
-		n := number(f)
-		if n != nil && !(*n >= 0 && *n <= most) {
-			add(f, CodeIntervalRange)
-			return nil
-		}
-		return n
-	}
-	row.Mode, row.TrendLine = choice(FMode), choice(FLine)
-	if n := seconds(FLeast, models.MaxHistorizeMinIntervalMs/1000); n != nil {
-		ms := int(math.Round(*n * 1000))
-		row.MinIntervalMs = &ms
-	}
-	if w := words[FMost][0]; key(cell[FMost]) == key(w.it) || key(cell[FMost]) == key(w.en) {
-		row.MaxIntervalS.Set = true
-	} else if n := seconds(FMost, models.MaxHistorizeMaxIntervalS); n != nil {
-		whole := int(math.Round(*n))
-		row.MaxIntervalS = models.OptionalInt{Set: true, Value: &whole}
-	}
-	none := cell[FLeast] == "" || row.MinIntervalMs != nil && *row.MinIntervalMs == 0
-	if none && row.Mode != nil && *row.Mode == models.HistorizeInterval {
-		s.add(row.Line, FLeast, CodeRequired, "")
-	}
-}
-
-// word is a value of a column that takes one of a few, as the sheet says it.
-type word struct{ value, it, en string }
-
-var words = map[Field][]word{
-	FMode: {{models.HistorizeOnChange, "variazione", "change"}, {models.HistorizeAll, "tutte", "all"}, {models.HistorizeInterval, "intervallo", "interval"}},
-	FMost: {{"", "predefinito", "default"}},
-	FLine: {{models.TrendLineAuto, "automatica", "auto"}, {models.TrendLineLinear, "lineare", "linear"}, {models.TrendLineStep, "a gradini", "step"}},
-}
-
-// say is how the sheet writes one of those values.
-func say(l string, f Field, value string) string {
-	for _, w := range words[f] {
-		if w.value != value {
-			continue
-		}
-		if l == "it" {
-			return w.it
-		}
-		return w.en
-	}
-	return value
-}
-
-// FieldFor matches a column title to a field.
-func FieldFor(title string) (Field, bool) {
+// find matches a title to its column, and tells the language it is written in,
+// "" for a name that is of none.
+func find(title string) (c *column, lang string) {
 	k := key(title)
 	if k == "" {
-		return "", false
+		return nil, ""
 	}
-	for _, f := range Columns {
-		if key(string(f)) == k {
-			return f, true
+	for i := range columns {
+		c := &columns[i]
+		it, en := key(c.it.name) == k, key(c.en.name) == k
+		switch {
+		case it && en:
+			return c, ""
+		case it:
+			return c, "it"
+		case en:
+			return c, "en"
+		case key(string(c.field)) == k:
+			return c, ""
 		}
-		for _, lang := range Headers {
-			if key(lang[f]) == k {
-				return f, true
+		for _, n := range c.names {
+			if key(n) == k {
+				return c, ""
 			}
 		}
-		for _, a := range aliases[f] {
-			if key(a) == k {
-				return f, true
-			}
-		}
 	}
-	return "", false
+	return nil, ""
 }
 
 // key folds a title for comparison: lower case, no accents, no spaces,
@@ -553,44 +389,6 @@ func key(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-// ParseBool reads a yes/no cell as people fill them in.
-func ParseBool(v string) (bool, bool) {
-	switch key(v) {
-	case "1", "true", "yes", "y", "si", "s", "x", "on", "vero":
-		return true, true
-	case "0", "false", "no", "n", "off", "falso":
-		return false, true
-	}
-	return false, false
-}
-
-// ParseNumber reads a number with either decimal separator. An Italian Excel
-// writes "0,5"; a CSV from anywhere else writes "0.5". A cell with both, as in
-// "1.234,5", is read the Italian way.
-func ParseNumber(v string) (float64, bool) {
-	v = strings.ReplaceAll(strings.TrimSpace(v), " ", "")
-	if strings.Contains(v, ",") {
-		if strings.Contains(v, ".") {
-			v = strings.ReplaceAll(v, ".", "")
-		}
-		v = strings.ReplaceAll(v, ",", ".")
-	}
-	n, err := strconv.ParseFloat(v, 64)
-	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
-		return 0, false
-	}
-	return n, true
-}
-
-func validType(t string) bool {
-	for _, d := range DataTypes {
-		if d == t {
-			return true
-		}
-	}
-	return false
 }
 
 func blank(r []string) bool {

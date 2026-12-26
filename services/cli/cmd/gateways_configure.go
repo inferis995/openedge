@@ -3,6 +3,8 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,9 +13,9 @@ import (
 
 // ── openedge gateways configure ─────────────────────────────────────────────
 //
-// One device per gateway means a setting such as stale_after_minutes lives on
-// every gateway of a site, and changing it in the UI is one form per device.
-// This merges the given keys into the connection_config of every gateway the
+// One device per gateway means a setting such as stale_after_s lives on every
+// gateway of a site, and changing it in the UI is one form per device. This
+// merges the given keys into the connection_config of every gateway the
 // filters select, leaving the rest of each configuration as it is.
 
 var (
@@ -27,25 +29,19 @@ var (
 	gwCfgApply  bool
 )
 
-type gatewayForConfig struct {
-	ID               int                    `json:"id"`
-	AreaID           int                    `json:"area_id"`
-	Name             string                 `json:"name"`
-	DriverType       string                 `json:"driver_type"`
-	ConnectionConfig map[string]interface{} `json:"connection_config"`
-}
-
 var gatewaysConfigureCmd = &cobra.Command{
 	Use:   "configure",
 	Short: "Change connection settings on many gateways at once",
-	Long: `Merges --set into the connection_config of every gateway the filters
-select; keys not named are left as they are. Previews unless --apply.
+	Long: `Merges --set into the connection of every gateway the filters select; the
+settings not named are left as they are, and null takes one away. Previews
+unless --apply.
 
-Every MiDo gateway of site 1 offline after a day without data:
-  openedge gateways configure --site 1 --driver MQTT \
-    --set '{"stale_after_minutes":1440,"alarms_on_history":true}'
-  openedge gateways configure --site 1 --driver MQTT \
-    --set '{"stale_after_minutes":1440,"alarms_on_history":true}' --apply
+The values of every MQTT gateway of site 1 not good after a day of silence:
+  openedge gateways configure --site 1 --driver MQTT --set '{"stale_after_s":86400}'
+  openedge gateways configure --site 1 --driver MQTT --set '{"stale_after_s":86400}' --apply
+
+Every gateway of area 4 generates its values, for a trial without devices:
+  openedge gateways configure --area 4 --set '{"simulation":true}' --apply
 
 Filters combine: --site, --area (repeatable), --driver, --name (substring).
 With none of them, --all is required.`,
@@ -85,7 +81,7 @@ func runGatewaysConfigure(cmd *cobra.Command, args []string) {
 		}
 		if err := GetClient().Put("/api/gateways/"+strconv.Itoa(g.ID),
 			map[string]interface{}{"connection_config": next}, nil); err != nil {
-			PrintError("gateway %d (%s): %v — gateways listed above it were updated", g.ID, g.Name, err)
+			PrintError("gateway %d (%s): %v. The ones listed above it were changed", g.ID, g.Name, err)
 		}
 	}
 
@@ -101,9 +97,9 @@ func runGatewaysConfigure(cmd *cobra.Command, args []string) {
 
 // selectGatewaysForConfig lists the organization's gateways and keeps those
 // the filters select.
-func selectGatewaysForConfig() []gatewayForConfig {
-	var all []gatewayForConfig
-	if err := GetClient().Get("/api/gateways", &all); err != nil {
+func selectGatewaysForConfig() []gatewayInfo {
+	all, err := listGateways(GetClient(), 0, gwCfgDriver)
+	if err != nil {
 		PrintError("%v", err)
 	}
 
@@ -136,12 +132,9 @@ func selectGatewaysForConfig() []gatewayForConfig {
 		}
 	}
 
-	var out []gatewayForConfig
+	var out []gatewayInfo
 	for _, g := range all {
 		if len(areas) > 0 && !areas[g.AreaID] {
-			continue
-		}
-		if gwCfgDriver != "" && !strings.EqualFold(g.DriverType, gwCfgDriver) {
 			continue
 		}
 		if gwCfgName != "" && !strings.Contains(strings.ToLower(g.Name), strings.ToLower(gwCfgName)) {
@@ -153,14 +146,18 @@ func selectGatewaysForConfig() []gatewayForConfig {
 }
 
 // mergeGatewayConfig returns cur with set applied and unset removed, and a
-// description of each key that actually changes.
+// description of each key that actually changes. A null in set removes too.
 func mergeGatewayConfig(cur, set map[string]interface{}, unset []string) (map[string]interface{}, []string) {
 	next := make(map[string]interface{}, len(cur)+len(set))
-	for k, v := range cur {
-		next[k] = v
-	}
+	maps.Copy(next, cur)
 	var diff []string
-	for k, v := range set {
+	unset = slices.Clone(unset)
+	for _, k := range slices.Sorted(maps.Keys(set)) {
+		v := set[k]
+		if v == nil {
+			unset = append(unset, k)
+			continue
+		}
 		old, had := cur[k]
 		if had && jsonEqual(old, v) {
 			continue
@@ -186,13 +183,13 @@ func jsonText(v interface{}) string {
 	return string(b)
 }
 
-// jsonEqual compares as JSON, so 1440 read back from the server (a float64)
-// equals 1440 given on the command line.
+// jsonEqual compares as JSON, so a number read back from the server equals the
+// same one given on the command line.
 func jsonEqual(a, b interface{}) bool { return jsonText(a) == jsonText(b) }
 
 func init() {
 	f := gatewaysConfigureCmd.Flags()
-	f.StringVar(&gwCfgSet, "set", "", `Keys to set, as a JSON object (e.g. '{"stale_after_minutes":1440}')`)
+	f.StringVar(&gwCfgSet, "set", "", `Keys to set, as a JSON object (e.g. '{"stale_after_s":86400}')`)
 	f.StringSliceVar(&gwCfgUnset, "unset", nil, "Keys to remove (comma-separated)")
 	f.IntVar(&gwCfgSite, "site", 0, "Only gateways in this site")
 	f.IntSliceVar(&gwCfgAreas, "area", nil, "Only gateways in this area (repeatable)")

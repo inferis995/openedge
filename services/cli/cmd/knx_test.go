@@ -55,6 +55,11 @@ func TestKNXTools(t *testing.T) {
 	if p, _ := lastBody["points"].([]interface{}); len(p) != 1 || lastBody["historize"] != true {
 		t.Errorf("body %v", lastBody)
 	}
+	if _, err := s.executeTool("import_knx_group_addresses", map[string]interface{}{"gateway_id": float64(7), "ets": "Address;\n1/1/1\n"}); err != nil ||
+		lastBody["ets_base64"] != "QWRkcmVzczsKMS8xLzEK" {
+		t.Errorf("an ETS export: %v, body %v", err, lastBody)
+	}
+	calls = calls[1:]
 	if _, err := s.executeTool("list_knx_bus", map[string]interface{}{"gateway_id": float64(7)}); err != nil {
 		t.Fatal(err)
 	}

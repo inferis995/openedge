@@ -1,5 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { Map as MapGL, Marker, Popup, NavigationControl, Source, Layer, type MapRef } from 'react-map-gl/maplibre';
@@ -8,21 +9,22 @@ import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { LineLayerSpecification, FillLayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { agoParts, shortTagNames } from '@/lib/format';
-import { formatTagValue } from '@/components/tags/page/tagRows';
+import { formatTagValue } from '@/components/tags/page/tagValue';
 import { predictPositions } from '@/lib/predictPosition';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useGateways } from '@/hooks/useGateways';
 import { useAreas } from '@/hooks/useAreas';
 import { useSites } from '@/hooks/useSites';
+import { past, useNotLive } from '@/hooks/useNotLive';
 import { useRealtime } from '@/hooks/useRealtime';
 import { tagsApi } from '@/api/tags';
-import type { TagValue } from '@/api/tags';
+import type { TagShadow, TagValue } from '@/api/tags';
 import type { Tag, Gateway, Area } from '@/types';
 import { gatewaysApi } from '@/api/gateways';
 import { areasApi } from '@/api/areas';
 import { parseCoords, formatCoord, searchPlace, type PlaceResult } from '@/lib/coords';
-import { AlertTriangle, ArrowDown, ArrowUp } from '@/components/icons';
+import { AlertTriangle, ArrowDown, ArrowUp, Hand } from '@/components/icons';
 import { HistoryChart } from '@/components/trend/HistoryChart';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,6 +38,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useChartTheme } from '@/hooks/useChartTheme';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { gatewayName } from '@/lib/gatewayDrivers';
+import { qualityHint } from '@/lib/quality';
 import type { StatusTone } from '@/lib/status';
 import { trendUrl } from '@/lib/trendView';
 import { cn } from '@/lib/utils';
@@ -74,28 +77,27 @@ const CLOSEST_FIT = DETAIL_ZOOM - 0.1;
 // Pill visibili prima del «+N altri».
 const MAX_PILLS = 7;
 
-// Ombra di un tag: ultimo valore noto, dal batch /tags/shadows.
-interface TagShadow {
-    tag_id: number;
-    value: TagValue;
-    quality: number;
-    ts: number;
-    source: string;
-}
-
 // Stato vivo di un tag nella vista dettaglio: valore corrente (ombre + realtime)
 // e ultimi valori visti, per la micro-freccia di tendenza.
 interface TagLive {
     value: TagValue;
     quality: number;
+    reason?: string;
     ts: number;
     history: TagValue[];
 }
 
+/** What to say beside a value: why it is not good, or that a person put it there. */
+const noteOf = (t: TFunction, live: TagLive | undefined): string | undefined =>
+    live && (live.quality !== 0 || live.reason === 'manual') ? qualityHint(t, live.quality, live.reason) : undefined;
+
 type PinState = 'online' | 'offline' | 'alarm' | 'never';
 /** A gateway switched off on purpose is not one that stopped answering. */
-const pinState = ({ enabled, connection_status: status }: Pick<Gateway, 'enabled' | 'connection_status'>): PinState =>
-    enabled !== false && (status === 'online' || status === 'offline' || status === 'alarm') ? status : 'never';
+const pinState = ({ enabled, connection_status: status }: Pick<Gateway, 'enabled' | 'connection_status'>): PinState => {
+    if (enabled === false) return 'never';
+    if (status === 'error') return 'offline'; // its driver runs, and its device does not answer
+    return status === 'online' || status === 'offline' || status === 'alarm' ? status : 'never';
+};
 const STATE_TONE: Record<PinState, StatusTone> = { online: 'good', offline: 'critical', alarm: 'critical', never: 'neutral' };
 const STATES: PinState[] = ['online', 'offline', 'alarm', 'never'];
 
@@ -222,18 +224,6 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         return () => { cancelled = true; };
     }, [areas, areasReady, gatewaysOverride, attempt]);
 
-    // Ombre iniziali di tutti i tag (valore + quality + timestamp). Le pill poi
-    // vivono di realtime: stesso canale MQTT/WS delle altre pagine, niente reload.
-    const [shadows, setShadows] = useState<TagShadow[]>([]);
-    useEffect(() => {
-        if (!selectedOrgId) return;
-        let cancelled = false;
-        tagsApi.getShadowBatch().then((s) => {
-            if (!cancelled) setShadows(s);
-        }).catch(() => { /* nessun valore: le pill mostrano '–' */ });
-        return () => { cancelled = true; };
-    }, [selectedOrgId]);
-
     // Catalogo tag dell'organizzazione: per associare gateway → tag (nome, unità).
     const [allTags, setAllTags] = useState<Tag[]>([]);
     useEffect(() => {
@@ -251,37 +241,10 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         return m;
     }, [allTags]);
 
-    // Tutti i tag_id conosciuti: il filtro del canale realtime è opzionale,
-    // senza filtro arrivano tutti e la mappa non perde un aggiornamento.
-    const allTagIds = useMemo(() => new Set(allTags.map((tg) => tg.id)), [allTags]);
-
-    // Valori realtime: mappa tag_id → { value, timestamp, quality }, aggiornata
-    // dal websocket senza reload pagina.
-    const { values: rtValues } = useRealtime(selectedOrgId ?? undefined, allTagIds.size > 0 ? allTagIds : undefined);
-
     // Vista live per tag: ombra iniziale, poi il realtime la sovrascrive.
     // history tiene gli ultimi 5 valori per la freccia di tendenza.
     const tagLive = useRef<Map<number, TagLive>>(new Map());
     const [liveVersion, bumpVersion] = useState(0);
-    useEffect(() => {
-        let changed = false;
-        // Ombre dal REST: base iniziale.
-        for (const s of shadows) {
-            const cur = tagLive.current.get(s.tag_id);
-            if (!cur) {
-                tagLive.current.set(s.tag_id, { value: s.value, quality: s.quality, ts: s.ts, history: [s.value] });
-                changed = true;
-            }
-        }
-        // Realtime: sempre più fresco delle ombre.
-        for (const [tagId, v] of rtValues) {
-            const cur = tagLive.current.get(tagId) ?? { value: null, quality: 0, ts: 0, history: [] };
-            const history = [...cur.history, v.value].slice(-5);
-            tagLive.current.set(tagId, { value: v.value, quality: v.quality, ts: v.timestamp, history });
-            changed = true;
-        }
-        if (changed) startTransition(() => bumpVersion((n) => n + 1));
-    }, [shadows, rtValues]);
 
     const mapRef = useRef<MapRef | null>(null);
     // The map answers as soon as it is made: its load event waits for the background
@@ -381,6 +344,45 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
     );
     // The selected gateway where it is drawn: a provisional one has no coordinates of its own.
     const selectedGw = selectedGwBase ? (shownGateways.find((g) => g.id === selectedGwBase.id) ?? null) : null;
+
+    // I tag di cui la mappa mostra il valore: le pill dei gateway in vista
+    // quando si è vicini, e quelli del gateway aperto.
+    const shownTagIds = useMemo(() => {
+        const shown = new Set([selectedGwId, listGwId, ...(detailMode ? visibleGateways.map((g) => g.id) : [])]);
+        return new Set(allTags.filter((tg) => shown.has(tg.gateway_id) || tg.id === openTagId).map((tg) => tg.id));
+    }, [allTags, selectedGwId, listGwId, openTagId, detailMode, visibleGateways]);
+    // L'ultimo valore noto, poi il websocket.
+    const [shadows, setShadows] = useState<TagShadow[]>([]);
+    useEffect(() => {
+        if (shownTagIds.size === 0) return;
+        let cancelled = false;
+        tagsApi.getShadows([...shownTagIds]).then((s) => {
+            if (!cancelled) setShadows(s);
+        }).catch(() => { /* nessun valore: le pill mostrano '–' */ });
+        return () => { cancelled = true; };
+    }, [shownTagIds]);
+    const { values: rtValues, connected } = useRealtime(shownTagIds.size > 0 ? selectedOrgId ?? undefined : undefined, shownTagIds);
+    // With the socket down the last values are the past: they stay, marked as uncertain.
+    const notLive = useNotLive(connected);
+    const shownLive = useMemo(() => (notLive ? new Map([...liveSnapshot].map(([id, v]) => [id, past(v)])) : liveSnapshot), [notLive, liveSnapshot]);
+    useEffect(() => {
+        let changed = false;
+        // Ombre dal REST: base iniziale.
+        for (const s of shadows) {
+            const cur = tagLive.current.get(s.tag_id);
+            if (!cur) {
+                tagLive.current.set(s.tag_id, { value: s.value, quality: s.quality, reason: s.reason, ts: s.ts, history: [s.value] });
+                changed = true;
+            }
+        }
+        // Realtime: sempre più fresco delle ombre.
+        for (const [tagId, v] of rtValues) {
+            const history = [...(tagLive.current.get(tagId)?.history ?? []), v.value].slice(-5);
+            tagLive.current.set(tagId, { value: v.value, quality: v.quality, reason: v.reason, ts: v.timestamp, history });
+            changed = true;
+        }
+        if (changed) startTransition(() => bumpVersion((n) => n + 1));
+    }, [shadows, rtValues]);
 
     // Tag di un gateway con vista live, in ordine di id.
     const liveTagsFor = (gatewayId: number, snap: Map<number, TagLive>): { tag: Tag; live: TagLive }[] => {
@@ -688,7 +690,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                         {visibleGateways.map((gw) => {
                             // An open popup needs the room, and already has the values.
                             const gwDetail = detailMode && selectedGwId === null && openTagId === null;
-                            const gwTags = gwDetail ? liveTagsFor(gw.id, liveSnapshot) : [];
+                            const gwTags = gwDetail ? liveTagsFor(gw.id, shownLive) : [];
                             const visibleTags = gwTags.slice(0, MAX_PILLS);
                             const pillNames = shortTagNames(gwTags.map(({ tag }) => ({ id: tag.id, name: tagName(tag) })));
                             const extra = gwTags.length - visibleTags.length;
@@ -770,7 +772,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                                     gateway={selectedGw}
                                     status={stateText(selectedGw)}
                                     tagsById={tagsById}
-                                    tagLive={liveSnapshot}
+                                    tagLive={shownLive}
                                     onClose={() => setSelectedGwId(null)}
                                     onOpenTag={openTagDetail}
                                     onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
@@ -799,7 +801,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                                 <TagDetailPopup
                                     tag={openTag}
                                     gateway={gatewayName(openTagGw)}
-                                    live={openTagLive}
+                                    live={notLive ? past(openTagLive) : openTagLive}
                                     onClose={() => setOpenTagId(null)}
                                     onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
                                 />
@@ -863,7 +865,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                 <GatewayListDialog
                     gateway={listGw}
                     tagsById={tagsById}
-                    tagLive={liveSnapshot}
+                    tagLive={shownLive}
                     onClose={() => setListGwId(null)}
                     onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
                 />
@@ -925,15 +927,16 @@ function Pin({ state, predicted, active, className }: { state: PinState; predict
     );
 }
 
-/** A value with its unit; when it is not to be trusted it goes grey, with the sign that says so. */
+/** A value with its unit; when it is not to be trusted it goes grey, with the sign that says so. A hand is a value a person put there. */
 function Reading({ tag, live, className }: { tag: Tag; live?: TagLive; className?: string }) {
     const { t } = useTranslation();
-    const stale = live !== undefined && live.quality !== 0;
+    const note = noteOf(t, live);
+    const Mark = live?.reason === 'manual' ? Hand : AlertTriangle;
     return (
-        <span className={cn('inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold', stale && 'text-muted-foreground', className)}
-            title={stale ? t('map.offline_no_new_data') : undefined}>
-            {stale && <AlertTriangle className="size-3.5 text-status-warning" aria-label={t('map.offline_no_new_data')} />}
-            {formatTagValue(tag, live && { value: live.value, timestamp: live.ts, quality: live.quality })}
+        <span className={cn('inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold', live && live.quality !== 0 && 'text-muted-foreground', className)}
+            title={note}>
+            {note && <Mark className="size-3.5 text-status-warning" aria-label={note} />}
+            {formatTagValue(tag, live?.value)}
             {tag.eu_unit && live?.value != null && <span className="font-normal text-muted-foreground">{tag.eu_unit}</span>}
         </span>
     );
@@ -1052,7 +1055,7 @@ function TagDetailPopup({ tag, gateway, live, onClose, onOpenTrend }: TagDetailP
         if (unit === 'h') return t('map.updated_h_ago', { n });
         return t('map.updated_d_ago', { n });
     })();
-    const bad = live.quality !== 0;
+    const note = noteOf(t, live);
     return (
         <div className="w-[min(320px,calc(100vw-3.5rem))] space-y-3 px-4 py-3 text-sm">
             <div className="pr-8">
@@ -1060,12 +1063,12 @@ function TagDetailPopup({ tag, gateway, live, onClose, onOpenTrend }: TagDetailP
                 <p className="truncate text-xs text-muted-foreground">{gateway}</p>
             </div>
             <div>
-                <p className={cn('text-3xl font-semibold leading-tight', bad && 'text-muted-foreground')}>
-                    {formatTagValue(tag, { value: live.value, timestamp: live.ts, quality: live.quality })}
+                <p className={cn('text-3xl font-semibold leading-tight', live.quality !== 0 && 'text-muted-foreground')}>
+                    {formatTagValue(tag, live.value)}
                     {tag.eu_unit && <span className="ml-1 text-base font-normal text-muted-foreground">{tag.eu_unit}</span>}
                 </p>
                 <p className="text-xs text-muted-foreground">{agoText}</p>
-                {bad && <p className="mt-1 text-xs font-medium text-status-warning">{t('map.offline_no_new_data')}</p>}
+                {note && <p className="mt-1 text-xs font-medium text-status-warning">{note}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => { onOpenTrend([tag.id]); onClose(); }}>{t('map.open_trend')}</Button>

@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -15,63 +17,10 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
-	"github.com/ralph/industrial-edge-middleware/internal/dnp3"
-	"github.com/ralph/industrial-edge-middleware/internal/enip"
-	"github.com/ralph/industrial-edge-middleware/internal/iec104"
-	"github.com/ralph/industrial-edge-middleware/internal/knx"
-	"github.com/ralph/industrial-edge-middleware/internal/mbus"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
-	"github.com/ralph/industrial-edge-middleware/internal/snmp"
-	"github.com/ralph/industrial-edge-middleware/internal/wmbus"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
-
-// validateDriverConfig checks a connection_config a driver would refuse, so
-// the mistake is reported when the gateway is saved rather than in a driver
-// log nobody reads.
-func validateDriverConfig(driverType string, cfg models.ConnectionConfig) error {
-	if strings.EqualFold(driverType, "BACNET_IP") {
-		if _, err := bacnet.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
-			return fmt.Errorf("BACnet connection_config: %w", err)
-		}
-	}
-	if strings.EqualFold(driverType, "KNX_IP") {
-		if _, err := knx.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
-			return fmt.Errorf("KNX connection_config: %w", err)
-		}
-	}
-	if strings.EqualFold(driverType, "MBUS") {
-		if _, err := mbus.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
-			return fmt.Errorf("M-Bus connection_config: %w", err)
-		}
-	}
-	if strings.EqualFold(driverType, "SNMP") {
-		if _, err := snmp.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
-			return fmt.Errorf("SNMP connection_config: %w", err)
-		}
-	}
-	if strings.EqualFold(driverType, "ETHERNET_IP") {
-		if _, err := enip.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
-			return fmt.Errorf("EtherNet/IP connection_config: %w", err)
-		}
-	}
-	if strings.EqualFold(driverType, "WMBUS") {
-		if _, err := wmbus.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
-			return fmt.Errorf("wireless M-Bus connection_config: %w", err)
-		}
-	}
-	if strings.EqualFold(driverType, "IEC_104") {
-		if _, err := iec104.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
-			return fmt.Errorf("IEC 104 connection_config: %w", err)
-		}
-	}
-	if strings.EqualFold(driverType, "DNP3") {
-		if _, err := dnp3.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
-			return fmt.Errorf("DNP3 connection_config: %w", err)
-		}
-	}
-	return nil
-}
 
 // BACnetHandler serves the BACnet network catalog of a gateway:
 //
@@ -411,13 +360,29 @@ func (h *BACnetHandler) Import(c *gin.Context) {
 		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
-	created, skipped, err := h.createTags(ctx, id, wanted, req.Historize == nil || *req.Historize)
+	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error(), "created": created})
+		tagError(c, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	user, _ := middleware.GetUsername(c)
+	if err = tagstore.As(ctx, tx, user, changeSource(c)); err != nil {
+		tagError(c, err)
+		return
+	}
+	created, skipped, err := createBACnetTags(ctx, tx, id, wanted, h.existingPoints(ctx, id), req.Historize == nil || *req.Historize)
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		tagError(c, err)
 		return
 	}
 	if created > 0 && h.mqtt != nil {
-		_ = h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", id), "reload")
+		if err := h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", id), "reload"); err != nil {
+			log.Printf("[BACNET] tags saved, but gateway %d was not told to reload: %v", id, err)
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"created": created, "skipped": skipped,
 		"message": fmt.Sprintf("%d tag(s) created, %d already existed", created, skipped)})
@@ -479,33 +444,31 @@ func (h *BACnetHandler) wantedPoints(ctx context.Context, gw int, req *BACnetImp
 	return wanted, http.StatusOK, nil
 }
 
-// createTags inserts a tag per point that is not one yet.
-func (h *BACnetHandler) createTags(ctx context.Context, gw int, wanted []wantedPoint, historize bool) (created, skipped int, err error) {
-	existing := h.existingPoints(ctx, gw)
-	var order float64
-	_ = h.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order), 0) FROM tags WHERE gateway_id = $1`, gw).Scan(&order)
+// createBACnetTags makes a tag of each point that is not one yet. A name another
+// tag has is common in a building, where every air handling unit has a TSu:
+// the point's address goes after it. One that somebody typed is refused.
+func createBACnetTags(ctx context.Context, tx *sql.Tx, gw int, wanted []wantedPoint, existing map[string]bool, historize bool) (created, skipped int, err error) {
 	for i := range wanted {
-		w := &wanted[i]
-		if existing[w.obj.Code] {
+		o, alias := &wanted[i].obj, strings.TrimSpace(wanted[i].alias)
+		if existing[o.Code] {
 			skipped++
 			continue
 		}
-		alias := strings.TrimSpace(w.alias)
-		if alias == "" {
-			alias = w.obj.Name
+		t := models.NewTag(gw, o.Code, cmp.Or(alias, truncateAlias(o.Name), o.Code), o.DataType)
+		t.Historize, t.EuUnit, t.ValueLabels = historize, o.UnitSymbol, o.StateTexts
+		var invalid tagstore.InvalidError
+		if err = tagstore.Insert(ctx, tx, &t); errors.As(err, &invalid) && alias == "" {
+			name := []rune(o.Name)
+			t.Alias = strings.TrimSpace(string(name[:min(len(name), 60)]) + " " + o.Code)
+			err = tagstore.Insert(ctx, tx, &t)
 		}
-		if alias == "" {
-			alias = w.obj.Code
+		if errors.As(err, &invalid) {
+			return 0, 0, tagstore.InvalidError{Err: fmt.Errorf("%s: %w", o.Code, invalid)}
 		}
-		order++
-		if _, err = h.db.ExecContext(ctx, `
-			INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order, eu_unit, value_labels)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			gw, w.obj.Code, truncateAlias(alias), w.obj.DataType, historize, order, w.obj.UnitSymbol, w.obj.StateTexts); err != nil {
-			log.Printf("[BACNET] import %s: %v", w.obj.Code, err)
-			return created, skipped, fmt.Errorf("failed to create tag %s", w.obj.Code)
+		if err != nil {
+			return 0, 0, err
 		}
-		existing[w.obj.Code] = true
+		existing[o.Code] = true
 		created++
 	}
 	return created, skipped, nil

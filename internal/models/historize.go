@@ -2,7 +2,6 @@ package models
 
 import (
 	"encoding/json"
-	"errors"
 	"math"
 )
 
@@ -76,18 +75,18 @@ func (o OptionalInt) MarshalJSON() ([]byte, error) { return json.Marshal(o.Value
 func CheckHistorizing(mode *string, deadband *float64, minIntervalMs, maxIntervalS *int, trendLine *string) error {
 	switch {
 	case mode != nil && !ValidHistorizeMode(*mode):
-		return errors.New("the storage mode must be change, all or interval")
+		return BadField("historize_mode", FieldBadChoice, "the storage mode must be change, all or interval")
 	case deadband != nil && (*deadband < 0 || math.IsNaN(*deadband) || math.IsInf(*deadband, 0)):
-		return errors.New("the deadband must be 0 or more")
+		return BadField("historize_deadband", FieldNegative, "the deadband must be 0 or more")
 	case minIntervalMs != nil && (*minIntervalMs < 0 || *minIntervalMs > MaxHistorizeMinIntervalMs):
-		return errors.New("the shortest interval must be between 0 and 86400000 ms (a day)")
+		return OutOfRange("historize_min_interval_ms", 0, MaxHistorizeMinIntervalMs, "the shortest interval must be between 0 and 86400000 ms (a day)")
 	case maxIntervalS != nil && (*maxIntervalS < 0 || *maxIntervalS > MaxHistorizeMaxIntervalS):
-		return errors.New("the longest interval must be null, or between 0 and 31536000 s (a year)")
+		return OutOfRange("historize_max_interval_s", 0, MaxHistorizeMaxIntervalS, "the longest interval must be null, or between 0 and 31536000 s (a year)")
 	case trendLine != nil && !ValidTrendLine(*trendLine):
-		return errors.New("trend_line must be auto, linear or step")
+		return BadField("trend_line", FieldBadChoice, "trend_line must be auto, linear or step")
 	}
 	return nil
 }
 
 // ErrIntervalWithoutLength is for a tag stored at an interval that has none.
-var ErrIntervalWithoutLength = errors.New("storing at an interval needs the interval: the shortest time between two readings")
+var ErrIntervalWithoutLength = BadField("historize_min_interval_ms", FieldRequired, "storing at an interval needs the interval: the shortest time between two readings")

@@ -22,6 +22,12 @@ export interface WmbusMeter {
   imported: number[];
 }
 
+/** A meter's AES key as the server wants it, 32 hexadecimal digits, however it was written; null when it is not one. */
+export function normalizeWmbusKey(s: string): string | null {
+  const key = s.replace(/[\s:-]/g, '').toUpperCase();
+  return /^[0-9A-F]{32}$/.test(key) ? key : null;
+}
+
 export const wmbusApi = {
   meters: (gatewayId: number) =>
     apiClient.get<{ meters: WmbusMeter[]; keys_storable: boolean }>(`/gateways/${gatewayId}/wmbus/meters`).then(r => r.data),

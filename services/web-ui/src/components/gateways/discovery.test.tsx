@@ -22,7 +22,10 @@ const asAdmin = (admin: boolean) => useAuthStore.setState({ isAdmin: () => admin
 
 const meter: MbusMeter = {
     address: '11', primary: 11, secondary: '67120045', manufacturer: 'KAM', version: 1, medium: 7, medium_name: 'water', read_at: null, imported: [0],
-    records: [0, 1].map((index) => ({ index, quantity: 'volume', description: 'Volume', unit: 'm³', value: 12.5, function: 'instantaneous', storage: index, tariff: 0, subunit: 0, data_type: 'REAL' })),
+    records: [
+        { index: 0, key: '0413', quantity: 'volume', description: 'Volume', unit: 'm³', value: 12.5, function: 'instantaneous', storage: 0, tariff: 0, subunit: 0, data_type: 'REAL' },
+        { index: 1, key: '4413', quantity: 'volume', description: 'Volume', unit: 'm³', value: null, error: 'the value is not a number', function: 'instantaneous', storage: 1, tariff: 0, subunit: 0, data_type: 'REAL' },
+    ],
 };
 
 describe('discovery panel', () => {
@@ -43,6 +46,9 @@ describe('discovery panel', () => {
         show(<MbusPanel {...panel} />);
         fireEvent.click(await screen.findByRole('button', { name: /67120045/ }));
         expect(screen.getAllByText('Already a tag')).toHaveLength(1);
+        // The header of each record, and why one has no value.
+        expect(screen.getByText('0413')).toBeTruthy();
+        expect(screen.getByText('the value is not a number')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Create tag: Volume, 11/1' }));
         await waitFor(() => expect(imported).toHaveBeenCalledWith(5, { points: [{ address: '11', record: 1 }] }));
         expect(await screen.findByText('1 tag created.')).toBeTruthy();
@@ -63,18 +69,25 @@ describe('discovery panel', () => {
         expect(within(await screen.findByRole('alert')).getByText('boom')).toBeTruthy();
     });
 
-    it('imports the LoRaWAN fields left selected, never one that is a tag already', async () => {
+    it('imports the LoRaWAN fields left selected with the type that suits them, never one that is a tag already', async () => {
         const device: LoRaWANDevice = {
             id: 1, device_id: 'th-01', dev_eui: 'A8', last_seen: new Date().toISOString(), last_rssi: -80, last_snr: 7, last_f_port: 2, uplink_count: 3,
-            available_fields: { temperature: '18.4', humidity: '52', battery: '3.6' }, existing_tags: ['th-01/temperature'],
+            available_fields: { '@rssi': '-80', '@f_cnt': '12', temperature: '18.4', open: 'true', battery: '3.6' },
+            field_types: { '@rssi': 'REAL', '@f_cnt': 'UDINT', temperature: 'REAL', open: 'BOOL', battery: 'REAL' }, existing_tags: ['th-01/temperature'],
         };
         vi.spyOn(lorawanApi, 'listDevices').mockResolvedValue([device]);
-        const imported = vi.spyOn(lorawanApi, 'importTags').mockResolvedValue({ created: 1, skipped: 0, message: '' });
+        const imported = vi.spyOn(lorawanApi, 'importTags').mockResolvedValue({ created: 2, skipped: 0 });
         show(<LoRaWANDevicesPanel {...panel} />);
         fireEvent.click(await screen.findByRole('checkbox', { name: 'battery' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Import 1 tag' }));
+        // What is about the radio is there, explained, for who wants it.
+        expect(screen.getByText('Signal strength, dBm')).toBeTruthy();
+        fireEvent.click(screen.getByRole('checkbox', { name: /@f_cnt/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Import 2 tags' }));
         await waitFor(() => expect(imported).toHaveBeenCalledWith(5, [
-            { device_id: 'th-01', fields: [{ name: 'humidity', alias: 'th-01 humidity', data_type: 'REAL', historize: true }] },
+            { device_id: 'th-01', fields: [
+                { name: 'open', alias: 'th-01 open', data_type: 'BOOL', historize: true },
+                { name: '@f_cnt', alias: 'th-01 f_cnt', data_type: 'UDINT', historize: true },
+            ] },
         ]));
     });
 

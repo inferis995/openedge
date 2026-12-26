@@ -8,6 +8,10 @@ import (
 // AuditGenesisHash is the prev_hash of the first record of every chain.
 const AuditGenesisHash = "0000000000000000000000000000000000000000000000000000000000000000"
 
+// LegalHoldCode is the SQLSTATE of the refusal to delete a tag whose history is
+// under a legal hold; the message says which tag and which hold.
+const LegalHoldCode = "OEHLD"
+
 // MigrateCompliance makes audit_logs a tamper-evident trail and creates the
 // tables of the Compliance pack (docs/modules/COMPLIANCE.md). Idempotent: run at
 // every start from runAutoMigrations.
@@ -264,6 +268,32 @@ var complianceTables = []string{
 		released_by TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_legal_holds_org ON legal_holds (org_id) WHERE released_at IS NULL`,
+	// A tag's history goes with the tag. While a legal hold covers any of it the
+	// tag cannot be deleted, alone or with its gateway, area, site or
+	// organization, whoever asks. tag_legal_hold is the name of that hold.
+	`CREATE OR REPLACE FUNCTION tag_legal_hold(tag INT, gateway INT) RETURNS TEXT LANGUAGE plpgsql STABLE AS $$ BEGIN
+		RETURN (SELECT h.name FROM legal_holds h
+		WHERE h.released_at IS NULL AND h.data_class IN ('history', 'all')
+		  AND CASE WHEN cardinality(h.tag_ids) > 0 THEN tag = ANY(h.tag_ids)
+			ELSE h.org_id = (SELECT s.org_id FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id WHERE g.id = gateway) END
+		  AND EXISTS (SELECT 1 FROM tag_history v WHERE v.tag_id = tag
+			AND v.time >= COALESCE(h.from_time, '-infinity') AND v.time <= COALESCE(h.to_time, 'infinity'))
+		ORDER BY h.id LIMIT 1);
+	END $$`,
+	`CREATE OR REPLACE FUNCTION tag_under_legal_hold() RETURNS trigger LANGUAGE plpgsql AS $$
+	DECLARE hold TEXT := tag_legal_hold(OLD.id, OLD.gateway_id);
+	BEGIN
+		IF hold IS NOT NULL THEN
+			RAISE EXCEPTION 'the history of "%" is under the legal hold "%": release it before deleting the tag', OLD.alias, hold
+				USING ERRCODE = '` + LegalHoldCode + `', DETAIL = hold;
+		END IF;
+		RETURN OLD;
+	END $$`,
+	`DO $$ BEGIN
+		IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'tag_under_legal_hold' AND tgrelid = 'tags'::regclass) THEN
+			CREATE TRIGGER tag_under_legal_hold BEFORE DELETE ON tags FOR EACH ROW EXECUTE FUNCTION tag_under_legal_hold();
+		END IF;
+	END $$`,
 	`CREATE TABLE IF NOT EXISTS compliance_archives (
 		id           BIGSERIAL PRIMARY KEY,
 		org_id       INT NOT NULL,

@@ -4,29 +4,30 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	_ "github.com/lib/pq"
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
-	edb "github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/dbtest"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/opcua"
 	"github.com/ralph/industrial-edge-middleware/internal/protocolserver"
+	"github.com/ralph/industrial-edge-middleware/internal/redistest"
 )
 
-// The whole service against a real database and Redis: OPENEDGE_TEST_DSN
-// (Postgres) and OPENEDGE_TEST_REDIS (host:port). The configuration an
+// The whole service against a real database (OPENEDGE_TEST_DSN) and a
+// redis-server of its own. The configuration an
 // administrator saved starts a BACnet device and an OPC UA endpoint for the
 // organization; their values are Redis's; their writes reach core-api's
 // endpoint (a stand-in here) as write requests.
@@ -50,65 +51,122 @@ func freePort(t *testing.T, network string) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
+// testDB is the real schema with an organization and its setpoint.
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("OPENEDGE_TEST_DSN")
-	if dsn == "" || os.Getenv("OPENEDGE_TEST_REDIS") == "" {
-		t.Skip("OPENEDGE_TEST_DSN and OPENEDGE_TEST_REDIS not set")
-	}
-	ctx := context.Background()
-	admin, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := fmt.Sprintf("psvc_test_%d", time.Now().UnixNano())
-	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`)
-		_ = admin.Close()
-	})
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	db, err := sql.Open("postgres", dsn+sep+"search_path="+schema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := dbtest.Open(t)
 	for _, q := range []string{
-		`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
-		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
-		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
-		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT, connection_config JSONB)`,
-		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
-			code VARCHAR(500) NOT NULL, alias VARCHAR(100) NOT NULL, data_type VARCHAR(20) NOT NULL,
-			historize BOOLEAN DEFAULT FALSE, historize_deadband FLOAT DEFAULT 0, historize_mode TEXT DEFAULT 'change', historize_min_interval_ms INT DEFAULT 0,
-			historize_max_interval_s INT, trend_line TEXT DEFAULT 'auto', scaling_enabled BOOLEAN NOT NULL DEFAULT false,
-			scaling_eu_min DOUBLE PRECISION NOT NULL DEFAULT 0, scaling_eu_max DOUBLE PRECISION NOT NULL DEFAULT 100,
-			eu_unit TEXT NOT NULL DEFAULT '', eu_decimals INT NOT NULL DEFAULT 1, value_labels JSONB)`,
-		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-			area_id INT, line TEXT NOT NULL DEFAULT '', equipment_type TEXT NOT NULL DEFAULT '')`,
-		`CREATE TABLE asset_tags (asset_id INT NOT NULL, tag_id INT NOT NULL, PRIMARY KEY (asset_id, tag_id))`,
-		`CREATE TABLE uns_topic_pins (tag_id INT PRIMARY KEY, topic TEXT NOT NULL)`,
+		`TRUNCATE organizations RESTART IDENTITY CASCADE`,
 		`INSERT INTO organizations (name) VALUES ('Acme')`,
 		`INSERT INTO sites (org_id, name) VALUES (1, 'HQ')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'Plant room')`,
 		`INSERT INTO gateways (area_id, name, driver_type, connection_config) VALUES (1, 'AHU1', 'MODBUS_TCP', '{}')`,
 		`INSERT INTO tags (gateway_id, code, alias, data_type, eu_unit) VALUES (1, '40001', 'Supply setpoint', 'REAL', '°C')`,
+		`INSERT INTO eng_points (tag_id, org_id, writable) VALUES (1, 1, true)`,
 	} {
-		if _, err = db.ExecContext(ctx, q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	edb.MigrateEngineering(ctx, db)
-	edb.MigrateProtocolServers(ctx, db)
-	if _, err = db.ExecContext(ctx, `INSERT INTO eng_points (tag_id, org_id, writable) VALUES (1, 1, true)`); err != nil {
+	return db
+}
+
+func testRedis(t *testing.T) (*redistest.Server, *goredis.Client) {
+	t.Helper()
+	srv := redistest.Start(t)
+	rdb := goredis.NewClient(&goredis.Options{Addr: fmt.Sprintf("127.0.0.1:%d", srv.Port), MaxRetries: -1})
+	t.Cleanup(func() { _ = rdb.Close() })
+	return srv, rdb
+}
+
+// What the clients read is what the platform knows now: whole numbers with
+// all their digits, nothing where there is no value, and nothing good while
+// Redis cannot be asked.
+func TestTheValuesServed(t *testing.T) {
+	srv, rdb := testRedis(t)
+	ctx := t.Context()
+	put := func(raw string) {
+		t.Helper()
+		if err := rdb.MSet(ctx, "realtime:1", raw, "realtime:2", `{"v":true,"ts":5,"q":0}`).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	analog, binary := bacnet.ObjectID{Type: bacnet.ObjectAnalogValue, Instance: 1}, bacnet.ObjectID{Type: bacnet.ObjectBinaryValue, Instance: 1}
+	o := &orgServers{points: []protocolserver.Point{{TagID: 1}, {TagID: 2}}, values: map[int]models.TagPayload{}, polled: time.Now()}
+	o.byObject = map[bacnet.ObjectID]*protocolserver.Point{analog: &o.points[0], binary: &o.points[1]}
+	m := &manager{rdb: rdb}
+	ua, ba := &opcuaBackend{o: o}, &bacnetBackend{o: o}
+
+	put(`{"v":9007199254740993,"ts":4,"q":0}`)
+	if err := m.pollOrg(ctx, o); err != nil {
 		t.Fatal(err)
 	}
-	return db
+	if v := ua.Value(1); v.V != int64(9007199254740993) || v.Quality != 0 || !v.OK || v.At.UnixMilli() != 4 {
+		t.Errorf("OPC UA: %+v", v)
+	}
+	put(`{"v":18446744073709551615,"ts":4,"q":0}`) // the same time, another value
+	if err := m.pollOrg(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	if v := ua.Value(1); v.V != uint64(18446744073709551615) {
+		t.Errorf("OPC UA: %+v", v)
+	}
+	if v, good, ok := ba.PresentValue(analog); v != 18446744073709551615 || !good || !ok {
+		t.Errorf("BACnet: %v %v %v", v, good, ok)
+	}
+	if v, good, ok := ba.PresentValue(binary); v != 1 || !good || !ok {
+		t.Errorf("BACnet, a boolean: %v %v %v", v, good, ok)
+	}
+
+	// A restart of Redis is not a fault of the plant; Redis away is.
+	srv.Stop()
+	if err := m.pollOrg(ctx, o); err == nil {
+		t.Fatal("read from a Redis that is off")
+	}
+	if v := ua.Value(1); v.Quality != 0 {
+		t.Errorf("bad at once: %+v", v)
+	}
+	o.polled = time.Now().Add(-lostAfter - time.Second)
+	_ = m.pollOrg(ctx, o)
+	if v := ua.Value(1); v.Quality != models.QualityBad || !v.OK || v.At.UnixMilli() != 4 {
+		t.Errorf("still good after %s without Redis: %+v", lostAfter, v)
+	}
+	if _, good, ok := ba.PresentValue(analog); good || !ok {
+		t.Error("BACnet: still good without Redis")
+	}
+
+	// Back, with one value of the two.
+	srv.Run(t)
+	put(`{"v":7,"ts":4,"q":0}`)
+	rdb.Del(ctx, "realtime:2")
+	if err := m.pollOrg(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	if v := ua.Value(1); v.V != 7.0 || v.Quality != 0 {
+		t.Errorf("after Redis is back: %+v", v)
+	}
+	if v := ua.Value(2); v.OK {
+		t.Errorf("a value the platform does not have: %+v", v)
+	}
+}
+
+// Only core-api knows what became of a write, and says so.
+func TestAWriteNobodyConfirmed(t *testing.T) {
+	status := http.StatusGatewayTimeout
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"error":"the pump does not answer"}`))
+	}))
+	defer srv.Close()
+	c := &writeClient{url: srv.URL, token: coreToken, http: srv.Client()}
+	req := &protocolserver.WriteRequest{OrgID: 1, TagID: 1, Value: 1.0}
+	if err := c.write(t.Context(), req); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "the pump does not answer") {
+		t.Errorf("not confirmed: %v", err)
+	}
+	status = http.StatusConflict
+	if err := c.write(t.Context(), req); err == nil || errors.Is(err, context.DeadlineExceeded) || err.Error() != "the pump does not answer" {
+		t.Errorf("refused: %v", err)
+	}
 }
 
 func TestServiceEndToEnd(t *testing.T) {
@@ -117,12 +175,10 @@ func TestServiceEndToEnd(t *testing.T) {
 	defer cancel()
 	s := configure(t, db)
 
-	rdb := goredis.NewClient(&goredis.Options{Addr: os.Getenv("OPENEDGE_TEST_REDIS")})
-	defer rdb.Close()
+	_, rdb := testRedis(t)
 	if err := rdb.Set(ctx, "realtime:1", fmt.Sprintf(`{"v":21.5,"ts":%d,"q":0}`, time.Now().UnixMilli()), time.Minute).Err(); err != nil {
 		t.Fatal(err)
 	}
-	defer rdb.Del(context.Background(), "realtime:1", protocolserver.StatusKey(1))
 
 	core := &fakeCore{}
 	srv := httptest.NewServer(core)
@@ -242,22 +298,29 @@ func e2eOPCUA(t *testing.T, db *sql.DB, m *manager, s *protocolserver.Settings) 
 	cfg := opcua.Config{Endpoint: fmt.Sprintf("opc.tcp://127.0.0.1:%d", s.OPCUAPort), SecurityMode: opcua.ModeSignAndEncrypt,
 		SecurityPolicy: "Basic256Sha256", AuthMode: "Username", Username: "bms", Password: "a-long-bms-password",
 		Identity: id, ApplicationURI: opcua.ApplicationURI("bms"), Timeout: 10 * time.Second}
-	if cerr := opcua.NewClient(cfg).Connect(); cerr == nil {
+	if _, cerr := opcua.Connect(t.Context(), &cfg); cerr == nil {
 		t.Fatal("an untrusted client connected")
 	}
 	if derr := protocolserver.DecideClientCert(context.Background(), db, 1, id.Thumbprint(), "trusted", "admin"); derr != nil {
 		t.Fatal(derr)
 	}
-	ua := opcua.NewClient(cfg)
-	if cerr := ua.Connect(); cerr != nil {
-		t.Fatal(cerr)
+	ua, err := opcua.Connect(t.Context(), &cfg)
+	if err != nil {
+		t.Fatal(err)
 	}
-	defer ua.Disconnect()
-	v, q, _, err := ua.ReadValueAt(m.orgs[1].opcua.NodeID(1))
-	if err != nil || v != 21.5 || q != 0 {
-		t.Errorf("OPC UA read %v q=%d %v", v, q, err)
+	defer ua.Close()
+	address, err := opcua.ParseAddress(m.orgs[1].opcua.NodeID(1))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if werr := ua.WriteValue(m.orgs[1].opcua.NodeID(1), 23.0, "REAL"); werr == nil {
+	points, err := ua.Resolve(t.Context(), []opcua.Address{address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := ua.Read(t.Context(), points, 0); err != nil || v[0].Value != 21.5 || v[0].Quality != 0 {
+		t.Errorf("OPC UA read %+v %v", v, err)
+	}
+	if _, err := ua.Write(t.Context(), points[0], 23.0); err == nil {
 		t.Error("an OPC UA write went through with OPC UA writes off")
 	}
 }

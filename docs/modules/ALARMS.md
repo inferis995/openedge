@@ -283,8 +283,7 @@ Ogni transizione viene pubblicata:
 
 - sul **WebSocket** in tempo reale (`/api/ws/realtime`), accanto ai valori
   dei tag, come `{"kind": "alarm", …}` con il payload sotto (la console si
-  ricarica alla sua ricezione; un messaggio con un `kind` non è mai un valore
-  di tag);
+  ricarica alla sua ricezione; i valori hanno `kind` `values`);
 - sullo **Unified Namespace**, `…/{machine}/_events/alarm`, non retained. Il
   payload mantiene tutti i campi che aveva (`event_id, tag_id, measure,
   status, previous, alarm_type, severity, message, value, threshold, by,

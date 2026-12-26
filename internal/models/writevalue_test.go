@@ -36,19 +36,6 @@ func TestNormalizeWriteValue(t *testing.T) {
 	}
 }
 
-func TestDriverWrites(t *testing.T) {
-	for _, d := range []string{"S7", "MODBUS_TCP", "MQTT", "OPC_UA", "opc_ua"} {
-		if !DriverWrites(d) {
-			t.Errorf("%s should write", d)
-		}
-	}
-	for _, d := range []string{"LORAWAN", "REDIS", ""} {
-		if DriverWrites(d) {
-			t.Errorf("%s does not write", d)
-		}
-	}
-}
-
 func TestSameValue(t *testing.T) {
 	same := []struct {
 		w, r interface{}
@@ -57,6 +44,7 @@ func TestSameValue(t *testing.T) {
 		{true, true, "BOOL"}, {1.0, true, "BOOL"}, {false, uint16(0), "BOOL"},
 		{42.0, int16(42), "INT"}, {-70000.0, int32(-70000), "DINT"},
 		{3.25, float32(3.25), "REAL"}, {0.1, float32(0.1), "REAL"}, {7.75, 7.75, "REAL"},
+		{0.0, 0.0, "REAL"}, {2e-7, float32(2e-7), "REAL"}, {1e-13, 1e-13, "LREAL"},
 	}
 	for _, c := range same {
 		if !SameValue(c.w, c.r, c.typ) {
@@ -68,6 +56,7 @@ func TestSameValue(t *testing.T) {
 		typ  string
 	}{
 		{true, false, "BOOL"}, {42.0, int16(41), "INT"}, {3.25, float32(3.5), "REAL"}, {1.0, nil, "INT"},
+		{2e-7, float32(9e-7), "REAL"}, {5e-7, 0.0, "REAL"}, {1e-13, 0.0, "LREAL"},
 	}
 	for _, c := range diff {
 		if SameValue(c.w, c.r, c.typ) {

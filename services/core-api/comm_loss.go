@@ -9,8 +9,12 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 )
+
+// The comm_loss rules, judged from what core-api hears.
 
 const commLossEvery = 5 * time.Minute
 
@@ -21,7 +25,7 @@ func startCommLossSweep(db *sql.DB, rc *redis.Client) {
 	sweep := &alarms.CommLossSweep{
 		DB: db,
 		Heard: func(tagID int) (time.Time, bool) {
-			at := lastHeard(rc, []int64{int64(tagID)}, time.Now())
+			at := lastHeard(rc, tagID)
 			return at, !at.IsZero()
 		},
 		Listening: plant.from,
@@ -37,4 +41,19 @@ func startCommLossSweep(db *sql.DB, rc *redis.Client) {
 		},
 	}
 	sweep.Start(context.Background(), commLossEvery)
+}
+
+// lastHeard is when the last good reading of a tag came: when it arrived, or,
+// from before this process and in the modes in which only the historian sees
+// the values, the time the live value carries. Zero when nobody knows.
+func lastHeard(rc *redis.Client, tag int) time.Time {
+	a, _ := goodArrivals.Get(tag)
+	if rc == nil {
+		return a.At
+	}
+	v, ok := livevalue.One(rc, tag)
+	if at := time.UnixMilli(v.Timestamp); ok && v.Timestamp > 0 && v.Quality == models.QualityGood && v.Reason != models.ReasonManual && at.After(a.At) {
+		return at
+	}
+	return a.At
 }

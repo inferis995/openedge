@@ -111,7 +111,7 @@ func TestDriversHaveTheRightsTheyUse(t *testing.T) {
 	t.Cleanup(func() { mustExec(t, owner, `DROP OWNED BY `+role+`; DROP ROLE `+role) })
 
 	uses := driverStatements(t)
-	for _, want := range []string{"SELECT tags", "INSERT alarm_events", "UPDATE snmp_objects", "DELETE enip_tags", "INSERT audit_logs"} {
+	for _, want := range []string{"SELECT tags", "INSERT alarm_events", "INSERT snmp_objects", "DELETE enip_tags", "INSERT audit_logs"} {
 		if !slices.Contains(uses, want) {
 			t.Errorf("the search for statements does not find %s", want)
 		}
@@ -149,7 +149,8 @@ func driverStatements(t *testing.T) []string {
 	}
 	dirs = slices.DeleteFunc(dirs, func(d string) bool { return strings.HasSuffix(d, "driver-manager") })
 	// Work of core-api and of the historian in packages the drivers share.
-	notTheirs := []string{root + "internal/uns/sync.go", root + "internal/gatewayhealth/watcher.go"}
+	notTheirs := []string{root + "internal/uns/sync.go", root + "internal/gatewayhealth/watcher.go",
+		root + "internal/tagstore/batch.go", root + "internal/tagstore/change.go", root + "internal/tagstore/history.go", root + "internal/tagstore/remove.go", root + "internal/tagstore/usage.go"}
 	uses := map[string]bool{}
 	for i := 0; i < len(dirs); i++ {
 		files, err := filepath.Glob(dirs[i] + "/*.go")

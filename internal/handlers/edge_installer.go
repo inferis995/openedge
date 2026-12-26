@@ -382,6 +382,9 @@ try_private false
 topic uns/# out 1
 topic sys/alarms/# out 1
 topic sys/health/# out 1
+# What each driver says of itself: how long it reads for, which tags have
+# problems and why (the diagnostics page).
+topic sys/edge/# out 1
 topic spBv1.0/# out 1
 # The driver's answer to a write, which the web UI and recipe loads wait for.
 topic cmd/write/result/+ out 1
@@ -522,8 +525,8 @@ services:
       # The box's broker knows only this login, not the organizations' on the
       # server: the drivers it starts use it too.
       DRIVER_MQTT_CREDENTIALS: platform
-      # A box encrypts nothing its drivers must read: they keep their OPC UA
-      # client keys in the box's own database, in PEM.
+      # A box encrypts nothing its drivers must read: the key would lie next to
+      # the database it opens.
       ENCRYPTION_KEY: ""
       LOG_FORMAT: ${LOG_FORMAT:-json}
       # Where the drivers this box starts come from. Without them the manager

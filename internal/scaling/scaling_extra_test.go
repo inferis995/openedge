@@ -1,7 +1,6 @@
 package scaling
 
-// Additional edge-case tests for scaling.Apply and scaling.toFloat64.
-// Uses the internal package (white-box) so we can call toFloat64 directly.
+// Additional edge-case tests for scaling.Apply.
 
 import (
 	"math"
@@ -148,58 +147,13 @@ func TestApply_LargeValues(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// toFloat64 — internal helper (white-box, same package)
+// Apply — inversion does not depend on the numeric conversion
 // ---------------------------------------------------------------------------
 
-func TestToFloat64_Int(t *testing.T) {
-	r := toFloat64(int(10))
-	if r == nil || *r != 10.0 {
-		t.Errorf("toFloat64(int) = %v", r)
-	}
-}
-
-func TestToFloat64_Uint(t *testing.T) {
-	r := toFloat64(uint(255))
-	if r == nil || *r != 255.0 {
-		t.Errorf("toFloat64(uint) = %v", r)
-	}
-}
-
-func TestToFloat64_Uint64(t *testing.T) {
-	r := toFloat64(uint64(1024))
-	if r == nil || *r != 1024.0 {
-		t.Errorf("toFloat64(uint64) = %v", r)
-	}
-}
-
-func TestToFloat64_String_ReturnsNil(t *testing.T) {
-	if r := toFloat64("42"); r != nil {
-		t.Errorf("toFloat64(string) should be nil, got %v", r)
-	}
-}
-
-func TestToFloat64_Bool_ReturnsNil(t *testing.T) {
-	// bool is handled by Apply before toFloat64 is called, but toFloat64
-	// itself should return nil for bool.
-	if r := toFloat64(true); r != nil {
-		t.Errorf("toFloat64(bool) should be nil, got %v", r)
-	}
-}
-
-func TestToFloat64_Nil_ReturnsNil(t *testing.T) {
-	if r := toFloat64(nil); r != nil {
-		t.Errorf("toFloat64(nil) should be nil, got %v", r)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Apply — bool with Enabled=false (no inversion)
-// ---------------------------------------------------------------------------
-
-func TestApply_Bool_Disabled(t *testing.T) {
+func TestApply_Bool_InvertWithoutScaling(t *testing.T) {
 	cfg := Config{Enabled: false, Invert: true}
-	if got := Apply(true, cfg); got != true {
-		t.Errorf("disabled: bool true should pass through, got %v", got)
+	if got := Apply(true, cfg); got != false {
+		t.Errorf("an inverted contact reads %v for true: the inversion was tied to a conversion a BOOL does not have", got)
 	}
 }
 

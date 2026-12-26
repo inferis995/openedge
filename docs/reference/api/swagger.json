@@ -1127,9 +1127,120 @@
                 }
             }
         },
+        "/api/gateways/{id}/copy": {
+            "post": {
+                "description": "A second gateway like the first, for a machine like the first: its connection, its tags with all their configuration, and their alarms, all or nothing. The request says what differs",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "gateways"
+                ],
+                "summary": "Copy a gateway",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Gateway ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What differs",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.CopyGatewayRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.CopyGatewayResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "The copy would not work: the reason",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Gateway or area not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/gateways/{id}/diagnostics": {
+            "get": {
+                "description": "What the driver of the gateway reports: whether the device answers and since when, how long the readings take at each scan rate, the tags by quality, the tags that are not good and why, the writes, and what waits for the broker.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "gateways"
+                ],
+                "summary": "Diagnostics of a gateway",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Gateway ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.GatewayDiagnostics"
+                        }
+                    },
+                    "404": {
+                        "description": "Gateway not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/gateways/{id}/test": {
             "post": {
-                "description": "Test TCP connection to the gateway",
+                "description": "Reach the gateway's device from the server: a session on an OPC UA server, a TCP connection to the devices that take one. For the others (serial lines, UDP protocols, devices that publish on the platform's broker) the answer says to look at the gateway's diagnostics",
                 "consumes": [
                     "application/json"
                 ],
@@ -1160,8 +1271,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/internal_handlers.reached"
                         }
                     },
                     "404": {
@@ -3087,7 +3197,7 @@
         },
         "/api/tags": {
             "get": {
-                "description": "Get a list of tags for the specified gateway",
+                "description": "List the organization's tags, or those of a gateway or an area. q searches in the name, the address and the description. With limit the answer is one page and the X-Total-Count header says how many there are.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3109,8 +3219,79 @@
                         "type": "integer",
                         "description": "Gateway ID",
                         "name": "gateway_id",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Area ID",
+                        "name": "area_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Text to search for",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Data type",
+                        "name": "data_type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Driver of the gateway",
+                        "name": "driver_type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only the tags read (true) or switched off (false)",
+                        "name": "enabled",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only the tags with a forced value",
+                        "name": "forced",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only the tags with a history",
+                        "name": "historize",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only the tags with alarms configured",
+                        "name": "alarms",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only the tags in alarm now",
+                        "name": "in_alarm",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "alias or code, with a - in front for the other way round; without it, the order given to the tags",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (at most 1000)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many to skip",
+                        "name": "offset",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -3141,15 +3322,6 @@
                             }
                         }
                     },
-                    "404": {
-                        "description": "Gateway not found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
                     "500": {
                         "description": "Server error",
                         "schema": {
@@ -3162,6 +3334,17 @@
                 }
             },
             "post": {
+                "description": "Create a tag. gateway_id, code, alias and data_type are required; every other field of a tag may be given. A field no tag has is refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Create a tag",
                 "parameters": [
                     {
                         "type": "integer",
@@ -3171,12 +3354,12 @@
                         "required": true
                     },
                     {
-                        "description": "Tag creation request",
+                        "description": "The tag",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/internal_handlers.CreateTagRequest"
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag"
                         }
                     }
                 ],
@@ -3226,6 +3409,169 @@
                 }
             }
         },
+        "/api/tags/bulk": {
+            "put": {
+                "description": "Give the same fields to many tags: all of them are changed, or none is.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Change many tags at once",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "The tags and the fields",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.BulkTagRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Some tags are not there, listed in missing: none was changed",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/api/tags/bulk-delete": {
+            "post": {
+                "description": "Delete tags with their history, in one go. The tags that something uses (a synoptic, an alarm, a recipe…) stay and are listed in in_use with what uses them, unless force is true; a calculated tag deleted together with its inputs does not keep them. The tags whose history is under a legal hold always stay, listed in held. One that is no longer there is in none of the three.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Delete many tags at once",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "The tags",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.BulkDeleteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Removal"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/tags/shadows": {
+            "get": {
+                "description": "Of the tags named in ids, of one gateway, or of the whole organization",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Get the last known values of many tags",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag IDs, separated by commas",
+                        "name": "ids",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Gateway ID",
+                        "name": "gateway_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/internal_handlers.TagShadowResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/tags/{id}": {
             "get": {
                 "description": "Get a single tag by ID",
@@ -3262,15 +3608,6 @@
                             "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag"
                         }
                     },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
                     "404": {
                         "description": "Tag not found",
                         "schema": {
@@ -3292,7 +3629,7 @@
                 }
             },
             "put": {
-                "description": "Update a tag by ID",
+                "description": "Change the fields given, leave the others. A field no tag has is refused. With rev (the revision the change was made on) the answer is 409 when somebody else changed the tag in the meantime.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3319,12 +3656,12 @@
                         "required": true
                     },
                     {
-                        "description": "Tag update request",
+                        "description": "The fields to change",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/internal_handlers.UpdateTagRequest"
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag"
                         }
                     }
                 ],
@@ -3344,8 +3681,8 @@
                             }
                         }
                     },
-                    "403": {
-                        "description": "Forbidden",
+                    "404": {
+                        "description": "Tag not found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3353,8 +3690,8 @@
                             }
                         }
                     },
-                    "404": {
-                        "description": "Tag not found",
+                    "409": {
+                        "description": "Somebody else changed the tag",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3374,7 +3711,7 @@
                 }
             },
             "delete": {
-                "description": "Delete a tag by ID",
+                "description": "Delete a tag with its history. When something still uses it (a synoptic, an alarm, a recipe…) the answer is 409 with the list, unless force=true.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3399,20 +3736,17 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Delete it even if it is used",
+                        "name": "force",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "204": {
                         "description": "Tag deleted"
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
                     },
                     "404": {
                         "description": "Tag not found",
@@ -3421,6 +3755,13 @@
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "409": {
+                        "description": "The tag is used (tag_in_use: used_by lists where), or its history is under a legal hold (legal_hold)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
                     "500": {
@@ -3541,10 +3882,7 @@
         },
         "/api/tags/{id}/current": {
             "get": {
-                "description": "Get the current value of a tag from Redis cache",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "The current value of a tag: q is 0 good, 1 uncertain, 2 bad, and qr says why",
                 "produces": [
                     "application/json"
                 ],
@@ -3575,6 +3913,63 @@
                             "$ref": "#/definitions/internal_handlers.CurrentValueResponse"
                         }
                     },
+                    "404": {
+                        "description": "Tag not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/tags/{id}/force": {
+            "put": {
+                "description": "Put a value in place of what the device says, for a sensor under maintenance. The value is published as good, with the reason \"manual\"; the device is not written.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Force a tag's value",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Tag ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The value and why",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.ForceTagRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag"
+                        }
+                    },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
@@ -3592,18 +3987,240 @@
                                 "type": "string"
                             }
                         }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Give a tag back the device's value",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
                     },
-                    "500": {
-                        "description": "Server error",
+                    {
+                        "type": "integer",
+                        "description": "Tag ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag"
+                        }
+                    },
+                    "404": {
+                        "description": "Tag not found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/tags/{id}/revisions": {
+            "get": {
+                "description": "Who changed what, when and through what, the newest first",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "The history of a tag's configuration",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
                     },
-                    "503": {
-                        "description": "Redis not available",
+                    {
+                        "type": "integer",
+                        "description": "Tag ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many (default 50, at most 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Revision"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Tag not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/tags/{id}/revisions/{rev}/restore": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Go back to an earlier configuration of a tag",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Tag ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The revision to go back to",
+                        "name": "rev",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag"
+                        }
+                    },
+                    "404": {
+                        "description": "Tag or revision not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/tags/{id}/shadow": {
+            "get": {
+                "description": "The current value of a tag with where it was read: live, historic (from the history) or unknown",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Get a tag's last known value",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Tag ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.TagShadowResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Tag not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/tags/{id}/usage": {
+            "get": {
+                "description": "The synoptics, alarms, recipes, sequences, rules, calculated tags, OEE and energy settings that name a tag",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tags"
+                ],
+                "summary": "Where a tag is used",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "X-Organization-ID",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Tag ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Use"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Tag not found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3616,7 +4233,7 @@
         },
         "/api/tags/{id}/write": {
             "post": {
-                "description": "Send a write command to the gateway for the specified tag",
+                "description": "Write a value, in engineering units, to the tag's device and wait for the device's confirmation (at most 10 s)",
                 "consumes": [
                     "application/json"
                 ],
@@ -3654,7 +4271,19 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Write command sent",
+                        "description": "Written: the device confirmed",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.WriteResponse"
+                        }
+                    },
+                    "202": {
+                        "description": "Sent, not confirmed in time",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.WriteResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "The value does not fit the tag",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3662,8 +4291,8 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Invalid request",
+                    "403": {
+                        "description": "Not allowed to write this tag",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3680,8 +4309,17 @@
                             }
                         }
                     },
-                    "500": {
-                        "description": "Server error",
+                    "409": {
+                        "description": "Refused: read-only, an interlock, the driver or the device",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The broker or the configuration is not available",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -4144,6 +4782,156 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_fielddriver.Problem": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "alias": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "quality": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "since": {
+                    "type": "string"
+                },
+                "tag_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_fielddriver.ScanStats": {
+            "type": "object",
+            "properties": {
+                "average_ms": {
+                    "type": "number"
+                },
+                "every_ms": {
+                    "type": "integer"
+                },
+                "last_ms": {
+                    "type": "number"
+                },
+                "longest_ms": {
+                    "type": "number"
+                },
+                "overruns": {
+                    "description": "Overruns are the readings skipped because the one before had not ended.",
+                    "type": "integer"
+                },
+                "tags": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_fielddriver.Status": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "backlog_bytes": {
+                    "description": "Backlog is how many bytes wait on disk for the broker.",
+                    "type": "integer"
+                },
+                "device": {
+                    "description": "Device is primary or backup on a redundant pair, else empty.",
+                    "type": "string"
+                },
+                "driver": {
+                    "type": "string"
+                },
+                "drops": {
+                    "description": "Drops is how many times the device stopped answering.",
+                    "type": "integer"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "gateway_id": {
+                    "type": "integer"
+                },
+                "last_write_error": {
+                    "type": "string"
+                },
+                "problems": {
+                    "description": "Problems are the tags that are not good and why, the first MaxProblems\nof them; Tags counts them all.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.Problem"
+                    }
+                },
+                "published": {
+                    "type": "integer"
+                },
+                "reads": {
+                    "description": "Reads and Published count values since the start.",
+                    "type": "integer"
+                },
+                "scans": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.ScanStats"
+                    }
+                },
+                "since": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is online, error (the device does not answer, no tag is heard any\nmore, or the gateway is not configured properly), disabled, simulated or\nstarting.",
+                    "type": "string"
+                },
+                "tags": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.TagCounts"
+                },
+                "version": {
+                    "type": "string"
+                },
+                "writes_failed": {
+                    "type": "integer"
+                },
+                "writes_ok": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_fielddriver.TagCounts": {
+            "type": "object",
+            "properties": {
+                "bad": {
+                    "type": "integer"
+                },
+                "disabled": {
+                    "type": "integer"
+                },
+                "forced": {
+                    "type": "integer"
+                },
+                "good": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "uncertain": {
+                    "type": "integer"
+                },
+                "waiting": {
+                    "type": "integer"
                 }
             }
         },
@@ -4806,10 +5594,27 @@
                 }
             }
         },
+        "github_com_ralph_industrial-edge-middleware_internal_models.ScalingPoint": {
+            "type": "object",
+            "properties": {
+                "eu": {
+                    "type": "number",
+                    "format": "float64"
+                },
+                "raw": {
+                    "type": "number",
+                    "format": "float64"
+                }
+            }
+        },
         "github_com_ralph_industrial-edge-middleware_internal_models.Tag": {
             "type": "object",
             "properties": {
                 "alias": {
+                    "type": "string"
+                },
+                "byte_order": {
+                    "description": "ByteOrder is the order in which the device sends the bytes of a value\nwider than one register, on the protocols that do not fix it (Modbus):\nABCD, CDAB, BADC, DCBA. Empty: the gateway's.",
                     "type": "string"
                 },
                 "code": {
@@ -4819,12 +5624,41 @@
                     "type": "string"
                 },
                 "data_type": {
+                    "description": "DataType is what the device holds (ParseDataType).",
                     "type": "string"
+                },
+                "description": {
+                    "description": "Description says what the point is, for people: \"Return temperature,\nboiler 2\". The alias is the name programs use.",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Enabled is off for a tag that is not read: kept with its history and\nits configuration, and shown as switched off.",
+                    "type": "boolean"
                 },
                 "eu_decimals": {
                     "type": "integer"
                 },
                 "eu_unit": {
+                    "type": "string"
+                },
+                "filter_s": {
+                    "description": "FilterS is the time constant, in seconds, of the smoothing of a noisy\nreading; 0: none.",
+                    "type": "number"
+                },
+                "forced_at": {
+                    "type": "string"
+                },
+                "forced_by": {
+                    "type": "string"
+                },
+                "forced_reason": {
+                    "type": "string"
+                },
+                "forced_until": {
+                    "type": "string"
+                },
+                "forced_value": {
+                    "description": "ForcedValue replaces what the device says, in engineering units, until\nForcedUntil or until someone lifts it: a sensor under maintenance.",
                     "type": "string"
                 },
                 "gateway_id": {
@@ -4856,11 +5690,30 @@
                     "description": "JsonPath: for MQTT tags whose payload is JSON, extract this dotted path.\nEmpty/NULL = whole payload is the value.",
                     "type": "string"
                 },
+                "publish_deadband": {
+                    "description": "PublishDeadband is the smallest change that is published, in\nengineering units; 0: every change.",
+                    "type": "number"
+                },
+                "raw_fault_high": {
+                    "type": "number"
+                },
+                "raw_fault_low": {
+                    "description": "RawFaultLow and RawFaultHigh are raw values a working sensor cannot\ngive; beyond them the value is bad.",
+                    "type": "number"
+                },
+                "rev": {
+                    "description": "Rev grows by one with every change of the configuration\n(tag_revisions). A caller that sends back the revision it read is told\nwhen somebody else changed the tag in between.",
+                    "type": "integer"
+                },
                 "scaling_clamp": {
                     "type": "boolean"
                 },
+                "scaling_cutoff": {
+                    "description": "ScalingCutoff, in percent of the engineering range: below it the value\nis the start of the range.",
+                    "type": "number"
+                },
                 "scaling_enabled": {
-                    "description": "EU Scaling — raw-to-engineering-unit conversion applied at ingestion.\nWhen ScalingEnabled=true the stored/broadcast value is already in EU.\nLinear formula: eu = (raw − RawMin) / (RawMax − RawMin) × (EuMax − EuMin) + EuMin\nFor BOOL tags only Invert is relevant.",
+                    "description": "The conversion from the device's units to engineering units, applied\nonce, by the driver (internal/scaling). Invert is for BOOL tags and does\nnot need ScalingEnabled.",
                     "type": "boolean"
                 },
                 "scaling_eu_max": {
@@ -4869,14 +5722,32 @@
                 "scaling_eu_min": {
                     "type": "number"
                 },
+                "scaling_mode": {
+                    "type": "string"
+                },
                 "scaling_raw_max": {
                     "type": "number"
                 },
                 "scaling_raw_min": {
                     "type": "number"
                 },
+                "scaling_table": {
+                    "description": "ScalingTable is the points of the \"table\" mode.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ScalingPoint"
+                    }
+                },
+                "scan_rate_ms": {
+                    "description": "ScanRateMs is how often the tag is read; nil: as its gateway.",
+                    "type": "integer"
+                },
                 "sort_order": {
                     "type": "number"
+                },
+                "stale_after_s": {
+                    "description": "StaleAfterS is how long the source may be silent before the value stops\nbeing good; nil: the gateway's rule.",
+                    "type": "integer"
                 },
                 "trend_line": {
                     "description": "TrendLine is how its value is drawn between two readings: auto, linear\nor step.",
@@ -4889,6 +5760,17 @@
                             "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels"
                         }
                     ]
+                },
+                "write_access": {
+                    "description": "WriteAccess is who may write the tag (WriteAccess… constants).",
+                    "type": "string"
+                },
+                "write_max": {
+                    "type": "number"
+                },
+                "write_min": {
+                    "description": "WriteMin and WriteMax bound what may be written, in engineering units.",
+                    "type": "number"
                 }
             }
         },
@@ -4936,6 +5818,123 @@
                 },
                 "value": {
                     "type": "string"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_tagstore.Change": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "new": {
+                    "type": "object"
+                },
+                "old": {
+                    "type": "object"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_tagstore.HeldTag": {
+            "type": "object",
+            "properties": {
+                "alias": {
+                    "type": "string"
+                },
+                "hold": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_tagstore.Removal": {
+            "type": "object",
+            "properties": {
+                "deleted": {
+                    "description": "Deleted are the tags that are gone, with their history.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "held": {
+                    "description": "Held are the tags left because a legal hold covers their history.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.HeldTag"
+                    }
+                },
+                "in_use": {
+                    "description": "InUse are the tags left because something uses them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.UsedTag"
+                    }
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_tagstore.Revision": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "description": "created, updated, deleted",
+                    "type": "string"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Change"
+                    }
+                },
+                "rev": {
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "tag": {
+                    "description": "Tag is the whole configuration after the change.",
+                    "type": "object"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_tagstore.Use": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "description": "Kind is what it is (\"synoptic\", \"alarm\", \"oee\"…), for the interface to\nname; Name says which one, when it has a name.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_tagstore.UsedTag": {
+            "type": "object",
+            "properties": {
+                "alias": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "uses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_tagstore.Use"
+                    }
                 }
             }
         },
@@ -5072,6 +6071,151 @@
                 }
             }
         },
+        "internal_handlers.BulkDeleteRequest": {
+            "type": "object",
+            "required": [
+                "ids"
+            ],
+            "properties": {
+                "force": {
+                    "description": "Force deletes the tags that something uses too.",
+                    "type": "boolean"
+                },
+                "ids": {
+                    "description": "IDs are the tags to delete.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "internal_handlers.BulkTagRequest": {
+            "type": "object",
+            "required": [
+                "ids",
+                "set"
+            ],
+            "properties": {
+                "ids": {
+                    "description": "IDs are the tags to change.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "set": {
+                    "description": "Set is the fields to change, as in PUT /api/tags/{id}.",
+                    "type": "object"
+                }
+            }
+        },
+        "internal_handlers.CopyGatewayRequest": {
+            "type": "object",
+            "properties": {
+                "area_id": {
+                    "description": "AreaID is where the copy goes; absent: next to the original.",
+                    "type": "integer"
+                },
+                "connection_config": {
+                    "description": "Connection has the settings that change, usually the address; null takes\none away. The others, passwords included, are the original's.",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Enabled is false for a copy to finish before its driver starts.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "replace_in_addresses": {
+                    "$ref": "#/definitions/internal_handlers.Replacement"
+                },
+                "replace_in_names": {
+                    "description": "ReplaceInNames changes the tags' names and descriptions (P01 to P02),\nReplaceInAddresses their addresses (DB10 to DB11, a device's topic).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_handlers.Replacement"
+                        }
+                    ]
+                }
+            }
+        },
+        "internal_handlers.CopyGatewayResponse": {
+            "type": "object",
+            "properties": {
+                "alarms": {
+                    "type": "integer"
+                },
+                "area_id": {
+                    "type": "integer"
+                },
+                "connection_config": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig"
+                },
+                "connection_status": {
+                    "description": "online, error, offline or unknown",
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "device": {
+                    "description": "primary or backup, on a redundant pair",
+                    "type": "string"
+                },
+                "driver_type": {
+                    "type": "string"
+                },
+                "edge_agent_id": {
+                    "description": "EdgeAgentID is the box that polls this gateway; absent means the server.\nIt was read from the database and then dropped here, so the UI showed\nevery gateway as the server's and an edit could not show the assignment.",
+                    "type": "integer"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "last_seen": {
+                    "description": "Unix timestamp in milliseconds",
+                    "type": "integer"
+                },
+                "latitude": {
+                    "description": "Map placement, decimal degrees. Omitted when the gateway has none.",
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "scan_rate_ms": {
+                    "type": "integer"
+                },
+                "state": {
+                    "description": "What the driver says of itself while it runs (fielddriver.Status); all\nof it is at GET /api/gateways/{id}/diagnostics.",
+                    "type": "string"
+                },
+                "state_error": {
+                    "type": "string"
+                },
+                "state_since": {
+                    "type": "string"
+                },
+                "tag_counts": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.TagCounts"
+                },
+                "tags": {
+                    "type": "integer"
+                },
+                "zero_based": {
+                    "type": "boolean"
+                }
+            }
+        },
         "internal_handlers.CreateAreaRequest": {
             "type": "object",
             "required": [
@@ -5118,8 +6262,14 @@
                     "type": "integer"
                 },
                 "enabled": {
-                    "description": "Optional, default true: false stores it switched off",
+                    "description": "Enabled false creates it switched off: it is not read until it is\nswitched on.",
                     "type": "boolean"
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
                 },
                 "name": {
                     "type": "string"
@@ -5163,91 +6313,74 @@
                 }
             }
         },
-        "internal_handlers.CreateTagRequest": {
-            "type": "object",
-            "required": [
-                "alias",
-                "code",
-                "data_type",
-                "gateway_id"
-            ],
-            "properties": {
-                "alias": {
-                    "type": "string"
-                },
-                "code": {
-                    "type": "string"
-                },
-                "data_type": {
-                    "type": "string"
-                },
-                "eu_decimals": {
-                    "type": "integer"
-                },
-                "eu_unit": {
-                    "type": "string"
-                },
-                "gateway_id": {
-                    "type": "integer"
-                },
-                "historize": {
-                    "type": "boolean"
-                },
-                "historize_deadband": {
-                    "type": "number"
-                },
-                "historize_max_interval_s": {
-                    "description": "null: the installation's",
-                    "type": "integer"
-                },
-                "historize_min_interval_ms": {
-                    "type": "integer"
-                },
-                "historize_mode": {
-                    "description": "How its readings are stored: see models.Tag.",
-                    "type": "string"
-                },
-                "invert": {
-                    "type": "boolean"
-                },
-                "json_path": {
-                    "description": "JsonPath: for MQTT tags whose payload is JSON, extract this dotted path\n(e.g. \"temp\" from {\"temp\":22}). Empty/omitted = whole payload as value.",
-                    "type": "string"
-                },
-                "scaling_clamp": {
-                    "type": "boolean"
-                },
-                "scaling_enabled": {
-                    "description": "EU Scaling",
-                    "type": "boolean"
-                },
-                "scaling_eu_max": {
-                    "type": "number"
-                },
-                "scaling_eu_min": {
-                    "type": "number"
-                },
-                "scaling_raw_max": {
-                    "type": "number"
-                },
-                "scaling_raw_min": {
-                    "type": "number"
-                },
-                "trend_line": {
-                    "type": "string"
-                }
-            }
-        },
         "internal_handlers.CurrentValueResponse": {
             "type": "object",
             "properties": {
                 "q": {
                     "type": "integer"
                 },
+                "qr": {
+                    "type": "string"
+                },
                 "ts": {
                     "type": "integer"
                 },
                 "v": {}
+            }
+        },
+        "internal_handlers.ForceTagRequest": {
+            "type": "object",
+            "properties": {
+                "minutes": {
+                    "description": "Minutes until the device's value comes back by itself; 0: until\nsomebody lifts it.",
+                    "type": "integer"
+                },
+                "reason": {
+                    "description": "Reason is why, for whoever sees the forced value.",
+                    "type": "string"
+                },
+                "value": {
+                    "description": "Value, in engineering units."
+                }
+            }
+        },
+        "internal_handlers.GatewayDiagnostics": {
+            "type": "object",
+            "properties": {
+                "connection_status": {
+                    "description": "ConnectionStatus is online, error (the driver runs, the device does not\nanswer), offline (no driver) or unknown.",
+                    "type": "string"
+                },
+                "current": {
+                    "description": "Current is false when the driver is not running: Driver is then the last\nit said.",
+                    "type": "boolean"
+                },
+                "driver": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.Status"
+                },
+                "driver_type": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "last_seen": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "received_at": {
+                    "description": "ReceivedAt is when Driver arrived, by the server's clock; the times in\nit are of the driver's.",
+                    "type": "string"
+                },
+                "silent": {
+                    "description": "Silent is true when the driver runs and has said nothing for over a\nminute.",
+                    "type": "boolean"
+                }
             }
         },
         "internal_handlers.GatewayWithHealth": {
@@ -5260,10 +6393,14 @@
                     "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig"
                 },
                 "connection_status": {
-                    "description": "\"online\" or \"offline\"",
+                    "description": "online, error, offline or unknown",
                     "type": "string"
                 },
                 "created_at": {
+                    "type": "string"
+                },
+                "device": {
+                    "description": "primary or backup, on a redundant pair",
                     "type": "string"
                 },
                 "driver_type": {
@@ -5295,6 +6432,19 @@
                 },
                 "scan_rate_ms": {
                     "type": "integer"
+                },
+                "state": {
+                    "description": "What the driver says of itself while it runs (fielddriver.Status); all\nof it is at GET /api/gateways/{id}/diagnostics.",
+                    "type": "string"
+                },
+                "state_error": {
+                    "type": "string"
+                },
+                "state_since": {
+                    "type": "string"
+                },
+                "tag_counts": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_fielddriver.TagCounts"
                 },
                 "zero_based": {
                     "type": "boolean"
@@ -5343,6 +6493,17 @@
                 }
             }
         },
+        "internal_handlers.Replacement": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_handlers.Site": {
             "type": "object",
             "properties": {
@@ -5380,6 +6541,27 @@
                         "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_selfcheck.Problem"
                     }
                 }
+            }
+        },
+        "internal_handlers.TagShadowResponse": {
+            "type": "object",
+            "properties": {
+                "quality": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "tag_id": {
+                    "type": "integer"
+                },
+                "ts": {
+                    "type": "integer"
+                },
+                "value": {}
             }
         },
         "internal_handlers.TagStorage": {
@@ -5499,7 +6681,7 @@
             ],
             "properties": {
                 "boundary": {
-                    "description": "Optional new perimeter. Nil leaves the stored boundary alone; an\nexplicit JSON null clears it — an area taken off the map stays off.",
+                    "description": "Optional new perimeter. Not sent, the stored boundary stays; an\nexplicit JSON null clears it — an area taken off the map stays off.",
                     "type": "object"
                 },
                 "name": {
@@ -5510,6 +6692,10 @@
         "internal_handlers.UpdateGatewayRequest": {
             "type": "object",
             "properties": {
+                "area_id": {
+                    "description": "AreaID moves the gateway, with its tags and their history, to another\narea of the organization.",
+                    "type": "integer"
+                },
                 "connection_config": {
                     "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig"
                 },
@@ -5524,7 +6710,6 @@
                     "type": "boolean"
                 },
                 "latitude": {
-                    "description": "Map placement. Nil leaves the coordinates alone; both must arrive\ntogether — one without the other would put the gateway in the sea.",
                     "type": "number"
                 },
                 "longitude": {
@@ -5574,76 +6759,24 @@
                 }
             }
         },
-        "internal_handlers.UpdateTagRequest": {
+        "internal_handlers.WriteResponse": {
             "type": "object",
             "properties": {
-                "alias": {
-                    "type": "string"
-                },
                 "code": {
                     "type": "string"
                 },
-                "data_type": {
+                "confirmed": {
+                    "description": "Confirmed: the device holds the value.",
+                    "type": "boolean"
+                },
+                "message": {
                     "type": "string"
                 },
-                "eu_decimals": {
+                "read_back": {
+                    "description": "ReadBack is what the device holds after the write, in engineering\nunits, when the driver could read it."
+                },
+                "took_ms": {
                     "type": "integer"
-                },
-                "eu_unit": {
-                    "type": "string"
-                },
-                "historize": {
-                    "type": "boolean"
-                },
-                "historize_deadband": {
-                    "type": "number"
-                },
-                "historize_max_interval_s": {
-                    "description": "null: the installation's",
-                    "type": "integer"
-                },
-                "historize_min_interval_ms": {
-                    "type": "integer"
-                },
-                "historize_mode": {
-                    "description": "How its readings are stored: see models.Tag.",
-                    "type": "string"
-                },
-                "invert": {
-                    "type": "boolean"
-                },
-                "json_path": {
-                    "type": "string"
-                },
-                "scaling_clamp": {
-                    "type": "boolean"
-                },
-                "scaling_enabled": {
-                    "description": "EU Scaling",
-                    "type": "boolean"
-                },
-                "scaling_eu_max": {
-                    "type": "number"
-                },
-                "scaling_eu_min": {
-                    "type": "number"
-                },
-                "scaling_raw_max": {
-                    "type": "number"
-                },
-                "scaling_raw_min": {
-                    "type": "number"
-                },
-                "trend_line": {
-                    "type": "string"
-                },
-                "value_labels": {
-                    "description": "ValueLabels replaces the tag's value names; {} clears them.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels"
-                        }
-                    ]
                 }
             }
         },
@@ -5653,7 +6786,9 @@
                 "value"
             ],
             "properties": {
-                "value": {}
+                "value": {
+                    "type": "number"
+                }
             }
         },
         "internal_handlers.historyAnswer": {
@@ -5696,6 +6831,24 @@
                     "items": {
                         "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Span"
                     }
+                }
+            }
+        },
+        "internal_handlers.reached": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "code": {
+                    "description": "answers, opcua_session, simulated, only_driver, own_broker; no_answer, opcua_failed, blocked",
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
                 }
             }
         },

@@ -1,16 +1,8 @@
 {
     "enip": {
-        "code_help": "A Logix tag name: Motor_Speed, Program:Main.Counter, members and indexes Recipe.Steps[3].Temp, a bit Status.5; :SINT/:UINT/:LREAL/:STRING when the tag's type does not say it. A CIP attribute of any device: @class/instance/attribute, e.g. @1/1/7:SHORT_STRING.",
         "config": {
             "hint_path": "OpenEdge opens one connection to the controller and reads several tags in one message.",
-            "hint_upload": "The controller's tag list, structures included, is loaded and imported from the Tags panel.",
-            "host": "Controller address",
-            "port": "Port",
-            "path": "Path",
-            "path_hint": "Path 1,0 is slot 0 of the rack (ControlLogix). Leave it empty for a controller outside a rack: CompactLogix 5380, Micro800, drives.",
-            "timeout_ms": "Reply timeout",
-            "writes": "Commands",
-            "writes_hint": "Lets the platform write the controller's tags."
+            "hint_upload": "The controller's tag list, structures included, is loaded and imported from the Tags panel."
         },
         "panel": {
             "button": "Tags",

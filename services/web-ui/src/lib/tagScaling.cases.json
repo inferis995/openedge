@@ -1,0 +1,57 @@
+[
+  {
+    "name": "a 4-20 mA transmitter, held at the ends of its range",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "linear", "scaling_raw_min": 4, "scaling_raw_max": 20, "scaling_eu_min": 0, "scaling_eu_max": 10, "scaling_clamp": true, "scaling_cutoff": 0, "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[4, 0, ""], [12, 5, ""], [20, 10, ""], [3.9, 0, ""], [20.7, 10, ""], [25, 10, "out_of_range"], [0, 0, "out_of_range"]]
+  },
+  {
+    "name": "the same, not held",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "linear", "scaling_raw_min": 4, "scaling_raw_max": 20, "scaling_eu_min": 0, "scaling_eu_max": 10, "scaling_clamp": false, "scaling_cutoff": 0, "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[28, 15, ""], [0, -2.5, ""]]
+  },
+  {
+    "name": "the limits of a broken wire and of a short circuit",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "linear", "scaling_raw_min": 4, "scaling_raw_max": 20, "scaling_eu_min": 0, "scaling_eu_max": 10, "scaling_clamp": true, "scaling_cutoff": 0, "raw_fault_low": 3.6, "raw_fault_high": 21},
+    "readings": [[2, null, "sensor_failure"], [3.6, 0, ""], [20.9, 10, ""], [21, 10, ""], [21.1, null, "sensor_failure"]]
+  },
+  {
+    "name": "the limits of a failure with the conversion off",
+    "conversion": {"scaling_enabled": false, "scaling_mode": "linear", "scaling_raw_min": 4, "scaling_raw_max": 20, "scaling_eu_min": 0, "scaling_eu_max": 10, "scaling_clamp": true, "scaling_cutoff": 5, "raw_fault_low": 3.6, "raw_fault_high": null},
+    "readings": [[2, null, "sensor_failure"], [4, 4, ""], [500, 500, ""]]
+  },
+  {
+    "name": "a range written the other way round, with a cut-off",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "linear", "scaling_raw_min": 0, "scaling_raw_max": 100, "scaling_eu_min": 50, "scaling_eu_max": 0, "scaling_clamp": true, "scaling_cutoff": 4, "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[0, 50, ""], [3, 50, ""], [5, 47.5, ""], [100, 0, ""], [120, 0, "out_of_range"]]
+  },
+  {
+    "name": "an empty raw range",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "linear", "scaling_raw_min": 4, "scaling_raw_max": 4, "scaling_eu_min": 0, "scaling_eu_max": 10, "scaling_clamp": true, "scaling_cutoff": 0, "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[12, null, "config_error"]]
+  },
+  {
+    "name": "a differential pressure read as a flow, cut off near zero",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "sqrt", "scaling_raw_min": 4, "scaling_raw_max": 20, "scaling_eu_min": 0, "scaling_eu_max": 200, "scaling_clamp": false, "scaling_cutoff": 2, "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[8, 100, ""], [20, 200, ""], [3.9, 0, ""], [4.005, 0, ""], [4.01, 5, ""]]
+  },
+  {
+    "name": "the points of a table, and on past its ends",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "table", "scaling_raw_min": 0, "scaling_raw_max": 1, "scaling_eu_min": 0, "scaling_eu_max": 1, "scaling_clamp": false, "scaling_cutoff": 0, "scaling_table": [[0, 0], [100, 50], [200, 400]], "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[50, 25, ""], [100, 50, ""], [150, 225, ""], [210, 435, ""], [-10, -5, ""]]
+  },
+  {
+    "name": "a table held at its ends",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "table", "scaling_raw_min": 0, "scaling_raw_max": 1, "scaling_eu_min": 0, "scaling_eu_max": 1, "scaling_clamp": true, "scaling_cutoff": 0, "scaling_table": [[0, 0], [100, 50], [200, 400]], "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[209, 400, ""], [230, 400, "out_of_range"], [-20, 0, "out_of_range"]]
+  },
+  {
+    "name": "a table that does not begin at zero, with a cut-off",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "table", "scaling_raw_min": 0, "scaling_raw_max": 1, "scaling_eu_min": 0, "scaling_eu_max": 100, "scaling_clamp": false, "scaling_cutoff": 5, "scaling_table": [[0, 20], [100, 120]], "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[3, 20, ""], [6, 26, ""]]
+  },
+  {
+    "name": "a table that goes down",
+    "conversion": {"scaling_enabled": true, "scaling_mode": "table", "scaling_raw_min": 0, "scaling_raw_max": 1, "scaling_eu_min": 0, "scaling_eu_max": 1, "scaling_clamp": true, "scaling_cutoff": 5, "scaling_table": [[0, 100], [50, 40], [100, 0]], "raw_fault_low": null, "raw_fault_high": null},
+    "readings": [[2, 100, ""], [5, 94, ""], [75, 20, ""], [103, 0, ""], [110, 0, "out_of_range"]]
+  }
+]

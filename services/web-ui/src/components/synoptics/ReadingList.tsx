@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SynopticWidget } from '@/api/synoptics';
+import { valueLabel } from '@/lib/format';
+import { qualityLabel } from '@/lib/quality';
 import { cn } from '@/lib/utils';
 import type { TagWithHierarchy } from '@/types/trend';
-import { valueLabel } from './HtmlWidget';
 import type { LiveValue } from './SynopticWidget';
 
 /**
@@ -50,8 +51,9 @@ export function ReadingList({ widgets, tags, valueOf, className }: {
                             <span className="block truncate">{r.label}</span>
                             {r.of && <span className="block truncate text-xs text-muted-foreground">{r.of}</span>}
                         </dt>
-                        <dd className={cn('shrink-0 text-lg font-semibold tabular-nums', live?.quality !== 0 && 'text-muted-foreground')}>
+                        <dd className={cn('shrink-0 text-right text-lg font-semibold tabular-nums', live?.quality !== 0 && 'text-muted-foreground')}>
                             {text}{r.unit && <span className="ml-1 text-sm font-normal text-muted-foreground">{r.unit}</span>}
+                            {live?.reason === 'manual' && <span className="block text-xs font-medium text-status-warning">{qualityLabel(t, live.quality, live.reason)}</span>}
                         </dd>
                     </div>
                 );

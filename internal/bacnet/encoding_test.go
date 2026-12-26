@@ -40,7 +40,7 @@ func TestKnownFrames(t *testing.T) {
 	// I-Am of device 1001, 1476 bytes, segmented both, vendor 99.
 	src := Address{IP: &net.UDPAddr{IP: net.IPv4(10, 0, 0, 5), Port: 47808}}
 	dev, err := decodeIAm(unhex(t, "c4020003e92205c4910021"+"63"), src)
-	if err != nil || dev.Instance != 1001 || dev.MaxAPDU != 1476 || dev.VendorID != 99 || !dev.CanSendSegmented() {
+	if err != nil || dev.Instance != 1001 || dev.MaxAPDU != 1476 || dev.VendorID != 99 || dev.Segmentation != 0 {
 		t.Errorf("i-am %+v %v", dev, err)
 	}
 }
@@ -132,7 +132,7 @@ func TestForwardedRoutedIAm(t *testing.T) {
 		t.Errorf("source %s", p.src)
 	}
 	back, err := ParseAddress(p.src.String())
-	if err != nil || !sameNode(back, p.src) || !bytes.Equal(back.MAC, []byte{0x0a}) {
+	if err != nil || back.String() != p.src.String() || !bytes.Equal(back.MAC, []byte{0x0a}) {
 		t.Errorf("round trip %v %v", back, err)
 	}
 	// A request to it carries DNET/DADR.
@@ -160,12 +160,13 @@ func TestPointRefs(t *testing.T) {
 			t.Errorf("%s: %s, want %s", code, ref.Code(), want)
 		}
 	}
-	for _, bad := range []string{"", "AI", "1001/AI", "x/AI:1", "1001/XX:1", "1001/AI:9999999", "1001/AI:1/nope", "1/2/AI:1/pv/x"} {
+	for _, bad := range []string{"", "AI", "1001/AI", "x/AI:1", "1001/XX:1", "1001/AI:9999999", "1001/AI:4194303", "4194303/AI:1", "1001/AI:1/nope", "1001/MSV:1/state-text[x]", "1/2/AI:1/pv/x"} {
 		if _, err := ParsePointRef(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	if DataTypeFor(ObjectBinaryInput) != "BOOL" || DataTypeFor(ObjectMultiStateValue) != "DINT" || DataTypeFor(ObjectAnalogInput) != "REAL" {
+	if DataTypeFor(ObjectBinaryInput) != "BOOL" || DataTypeFor(ObjectMultiStateValue) != "DINT" || DataTypeFor(ObjectAnalogInput) != "REAL" ||
+		DataTypeFor(ObjectAccumulator) != "UDINT" || DataTypeFor(ObjectLargeAnalogValue) != "LREAL" {
 		t.Error("data types")
 	}
 	if UnitSymbol(62) != "°C" || UnitSymbol(95) != "" || UnitName(98) != "percent" {

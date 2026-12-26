@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/enip"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // ENIPHandler serves an EtherNet/IP gateway's controller:
@@ -147,8 +149,7 @@ func (h *ENIPHandler) tags(ctx context.Context, gw int) ([]ENIPTag, error) {
 		}
 		t.Leaves = []ENIPLeaf{}
 		for _, l := range info.Leaves() {
-			ty, _ := enip.TypeByName(l.Type)
-			t.Leaves = append(t.Leaves, ENIPLeaf{Path: l.Path, Type: l.Type, DataType: enip.DataTypeFor(ty), Imported: imported[l.Path]})
+			t.Leaves = append(t.Leaves, ENIPLeaf{Path: l.Path, Type: l.Type.String(), DataType: enip.DataTypeFor(l.Type), Imported: imported[enipKey(l.Path)]})
 		}
 		out = append(out, t)
 	}
@@ -172,16 +173,16 @@ func (h *ENIPHandler) imported(ctx context.Context, gw int) map[string]bool {
 	return out
 }
 
-// enipKey is what makes two codes the same tag: the symbol (with its bit)
-// or the attribute, whatever type they name.
+// enipKey is what makes two codes the same tag: the names (which a controller
+// does not tell apart by their case) with the bit, or the attribute, whatever
+// type they name.
 func enipKey(code string) string {
 	r, err := enip.ParsePointRef(code)
 	if err != nil {
 		return code
 	}
-	cp := r
-	cp.Type = 0
-	return cp.Code()
+	r.Type = 0
+	return strings.ToLower(r.Code())
 }
 
 // ENIPImportPoint is one code; empty fields take what the upload says.
@@ -224,28 +225,15 @@ func (h *ENIPHandler) Import(c *gin.Context) {
 	}
 	wanted, errs := enipWanted(tags, &req)
 	historize := req.Historize == nil || *req.Historize
-	created, skipped, err := createImportedTags(ctx, h.db, gw, wanted, historize, "[ENIP]", enipKey)
+	created, skipped, err := createImportedTags(c, h.db, gw, wanted, historize, enipKey)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error(), "created": created})
+		tagError(c, err)
 		return
 	}
-	if created > 0 && h.mqtt != nil {
-		_ = h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload")
+	if created > 0 {
+		reloadGateway(h.mqtt, gw)
 	}
 	c.JSON(http.StatusOK, gin.H{"created": created, "skipped": skipped, "errors": errs})
-}
-
-// enipLeafTag is the tag a leaf makes: a type its data type does not say is
-// written into the code, so a write sends the controller's type.
-func enipLeafTag(l *ENIPLeaf, name string) importTag {
-	code := l.Path
-	if enip.TypeForDataType(l.DataType).String() != l.Type {
-		code += ":" + l.Type
-	}
-	if name == "" {
-		name = l.Path
-	}
-	return importTag{code: code, alias: name, dataType: l.DataType}
 }
 
 // enipWanted turns an import request into tags: a controller tag is each
@@ -271,8 +259,8 @@ func enipWanted(tags []ENIPTag, req *ENIPImportRequest) ([]importTag, []string) 
 		if len(t.Leaves) == 0 {
 			errs = append(errs, fmt.Sprintf("tag %s (%s) has nothing the driver reads", t.Name, t.Type))
 		}
-		for i := range t.Leaves {
-			wanted = append(wanted, enipLeafTag(&t.Leaves[i], ""))
+		for _, l := range t.Leaves {
+			wanted = append(wanted, importTag{code: l.Path, alias: l.Path, dataType: l.DataType})
 		}
 	}
 	for i := range req.Points {
@@ -286,31 +274,34 @@ func enipWanted(tags []ENIPTag, req *ENIPImportRequest) ([]importTag, []string) 
 	return wanted, errs
 }
 
+// enipPoint is the tag of a code. Its data type is the one asked for, or what
+// the code or the upload says; a number of a tag nobody has uploaded is a REAL.
 func enipPoint(p *ENIPImportPoint, leaves map[string]ENIPLeaf) (importTag, error) {
 	ref, err := enip.ParsePointRef(p.Code)
 	if err != nil {
 		return importTag{}, err
 	}
-	dt := strings.ToUpper(strings.TrimSpace(p.DataType))
-	if dt != "" && !snmpDataTypes[dt] {
-		return importTag{}, fmt.Errorf("%s: data_type %q", p.Code, p.DataType)
-	}
-	name := strings.TrimSpace(p.Name)
-	if l, ok := leaves[strings.ToLower(ref.Symbol)]; ok && !ref.Generic && ref.Bit < 0 && ref.Type == 0 && dt == "" {
-		l.Path = ref.Symbol
-		return enipLeafTag(&l, name), nil
-	}
-	if dt == "" {
-		dt = "REAL"
-		switch {
+	name := strings.TrimSpace(p.DataType)
+	if name == "" {
+		switch leaf, uploaded := leaves[strings.ToLower(ref.Code())]; {
 		case ref.Bit >= 0:
-			dt = "BOOL"
+			name = "BOOL"
 		case ref.Type != 0:
-			dt = enip.DataTypeFor(ref.Type)
+			name = enip.DataTypeFor(ref.Type)
+		case uploaded:
+			name = leaf.DataType
+		case ref.Generic:
+			return importTag{}, fmt.Errorf("%s: write the type of the attribute after it, as %s:UINT", p.Code, ref.Code())
+		default:
+			name = "REAL"
 		}
 	}
-	if name == "" {
-		name = ref.Code()
+	dt, ok := models.ParseDataType(name)
+	if !ok {
+		return importTag{}, fmt.Errorf("%s: unknown data type %q", p.Code, p.DataType)
 	}
-	return importTag{code: ref.Code(), alias: name, dataType: dt}, nil
+	if err := ref.Check(dt); err != nil {
+		return importTag{}, fmt.Errorf("%s: %w", p.Code, err)
+	}
+	return importTag{code: ref.Code(), alias: cmp.Or(strings.TrimSpace(p.Name), ref.Code()), dataType: dt.Name}, nil
 }

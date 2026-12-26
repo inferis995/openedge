@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -64,14 +66,15 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 		`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
 		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
 		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
-		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, connection_config JSONB)`,
-		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT)`,
+		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT)`,
+		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, data_type TEXT DEFAULT 'REAL')`,
 		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT NOT NULL, value DOUBLE PRECISION, source TEXT, quality SMALLINT NOT NULL DEFAULT 0, text_value TEXT)`,
 		`INSERT INTO organizations (name) VALUES ('Acque'), ('Beta')`,
 		`INSERT INTO sites (org_id, name) VALUES (1, 'S1'), (2, 'B1')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'A'), (2, 'B')`,
-		`INSERT INTO gateways (area_id, name, connection_config) VALUES (1, 'g1', '{}'), (1, 'g2', '{"stale_after_minutes": 5}'), (2, 'b1', '{}')`,
-		`INSERT INTO tags (gateway_id, alias) VALUES (1, 'live'), (2, 'silent'), (1, 'from history'), (1, 'offline'), (1, 'never'), (3, 'of Beta'), (1, 'text')`,
+		`INSERT INTO gateways (area_id, name) VALUES (1, 'g1'), (1, 'g2'), (2, 'b1')`,
+		`INSERT INTO tags (gateway_id, alias) VALUES (1, 'live'), (2, 'silent'), (1, 'from history'), (1, 'offline'), (1, 'never'), (3, 'of Beta'), (1, 'text'), (1, 'running')`,
+		`UPDATE tags SET data_type = 'BOOL' WHERE alias = 'running'`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -79,7 +82,8 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, value) VALUES
 		($1::timestamptz - INTERVAL '1 hour', 1, 99), ($1::timestamptz - INTERVAL '2 hours', 3, 7), ($1::timestamptz - INTERVAL '1 hour', 3, 8.5),
-		($1::timestamptz - INTERVAL '2 hours', 4, 5), ($1::timestamptz, 6, 1)`, now); err != nil {
+		($1::timestamptz - INTERVAL '2 hours', 4, 5), ($1::timestamptz, 6, 1),
+		($1::timestamptz - INTERVAL '1 hour', 8, 1)`, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, quality) VALUES ($1::timestamptz - INTERVAL '1 hour', 4, 2)`, now); err != nil {
@@ -90,9 +94,10 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	tenAgo := now.Add(-10 * time.Minute).UnixMilli()
 	store := &shadowStore{values: map[string]string{
-		"tag_shadow:1": fmt.Sprintf(`{"tag_id":1,"value":21.5,"quality":0,"ts":%d,"source":"live"}`, now.UnixMilli()),
-		"tag_shadow:2": fmt.Sprintf(`{"tag_id":2,"value":true,"quality":0,"ts":%d,"source":"live"}`, now.Add(-10*time.Minute).UnixMilli()),
+		livevalue.Key(1): fmt.Sprintf(`{"v":21.5,"q":0,"ts":%d,"tag_id":1}`, now.UnixMilli()),
+		livevalue.Key(2): fmt.Sprintf(`{"v":true,"q":2,"qr":"comm_failure","ts":%d,"tag_id":2}`, tenAgo),
 	}}
 	ask := func(org int, query string) map[int]TagShadowResponse {
 		t.Helper()
@@ -103,7 +108,7 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 		if org > 0 {
 			c.Set(middleware.ContextKeyOrganizationID, org)
 		}
-		NewTagsHandler(db, nil, store).GetShadowBatch(c)
+		NewTagsHandler(db, nil, store, nil).GetShadowBatch(c)
 		if w.Code != http.StatusOK {
 			t.Fatalf("status %d: %s", w.Code, w.Body.String())
 		}
@@ -118,13 +123,20 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 		return got
 	}
 	hourAgo := now.Add(-time.Hour).UnixMilli()
+	unknown := func(id int) TagShadowResponse {
+		return TagShadowResponse{TagID: id, Quality: models.QualityBad, Reason: models.ReasonNoData, Source: SourceUnknown}
+	}
+	stored := func(id int, v any) TagShadowResponse {
+		return TagShadowResponse{TagID: id, Value: v, Quality: models.QualityUncertain, Reason: models.ReasonStale, Ts: hourAgo, Source: SourceHistoric}
+	}
 	want := map[int]TagShadowResponse{
-		1: {TagID: 1, Value: 21.5, Quality: 0, Ts: now.UnixMilli(), Source: "live"},
-		2: {TagID: 2, Value: true, Quality: 2, Ts: now.Add(-10 * time.Minute).UnixMilli(), Source: "historic"},
-		3: {TagID: 3, Value: 8.5, Quality: 1, Ts: hourAgo, Source: "historic"},
-		4: {TagID: 4, Value: 5.0, Quality: 2, Ts: hourAgo, Source: "historic"},
-		5: {TagID: 5, Source: "unknown"},
-		7: {TagID: 7, Value: "pane", Quality: 1, Ts: hourAgo, Source: "historic"},
+		1: {TagID: 1, Value: 21.5, Ts: now.UnixMilli(), Source: SourceLive},
+		2: {TagID: 2, Value: true, Quality: models.QualityBad, Reason: models.ReasonComm, Ts: tenAgo, Source: SourceLive},
+		3: stored(3, 8.5),
+		4: {TagID: 4, Value: 5.0, Quality: models.QualityBad, Reason: models.ReasonStale, Ts: hourAgo, Source: SourceHistoric},
+		5: unknown(5),
+		7: stored(7, "pane"),
+		8: stored(8, true), // a BOOL tag, kept as 1
 	}
 	check := func(what string, got, want map[int]TagShadowResponse) {
 		t.Helper()
@@ -143,10 +155,10 @@ func TestShadowBatchAgainstPostgres(t *testing.T) {
 	}
 	check("one gateway", ask(1, "?gateway_id=2"), map[int]TagShadowResponse{2: want[2]})
 
+	check("the tags named, and none of another organization", ask(1, "?ids=1,3,6"), map[int]TagShadowResponse{1: want[1], 3: want[3]})
 	check("no organization", ask(0, ""), nil)
 
 	store.down = true
-	want[1] = TagShadowResponse{TagID: 1, Value: 99.0, Quality: 1, Ts: hourAgo, Source: "historic"}
-	want[2] = TagShadowResponse{TagID: 2, Source: "unknown"}
+	want[1], want[2] = stored(1, 99.0), unknown(2)
 	check("without Redis", ask(1, ""), want)
 }

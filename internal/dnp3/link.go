@@ -100,8 +100,8 @@ func EncodeFrame(f *Frame) ([]byte, error) {
 	return out, nil
 }
 
-// ErrCRC is a frame whose CRC does not match.
-var ErrCRC = errors.New("DNP3 link frame CRC mismatch")
+// ErrFrame is a frame that arrived spoilt: the next one can be read.
+var ErrFrame = errors.New("a link frame arrived spoilt")
 
 // ReadFrame reads the next link frame off a stream, checking every CRC.
 // Octets before a start sequence are skipped.
@@ -124,11 +124,11 @@ func ReadFrame(r io.Reader) (*Frame, error) {
 		return nil, err
 	}
 	if CRC(h[:8]) != binary.LittleEndian.Uint16(h[8:]) {
-		return nil, fmt.Errorf("header: %w", ErrCRC)
+		return nil, fmt.Errorf("%w: the CRC of its header is wrong", ErrFrame)
 	}
 	n := int(h[2])
 	if n < 5 {
-		return nil, fmt.Errorf("link frame length %d", n)
+		return nil, fmt.Errorf("%w: its length is %d", ErrFrame, n)
 	}
 	f := &Frame{Ctrl: h[3], Dest: binary.LittleEndian.Uint16(h[4:]), Src: binary.LittleEndian.Uint16(h[6:])}
 	data := n - 5
@@ -139,33 +139,12 @@ func ReadFrame(r io.Reader) (*Frame, error) {
 			return nil, err
 		}
 		if CRC(blk[:k]) != binary.LittleEndian.Uint16(blk[k:]) {
-			return nil, fmt.Errorf("data block: %w", ErrCRC)
+			return nil, fmt.Errorf("%w: the CRC of its data is wrong", ErrFrame)
 		}
 		f.UserData = append(f.UserData, blk[:k]...)
 		data -= k
 	}
 	return f, nil
-}
-
-// DecodeFrame reads one frame from a byte slice (it must hold exactly one).
-func DecodeFrame(b []byte) (*Frame, error) {
-	r := &sliceReader{b: b}
-	f, err := ReadFrame(r)
-	if err == nil && len(r.b) > 0 {
-		err = fmt.Errorf("%d octets after the frame", len(r.b))
-	}
-	return f, err
-}
-
-type sliceReader struct{ b []byte }
-
-func (s *sliceReader) Read(p []byte) (int, error) {
-	if len(s.b) == 0 {
-		return 0, io.EOF
-	}
-	n := copy(p, s.b)
-	s.b = s.b[n:]
-	return n, nil
 }
 
 // ---------------------------------------------------------------------------

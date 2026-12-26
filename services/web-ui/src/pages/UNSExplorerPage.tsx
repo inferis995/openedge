@@ -56,8 +56,7 @@ export default function UNSExplorerPage() {
         });
     }, []);
     const visible = useMemo(() => new Set(counts.keys()), [counts]);
-    // An empty filter means "everything" to the hook: with nothing on
-    // screen, no socket at all.
+    // With nothing on screen, no socket at all.
     const { values: live, connected } = useRealtime(visible.size > 0 ? orgId : undefined, visible);
 
     const root = useUnsLevel(orgId, '');

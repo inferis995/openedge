@@ -1,18 +1,9 @@
 {
     "mbus": {
-        "code_help": "Meter/record: primary address and record index, e.g. 5/0 (meter 5's energy), or an eight-digit secondary address, e.g. 12345678/0.",
         "config": {
             "hint_bus": "The bus is reached through an M-Bus network converter, usually on port 10001, or the machine's USB serial port.",
             "hint_code": "A tag's code is meter/record, for example:",
             "hint_scan": "A scan finds the meters, and the Meters panel imports them.",
-            "transport": "Connection type",
-            "transport_tcp": "Network converter",
-            "transport_serial": "Serial port",
-            "host": "Converter address",
-            "port": "Port",
-            "device": "Serial port",
-            "baud": "Speed (baud)",
-            "timeout_ms": "Reply timeout",
             "scan_rate_hint": "Reads never go below 10 seconds. Battery meters count their reads: every 15 minutes (900000 ms) or more is better."
         },
         "panel": {
@@ -36,12 +27,26 @@
             "search": "Search serial number, make or type",
             "no_records": "The meter has not given any value yet.",
             "values_one": "{{count}} value",
-            "values_other": "{{count}} values"
+            "values_other": "{{count}} values",
+            "col_key": "DIF and VIF"
         },
         "storage": "storage {{n}}",
         "tariff": "tariff {{n}}",
         "function": {"maximum": "maximum", "minimum": "minimum", "error": "during error"},
-        "quantity": {"energy": "Energy", "volume": "Volume", "mass": "Mass", "power": "Power", "volume_flow": "Volume flow", "mass_flow": "Mass flow", "flow_temperature": "Flow temperature", "return_temperature": "Return temperature", "temperature_difference": "Temperature difference", "external_temperature": "External temperature", "temperature_limit": "Temperature limit", "pressure": "Pressure", "voltage": "Voltage", "current": "Current", "hca": "Heat cost allocator units", "on_time": "On time", "operating_time": "Operating time", "date": "Date", "datetime": "Date and time", "fabrication_number": "Fabrication number", "bus_address": "Bus address", "error_flags": "Error flags", "battery_days": "Remaining battery life", "firmware_version": "Firmware version", "software_version": "Software version", "access_number": "Access number", "reset_counter": "Reset counter"},
+        "quantity": {"energy": "Energy", "volume": "Volume", "mass": "Mass", "power": "Power", "volume_flow": "Volume flow", "mass_flow": "Mass flow", "flow_temperature": "Flow temperature", "return_temperature": "Return temperature", "temperature_difference": "Temperature difference", "external_temperature": "External temperature", "temperature_limit": "Temperature limit", "pressure": "Pressure", "voltage": "Voltage", "current": "Current", "hca": "Heat cost allocator units", "on_time": "On time", "operating_time": "Operating time", "date": "Date", "datetime": "Date and time", "fabrication_number": "Fabrication number", "bus_address": "Bus address", "error_flags": "Error flags", "battery_days": "Remaining battery life", "firmware_version": "Firmware version", "software_version": "Software version", "access_number": "Access number", "reset_counter": "Reset counter",
+        "reactive_energy": "Reactive energy",
+        "apparent_energy": "Apparent energy",
+        "reactive_power": "Reactive power",
+        "apparent_power": "Apparent power",
+        "maximum_power": "Cumulative maximum power",
+        "frequency": "Frequency",
+        "phase_voltage": "Phase between voltages",
+        "phase_current": "Phase between voltage and current",
+        "humidity": "Relative humidity",
+        "rf_level": "Radio signal level",
+        "battery_change": "Battery change",
+        "battery_time": "Operating time of the battery",
+        "enhanced_id": "Identification"},
         "medium": {"other": "other", "oil": "oil", "electricity": "electricity", "gas": "gas", "heat_outlet": "heat, outlet", "heat_inlet": "heat, inlet", "steam": "steam", "warm_water": "warm water", "hot_water": "hot water", "cold_water": "cold water", "water": "water", "dual_water": "dual water", "heat_cost_allocator": "heat cost allocator", "compressed_air": "compressed air", "cooling_outlet": "cooling, outlet", "cooling_inlet": "cooling, inlet", "heat_cooling": "heat and cooling", "pressure": "pressure"}
     }
 }

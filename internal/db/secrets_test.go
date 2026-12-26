@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // What an installation stored in the clear is encrypted at its next start, once,
@@ -18,6 +19,8 @@ func TestStoredSecretsAreSealed(t *testing.T) {
 		`CREATE TABLE users (id INT, totp_secret TEXT)`,
 		`CREATE TABLE webhooks (id INT, secret TEXT)`,
 		`CREATE TABLE user_invites (id INT, token TEXT)`,
+		`CREATE TABLE gateways (id INT, connection_config JSONB)`,
+		`INSERT INTO gateways VALUES (1, '{"host": "a", "password": "plc", "backup": {"password": "plc2"}}'), (2, '{"host": "b"}'), (3, NULL)`,
 		`INSERT INTO org_mqtt_credentials VALUES (1, 'org-1', 'mqtt-1', 'org-1-ui', 'ui-1'), (2, 'org-2', 'mqtt-2', NULL, NULL)`,
 		`INSERT INTO users VALUES (1, 'TOTPSECRET'), (2, NULL)`,
 		`INSERT INTO webhooks VALUES (1, 'hook')`,
@@ -38,7 +41,8 @@ func TestStoredSecretsAreSealed(t *testing.T) {
 		t.Helper()
 		var out string
 		if err := owner.QueryRowContext(t.Context(), `SELECT (SELECT string_agg(concat_ws(',', password, ui_password), ',' ORDER BY org_id) FROM org_mqtt_credentials)
-			|| ',' || (SELECT string_agg(totp_secret, ',') FROM users) || ',' || (SELECT secret FROM webhooks) || ',' || (SELECT token FROM user_invites)`).Scan(&out); err != nil {
+			|| ',' || (SELECT string_agg(totp_secret, ',') FROM users) || ',' || (SELECT secret FROM webhooks) || ',' || (SELECT token FROM user_invites)
+			|| ',' || (SELECT string_agg(coalesce(connection_config::text, '-'), ';' ORDER BY id) FROM gateways)`).Scan(&out); err != nil {
 			t.Fatal(err)
 		}
 		return out
@@ -49,7 +53,7 @@ func TestStoredSecretsAreSealed(t *testing.T) {
 	before := all()
 	run()
 	// A digest needs no key; the rest stays as it is.
-	if got := all(); got != strings.TrimSuffix(before, "abc")+digest {
+	if got := all(); got != strings.Replace(before, ",abc,", ","+digest+",", 1) {
 		t.Fatalf("without a key to encrypt with: %s", got)
 	}
 
@@ -70,6 +74,14 @@ func TestStoredSecretsAreSealed(t *testing.T) {
 	}
 	if values[5] != digest {
 		t.Errorf("the invitation's token: %s", values[5])
+	}
+	var c models.ConnectionConfig
+	if err := owner.QueryRowContext(t.Context(), `SELECT connection_config FROM gateways WHERE id = 1`).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	if opened, lost := c.Open(crypto.GatewayKey(1)); c.HasPlainSecrets() || len(lost) > 0 || opened["password"] != "plc" ||
+		opened["host"] != "a" || opened["backup"].(map[string]interface{})["password"] != "plc2" {
+		t.Errorf("the device's passwords: %v", c)
 	}
 	run()
 	if all() != stored {

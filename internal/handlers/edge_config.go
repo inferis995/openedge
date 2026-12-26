@@ -9,13 +9,13 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
@@ -122,15 +122,9 @@ func (h *EdgeConfigHandler) Get(c *gin.Context) {
 	cfg.AgentID = id
 	cfg.FilterTree(id, boxes)
 
-	// The command validity set on the platform, so the box's drivers enforce
-	// the same one. A read failure leaves it at zero, which the box treats as
-	// "keep what you have" rather than as a value.
-	var maxAge string
-	if err := h.db.QueryRowContext(c.Request.Context(),
-		`SELECT value FROM global_settings WHERE key = 'write_command_max_age_seconds'`).Scan(&maxAge); err == nil {
-		if n, convErr := strconv.Atoi(strings.TrimSpace(maxAge)); convErr == nil {
-			cfg.WriteCommandMaxAgeSeconds = n
-		}
+	// Without them the box keeps the ones it has.
+	if cfg.Settings, err = settings.ForDrivers(c.Request.Context(), h.db); err != nil {
+		log.Printf("[EDGE-CONFIG] the drivers' settings: %v", err)
 	}
 	c.JSON(http.StatusOK, cfg)
 }
@@ -214,6 +208,9 @@ func (h *EdgeConfigHandler) loadTree(ctx context.Context, orgID int, cfg *edgesy
 			&g.EdgeAgentID); scanErr != nil {
 			return fmt.Errorf("reading a gateway: %w", scanErr)
 		}
+		// The box has not this server's keys. A secret nobody can read goes as
+		// it is, and its driver there says that it has to be entered again.
+		g.ConnectionConfig, _ = g.ConnectionConfig.Open(crypto.GatewayKey(g.ID))
 		cfg.Gateways = append(cfg.Gateways, g)
 	}
 	if rowsErr := gateways.Err(); rowsErr != nil {
@@ -221,7 +218,7 @@ func (h *EdgeConfigHandler) loadTree(ctx context.Context, orgID int, cfg *edgesy
 	}
 
 	tags, err := h.db.QueryContext(ctx, `
-		SELECT `+tagColumns+`
+		SELECT `+models.TagColumns("t")+`
 		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
@@ -233,7 +230,7 @@ func (h *EdgeConfigHandler) loadTree(ctx context.Context, orgID int, cfg *edgesy
 	defer func() { _ = tags.Close() }()
 	for tags.Next() {
 		var t models.Tag
-		if scanErr := scanTag(tags, &t); scanErr != nil {
+		if scanErr := models.ScanTag(tags, &t); scanErr != nil {
 			return fmt.Errorf("reading a tag: %w", scanErr)
 		}
 		cfg.Tags = append(cfg.Tags, t)

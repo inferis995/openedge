@@ -3,12 +3,10 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -28,7 +26,7 @@ import (
 //	POST   /api/gateways/:id/wmbus/import             tags from meters or records
 //
 // driver-wmbus writes wmbus_meters as it hears telegrams; keys are kept in
-// wmbus_keys, encrypted with ENCRYPTION_KEY, and never shown back.
+// wmbus_keys, encrypted with the gateway's key, and never shown back.
 type WMBusHandler struct {
 	db   *sql.DB
 	mqtt MQTTClient
@@ -41,12 +39,6 @@ func NewWMBusHandler(db *sql.DB, mqtt MQTTClient) *WMBusHandler {
 
 func (h *WMBusHandler) wmbusGateway(c *gin.Context) (int, bool) {
 	return gatewayOfDriver(c, h.db, "WMBUS", "wireless M-Bus")
-}
-
-func (h *WMBusHandler) reload(gw int) {
-	if h.mqtt != nil {
-		_ = h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload")
-	}
 }
 
 // WMBusMeter is a meter as last heard.
@@ -77,10 +69,19 @@ func (h *WMBusHandler) Meters(c *gin.Context) {
 	if !ok {
 		return
 	}
-	meters, err := h.meters(c.Request.Context(), gw)
+	ctx := c.Request.Context()
+	meters, err := h.meters(ctx, gw)
+	var imported map[string][]int
+	if err == nil {
+		imported, err = wmbusCatalog(meters).imported(ctx, h.db, gw)
+	}
 	if err != nil {
+		log.Printf("[WMBUS] meters of gateway %d: %v", gw, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the meters"})
 		return
+	}
+	for i := range meters {
+		meters[i].Imported = imported[meters[i].ID]
 	}
 	c.JSON(http.StatusOK, gin.H{"meters": meters, "keys_storable": crypto.KeyConfigured()})
 }
@@ -95,18 +96,6 @@ func (h *WMBusHandler) meters(ctx context.Context, gw int) ([]WMBusMeter, error)
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	imported := map[string][]int{}
-	if trows, terr := h.db.QueryContext(ctx, `SELECT code FROM tags WHERE gateway_id = $1`, gw); terr == nil {
-		for trows.Next() {
-			var code string
-			if trows.Scan(&code) == nil {
-				if ref, perr := wmbus.ParsePointRef(code); perr == nil {
-					imported[ref.Meter] = append(imported[ref.Meter], ref.Record)
-				}
-			}
-		}
-		_ = trows.Close()
-	}
 	out := []WMBusMeter{}
 	for rows.Next() {
 		var m WMBusMeter
@@ -115,17 +104,21 @@ func (h *WMBusHandler) meters(ctx context.Context, gw int) ([]WMBusMeter, error)
 			&m.Decrypted, &m.Error, &raw, &m.Telegrams, &m.FirstSeen, &m.LastSeen, &m.HasKey); err != nil {
 			return nil, err
 		}
-		if len(raw) > 0 {
-			_ = json.Unmarshal(raw, &m.Records)
+		if m.Records, err = meterRecords(raw); err != nil {
+			return nil, err
 		}
 		m.Encrypted = m.Security != 0 || (m.Error != nil && strings.Contains(*m.Error, "encrypted"))
-		m.Imported = imported[m.ID]
-		if m.Imported == nil {
-			m.Imported = []int{}
-		}
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+func wmbusCatalog(meters []WMBusMeter) catalog {
+	out := catalog{}
+	for i := range meters {
+		out[meters[i].ID] = meters[i].Records
+	}
+	return out
 }
 
 var meterIDRE = regexp.MustCompile(`^[0-9]{8}$`)
@@ -163,7 +156,7 @@ func (h *WMBusHandler) SetKey(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	enc, err := crypto.Encrypt(strings.ToUpper(fmt.Sprintf("%x", key)))
+	enc, err := crypto.SealWith(crypto.GatewayKey(gw), strings.ToUpper(fmt.Sprintf("%x", key)))
 	if err != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf(
 			"the key cannot be stored encrypted: set ENCRYPTION_KEY (32 characters) on the server (%v)", err)})
@@ -178,7 +171,7 @@ func (h *WMBusHandler) SetKey(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to store the key"})
 		return
 	}
-	h.reload(gw)
+	reloadGateway(h.mqtt, gw)
 	c.JSON(http.StatusOK, gin.H{"meter": meter, "has_key": true})
 }
 
@@ -198,7 +191,7 @@ func (h *WMBusHandler) DeleteKey(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "the meter has no key"})
 		return
 	}
-	h.reload(gw)
+	reloadGateway(h.mqtt, gw)
 	c.Status(http.StatusNoContent)
 }
 
@@ -232,40 +225,39 @@ func (h *WMBusHandler) Import(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "send meters or points"})
 		return
 	}
-	ctx := c.Request.Context()
-	meters, err := h.meters(ctx, gw)
+	meters, err := h.meters(c.Request.Context(), gw)
 	if err != nil {
+		log.Printf("[WMBUS] meters of gateway %d: %v", gw, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the meters"})
 		return
 	}
 	wanted, errs := wmbusWanted(meters, &req)
 	historize := req.Historize == nil || *req.Historize
-	created, skipped, err := createImportedTags(ctx, h.db, gw, wanted, historize, "[WMBUS]", nil)
+	created, skipped, err := createImportedTags(c, h.db, gw, wanted, historize, wmbusCatalog(meters).place)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error(), "created": created})
+		tagError(c, err)
 		return
 	}
 	if created > 0 {
-		h.reload(gw)
+		reloadGateway(h.mqtt, gw)
 	}
 	c.JSON(http.StatusOK, gin.H{"created": created, "skipped": skipped, "errors": errs})
 }
 
-// wmbusWanted turns an import request into tags: a meter is its current
-// values (instantaneous, storage 0, numeric), a point the record asked.
+// wmbusWanted turns an import request into tags: a whole meter is its current
+// values, a point the record asked. The tags name the record by its header: a
+// meter sends telegrams of more than one kind, and the place changes.
 func wmbusWanted(meters []WMBusMeter, req *WMBusImportRequest) ([]importTag, []string) {
 	byID := map[string]*WMBusMeter{}
 	for i := range meters {
 		byID[meters[i].ID] = &meters[i]
 	}
-	wanted := []importTag{}
-	errs := []string{}
+	wanted, errs := []importTag{}, []string{}
 	add := func(m *WMBusMeter, r *mbus.Record, name string) {
 		if name == "" {
-			name = wmbusAlias(m, r)
+			name = recordAlias(m.MediumName, m.ID, r)
 		}
-		wanted = append(wanted, importTag{code: wmbus.PointRef{Meter: m.ID, Record: r.Index}.Code(), alias: name,
-			dataType: r.DataType, unit: r.Unit})
+		wanted = append(wanted, importTag{code: m.ID + "/" + r.Key, alias: name, dataType: r.DataType, unit: r.Unit})
 	}
 	for _, id := range req.Meters {
 		m := byID[strings.TrimSpace(id)]
@@ -278,8 +270,7 @@ func wmbusWanted(meters []WMBusMeter, req *WMBusImportRequest) ([]importTag, []s
 			continue
 		}
 		for i := range m.Records {
-			r := &m.Records[i]
-			if r.Function == "instantaneous" && r.Storage == 0 && r.Tariff == 0 && r.DataType == "REAL" && r.Quantity != "unknown" {
+			if r := &m.Records[i]; currentValue(r) {
 				add(m, r, "")
 			}
 		}
@@ -293,23 +284,4 @@ func wmbusWanted(meters []WMBusMeter, req *WMBusImportRequest) ([]importTag, []s
 		add(m, &m.Records[p.Record], strings.TrimSpace(p.Name))
 	}
 	return wanted, errs
-}
-
-// wmbusAlias: "Water 12345678 Volume", "… (storage 1)".
-func wmbusAlias(m *WMBusMeter, r *mbus.Record) string {
-	medium := m.MediumName
-	if medium == "" || strings.HasPrefix(medium, "0x") {
-		medium = "Meter"
-	}
-	s := fmt.Sprintf("%s %s %s", strings.ToUpper(medium[:1])+medium[1:], m.ID, r.Description)
-	if r.Function != "instantaneous" {
-		s += " " + r.Function
-	}
-	if r.Storage > 0 {
-		s += " (storage " + strconv.FormatUint(r.Storage, 10) + ")"
-	}
-	if r.Tariff > 0 {
-		s += " (tariff " + strconv.FormatUint(r.Tariff, 10) + ")"
-	}
-	return s
 }

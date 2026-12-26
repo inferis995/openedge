@@ -126,7 +126,7 @@ func (s *Store) staleAfter() time.Duration {
 	if s.DownloadStale > 0 {
 		return s.DownloadStale
 	}
-	return time.Minute
+	return 3 * time.Minute
 }
 
 func pqUnique(err error) bool {

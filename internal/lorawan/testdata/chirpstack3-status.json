@@ -1,0 +1,12 @@
+{
+ "applicationID": "123",
+ "applicationName": "plant",
+ "deviceName": "garden-sensor",
+ "devEUI": "JOEkE2tQIhc=",
+ "margin": 6,
+ "externalPowerSource": false,
+ "batteryLevelUnavailable": false,
+ "batteryLevel": 75,
+ "tags": {},
+ "publishedAt": "2026-03-02T08:15:30.482913Z"
+}

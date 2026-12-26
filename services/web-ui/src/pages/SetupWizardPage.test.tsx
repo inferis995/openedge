@@ -61,13 +61,17 @@ describe('new-plant wizard', () => {
         fireEvent.click(await screen.findByTestId('driver-MODBUS_TCP'));
         expect(screen.getByText(/il protocollo più diffuso/i)).toBeTruthy();
         fireEvent.change(screen.getByLabelText('Nome del gateway'), { target: { value: 'PLC Pressa 1' } });
-        fireEvent.change(screen.getByLabelText('Indirizzo IP del PLC'), { target: { value: ' 10.0.0.5 ' } });
+        // Tried without an address: said on its field, nothing is sent.
+        fireEvent.click(screen.getByRole('button', { name: /prova la connessione/i }));
+        expect(screen.getByText('Da compilare')).toBeTruthy();
+        expect(gw).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText('Indirizzo'), { target: { value: ' 10.0.0.5 ' } });
         fireEvent.click(screen.getByRole('button', { name: /prova la connessione/i }));
         await screen.findByText('Il PLC risponde.');
         expect(test).toHaveBeenCalledWith(31);
         expect(gw).toHaveBeenCalledWith(expect.objectContaining({
             area_id: 21, name: 'PLC Pressa 1', driver_type: 'MODBUS_TCP',
-            connection_config: expect.objectContaining({ ip_address: '10.0.0.5', port: 502, slave_id: 1 }),
+            connection_config: { transport: 'tcp', host: '10.0.0.5', port: 502, slave_id: 1 },
         }));
         next();
 
@@ -87,6 +91,11 @@ describe('new-plant wizard', () => {
         expect(await screen.findByText('Impianto pronto')).toBeTruthy();
         expect(screen.getByRole('link', { name: /completare il sinottico/i }).getAttribute('href')).toBe('/synoptics/51/edit');
         expect(screen.getByRole('link', { name: /vedere i valori dei tag/i }).getAttribute('href')).toBe('/tags?gateway_id=31');
+
+        // Another gateway starts from an empty form, with nothing to put right yet.
+        fireEvent.click(screen.getByRole('button', { name: /aggiungi un altro gateway/i }));
+        expect((screen.getByLabelText('Indirizzo') as HTMLInputElement).value).toBe('');
+        expect(screen.queryByRole('alert')).toBeNull();
     });
 
     it('offers discovery for the drivers that have it, and no connection test where the server cannot do one', async () => {

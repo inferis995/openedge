@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -99,6 +100,7 @@ type Syncer struct {
 	pending map[int]bool
 	all     bool
 	held    map[string]string
+	strays  map[string]bool
 	kick    chan struct{}
 }
 
@@ -619,15 +621,18 @@ func (s *Syncer) clear(topics []string) {
 	s.publishAll(msgs)
 }
 
+func (s *Syncer) reclearAfter() time.Duration {
+	if s.Reclear <= 0 {
+		return 10 * time.Second
+	}
+	return s.Reclear
+}
+
 // reclearLater clears the topics again a little later, unless a pass made
 // one of them current again meanwhile. A driver that had not reloaded yet may
 // have published once more on its old topic.
 func (s *Syncer) reclearLater(stale []string) {
-	after := s.Reclear
-	if after <= 0 {
-		after = 10 * time.Second
-	}
-	time.AfterFunc(after, func() { bg.Guard("namespace sync", func() { s.reclear(stale) }) })
+	time.AfterFunc(s.reclearAfter(), func() { bg.Guard("namespace sync", func() { s.reclear(stale) }) })
 }
 
 func (s *Syncer) reclear(stale []string) {
@@ -650,6 +655,61 @@ func (s *Syncer) reclear(stale []string) {
 		}
 	}
 	s.clear(again)
+}
+
+// maxStrays bounds the topics looked at in one go: the others are met again,
+// at the latest when core-api connects next and the broker sends what it kept.
+const maxStrays = 10000
+
+// Stray tells the Syncer of a topic that may have a value and no tag. The pass
+// clears the topics it knows; between two changes made one after the other (a
+// tag renamed, then its gateway) a driver may have used one that was never
+// recorded, and the broker would keep its last value for ever. It is looked at
+// after Reclear, when the names have settled, and cleared if still nobody's.
+func (s *Syncer) Stray(topic string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.strays[topic] || len(s.strays) >= maxStrays {
+		return
+	}
+	if s.strays == nil {
+		s.strays = map[string]bool{}
+		time.AfterFunc(s.reclearAfter(), func() { bg.Guard("namespace sync", s.clearStrays) })
+	}
+	s.strays[topic] = true
+}
+
+func (s *Syncer) clearStrays() {
+	s.mu.Lock()
+	strays := s.strays
+	s.strays = nil
+	s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	byOrg := map[int][]string{}
+	for topic := range strays {
+		if org, ok := topics.OrgOf(topic); ok {
+			byOrg[org] = append(byOrg[org], topic)
+		}
+	}
+	for org, list := range byOrg {
+		tags, err := ResolveOrg(ctx, s.DB, org)
+		if err != nil {
+			// They come back: not known to be nobody's, they are left.
+			log.Printf("[UNS] looking at %d topics without a tag: %v", len(list), err)
+			continue
+		}
+		lived := make(map[string]bool, len(tags))
+		for i := range tags {
+			lived[tags[i].Topic] = true
+		}
+		list = slices.DeleteFunc(list, func(topic string) bool { return lived[topic] })
+		if len(list) == 0 {
+			continue
+		}
+		s.clear(list)
+		log.Printf("[UNS] organization %d: cleared %d topics no tag lives on", org, len(list))
+	}
 }
 
 // limits are the enabled alarm rules of an organization's tags.

@@ -16,7 +16,6 @@ import (
 	"log"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +25,7 @@ import (
 	"github.com/gopcua/opcua/ua"
 	"github.com/gopcua/opcua/uasc"
 
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/opcua"
 )
 
@@ -37,7 +37,8 @@ type Point struct {
 	// machine, measure. The node id is ns=<n>;s=<path joined by "/">.
 	Path        []string
 	Description string
-	// DataType is the platform's: REAL, BOOL, INT, DINT or STRING.
+	// DataType is the platform's type of the value, after the conversion to
+	// engineering units (models.ShownType).
 	DataType string
 	Unit     string
 	Writable bool
@@ -55,7 +56,9 @@ type Value struct {
 type Backend interface {
 	Value(key int) Value
 	// Write hands a value to the platform's write path; user names the OPC
-	// UA user, for the audit trail.
+	// UA user, for the audit trail. An error refuses the write; one that is
+	// a context.DeadlineExceeded says that nobody knows whether the device
+	// took the value.
 	Write(ctx context.Context, key int, v interface{}, user string) error
 }
 
@@ -103,14 +106,16 @@ type Config struct {
 
 // Stats is what the endpoint has done since it started.
 type Stats struct {
-	Started       time.Time     `json:"started"`
-	Reads         uint64        `json:"reads"`
-	Writes        uint64        `json:"writes"`
-	WritesRefused uint64        `json:"writes_refused"`
-	LoginFailures uint64        `json:"login_failures"`
-	RateLimited   uint64        `json:"rate_limited"`
-	Sessions      []SessionInfo `json:"sessions"`
-	Recent        []RequestLog  `json:"recent"`
+	Started       time.Time `json:"started"`
+	Reads         uint64    `json:"reads"`
+	Writes        uint64    `json:"writes"`
+	WritesRefused uint64    `json:"writes_refused"`
+	// WritesUnconfirmed were sent, and the plant's device did not answer.
+	WritesUnconfirmed uint64        `json:"writes_unconfirmed"`
+	LoginFailures     uint64        `json:"login_failures"`
+	RateLimited       uint64        `json:"rate_limited"`
+	Sessions          []SessionInfo `json:"sessions"`
+	Recent            []RequestLog  `json:"recent"`
 }
 
 // RequestLog is one request worth showing.
@@ -277,11 +282,21 @@ func (s *Server) logRequest(from, user, service, result string) {
 
 // dataTypeOf is the OPC UA data type of a platform data type.
 func dataTypeOf(t string) uint32 {
-	switch strings.ToUpper(t) {
+	switch models.ShownType(t, false).Name {
 	case "BOOL":
 		return id.Boolean
-	case "INT", "DINT":
+	case "INT":
+		return id.Int16
+	case "UINT":
+		return id.UInt16
+	case "DINT":
 		return id.Int32
+	case "UDINT":
+		return id.UInt32
+	case "LINT":
+		return id.Int64
+	case "ULINT":
+		return id.UInt64
 	case "STRING":
 		return id.String
 	}
@@ -372,7 +387,11 @@ func dataValue(typ string, v Value) *ua.DataValue {
 	if !v.OK {
 		return dv
 	}
-	variant, err := ua.NewVariant(convert(typ, v.V))
+	value, err := convert(typ, v.V)
+	var variant *ua.Variant
+	if err == nil {
+		variant, err = ua.NewVariant(value)
+	}
 	if err != nil {
 		dv.Status = ua.StatusBadTypeMismatch
 		return dv
@@ -395,56 +414,39 @@ func dataValue(typ string, v Value) *ua.DataValue {
 }
 
 // convert puts a platform value (a number, a bool or a string, as JSON
-// decodes it) in the node's type.
-func convert(typ string, v interface{}) interface{} {
-	f, isNum := number(v)
-	switch strings.ToUpper(typ) {
-	case "BOOL":
-		if b, ok := v.(bool); ok {
-			return b
-		}
-		return isNum && f != 0
-	case "INT", "DINT":
-		if !isNum || math.IsNaN(f) || f > math.MaxInt32 || f < math.MinInt32 {
-			return int32(0)
-		}
-		return int32(math.Round(f))
-	case "STRING":
-		if s, ok := v.(string); ok {
-			return s
-		}
-		return fmt.Sprint(v)
+// decodes it) in the node's type. One that does not fit is an error, never
+// a zero with good quality.
+func convert(typ string, v interface{}) (interface{}, error) {
+	dt := models.ShownType(typ, false)
+	x, err := models.Coerce(v, dt)
+	if err != nil {
+		return nil, err
 	}
-	if !isNum {
-		return 0.0
+	n, ok := x.(int64)
+	if !ok {
+		return x, nil
 	}
-	return f
-}
-
-func number(v interface{}) (float64, bool) {
-	switch x := v.(type) {
-	case float64:
-		return x, true
-	case float32:
-		return float64(x), true
-	case int:
-		return float64(x), true
-	case int32:
-		return float64(x), true
-	case int64:
-		return float64(x), true
-	case uint32:
-		return float64(x), true
-	case bool:
-		if x {
-			return 1, true
+	switch dt.Name {
+	case "INT":
+		if n >= math.MinInt16 && n <= math.MaxInt16 {
+			return int16(n), nil
 		}
-		return 0, true
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
-		return f, err == nil
+	case "UINT":
+		if n >= 0 && n <= math.MaxUint16 {
+			return uint16(n), nil
+		}
+	case "DINT":
+		if n >= math.MinInt32 && n <= math.MaxInt32 {
+			return int32(n), nil
+		}
+	case "UDINT":
+		if n >= 0 && n <= math.MaxUint32 {
+			return uint32(n), nil
+		}
+	default:
+		return x, nil
 	}
-	return 0, false
+	return nil, fmt.Errorf("%v does not fit a %s", v, dt.Name)
 }
 
 // ---------------------------------------------------------------------------
@@ -457,48 +459,23 @@ func writeValue(p *Point, v *ua.Variant) (interface{}, ua.StatusCode) {
 		return nil, ua.StatusBadTypeMismatch
 	}
 	raw := v.Value()
-	switch strings.ToUpper(p.DataType) {
-	case "BOOL":
-		if b, ok := raw.(bool); ok {
-			return b, ua.StatusOK
-		}
-		return nil, ua.StatusBadTypeMismatch
-	case "STRING":
-		if str, ok := raw.(string); ok {
-			return str, ua.StatusOK
-		}
+	dt := models.ShownType(p.DataType, false)
+	_, isBool := raw.(bool)
+	_, isString := raw.(string)
+	if isBool != (dt.Kind == models.KindBool) || isString != (dt.Kind == models.KindString) {
 		return nil, ua.StatusBadTypeMismatch
 	}
-	if _, isBool := raw.(bool); isBool {
-		return nil, ua.StatusBadTypeMismatch
-	}
-	if _, isString := raw.(string); isString {
-		return nil, ua.StatusBadTypeMismatch
-	}
-	f, ok := numberOf(raw)
-	if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
-		return nil, ua.StatusBadTypeMismatch
-	}
-	if t := strings.ToUpper(p.DataType); (t == "INT" || t == "DINT") && f != math.Trunc(f) {
+	if f, ok := models.Number(raw); dt.Integer() && ok && f != math.Trunc(f) {
 		return nil, ua.StatusBadOutOfRange
 	}
-	return f, ua.StatusOK
-}
-
-func numberOf(v interface{}) (float64, bool) {
-	switch x := v.(type) {
-	case int8:
-		return float64(x), true
-	case uint8:
-		return float64(x), true
-	case int16:
-		return float64(x), true
-	case uint16:
-		return float64(x), true
-	case uint64:
-		return float64(x), true
+	x, err := models.Coerce(raw, dt)
+	if errors.As(err, new(models.NotANumberError)) || (err != nil && !dt.Integer()) {
+		return nil, ua.StatusBadTypeMismatch
 	}
-	return number(v)
+	if err != nil {
+		return nil, ua.StatusBadOutOfRange
+	}
+	return x, ua.StatusOK
 }
 
 // write is the Write service: each value goes to the platform, which
@@ -548,10 +525,16 @@ func (s *Server) writeOne(from, user string, canWrite bool, w *ua.WriteValue) ua
 		value, status = writeValue(p, w.Value.Value)
 	}
 	if status == ua.StatusOK {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		// More than the platform gives the device to confirm
+		// (handlers.WriteTimeout).
+		ctx, cancel := context.WithTimeout(context.Background(), 22*time.Second)
 		err := s.cfg.Backend.Write(ctx, p.Key, value, user)
 		cancel()
-		if err != nil {
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			s.cfg.Logf("[OPCUA-SERVER] %s: write of %s by %s not confirmed: %v", s.cfg.Name, node, user, err)
+			status = ua.StatusBadTimeout
+		case err != nil:
 			s.cfg.Logf("[OPCUA-SERVER] %s: write of %s by %s refused: %v", s.cfg.Name, node, user, err)
 			status = ua.StatusBadUserAccessDenied
 		}
@@ -559,10 +542,17 @@ func (s *Server) writeOne(from, user string, canWrite bool, w *ua.WriteValue) ua
 	result := "ok"
 	if status != ua.StatusOK {
 		result = status.Error()
-		s.count(func(st *Stats) { st.WritesRefused++ })
-	} else {
-		s.count(func(st *Stats) { st.Writes++ })
 	}
+	s.count(func(st *Stats) {
+		switch status {
+		case ua.StatusOK:
+			st.Writes++
+		case ua.StatusBadTimeout:
+			st.WritesUnconfirmed++
+		default:
+			st.WritesRefused++
+		}
+	})
 	s.mu.Lock()
 	s.recent = append(s.recent, RequestLog{At: time.Now(), From: from, User: user, Service: "write", Node: node, Result: result})
 	if len(s.recent) > maxRecent {

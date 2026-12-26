@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // Triggers of a calculated tag.
@@ -219,7 +221,7 @@ const (
 	// RuleEventFilter is what core-api subscribes to for transitions.
 	RuleEventFilter = "sys/rules/#"
 	// DriverType is the driver type of the gateways that hold calculated tags.
-	DriverType = "CALCULATED"
+	DriverType = models.CalculatedDriver
 )
 
 // RuleEventTopic is where the engine tells core-api a rule of the

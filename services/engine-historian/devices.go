@@ -206,7 +206,7 @@ func (s *HistorianService) endOnWorker(d *deviceTag, at int64, t *ticket) {
 	t.hold()
 	tag := d.info
 	s.shards.run(d.key, func() {
-		s.addHeld(s.endValue(&tag, time.UnixMilli(at)), t)
+		s.addHeld(s.endValues([]TagInfo{tag}, time.UnixMilli(at)), t)
 		t.release()
 	})
 }

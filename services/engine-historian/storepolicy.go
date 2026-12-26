@@ -26,6 +26,7 @@ import (
 const (
 	sourceOffline = "offline" // the gateway's link was lost
 	sourceOff     = "off"     // the tag's history was switched off
+	sourceManual  = "manual"  // a person put it in the place of the device's
 	sourceHeld    = "held"    // the value from before, taken up again without having been read again
 )
 
@@ -329,8 +330,11 @@ func (t *TagInfo) quietUntil(last *baseline, r reading) bool {
 func (t *TagInfo) jumps(last *baseline, r reading) bool {
 	a, isNumber := last.value.(float64)
 	b, both := r.value.(float64)
-	return isNumber && both && t.quietUntil(last, r) &&
-		math.Abs(b-a) > 2*max(t.HistorizeDeadband, t.SourceBand/100*math.Abs(a))
+	step := t.PublishDeadband
+	if step == 0 {
+		step = t.SourceBand / 100 * math.Abs(a)
+	}
+	return isNumber && both && t.quietUntil(last, r) && math.Abs(b-a) > 2*max(t.HistorizeDeadband, step)
 }
 
 // waitLocked remembers a reading that was not stored: as the one before the

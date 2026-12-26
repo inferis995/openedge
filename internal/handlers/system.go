@@ -7,21 +7,23 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
+
 	"github.com/ralph/industrial-edge-middleware/internal/backup"
 	"github.com/ralph/industrial-edge-middleware/internal/commands"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
-	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
-	"strconv"
 )
 
 // upsertSetting inserts or updates a setting in global_settings table
@@ -49,20 +51,18 @@ type SystemHandler struct {
 	db          *sql.DB
 	mqttClient  MQTTClient // Use same interface as GatewaysHandler
 	redisClient RedisClient
-	settingsMgr *settings.Manager
 }
 
 // NewSystemHandler creates a new system handler
-func NewSystemHandler(db *sql.DB, mqttClient MQTTClient, settingsMgr *settings.Manager) *SystemHandler {
+func NewSystemHandler(db *sql.DB, mqttClient MQTTClient) *SystemHandler {
 	return &SystemHandler{
-		db:          db,
-		mqttClient:  mqttClient,
-		settingsMgr: settingsMgr,
+		db:         db,
+		mqttClient: mqttClient,
 	}
 }
 
 // SetRedisClient attaches Redis after construction (main.go owns the client).
-// RepublishRetained degrades to history-only values when Redis is absent.
+// RepublishRetained reads the values from the history when Redis is absent.
 func (h *SystemHandler) SetRedisClient(rc RedisClient) {
 	h.redisClient = rc
 }
@@ -174,11 +174,11 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 		fail("gateways", err)
 		return
 	}
-	if err := each(`SELECT `+tagColumns+`
+	if err := each(`SELECT `+models.TagColumns("t")+`
 		FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
 		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY t.id`, func(r *sql.Rows) error {
 		var t models.Tag
-		err := scanTag(r, &t)
+		err := models.ScanTag(r, &t)
 		config.Tags = append(config.Tags, t)
 		return err
 	}); err != nil {
@@ -284,11 +284,9 @@ func isSecretKey(key string) bool {
 
 // UpdateSettingsRequest represents the request body for updating settings
 type UpdateSettingsRequest struct {
-	PublishMode           *string  `json:"publish_mode"`
-	RetainLastValues      *bool    `json:"retain_last_values"`
-	RBEHeartbeatSeconds   *int     `json:"rbe_heartbeat_seconds"`
-	RBEDeadbandPercent    *float64 `json:"rbe_deadband_percent"`
-	StaleThresholdSeconds *int     `json:"stale_threshold_seconds"`
+	PublishMode         *string  `json:"publish_mode"`
+	RBEHeartbeatSeconds *int     `json:"rbe_heartbeat_seconds"`
+	RBEDeadbandPercent  *float64 `json:"rbe_deadband_percent"`
 	// Seconds a write command to a PLC stays executable; see internal/commands.
 	WriteCommandMaxAgeSeconds *int `json:"write_command_max_age_seconds"`
 	// On a server organizations share, their forwards may not reach private
@@ -436,13 +434,6 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		}
 	}
 
-	if req.RetainLastValues != nil {
-		if err := h.upsertSetting("retain_last_values", strconv.FormatBool(*req.RetainLastValues)); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update retain_last_values"})
-			return
-		}
-	}
-
 	if req.RBEHeartbeatSeconds != nil {
 		if err := h.upsertSetting("rbe_heartbeat_seconds", fmt.Sprintf("%d", *req.RBEHeartbeatSeconds)); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update rbe_heartbeat_seconds"})
@@ -453,18 +444,6 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	if req.RBEDeadbandPercent != nil {
 		if err := h.upsertSetting("rbe_deadband_percent", fmt.Sprintf("%v", *req.RBEDeadbandPercent)); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update rbe_deadband_percent"})
-			return
-		}
-	}
-
-	if req.StaleThresholdSeconds != nil {
-		// Validate: must be positive and reasonable (1 second to 1 hour)
-		if *req.StaleThresholdSeconds < 1 || *req.StaleThresholdSeconds > 3600 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "stale_threshold_seconds must be between 1 and 3600"})
-			return
-		}
-		if err := h.upsertSetting("stale_threshold_seconds", fmt.Sprintf("%d", *req.StaleThresholdSeconds)); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update stale_threshold_seconds"})
 			return
 		}
 	}
@@ -705,56 +684,40 @@ func (h *SystemHandler) updateRetention(c *gin.Context, req *UpdateSettingsReque
 	return true
 }
 
-// GetMetrics returns publish metrics
-func (h *SystemHandler) GetMetrics(c *gin.Context) {
-	// Get metrics from settings manager if available
-	if h.settingsMgr != nil {
-		metrics := h.settingsMgr.GetMetrics()
-		c.JSON(http.StatusOK, metrics)
-		return
-	}
-
-	// Fallback: return placeholder metrics
-	metrics := models.PublishMetrics{
-		Published:    0,
-		Skipped:      0,
-		SavedPercent: 0,
-	}
-	c.JSON(http.StatusOK, metrics)
-}
-
-// RepublishRetained handles POST /api/system/mqtt/republish-retained: it
-// publishes the last reading each tag has in the history as a retained message
-// on the tag's Unified Namespace topic, with its own time and quality. Of a
-// tag that has gone bad since, that is its last usable value, bad since then.
-// The drivers' retained publishes keep the topics fresh from there on.
-// Admin-only, explicit.
+// RepublishRetained handles POST /api/system/mqtt/republish-retained: it gives
+// the broker each tag's current value again, retained on its topic, for a
+// broker that lost what it kept. The drivers send what they read by
+// themselves; this is for what a device sends once a day. The value of a tag
+// Redis does not have is the last one the history has, with its own time and
+// quality: of a tag that has gone bad since, its last usable value, bad since
+// then.
 func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 	var req struct {
 		OrgID int `json:"org_id"`
 	}
 	_ = c.ShouldBindJSON(&req)
 	if h.mqttClient == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT broker not connected"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the broker is not connected"})
 		return
 	}
 	ctx := c.Request.Context()
-	orgs, err := h.republishable(ctx, req.OrgID)
-	if err != nil {
-		slog.Error("republishing: listing the tags", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list tags"})
+	var orgs pq.Int64Array
+	if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(array_agg(id ORDER BY id), '{}') FROM organizations WHERE $1 = 0 OR id = $1`,
+		req.OrgID).Scan(&orgs); err != nil {
+		slog.Error("republishing: the organizations", "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list organizations"})
 		return
 	}
 	var r republished
-	for org, tags := range orgs {
-		topics, err := uns.OrgTopics(ctx, h.db, org)
+	for _, org := range orgs {
+		topics, err := uns.OrgTopics(ctx, h.db, int(org))
 		if err != nil {
 			slog.Error("republishing: the topics of an organization", "org", org, "error", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "reading the tags failed part way: run it again"})
 			return
 		}
-		for part := range slices.Chunk(tags, 1000) {
-			if err := h.republish(ctx, org, part, topics, &r); err != nil {
+		for part := range slices.Chunk(slices.Sorted(maps.Keys(topics)), 1000) {
+			if err := h.republish(ctx, int(org), part, topics, &r); err != nil {
 				slog.Error("republishing: the last readings", "org", org, "error", err)
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "reading the tags failed part way: run it again"})
 				return
@@ -773,56 +736,25 @@ type republished struct {
 	Errors    []string `json:"errors"` // the first few
 }
 
-// republishable lists the tags by organization; org 0 is all of them.
-func (h *SystemHandler) republishable(ctx context.Context, org int) (map[int][]int64, error) {
-	rows, err := h.db.QueryContext(ctx, `
-		SELECT st.org_id, t.id
-		FROM tags t
-		JOIN gateways g ON g.id = t.gateway_id
-		JOIN areas a ON a.id = g.area_id
-		JOIN sites st ON st.id = a.site_id
-		WHERE $1 = 0 OR st.org_id = $1
-		ORDER BY t.id`, org)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	out := map[int][]int64{}
-	for rows.Next() {
-		var id int
-		var tag int64
-		if err := rows.Scan(&id, &tag); err != nil {
-			return nil, err
-		}
-		out[id] = append(out[id], tag)
-	}
-	return out, rows.Err()
-}
-
-func (h *SystemHandler) republish(ctx context.Context, org int, tags []int64, topics map[int]string, r *republished) error {
-	last, err := lastReadings(ctx, h.db, tags)
+func (h *SystemHandler) republish(ctx context.Context, org int, tags []int, topics map[int]string, r *republished) error {
+	values, err := readCurrent(ctx, h.db, h.redisClient, tags)
 	if err != nil {
 		return err
 	}
-	for _, t := range tags {
-		tag := int(t)
-		reading, ok := last[tag]
-		topic := topics[tag]
-		if !ok || topic == "" || reading.Value == nil {
+	for _, id := range tags {
+		v, topic := values[id], topics[id]
+		if topic == "" || v.Source == SourceUnknown || v.Value == nil {
 			r.Skipped++
 			continue
 		}
-		payload, err := json.Marshal(models.TagPayload{
-			TagID: tag, OrgID: org, Value: reading.Value, Timestamp: reading.At.UnixMilli(), Quality: reading.Quality,
-			EUScaled: true, // the history is in engineering units
-		})
+		payload, err := json.Marshal(models.TagPayload{TagID: id, OrgID: org, Value: v.Value, Timestamp: v.Ts, Quality: v.Quality, Reason: v.Reason})
 		if err == nil {
 			err = h.mqttClient.PublishWithQoS(topic, string(payload), 1, true)
 		}
 		if err != nil {
 			r.Failed++
 			if len(r.Errors) < 5 {
-				r.Errors = append(r.Errors, fmt.Sprintf("tag %d: %v", tag, err))
+				r.Errors = append(r.Errors, fmt.Sprintf("tag %d: %v", id, err))
 			}
 			continue
 		}

@@ -1,8 +1,11 @@
 import { useMemo, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { synopticsApi, type SynopticWidget } from '@/api/synoptics';
 import { tagsApi } from '@/api/tags';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { SynopticWidgetView, type LiveValue } from './SynopticWidget';
+import { past, useNotLive } from '@/hooks/useNotLive';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { cn } from '@/lib/utils';
@@ -47,6 +50,7 @@ export default function PinnedSynopticCard({
     // the full height (avoids a big empty band under wide/short mimics).
     fitContent?: boolean;
 }) {
+    const { t } = useTranslation();
     const { selectedOrgId } = useNavigationStore();
     const { data: synoptic } = useQuery({
         queryKey: ['synoptic', synopticId],
@@ -55,10 +59,8 @@ export default function PinnedSynopticCard({
     });
 
     const tagIds = useMemo(() => synopticTagIds(synoptic?.layout), [synoptic]);
-    const { values: liveValues } = useRealtime(
-        selectedOrgId ?? undefined,
-        tagIds.size > 0 ? tagIds : undefined,
-    );
+    const { values: liveValues, connected } = useRealtime(tagIds.size > 0 ? selectedOrgId ?? undefined : undefined, tagIds);
+    const notLive = useNotLive(connected);
 
     // Initial snapshot: the socket only pushes new samples, so without this
     // a pinned card showed no value until the next transmission. Last-known
@@ -67,11 +69,11 @@ export default function PinnedSynopticCard({
     useEffect(() => {
         if (tagIds.size === 0) return;
         let ignore = false;
-        tagsApi.getShadowBatch().then(list => {
+        tagsApi.getShadows([...tagIds]).then(list => {
             if (ignore) return;
             const m = new Map<number, LiveValue>();
             for (const s of list) {
-                m.set(s.tag_id, { value: s.value, quality: s.quality, timestamp: s.ts });
+                m.set(s.tag_id, { value: s.value, quality: s.quality, reason: s.reason, timestamp: s.ts });
             }
             setShadows(m);
         }).catch(() => { /* live only */ });
@@ -80,17 +82,16 @@ export default function PinnedSynopticCard({
 
     const liveMap = useMemo(() => {
         const m = new Map<number, LiveValue>();
-        for (const [id, v] of shadows) m.set(id, v);
-        for (const [id, v] of liveValues) {
-            m.set(id, { value: v.value, quality: v.quality, timestamp: v.timestamp });
-        }
+        // Without the socket the last values stay on screen, and are not to be
+        // taken for the plant as it is now.
+        for (const [id, v] of [...shadows, ...liveValues]) m.set(id, notLive ? past(v) : v);
         // Bound but silent: BAD-quality null, so widgets show no value, never a
         // stale number that looks live.
         for (const id of tagIds) {
             if (!m.has(id)) m.set(id, { value: null, quality: 2 });
         }
         return m;
-    }, [liveValues, shadows, tagIds]);
+    }, [liveValues, shadows, tagIds, notLive]);
 
     if (!synoptic) return null;
     const scale = Math.min(
@@ -134,6 +135,8 @@ export default function PinnedSynopticCard({
                         </div>
                     ))}
                 </div>
+                {/* In words too: pipes and buttons do not show that a value is uncertain. */}
+                {notLive && tagIds.size > 0 && <StatusBadge tone="warning" className="absolute right-1 bottom-1 bg-card">{t('synopticEditor.offline')}</StatusBadge>}
             </div>
         </div>
     );

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,8 +94,9 @@ func TestTrendReturnsTheSeries(t *testing.T) {
 	if len(got.Series) != 1 || got.Series[0].ID != fx.tagID {
 		t.Fatalf("not the series of tag %d: %s", fx.tagID, truncate(raw))
 	}
-	v := got.values()
-	if len(v) == 0 || v[len(v)-1] == nil || *v[len(v)-1] != want {
+	// Not necessarily the last: no driver runs for this gateway, and when the
+	// driver manager reports it the historian ends the series with a gap.
+	if !slices.ContainsFunc(got.values(), func(v *float64) bool { return v != nil && *v == want }) {
 		t.Fatalf("the published value is not in the series: %s", truncate(raw))
 	}
 }

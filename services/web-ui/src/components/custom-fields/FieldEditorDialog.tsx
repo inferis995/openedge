@@ -17,6 +17,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import { checkValue, keyFromLabel, MEMBER_WRITES, type ClientError } from '@/lib/customFields';
 import { fmtWhen } from '@/lib/mesFormat';
 import { SwitchRow } from '@/components/quality/settingsParts';
+import { NumberInput } from '@/components/tags/page/NumberInput';
 import { CustomFieldInput } from './CustomFieldInput';
 import { CustomFieldsForm } from './CustomFieldsForm';
 import { OptionListEditor } from './OptionListEditor';
@@ -112,6 +113,7 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
         if ((d.type === 'choice' || d.type === 'multi_choice') && !(d.options ?? []).some((o) => o.label.trim())) e.options = t('customFields.settings.options_needed');
         if (d.type === 'link' && !d.link_entity) e.link_entity = t('customFields.err.required');
         if (d.min !== null && d.max !== null && d.min !== undefined && d.max !== undefined && d.min > d.max) e.max = t('customFields.settings.min_over_max');
+        for (const end of ['min', 'max'] as const) if (Number.isNaN(d[end])) e[end] = t('tags.problem.bad_number');
         if (d.regex) {
             try { new RegExp(d.regex); } catch { e.regex = t('customFields.settings.regex_bad'); }
         }
@@ -127,7 +129,6 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
         link_entity: d.link_entity || undefined,
     } as CustomFieldDef), [d, t]);
 
-    const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
     // The rules at work on what is typed in the preview.
     const touched = preview.key in previewValue;
     const previewError = touched ? checkValue(preview, previewValue[preview.key]) : null;
@@ -200,11 +201,11 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
                                 )}
                                 {bounds && (
                                     <>
-                                        <Field label={t(`customFields.settings.min_${bounds}`)} htmlFor="cfe-min" optional>
-                                            <Input id="cfe-min" inputMode="decimal" value={d.min ?? ''} onChange={(e) => set({ min: num(e.target.value) })} />
+                                        <Field label={t(`customFields.settings.min_${bounds}`)} htmlFor="cfe-min" optional error={errors.min}>
+                                            <NumberInput id="cfe-min" value={d.min} onValueChange={(min) => set({ min })} />
                                         </Field>
                                         <Field label={t(`customFields.settings.max_${bounds}`)} htmlFor="cfe-max" optional error={errors.max}>
-                                            <Input id="cfe-max" inputMode="decimal" value={d.max ?? ''} onChange={(e) => set({ max: num(e.target.value) })} />
+                                            <NumberInput id="cfe-max" value={d.max} onValueChange={(max) => set({ max })} />
                                         </Field>
                                     </>
                                 )}

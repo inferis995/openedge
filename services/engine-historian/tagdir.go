@@ -209,6 +209,7 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (tagM
 		SELECT t.id, s.org_id, t.alias, t.historize, s.id, a.id, gw.id, COALESCE(t.eu_unit, ''),
 		       COALESCE(t.data_type, ''), COALESCE(t.historize_mode, ''), COALESCE(t.historize_deadband, 0),
 		       COALESCE(t.historize_min_interval_ms, 0), COALESCE(t.historize_max_interval_s, -1),
+		       COALESCE(t.scan_rate_ms, 0), COALESCE(t.publish_deadband, 0),
 		       COALESCE(t.trend_line, 'auto'), COALESCE(t.value_labels, '{}'::jsonb) NOT IN ('{}'::jsonb, 'null'::jsonb)
 		FROM tags t JOIN gateways gw ON gw.id = t.gateway_id JOIN areas a ON a.id = gw.area_id
 		JOIN sites s ON s.id = a.site_id
@@ -223,7 +224,7 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (tagM
 		var h models.Historizing
 		var labeled bool
 		if err := rows.Scan(&info.ID, &info.OrganizationID, &alias, &info.Historize, &info.SiteID, &info.AreaID, &info.GatewayID, &info.Unit,
-			&dataType, &h.Mode, &h.Deadband, &h.MinIntervalMs, &h.MaxIntervalS, &line, &labeled); err != nil {
+			&dataType, &h.Mode, &h.Deadband, &h.MinIntervalMs, &h.MaxIntervalS, &info.OwnScanMs, &info.PublishDeadband, &line, &labeled); err != nil {
 			return tagMaps{}, err
 		}
 		info.Alias = alias

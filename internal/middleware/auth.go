@@ -204,6 +204,8 @@ var readingPosts = map[string]bool{
 	"/api/engineering/rename/preview":             true,
 	"/api/engineering/delete/preview":             true,
 	"/api/i3x/v1/properties/values":               true,
+	"/api/gateways/:id/test":                      true,
+	"/api/gateways/:id/browse":                    true,
 }
 
 // ReadsOnly reports whether a request changes nothing, by its method and the

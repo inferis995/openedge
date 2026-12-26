@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Write acceptance: a value written through every way the product offers
-# (REST API, i3X, CLI, MCP, MQTT sys/write, the Unified Namespace's _set,
-# legacy cmd/ topic) reaches a PLC, and what must be refused is refused.
+# (REST API, i3X, CLI, MCP, MQTT sys/write, the Unified Namespace's _set)
+# reaches a PLC, and what must be refused is refused.
 # Also the Unified Namespace itself (uns/{org}/…): retained state for a cold
 # client, metadata, topics that stay put when a tag changes gateway, tenant
 # isolation and nothing left on the old data/ topics; Sparkplug B on the
@@ -152,6 +152,7 @@ for p in core-api engine-historian driver-modbus driver-s7 driver-opcua driver-b
 	go build -o "$WORK/$p" "./services/$p" || exit 1
 done
 go build -o "$WORK/plcsim" ./test/acceptance/plcsim || exit 1
+go build -o "$WORK/driverenv" ./test/acceptance/driverenv || exit 1
 
 echo "== infrastructure"
 psql -h 127.0.0.1 -U "$PGUSER" -d postgres -qc "DROP DATABASE IF EXISTS $DB" -c "CREATE DATABASE $DB" || exit 1
@@ -197,6 +198,9 @@ mkdir -p "$WORK/plc-certs"
 PIDS+=($!)
 
 COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1)
+# The rest of a driver's environment, as driver-manager gives it: words without
+# spaces, to leave unquoted.
+driver_env() { env "${COMMON[@]}" ENCRYPTION_KEY=acceptance-encryption-key-32byte "$WORK/driverenv" "$1"; }
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
 	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ OPENEDGE_ENERGY_PEAK_TICK_SECONDS=2 \
@@ -215,10 +219,10 @@ TOKEN=$(curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
 api POST /organizations '{"name":"Acceptance"}' > /dev/null
 api POST /sites '{"name":"Plant","org_id":2}' > /dev/null
 api POST /areas '{"name":"Line","site_id":1}' > /dev/null
-api POST /gateways '{"name":"MB","area_id":1,"driver_type":"MODBUS_TCP","scan_rate_ms":500,"enabled":true,"connection_config":{"transport":"tcp","ip_address":"127.0.0.1","port":15020,"slave_id":1}}' > /dev/null
-api POST /gateways '{"name":"S7","area_id":1,"driver_type":"S7","scan_rate_ms":500,"enabled":true,"connection_config":{"ip_address":"127.0.0.1","port":11020,"rack":0,"slot":2}}' > /dev/null
+api POST /gateways '{"name":"MB","area_id":1,"driver_type":"MODBUS_TCP","scan_rate_ms":500,"enabled":true,"connection_config":{"transport":"tcp","host":"127.0.0.1","port":15020,"slave_id":1}}' > /dev/null
+api POST /gateways '{"name":"S7","area_id":1,"driver_type":"S7","scan_rate_ms":500,"enabled":true,"connection_config":{"host":"127.0.0.1","port":11020,"rack":0,"slot":2}}' > /dev/null
 api POST /gateways '{"name":"UA","area_id":1,"driver_type":"OPC_UA","scan_rate_ms":500,"enabled":true,"connection_config":{"endpoint":"opc.tcp://127.0.0.1:14840","security_mode":"SignAndEncrypt","security_policy":"Basic256Sha256","auth_mode":"Username","username":"operator","password":"secret"}}' > /dev/null
-api POST /gateways '{"name":"LORA","area_id":1,"driver_type":"LORAWAN","scan_rate_ms":500,"enabled":true,"connection_config":{"server_type":"ttn_v3","server_host":"127.0.0.1"}}' > /dev/null
+api POST /gateways '{"name":"LORA","area_id":1,"driver_type":"LORAWAN","scan_rate_ms":500,"enabled":true,"connection_config":{"server_type":"ttn_v3","host":"127.0.0.1","username":"plant@ttn","application_id":"plant"}}' > /dev/null
 while IFS='|' read -r gw code alias dt; do
 	api POST /tags "{\"gateway_id\":$gw,\"code\":\"$code\",\"alias\":\"$alias\",\"data_type\":\"$dt\",\"historize\":true}" > /dev/null
 done <<'EOF'
@@ -234,7 +238,7 @@ done <<'EOF'
 3|ns=1;s=Setpoint|ua_setpoint|DINT
 3|ns=1;s=Running|ua_running|BOOL
 3|ns=1;s=Flow|ua_flow|REAL
-4|lora1|lora_tag|REAL
+4|lora1/value|lora_tag|REAL
 EOF
 
 # The organization's MQTT login, which core-api made with the organization
@@ -248,10 +252,12 @@ raw = base64.urlsafe_b64decode(sys.argv[1].removeprefix('enc:v1:'))
 print(AESGCM(b'acceptance-encryption-key-32byte').decrypt(raw[:12], raw[12:], None).decode())" "$ORG_MQTT_SEALED")
 check "the organization has its own MQTT login, encrypted in the database" "1 1" \
 	"$([ -n "$ORG_MQTT_PASS" ] && echo 1 || echo 0) $([ "${ORG_MQTT_SEALED#enc:v1:}" != "$ORG_MQTT_SEALED" ] && echo 1 || echo 0)"
+check "a device's password is encrypted in the database, and the driver connects with it below" t \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT connection_config->>'password' LIKE 'enc:v1:%' FROM gateways WHERE name = 'UA'")"
 i=0
 for d in modbus s7 opcua; do
 	i=$((i + 1))
-	env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	env "${COMMON[@]}" $(driver_env "$i") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 		GATEWAY_ID=$i ORG_ID=2 SPARKPLUG_ENABLED=true SPOOL_DIR="$WORK/spool-$i" \
 		"$WORK/driver-$d" > "$WORK/driver-$d.log" 2>&1 &
 	PIDS+=($!)
@@ -283,6 +289,9 @@ check "OPC UA Double" 7.75 "$(state 's["opcua"]["Flow"]')"
 # organization's login, reach core-api (a publish the role does not grant is
 # dropped by the broker without an error).
 sleep 3
+# What the audit log says of the commands a gateway carried out, oldest first.
+carried_out() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT details->>'result' FROM audit_logs WHERE action IN ('tag.write', 'tag.release') AND success
+	AND details->>'gateway_id' = '$1' AND details->>'code' LIKE '$2' ORDER BY id"; }
 current() { api GET "/tags/$1/current" > /dev/null; json '.get("v")'; }
 check "Modbus reading reaches core-api" -70000 "$(current 3)"
 check "S7 reading reaches core-api" -321 "$(current 6)"
@@ -337,7 +346,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 sleep 3
 check "CLI write reaches S7" 1111 "$(state 's["s7_db1_int_2"]')"
 check "MCP write reaches OPC UA" 19.5 "$(state 's["opcua"]["Flow"]')"
-check "CLI: the value is read back" 1111 "$("$WORK/cli" tags get 6 --json | python3 -c 'import sys,json; print(json.load(sys.stdin)["value"])')"
+check "CLI: the value is read back" 1111 "$("$WORK/cli" tags get 6 --json | python3 -c 'import sys,json; print(json.load(sys.stdin)["current"]["value"])')"
 CLI_FAILED=""
 while read -r c; do
 	# shellcheck disable=SC2086 # the words of a command line
@@ -345,7 +354,12 @@ while read -r c; do
 done <<'EOF'
 tags list
 tags get 6
-tags shadows
+tags values
+tags usage 6
+gateways list
+gateways get 2
+gateways diagnostics 2
+tags revisions 6
 aiops summary
 aiops anomalies --tag 6
 aiops digest
@@ -367,12 +381,6 @@ api PUT /system/settings '{"mqtt_write_org_ids":[2]}' > /dev/null
 pub -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
 sleep 3
 check "sys/write accepted once enabled" 555 "$(state 's["modbus_dint_20"]')"
-pub -t cmd/acceptance/plant/line/mb/mb_dint -m '{"value":777}'
-sleep 2
-check "legacy command without a timestamp refused" 555 "$(state 's["modbus_dint_20"]')"
-pub -t cmd/acceptance/plant/line/mb/mb_dint -m "{\"value\":777,\"timestamp\":$(now_ms)}"
-sleep 2
-check "legacy command with a timestamp executed" 777 "$(state 's["modbus_dint_20"]')"
 AUDIT=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE action='tag.write' AND username='mqtt:org-2'")
 check "MQTT writes audited (refused and accepted)" 2 "$AUDIT"
 
@@ -381,7 +389,7 @@ check "MQTT writes audited (refused and accepted)" 2 "$AUDIT"
 mosquitto_pub -h 127.0.0.1 -u "$ORG_MQTT_USER" -P "$ORG_MQTT_PASS" -t cmd/write/1 \
 	-m "{\"tag_id\":3,\"code\":\"40021\",\"value\":999,\"data_type\":\"DINT\",\"issued_at\":$(now_ms)}"
 sleep 2
-check "a driver's login cannot send a write command" 777 "$(state 's["modbus_dint_20"]')"
+check "a driver's login cannot send a write command" 555 "$(state 's["modbus_dint_20"]')"
 
 # Another organization's tag id, published on one's own topic: the payload
 # names the tag, the topic is the organization's. The value must not reach
@@ -451,7 +459,7 @@ api POST /gateways '{"name":"BMS","area_id":1,"driver_type":"BACNET_IP","scan_ra
 BMS=$(json '["id"]')
 # With the organization's MQTT login, like every other driver here: the scan
 # request has to reach it through the organization's role.
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$BMS") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$BMS" ORG_ID=2 SPOOL_DIR="$WORK/spool-bms" "$WORK/driver-bacnet" > "$WORK/driver-bacnet.log" 2>&1 &
 BMS_PID=$!
 PIDS+=($BMS_PID)
@@ -503,7 +511,8 @@ check "the release result says so" 1 "$(result '["message"]' | grep -c 'relinqui
 write "$(tid "1001/BV:1")" true > /dev/null
 sleep 3
 check "a binary command" active "$(bstate 's["bv1"]["present_value"]')"
-check "commands audited by the driver" 2 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-bacnet:$BMS' AND success AND action IN ('bacnet.command','bacnet.release') AND details->>'code' = '1001/AV:1'")"
+check "both in the audit log, with what the driver did" "written at priority 10 and read back" "$(carried_out "$BMS" "1001/AV:1" | head -1)"
+check "…the release too" 2 "$(carried_out "$BMS" "1001/AV:1" | wc -l)"
 
 echo "== BACnet: the device's own alarm, acknowledged from OpenEdge"
 alarm() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT $1 FROM alarm_events WHERE tag_id = $(tid "1001/AI:3") ORDER BY id DESC LIMIT 1"; }
@@ -566,7 +575,7 @@ curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=1&value=30.5" > /
 sleep 3
 curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=1&value=31.5" > /dev/null
 sleep 3
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$BMS") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$BMS" ORG_ID=2 SPOOL_DIR="$WORK/spool-bms" "$WORK/driver-bacnet" >> "$WORK/driver-bacnet.log" 2>&1 &
 BMS_PID=$!
 PIDS+=($BMS_PID)
@@ -587,11 +596,11 @@ PIDS+=($!)
 kstate() { curl -s http://127.0.0.1:18096/state | python3 -c "import sys,json; s=json.load(sys.stdin); print($1)"; }
 check "a tunnel without the interface's address is refused" 400 "$(api POST /gateways \
 	'{"name":"KBAD","area_id":1,"driver_type":"KNX_IP","enabled":false,"connection_config":{"mode":"tunnel"}}')"
-api POST /gateways '{"name":"KNX","area_id":1,"driver_type":"KNX_IP","enabled":true,"connection_config":{"gateway_ip":"127.0.0.1","gateway_port":13671}}' > /dev/null
+api POST /gateways '{"name":"KNX","area_id":1,"driver_type":"KNX_IP","enabled":true,"connection_config":{"host":"127.0.0.1","port":13671}}' > /dev/null
 KNXGW=$(json '["id"]')
 # The driver runs before anything is imported, as in a plant: the import has
 # to tell it about the new tags.
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$KNXGW") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$KNXGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-knx" "$WORK/driver-knx" > "$WORK/driver-knx.log" 2>&1 &
 PIDS+=($!)
 cat > "$WORK/ets.xml" << 'ETS'
@@ -604,14 +613,14 @@ cat > "$WORK/ets.xml" << 'ETS'
     </GroupRange>
     <GroupRange Name="Luci" RangeStart="2560" RangeEnd="2815">
       <GroupAddress Name="Luce cucina stato" Address="1/2/1" DPTs="DPST-1-1" />
-      <GroupAddress Name="Testo display" Address="1/2/9" DPTs="DPST-16-0" />
+      <GroupAddress Name="Informazioni di scena" Address="1/2/9" DPTs="DPST-26-1" />
     </GroupRange>
   </GroupRange>
 </GroupAddress-Export>
 ETS
 ETS64=$(base64 -w0 "$WORK/ets.xml")
 api POST "/gateways/$KNXGW/knx/import" "{\"ets_base64\":\"$ETS64\",\"preview\":true}" > /dev/null
-check "the ETS export read: three addresses, the text one without a supported type" "3 1 Piano terra / Clima" \
+check "the ETS export read: three addresses, one of a type tags do not read" "3 1 Piano terra / Clima" \
 	"$(python3 -c "import json; d=json.load(open('$WORK/last.json')); print(len(d['addresses']), len(d['unsupported']), d['addresses'][0]['path'])")"
 api POST "/gateways/$KNXGW/knx/import" "{\"ets_base64\":\"$ETS64\"}" > /dev/null
 check "three tags from the ETS export" 3 "$(json '["created"]')"
@@ -631,7 +640,7 @@ curl -s "http://127.0.0.1:18096/set?ga=1/1/1&value=23.5" > /dev/null
 for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 23.5 ] && break; sleep 0.5; done
 check "a sensor's change arrives from the bus" 23.5 "$(current "$(ktid 1/1/1)")"
 check "KNX commands are off until the gateway enables them" 409 "$(write "$(ktid 1/1/2)" 22.5)"
-api PUT "/gateways/$KNXGW" '{"connection_config":{"gateway_ip":"127.0.0.1","gateway_port":13671,"writes_enabled":true}}' > /dev/null
+api PUT "/gateways/$KNXGW" '{"connection_config":{"host":"127.0.0.1","port":13671,"writes_enabled":true}}' > /dev/null
 sleep 3
 sub "cmd/write/result/$KNXGW"; sleep 1; write "$(ktid 1/2/1)" true > /dev/null; wait "$SUB_PID"
 check "the light switched on 1/2/0 and confirmed by its status 1/2/1" "True written to 1/2/0 and confirmed by 1/2/1" \
@@ -640,9 +649,7 @@ check "the actuator holds it" True "$(kstate 's["values"]["1/2/0"]')"
 sub "cmd/write/result/$KNXGW"; sleep 1; write "$(ktid 1/1/2)" 22.5 > /dev/null; wait "$SUB_PID"
 check "the setpoint written and read back" "True written to 1/1/2 and read back" "$(result '["success"]') $(result '["message"]')"
 check "the thermostat holds 22.5" 22.5 "$(kstate 's["values"]["1/1/2"]')"
-# The driver publishes the result, then writes its audit record.
-for _ in $(seq 20); do [ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-knx:$KNXGW' AND success")" -ge 2 ] && break; sleep 0.25; done
-check "commands audited by the driver" 2 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-knx:$KNXGW' AND success")"
+check "both in the audit log, with what the driver did" "written to 1/1/2 and read back" "$(carried_out "$KNXGW" "%" | tail -1)"
 curl -s "http://127.0.0.1:18096/set?ga=1/3/1&value=60" > /dev/null
 for _ in $(seq 30); do
 	api GET "/gateways/$KNXGW/knx/seen" > /dev/null
@@ -663,7 +670,7 @@ check "an M-Bus gateway without its converter is refused" 400 "$(api POST /gatew
 	'{"name":"MBAD","area_id":1,"driver_type":"MBUS","enabled":false,"connection_config":{"transport":"tcp"}}')"
 api POST /gateways '{"name":"Contatori","area_id":1,"driver_type":"MBUS","scan_rate_ms":10000,"enabled":true,"connection_config":{"host":"127.0.0.1","port":10001,"baud":9600,"timeout_ms":200}}' > /dev/null
 MBGW=$(json '["id"]')
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$MBGW") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$MBGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-mbus" "$WORK/driver-mbus" > "$WORK/driver-mbus.log" 2>&1 &
 PIDS+=($!)
 sleep 2
@@ -1310,7 +1317,7 @@ check "every message the host saw was decodable Sparkplug B" 0 "$(spb "sum(1 for
 i=0
 for d in modbus s7; do
 	i=$((i + 1))
-	env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	env "${COMMON[@]}" $(driver_env "$i") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 		GATEWAY_ID=$i ORG_ID=2 SPOOL_DIR="$WORK/spool-$i" "$WORK/driver-$d" >> "$WORK/driver-$d.log" 2>&1 &
 	PIDS+=($!)
 done
@@ -1329,7 +1336,7 @@ check "v3 without a user is refused" 400 "$(api POST /gateways \
 	'{"name":"SBAD","area_id":1,"driver_type":"SNMP","enabled":false,"connection_config":{"host":"127.0.0.1","version":"3"}}')"
 api POST /gateways '{"name":"UPS","area_id":1,"driver_type":"SNMP","scan_rate_ms":1000,"enabled":true,"connection_config":{"host":"127.0.0.1","port":16161,"version":"3","username":"ops","auth_protocol":"SHA256","auth_passphrase":"ops-auth-2026","priv_protocol":"AES","priv_passphrase":"ops-priv-2026","trap_port":11162,"trap_community":"public"}}' > /dev/null
 SNMPGW=$(json '["id"]')
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" SPARKPLUG_ENABLED=true \
+env "${COMMON[@]}" $(driver_env "$SNMPGW") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" SPARKPLUG_ENABLED=true \
 	GATEWAY_ID="$SNMPGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-snmp" "$WORK/driver-snmp" > "$WORK/driver-snmp.log" 2>&1 &
 PIDS+=($!)
 sleep 2
@@ -1454,7 +1461,7 @@ Status.5|enip_status5|BOOL
 @1/1/7:SHORT_STRING|enip_product|STRING
 EOF
 etid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $ENIPGW AND alias = '$1'"; }
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$ENIPGW") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$ENIPGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-enip" "$WORK/driver-enip" > "$WORK/driver-enip.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 30); do [ "$(current "$(etid enip_speed)")" == 0 ] && break; sleep 1; done
@@ -1502,9 +1509,9 @@ for _ in $(seq 30); do [ -s "$WORK/wmbus-tty" ] && break; sleep 0.2; done
 WTTY=$(cat "$WORK/wmbus-tty")
 check "a wM-Bus gateway without its stick is refused" 400 "$(api POST /gateways \
 	'{"name":"WBAD","area_id":1,"driver_type":"WMBUS","enabled":false,"connection_config":{"mode":"T1"}}')"
-api POST /gateways "{\"name\":\"Contatori radio\",\"area_id\":1,\"driver_type\":\"WMBUS\",\"enabled\":true,\"connection_config\":{\"device\":\"$WTTY\",\"mode\":\"T1\",\"stale_s\":30}}" > /dev/null
+api POST /gateways "{\"name\":\"Contatori radio\",\"area_id\":1,\"driver_type\":\"WMBUS\",\"enabled\":true,\"connection_config\":{\"device\":\"$WTTY\",\"mode\":\"T1\",\"stale_after_s\":30}}" > /dev/null
 WMGW=$(json '["id"]')
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" ENCRYPTION_KEY=acceptance-encryption-key-32byte \
+env "${COMMON[@]}" $(driver_env "$WMGW") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$WMGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-wmbus" "$WORK/driver-wmbus" > "$WORK/driver-wmbus.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 30); do
@@ -1537,16 +1544,16 @@ api POST "/gateways/$WMGW/wmbus/import" '{"meters":["87654321"],"points":[{"mete
 check "the heat meter's three current values and three records made tags" 6 "$(json '["created"]')"
 wtid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $WMGW AND code = '$1'"; }
 check "a tag named and with its unit" "Heat (outlet) 87654321 Flow temperature °C" \
-	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT alias || ' ' || eu_unit FROM tags WHERE id = $(wtid 87654321/2)")"
-for _ in $(seq 30); do [ "$(current "$(wtid 12345678/0)")" == 12.345 ] && break; sleep 1; done
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT alias || ' ' || eu_unit FROM tags WHERE id = $(wtid 87654321/0A5A)")"
+for _ in $(seq 30); do [ "$(current "$(wtid 12345678/0C13)")" == 12.345 ] && break; sleep 1; done
 check "values read from the telegrams" "12.345 10 1250 65.2 98.765" \
-	"$(current "$(wtid 12345678/0)") $(current "$(wtid 12345678/2)") $(current "$(wtid 87654321/0)") $(current "$(wtid 87654321/2)") $(current "$(wtid 11223344/0)")"
+	"$(current "$(wtid 12345678/0C13)") $(current "$(wtid 12345678/4C13)") $(current "$(wtid 87654321/0C06)") $(current "$(wtid 87654321/0A5A)") $(current "$(wtid 11223344/0C13)")"
 curl -s "http://127.0.0.1:18092/set?meter=12345678&volume=12.5" > /dev/null
-for _ in $(seq 20); do [ "$(current "$(wtid 12345678/0)")" == 12.5 ] && break; sleep 0.5; done
-check "the next telegram arrives" 12.5 "$(current "$(wtid 12345678/0)")"
+for _ in $(seq 20); do [ "$(current "$(wtid 12345678/0C13)")" == 12.5 ] && break; sleep 0.5; done
+check "the next telegram arrives" 12.5 "$(current "$(wtid 12345678/0C13)")"
 sleep 3
-check "and the history" t "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) > 0 FROM tag_history WHERE tag_id = $(wtid 12345678/0) AND value = 12.5")"
-check "a meter is not commanded" 409 "$(write "$(wtid 12345678/0)" 1)"
+check "and the history" t "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) > 0 FROM tag_history WHERE tag_id = $(wtid 12345678/0C13) AND value = 12.5")"
+check "a meter is not commanded" 409 "$(write "$(wtid 12345678/0C13)" 1)"
 check "rival: the meters are not found, nor their keys" "404 404" \
 	"$(rapi GET "/gateways/$WMGW/wmbus/meters") $(rapi PUT "/gateways/$WMGW/wmbus/meters/12345678/key" '{"key":"000102030405060708090A0B0C0D0E0F"}')"
 check "the key deleted: the meter is encrypted again" 204 "$(api DELETE "/gateways/$WMGW/wmbus/meters/87654321/key")"
@@ -1555,7 +1562,7 @@ for _ in $(seq 20); do
 	[ "$(wm 87654321 "m['decrypted']")" == False ] && break
 	sleep 1
 done
-check "…and its tags go bad" "False 2" "$(wm 87654321 "m['decrypted']") $(api GET "/tags/$(wtid 87654321/0)/current" > /dev/null; json '.get("q")')"
+check "…and its tags go bad" "False 2" "$(wm 87654321 "m['decrypted']") $(api GET "/tags/$(wtid 87654321/0C06)/current" > /dev/null; json '.get("q")')"
 check "CLI: openedge gateways wmbus meters" True "$("$WORK/cli" gateways wmbus meters "$WMGW" | grep -c 99887766 | found)"
 
 echo "== Unified Namespace: machine state, shift, explorer"
@@ -1883,7 +1890,7 @@ for p in "1/5001:sc|iec_cmd_breaker|BOOL" "1/5002:dc|iec_cmd_disconnector|BOOL" 
 	api POST /tags "{\"gateway_id\":$IECGW,\"code\":\"$code\",\"alias\":\"$alias\",\"data_type\":\"$dt\"}" > /dev/null
 done
 itid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $IECGW AND alias = '$1'"; }
-env "${COMMON[@]}" MQTT_PORT=18885 MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$IECGW") MQTT_PORT=18885 MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$IECGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-iec104" "$WORK/driver-iec104" > "$WORK/driver-iec104.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 20); do grep -q 'data transfer started' "$WORK/driver-iec104.log" && break; sleep 1; done
@@ -1906,7 +1913,7 @@ for _ in $(seq 20); do [ "$(current "$(itid ioa_1_2001)")" == 42.5 ] && break; s
 check "values: short float, scaled, normalized, single and double point, integrated total" "42.5 1234 0.5 True False 100000" \
 	"$(current "$(itid ioa_1_2001)") $(current "$(itid ioa_1_2002)") $(current "$(itid ioa_1_2003)") $(current "$(itid ioa_1_1001)") $(current "$(itid ioa_1_1002)") $(current "$(itid ioa_1_3001)")"
 check "quality: the invalid measurand is bad" 2 "$(api GET "/tags/$(itid ioa_1_2004)/current" > /dev/null; json '.get("q")')"
-EVT=$(( $(now_ms) - 4321 ))
+EVT=$(now_ms)
 iecsim "/event?ioa=2001&value=55.25&ts=$EVT" > /dev/null
 for _ in $(seq 20); do [ "$(current "$(itid ioa_1_2001)")" == 55.25 ] && break; sleep 1; done
 check "a spontaneous event reaches the screens with the station's time" "55.25 $EVT" \
@@ -1932,7 +1939,7 @@ check "…and the breaker's state came back open" False "$(current "$(itid ioa_1
 sub "cmd/write/result/$IECGW"; sleep 1; write "$(itid iec_setpoint)" 12.5 > /dev/null; wait "$SUB_PID"
 check "set point (C_SE_NC_1) confirmed, read back by the station" "True 12.5" \
 	"$(result '["success"]') $(iecsim /state | python3 -c "import sys,json; print(json.load(sys.stdin)['points']['6101'])")"
-check "commands audited by the driver" 1 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) > 0 FROM audit_logs WHERE action = 'iec104.command' AND success" | sed 's/t/1/')"
+check "both in the audit log, with what the station did" 2 "$(carried_out "$IECGW" "%" | wc -l)"
 
 echo "== A remote site cut off for 30 s: nothing lost, the station's times kept (store-and-forward)"
 curl -s "http://127.0.0.1:18087/cut?seconds=30" > /dev/null
@@ -1975,10 +1982,10 @@ check "a DNP3 master and outstation on one link address are refused" 400 "$(api 
 api POST /gateways '{"name":"Pozzo 7","area_id":1,"driver_type":"DNP3","scan_rate_ms":1000,"enabled":true,"connection_config":{"host":"127.0.0.1","port":20001,"master_address":1,"outstation_address":10,"event_poll_s":0,"integrity_interval_s":0}}' > /dev/null
 DNPGW=$(json '["id"]')
 dtid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $DNPGW AND alias = '$1'"; }
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$DNPGW") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$DNPGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-dnp3" "$WORK/driver-dnp3" > "$WORK/driver-dnp3.log" 2>&1 &
 PIDS+=($!)
-for _ in $(seq 20); do grep -q 'integrity poll of' "$WORK/driver-dnp3.log" && break; sleep 1; done
+for _ in $(seq 20); do grep -q 'outstation clock synchronized' "$WORK/driver-dnp3.log" && break; sleep 1; done
 check "integrity poll, the restart cleared, the clock set" "1 1" \
 	"$(grep -c 'integrity poll of' "$WORK/driver-dnp3.log" | awk '{print ($1>0)}') $(grep -c 'outstation clock synchronized' "$WORK/driver-dnp3.log" | awk '{print ($1>0)}')"
 api POST "/gateways/$DNPGW/telecontrol/discover" > /dev/null
@@ -2022,9 +2029,9 @@ echo "== Utility: SunSpec inverter on Modbus, PV performance ratio, water distri
 python3 -I test/acceptance/sunspecsim.py --port 15502 --control 18086 > "$WORK/sunspecsim.log" 2>&1 &
 PIDS+=($!)
 sleep 2
-api POST /gateways '{"name":"Inverter FV","area_id":1,"driver_type":"MODBUS_TCP","scan_rate_ms":1000,"enabled":true,"zero_based":true,"connection_config":{"transport":"tcp","ip_address":"127.0.0.1","port":15502,"slave_id":1}}' > /dev/null
+api POST /gateways '{"name":"Inverter FV","area_id":1,"driver_type":"MODBUS_TCP","scan_rate_ms":1000,"enabled":true,"zero_based":true,"connection_config":{"transport":"tcp","host":"127.0.0.1","port":15502,"slave_id":1}}' > /dev/null
 SSGW=$(json '["id"]')
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+env "${COMMON[@]}" $(driver_env "$SSGW") MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$SSGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-sunspec" "$WORK/driver-modbus" > "$WORK/driver-modbus-sunspec.log" 2>&1 &
 PIDS+=($!)
 sleep 4
@@ -2052,7 +2059,7 @@ check "the inverter read through the Modbus driver at six-digit addresses, scale
 # The plant's history for one day: 480 kWh produced, 6 kWh/m² of
 # irradiation (500 W/m² from 06:00 to 18:00), the inverter tripped from
 # 10:00 to 13:00: PR 0.8 on 100 kWp, specific yield 4.8, availability 75 %.
-api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1000\",\"alias\":\"meteo_poa\",\"data_type\":\"REAL\"}" > /dev/null
+api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"HR1000\",\"alias\":\"meteo_poa\",\"data_type\":\"REAL\"}" > /dev/null
 POA=$(json '["id"]')
 check "the irradiance and the power are stairs: each value holds until the next" "200 2" "$(stairs "$POA" "$(sstid inv_103_w)") $(json '["updated"]')"
 DAY=2026-03-10
@@ -2076,9 +2083,9 @@ check "water templates: well, tank, pumping station, treatment plant" "well tank
 	"$(api GET /utility/water/templates > /dev/null; python3 -c "import json; print(' '.join(t['id'] for t in json.load(open('$WORK/last.json'))))")"
 # A district: inflow 30 m³/h, outflow 4 m³/h all night, a dip of the
 # inflow to 12 m³/h from 03:00 to 03:15 (Europe/Rome): MNF 8 m³/h.
-api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1010\",\"alias\":\"dist_in\",\"data_type\":\"REAL\"}" > /dev/null
+api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"HR1010\",\"alias\":\"dist_in\",\"data_type\":\"REAL\"}" > /dev/null
 DIN=$(json '["id"]')
-api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1012\",\"alias\":\"dist_out\",\"data_type\":\"REAL\"}" > /dev/null
+api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"HR1012\",\"alias\":\"dist_out\",\"data_type\":\"REAL\"}" > /dev/null
 DOUT=$(json '["id"]')
 check "so are the flows of the district" "200 2" "$(stairs "$DIN" "$DOUT") $(json '["updated"]')"
 NIGHT=2026-03-11
@@ -2129,7 +2136,7 @@ echo "== Energy (ISO 50001): meter tree, bands and costs, baseline, peak alarm, 
 # works from the history. metersim also prints what the pack must find,
 # worked out on its own (quarter hours, ARERA bands and holidays, prices).
 en_tag() { # en_tag GATEWAY ALIAS -> tag id
-	api POST /tags "{\"gateway_id\":$1,\"code\":\"$2\",\"alias\":\"$2\",\"data_type\":\"REAL\",\"historize\":true}" > /dev/null
+	api POST /tags "{\"gateway_id\":$1,\"code\":\"$2/value\",\"alias\":\"$2\",\"data_type\":\"REAL\",\"historize\":true}" > /dev/null
 	json '["id"]'
 }
 en_topic() { echo "$1/$(echo "$2" | tr '[:upper:]_' '[:lower:]-')"; }
@@ -2141,7 +2148,7 @@ api POST /sites '{"name":"Sede","org_id":2}' > /dev/null
 EN_SITE2=$(json '["id"]')
 api POST /areas "{\"name\":\"Centrale\",\"site_id\":$EN_SITE2}" > /dev/null
 EN_AREA2=$(json '["id"]')
-api POST /gateways "{\"name\":\"Contatori\",\"area_id\":$EN_AREA2,\"driver_type\":\"LORAWAN\",\"scan_rate_ms\":500,\"enabled\":true,\"connection_config\":{\"server_type\":\"ttn_v3\",\"server_host\":\"127.0.0.1\"}}" > /dev/null
+api POST /gateways "{\"name\":\"Contatori\",\"area_id\":$EN_AREA2,\"driver_type\":\"LORAWAN\",\"scan_rate_ms\":500,\"enabled\":true,\"connection_config\":{\"server_type\":\"ttn_v3\",\"host\":\"127.0.0.1\",\"username\":\"plant@ttn\",\"application_id\":\"plant\"}}" > /dev/null
 EN_GW2=$(json '["id"]')
 EN_BASE=$(en_tag "$EN_GW2" en_base)
 EN_TEMP=$(en_tag "$EN_GW2" en_temp)
@@ -2360,10 +2367,12 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy","tenant_billing"]}'
 . "$ROOT/test/acceptance/plant_scope.sh"
 
 # Last: the organization of all the checks above, with a row in most tables.
-echo "== an organization goes with everything this run has recorded in it"
-check "it is deleted" 204 "$(api DELETE /organizations/2)"
+echo "== The end of an organization"
+check "not while the history of one of its tags is under a legal hold" "409 legal_hold" "$(api DELETE /organizations/2) $(json '["code"]')"
+check "the hold is released" 200 "$(api POST "/compliance/retention/holds/$HOLD/release" '{"reason":"fine accettazione"}')"
+check "an organization with a plant, orders, batches and charges is deleted" 204 "$(api DELETE /organizations/2)"
 check "nothing of its plant is left" 0 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM sites WHERE org_id = 2")"
-check "and is no longer listed" False \
+check "and it is no longer listed" False \
 	"$(api GET /organizations > /dev/null; python3 -c "import json; d=json.load(open('$WORK/last.json')); print(2 in [o['id'] for o in (d if isinstance(d, list) else d['data'])])")"
 
 echo

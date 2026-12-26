@@ -144,6 +144,7 @@ func TestTheBrokerForwardsToTheCentralPlatform(t *testing.T) {
 		"topic uns/# out",
 		"topic sys/alarms/# out",
 		"topic sys/health/# out",
+		"topic sys/edge/# out",
 		"topic sys/write/# in",
 		// Commands to this box's drivers, and their answers. Without these a
 		// setpoint sent from the platform to a PLC behind a box never arrived.

@@ -91,7 +91,6 @@ export default function EngineeringPage() {
     const [gatewayId, setGatewayId] = useState<number | ''>('');
     // Template editor.
     const [editorOpen, setEditorOpen] = useState(false);
-    const [templateJSON, setTemplateJSON] = useState('');
     // EDE and scan.
     const [ede, setEde] = useState<File | null>(null);
     const [edeStates, setEdeStates] = useState<File | null>(null);
@@ -460,10 +459,14 @@ export default function EngineeringPage() {
                 </div>
             )}
 
-            <TemplateDialog open={editorOpen} onClose={() => setEditorOpen(false)} canSave={isAdmin} text={templateJSON} onText={setTemplateJSON}
-                chosen={templates.data?.find((x) => x.key === template)}
+            <TemplateDialog open={editorOpen} onClose={() => setEditorOpen(false)} canSave={isAdmin}
+                templates={templates.data ?? []} chosen={templates.data?.find((x) => x.key === template)}
                 onSaved={(key) => {
                     setTemplate(key);
+                    void qc.invalidateQueries({ queryKey: ['engineering', 'templates'] });
+                }}
+                onDeleted={() => {
+                    setTemplate('');
                     void qc.invalidateQueries({ queryKey: ['engineering', 'templates'] });
                 }} />
         </div>

@@ -597,7 +597,7 @@ func (b *builder) tiles(s *Section) []TileValue {
 		}
 		label := tl.Label
 		if label == "" {
-			label = b.tagName(tl.TagID) + ", " + AggregateLabel(tl.Aggregate, b.doc.Language)
+			label = b.tagName(tl.TagID) + " · " + AggregateLabel(tl.Aggregate, b.doc.Language)
 		}
 		v := TileValue{Label: label, Value: c.Text, Num: c.Num, Unit: unit, Band: tl.Band, Decimals: c.Decimals}
 		if cov := b.figure(tl.TagID, bandKey(tl.Band), 0).Coverage(tl.Aggregate); c.Num != nil && Partial(cov) {

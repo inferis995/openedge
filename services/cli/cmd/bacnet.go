@@ -267,12 +267,12 @@ var gatewaysBacnetScheduleSetCmd = &cobra.Command{
 var tagsReleaseCmd = &cobra.Command{
 	Use:   "release <tag-id>",
 	Short: "Give back the command OpenEdge holds on a BACnet point (its priority slot is emptied)",
-	Args:  cobra.ExactArgs(1),
+	Long: `Empties the slot OpenEdge holds in the priority array of a BACnet point, which
+goes back to a lower priority or to its default. The exit codes are those of
+"tags write".`,
+	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
-		if _, err := GetClient().RawPost("/api/tags/"+args[0]+"/release", map[string]interface{}{}); err != nil {
-			PrintError("%v", err)
-		}
-		PrintSuccess("Release sent for tag %s", args[0])
+		orderAndExit(fmt.Sprintf("/api/tags/%d/release", tagID(args[0])), map[string]interface{}{})
 	},
 }
 
@@ -408,7 +408,7 @@ func bacnetTools() []mcpTool {
 			Name: "import_bacnet_points",
 			Description: "Create tags from BACnet points found by a scan: every point of the listed devices, and/or single " +
 				"points by code (\"1001/AI:3\"). Each tag is named after the object, typed by its kind (analog REAL, binary BOOL, " +
-				"multi-state DINT) with its unit. Points that are already tags are skipped. BACnet tags are read only.",
+				"multi-state DINT) with its unit. Points that are already tags are skipped.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"gateway_id": propInt("The BACnet gateway ID"),
 				"devices":    propAny("Device instances whose points to import, e.g. [1001, 1002]"),

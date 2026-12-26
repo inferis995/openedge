@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -365,7 +366,11 @@ func (e *EDE) Unit(o *EDEObject) string {
 	if s, ok := e.Units[*o.UnitCode]; ok {
 		return s
 	}
-	return bacnet.UnitSymbol(uint32(*o.UnitCode))
+	code := int64(*o.UnitCode)
+	if code < 0 || code > math.MaxUint32 {
+		return ""
+	}
+	return bacnet.UnitSymbol(uint32(code))
 }
 
 // Labels are an object's state texts as value labels: inactive/active for
@@ -470,13 +475,26 @@ func (e *EDE) point(o *EDEObject, opt *EDEOptions) DPoint {
 	if (opt.NameFrom == "keyname" && o.Key != "") || alias == "" {
 		alias = o.Key
 	}
-	r := tagsheet.Row{Line: o.Line, Alias: alias, Address: ref.Code(), DataType: bacnet.DataTypeFor(o.Type), Historize: opt.Historize}
-	if unit := e.Unit(o); unit != "" {
-		r.Unit = &unit
+	row := tagsheet.Row{Line: o.Line}
+	t := &row.Tag
+	t.Alias, t.Code, t.DataType, t.WriteAccess = alias, ref.Code(), bacnet.DataTypeFor(o.Type), access(o.Settable)
+	row.Give(tagsheet.FAlias, tagsheet.FAddress, tagsheet.FDataType, "write_access")
+	if opt.Historize != nil {
+		t.Historize = *opt.Historize
+		row.Give("historize")
 	}
-	dp := DPoint{Line: o.Line, Machine: -1, GatewayID: opt.GatewayID, Row: r, Writable: o.Settable,
-		States: e.Labels(o), Description: o.Description}
-	if opt.Alarms && r.DataType == "REAL" {
+	if t.EuUnit = e.Unit(o); t.EuUnit != "" {
+		row.Give("eu_unit")
+	}
+	if t.Description = o.Description; t.Description != "" {
+		row.Give("description")
+	}
+	if l := e.Labels(o); l != nil {
+		t.ValueLabels = l
+		row.Give("value_labels")
+	}
+	dp := DPoint{Line: o.Line, Machine: -1, GatewayID: opt.GatewayID, Row: row, Writable: o.Settable}
+	if opt.Alarms && t.DataType == "REAL" {
 		if o.HiLimit != nil {
 			v := *o.HiLimit
 			dp.Alarms = append(dp.Alarms, Alarm{Type: "high", Threshold: &v, Severity: "warning"})
@@ -509,12 +527,9 @@ func Recognize(d *Desired) {
 		cands := make([]equipment.Candidate, 0, len(idx))
 		for _, pi := range idx {
 			p := &d.Points[pi]
-			unit := ""
-			if p.Row.Unit != nil {
-				unit = *p.Row.Unit
-			}
-			cands = append(cands, equipment.Candidate{ID: pi, Name: p.Row.Alias, Code: p.Row.Address, Unit: unit,
-				DataType: p.Row.DataType, HasLabels: len(p.States) > 0})
+			t := &p.Row.Tag
+			cands = append(cands, equipment.Candidate{ID: pi, Name: t.Alias, Code: t.Code, Unit: t.EuUnit,
+				DataType: t.DataType, HasLabels: len(t.ValueLabels) > 0})
 		}
 		matches := equipment.Best(cands)
 		if len(matches) == 0 || matches[0].Score <= 0 || len(matches[0].Assigned) == 0 {

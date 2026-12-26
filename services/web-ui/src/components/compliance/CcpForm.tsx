@@ -3,23 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { CCP_KINDS, type CCP, type CCPKind } from '@/api/compliance';
 import { FieldGroup } from '@/components/mes/common';
 import { TagField } from '@/components/resources/common';
+import { NumberInput } from '@/components/tags/page/NumberInput';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { CCP_PRESETS, CCP_UNITS, numOrNull } from '@/lib/haccp';
+import { CCP_PRESETS, CCP_UNITS, limitsProblem } from '@/lib/haccp';
 import { cn } from '@/lib/utils';
 import { fmtLimits, fmtReading } from './haccpText';
-
-/** A number field that lets one type "-", "4," on the way to a number; empty is null. */
-function NumberInput({ value, onChange, invalid, ...rest }: { value: number | null; onChange: (v: number | null) => void; invalid?: boolean; id: string; className?: string; placeholder?: string }) {
-    const [text, setText] = useState(value == null ? '' : String(value));
-    // Follow a value set from outside (a preset) unless it is what the text already says.
-    if (numOrNull(text) !== value && !(text.trim() === '-' && value == null)) setText(value == null ? '' : String(value));
-    return <Input {...rest} inputMode="decimal" aria-invalid={invalid} value={text} onChange={(e) => { setText(e.target.value); onChange(numOrNull(e.target.value)); }} />;
-}
 
 /** The control with its unit beside it. */
 const WithUnit = ({ unit, children }: { unit: string; children: ReactNode }) => (
@@ -41,9 +34,7 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
     const unit = value.unit ?? '';
     const preset = value.kind ? CCP_PRESETS[value.kind] : undefined;
     const manual = !value.tag_id;
-    const invalidRange = value.limit_min != null && value.limit_max != null && value.limit_min > value.limit_max;
-    const noLimit = value.limit_min == null && value.limit_max == null;
-    const wrong = invalidRange || noLimit;
+    const wrong = limitsProblem(value);
     const range = (c: { limit_min?: number | null; limit_max?: number | null; unit?: string }) => (c.limit_min != null && c.limit_max != null
         ? t('vx.ccp.between', { min: fmtReading(c.limit_min, i18n.language), max: fmtReading(c.limit_max, i18n.language), unit: c.unit ?? '' })
         : [fmtLimits(c, i18n.language, t), c.unit].filter(Boolean).join(' '));
@@ -90,7 +81,7 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
             <FieldGroup title={t('vx.ccp.limits')} className="grid-cols-2 sm:grid-cols-[1fr_1fr_7rem]">
                 {(['limit_min', 'limit_max'] as const).map((k) => (
                     <Field key={k} label={t(`haccp.${k}`)} htmlFor={`ccp-${k}`}>
-                        <WithUnit unit={unit}><NumberInput id={`ccp-${k}`} placeholder={t('vx.ccp.no_limit')} value={value[k] ?? null} invalid={invalidRange} onChange={(v) => set({ [k]: v })} /></WithUnit>
+                        <WithUnit unit={unit}><NumberInput id={`ccp-${k}`} placeholder={t('vx.ccp.no_limit')} value={value[k]} aria-invalid={Number.isNaN(value[k]) || wrong === 'vx.ccp.range_invalid'} onValueChange={(v) => set({ [k]: v })} /></WithUnit>
                     </Field>
                 ))}
                 <Field label={t('haccp.unit')} htmlFor="ccp-unit">
@@ -99,7 +90,7 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
                 </Field>
                 <div className="col-span-full space-y-1 text-sm">
                     <p className={cn('font-medium', wrong && 'text-status-critical')} role={wrong ? 'alert' : undefined}>
-                        {invalidRange ? t('vx.ccp.range_invalid') : noLimit ? t('vx.ccp.need_limit') : t('vx.ccp.acceptable', { range: range(value) })}
+                        {t(wrong ?? 'vx.ccp.acceptable', { range: range(value) })}
                     </p>
                     {preset && (
                         <p className="text-muted-foreground">

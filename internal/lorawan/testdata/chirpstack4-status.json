@@ -1,0 +1,19 @@
+{
+ "deduplicationId": "708aa1ee-7f5b-4e3f-8b3f-6b5d1f1d5e55",
+ "time": "2026-03-02T08:15:30.482913Z",
+ "deviceInfo": {
+  "tenantId": "52f14cd4-c6f1-4fbd-8f87-4025e1d49242",
+  "tenantName": "ChirpStack",
+  "applicationId": "17c82e96-be03-4f38-aef3-f83d48582d97",
+  "applicationName": "Plant",
+  "deviceProfileId": "14855bf7-d10d-4aee-b618-ebfcb64dc7ad",
+  "deviceProfileName": "Milesight EM300-TH",
+  "deviceName": "Cold room 1",
+  "devEui": "24e124136b502217",
+  "tags": {
+   "line": "3"
+  }
+ },
+ "margin": 10,
+ "batteryLevel": 75.59055
+}

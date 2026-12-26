@@ -29,9 +29,7 @@ type Site struct {
 type SitesHandler struct {
 	db         *sql.DB
 	mqttClient *mqtt.Client
-	// Needed because a site is half of a Sparkplug group id: the broker ACLs
-	// cannot be scoped to an organization until its sites are known, so every
-	// change here narrows them. See refreshOrgMQTTRoles.
+	// A deleted site takes its gateways along: see refreshOrgMQTTRoles.
 	dynsecClient *mqtt.DynsecClient
 }
 
@@ -88,10 +86,6 @@ func (h *SitesHandler) Create(c *gin.Context) {
 		return
 	}
 
-	if err := h.checkSiteTopicName(c, orgID, 0, req.Name); err != nil {
-		respondTopicNameError(c, err)
-		return
-	}
 	tz, tzErr := orgzone.Normalize(req.Timezone)
 	if tzErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": tzErr.Error()})
@@ -110,10 +104,6 @@ func (h *SitesHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create site"})
 		return
 	}
-
-	// A new site widens what this organization publishes on, and the broker
-	// grant has to follow it or the Sparkplug traffic for this site is refused.
-	refreshOrgMQTTRoles(c.Request.Context(), h.db, h.dynsecClient, orgID)
 
 	c.JSON(http.StatusCreated, site)
 }
@@ -287,7 +277,9 @@ func (h *SitesHandler) Delete(c *gin.Context) {
 			WHERE a.site_id = $1
 		)`, id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		if !heldBack(c, err) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		}
 		return
 	}
 
@@ -320,8 +312,7 @@ func (h *SitesHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	// One site fewer: rebuild so the grant stops naming a group that no longer
-	// exists.
+	// Its gateways are gone: the grants stop naming them.
 	refreshOrgMQTTRoles(c.Request.Context(), h.db, h.dynsecClient, orgID)
 
 	c.Status(http.StatusNoContent)
@@ -389,12 +380,6 @@ func (h *SitesHandler) Update(c *gin.Context) {
 		return
 	}
 
-	if req.Name != nil {
-		if nerr := h.checkSiteTopicName(c, orgID, id, *req.Name); nerr != nil {
-			respondTopicNameError(c, nerr)
-			return
-		}
-	}
 	tz := ""
 	if req.Timezone != nil {
 		var tzErr error
@@ -429,11 +414,6 @@ func (h *SitesHandler) Update(c *gin.Context) {
 			}
 		}
 	}
-
-	// A rename changes the site slug, and the slug is half the Sparkplug group
-	// id — so the old grant now names a group nothing publishes on, and the new
-	// one is not granted at all.
-	refreshOrgMQTTRoles(c.Request.Context(), h.db, h.dynsecClient, orgID)
 
 	c.JSON(http.StatusOK, site)
 }

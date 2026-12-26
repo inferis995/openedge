@@ -24,7 +24,6 @@
     "pick_gateway": "Go to gateway",
     "all_areas": "All areas",
     "history": "Show history",
-    "offline_no_new_data": "No new data is arriving: this is the last value read",
     "predicted_note": "Position estimated from its area. Confirm it, or move it to where it really is.",
     "confirm_here": "Confirm here",
     "move": "Move",

@@ -101,7 +101,7 @@ func TestTheOutlookIsTheOEEPageAndTheRest(t *testing.T) {
 	expect(producedTag, 70, 220)
 	expect(goodTag, 50, 140)
 	h := NewForecastHandler(f.DB.DB, nil)
-	list, err := h.oeeForecasts(context.Background(), 1, now)
+	list, err := h.oeeForecasts(context.Background(), 1, nil, now)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("%v %+v", err, list)
 	}
@@ -120,15 +120,15 @@ func TestTheOutlookIsTheOEEPageAndTheRest(t *testing.T) {
 
 	// A line that runs between two speeds: on and off do not say it.
 	f.Exec(`UPDATE oee_profiles SET run_from = 5`)
-	if list, err = h.oeeForecasts(context.Background(), 1, now); err != nil || !reflect.DeepEqual(list[0].Missing, []string{"run_time"}) {
+	if list, err = h.oeeForecasts(context.Background(), 1, nil, now); err != nil || !reflect.DeepEqual(list[0].Missing, []string{"run_time"}) {
 		t.Errorf("%v %+v", err, list)
 	}
 	// Forecasts of a shift that is over say nothing of this one.
-	if list, err = h.oeeForecasts(context.Background(), 1, end.Add(2*time.Hour)); err != nil || list[0].OEE != nil || list[0].Missing[0] != "produced" {
+	if list, err = h.oeeForecasts(context.Background(), 1, nil, end.Add(2*time.Hour)); err != nil || list[0].OEE != nil || list[0].Missing[0] != "produced" {
 		t.Errorf("%v %+v", err, list)
 	}
 	// Another organization's lines are not in it.
-	if list, err = h.oeeForecasts(context.Background(), 2, now); err != nil || len(list) != 0 {
+	if list, err = h.oeeForecasts(context.Background(), 2, nil, now); err != nil || len(list) != 0 {
 		t.Errorf("%v %+v", err, list)
 	}
 }

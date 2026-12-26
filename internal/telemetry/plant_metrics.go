@@ -14,7 +14,7 @@ import (
 // Health of the plant and of the backups, for alerts that fit how a site
 // actually reports. "No message for 20 minutes" is an outage on a PLC polled
 // every second and an ordinary afternoon for a data logger that sends a frame
-// every eight hours; each gateway's own timeout (stale_after_minutes, applied
+// every eight hours; each gateway's own timeout (stale_after_s, applied
 // by the health check) is the one that knows the difference.
 
 var (

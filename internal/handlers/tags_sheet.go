@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,7 +15,10 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagaddr"
 	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // maxSheetBytes bounds an uploaded tag sheet. Twenty thousand rows of fifteen
@@ -66,7 +70,7 @@ func sheetLang(c *gin.Context) string {
 	return "en"
 }
 
-func sendSheet(c *gin.Context, format, base, lang string, tags []tagsheet.Tag) {
+func sendSheet(c *gin.Context, format, base, lang string, tags []models.Tag) {
 	var data []byte
 	var err error
 	var contentType string
@@ -127,56 +131,17 @@ func (h *TagsHandler) TagImportTemplate(c *gin.Context) {
 	sendSheet(c, format, base+"-"+fileSafe(strings.ToLower(driverType)), lang, tagsheet.Examples(lang, driverType))
 }
 
-// existingTag is what the import compares a row with.
-type existingTag struct {
-	id        int
-	sheetTag  tagsheet.Tag
-	hasJSONPt bool
+// gatewayTags reads the tags of a gateway in the order of its list.
+func (h *TagsHandler) gatewayTags(ctx context.Context, gatewayID int) ([]models.Tag, error) {
+	return tagstore.List(ctx, h.db, `WHERE t.gateway_id = $1 ORDER BY t.sort_order, t.id`, gatewayID)
 }
 
-func (h *TagsHandler) loadSheetTags(ctx context.Context, gatewayID int) ([]string, map[string]existingTag, error) {
-	rows, err := h.db.QueryContext(ctx, `
-		SELECT id, code, alias, data_type, COALESCE(historize, false), COALESCE(historize_deadband, 0),
-		       historize_mode, historize_min_interval_ms, historize_max_interval_s, trend_line,
-		       eu_unit, eu_decimals, scaling_enabled, scaling_raw_min, scaling_raw_max,
-		       scaling_eu_min, scaling_eu_max, scaling_clamp, invert, json_path
-		FROM tags WHERE gateway_id = $1
-		ORDER BY sort_order, id`, gatewayID)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var order []string
-	byAddress := map[string]existingTag{}
-	for rows.Next() {
-		var e existingTag
-		var jp sql.NullString
-		t := &e.sheetTag
-		if err := rows.Scan(&e.id, &t.Address, &t.Alias, &t.DataType, &t.Historize, &t.Deadband,
-			&t.Mode, &t.MinIntervalMs, &t.MaxIntervalS, &t.TrendLine,
-			&t.Unit, &t.Decimals, &t.Scaling, &t.RawMin, &t.RawMax, &t.EuMin, &t.EuMax,
-			&t.Clamp, &t.Invert, &jp); err != nil {
-			return nil, nil, err
-		}
-		t.JSONPath, e.hasJSONPt = jp.String, jp.Valid
-		key := tagsheet.Key(t.Address, t.JSONPath)
-		order = append(order, key)
-		byAddress[key] = e
-	}
-	return order, byAddress, rows.Err()
-}
-
-// ExportTagSheet writes a gateway's tags as CSV or Excel.
+// exportTagSheet writes a gateway's tags as CSV or Excel.
 func (h *TagsHandler) exportTagSheet(c *gin.Context, gatewayID int, format string) {
-	order, byAddress, err := h.loadSheetTags(c.Request.Context(), gatewayID)
+	tags, err := h.gatewayTags(c.Request.Context(), gatewayID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the tags"})
 		return
-	}
-	tags := make([]tagsheet.Tag, 0, len(order))
-	for _, a := range order {
-		tags = append(tags, byAddress[a].sheetTag)
 	}
 	var name string
 	_ = h.db.QueryRowContext(c.Request.Context(), `SELECT name FROM gateways WHERE id = $1`, gatewayID).Scan(&name)
@@ -192,7 +157,8 @@ type SheetRowResult struct {
 	Action   string             `json:"action"` // create | update | unchanged | invalid
 	Changes  []string           `json:"changes,omitempty"`
 	Problems []tagsheet.Problem `json:"problems,omitempty"`
-	tagID    int                // the existing tag an update writes to
+
+	old, tag *models.Tag // the tag as it is (nil: a new one) and as the row leaves it
 }
 
 // SheetImportResult is what an import of a sheet found, and did.
@@ -251,145 +217,164 @@ func (h *TagsHandler) ImportTagSheet(c *gin.Context) {
 
 	sheet := tagsheet.Parse(data)
 	ctx := c.Request.Context()
-	_, existing, err := h.loadSheetTags(ctx, gatewayID)
+	gw, err := tagaddr.Of(ctx, h.db, gatewayID)
+	if err != nil {
+		tagError(c, err)
+		return
+	}
+	existing, err := h.gatewayTags(ctx, gatewayID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the existing tags"})
 		return
 	}
 
-	res := planSheet(sheet, existing)
+	res := planSheet(gw, gatewayID, sheet, existing)
 	if !apply || res.Invalid > 0 || sheet.Blocking() || res.Created+res.Updated == 0 {
 		c.JSON(http.StatusOK, res)
 		return
 	}
 
-	tx, err := h.db.BeginTx(ctx, nil)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Import failed"})
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	for i := range sheet.Rows {
-		row := &sheet.Rows[i]
-		var execErr error
-		switch res.Rows[i].Action {
-		case "create":
-			execErr = insertSheetRow(ctx, tx, gatewayID, row)
-		case "update":
-			execErr = updateSheetRow(ctx, tx, res.Rows[i].tagID, row, sheet.Present)
-		default:
-			continue
-		}
-		if execErr != nil {
-			log.Printf("[API] tag sheet import, line %d: %v", row.Line, execErr)
-			c.JSON(http.StatusConflict, gin.H{
-				"error":  fmt.Sprintf("Line %d: %v", row.Line, execErr),
-				"detail": "nothing was imported; the whole file is applied or none of it is",
-			})
+	if line, err := h.applySheet(c, &res); err != nil {
+		var bad tagstore.InvalidError
+		if !errors.As(err, &bad) {
+			slog.Error("tag sheet import", "gateway", gatewayID, "line", line, "error", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Import failed: nothing was imported"})
 			return
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Import failed"})
+		msg := bad.Error()
+		if line > 0 {
+			msg = fmt.Sprintf("Line %d: %s", line, msg)
+		}
+		c.JSON(http.StatusConflict, gin.H{"error": msg, "detail": "nothing was imported; the whole file is applied or none of it is"})
 		return
 	}
 	res.Applied = true
 
-	if h.mqttClient != nil {
-		if pubErr := h.mqttClient.Publish(fmt.Sprintf("sys/command/reload/%d", gatewayID), "reload"); pubErr != nil {
-			log.Printf("[API] tag sheet applied but reload command to gateway %d failed: %v", gatewayID, pubErr)
-		}
-	}
+	h.reloadGateways(gatewayID)
 	c.JSON(http.StatusOK, res)
 }
 
+// applySheet writes what a plan found, all of it or nothing, and says on which
+// line it stopped.
+func (h *TagsHandler) applySheet(c *gin.Context, res *SheetImportResult) (line int, err error) {
+	ctx := c.Request.Context()
+	tx, err := h.signedTx(c)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	b := tagstore.NewBatch(tx)
+	for i := range res.Rows {
+		r := &res.Rows[i]
+		switch r.Action {
+		case "create":
+			err = b.Insert(ctx, r.tag)
+		case "update":
+			// Compared with the tag as the preview was made on it: a column
+			// someone else changed meanwhile, and the sheet does not, stays.
+			err = b.Update(ctx, r.old, r.tag)
+		}
+		if err != nil {
+			return r.Line, err
+		}
+	}
+	if err = b.Done(ctx); err != nil {
+		return 0, err
+	}
+	return 0, tx.Commit()
+}
+
 // planSheet decides, row by row, what an import would do.
-func planSheet(sheet *tagsheet.Sheet, existing map[string]existingTag) SheetImportResult {
+//
+//nolint:gocyclo // what can be wrong with a row, in turn
+func planSheet(gw tagaddr.Gateway, gatewayID int, sheet *tagsheet.Sheet, tags []models.Tag) SheetImportResult {
 	res := SheetImportResult{Rows: []SheetRowResult{}}
 	for _, p := range sheet.Problems {
 		if p.Line == 0 {
 			res.Problems = append(res.Problems, p)
 		}
 	}
-	for _, f := range tagsheet.Columns {
+	for _, f := range tagsheet.Columns() {
 		if sheet.Present[f] {
 			res.Columns = append(res.Columns, string(f))
 		}
 	}
 	// Tags and rows per address, to match a row whose JSON path is new or
 	// not given.
-	tagsAt := map[string][]existingTag{}
-	for k := range existing {
-		a := existing[k].sheetTag.Address
-		tagsAt[a] = append(tagsAt[a], existing[k])
+	existing := map[string]*models.Tag{}
+	tagsAt := map[string][]*models.Tag{}
+	for i := range tags {
+		t := &tags[i]
+		existing[tagsheet.TagKey(t)] = t
+		tagsAt[t.Code] = append(tagsAt[t.Code], t)
 	}
 	rowsAt := map[string]int{}
 	for i := range sheet.Rows {
-		rowsAt[sheet.Rows[i].Address]++
+		rowsAt[sheet.Rows[i].Tag.Code]++
 	}
 	for i := range sheet.Rows {
 		row := &sheet.Rows[i]
-		r := SheetRowResult{Line: row.Line, Alias: row.Alias, Address: row.Address, DataType: row.DataType,
+		r := SheetRowResult{Line: row.Line, Alias: row.Tag.Alias, Address: row.Tag.Code, DataType: row.Tag.DataType,
 			Problems: sheet.RowProblems(row.Line)}
-		e, found := existing[tagsheet.RowKey(row)]
-		ambiguous := false
-		if !found {
-			switch at := tagsAt[row.Address]; {
-			case len(at) == 1 && rowsAt[row.Address] == 1:
+		problem := func(f tagsheet.Field, code, value string) {
+			r.Problems = append(r.Problems, tagsheet.Problem{Line: row.Line, Field: f, Code: code, Value: value})
+		}
+		r.old = existing[tagsheet.TagKey(&row.Tag)]
+		if r.old == nil {
+			switch at := tagsAt[row.Tag.Code]; {
+			case len(at) == 1 && rowsAt[row.Tag.Code] == 1:
 				// The one tag on this address, its path changed or not in the
 				// sheet: an update, not a second tag.
-				e, found = at[0], true
-			case len(at) > 1 && (row.JSONPath == nil || strings.TrimSpace(*row.JSONPath) == ""):
+				r.old = at[0]
+			case len(at) > 1 && (row.Tag.JsonPath == nil || strings.TrimSpace(*row.Tag.JsonPath) == ""):
 				// Several tags read this address; without a path the row
 				// could be any of them.
-				ambiguous = true
+				problem(tagsheet.FJSONPath, tagsheet.CodeAmbiguousAddress, "")
 			}
 		}
-		r.tagID = e.id
-		if found && len(r.Problems) == 0 && row.LacksInterval(&e.sheetTag) {
-			r.Problems = append(r.Problems, tagsheet.Problem{Line: row.Line, Field: tagsheet.FLeast, Code: tagsheet.CodeRequired})
-		}
-		switch {
-		case len(r.Problems) > 0:
-			r.Action = "invalid"
-		case ambiguous:
-			r.Action = "invalid"
-			r.Problems = append(r.Problems, tagsheet.Problem{Line: row.Line, Field: tagsheet.FJSONPath, Code: "ambiguous_address"})
-		case !found:
-			r.Action = "create"
-		default:
-			r.Changes = changes(&e.sheetTag, row)
-			if len(r.Changes) == 0 {
-				r.Action = "unchanged"
+		if len(r.Problems) == 0 {
+			var err error
+			var t models.Tag
+			if r.old == nil {
+				t, err = tagsheet.New(gw, gatewayID, row)
 			} else {
-				r.Action = "update"
+				t, r.Changes, err = tagsheet.Changed(gw, r.old, row)
 			}
-		}
-		switch r.Action {
-		case "invalid":
-			res.Invalid++
-		case "create":
-			res.Created++
-		case "update":
-			res.Updated++
-		case "unchanged":
-			res.Unchanged++
+			r.tag = &t
+			if err != nil {
+				r.Problems = append(r.Problems, tagsheet.Refusal(row.Line, err))
+			}
 		}
 		res.Rows = append(res.Rows, r)
 	}
+	before := make([]*models.Tag, len(tags))
+	for i := range tags {
+		before[i] = &tags[i]
+	}
+	after := make([]*models.Tag, len(res.Rows))
+	for i := range res.Rows {
+		after[i] = res.Rows[i].tag
+	}
+	for i, other := range tagsheet.SameName(before, after) {
+		r := &res.Rows[i]
+		r.Problems = append(r.Problems, tagsheet.Problem{Line: r.Line, Field: tagsheet.FAlias, Code: tagsheet.CodeDuplicateName, Value: other})
+	}
+	for i := range res.Rows {
+		r := &res.Rows[i]
+		switch {
+		case len(r.Problems) > 0:
+			r.Action = "invalid"
+			res.Invalid++
+		case r.old == nil:
+			r.Action = "create"
+			res.Created++
+		case len(r.Changes) == 0:
+			r.Action = "unchanged"
+			res.Unchanged++
+		default:
+			r.Action = "update"
+			res.Updated++
+		}
+	}
 	return res
-}
-
-// changes lists the fields a row would change on an existing tag.
-func changes(old *tagsheet.Tag, row *tagsheet.Row) []string { return tagsheet.Diff(old, row) }
-
-func insertSheetRow(ctx context.Context, tx *sql.Tx, gatewayID int, r *tagsheet.Row) error {
-	_, err := tagsheet.InsertRow(ctx, tx, gatewayID, r)
-	return err
-}
-
-// updateSheetRow writes the columns the sheet has, and only those.
-func updateSheetRow(ctx context.Context, tx *sql.Tx, id int, r *tagsheet.Row, present map[tagsheet.Field]bool) error {
-	return tagsheet.UpdateRow(ctx, tx, id, r, present)
 }

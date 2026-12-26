@@ -3,9 +3,14 @@ package edgesync
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
-	"strconv"
+
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/settings"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // Apply mirrors a configuration into the box's own database.
@@ -32,6 +37,7 @@ func Apply(ctx context.Context, db *sql.DB, cfg *Config) error {
 type Changes struct {
 	StaleTopics []string
 	Gateways    []int
+	Settings    bool // a setting the drivers read is another
 }
 
 // ApplyAndReport is Apply, saying what changed in the namespace.
@@ -75,7 +81,8 @@ func ApplyAndReport(ctx context.Context, db *sql.DB, cfg *Config) (Changes, erro
 	if err := applyAlarms(ctx, tx, cfg); err != nil {
 		return ch, err
 	}
-	if err := applySettings(ctx, tx, cfg); err != nil {
+	settingsChanged, err := applySettings(ctx, tx, cfg)
+	if err != nil {
 		return ch, err
 	}
 	if err := pruneSequences(ctx, tx); err != nil {
@@ -86,6 +93,7 @@ func ApplyAndReport(ctx context.Context, db *sql.DB, cfg *Config) (Changes, erro
 		return ch, fmt.Errorf("committing the configuration: %w", err)
 	}
 	ch = pinChanges(before, cfg)
+	ch.Settings = settingsChanged
 	return ch, nil
 }
 
@@ -206,6 +214,10 @@ func applyHierarchy(ctx context.Context, tx *sql.Tx, cfg *Config) error {
 func applyGateways(ctx context.Context, tx *sql.Tx, cfg *Config) error {
 	for i := range cfg.Gateways {
 		g := &cfg.Gateways[i]
+		connection, err := sealed(ctx, tx, g)
+		if err != nil {
+			return fmt.Errorf("gateway %d: %w", g.ID, err)
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO gateways (id, area_id, name, driver_type, connection_config, scan_rate_ms, enabled, zero_based)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -215,7 +227,7 @@ func applyGateways(ctx context.Context, tx *sql.Tx, cfg *Config) error {
 				connection_config = EXCLUDED.connection_config,
 				scan_rate_ms = EXCLUDED.scan_rate_ms,
 				enabled = EXCLUDED.enabled, zero_based = EXCLUDED.zero_based`,
-			g.ID, g.AreaID, g.Name, g.DriverType, g.ConnectionConfig,
+			g.ID, g.AreaID, g.Name, g.DriverType, connection,
 			g.ScanRateMs, g.Enabled, g.ZeroBased); err != nil {
 			return fmt.Errorf("writing gateway %d: %w", g.ID, err)
 		}
@@ -229,44 +241,26 @@ func applyGateways(ctx context.Context, tx *sql.Tx, cfg *Config) error {
 		"gateways")
 }
 
+// sealed is a gateway's connection as this box stores it: with the box's own
+// key, if it has one.
+func sealed(ctx context.Context, tx *sql.Tx, g *models.Gateway) (models.ConnectionConfig, error) {
+	key := crypto.GatewayKey(g.ID)
+	if key == "" {
+		return g.ConnectionConfig, nil
+	}
+	var stored models.ConnectionConfig
+	if err := tx.QueryRowContext(ctx, `SELECT connection_config FROM gateways WHERE id = $1`, g.ID).Scan(&stored); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	return g.ConnectionConfig.Seal(key, stored)
+}
+
 func applyTags(ctx context.Context, tx *sql.Tx, cfg *Config) error {
-	for i := range cfg.Tags {
-		t := &cfg.Tags[i]
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO tags (id, gateway_id, code, alias, data_type, historize,
-			                  historize_deadband, sort_order, json_path,
-			                  scaling_enabled, scaling_raw_min, scaling_raw_max,
-			                  scaling_eu_min, scaling_eu_max, scaling_clamp,
-			                  eu_unit, eu_decimals, invert, value_labels,
-			                  historize_mode, historize_min_interval_ms, historize_max_interval_s, trend_line)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
-			        COALESCE(NULLIF($20, ''), 'change'), $21, $22, COALESCE(NULLIF($23, ''), 'auto'))
-			ON CONFLICT (id) DO UPDATE SET
-				gateway_id = EXCLUDED.gateway_id, code = EXCLUDED.code,
-				alias = EXCLUDED.alias, data_type = EXCLUDED.data_type,
-				historize = EXCLUDED.historize,
-				historize_deadband = EXCLUDED.historize_deadband,
-				sort_order = EXCLUDED.sort_order, json_path = EXCLUDED.json_path,
-				scaling_enabled = EXCLUDED.scaling_enabled,
-				scaling_raw_min = EXCLUDED.scaling_raw_min,
-				scaling_raw_max = EXCLUDED.scaling_raw_max,
-				scaling_eu_min = EXCLUDED.scaling_eu_min,
-				scaling_eu_max = EXCLUDED.scaling_eu_max,
-				scaling_clamp = EXCLUDED.scaling_clamp,
-				eu_unit = EXCLUDED.eu_unit, eu_decimals = EXCLUDED.eu_decimals,
-				invert = EXCLUDED.invert, value_labels = EXCLUDED.value_labels,
-				historize_mode = EXCLUDED.historize_mode,
-				historize_min_interval_ms = EXCLUDED.historize_min_interval_ms,
-				historize_max_interval_s = EXCLUDED.historize_max_interval_s,
-				trend_line = EXCLUDED.trend_line`,
-			t.ID, t.GatewayID, t.Code, t.Alias, t.DataType, t.Historize,
-			t.HistorizeDeadband, t.SortOrder, t.JsonPath,
-			t.ScalingEnabled, t.ScalingRawMin, t.ScalingRawMax,
-			t.ScalingEuMin, t.ScalingEuMax, t.ScalingClamp,
-			t.EuUnit, t.EuDecimals, t.Invert, t.ValueLabels,
-			t.HistorizeMode, t.HistorizeMinIntervalMs, t.HistorizeMaxIntervalS, t.TrendLine); err != nil {
-			return fmt.Errorf("writing tag %d: %w", t.ID, err)
-		}
+	if err := tagstore.As(ctx, tx, "", "platform"); err != nil {
+		return err
+	}
+	if err := tagstore.Mirror(ctx, tx, cfg.OrgID, cfg.Tags); err != nil {
+		return fmt.Errorf("writing the tags: %w", err)
 	}
 	return deleteMissing(ctx, tx, cfg.OrgID,
 		`DELETE FROM tags t
@@ -343,18 +337,22 @@ func ids(n int, at func(int) int) []int64 {
 	return out
 }
 
-// applySettings copies the platform settings the box's drivers read. Only a
-// value the platform actually set is written: a zero leaves the box's own row,
-// or its absence, which the drivers read as the default.
-func applySettings(ctx context.Context, tx *sql.Tx, cfg *Config) error {
-	if cfg.WriteCommandMaxAgeSeconds <= 0 {
-		return nil
+// applySettings writes the settings the drivers read, and says whether one
+// changed.
+func applySettings(ctx context.Context, tx *sql.Tx, cfg *Config) (changed bool, err error) {
+	for _, key := range settings.DriverKeys {
+		value, ok := cfg.Settings[key]
+		if !ok {
+			continue
+		}
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO global_settings (key, value) VALUES ($1, $2)
+			 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE global_settings.value IS DISTINCT FROM EXCLUDED.value`, key, value)
+		if err != nil {
+			return false, fmt.Errorf("writing the setting %s: %w", key, err)
+		}
+		n, _ := res.RowsAffected()
+		changed = changed || n > 0
 	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO global_settings (key, value) VALUES ('write_command_max_age_seconds', $1)
-		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-		strconv.Itoa(cfg.WriteCommandMaxAgeSeconds)); err != nil {
-		return fmt.Errorf("applying the command validity: %w", err)
-	}
-	return nil
+	return changed, nil
 }

@@ -50,11 +50,10 @@ type Config struct {
 	// says, so the same tag has the same topic whichever side polls it.
 	UNSTopics map[int]string `json:"uns_topics,omitempty"`
 
-	// WriteCommandMaxAgeSeconds is the command validity configured on the
-	// platform. The box's drivers read it from the box's own database, so it
-	// has to travel with the rest; a box would otherwise keep the default no
-	// matter what was set in the web UI. Zero means the default.
-	WriteCommandMaxAgeSeconds int `json:"write_command_max_age_seconds,omitempty"`
+	// Settings are the platform's settings the drivers read
+	// (settings.DriverKeys), from the box's own database: a box would
+	// otherwise keep the defaults no matter what was set in the web UI.
+	Settings map[string]string `json:"settings,omitempty"`
 }
 
 // MQTTCreds is where the box publishes and with which credentials.

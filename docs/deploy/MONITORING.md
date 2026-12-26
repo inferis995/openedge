@@ -406,7 +406,7 @@ rete di stabilimento (switch, VLAN, cavo del server) e i container dei driver
 #### GatewaysOffline
 
 La pagina Gateway dice quali. Controllare che il PLC risponda (`ping`) e il log
-del suo driver. Conta il `stale_after_minutes` di ciascuno: un logger che
+del suo driver. Conta il `stale_after_s` di ciascuno: un logger che
 trasmette ogni 8 ore non fa scattare niente fra un invio e l'altro.
 Conta ciò che arriva, non ciò che viene storicizzato: un valore fermo, che lo
 storico riscrive solo ogni tanto, tiene online il suo gateway. Dopo un riavvio

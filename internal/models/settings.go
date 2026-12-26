@@ -43,16 +43,9 @@ func (m MQTTBrokerMode) IsValid() bool {
 
 // GlobalSettings represents the global system settings
 type GlobalSettings struct {
-	PublishMode           PublishMode `json:"publish_mode"`
-	// RetainLastValues makes drivers publish legacy tag data with the MQTT
-	// retained flag, so a late subscriber (an external app, the live
-	// monitor's "last values" tab) immediately reads the freshest known
-	// value per topic. Every payload already carries its own timestamp, so
-	// consumers can tell how old the retained reading is.
-	RetainLastValues      bool        `json:"retain_last_values"`
-	RBEHeartbeatSeconds   int         `json:"rbe_heartbeat_seconds"`
-	RBEDeadbandPercent    float64     `json:"rbe_deadband_percent"`
-	StaleThresholdSeconds int         `json:"stale_threshold_seconds"`
+	PublishMode         PublishMode `json:"publish_mode"`
+	RBEHeartbeatSeconds int         `json:"rbe_heartbeat_seconds"`
+	RBEDeadbandPercent  float64     `json:"rbe_deadband_percent"`
 	// WriteCommandMaxAgeSeconds is how long a write command stays executable
 	// after it was issued. Zero means the default; see internal/commands.
 	WriteCommandMaxAgeSeconds int            `json:"write_command_max_age_seconds"`
@@ -71,25 +64,4 @@ type GlobalSetting struct {
 	Description string    `json:"description" db:"description"`
 	UpdatedAt   time.Time `json:"updated_at" db:"updated_at"`
 	UpdatedBy   *int      `json:"updated_by,omitempty" db:"updated_by"`
-}
-
-// PublishMetrics represents statistics about MQTT publishing
-type PublishMetrics struct {
-	Published    int     `json:"published"`
-	Skipped      int     `json:"skipped"`
-	SavedPercent float64 `json:"saved_percent"`
-}
-
-// SettingsUpdateRequest represents the request body for updating settings
-type SettingsUpdateRequest struct {
-	PublishMode           *string  `json:"publish_mode,omitempty"`
-	RBEHeartbeatSeconds   *int     `json:"rbe_heartbeat_seconds,omitempty"`
-	RBEDeadbandPercent    *float64 `json:"rbe_deadband_percent,omitempty"`
-	StaleThresholdSeconds *int     `json:"stale_threshold_seconds,omitempty"`
-	MQTTBrokerMode        *string  `json:"mqtt_broker_mode,omitempty"`
-	MQTTExternalHost      *string  `json:"mqtt_external_host,omitempty"`
-	MQTTExternalPort      *int     `json:"mqtt_external_port,omitempty"`
-	MQTTUsername          *string  `json:"mqtt_username,omitempty"`
-	MQTTPassword          *string  `json:"mqtt_password,omitempty"`
-	MQTTClientID          *string  `json:"mqtt_client_id,omitempty"`
 }

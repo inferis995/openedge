@@ -14,7 +14,6 @@ import (
 	"math/big"
 	"net"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -130,19 +129,6 @@ func ParseIdentityPEM(certPEM, keyPEM []byte) (*Identity, error) {
 		return nil, fmt.Errorf("client certificate: the key must be RSA")
 	}
 	return &Identity{CertDER: pair.Certificate[0], Key: key}, nil
-}
-
-// LoadIdentityFiles reads an identity from PEM files.
-func LoadIdentityFiles(certFile, keyFile string) (*Identity, error) {
-	certPEM, err := os.ReadFile(certFile) //nolint:gosec // a path the administrator configured
-	if err != nil {
-		return nil, err
-	}
-	keyPEM, err := os.ReadFile(keyFile) //nolint:gosec // a path the administrator configured
-	if err != nil {
-		return nil, err
-	}
-	return ParseIdentityPEM(certPEM, keyPEM)
 }
 
 // tokenType is the user identity token for an authentication mode.

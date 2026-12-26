@@ -1,6 +1,7 @@
 package models_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -86,5 +87,16 @@ func TestUserRole_Constants(t *testing.T) {
 	}
 	if models.RoleAdmin == models.RoleUser {
 		t.Error("RoleAdmin and RoleUser must be distinct")
+	}
+}
+
+// Who defines an alarm wants it to ring: only one who says so gets it off.
+func TestAnAlarmIsEnabledUnlessItSaysNot(t *testing.T) {
+	var list []models.AlarmDefinition
+	if err := json.Unmarshal([]byte(`[{"alarm_type":"high","threshold":90,"severity":"critical"},{"alarm_type":"low","enabled":false}]`), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || !list[0].Enabled || *list[0].Threshold != 90 || list[0].Severity != "critical" || list[1].Enabled {
+		t.Errorf("%+v", list)
 	}
 }

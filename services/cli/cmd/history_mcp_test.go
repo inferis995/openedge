@@ -12,6 +12,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 )
 
@@ -397,17 +398,23 @@ func TestReadOnlyHistoryToolsOnlyRead(t *testing.T) {
 	}
 }
 
-func TestLastValueTools(t *testing.T) {
+// The tools about tags take a name or a path where they take an id.
+func TestATagIsAskedForByName(t *testing.T) {
 	core := newHistoryCore(t)
 	old := time.Now().Add(-time.Hour).UnixMilli()
-	core.reply["/api/tags/3/shadow"] = answerJSON(handlers.TagShadowResponse{TagID: 3, Value: 1, Quality: 64, Ts: old, Source: "historian"})
-	core.reply["/api/history/query"] = answerJSON(historyAnswer{TZ: "Europe/Rome", Series: []*history.Series{{Tag: pompa}}})
-	var got tagValue
-	askTool(t, "get_tag_value", map[string]interface{}{"tag": "pompa"}, &got)
-	if got.Quality != "uncertain" || got.State != "In marcia" || got.AgeSeconds == nil || *got.AgeSeconds < 3599 || !strings.Contains(got.Time, "+0") {
+	core.reply["/api/tags/3"] = answerJSON(models.Tag{ID: 3, Alias: "pompa", ValueLabels: models.ValueLabels{"1": "In marcia"}})
+	core.reply["/api/tags/shadows"] = answerJSON([]handlers.TagShadowResponse{{TagID: 3, Value: 1, Quality: 1, Reason: "stale", Ts: old, Source: "historic"}})
+	var got struct{ Values []tagNow }
+	askTool(t, "get_tag_values", map[string]interface{}{"tag_ids": []interface{}{"pompa"}}, &got)
+	if v := got.Values; len(v) != 1 || v[0].Quality != "uncertain" || v[0].Label != "In marcia" || v[0].Age == nil || *v[0].Age < 3599 || v[0].Time == nil {
 		t.Errorf("%+v", got)
 	}
-	toolError(t, "get_tag_value", nil)
+	var tag struct{ Current tagNow }
+	askTool(t, "get_tag", map[string]interface{}{"tag_id": "pompa"}, &tag)
+	if tag.Current.TagID != 3 {
+		t.Errorf("%+v", tag)
+	}
+	toolError(t, "get_tag", nil)
 }
 
 func TestSearchFindsTheHistoryTools(t *testing.T) {
@@ -415,7 +422,7 @@ func TestSearchFindsTheHistoryTools(t *testing.T) {
 	for query, want := range map[string]string{
 		"statistics of a tag": "analyze_history", "tag history": "query_history", "historical values": "query_history", "export history csv": "export_history",
 		"how long was the pump running": "analyze_history", "gateway disconnections": "list_history_events", "storage settings of a tag": "get_storage_settings",
-		"deadband": "set_storage_settings", "saved trend data": "get_trend_data", "notes on a trend": "list_trend_notes", "last value of a tag": "get_tag_value",
+		"deadband": "set_storage_settings", "saved trend data": "get_trend_data", "notes on a trend": "list_trend_notes", "last value of a tag": "get_tag_values",
 		"average over an hour": "query_history",
 	} {
 		var got struct {

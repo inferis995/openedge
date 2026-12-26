@@ -2,6 +2,7 @@ package scaling_test
 
 import (
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -9,20 +10,36 @@ import (
 )
 
 // Each field is given a value nothing else uses, so a mapping that crosses two
-// of them over — or drops one — cannot pass.
+// of them over, or drops one, cannot pass.
 func TestEveryScalingFieldReachesTheConfig(t *testing.T) {
 	got := scaling.FromTag(&models.Tag{
 		ScalingEnabled: true,
+		ScalingMode:    "table",
 		ScalingRawMin:  1,
 		ScalingRawMax:  2,
 		ScalingEuMin:   3,
 		ScalingEuMax:   4,
 		ScalingClamp:   true,
+		ScalingCutoff:  5,
+		ScalingTable:   models.ScalingTable{{Raw: 6, Eu: 7}},
+		RawFaultLow:    f64(8),
+		RawFaultHigh:   f64(9),
+		WriteMin:       f64(10),
+		WriteMax:       f64(11),
 		Invert:         true,
 	})
-	want := scaling.Config{Enabled: true, RawMin: 1, RawMax: 2, EuMin: 3, EuMax: 4, Clamp: true, Invert: true}
-	if got != want {
+	want := scaling.Config{Enabled: true, Mode: scaling.Table, RawMin: 1, RawMax: 2, EuMin: 3, EuMax: 4, Clamp: true,
+		Cutoff: 5, Table: models.ScalingTable{{Raw: 6, Eu: 7}}, FaultLow: f64(8), FaultHigh: f64(9),
+		WriteMin: f64(10), WriteMax: f64(11), Invert: true}
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("FromTag mapped the row to %+v, want %+v", got, want)
+	}
+	// And no field of Config is left out of this test.
+	v := reflect.ValueOf(want)
+	for i := 0; i < v.NumField(); i++ {
+		if v.Field(i).IsZero() {
+			t.Errorf("Config.%s is not checked here", v.Type().Field(i).Name)
+		}
 	}
 }
 

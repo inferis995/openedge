@@ -16,6 +16,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/spool"
 )
 
@@ -120,6 +121,8 @@ type message struct {
 	At      int64  `json:"a"` // when it arrived (epoch ms)
 	// Names are the metrics it names by alias only (aliases.go).
 	Names map[uint64]string `json:"n,omitempty"`
+	// Types are the metrics that came without the type they are read by.
+	Types map[string]sparkplug.MetricDataType `json:"y,omitempty"`
 	// Retained: the broker's copy, sent on connecting.
 	Retained bool `json:"r,omitempty"`
 	// Done: a gateway's message whose rows were decided on when it arrived;

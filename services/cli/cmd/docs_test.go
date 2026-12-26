@@ -168,10 +168,18 @@ func TestTheCommandsNamedInTheTextExist(t *testing.T) {
 	}
 }
 
+var substitution = regexp.MustCompile(`\$\((openedge [^)]*)\)`)
+
 // checkCommandLine checks a line, once for each of its alternatives
 // (start|stop); complete: with the arguments and the flags it needs.
 func checkCommandLine(line string, complete bool) error {
-	words, _ := shellWords(line)
+	// $(openedge tags list --ids): a command of its own, and an id for this one.
+	for _, m := range substitution.FindAllStringSubmatch(line, -1) {
+		if err := checkCommandLine(m[1], true); err != nil {
+			return err
+		}
+	}
+	words, _ := shellWords(substitution.ReplaceAllString(line, "1"))
 	most := 1
 	for _, w := range words {
 		most = max(most, len(strings.Split(w, "|")))

@@ -1,0 +1,27 @@
+{
+ "end_device_ids": {
+  "device_id": "em300-01",
+  "application_ids": {
+   "application_id": "plant-sensors"
+  },
+  "dev_eui": "24E124136B502217",
+  "join_eui": "24E124C0002A0001",
+  "dev_addr": "260B827A"
+ },
+ "correlation_ids": [
+  "as:up:01HQZ7W8N5M3Q9K2V6X4B8C1D0"
+ ],
+ "received_at": "2026-12-24T05:45:27.708300666Z",
+ "downlink_failed": {
+  "downlink": {
+   "f_port": 2,
+   "frm_payload": "AQ=="
+  },
+  "error": {
+   "namespace": "pkg/networkserver",
+   "name": "application_downlink_too_long",
+   "message_format": "application downlink payload is too long",
+   "code": 3
+  }
+ }
+}

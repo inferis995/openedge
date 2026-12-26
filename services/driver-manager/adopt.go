@@ -10,8 +10,8 @@ import (
 
 // optionalDriverEnv are variables the manager sets on a driver only when it is
 // configured to. A container that has one the manager would no longer set is
-// out of date just like one missing a variable.
-var optionalDriverEnv = []string{"DB_MAX_OPEN_CONNS", "SPOOL_MAX_BYTES", "ENCRYPTION_KEY"}
+// out of date just like one missing a variable. No driver has ENCRYPTION_KEY.
+var optionalDriverEnv = []string{"DB_MAX_OPEN_CONNS", "SPOOL_MAX_BYTES", "GATEWAY_KEY", "ENCRYPTION_KEY"}
 
 // adoptMismatch says why a driver container found on startup cannot be kept
 // as it is, or "" when it can.
@@ -106,5 +106,6 @@ func envName(k string) string {
 
 var driverEnvNames = []string{
 	"GATEWAY_ID", "ORG_ID", "TZ", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_MAX_OPEN_CONNS",
-	"MQTT_HOST", "MQTT_PORT", "MQTT_USERNAME", "MQTT_PASSWORD", "SPARKPLUG_ENABLED", "ENCRYPTION_KEY", "SPOOL_MAX_BYTES",
+	"MQTT_HOST", "MQTT_PORT", "MQTT_USERNAME", "MQTT_PASSWORD", "SPARKPLUG_ENABLED", "GATEWAY_KEY", "ENCRYPTION_KEY",
+	"SPOOL_MAX_BYTES",
 }

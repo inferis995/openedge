@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
@@ -179,19 +180,22 @@ func metricDef(t *uns.Tag) MetricDef {
 // double too, so the value is the same one the namespace carries (a float
 // would round a meter's reading).
 func SparkplugType(dataType string, scaled bool) MetricDataType {
-	if scaled {
-		return DataTypeDouble
-	}
-	switch strings.ToUpper(strings.TrimSpace(dataType)) {
-	case "BOOL", "BOOLEAN":
+	switch models.ShownType(dataType, scaled).Name {
+	case "BOOL":
 		return DataTypeBoolean
-	case "INT", "DINT", "INT16", "INT32", "UINT", "WORD":
+	case "INT":
+		return DataTypeInt16
+	case "UINT":
+		return DataTypeUInt16
+	case "DINT":
 		return DataTypeInt32
-	case "UDINT", "DWORD", "UINT32":
+	case "UDINT":
 		return DataTypeUInt32
-	case "LINT", "INT64":
+	case "LINT":
 		return DataTypeInt64
-	case "STRING", "TEXT":
+	case "ULINT":
+		return DataTypeUInt64
+	case "STRING":
 		return DataTypeString
 	}
 	return DataTypeDouble

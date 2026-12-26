@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // SealedColumns are the secrets kept with crypto.Seal: a copy of the database,
@@ -43,6 +44,11 @@ func sealSecrets(ctx context.Context, conn *sql.Conn) {
 			log.Printf("[DB] %s.%s: %d values encrypted", c.Table, c.Column, n)
 		}
 	}
+	if n, err := sealGateways(ctx, conn); err != nil {
+		log.Printf("Warning: encrypting the devices' passwords: %v", err)
+	} else if n > 0 {
+		log.Printf("[DB] gateways.connection_config: the passwords of %d gateways encrypted", n)
+	}
 }
 
 func sealColumn(ctx context.Context, conn *sql.Conn, table, key, column string) (int, error) {
@@ -74,6 +80,43 @@ func sealColumn(ctx context.Context, conn *sql.Conn, table, key, column string) 
 		// Not if someone has changed it in the meantime.
 		if _, err = conn.ExecContext(ctx, fmt.Sprintf(`UPDATE %[1]s SET %[3]s = $1 WHERE %[2]s = $2 AND %[3]s = $3`,
 			table, key, column), sealed, id, v); err != nil { //nolint:gosec // see above
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// sealGateways encrypts the secrets in the connections of the gateways, each
+// with its gateway's key (models.ConnectionConfig.Seal).
+func sealGateways(ctx context.Context, conn *sql.Conn) (int, error) {
+	rows, err := conn.QueryContext(ctx, `SELECT id, connection_config FROM gateways WHERE connection_config IS NOT NULL`)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = rows.Close() }()
+	plain := map[int]models.ConnectionConfig{}
+	for rows.Next() {
+		var id int
+		var c models.ConnectionConfig
+		if err = rows.Scan(&id, &c); err != nil {
+			return 0, err
+		}
+		if c.HasPlainSecrets() {
+			plain[id] = c
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for id, c := range plain {
+		sealed, serr := c.Seal(crypto.GatewayKey(id), nil)
+		if serr != nil {
+			return n, serr
+		}
+		// Not if someone has changed it in the meantime.
+		if _, err = conn.ExecContext(ctx, `UPDATE gateways SET connection_config = $1 WHERE id = $2 AND connection_config = $3`, sealed, id, c); err != nil {
 			return n, err
 		}
 		n++

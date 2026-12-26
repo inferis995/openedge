@@ -32,6 +32,9 @@ type Directory struct {
 	// Changed, if set, is told of an organization with a tag whose history was
 	// switched on or off since it was last read. It must not call back.
 	Changed func(orgID int)
+	// Vacated, if set, is told of a topic its tag does not live on any more.
+	// It must not call back.
+	Vacated func(topic string)
 
 	mu   sync.Mutex
 	orgs map[int]*orgTags
@@ -41,9 +44,12 @@ type orgTags struct {
 	mu         sync.Mutex
 	loaded     time.Time
 	refreshing bool
-	byID       map[int]*Tag
-	byTopic    map[string]*Tag
-	err        error
+	// asked counts the Invalidate: a load that began before one is of before
+	// the change it was told about.
+	asked   uint64
+	byID    map[int]*Tag
+	byTopic map[string]*Tag
+	err     error
 }
 
 // NewDirectory builds a directory over db.
@@ -135,12 +141,20 @@ func (d *Directory) list(orgID int, want func(*Tag) bool) ([]Tag, error) {
 // Invalidate makes the next lookup of the organization (all, for 0) reload.
 func (d *Directory) Invalidate(orgID int) {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	if orgID == 0 {
-		d.orgs = map[int]*orgTags{}
-		return
+	var orgs []*orgTags
+	for id, o := range d.orgs {
+		if orgID == 0 || id == orgID {
+			orgs = append(orgs, o)
+		}
 	}
-	delete(d.orgs, orgID)
+	d.mu.Unlock()
+	// Not thrown away: what was there says which topics are left behind.
+	for _, o := range orgs {
+		o.mu.Lock()
+		o.loaded = time.Time{}
+		o.asked++
+		o.mu.Unlock()
+	}
 }
 
 func (d *Directory) lookup(org, tagID int, good func(*Tag) bool) (*Tag, error) {
@@ -197,14 +211,12 @@ func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag
 		d.loadLocked(o, org)
 	case now.Sub(o.loaded) > d.TTL && !o.refreshing:
 		o.refreshing = true
+		asked := o.asked
 		go func() {
 			var m map[int]*Tag
 			err := errors.New("the tag directory could not be read")
 			bg.Guard("tag directory", func() { m, err = d.load(org) })
-			o.mu.Lock()
-			defer o.mu.Unlock()
-			d.applyLocked(o, org, m, err)
-			o.refreshing = false
+			d.refreshed(o, org, asked, m, err)
 		}()
 	}
 	t := find(o)
@@ -228,6 +240,17 @@ func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag
 	return t, nil
 }
 
+// refreshed ends a reload in the background that began when o had been asked for
+// this many.
+func (d *Directory) refreshed(o *orgTags, org int, asked uint64, m map[int]*Tag, err error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.refreshing = false
+	if o.asked == asked {
+		d.applyLocked(o, org, m, err)
+	}
+}
+
 func (d *Directory) loadLocked(o *orgTags, org int) {
 	m, err := d.load(org)
 	d.applyLocked(o, org, m, err)
@@ -241,6 +264,7 @@ func (d *Directory) applyLocked(o *orgTags, org int, m map[int]*Tag, err error) 
 		return
 	}
 	switched := false
+	before := o.byTopic
 	byTopic := make(map[string]*Tag, len(m))
 	for id, t := range m {
 		byTopic[t.Topic] = t
@@ -248,6 +272,13 @@ func (d *Directory) applyLocked(o *orgTags, org int, m map[int]*Tag, err error) 
 		switched = switched || was != nil && was.Historize != t.Historize
 	}
 	o.byID, o.byTopic = m, byTopic
+	if d.Vacated != nil {
+		for topic := range before {
+			if byTopic[topic] == nil {
+				d.Vacated(topic)
+			}
+		}
+	}
 	if switched && d.Changed != nil {
 		d.Changed(org)
 	}

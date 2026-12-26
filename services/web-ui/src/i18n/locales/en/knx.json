@@ -3,24 +3,7 @@
         "config": {
             "hint_bus": "Tunnelling to a KNX/IP interface (port 3671), or routing on a KNX/IP router's multicast group.",
             "hint_code": "A tag's code is group address:data type. When commands use another address, it follows a greater-than sign:",
-            "hint_ets": "Addresses are imported from the ETS group address export, or from the bus monitor.",
-            "mode": "Mode",
-            "mode_tunnel": "Tunnelling, to a KNX/IP interface",
-            "mode_routing": "Multicast routing, with a KNX/IP router",
-            "gateway_ip": "Interface IP address",
-            "gateway_port": "Port",
-            "individual_address": "Driver's individual address",
-            "local_ip": "Local IP",
-            "telegrams_per_s": "Telegrams per second, at most",
-            "route_back": "Answer to the sender's address (NAT)",
-            "route_back_hint": "For a driver behind NAT: the interface answers where the request came from, not the declared address.",
-            "read_on_start": "Read every value on connecting",
-            "read_on_start_hint": "Asks for every tag's value as soon as it connects; after that the values come from the bus.",
-            "monitor": "Bus monitor",
-            "monitor_hint": "Notes the group addresses seen on the bus, to find those missing from the ETS export.",
-            "writes": "Commands",
-            "writes_hint": "Lets the platform write to the bus.",
-            "advanced_summary": "Local IP, NAT, read on start, bus monitor"
+            "hint_ets": "Addresses are imported from the ETS group address export, or from the bus monitor."
         },
         "panel": {
             "title": "KNX group addresses",
@@ -55,8 +38,7 @@
             "search": "Search address or tag, e.g. 1/2/",
             "dpt_of": "Datapoint type of {{address}}"
         },
-        "code_help": "Group address:datapoint type, e.g. 1/1/1:9.001 (temperature); with a command address other than the status: 1/2/1:1.001>1/2/0.",
         "service": {"write": "write", "read": "read request", "response": "response"},
-        "dpt": {"1_001": "1.001 On or off", "1_008": "1.008 Up or down", "1_009": "1.009 Open or closed", "5_001": "5.001 Percentage (0-100)", "5_010": "5.010 Count (0-255)", "6_010": "6.010 Count (-128 to 127)", "7_001": "7.001 Pulses (0-65535)", "8_001": "8.001 Pulses (±32767)", "9_001": "9.001 Temperature (°C)", "9_004": "9.004 Illuminance (lx)", "9_007": "9.007 Humidity (%)", "9_008": "9.008 Air quality (ppm)", "12_001": "12.001 32-bit count", "13_010": "13.010 Active energy (Wh)", "13_013": "13.013 Active energy (kWh)", "14_056": "14.056 Power (W)", "17_001": "17.001 Scene (1-64)", "20_102": "20.102 HVAC mode"}
+        "dpt": {"1_001": "on or off", "1_008": "up or down", "1_009": "open or closed", "2_001": "switch with priority", "3_007": "dimming, in steps", "3_008": "blinds, in steps", "5_001": "percentage", "5_003": "angle (°)", "5_004": "percentage, 0 to 255", "5_010": "count, 0 to 255", "6_001": "percentage, -128 to 127", "6_010": "count, -128 to 127", "7_001": "pulses, 0 to 65535", "7_005": "time (s)", "7_012": "current (mA)", "7_013": "brightness (lx)", "7_600": "colour temperature (K)", "8_001": "pulses, -32768 to 32767", "8_010": "percentage with decimals", "8_011": "angle with a sign (°)", "9_001": "temperature (°C)", "9_002": "temperature difference (K)", "9_004": "illuminance (lx)", "9_005": "wind speed (m/s)", "9_006": "pressure (Pa)", "9_007": "humidity (%)", "9_008": "air quality (ppm)", "9_009": "air flow (m³/h)", "9_020": "voltage (mV)", "9_021": "current (mA)", "9_022": "irradiance (W/m²)", "9_024": "power (kW)", "9_025": "flow (l/h)", "9_026": "rain (l/m²)", "9_028": "wind speed (km/h)", "10_001": "day and time", "11_001": "date", "12_001": "32-bit count", "12_100": "operating time (s)", "12_1200": "volume (l)", "13_001": "32-bit count with a sign", "13_002": "flow (m³/h)", "13_010": "active energy (Wh)", "13_013": "active energy (kWh)", "13_015": "reactive energy (kvarh)", "13_016": "active energy (MWh)", "14_019": "current (A)", "14_027": "voltage (V)", "14_033": "frequency (Hz)", "14_056": "power (W)", "14_057": "power factor", "14_058": "pressure (Pa)", "14_065": "speed (m/s)", "14_068": "temperature (°C)", "14_076": "volume (m³)", "16_000": "text, 14 characters", "17_001": "scene, 1 to 64", "18_001": "scene, recall or store", "19_001": "date and time", "20_102": "climate mode", "20_105": "air conditioner mode", "21_001": "status, in bits", "22_101": "heating status, in bits", "29_010": "64-bit active energy (Wh)", "29_012": "64-bit reactive energy (varh)", "232_600": "RGB colour"}
     }
 }

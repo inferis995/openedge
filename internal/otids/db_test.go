@@ -17,7 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/compliancetest"
-	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/dbtest"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -41,28 +41,14 @@ import (
 
 func openDB(t *testing.T) *sql.DB {
 	t.Helper()
-	conn := compliancetest.Open(t, compliancetest.Options{})
-	ctx := context.Background()
+	conn := dbtest.Empty(t)
 	compliancetest.Exec(t, conn,
-		`ALTER TABLE gateways ADD COLUMN driver_type TEXT NOT NULL DEFAULT 'S7', ADD COLUMN connection_config JSONB NOT NULL DEFAULT '{}',
-			ADD COLUMN scan_rate_ms INT DEFAULT 1000, ADD COLUMN enabled BOOLEAN DEFAULT true`,
-		`ALTER TABLE tags ADD COLUMN data_type TEXT NOT NULL DEFAULT 'REAL'`,
-		`CREATE TABLE cmms_assets (id SERIAL PRIMARY KEY, org_id INT, code TEXT, name TEXT, kind TEXT DEFAULT '')`,
-		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
-		`CREATE TABLE bacnet_devices (gateway_id INT, device_instance BIGINT, address TEXT, name TEXT DEFAULT '', vendor_name TEXT DEFAULT '',
-			model_name TEXT DEFAULT '', last_seen TIMESTAMPTZ DEFAULT now())`,
-		`CREATE TABLE enip_discovery (gateway_id INT PRIMARY KEY, status TEXT, started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ,
-			product_name TEXT, vendor TEXT, revision TEXT, serial TEXT)`,
-		`CREATE TABLE snmp_objects (gateway_id INT, oid TEXT, value TEXT, walked_at TIMESTAMPTZ)`,
-		`CREATE TABLE alarm_events (id SERIAL PRIMARY KEY, tag_id INT NOT NULL REFERENCES tags(id), definition_id INT, status TEXT NOT NULL,
-			alarm_type TEXT NOT NULL, severity TEXT NOT NULL, message TEXT, value_at_trigger FLOAT8, trigger_time TIMESTAMPTZ NOT NULL DEFAULT now(),
-			clear_time TIMESTAMPTZ, bg_ack_user TEXT, ack_time TIMESTAMPTZ, ack_comment TEXT)`,
-	)
-	db.MigrateCustomFields(ctx, conn)
-	db.MigrateAssessment(ctx, conn)
-	db.MigrateOTAssets(ctx, conn)
-	db.MigrateOTIDSRisk(ctx, conn)
-	db.MigrateOTIDSRisk(ctx, conn)
+		`INSERT INTO organizations (name) VALUES ('Acme'), ('Rival')`,
+		`INSERT INTO sites (org_id, name) VALUES (1, 'Plant'), (2, 'Plant')`,
+		`INSERT INTO areas (site_id, name) VALUES (1, 'Line'), (2, 'Line')`,
+		`INSERT INTO gateways (area_id, name, driver_type, connection_config) VALUES (1, 'PLC', 'S7', '{}'), (2, 'PLC', 'S7', '{}')`,
+		`INSERT INTO users (username, password_hash, full_name, role, org_id) VALUES
+			('alice', '-', 'Alice Rossi', 'admin', 1), ('bob', '-', 'Bob Bianchi', 'user', 1), ('eve', '-', 'Eve Verdi', 'admin', 2)`)
 	return conn
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
+	"google.golang.org/protobuf/encoding/protowire"
 )
 
 // What the history has of a sample that is not a plain good value: one nobody
@@ -314,11 +315,8 @@ func TestAGatewayThatGoesAwayIsOneGapPerTag(t *testing.T) {
 	dead.tag.ID = 43
 	reading.sample(20.0, now, 0)
 	dead.sample(nil, now, 2)
-	lost := func(at int64) (rows []historyRow) {
-		for _, id := range []int{42, 43} {
-			rows = append(rows, s.endValue(&TagInfo{ID: id, Historize: true}, time.UnixMilli(at))...)
-		}
-		return rows
+	lost := func(at int64) []historyRow {
+		return s.endValues([]TagInfo{{ID: 42, Historize: true}, {ID: 43, Historize: true}}, time.UnixMilli(at))
 	}
 	rows := lost(now + 1000)
 	if len(rows) != 1 || rows[0].tagID != 42 || rows[0].value.Valid || rows[0].source != "offline" {
@@ -422,7 +420,7 @@ func (d *device) says(kind, node string, at int64, metrics ...sparkplug.Metric) 
 	if err != nil {
 		d.t.Fatal(err)
 	}
-	m.Names = d.s.nameMetrics(info, node+"/plc", p.Metrics)
+	m.Names, m.Types = d.s.nameMetrics(info, node+"/plc", p.Metrics)
 	rows, err := d.s.sparkplugRows(m)
 	if err != nil {
 		d.t.Fatal(err)
@@ -525,15 +523,64 @@ func TestAMessageOnDiskKnowsItsNames(t *testing.T) {
 	wantRows(t, "from the disk", described(rows), "20 sparkplug_b")
 }
 
+// After the birth a device may leave the type out. The wire does not tell a
+// negative number from a large one: the type in the birth does.
+func TestAValueWithoutItsTypeIsReadAsTheBirthSays(t *testing.T) {
+	d := newDevice(t)
+	at := time.Now().Add(-time.Minute).UnixMilli()
+	whole := func(name string, alias uint64, as sparkplug.MetricDataType, v interface{}, at int64) sparkplug.Metric {
+		return sparkplug.Metric{Name: name, Alias: alias, DataType: as, Timestamp: at, Quality: sparkplug.QualityGood, Value: v}
+	}
+	wantRows(t, "the birth", d.says("DBIRTH", theirs, at, whole("Supply Temp", 5, sparkplug.DataTypeUInt32, 7, at)), "7 sparkplug_b")
+
+	// 4294967295 as an Int32 is -1, and that is what goes on the wire.
+	bare := func(name string, alias uint64, at int64) []byte {
+		m := protowire.AppendVarint(protowire.AppendTag(nil, 3, protowire.VarintType), uint64(at))
+		m = protowire.AppendVarint(protowire.AppendTag(m, 10, protowire.VarintType), math.MaxUint32)
+		if name != "" {
+			m = protowire.AppendString(protowire.AppendTag(m, 1, protowire.BytesType), name)
+		} else {
+			m = protowire.AppendVarint(protowire.AppendTag(m, 2, protowire.VarintType), alias)
+		}
+		return protowire.AppendBytes(protowire.AppendTag(nil, 2, protowire.BytesType), m)
+	}
+	for i, b := range [][]byte{bare("", 5, at+1000), bare("Supply Temp", 0, at+2000)} {
+		m := message{Topic: "spBv1.0/acme-spa-plant-1/DDATA/" + theirs + "/plc", Payload: b, At: at + 9000}
+		info, err := sparkplug.ParseTopic(m.Topic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := sparkplug.DecodePayloadProtobuf(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Names, m.Types = d.s.nameMetrics(info, theirs+"/plc", p.Metrics)
+		if v := p.Metrics[0].Value; v != int64(math.MaxUint32) {
+			t.Errorf("message %d: read as %v (%T)", i, v, v)
+		}
+		back, err := decodeRow(encodeRows([]historyRow{{msg: &m}})[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p, err = sparkplug.DecodePayloadProtobuf(back.msg.Payload); err != nil {
+			t.Fatal(err)
+		}
+		p.Metrics[0].Typed(back.msg.Types["Supply Temp"])
+		if v := p.Metrics[0].Value; v != int64(math.MaxUint32) {
+			t.Errorf("message %d, from the disk: read as %v (%T)", i, v, v)
+		}
+	}
+}
+
 // Devices that take a new id at every birth do not fill the memory, and do
 // not push out the names of another group.
 func TestTheNamesOfDevicesAreBounded(t *testing.T) {
 	var a aliases
 	names := map[uint64]string{1: "temperature", 2: "pressure"}
-	a.learn("org-2", "org-2/box/plc", names)
-	a.learn("org-1", "org-1/box/plc", names)
+	a.learn("org-2", "org-2/box/plc", names, nil)
+	a.learn("org-1", "org-1/box/plc", names, nil)
 	for i := 0; i < 3*maxGroupDevices; i++ {
-		a.learn("org-1", fmt.Sprintf("org-1/node%d/dev", i), names)
+		a.learn("org-1", fmt.Sprintf("org-1/node%d/dev", i), names, nil)
 		if i%100 == 0 && a.of("org-1", "org-1/box/plc") == nil {
 			t.Fatalf("a device that keeps talking was forgotten after %d others", i)
 		}
@@ -541,14 +588,14 @@ func TestTheNamesOfDevicesAreBounded(t *testing.T) {
 	if n := len(a.groups["org-1"]); n != maxGroupDevices {
 		t.Errorf("%d devices kept, not %d", n, maxGroupDevices)
 	}
-	if a.of("org-2", "org-2/box/plc")[2] != "pressure" {
+	if a.of("org-2", "org-2/box/plc").names[2] != "pressure" {
 		t.Error("another group lost its names")
 	}
 	huge := make(map[uint64]string, maxGroupNames+1)
 	for i := uint64(0); i <= maxGroupNames; i++ {
 		huge[i] = "x"
 	}
-	a.learn("org-1", "org-1/huge/dev", huge)
+	a.learn("org-1", "org-1/huge/dev", huge, nil)
 	if a.of("org-1", "org-1/huge/dev") != nil {
 		t.Error("a birth larger than all the room was kept")
 	}

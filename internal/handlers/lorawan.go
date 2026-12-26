@@ -1,277 +1,285 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/ralph/industrial-edge-middleware/internal/lorawan"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagaddr"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
-// LoRaWANHandler provides REST endpoints for LoRaWAN device management:
-//   - GET  /api/gateways/:id/lorawan/devices          list auto-discovered devices
-//   - POST /api/gateways/:id/lorawan/devices/import   bulk-create tags from fields
-//   - POST /api/gateways/:id/lorawan/downlink         send downlink command to device
+// LoRaWANHandler serves a LoRaWAN gateway's devices:
+//
+//	GET  /api/gateways/:id/lorawan/devices         the devices heard, with their fields
+//	POST /api/gateways/:id/lorawan/devices/import  tags from their fields
+//	POST /api/gateways/:id/lorawan/downlink        a message for a device
+//
+// driver-lorawan writes the devices in lorawan_devices as it hears them.
 type LoRaWANHandler struct {
 	db         *sql.DB
 	mqttClient MQTTClient
 }
 
+// NewLoRaWANHandler builds the handler.
 func NewLoRaWANHandler(db *sql.DB, mqttClient MQTTClient) *LoRaWANHandler {
 	return &LoRaWANHandler{db: db, mqttClient: mqttClient}
 }
 
-// ─── Device discovery ─────────────────────────────────────────────────────────
-
-type LoRaWANDevice struct {
-	ID              int                    `json:"id"`
-	DeviceID        string                 `json:"device_id"`
-	DevEUI          string                 `json:"dev_eui"`
-	LastSeen        time.Time              `json:"last_seen"`
-	LastRSSI        *float64               `json:"last_rssi"`
-	LastSNR         *float64               `json:"last_snr"`
-	LastFPort       *int                   `json:"last_f_port"`
-	AvailableFields map[string]interface{} `json:"available_fields"`
-	RawPayload      map[string]interface{} `json:"raw_payload,omitempty"`
-	UplinkCount     int64                  `json:"uplink_count"`
-	ExistingTags    []string               `json:"existing_tags"` // codes already imported
+func (h *LoRaWANHandler) gateway(c *gin.Context) (int, bool) {
+	return gatewayOfDriver(c, h.db, "LORAWAN", "LoRaWAN")
 }
 
-// ListDevices returns all devices discovered by the LoRaWAN driver for a gateway.
-// GET /api/gateways/:id/lorawan/devices
+// LoRaWANDevice is a device the driver has heard.
+type LoRaWANDevice struct {
+	ID        int       `json:"id"`
+	DeviceID  string    `json:"device_id"`
+	DevEUI    string    `json:"dev_eui"`
+	LastSeen  time.Time `json:"last_seen"`
+	LastRSSI  *float64  `json:"last_rssi"`
+	LastSNR   *float64  `json:"last_snr"`
+	LastFPort *int      `json:"last_f_port"`
+	// AvailableFields are the fields a tag can read, each with its last value;
+	// FieldTypes the data type that suits each.
+	AvailableFields map[string]string `json:"available_fields"`
+	FieldTypes      map[string]string `json:"field_types"`
+	RawPayload      json.RawMessage   `json:"raw_payload,omitempty"`
+	UplinkCount     int64             `json:"uplink_count"`
+	// ExistingTags are the fields that have a tag, as device_id/field also
+	// when the tag names the device by its DevEUI.
+	ExistingTags []string `json:"existing_tags"`
+}
+
+// ListDevices lists the devices the gateway has heard.
+// GET /api/gateways/:id/lorawan/devices.
 func (h *LoRaWANHandler) ListDevices(c *gin.Context) {
-	gwID, err := strconv.Atoi(c.Param("id"))
+	gw, ok := h.gateway(c)
+	if !ok {
+		return
+	}
+	devices, err := h.devices(c.Request.Context(), gw)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid gateway id"})
+		log.Printf("[LORAWAN] reading the devices of gateway %d: %v", gw, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the devices"})
 		return
-	}
-	orgID, _ := middleware.GetOrganizationID(c)
-
-	// Verify the gateway belongs to the org
-	if !h.gatewayBelongsToOrg(gwID, orgID) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "gateway not found"})
-		return
-	}
-
-	rows, err := h.db.QueryContext(c.Request.Context(), `
-		SELECT id, device_id, dev_eui, last_seen, last_rssi, last_snr,
-		       last_f_port, available_fields, raw_payload, uplink_count
-		FROM lorawan_devices
-		WHERE gateway_id = $1
-		ORDER BY last_seen DESC
-	`, gwID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	defer rows.Close()
-
-	// Also fetch existing tag codes for this gateway to mark which fields are already imported
-	existingCodes, err := h.existingTagCodes(gwID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the gateway's tags"})
-		return
-	}
-
-	var devices []LoRaWANDevice
-	for rows.Next() {
-		var d LoRaWANDevice
-		var afJSON, rawJSON []byte
-		var rawNull sql.NullString
-		if err := rows.Scan(&d.ID, &d.DeviceID, &d.DevEUI, &d.LastSeen,
-			&d.LastRSSI, &d.LastSNR, &d.LastFPort,
-			&afJSON, &rawNull, &d.UplinkCount); err != nil {
-			log.Printf("[LORAWAN] device scan error: %v", err)
-			continue
-		}
-		if err := json.Unmarshal(afJSON, &d.AvailableFields); err != nil {
-			d.AvailableFields = map[string]interface{}{}
-		}
-		if rawNull.Valid {
-			rawJSON = []byte(rawNull.String)
-			_ = json.Unmarshal(rawJSON, &d.RawPayload)
-		}
-
-		// Mark which field codes are already imported as tags
-		for field := range d.AvailableFields {
-			code := fmt.Sprintf("%s/%s", d.DeviceID, field)
-			if existingCodes[code] {
-				d.ExistingTags = append(d.ExistingTags, code)
-			}
-		}
-		devices = append(devices, d)
-	}
-	if devices == nil {
-		devices = []LoRaWANDevice{}
 	}
 	c.JSON(http.StatusOK, devices)
 }
 
-// ─── Tag auto-import ──────────────────────────────────────────────────────────
+func (h *LoRaWANHandler) devices(ctx context.Context, gw int) ([]LoRaWANDevice, error) {
+	tags, err := tagstore.List(ctx, h.db, `WHERE t.gateway_id = $1`, gw)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT id, device_id, dev_eui, last_seen, last_rssi, last_snr, last_f_port, available_fields, raw_payload, uplink_count
+		FROM lorawan_devices WHERE gateway_id = $1 ORDER BY last_seen DESC`, gw)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []LoRaWANDevice{}
+	for rows.Next() {
+		d := LoRaWANDevice{AvailableFields: map[string]string{}, FieldTypes: map[string]string{}, ExistingTags: []string{}}
+		var fields, raw []byte
+		if err := rows.Scan(&d.ID, &d.DeviceID, &d.DevEUI, &d.LastSeen, &d.LastRSSI, &d.LastSNR, &d.LastFPort, &fields, &raw, &d.UplinkCount); err != nil {
+			return nil, err
+		}
+		d.RawPayload = raw
+		var values map[string]interface{}
+		dec := json.NewDecoder(bytes.NewReader(fields))
+		dec.UseNumber() // or a counter of 16 digits is shown as another number
+		if err := dec.Decode(&values); err != nil {
+			return nil, err
+		}
+		for field, v := range values {
+			d.AvailableFields[field], d.FieldTypes[field] = fmt.Sprint(v), lorawan.Suggest(field, v)
+			if v == nil {
+				d.AvailableFields[field] = "null"
+			}
+		}
+		source := lorawan.Event{Device: d.DeviceID, EUI: d.DevEUI}
+		for i := range tags {
+			if field, ok := source.Field(tags[i].Code); ok && !strings.HasPrefix(tags[i].Code, lorawan.Any+"/") {
+				d.ExistingTags = append(d.ExistingTags, d.DeviceID+"/"+field)
+			}
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
 
+// ImportTagsRequest are the fields to make tags of.
 type ImportTagsRequest struct {
 	Devices []ImportDevice `json:"devices"`
 }
 
+// ImportDevice is a device, by its name or its DevEUI.
 type ImportDevice struct {
 	DeviceID string        `json:"device_id"`
 	Fields   []ImportField `json:"fields"`
 }
 
+// ImportField is a field as the list of the devices names it. Without a data
+// type it is a REAL, or what suits the data of the radio.
 type ImportField struct {
-	Name      string `json:"name"`      // field name in payload, e.g. "temperature"
-	Alias     string `json:"alias"`     // human-readable tag name
-	DataType  string `json:"data_type"` // REAL | INT | BOOL | STRING
+	Name      string `json:"name"`
+	Alias     string `json:"alias"`
+	DataType  string `json:"data_type"`
 	Historize bool   `json:"historize"`
 }
 
-// ImportTags auto-creates tags for selected device fields.
-// POST /api/gateways/:id/lorawan/devices/import
+// ImportTags makes the tags of the fields asked for. One that cannot be saved
+// does not take the others with it.
+// POST /api/gateways/:id/lorawan/devices/import.
 func (h *LoRaWANHandler) ImportTags(c *gin.Context) {
-	gwID, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid gateway id"})
+	gw, ok := h.gateway(c)
+	if !ok {
 		return
 	}
-	orgID, _ := middleware.GetOrganizationID(c)
-
-	if !h.gatewayBelongsToOrg(gwID, orgID) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "gateway not found"})
-		return
-	}
-
 	var req ImportTagsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-
-	// Fetch current max display_order for the gateway
-	var maxOrder int
-	_ = h.db.QueryRowContext(c.Request.Context(),
-		`SELECT COALESCE(MAX(sort_order),0) FROM tags WHERE gateway_id=$1`, gwID).Scan(&maxOrder)
-
-	created := 0
-	skipped := 0
-	existingCodes, err := h.existingTagCodes(gwID)
-	if err != nil { // not knowing what is there, the import would add it twice
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the gateway's tags"})
+	if len(req.Devices) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "send devices, each with its device_id and its fields"})
 		return
 	}
+	user, _ := middleware.GetUsername(c)
+	created, skipped, refused, err := h.createTags(c.Request.Context(), gw, req.Devices, user, changeSource(c))
+	if err != nil {
+		tagError(c, err)
+		return
+	}
+	if created > 0 && h.mqttClient != nil {
+		if err := h.mqttClient.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload"); err != nil {
+			log.Printf("[LORAWAN] tags saved, but gateway %d was not told to reload: %v", gw, err)
+		}
+	}
+	message := fmt.Sprintf("%d tag(s) created, %d already existed", created, skipped)
+	if len(refused) > 0 {
+		message += fmt.Sprintf(", %d refused: %s", len(refused), strings.Join(refused, "; "))
+	}
+	c.JSON(http.StatusOK, gin.H{"created": created, "skipped": skipped, "errors": refused, "message": message})
+}
 
-	for _, dev := range req.Devices {
-		for _, f := range dev.Fields {
-			code := fmt.Sprintf("%s/%s", dev.DeviceID, f.Name)
-			if existingCodes[code] {
+func (h *LoRaWANHandler) createTags(ctx context.Context, gw int, devices []ImportDevice, user, source string) (created, skipped int, refused []string, err error) {
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := tagstore.As(ctx, tx, user, source); err != nil {
+		return 0, 0, nil, err
+	}
+	refused = []string{}
+	for _, d := range devices {
+		for _, f := range d.Fields {
+			t := models.NewTag(gw, d.DeviceID+"/"+f.Name, truncateAlias(f.Alias), f.DataType)
+			t.Historize, t.WriteAccess = f.Historize, models.WriteAccessNone
+			if t.Alias == "" {
+				t.Alias = truncateAlias(d.DeviceID + " " + f.Name)
+			}
+			if t.DataType == "" {
+				t.DataType = lorawan.Suggest(f.Name, nil)
+			}
+			var exists bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tags WHERE gateway_id = $1 AND code = $2)`, gw, t.Code).Scan(&exists); err != nil {
+				return 0, 0, nil, err
+			}
+			if exists {
 				skipped++
 				continue
 			}
-
-			alias := f.Alias
-			if alias == "" {
-				alias = fmt.Sprintf("%s %s", dev.DeviceID, f.Name)
+			err := tagaddr.CheckTag(ctx, tx, &t)
+			if err == nil {
+				err = tagstore.Insert(ctx, tx, &t)
 			}
-			alias = truncateAlias(alias)
-			dt := strings.ToUpper(f.DataType)
-			if dt == "" {
-				dt = "REAL"
+			var invalid tagstore.InvalidError
+			switch {
+			case errors.As(err, &invalid):
+				refused = append(refused, fmt.Sprintf("%s: %v", t.Code, invalid))
+			case err != nil:
+				return 0, 0, nil, err
+			default:
+				created++
 			}
-			maxOrder++
-
-			_, err := h.db.ExecContext(c.Request.Context(), `
-				INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order)
-				VALUES ($1, $2, $3, $4, $5, $6)
-			`, gwID, code, alias, dt, f.Historize, maxOrder)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("create tag %s: %v", code, err)})
-				return
-			}
-			created++
 		}
 	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"skipped": skipped,
-		"message": fmt.Sprintf("%d tag(s) created, %d already existed", created, skipped),
-	})
+	return created, skipped, refused, tx.Commit()
 }
 
-// ─── Downlink ─────────────────────────────────────────────────────────────────
-
-type DownlinkRequest struct {
-	DeviceID   string `json:"device_id" binding:"required"`
-	DevEUI     string `json:"dev_eui"`
-	FPort      int    `json:"f_port"`
-	PayloadHex string `json:"payload_hex" binding:"required"`
-	Confirmed  bool   `json:"confirmed"`
-}
-
-// Downlink sends a downlink command to a LoRaWAN device via the driver.
-// The driver subscribes to sys/lorawan/down/{gateway_id} and forwards to LNS.
-// POST /api/gateways/:id/lorawan/downlink
+// Downlink gives the driver a message for a device. The network server sends
+// it when it can: most devices listen only after they have spoken.
+// POST /api/gateways/:id/lorawan/downlink.
 func (h *LoRaWANHandler) Downlink(c *gin.Context) {
-	gwID, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid gateway id"})
+	gw, ok := h.gateway(c)
+	if !ok {
 		return
 	}
-	orgID, _ := middleware.GetOrganizationID(c)
-
-	if !h.gatewayBelongsToOrg(gwID, orgID) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "gateway not found"})
-		return
-	}
-
-	var req DownlinkRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var d lorawan.Downlink
+	if err := c.ShouldBindJSON(&d); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if req.FPort == 0 {
-		req.FPort = 1
+	if d.Port == 0 {
+		d.Port = 1
 	}
-
-	// If dev_eui not provided, look it up from lorawan_devices
-	if req.DevEUI == "" {
-		if err := h.db.QueryRowContext(c.Request.Context(),
-			`SELECT dev_eui FROM lorawan_devices WHERE gateway_id=$1 AND device_id=$2`,
-			gwID, req.DeviceID).Scan(&req.DevEUI); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "device not found or dev_eui unknown"})
+	payload, err := d.Payload()
+	if err == nil && d.Device == "" {
+		err = errors.New("device_id is missing")
+	}
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if d.EUI == "" {
+		err = h.db.QueryRowContext(c.Request.Context(), `SELECT dev_eui FROM lorawan_devices WHERE gateway_id = $1 AND device_id = $2`,
+			gw, d.Device).Scan(&d.EUI)
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("the gateway has not heard a device %q yet: give its dev_eui", d.Device)})
+			return
+		}
+		if err != nil {
+			log.Printf("[LORAWAN] reading device %q of gateway %d: %v", d.Device, gw, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the device"})
 			return
 		}
 	}
-
-	payload := map[string]interface{}{
-		"device_id":   req.DeviceID,
-		"dev_eui":     req.DevEUI,
-		"f_port":      req.FPort,
-		"payload_hex": strings.ToLower(strings.ReplaceAll(req.PayloadHex, " ", "")),
-		"confirmed":   req.Confirmed,
-	}
-	topic := fmt.Sprintf("sys/lorawan/down/%d", gwID)
-	if err := h.mqttClient.Publish(topic, payload); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("MQTT publish: %v", err)})
+	if h.mqttClient == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT client not available"})
 		return
 	}
-
+	message, err := json.Marshal(d)
+	if err == nil {
+		err = h.mqttClient.Publish(lorawan.DownlinkTopic(gw), message)
+	}
+	if err != nil {
+		log.Printf("[LORAWAN] downlink for gateway %d: %v", gw, err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "failed to reach the driver"})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"message":   fmt.Sprintf("Downlink queued for device %s on fport %d", req.DeviceID, req.FPort),
-		"device_id": req.DeviceID,
-		"f_port":    req.FPort,
-		"confirmed": req.Confirmed,
-		"bytes":     len(req.PayloadHex) / 2,
+		"message":   fmt.Sprintf("Downlink for %s on port %d handed to the driver", d.Device, d.Port),
+		"device_id": d.Device,
+		"f_port":    d.Port,
+		"confirmed": d.Confirmed,
+		"bytes":     len(payload),
 	})
 }
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 // truncateAlias fits a name into tags.alias (VARCHAR(100)) without cutting a
 // character in two.
@@ -281,35 +289,4 @@ func truncateAlias(s string) string {
 		r = r[:100]
 	}
 	return string(r)
-}
-
-func (h *LoRaWANHandler) gatewayBelongsToOrg(gwID, orgID int) bool {
-	if orgID == 0 {
-		return true // global admin
-	}
-	var count int
-	err := h.db.QueryRowContext(context.Background(), `
-		SELECT COUNT(*) FROM gateways g
-		JOIN areas a ON a.id = g.area_id
-		JOIN sites s ON s.id = a.site_id
-		WHERE g.id = $1 AND s.org_id = $2
-	`, gwID, orgID).Scan(&count)
-	return err == nil && count > 0
-}
-
-func (h *LoRaWANHandler) existingTagCodes(gwID int) (map[string]bool, error) {
-	codes := map[string]bool{}
-	rows, err := h.db.QueryContext(context.Background(),
-		`SELECT code FROM tags WHERE gateway_id=$1`, gwID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var code string
-		if rows.Scan(&code) == nil {
-			codes[code] = true
-		}
-	}
-	return codes, rows.Err()
 }

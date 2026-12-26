@@ -1,5 +1,7 @@
+import type { ConnectionTest } from '@/lib/connectionTest';
 import api from './client';
-import { Gateway, CreateGatewayDto, OpcUaNode } from '@/types';
+import type { Gateway, CreateGatewayDto, OpcUaNode, TagCounts } from '@/types';
+import type { QualityReason } from '@/lib/quality';
 
 export interface OpcUaClientCertificate {
     application_uri: string;
@@ -10,6 +12,65 @@ export interface OpcUaClientCertificate {
     server_pinned?: boolean;
     server_trusted_at?: string;
 }
+
+/** What a driver says of itself every ten seconds (internal/fielddriver/status.go). */
+export interface DriverStatus {
+    driver: string;
+    version: string;
+    /** When it said this, and since when it runs. RFC 3339, as every time here. */
+    at: string;
+    started_at: string;
+    state: 'starting' | 'online' | 'error' | 'simulated' | 'disabled';
+    error?: string;
+    since: string;
+    /** Which of a redundant pair answers; absent when there is one device only. */
+    device?: 'primary' | 'backup';
+    /** How many times the connection fell since it runs. */
+    drops: number;
+    tags: TagCounts;
+    scans: { every_ms: number; tags: number; last_ms: number; average_ms: number; longest_ms: number; overruns: number }[] | null;
+    reads: number;
+    published: number;
+    /** What waits for the broker to answer again. */
+    backlog_bytes: number;
+    writes_ok: number;
+    writes_failed: number;
+    /** Sent, and the device did not answer in time: it may have carried them out. */
+    writes_unconfirmed?: number;
+    last_write_error?: string;
+    /** The tags that are not good, at most 200. */
+    problems: { tag_id: number; alias: string; address: string; quality: 0 | 1 | 2; reason?: QualityReason; message?: string; since: string }[] | null;
+}
+
+export interface GatewayDiagnostics {
+    id: number;
+    name: string;
+    driver_type: Gateway['driver_type'];
+    enabled: boolean;
+    connection_status: string;
+    last_seen?: number;
+    /** False: the driver does not run, and `driver` is the last thing it said. */
+    current: boolean;
+    /** True: the driver runs and has said nothing for over a minute. */
+    silent: boolean;
+    /** When `driver` arrived, by the server's clock: the times in it are of the driver's, which may be wrong. */
+    received_at?: string;
+    driver: DriverStatus | null;
+}
+
+/** What is different in the copy of a gateway: the rest, passwords included, is the original's. */
+export interface GatewayCopy {
+    name: string;
+    area_id?: number;
+    /** Only the settings that change; null takes one away. */
+    connection_config?: Record<string, unknown>;
+    enabled?: boolean;
+    /** A part of the text of every tag: of its name and description, of its address. */
+    replace_in_names?: { from: string; to: string };
+    replace_in_addresses?: { from: string; to: string };
+}
+
+const forOrg = (org?: number) => (org ? { headers: { 'X-Organization-ID': String(org) } } : undefined);
 
 export const gatewaysApi = {
     /** The client certificate the gateway presents to its OPC UA server. */
@@ -42,127 +103,25 @@ export const gatewaysApi = {
         return response.data;
     },
 
-    create: async (data: CreateGatewayDto): Promise<Gateway> => {
-        const config = data.org_id ? {
-            headers: {
-                'X-Organization-ID': data.org_id.toString()
-            }
-        } : undefined;
-
-        // Transform flat DTO to nested backend structure
-        const payload: Record<string, unknown> = {
-            area_id: data.area_id,
-            name: data.name,
-            driver_type: data.driver_type,
-            scan_rate_ms: data.scan_rate_ms,
-            enabled: data.enabled,
-            zero_based: data.zero_based ?? false,
-        };
-        // Its place on the map, when given: dropped here, a new gateway was
-        // always created without one, whatever the form said.
-        if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-            payload.latitude = data.latitude;
-            payload.longitude = data.longitude;
-        }
-
-        // GatewaysPage pre-builds connection_config for all driver types including LORAWAN/MQTT.
-        // Use it when present; fall back to field-by-field construction otherwise.
-        if (data.connection_config) {
-            payload.connection_config = data.connection_config;
-        } else if (data.driver_type === 'OPC_UA') {
-            payload.connection_config = {
-                endpoint: data.endpoint || '',
-                auth_mode: data.auth_mode || 'Anonymous',
-                username: data.username || '',
-                password: data.password || '',
-                cert_file: data.cert_file || '',
-                key_file: data.key_file || '',
-            };
-        } else if (data.driver_type === 'MQTT') {
-            payload.connection_config = {};
-        } else {
-            payload.connection_config = {
-                ip_address: data.ip_address,
-                port: data.port,
-                rack: data.rack,
-                slot: data.slot,
-                slave_id: data.slave_id,
-            };
-        }
-
-        const response = await api.post('/gateways', payload, config);
+    /** What the driver says of itself and of its device: the answers, the times of the readings, the tags that are not good. */
+    diagnostics: async (id: number): Promise<GatewayDiagnostics> => {
+        const response = await api.get(`/gateways/${id}/diagnostics`);
         return response.data;
     },
 
-    update: async (id: number, data: Partial<CreateGatewayDto>): Promise<Gateway> => {
-        const config = data.org_id ? {
-            headers: {
-                'X-Organization-ID': data.org_id.toString()
-            }
-        } : undefined;
+    create: async ({ org_id, ...gateway }: CreateGatewayDto): Promise<Gateway> => {
+        const response = await api.post('/gateways', gateway, forOrg(org_id));
+        return response.data;
+    },
 
-        // Build a CLEAN payload with ONLY the fields the backend UpdateGatewayRequest expects
-        const payload: Record<string, unknown> = {};
+    update: async (id: number, { org_id, ...changes }: Partial<CreateGatewayDto>): Promise<Gateway> => {
+        const response = await api.put(`/gateways/${id}`, changes, forOrg(org_id));
+        return response.data;
+    },
 
-        if (data.name !== undefined) payload.name = data.name;
-        if (data.driver_type !== undefined) payload.driver_type = data.driver_type;
-        if (data.scan_rate_ms !== undefined) payload.scan_rate_ms = data.scan_rate_ms;
-        if (data.enabled !== undefined) payload.enabled = data.enabled;
-        if (data.zero_based !== undefined) payload.zero_based = data.zero_based;
-        // Posizione sulla mappa: sempre in coppia, il backend le vuole insieme
-        if (data.latitude !== undefined && data.longitude !== undefined) {
-            payload.latitude = data.latitude;
-            payload.longitude = data.longitude;
-        }
-
-        // A connection_config built by the caller (GatewaysPage, the setup
-        // wizard) is sent as it is. Rebuilding it here from a few fields
-        // dropped the rest: editing an OPC UA gateway lost its security mode,
-        // policy and pinned server certificate.
-        if (data.connection_config) {
-            payload.connection_config = data.connection_config;
-        } else if (data.driver_type === 'OPC_UA') {
-            payload.connection_config = {
-                endpoint: data.endpoint || '',
-                auth_mode: data.auth_mode || 'Anonymous',
-                username: data.username || '',
-                password: data.password || '',
-                cert_file: data.cert_file || '',
-                key_file: data.key_file || '',
-            };
-        } else if (data.driver_type === 'S7') {
-            payload.connection_config = {
-                ip_address: data.ip_address,
-                rack: data.rack,
-                slot: data.slot,
-            };
-        } else if (data.driver_type === 'MODBUS_TCP') {
-            payload.connection_config = {
-                ip_address: data.ip_address,
-                port: data.port,
-                slave_id: data.slave_id,
-            };
-        } else if (data.driver_type === 'MQTT') {
-            payload.connection_config = data.connection_config || {};
-        } else if (data.driver_type === 'LORAWAN') {
-            payload.connection_config = data.connection_config || {};
-        } else if (data.ip_address || data.port || data.rack || data.slot || data.slave_id) {
-            // Fallback for partial updates without driver_type
-            payload.connection_config = {
-                ip_address: data.ip_address,
-                port: data.port,
-                rack: data.rack,
-                slot: data.slot,
-                slave_id: data.slave_id,
-            };
-        }
-
-        // If data already has a pre-built connection_config (from GatewaysPage), use it
-        if (data.connection_config && !payload.connection_config) {
-            payload.connection_config = data.connection_config;
-        }
-
-        const response = await api.put(`/gateways/${id}`, payload, config);
+    /** A gateway like this one, with its tags and their alarms: all of it or nothing. */
+    copy: async (id: number, what: GatewayCopy): Promise<Gateway & { tags: number; alarms: number }> => {
+        const response = await api.post(`/gateways/${id}/copy`, what);
         return response.data;
     },
 
@@ -170,7 +129,7 @@ export const gatewaysApi = {
         await api.delete(`/gateways/${id}`);
     },
 
-    testConnection: async (id: number): Promise<{ success: boolean; message: string }> => {
+    testConnection: async (id: number): Promise<ConnectionTest> => {
         const response = await api.post(`/gateways/${id}/test`);
         return response.data;
     },

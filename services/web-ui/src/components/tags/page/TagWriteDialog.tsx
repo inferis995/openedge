@@ -1,150 +1,98 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 import { tagsApi } from '@/api/tags';
-import { showApiError } from '@/lib/api-error-handler';
-import i18n from '@/i18n';
+import { CircleAlert, CircleCheck, TriangleAlert } from '@/components/icons';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
-import { Segmented } from '@/components/ui/filters';
-import { Input } from '@/components/ui/input';
+import type { LiveValue } from '@/hooks/useRealtime';
+import { QUALITY_GOOD } from '@/lib/quality';
+import { cn } from '@/lib/utils';
 import type { Tag } from '@/types';
-import { WithUnit } from './WithUnit';
-import { formatTagValue } from './tagRows';
+import { forcedNow, problemText, type Problem } from '../tagFields';
+import { TagStateBadge } from './TagStateBadge';
+import { exactText, parseValue, proposedValue, shownLimit, writeRange } from './tagValue';
+import { ValueInput } from './ValueInput';
+import { answered, refused, type Outcome } from './writeOutcome';
 
-export interface WriteTarget {
-    id: number;
-    alias: string;
-    dataType: string;
-    currentValue: unknown;
-    tag: Tag;
-    /** A BACnet point: the command stays in its priority array until released. */
-    bacnet?: boolean;
-}
+const ICONS = { success: CircleCheck, warning: TriangleAlert, destructive: CircleAlert };
 
-/**
- * The value as the PLC holds it, in as few digits as say it: confirming the
- * dialog unchanged must write the same number. 71.28872680664062, a REAL, is
- * 71.28873; nothing is rounded to decimals, or 0.0034 would be written as 0.
- */
-function exact(v: unknown): string {
-    if (typeof v !== 'number' || Number.isInteger(v) || Math.fround(v) !== v) return String(v);
-    for (const digits of [6, 7, 8, 9]) {
-        const short = Number(v.toPrecision(digits));
-        if (Math.fround(short) === v) return String(short);
-    }
-    return String(v);
-}
+/** Writes one value to the device and says what became of it. */
+export function TagWriteDialog({ tag, driver, live, onClose }: { tag: Tag; driver?: string; live?: LiveValue; onClose: () => void }) {
+    const { t } = useTranslation();
+    const [text, setText] = useState(() => proposedValue(tag, live));
+    const [problem, setProblem] = useState<Problem>();
+    const [sending, setSending] = useState(false);
+    const [outcome, setOutcome] = useState<Outcome>();
+    const range = writeRange(tag);
+    const [min, max] = range.map((v) => (v === null ? null : [shownLimit(v), tag.eu_unit].filter(Boolean).join(' ')));
+    const limits = min && max ? t('tagWrite.range', { min, max }) : min ? t('tagWrite.range_from', { min }) : max ? t('tagWrite.range_to', { max }) : undefined;
 
-/** Writes one value to the PLC, typed by the tag's data type. */
-export function TagWriteDialog({ target, onClose }: { target: WriteTarget | null; onClose: () => void }) {
-    const { t: tr } = useTranslation();
-    const writeDialogTag = target;
-    const setWriteDialogTag = (v: null) => { if (v === null) onClose(); };
-    // The value proposed: the opposite of a boolean, else the current value.
-    const [writeValue, setWriteValue] = useState<string>(() => target
-        ? (target.dataType === 'BOOL'
-            ? (target.currentValue === true ? 'false' : 'true')
-            : (target.currentValue != null ? exact(target.currentValue) : '0'))
-        : '');
-    const [writeLoading, setWriteLoading] = useState(false);
-
-    const handleTagWrite = async () => {
-        if (!writeDialogTag) return;
-        setWriteLoading(true);
+    const send = async (action: () => Promise<Outcome>) => {
+        setSending(true);
+        setOutcome(undefined);
         try {
-            let value: number | string | boolean = writeValue;
-            if (writeDialogTag.dataType === 'BOOL') {
-                value = writeValue === 'true';
-            } else if (writeDialogTag.dataType === 'INT' || writeDialogTag.dataType === 'UINT' || writeDialogTag.dataType === 'DINT') {
-                value = parseInt(writeValue, 10);
-            } else if (writeDialogTag.dataType === 'REAL') {
-                value = parseFloat(writeValue);
-            }
-            // parseInt("abc") is NaN, and NaN went to the PLC.
-            if (typeof value === 'number' && Number.isNaN(value)) {
-                toast.warning(i18n.t('tags.write_not_a_number', { type: writeDialogTag.dataType }));
-                return;
-            }
-            await tagsApi.writeTag(writeDialogTag.id, { value });
-            toast.success(i18n.t('tags.write_sent'));
-            setWriteDialogTag(null);
+            setOutcome(await action());
         } catch (err) {
-            // The write used to fail with nothing on screen: the operator saw
-            // the dialog stay open and could not tell why.
-            showApiError(err, i18n.t('tags.write_failed'));
+            setOutcome(refused(t, err));
         } finally {
-            setWriteLoading(false);
+            setSending(false);
         }
     };
-
-    // A BACnet command stays in the point's priority array until released.
-    const handleTagRelease = async () => {
-        if (!writeDialogTag) return;
-        setWriteLoading(true);
-        try {
-            await tagsApi.releaseTag(writeDialogTag.id);
-            toast.success(i18n.t('tagsPage.release_sent'));
-            setWriteDialogTag(null);
-        } catch (err) {
-            showApiError(err, i18n.t('tags.write_failed'));
-        } finally {
-            setWriteLoading(false);
-        }
+    const write = () => {
+        const parsed = parseValue(tag, text, range);
+        setProblem('problem' in parsed ? parsed.problem : undefined);
+        if ('value' in parsed) void send(async () => answered(t, tag, await tagsApi.writeTag(tag.id, parsed.value)));
     };
+    const Icon = outcome && ICONS[outcome.tone];
 
-    if (!writeDialogTag) return null;
-    const { tag, dataType, currentValue, bacnet } = writeDialogTag;
     return (
-        <Dialog open onOpenChange={(open) => !open && setWriteDialogTag(null)}>
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="outline-none sm:max-w-md" onOpenAutoFocus={(e) => {
                 // On the first of two choices the focus would look like the choice.
-                if (dataType !== 'BOOL') return;
+                if (tag.data_type !== 'BOOL') return;
                 e.preventDefault();
                 (e.currentTarget as HTMLElement).focus();
             }}>
                 <DialogHeader>
-                    <DialogTitle>{tr('tagsPage.write_title', { alias: writeDialogTag.alias || tag.code })}</DialogTitle>
-                    <DialogDescription>{tr('tagsPage.write_desc')}</DialogDescription>
+                    <DialogTitle>{t('tagWrite.title', { name: tag.alias })}</DialogTitle>
+                    <DialogDescription>{t('tagWrite.subtitle')}</DialogDescription>
                 </DialogHeader>
-                <form className="contents" onSubmit={(e) => { e.preventDefault(); void handleTagWrite(); }}>
+                <form className="contents" onSubmit={(e) => { e.preventDefault(); write(); }}>
                     <DetailList>
-                        <DetailItem label={tr('tagsPage.col_address')}><span className="font-mono text-xs">{tag.code}</span></DetailItem>
-                        <DetailItem label={tr('tagsPage.write_current')}>
-                            <span className="text-lg font-semibold leading-tight">{typeof currentValue === 'number'
-                                ? Number(exact(currentValue)).toLocaleString(i18n.language, { maximumFractionDigits: 20 })
-                                : formatTagValue(tag, { value: currentValue, timestamp: 0, quality: 0 })}</span>
-                            {tag.eu_unit && currentValue != null && <span className="ml-1 font-normal text-muted-foreground">{tag.eu_unit}</span>}
+                        <DetailItem label={t('tags.fields.code')}><span className="font-mono text-xs">{tag.code}</span></DetailItem>
+                        <DetailItem label={t('tagWrite.current')}>
+                            <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                                <span>
+                                    <span className={cn('text-lg font-semibold leading-tight', live?.quality !== QUALITY_GOOD && 'text-muted-foreground')}>{exactText(tag, live?.value)}</span>
+                                    {tag.eu_unit && live?.value != null && <span className="ml-1 font-normal text-muted-foreground">{tag.eu_unit}</span>}
+                                </span>
+                                <TagStateBadge live={live} />
+                            </span>
                         </DetailItem>
                     </DetailList>
-                    <Field label={tr('tagsPage.write_new')} htmlFor="tag-write-value" hint={dataType === 'BOOL' ? undefined : tr('tagsPage.write_type', { type: dataType })}>
-                        {dataType === 'BOOL' ? (
-                            <Segmented label={tr('tagsPage.write_new')} value={writeValue} onValueChange={setWriteValue} className="w-full"
-                                options={[{ value: 'true', label: 'On' }, { value: 'false', label: 'Off' }]} />
-                        ) : (
-                            <WithUnit unit={tag.eu_unit}>
-                                <Input id="tag-write-value"
-                                    type={dataType === 'REAL' ? 'number' : 'text'}
-                                    step={dataType === 'REAL' ? 'any' : undefined}
-                                    value={writeValue}
-                                    onChange={(e) => setWriteValue(e.target.value)}
-                                    placeholder={tr('tagsPage.write_placeholder')} />
-                            </WithUnit>
-                        )}
+                    <Field label={t('tagWrite.new')} htmlFor="tag-write-value" hint={limits} error={problemText(t, problem)}>
+                        <ValueInput id="tag-write-value" label={t('tagWrite.new')} tag={tag} value={text} onValueChange={(v) => { setText(v); setProblem(undefined); }} invalid={!!problem} />
                     </Field>
-                    {bacnet && <p className="text-xs text-muted-foreground">{tr('tagsPage.bacnet_command_hint')}</p>}
+                    {driver === 'BACNET_IP' && <p className="text-xs text-muted-foreground">{t('tagWrite.bacnet_hint')}</p>}
+                    {forcedNow(tag) !== null && <Alert variant="warning"><TriangleAlert aria-hidden /><p>{t('tagWrite.forced_hint')}</p></Alert>}
+                    {outcome && Icon && (
+                        <Alert variant={outcome.tone}>
+                            <Icon aria-hidden />
+                            <AlertTitle>{outcome.title}</AlertTitle>
+                            {outcome.text && <AlertDescription>{outcome.text}</AlertDescription>}
+                        </Alert>
+                    )}
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setWriteDialogTag(null)}>{tr('common.cancel')}</Button>
-                        {bacnet && (
-                            <Button type="button" variant="outline" onClick={() => void handleTagRelease()} disabled={writeLoading}>
-                                {tr('tagsPage.release')}
+                        <Button type="button" variant="outline" onClick={onClose}>{t(outcome ? 'common.close' : 'common.cancel')}</Button>
+                        {driver === 'BACNET_IP' && (
+                            <Button type="button" variant="outline" disabled={sending} onClick={() => void send(async () => answered(t, tag, await tagsApi.releaseTag(tag.id), true))}>
+                                {t('tagWrite.release')}
                             </Button>
                         )}
-                        <Button type="submit" disabled={writeLoading}>
-                            {writeLoading ? tr('tagsPage.writing') : tr('tagsPage.write')}
-                        </Button>
+                        <Button type="submit" disabled={sending}>{t(sending ? 'tagWrite.sending' : 'tagWrite.submit')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

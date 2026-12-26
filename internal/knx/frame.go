@@ -4,20 +4,21 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"net/netip"
 )
 
 // KNXnet/IP service types.
 const (
-	svcConnectRequest         = 0x0205
-	svcConnectResponse        = 0x0206
-	svcConnectionStateRequest = 0x0207
-	svcConnectionStateResp    = 0x0208
-	svcDisconnectRequest      = 0x0209
-	svcDisconnectResponse     = 0x020A
-	svcTunnellingRequest      = 0x0420
-	svcTunnellingAck          = 0x0421
-	svcRoutingIndication      = 0x0530
-	svcRoutingBusy            = 0x0532
+	svcConnectRequest          = 0x0205
+	svcConnectResponse         = 0x0206
+	svcConnectionStateRequest  = 0x0207
+	svcConnectionStateResponse = 0x0208
+	svcDisconnectRequest       = 0x0209
+	svcDisconnectResponse      = 0x020A
+	svcTunnellingRequest       = 0x0420
+	svcTunnellingAck           = 0x0421
+	svcRoutingIndication       = 0x0530
+	svcRoutingBusy             = 0x0532
 )
 
 // cEMI message codes.
@@ -65,12 +66,7 @@ type cemiFrame struct {
 // encodeCEMI builds an L_Data frame for a group telegram.
 func encodeCEMI(code byte, t *Telegram) []byte {
 	b := []byte{code, 0x00, 0xBC, 0xE0, byte(t.Src >> 8), byte(t.Src), byte(t.Dst >> 8), byte(t.Dst)}
-	apci := t.APCI
-	if t.Payload.Small || len(t.Payload.Data) == 0 {
-		b = append(b, 0x01, byte(apci>>8)&0x03, byte(apci)|t.Payload.Bits&0x3F)
-		return b
-	}
-	b = append(b, byte(len(t.Payload.Data)+1), byte(apci>>8)&0x03, byte(apci))
+	b = append(b, byte(len(t.Payload.Data)+1), byte(t.APCI>>8)&0x03, byte(t.APCI)|t.Payload.Bits&0x3F)
 	return append(b, t.Payload.Data...)
 }
 
@@ -106,9 +102,8 @@ func decodeCEMI(b []byte) (f cemiFrame, ok bool, err error) {
 		return f, false, nil // not a T_Data_Group
 	}
 	apci := int(tpdu[0]&0x03)<<8 | int(tpdu[1])
-	switch apci & 0x3C0 {
+	switch t.APCI = apci & 0x3C0; t.APCI {
 	case APCIRead, APCIResponse, APCIWrite:
-		t.APCI = apci & 0x3C0
 	default:
 		return f, false, nil
 	}
@@ -132,7 +127,7 @@ func parseKNXIP(b []byte) (service uint16, body []byte, err error) {
 		return 0, nil, fmt.Errorf("%w: KNXnet/IP header", ErrMalformed)
 	}
 	n := int(binary.BigEndian.Uint16(b[4:]))
-	if n != len(b) || n < 6 {
+	if n != len(b) {
 		return 0, nil, fmt.Errorf("%w: KNXnet/IP length %d, %d bytes", ErrMalformed, n, len(b))
 	}
 	return binary.BigEndian.Uint16(b[2:]), b[6:], nil
@@ -143,9 +138,7 @@ func parseKNXIP(b []byte) (service uint16, body []byte, err error) {
 func hpai(addr *net.UDPAddr) []byte {
 	b := []byte{0x08, 0x01, 0, 0, 0, 0, 0, 0}
 	if addr != nil {
-		if ip4 := addr.IP.To4(); ip4 != nil {
-			copy(b[2:6], ip4)
-		}
+		copy(b[2:6], addr.IP.To4())
 		binary.BigEndian.PutUint16(b[6:], uint16(addr.Port))
 	}
 	return b
@@ -171,21 +164,26 @@ func tunnellingAck(channel, seq, status byte) []byte {
 
 func routingIndication(cemi []byte) []byte { return knxipFrame(svcRoutingIndication, cemi) }
 
-// connectResponse reads the channel, the status and the tunnel's
-// individual address.
-func parseConnectResponse(body []byte) (channel, status byte, addr IndividualAddress, err error) {
-	if len(body) < 2 {
-		return 0, 0, 0, fmt.Errorf("%w: connect response", ErrMalformed)
-	}
-	channel, status = body[0], body[1]
-	if status != 0 {
-		return channel, status, 0, nil
+// connection is what an interface answers to a connect request: the channel,
+// and where the tunnel's telegrams go (not valid: where the request went).
+type connection struct {
+	channel byte
+	data    netip.AddrPort
+}
+
+func parseConnectResponse(body []byte) (c connection, err error) {
+	if len(body) >= 2 && body[1] != 0 {
+		return c, statusError(body[1])
 	}
 	if len(body) < 2+8+4 {
-		return 0, 0, 0, fmt.Errorf("%w: connect response", ErrMalformed)
+		return c, fmt.Errorf("%w: connect response", ErrMalformed)
 	}
-	crd := body[10:]
-	return channel, status, IndividualAddress(binary.BigEndian.Uint16(crd[2:])), nil
+	c.channel = body[0]
+	ip, port := netip.AddrFrom4([4]byte(body[4:8])), binary.BigEndian.Uint16(body[8:])
+	if !ip.IsUnspecified() && port != 0 {
+		c.data = netip.AddrPortFrom(ip, port)
+	}
+	return c, nil
 }
 
 // parseTunnelHeader reads the connection header of a tunnelling request or
@@ -197,21 +195,24 @@ func parseTunnelHeader(body []byte) (channel, seq, status byte, rest []byte, err
 	return body[1], body[2], body[3], body[4:], nil
 }
 
-// connectStatus names the KNXnet/IP error codes a connection meets.
-func connectStatus(s byte) string {
+// statusError is an error code of KNXnet/IP.
+type statusError byte
+
+func (s statusError) Error() string {
 	switch s {
 	case 0x21:
-		return "the interface does not know the connection (E_CONNECTION_ID)"
-	case 0x22:
-		return "the interface does not support this connection type (E_CONNECTION_TYPE)"
-	case 0x23:
-		return "the interface does not support this KNX layer (E_CONNECTION_OPTION)"
+		return "the interface does not know this tunnel any more (E_CONNECTION_ID)"
+	case 0x22, 0x23, 0x29:
+		return fmt.Sprintf("the interface does not offer tunnelling as asked (0x%02x): it may be a router (mode routing), or accept only secure tunnels", byte(s))
 	case 0x24:
-		return "the interface has no free tunnel (E_NO_MORE_CONNECTIONS)"
+		return "the interface has no free tunnel: other programs hold them all (ETS, a visualization, another gateway); " +
+			"close one, or give this gateway an interface of its own (E_NO_MORE_CONNECTIONS)"
+	case 0x25:
+		return "the interface has no free address on the bus for another tunnel: give its tunnels different addresses in ETS (E_NO_MORE_UNIQUE_CONNECTIONS)"
 	case 0x26:
-		return "the interface lost its KNX bus (E_KNX_CONNECTION)"
+		return "the interface found an error in the tunnel (E_DATA_CONNECTION)"
 	case 0x27:
-		return "the interface does not support tunnelling (E_TUNNELLING_LAYER)"
+		return "the interface is not connected to the KNX bus (E_KNX_CONNECTION)"
 	}
-	return fmt.Sprintf("status 0x%02x", s)
+	return fmt.Sprintf("the interface answers with the error 0x%02x", byte(s))
 }

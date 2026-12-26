@@ -2,48 +2,50 @@ package wmbus
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"encoding/binary"
+	"context"
 	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/wmbus/wmbussim"
 )
 
-func TestParseGatewayConfig(t *testing.T) {
-	c, err := ParseGatewayConfig(map[string]interface{}{"device": "/dev/ttyUSB0"})
-	if err != nil || c.Mode != "T1" || c.Stick != "im871a" || c.Baud != 57600 || c.Address() != "/dev/ttyUSB0" {
-		t.Fatalf("%+v %v", c, err)
+func TestConfig(t *testing.T) {
+	type m = map[string]interface{}
+	c, err := ParseGatewayConfig(m{"device": "/dev/ttyUSB0"})
+	if err != nil || c.Mode != "T1" || c.Baud != 57600 || c.MaxMeters != 500 || c.address() != "/dev/ttyUSB0" {
+		t.Errorf("%+v %v", c, err)
 	}
-	c, err = ParseGatewayConfig(map[string]interface{}{"transport": "tcp", "host": "10.0.0.4", "port": float64(4001), "mode": "c1"})
-	if err != nil || c.Mode != "C1" || c.Address() != "10.0.0.4:4001" {
-		t.Fatalf("%+v %v", c, err)
+	c, err = ParseGatewayConfig(m{"transport": "tcp", "host": "10.0.0.4", "port": 4001.0, "mode": "c1", "stick": "im871a", "max_meters": "20"})
+	if err != nil || c.Mode != "C1" || c.MaxMeters != 20 || c.address() != "10.0.0.4:4001" {
+		t.Errorf("%+v %v", c, err)
 	}
-	for _, bad := range []map[string]interface{}{{}, {"device": "/dev/../x"}, {"device": "/dev/x", "mode": "N1"},
-		{"device": "/dev/x", "stick": "cul"}, {"transport": "tcp", "host": "h"}, {"device": "/dev/x", "stale_s": float64(1)}} {
-		if _, err := ParseGatewayConfig(bad); err == nil {
-			t.Errorf("%v accepted", bad)
+	for want, bad := range map[string]m{
+		"(device)": {}, "mode must": {"device": "/dev/x", "mode": "N1"}, "stick must": {"device": "/dev/x", "stick": "cul"},
+		"(host and port)": {"transport": "tcp", "host": "h"}, "baud must": {"device": "/dev/x", "baud": 1}, "transport must": {"transport": "usb"},
+		"max_meters must": {"device": "/dev/x", "max_meters": 0}, "time zone": {"device": "/dev/x", "time_zone": "Milan"},
+	} {
+		if _, err := ParseGatewayConfig(bad); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v, want %q", bad, err, want)
 		}
 	}
 }
 
-func TestPointRef(t *testing.T) {
-	r, err := ParsePointRef(" 12345678 / 3 ")
-	if err != nil || r.Meter != "12345678" || r.Record != 3 || r.Code() != "12345678/3" {
-		t.Errorf("%+v %v", r, err)
-	}
-	for _, bad := range []string{"5/0", "1234567/0", "12345678", "12345678/x"} {
-		if _, err := ParsePointRef(bad); err == nil {
-			t.Errorf("%q accepted", bad)
+func TestAddresses(t *testing.T) {
+	number, _ := models.ParseDataType("REAL")
+	for address, want := range map[string]string{
+		"12345678/0": "", " 12345678 / 0C13 ": "", "5/0": "eight digits", "12345678": "eight digits", "12345678/x": "write meter/record", //nolint:gocritic // a space left in by a person
+		"12345678/046D": "STRING",
+	} {
+		if err := CheckAddress(address, number); (err == nil) != (want == "") || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v, want %q", address, err, want)
 		}
 	}
-}
-
-// CRC-16/EN-13757's check value.
-func TestCRC(t *testing.T) {
-	if c := CRC([]byte("123456789")); c != 0xC2B7 {
-		t.Errorf("%04X", c)
+	if r, _ := ParsePointRef("12345678/3"); r.Secondary != "12345678" || r.Record != 3 {
+		t.Errorf("%+v", r)
 	}
 }
 
@@ -59,117 +61,214 @@ func TestParseKey(t *testing.T) {
 	}
 }
 
-// The example of OMS Specification Volume 2 (security mode 5): the first
-// block decrypts to the 2F 2F check and the meter's volume record.
-func TestOMSModeFiveExample(t *testing.T) {
-	tg, _ := hex.DecodeString("2E4493157856341233037A2A0020255923C95AAA26D1B2E7493B013EC4A6F6D3529B520EDFF0EA6DEFC955B29D6D69EBF3EC8A")
-	key, _ := hex.DecodeString("0102030405060708090A0B0C0D0E0F11")
-	iv := append(append([]byte{}, tg[2:10]...), bytes.Repeat([]byte{tg[11]}, 8)...)
-	plain, err := DecryptCBC(key, iv, tg[15:31])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "2f2f0c1427048502046d32371f1502fd"; hex.EncodeToString(plain) != want {
-		t.Errorf("%x, want %s", plain, want)
-	}
-	tel, err := Decode(tg, nil)
-	if !errors.Is(err, ErrNoKey) || tel.ID != "12345678" || tel.Manufacturer != "ELS" || tel.Security != 5 || tel.Access != 0x2A {
-		t.Errorf("%+v %v", tel, err)
-	}
-	tel, err = Decode(tg, bytes.Repeat([]byte{7}, 16))
-	if !errors.Is(err, ErrDecrypt) {
-		t.Errorf("a wrong key: %+v %v", tel, err)
+func TestCRC(t *testing.T) {
+	if c := CRC([]byte("123456789")); c != 0xC2B7 { // the check value of CRC-16/EN-13757
+		t.Errorf("%04X", c)
 	}
 }
 
-// A water meter's telegram: volume 1234.567 m³ and the flow.
-var records = []byte{0x0C, 0x13, 0x67, 0x45, 0x23, 0x01, 0x0B, 0x3B, 0x50, 0x01, 0x00}
+const omsKey = "0102030405060708090A0B0C0D0E0F11"
 
-func linkLayer(ci byte, after []byte) []byte {
-	b := []byte{0, 0x44, 0x2D, 0x2C, 0x78, 0x56, 0x34, 0x12, 0x1B, 0x07, ci}
-	b = append(b, after...)
-	b[0] = byte(len(b) - 1)
-	return b
+func keys(m map[string]string) func(string) []byte {
+	return func(id string) []byte {
+		k, err := ParseKey(m[id])
+		if err != nil {
+			return nil
+		}
+		return k
+	}
 }
 
-func encryptCBC(key, iv, plain []byte) []byte {
-	block, _ := aes.NewCipher(key)
-	out := make([]byte, len(plain))
-	cipher.NewCBCEncrypter(block, iv).CryptBlocks(out, plain)
-	return out
+// A gas meter in security mode 5: the example of the OMS specification, volume
+// 2, annex N.
+func TestOMSExample(t *testing.T) {
+	raw, _ := hex.DecodeString("2E4493157856341233037A2A0020255923C95AAA26D1B2E7493B013EC4A6F6D3529B520EDFF0EA6DEFC99D6D69EBF3")
+	tg, err := Decode(raw, keys(map[string]string{"12345678": omsKey}))
+	if err != nil || tg.Header.ID != "12345678" || tg.Header.Manufacturer != "ELS" || tg.Header.MediumName != "gas" || tg.Security != 5 {
+		t.Fatalf("%+v %v", tg, err)
+	}
+	if r := tg.Records[0]; r.Value != 28504.27 || r.Unit != "m³" {
+		t.Errorf("volume %+v", r)
+	}
+	if r := tg.Records[1]; r.Value != "2008-05-31T23:50" {
+		t.Errorf("date %+v", r)
+	}
+	if r := tg.Records[2]; r.Quantity != "error_flags" || r.Value != int64(0) {
+		t.Errorf("flags %+v", r)
+	}
+	if tg, err = Decode(raw, keys(nil)); !errors.Is(err, ErrNoKey) || tg.Header.ID != "12345678" {
+		t.Errorf("without a key: %+v %v", tg, err)
+	}
+	if _, err = Decode(raw, keys(map[string]string{"12345678": strings.Repeat("07", 16)})); !errors.Is(err, ErrDecrypt) {
+		t.Errorf("with another key: %v", err)
+	}
 }
+
+const (
+	key    = "000102030405060708090A0B0C0D0E0F"
+	volume = "0C13 67452301" // 1234.567 m³
+)
+
+func frame(telegram []byte) []byte { return append([]byte{byte(len(telegram))}, telegram...) }
 
 func TestDecode(t *testing.T) {
-	plain := linkLayer(0x7A, append([]byte{0x11, 0x00, 0x00, 0x00}, records...))
-	tel, err := Decode(plain, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tel.ID != "12345678" || tel.Manufacturer != "KAM" || tel.MediumName != "water" || len(tel.Records) != 2 ||
-		tel.Records[0].Value != 1234.567 || tel.Records[0].Unit != "m³" {
-		t.Errorf("%+v", tel)
-	}
-	// Mode 5: two blocks, 2F 2F first and fillers at the end.
-	key, _ := hex.DecodeString("000102030405060708090A0B0C0D0E0F")
-	body := append([]byte{0x2F, 0x2F}, records...)
-	for len(body)%16 != 0 {
-		body = append(body, 0x2F)
-	}
-	access := byte(0x21)
-	cfg := uint16(5)<<8 | uint16(len(body)/16)<<4
-	head := []byte{access, 0x00, byte(cfg), byte(cfg >> 8)}
-	f := linkLayer(0x7A, nil)
-	iv := append(append([]byte{}, f[2:10]...), bytes.Repeat([]byte{access}, 8)...)
-	enc := linkLayer(0x7A, append(head, encryptCBC(key, iv, body)...))
-	tel, err = Decode(enc, key)
-	if err != nil || tel.Security != 5 || len(tel.Records) != 2 || tel.Records[1].Quantity != "volume_flow" {
-		t.Errorf("%+v %v", tel, err)
-	}
-	if _, err = Decode(enc, nil); !errors.Is(err, ErrNoKey) {
-		t.Errorf("no key: %v", err)
-	}
-	// The extended link layer, encrypted with AES-CTR.
-	cc, sn := byte(0x20), uint32(1)<<29|0x1234
-	payload := append([]byte{0x78}, records...)
-	ell := append([]byte{0, 0}, payload...)
-	binary.LittleEndian.PutUint16(ell, CRC(payload))
-	ivc := append(append([]byte{}, f[2:10]...), cc)
-	ivc = binary.LittleEndian.AppendUint32(ivc, sn)
-	ivc = append(ivc, 0, 0, 0)
-	block, _ := aes.NewCipher(key)
-	encELL := make([]byte, len(ell))
-	cipher.NewCTR(block, ivc).XORKeyStream(encELL, ell)
-	head2 := binary.LittleEndian.AppendUint32([]byte{cc, 0x00}, sn)
-	tel, err = Decode(linkLayer(0x8D, append(head2, encELL...)), key)
-	if err != nil || !tel.ELLEncrypted || tel.CI != 0x78 || len(tel.Records) != 2 {
-		t.Errorf("ELL: %+v %v", tel, err)
-	}
-	if _, err := Decode(linkLayer(0x8D, append(head2, encELL...)), bytes.Repeat([]byte{1}, 16)); !errors.Is(err, ErrDecrypt) {
-		t.Errorf("ELL, wrong key: %v", err)
-	}
-	if _, err := Decode(linkLayer(0x79, records), nil); !errors.Is(err, ErrUnsupported) {
-		t.Errorf("compact frame: %v", err)
+	for name, c := range map[string]struct {
+		meter    wmbussim.Meter
+		security int
+		keys     map[string]string
+	}{
+		"in clear":              {wmbussim.Meter{ID: "12345678"}, 0, nil},
+		"mode 5":                {wmbussim.Meter{ID: "12345678", Key: key}, 5, map[string]string{"12345678": key}},
+		"link layer":            {wmbussim.Meter{ID: "12345678", Key: key, Link: true}, LinkLayer, map[string]string{"12345678": key}},
+		"converter":             {wmbussim.Meter{ID: "12345678", Key: key, Converter: "11111111"}, 5, map[string]string{"12345678": key}},
+		"the converter's key":   {wmbussim.Meter{ID: "12345678", Key: key, Converter: "11111111"}, 5, map[string]string{"11111111": key}},
+		"converter, link layer": {wmbussim.Meter{ID: "12345678", Key: key, Link: true, Converter: "11111111"}, LinkLayer, map[string]string{"11111111": key}},
+	} {
+		c.meter.Status = 0x04
+		raw := c.meter.Telegram(volume)
+		for _, sent := range [][]byte{raw, wmbussim.Repeated(raw)} {
+			tg, err := Decode(frame(sent), keys(c.keys))
+			if err != nil || tg.Header.ID != "12345678" || tg.Security != c.security || tg.Header.Status != 0x04 || len(tg.Records) != 1 || tg.Records[0].Value != 1234.567 {
+				t.Errorf("%s: %+v %v", name, tg, err)
+			}
+		}
 	}
 }
 
-func TestIM871A(t *testing.T) {
-	s, _ := NewStick("im871a")
-	setup, err := s.Setup("C1")
-	if err != nil || hex.EncodeToString(setup[0]) != "a5010306000207300100" {
-		t.Errorf("% x %v", setup, err)
+func TestWhatIsNotRead(t *testing.T) {
+	m := wmbussim.Meter{ID: "12345678"}
+	raw := m.Telegram(volume)
+	with := func(at int, b ...byte) []byte {
+		f := frame(raw)
+		copy(f[at:], b)
+		return f
 	}
-	if _, err := s.Setup("N1"); err == nil {
-		t.Error("N1 accepted")
+	for want, f := range map[string][]byte{
+		"compact":                 with(10, 0x79),
+		"format 0x6C":             with(10, 0x6C),
+		"security mode 7":         with(13, 0x10, 0x07),
+		"ends within its headers": with(13, 0xF0, 0x05),
+	} {
+		if tg, err := Decode(f, keys(map[string]string{"12345678": key})); err == nil || !strings.Contains(err.Error(), want) || tg == nil || tg.Header.ID != "12345678" {
+			t.Errorf("%s: %+v %v", want, tg, err)
+		}
 	}
-	link := linkLayer(0x7A, append([]byte{0x11, 0x00, 0x00, 0x00}, records...))
-	msg := EncodeIM871A(link[1:], 125)
-	ack := []byte{0xA5, 0x01, 0x04, 0x01, 0x00} // SET_CONFIG_RSP
-	stream := append(append(append([]byte{0x00, 0x13}, ack...), msg...), msg[:5]...)
-	frames, used := s.Decode(stream)
-	if len(frames) != 1 || !bytes.Equal(frames[0].Data, link) || frames[0].RSSI == nil || *frames[0].RSSI != -60 {
-		t.Fatalf("%+v", frames)
+	for _, f := range [][]byte{nil, raw[:5], with(1, 0x53), with(1, 0x5B)} { // cut, or of a gateway
+		if tg, err := Decode(f, keys(nil)); tg != nil || err == nil {
+			t.Errorf("% x: %+v %v", f, tg, err)
+		}
 	}
-	if used != len(stream)-5 {
-		t.Errorf("used %d of %d", used, len(stream))
+	for n := range len(raw) { // cut anywhere: no panic
+		_, _ = Decode(frame(raw[:n]), keys(nil))
+	}
+}
+
+func TestOrder(t *testing.T) {
+	m := wmbussim.Meter{ID: "12345678", Access: 253}
+	var sent []*Telegram
+	for _, v := range []string{"0C13 01000000", "0C13 02000000", "0C13 03000000", "0C13 04000000"} {
+		tg, err := Decode(frame(m.Telegram(v)), keys(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent = append(sent, tg)
+	}
+	var o Order
+	now := time.Now()
+	take := func(n int, after time.Duration, want bool) {
+		t.Helper()
+		now = now.Add(after)
+		if o.Next(sent[n], now) != want {
+			t.Errorf("telegram %d, access number %d: %v", n, sent[n].access, !want)
+		}
+	}
+	take(0, 0, true)
+	take(0, time.Second, false) // repeated
+	take(1, 10*time.Second, true)
+	take(2, 10*time.Second, true) // from 255 to 0
+	take(1, time.Second, false)   // late
+	take(3, 10*time.Second, true)
+	take(0, time.Hour, true) // the meter started again
+	// The same number with other values: a meter that does not count.
+	other := *sent[0]
+	other.plain = []byte{1}
+	if !o.Next(&other, now) {
+		t.Error("a new telegram with the number of the last one is refused")
+	}
+	// Without numbers all are taken.
+	none := Telegram{plain: []byte{1}}
+	for range 2 {
+		if !o.Next(&none, now) {
+			t.Error("a telegram without a number is refused")
+		}
+	}
+}
+
+func TestSplit(t *testing.T) {
+	stream, _ := hex.DecodeString("0013" + "A501040100" + "A5E2030244AA" + "01020304" + "7D" + "FFFF" + "A5B5" + "A54203024401")
+	got, rest := split(stream)
+	if len(got) != 2 || got[0].id != setConfigDone || got[1].rssi != -60 || !bytes.Equal(got[1].payload, []byte{0x44, 0xAA}) ||
+		hex.EncodeToString(rest) != "a54203024401" {
+		t.Errorf("%+v, then % x", got, rest)
+	}
+}
+
+func TestReceiver(t *testing.T) {
+	answerIn, silence = 300*time.Millisecond, 500*time.Millisecond
+	s, err := wmbussim.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.Complain = t.Errorf
+	states, telegrams := make(chan error, 100), make(chan Frame, 100)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		Listen(ctx, &Config{Host: "127.0.0.1", Port: s.Port(), Mode: "C1"}, func(err error) { states <- err }, func(f Frame) { telegrams <- f })
+		close(done)
+	}()
+	next := func(want string) {
+		t.Helper()
+		select {
+		case err := <-states:
+			if (err == nil) != (want == "") || (err != nil && !strings.Contains(err.Error(), want)) {
+				t.Errorf("state %v, want %q", err, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("no state, want %q", want)
+		}
+	}
+	set := func(fn func()) { s.Lock(); fn(); s.Unlock() }
+	next("")
+	m := wmbussim.Meter{ID: "12345678"}
+	raw := m.Telegram(volume)
+	s.Receive(raw)
+	if f := <-telegrams; !bytes.Equal(f.Data, frame(raw)) || f.RSSI != -60 {
+		t.Errorf("% x", f.Data)
+	}
+	// It lost its supply, and with it the radio mode.
+	set(func() { s.Mode = 0 })
+	time.Sleep(2 * time.Second)
+	set(func() {
+		if s.Mode != modes["C1"] || s.Connections != 1 {
+			t.Errorf("mode %d after %d connections", s.Mode, s.Connections)
+		}
+	})
+	// It is gone, and the port does not say so.
+	set(func() { s.Mute = true })
+	next("does not answer")
+	set(func() { s.Mute, s.Refuse = false, true })
+	next("refuses the radio mode C1")
+	set(func() { s.Refuse = false })
+	next("")
+	s.Hangup()
+	next("was lost")
+	next("")
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Error("it goes on receiving")
 	}
 }

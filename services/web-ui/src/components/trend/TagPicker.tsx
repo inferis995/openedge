@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { tagsApi } from '@/api/tags';
 import { Check, Plus } from '@/components/icons';
@@ -42,9 +42,10 @@ export function TagPicker({ orgId, tags, loading, error, onRetry, chosen, onAdd,
     const starred = useMemo(() => new Set(favorites.flatMap(f => (f.tag ? [f.tag.id] : []))), [favorites]);
     const found = useMemo(() => searchTags(only === 'favorites' ? tags.filter(x => starred.has(x.id)) : tags, late), [tags, late, only, starred]);
     const shown = found.slice(0, SHOWN);
+    const ids = shown.map(x => x.id);
     const last = useQuery({
-        queryKey: ['trend-last-values', orgId], queryFn: () => tagsApi.getShadowBatch(),
-        refetchInterval: 15_000, staleTime: 10_000,
+        queryKey: ['trend-last-values', orgId, ids], queryFn: () => tagsApi.getShadows(ids), enabled: ids.length > 0,
+        refetchInterval: 15_000, staleTime: 10_000, placeholderData: keepPreviousData,
     });
     const values = useMemo(() => new Map((last.data ?? []).map(v => [v.tag_id, v])), [last.data]);
     const words = { yes: t('trendPage.state_yes'), no: t('trendPage.state_no') };

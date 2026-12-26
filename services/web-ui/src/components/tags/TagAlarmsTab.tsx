@@ -26,6 +26,7 @@ import { formatLiveValue } from '@/lib/format';
 import { startLoad } from '@/lib/startLoad';
 import { cn } from '@/lib/utils';
 import i18n from '@/i18n';
+import { NumberInput } from './page/NumberInput';
 import { WithUnit } from './page/WithUnit';
 
 interface Props {
@@ -42,8 +43,9 @@ const SEVERITY_LEVEL: Record<string, PriorityLevel> = { critical: 1, warning: 2,
 // Genera un messaggio default sensato in base alla condizione + valore-soglia.
 const defaultMessage = (alarm_type: string, alias: string, threshold: number | null): string => {
     const what = alias || i18n.t('tagAlarms.msg_default_subject');
-    const gt = threshold !== null ? ` (> ${threshold})` : '';
-    const lt = threshold !== null ? ` (< ${threshold})` : '';
+    const known = threshold !== null && !Number.isNaN(threshold);
+    const gt = known ? ` (> ${threshold})` : '';
+    const lt = known ? ` (< ${threshold})` : '';
     switch (alarm_type) {
         case 'bool_true':  return i18n.t('tagAlarms.msg_bool_true', { what });
         case 'bool_false': return i18n.t('tagAlarms.msg_bool_false', { what });
@@ -101,8 +103,14 @@ export function TagAlarmsTab({ tagId, dataType, unit, decimals, onSave }: Props)
     const handleSave = async () => {
         // Validazione minima: condizioni non-bool richiedono soglia numerica.
         for (const [i, a] of alarms.entries()) {
+            // A number that cannot be read says so in its own field.
+            if ([a.threshold, a.deadband, a.delay_seconds, a.response_time_s].some(Number.isNaN)) {
+                setOpenIndex(i);
+                toast.error(t('tags.problem.bad_number'));
+                return;
+            }
             const needsThreshold = !NO_THRESHOLD_TYPES.has(a.alarm_type);
-            if (needsThreshold && (a.threshold === null || a.threshold === undefined || Number.isNaN(a.threshold))) {
+            if (needsThreshold && (a.threshold === null || a.threshold === undefined)) {
                 setOpenIndex(i);
                 toast.error(t('tagAlarms.threshold_missing', { condition: ALARM_TYPE_LABELS[a.alarm_type]?.label ?? a.alarm_type }));
                 return;
@@ -212,7 +220,7 @@ export function TagAlarmsTab({ tagId, dataType, unit, decimals, onSave }: Props)
                                         <Chevron size={16} aria-hidden className="shrink-0 text-muted-foreground" />
                                         <span className={cn('min-w-0 flex-1', !alarm.enabled && 'text-muted-foreground')}>
                                             <span className="block text-sm font-medium">
-                                                {needsThreshold && alarm.threshold !== null ? `${meta?.thresholdLabel} ${withUnit(alarm.threshold)}` : name}
+                                                {needsThreshold && alarm.threshold !== null && !Number.isNaN(alarm.threshold) ? `${meta?.thresholdLabel} ${withUnit(alarm.threshold)}` : name}
                                             </span>
                                             <span className="line-clamp-1 text-xs text-muted-foreground">
                                                 {t('tagAlarms.delay_short', { seconds: alarm.delay_seconds })}{alarm.message ? `, ${alarm.message}` : ''}
@@ -264,6 +272,7 @@ function AlarmFields({ alarm, unit, isBool, policies, rules, onChange }: {
 }) {
     const { t } = useTranslation();
     const [moreOpen, setMoreOpen] = useState(false);
+    const wrong = (v: number | null | undefined) => Number.isNaN(v) && t('tags.problem.bad_number');
     const meta = ALARM_TYPE_LABELS[alarm.alarm_type];
     const needsThreshold = !NO_THRESHOLD_TYPES.has(alarm.alarm_type);
     const delayHelp = !HEALTH_TYPES.has(alarm.alarm_type) ? t('tagAlarms.delay_help', { seconds: alarm.delay_seconds })
@@ -284,10 +293,10 @@ function AlarmFields({ alarm, unit, isBool, policies, rules, onChange }: {
                     </Select>
                 </Field>
                 {needsThreshold && (
-                    <Field label={meta?.thresholdLabel || t('tagAlarms.threshold')} htmlFor="al-threshold" className="sm:col-span-2">
+                    <Field label={meta?.thresholdLabel || t('tagAlarms.threshold')} htmlFor="al-threshold" error={wrong(alarm.threshold)} className="sm:col-span-2">
                         <WithUnit unit={unit}>
-                            <Input id="al-threshold" type="number" step="any" value={alarm.threshold ?? ''} placeholder={t('tagAlarms.threshold_placeholder')}
-                                onChange={(e) => onChange('threshold', e.target.value === '' ? null : parseFloat(e.target.value))} />
+                            <NumberInput id="al-threshold" value={alarm.threshold} placeholder={t('tagAlarms.threshold_placeholder')} aria-invalid={!!wrong(alarm.threshold)}
+                                onValueChange={(v) => onChange('threshold', v)} />
                         </WithUnit>
                     </Field>
                 )}
@@ -299,17 +308,17 @@ function AlarmFields({ alarm, unit, isBool, policies, rules, onChange }: {
                         </SelectContent>
                     </Select>
                 </Field>
-                <Field label={t('tagAlarms.delay')} htmlFor="al-delay" className="sm:col-span-2" action={tip(t('tagAlarms.delay'), delayHelp)}>
-                    <Input id="al-delay" type="number" min="0" value={alarm.delay_seconds}
-                        onChange={(e) => onChange('delay_seconds', parseInt(e.target.value || '0'))} />
+                <Field label={t('tagAlarms.delay')} htmlFor="al-delay" error={wrong(alarm.delay_seconds)} className="sm:col-span-2" action={tip(t('tagAlarms.delay'), delayHelp)}>
+                    <NumberInput id="al-delay" inputMode="numeric" value={alarm.delay_seconds} aria-invalid={!!wrong(alarm.delay_seconds)}
+                        onValueChange={(v) => onChange('delay_seconds', Math.round(v ?? 0))} />
                 </Field>
                 {/* For a frozen value the deadband is the noise that does not count as movement. */}
                 {(needsThreshold || alarm.alarm_type === 'frozen') && (
-                    <Field label={t('tagAlarms.deadband')} htmlFor="al-deadband" className="sm:col-span-2"
+                    <Field label={t('tagAlarms.deadband')} htmlFor="al-deadband" error={wrong(alarm.deadband)} className="sm:col-span-2"
                         action={tip(t('tagAlarms.deadband'), t(alarm.alarm_type === 'frozen' ? 'tagAlarms.deadband_help_frozen' : 'tagAlarms.deadband_help', { value: formatLiveValue(alarm.deadband || 0) }))}>
                         <WithUnit unit={unit}>
-                            <Input id="al-deadband" type="number" min="0" step="any" value={alarm.deadband} placeholder={t('tagAlarms.deadband_placeholder')}
-                                onChange={(e) => onChange('deadband', parseFloat(e.target.value || '0'))} />
+                            <NumberInput id="al-deadband" value={alarm.deadband} placeholder={t('tagAlarms.deadband_placeholder')} aria-invalid={!!wrong(alarm.deadband)}
+                                onValueChange={(v) => onChange('deadband', v ?? 0)} />
                         </WithUnit>
                     </Field>
                 )}
@@ -335,10 +344,10 @@ function AlarmFields({ alarm, unit, isBool, policies, rules, onChange }: {
                             </SelectContent>
                         </Select>
                     </Field>
-                    <Field label={t('alarmwf.rat.response_time')} htmlFor="al-response">
-                        <Input id="al-response" type="number" min="0" step="any" value={alarm.response_time_s ? alarm.response_time_s / 60 : ''}
+                    <Field label={t('alarmwf.rat.response_time')} htmlFor="al-response" error={wrong(alarm.response_time_s)}>
+                        <NumberInput id="al-response" factor={60} value={alarm.response_time_s || null} aria-invalid={!!wrong(alarm.response_time_s)}
                             placeholder={t('alarmwf.rat.response_time_placeholder')}
-                            onChange={(e) => onChange('response_time_s', e.target.value === '' ? null : Math.round(parseFloat(e.target.value) * 60))} />
+                            onValueChange={(v) => onChange('response_time_s', v)} />
                     </Field>
                     {(['cause', 'consequence', 'corrective_action'] as const).map((f) => (
                         <Field key={f} label={t(`alarmwf.${f}`)} htmlFor={`al-${f}`} className="sm:col-span-2">

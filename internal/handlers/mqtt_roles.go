@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
-	"sort"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -15,14 +16,10 @@ import (
 
 // Keeping the broker's per-tenant ACLs as narrow as the data allows.
 //
-// The organization's roles name its gateways (sys/health/{gateway},
-// cmd/write/{gateway}, …) and its name (the legacy cmd/{org}/ topics), so
-// they are rebuilt whenever those change: the moment a site or a gateway
-// appears, disappears or is renamed, and for every organization at start-up
-// (MQTTRoleReconciler). The Unified Namespace (uns/{org id}) and Sparkplug
-// (group org-{org id}) are keyed by the organization's id and need no
-// rebuild; the Sparkplug group used to be one per site ({org}-{site}), which
-// is why the sites are still part of the scope.
+// The organization's roles name its gateways (cmd/write/{gateway},
+// sys/command/reload/{gateway}, …), so they are rebuilt whenever one appears
+// or disappears, and for every organization at start-up (MQTTRoleReconciler).
+// Everything else is keyed by the organization's id: a rename moves nothing.
 func refreshOrgMQTTRoles(ctx context.Context, db *sql.DB, dynsec *mqtt.DynsecClient, orgID int) {
 	if dynsec == nil || db == nil {
 		return
@@ -50,56 +47,22 @@ func applyOrgMQTTRoles(dynsec *mqtt.DynsecClient, scope mqtt.TenantScope) error 
 }
 
 // orgMQTTScope reads what an organization's broker roles are built from: its
-// name, its sites (they pin the Sparkplug group level) and its gateways (they
-// pin the topics keyed by gateway id).
+// gateways, which pin the topics keyed by gateway id. sql.ErrNoRows when
+// there is no such organization.
 func orgMQTTScope(ctx context.Context, db *sql.DB, orgID int) (mqtt.TenantScope, error) {
 	s := mqtt.TenantScope{OrgID: orgID}
-	if err := db.QueryRowContext(ctx, `SELECT name FROM organizations WHERE id = $1`, orgID).Scan(&s.OrgName); err != nil {
-		return s, err
+	var ids pq.Int64Array
+	err := db.QueryRowContext(ctx, `
+		SELECT COALESCE(array_agg(g.id ORDER BY g.id) FILTER (WHERE g.id IS NOT NULL), '{}')
+		FROM organizations o
+		LEFT JOIN sites si ON si.org_id = o.id
+		LEFT JOIN areas a ON a.site_id = si.id
+		LEFT JOIN gateways g ON g.area_id = a.id
+		WHERE o.id = $1 GROUP BY o.id`, orgID).Scan(&ids)
+	for _, id := range ids {
+		s.GatewayIDs = append(s.GatewayIDs, int(id))
 	}
-	sites, err := orgSiteNames(ctx, db, orgID)
-	if err != nil {
-		return s, err
-	}
-	s.SiteNames = sites
-	rows, err := db.QueryContext(ctx, `
-		SELECT g.id FROM gateways g
-		JOIN areas a ON a.id = g.area_id
-		JOIN sites si ON si.id = a.site_id
-		WHERE si.org_id = $1 ORDER BY g.id`, orgID)
-	if err != nil {
-		return s, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id int
-		if err := rows.Scan(&id); err != nil {
-			return s, err
-		}
-		s.GatewayIDs = append(s.GatewayIDs, id)
-	}
-	return s, rows.Err()
-}
-
-// orgSiteNames returns the organization's site names, which are what pin the
-// Sparkplug group level.
-func orgSiteNames(ctx context.Context, db *sql.DB, orgID int) ([]string, error) {
-	rows, err := db.QueryContext(ctx,
-		`SELECT name FROM sites WHERE org_id = $1 ORDER BY id`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var names []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			return nil, err
-		}
-		names = append(names, n)
-	}
-	return names, rows.Err()
+	return s, err
 }
 
 // MQTTRoleReconciler keeps the broker's logins and roles equal to what the
@@ -114,8 +77,7 @@ func orgSiteNames(ctx context.Context, db *sql.DB, orgID int) ([]string, error) 
 // deleted, while the broker was down or before it was restored from an older
 // copy) is removed. Logins made by hand on the broker are left alone.
 //
-// The roles: the site handlers rebuild them on the spot, but gateways come
-// and go through more paths than one handler (the API, the setup wizard,
+// The roles: gateways come and go through more paths than one handler (the API, the setup wizard,
 // LoRaWAN discovery, a cascade from a deleted area), and a role that is not
 // rebuilt keeps the gateway topics of a gateway that moved, or lacks those of
 // a new one. So this compares each organization's scope with the one last
@@ -256,7 +218,7 @@ func (r *MQTTRoleReconciler) Once(ctx context.Context) {
 			}
 			r.applied[o.id] = fp
 			if n > 0 {
-				slog.Info("mqtt roles: rebuilt", "org_id", o.id, "sites", len(scope.SiteNames), "gateways", len(scope.GatewayIDs))
+				slog.Info("mqtt roles: rebuilt", "org_id", o.id, "gateways", len(scope.GatewayIDs))
 			}
 		}
 		var problem error
@@ -445,7 +407,5 @@ func sealAll(values ...string) ([]string, error) {
 }
 
 func scopeFingerprint(s mqtt.TenantScope) string {
-	sites := append([]string(nil), s.SiteNames...)
-	sort.Strings(sites)
-	return fmt.Sprintf("%s\x00%q\x00%v", s.OrgName, sites, s.GatewayIDs)
+	return fmt.Sprint(s.GatewayIDs)
 }

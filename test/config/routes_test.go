@@ -210,6 +210,7 @@ func TestPostRoutesOfAReadOnlyToken(t *testing.T) {
 		"/api/compliance/integrity/proofs/:id/verify",
 		"/api/engineering/bacnet/preview", "/api/engineering/delete/preview", "/api/engineering/ede/preview",
 		"/api/engineering/haystack/preview", "/api/engineering/preview", "/api/engineering/rename/preview",
+		"/api/gateways/:id/browse", "/api/gateways/:id/test",
 		"/api/history/analysis", "/api/history/export", "/api/history/query",
 		"/api/i3x/v1/properties/values",
 		"/api/reports/archive/:id/link",

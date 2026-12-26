@@ -27,6 +27,9 @@ type aliases struct {
 
 type deviceNames struct {
 	names map[uint64]string
+	// types are the types a value cannot be read without, by metric name: only
+	// the birth has to say them (sparkplug.TypeMatters).
+	types map[string]sparkplug.MetricDataType
 	used  uint64
 }
 
@@ -41,7 +44,7 @@ const (
 
 // learn keeps the names of a device, in place of the least recently heard
 // ones of its group when there is no more room.
-func (a *aliases) learn(group, device string, names map[uint64]string) {
+func (a *aliases) learn(group, device string, names map[uint64]string, types map[string]sparkplug.MetricDataType) {
 	if a.groups == nil {
 		a.groups = map[string]map[string]*deviceNames{}
 	}
@@ -51,9 +54,9 @@ func (a *aliases) learn(group, device string, names map[uint64]string) {
 		a.groups[group] = g
 	}
 	delete(g, device)
-	total := len(names)
+	total := len(names) + len(types)
 	for _, d := range g {
-		total += len(d.names)
+		total += len(d.names) + len(d.types)
 	}
 	for len(g) > 0 && (len(g) >= maxGroupDevices || total > maxGroupNames) {
 		oldest, at := "", uint64(math.MaxUint64)
@@ -62,25 +65,25 @@ func (a *aliases) learn(group, device string, names map[uint64]string) {
 				oldest, at = id, d.used
 			}
 		}
-		total -= len(g[oldest].names)
+		total -= len(g[oldest].names) + len(g[oldest].types)
 		delete(g, oldest)
 	}
 	if total > maxGroupNames {
 		return // more than there is room for, all by itself
 	}
 	a.clock++
-	g[device] = &deviceNames{names: names, used: a.clock}
+	g[device] = &deviceNames{names: names, types: types, used: a.clock}
 }
 
-// of are the names of a device, nil when its birth was missed.
-func (a *aliases) of(group, device string) map[uint64]string {
+// of is what a device declared, nil when its birth was missed.
+func (a *aliases) of(group, device string) *deviceNames {
 	d := a.groups[group][device]
 	if d == nil {
 		return nil
 	}
 	a.clock++
 	d.used = a.clock
-	return d.names
+	return d
 }
 
 // rebirthAsk paces the requests to a node: a birth is all its metrics at once,
@@ -139,52 +142,64 @@ func (a *aliases) setOurs(node string) {
 	a.asked[node] = ask
 }
 
-// nameMetrics learns the names in a birth, and gives them to the metrics that
-// come without. It returns the names it gave: a message that has to wait for
-// the database takes them along.
-func (s *HistorianService) nameMetrics(t *sparkplug.TopicInfo, device string, metrics []sparkplug.Metric) map[uint64]string {
+// nameMetrics learns the names and the types in a birth, and gives them to the
+// metrics that come without. It returns what it gave: a message that has to
+// wait for the database takes it along.
+func (s *HistorianService) nameMetrics(t *sparkplug.TopicInfo, device string, metrics []sparkplug.Metric) (given map[uint64]string, typed map[string]sparkplug.MetricDataType) {
 	if isOpenEdgeNode(t) {
-		return nil // the number is the tag's id
+		return nil, nil // the number is the tag's id
 	}
 	a := &s.aliases
 	a.mu.Lock()
 	if isBirth(t) {
-		names, zeros := map[uint64]string{}, 0
+		names, types, zeros := map[uint64]string{}, map[string]sparkplug.MetricDataType{}, 0
 		for i := range metrics {
 			if metrics[i].Alias == 0 {
 				zeros++
 			}
 			if metrics[i].Name != "" {
 				names[metrics[i].Alias] = metrics[i].Name
+				if sparkplug.TypeMatters(metrics[i].DataType) {
+					types[metrics[i].Name] = metrics[i].DataType
+				}
 			}
 		}
 		if zeros > 1 {
 			delete(names, 0) // not a number: these have none
 		}
-		a.learn(t.GroupID, device, names)
+		a.learn(t.GroupID, device, names, types)
 	}
 	known := a.of(t.GroupID, device)
-	var given map[uint64]string
+	if known == nil {
+		known = &deviceNames{}
+	}
 	unknown := 0
 	for i := range metrics {
-		if metrics[i].Name != "" {
-			continue
+		m := &metrics[i]
+		if m.Name == "" {
+			name := known.names[m.Alias]
+			if name == "" {
+				unknown++
+				continue
+			}
+			if given == nil {
+				given = map[uint64]string{}
+			}
+			m.Name, given[m.Alias] = name, name
 		}
-		name := known[metrics[i].Alias]
-		if name == "" {
-			unknown++
-			continue
+		if is := known.types[m.Name]; is != 0 && m.DataType == 0 {
+			if typed == nil {
+				typed = map[string]sparkplug.MetricDataType{}
+			}
+			typed[m.Name] = is
+			m.Typed(is)
 		}
-		if given == nil {
-			given = map[uint64]string{}
-		}
-		metrics[i].Name, given[metrics[i].Alias] = name, name
 	}
 	a.mu.Unlock()
 	if unknown > 0 {
 		s.askRebirth(t.GroupID, t.EdgeNodeID, unknown)
 	}
-	return given
+	return given, typed
 }
 
 // askRebirth counts the metrics of a node that could not be named, and asks it
@@ -233,7 +248,7 @@ func isBirth(t *sparkplug.TopicInfo) bool {
 
 // metricSample is the value a metric brings; false when it brings none.
 func (s *HistorianService) metricSample(tagInfo *TagInfo, t *sparkplug.TopicInfo, metric *sparkplug.Metric, payloadTs, arrived int64) (MQTTPayload, bool) {
-	p := MQTTPayload{V: metric.Value, Q: sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality)}
+	p := MQTTPayload{V: metric.Value, Q: sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality), Past: metric.IsHistorical}
 	if metric.IsNull || metric.Value == nil {
 		if isBirth(t) && p.Q == good {
 			return p, false // declared, and never read yet

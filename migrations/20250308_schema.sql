@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS tags (
     gateway_id INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
     code VARCHAR(500) NOT NULL,
     alias VARCHAR(100) NOT NULL,
-    data_type VARCHAR(20) NOT NULL CHECK (data_type IN ('INT', 'REAL', 'BOOL', 'DINT', 'STRING')),
+    data_type VARCHAR(20) NOT NULL, -- the types: internal/db/tag_columns.go
     historize BOOLEAN DEFAULT FALSE,
     historize_deadband FLOAT DEFAULT 0.0,
     created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -420,7 +420,7 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO global_settings (key, value, description) VALUES
     ('publish_mode', 'dual', 'Modalita pubblicazione MQTT: dual, sparkplug_only, legacy_only'),
     ('rbe_heartbeat_seconds', '60', 'Intervallo heartbeat in secondi per Sparkplug B RBE'),
-    ('rbe_deadband_percent', '0.5', 'Soglia deadband percentuale per valori analogici'),
+    ('rbe_deadband_percent', '0', 'Soglia deadband percentuale per valori analogici'),
     ('mqtt_broker_mode', 'internal', 'Internal Mosquitto or external broker'),
     ('mqtt_external_host', '', 'External MQTT broker hostname'),
     ('mqtt_external_port', '1883', 'External MQTT broker port'),

@@ -1,4 +1,6 @@
 import apiClient from './client';
+import type { TagDataType } from '@/types';
+import type { ImportResult } from './snmp';
 
 export interface LoRaWANDevice {
   id: number;
@@ -8,7 +10,9 @@ export interface LoRaWANDevice {
   last_rssi: number | null;
   last_snr: number | null;
   last_f_port: number | null;
+  /** The fields a tag can read, each with its last value, and the type that suits each. Those with an @ are about the radio. */
   available_fields: Record<string, string>;
+  field_types: Record<string, TagDataType>;
   raw_payload?: Record<string, unknown>;
   uplink_count: number;
   existing_tags: string[];
@@ -17,7 +21,7 @@ export interface LoRaWANDevice {
 export interface ImportField {
   name: string;
   alias: string;
-  data_type: 'REAL' | 'INT' | 'BOOL' | 'STRING';
+  data_type: TagDataType;
   historize: boolean;
 }
 
@@ -39,7 +43,7 @@ export const lorawanApi = {
     apiClient.get<LoRaWANDevice[]>(`/gateways/${gatewayId}/lorawan/devices`).then(r => r.data),
 
   importTags: (gatewayId: number, devices: ImportDevice[]) =>
-    apiClient.post<{ created: number; skipped: number; message: string }>(
+    apiClient.post<ImportResult>(
       `/gateways/${gatewayId}/lorawan/devices/import`,
       { devices },
     ).then(r => r.data),

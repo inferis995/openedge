@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"mime/multipart"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -16,8 +14,9 @@ import (
 )
 
 // Commands that build a plant rather than read it: organization, site, area,
-// gateway, tags from a sheet, users. Each create prints the created object
-// with --json, so a script can carry its id to the next step.
+// decoders, users (gateways_edit.go and tags_edit.go have the rest). Each create
+// prints the created object with --json, so a script can carry its id to the
+// next step.
 
 // ── openedge api ────────────────────────────────────────────────────────────
 
@@ -193,143 +192,6 @@ var areasCreateCmd = &cobra.Command{
 		}
 		printCreated("Area", area)
 	},
-}
-
-// ── openedge gateways create ────────────────────────────────────────────────
-
-var (
-	gwCreateArea   int
-	gwCreateName   string
-	gwCreateDriver string
-	gwCreateConfig string
-	gwCreateScan   int
-	gwCreateOff    bool
-)
-
-var gatewaysCreateCmd = &cobra.Command{
-	Use:   "create",
-	Short: "Create a gateway in an area",
-	Long: `Creates a gateway. --config is the connection_config object as JSON.
-
-MQTT, external broker, MiDo data loggers:
-  openedge gateways create --area 3 --name "MiDo Cariati" --driver MQTT --config '{
-    "broker_host":"broker.example.com","broker_port":1883,
-    "broker_username":"user","broker_password":"secret",
-    "decoder_preset":"mido","stale_after_minutes":420,"alarms_on_history":true}'
-
-Modbus TCP:
-  openedge gateways create --area 3 --name PLC1 --driver MODBUS_TCP --config '{"ip":"192.168.1.10","port":502}'`,
-	Run: func(cmd *cobra.Command, args []string) {
-		var cfg map[string]interface{}
-		if err := json.Unmarshal([]byte(gwCreateConfig), &cfg); err != nil {
-			PrintError("--config is not a JSON object: %v", err)
-		}
-		body := map[string]interface{}{
-			"area_id": gwCreateArea, "name": gwCreateName,
-			"driver_type": strings.ToUpper(gwCreateDriver), "connection_config": cfg,
-		}
-		if gwCreateScan > 0 {
-			body["scan_rate_ms"] = gwCreateScan
-		}
-		if gwCreateOff {
-			body["enabled"] = false
-		}
-		var gw map[string]interface{}
-		if err := GetClient().Post("/api/gateways", body, &gw); err != nil {
-			PrintError("%v", err)
-		}
-		printCreated("Gateway", gw)
-	},
-}
-
-// ── openedge tags import ────────────────────────────────────────────────────
-
-var tagsImportApply bool
-
-var tagsImportCmd = &cobra.Command{
-	Use:   "import <gateway-id> <file.csv|file.xlsx>",
-	Short: "Import a tag sheet into a gateway (preview, then --apply)",
-	Long: `Reads a CSV or Excel sheet (the format of the gateway's tag export) and
-shows, row by row, what an import would do. Nothing is written without
---apply, and with --apply the whole file is written or none of it.
-
-Columns: Name;Address;Type plus any of Historize, Deadband, Unit, Decimals,
-Scaling, Raw min, Raw max, EU min, EU max, Clamp, Invert, JSON path
-(Italian headers are accepted too). Several tags can read one MQTT topic:
-they are told apart by their JSON path.`,
-	Args: cobra.ExactArgs(2),
-	Run:  runTagsImport,
-}
-
-type sheetResult struct {
-	Rows []struct {
-		Line     int    `json:"line"`
-		Alias    string `json:"alias"`
-		Action   string `json:"action"`
-		Problems []struct {
-			Field string `json:"field"`
-			Code  string `json:"code"`
-			Value string `json:"value"`
-		} `json:"problems"`
-	} `json:"rows"`
-	Problems  []map[string]interface{} `json:"problems"`
-	Created   int                      `json:"created"`
-	Updated   int                      `json:"updated"`
-	Unchanged int                      `json:"unchanged"`
-	Invalid   int                      `json:"invalid"`
-	Applied   bool                     `json:"applied"`
-}
-
-func runTagsImport(cmd *cobra.Command, args []string) {
-	if _, err := strconv.Atoi(args[0]); err != nil {
-		PrintError("gateway-id must be a number")
-	}
-	file, err := os.ReadFile(args[1])
-	if err != nil {
-		PrintError("%v", err)
-	}
-	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-	_ = mw.WriteField("gateway_id", args[0])
-	_ = mw.WriteField("apply", strconv.FormatBool(tagsImportApply))
-	fw, err := mw.CreateFormFile("file", filepath.Base(args[1]))
-	if err != nil {
-		PrintError("%v", err)
-	}
-	_, _ = fw.Write(file)
-	_ = mw.Close()
-
-	data, err := GetClient().Do("POST", "/api/tags/import/file", buf.Bytes(), mw.FormDataContentType())
-	if err != nil {
-		PrintError("%v", err)
-	}
-	if flagJSON {
-		printIndented(data)
-		return
-	}
-	var res sheetResult
-	if err := json.Unmarshal(data, &res); err != nil {
-		PrintError("unexpected answer: %v", err)
-	}
-	for _, p := range res.Problems {
-		PrintWarning("sheet: %v %v", p["code"], p["value"])
-	}
-	for _, r := range res.Rows {
-		for _, p := range r.Problems {
-			PrintWarning("line %d (%s): %s %s %s", r.Line, r.Alias, p.Field, p.Code, p.Value)
-		}
-	}
-	fmt.Printf("create %d · update %d · unchanged %d · invalid %d\n", res.Created, res.Updated, res.Unchanged, res.Invalid)
-	switch {
-	case res.Applied:
-		PrintSuccess("Imported")
-	case res.Invalid > 0 || len(res.Problems) > 0:
-		PrintError("nothing imported: fix the rows above")
-	case tagsImportApply:
-		PrintSuccess("Nothing to change")
-	default:
-		fmt.Println("Preview only: run again with --apply to write it.")
-	}
 }
 
 // ── openedge decoders ───────────────────────────────────────────────────────
@@ -588,20 +450,6 @@ func init() {
 
 	areasListCmd.Flags().IntVar(&areasListSite, "site", 0, "Only the areas of this site")
 	areasCmd.AddCommand(areasListCmd, areasCreateCmd)
-
-	gatewaysCreateCmd.Flags().IntVar(&gwCreateArea, "area", 0, "Area ID (required)")
-	gatewaysCreateCmd.Flags().StringVar(&gwCreateName, "name", "", "Gateway name (required)")
-	gatewaysCreateCmd.Flags().StringVar(&gwCreateDriver, "driver", "", "MQTT, MODBUS_TCP, S7, OPC_UA, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP, WMBUS, IEC_104 or DNP3 (required)")
-	gatewaysCreateCmd.Flags().StringVar(&gwCreateConfig, "config", "{}", "connection_config as a JSON object")
-	gatewaysCreateCmd.Flags().IntVar(&gwCreateScan, "scan-rate", 0, "Poll interval in ms (default from the server)")
-	gatewaysCreateCmd.Flags().BoolVar(&gwCreateOff, "disabled", false, "Create it switched off: nothing is read until it is enabled")
-	for _, f := range []string{"area", "name", "driver"} {
-		_ = gatewaysCreateCmd.MarkFlagRequired(f)
-	}
-	gatewaysCmd.AddCommand(gatewaysCreateCmd)
-
-	tagsImportCmd.Flags().BoolVar(&tagsImportApply, "apply", false, "Write the sheet (default: preview only)")
-	tagsCmd.AddCommand(tagsImportCmd)
 
 	decodersTestCmd.Flags().StringVar(&decPreset, "preset", "", "Preset id (see: openedge decoders presets)")
 	decodersTestCmd.Flags().StringVar(&decScript, "script-file", "", "A decode(msg) script instead of a preset")

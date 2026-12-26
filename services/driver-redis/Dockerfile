@@ -1,24 +1,29 @@
+# Build stage
 FROM golang:1.27-alpine AS builder
 
 WORKDIR /app
 
-# Copy dependency files
-COPY go.mod go.sum ./
+# Install build dependencies
+RUN apk add --no-cache git
+
+# Copy go mod files
+COPY go.mod go.sum* ./
+
+# Download dependencies
 RUN go mod download
 
-# Copy source
-COPY internal/ internal/
-COPY services/driver-redis/ services/driver-redis/
+# Copy source code
+COPY . .
 
-# Build
-WORKDIR /app/services/driver-redis
+# Build the binary
 # The release this binary is (docs/development/RELEASES.md): set by build.yml,
 # "dev" for a local build.
 ARG VERSION=dev
 ARG COMMIT=
 ARG BUILD_DATE=
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-X github.com/ralph/industrial-edge-middleware/internal/version.Version=${VERSION} -X github.com/ralph/industrial-edge-middleware/internal/version.Commit=${COMMIT} -X github.com/ralph/industrial-edge-middleware/internal/version.Date=${BUILD_DATE}" -o /driver-redis
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-X github.com/ralph/industrial-edge-middleware/internal/version.Version=${VERSION} -X github.com/ralph/industrial-edge-middleware/internal/version.Commit=${COMMIT} -X github.com/ralph/industrial-edge-middleware/internal/version.Date=${BUILD_DATE}" -a -installsuffix cgo -o driver-redis ./services/driver-redis
 
+# Runtime stage
 FROM alpine:3.25
 
 # Pick up OS security patches published since the base tag was last rebuilt.
@@ -34,7 +39,12 @@ FROM alpine:3.25
 RUN apk upgrade --no-cache
 
 WORKDIR /app
-COPY --from=builder /driver-redis .
+
+# Install runtime dependencies
+RUN apk add --no-cache ca-certificates tzdata
+
+# Copy the binary from builder
+COPY --from=builder /app/driver-redis .
 
 # Run as non-root user for security
 RUN adduser -D -u 1000 appuser
@@ -44,4 +54,9 @@ RUN adduser -D -u 1000 appuser
 RUN mkdir -p /var/lib/openedge/spool && chown appuser /var/lib/openedge/spool
 USER appuser
 
+# Health check - check if process is running
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD pgrep driver-redis || exit 1
+
+# Run the binary
 CMD ["./driver-redis"]

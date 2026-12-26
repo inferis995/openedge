@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"net"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,14 +13,16 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/redistest"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/spool"
 )
 
-// The whole service on a database and a Redis (OPENEDGE_TEST_REDIS,
-// host:port; its database 9 is emptied): messages in, rows out.
+// The whole service on a database and a Redis: messages in, rows out.
 
 // plant is a service and what its broker would do.
 type plant struct {
@@ -37,25 +37,10 @@ type plant struct {
 	from  time.Time // the instant rows are told from
 }
 
-func testRedis(t *testing.T) *redis.Client {
-	t.Helper()
-	host, port, err := net.SplitHostPort(os.Getenv("OPENEDGE_TEST_REDIS"))
-	if err != nil {
-		t.Skip("OPENEDGE_TEST_REDIS not set")
-	}
-	n, _ := strconv.Atoi(port)
-	r := redis.NewClient(redis.Config{Host: host, Port: n, DB: 9})
-	t.Cleanup(func() { _ = r.Disconnect() })
-	return r
-}
-
 func newPlant(t *testing.T) *plant {
 	d := historytest.New(t)
 	d.Exec(`CREATE TABLE system_events (time TIMESTAMPTZ NOT NULL, gateway_id INT, status TEXT, message TEXT)`)
-	p := &plant{t: t, d: d, r: testRedis(t), from: time.Now().Add(-time.Hour).Truncate(time.Second)}
-	if err := p.r.FlushDB(); err != nil {
-		t.Fatal(err)
-	}
+	p := &plant{t: t, d: d, r: redistest.Start(t).Client(), from: time.Now().Add(-time.Hour).Truncate(time.Second)}
 	p.start()
 	return p
 }
@@ -118,6 +103,7 @@ func (p *plant) settled() *plant {
 	done := make(chan struct{})
 	p.s.later(func() { close(done) })
 	<-done
+	_ = p.s.live.Flush(context.Background()) // Redis may be away
 	return p
 }
 
@@ -135,7 +121,7 @@ func (p *plant) rows(what string, tag int, want string) {
 
 // live is a tag's value in Redis: "value quality reason".
 func (p *plant) live(tag int) string {
-	raw, err := p.r.Get(liveKey(tag))
+	raw, err := p.r.Get(livevalue.Key(tag))
 	if err != nil {
 		return ""
 	}
@@ -152,7 +138,7 @@ func (p *plant) live(tag int) string {
 
 // The live value of the namespace is core-api's to store.
 func (p *plant) setLive(tag int, v float64, second float64) {
-	if err := p.r.Set(liveKey(tag), fmt.Sprintf(`{"v":%g,"ts":%d,"q":0,"tag_id":%d}`, v, p.at(second).UnixMilli(), tag), 0); err != nil {
+	if err := p.r.Set(livevalue.Key(tag), fmt.Sprintf(`{"v":%g,"ts":%d,"q":0,"tag_id":%d}`, v, p.at(second).UnixMilli(), tag), 0); err != nil {
 		p.t.Fatal(err)
 	}
 }
@@ -271,6 +257,12 @@ func TestANodeThatReconnects(t *testing.T) {
 	if got := kinds(); got != was+" -" || p.live(1) != "5 2 comm_failure" {
 		t.Errorf("the death of the session that is on: %s, live %s", strings.TrimPrefix(got, was), p.live(1))
 	}
+	for i := range 10 { // a value and its loss, before the value was in Redis
+		p.spb("NBIRTH", 4, bdSeq(3)).spb("DBIRTH", 4, level(float64(6+i), 4)).spb("NDEATH", 4, bdSeq(3)).settled()
+		if got, want := p.live(1), fmt.Sprintf("%d 2 comm_failure", 6+i); got != want {
+			t.Fatalf("lost right after its value: %s, wanted %s", got, want)
+		}
+	}
 }
 
 // The tags a node has not sent since this process started are its own too.
@@ -293,9 +285,6 @@ func TestATagRedisDoesNotKnow(t *testing.T) {
 	p := newPlant(t)
 	p.value(1, "level", 5, 0, 0).settled()
 	p.stop()
-	if err := p.r.FlushDB(); err != nil {
-		t.Fatal(err)
-	}
 	p.start()
 	p.say("sys/health/1/1", []byte("offline"), false).settled()
 	if n := count(t, p.d.DB, `SELECT count(*) FROM tag_history WHERE tag_id = 1 AND value IS NULL`); n != 1 {
@@ -386,14 +375,14 @@ func TestAMarkDoesNotCoverANewValue(t *testing.T) {
 	p := newPlant(t)
 	p.setLive(1, 5, 0)
 	asked := 0
-	p.s.markLive(1, func(v *liveValue) bool {
+	p.s.markLive([]int{1}, func(v *models.TagPayload) bool {
 		if asked++; asked == 1 {
 			p.setLive(1, 6, 10)
 		}
-		if v.value != 5.0 {
+		if fmt.Sprint(v.Value) != "5" {
 			return false
 		}
-		v.quality, v.reason, v.lost = bad, reasonLost, true
+		v.Quality, v.Reason, v.Lost = bad, models.ReasonComm, true
 		return true
 	})
 	if got := p.live(1); got != "6 0" || asked != 2 {
@@ -424,6 +413,38 @@ func TestWhatIsLostStaysLost(t *testing.T) {
 	}
 	if got := p.live(1); got != "5 1 stale" {
 		t.Errorf("the live value is %q", got)
+	}
+}
+
+// A value its device had already lost is not the gateway's to give back: the
+// gateway that returns says nothing about the device.
+func TestAValueLostByItsDeviceStaysLost(t *testing.T) {
+	p := newPlant(t)
+	p.value(1, "level", 5, 0, 0).value(1, "level", 5, 10, 2).settled()
+	own := fmt.Sprintf(`{"v":5,"ts":%d,"q":2,"qr":"comm_failure","tag_id":1}`, p.at(10).UnixMilli())
+	if err := p.r.Set(livevalue.Key(1), own, 0); err != nil {
+		t.Fatal(err)
+	}
+	p.say("sys/health/1/1", []byte("offline"), false).settled()
+	if _, err := p.s.resumeValues(linkKey{1, 1}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := p.r.Get(livevalue.Key(1)); err != nil || got != own {
+		t.Errorf("the live value is %s (%v)", got, err)
+	}
+}
+
+// What a device recorded by itself and sends late goes in the history at its
+// own time, and is not what the plant does now.
+func TestWhatADeviceRecordedByItself(t *testing.T) {
+	p := newPlant(t)
+	p.value(1, "level", 5, 100, 0).settled()
+	was := p.s.base.lastHeard(1)
+	late := fmt.Sprintf(`{"tag_id":1,"v":3,"ts":%d,"q":0,"past":true}`, p.at(50).UnixMilli())
+	p.say("uns/1/plant/line/_default/plc/level", []byte(late), false).settled()
+	p.rows("a past change", 1, "50:3(0,mqtt) 100:5(0,mqtt)")
+	if now := p.s.base.lastHeard(1); now != was {
+		t.Errorf("last heard %+v, was %+v", now, was)
 	}
 }
 

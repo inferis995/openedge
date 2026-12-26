@@ -117,4 +117,18 @@ func TestRecorderKeepsChangesOnly(t *testing.T) {
 	if rw, keep := r2.decide(s, false); !keep || rw.prev == nil || *rw.prev != "1" {
 		t.Fatalf("device-stamped change: %v %+v", keep, rw)
 	}
+	// What a device recorded while nobody listened is a fact of its own: the
+	// next change is still compared with the state of now.
+	s, _ = ParsePayload([]byte(`{"tag_id":7,"v":1,"sts":1797069600000001,"past":true}`), t0)
+	if rw, keep := r2.decide(s, false); !keep || rw.prev != nil {
+		t.Fatalf("a change of before: %v %+v", keep, rw)
+	}
+	s, _ = ParsePayload([]byte(`{"tag_id":7,"v":0,"sts":1797069600200000}`), t0)
+	if _, keep := r2.decide(s, false); keep {
+		t.Fatal("the state of now, repeated")
+	}
+	s, _ = ParsePayload([]byte(`{"tag_id":7,"v":1,"sts":1797069600300000}`), t0)
+	if rw, keep := r2.decide(s, false); !keep || *rw.prev != "0" {
+		t.Fatalf("a change after one of before: %v %+v", keep, rw)
+	}
 }

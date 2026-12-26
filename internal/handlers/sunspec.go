@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -14,7 +15,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/sunspec"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // SunSpecHandler serves a Modbus gateway's SunSpec device (renewables):
@@ -127,7 +131,7 @@ func (h *SunSpecHandler) Models(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the models"})
 		return
 	}
-	models := []SunSpecModel{}
+	found := []SunSpecModel{}
 	for i := range chain {
 		m := SunSpecModel{ID: chain[i].ID, Address: chain[i].Address, Length: chain[i].Length, Points: []sunspec.Value{}}
 		if def, ok := sunspec.Model(chain[i].ID); ok {
@@ -143,28 +147,28 @@ func (h *SunSpecHandler) Models(c *gin.Context) {
 				}
 			}
 		}
-		models = append(models, m)
+		found = append(found, m)
 	}
-	c.JSON(http.StatusOK, gin.H{"discovery": discovery, "device": sunspec.Summarize(chain), "models": models})
+	c.JSON(http.StatusOK, gin.H{"discovery": discovery, "device": sunspec.Summarize(chain), "models": found})
 }
 
 // SunSpecImportRequest: whole models (their monitoring points) and/or
 // single points ({model, point}); every one becomes a Modbus tag.
 type SunSpecImportRequest struct {
-	Models []int `json:"models"`
-	Points []struct {
-		Model int    `json:"model"`
-		Point string `json:"point"`
-		Name  string `json:"name"`
-	} `json:"points"`
-	Prefix    string `json:"prefix"`
-	Historize *bool  `json:"historize"`
+	Models    []int          `json:"models"`
+	Points    []sunspecPoint `json:"points"`
+	Prefix    string         `json:"prefix"`
+	Historize *bool          `json:"historize"`
+}
+
+type sunspecPoint struct {
+	Model int    `json:"model"`
+	Point string `json:"point"`
+	Name  string `json:"name"`
 }
 
 // Import makes the tags, each with its scale factor as scaling.
 // POST /api/gateways/:id/sunspec/import.
-//
-//nolint:gocyclo // models and points, each refused with its reason
 func (h *SunSpecHandler) Import(c *gin.Context) {
 	gw, ok := h.gateway(c)
 	if !ok {
@@ -181,7 +185,7 @@ func (h *SunSpecHandler) Import(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	var zeroBased bool
-	if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(zero_based, true) FROM gateways WHERE id = $1`, gw).Scan(&zeroBased); err != nil {
+	if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(zero_based, false) FROM gateways WHERE id = $1`, gw).Scan(&zeroBased); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the gateway"})
 		return
 	}
@@ -190,106 +194,102 @@ func (h *SunSpecHandler) Import(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "no SunSpec model found yet: run the discovery first"})
 		return
 	}
-	values := map[int]map[string]sunspec.Value{}
-	for i := range chain {
-		vals, derr := sunspec.Decode(&chain[i])
-		if derr != nil {
+	tags, skipped, errs := sunspecTags(&req, chain, zeroBased)
+
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		tagError(c, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	user, _ := middleware.GetUsername(c)
+	if err := tagstore.As(ctx, tx, user, changeSource(c)); err != nil {
+		tagError(c, err)
+		return
+	}
+	created := 0
+	for i := range tags {
+		t := &tags[i]
+		t.GatewayID = gw
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tags WHERE gateway_id = $1 AND code = $2)`, gw, t.Code).Scan(&exists); err != nil {
+			tagError(c, err)
+			return
+		}
+		if exists {
+			skipped++
 			continue
 		}
-		if values[chain[i].ID] == nil { // the first model of an ID (a device with two meters: the first)
-			values[chain[i].ID] = map[string]sunspec.Value{}
-			for k := range vals {
-				values[chain[i].ID][vals[k].Point] = vals[k]
-			}
+		var invalid tagstore.InvalidError
+		if err := tagstore.Insert(ctx, tx, t); errors.As(err, &invalid) {
+			errs = append(errs, fmt.Sprintf("%s: %v", t.Alias, invalid))
+			continue
+		} else if err != nil {
+			tagError(c, err)
+			return
+		}
+		created++
+	}
+	if err := tx.Commit(); err != nil {
+		tagError(c, err)
+		return
+	}
+	if created > 0 && h.mqtt != nil {
+		if err := h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload"); err != nil {
+			log.Printf("[SUNSPEC] tags saved, but gateway %d was not told to reload: %v", gw, err)
 		}
 	}
-	type want struct {
-		model int
-		point string
-		name  string
+	c.JSON(http.StatusOK, gin.H{"created": created, "skipped": skipped, "errors": errs})
+}
+
+// sunspecTags are the tags of the points asked for: skipped counts those the
+// device does not have, and those that make no tag.
+func sunspecTags(req *SunSpecImportRequest, chain []sunspec.Found, zeroBased bool) (tags []models.Tag, skipped int, errs []string) {
+	errs = []string{}
+	values := map[int]map[string]sunspec.Value{}
+	for i := range chain {
+		id := chain[i].ID
+		vals, err := sunspec.Decode(&chain[i])
+		if err != nil || values[id] != nil { // of a device with two meters, the first
+			continue
+		}
+		values[id] = map[string]sunspec.Value{}
+		for k := range vals {
+			values[id][vals[k].Point] = vals[k]
+		}
 	}
-	var wants []want
-	var errs []string
+	var points []sunspecPoint
 	for _, m := range req.Models {
-		pts, known := sunspec.MonitoringPoints[m]
+		names, known := sunspec.MonitoringPoints[m]
 		if !known || values[m] == nil {
 			errs = append(errs, fmt.Sprintf("model %d: not found on the device, or not one with monitoring points", m))
 			continue
 		}
-		for _, p := range pts {
-			wants = append(wants, want{model: m, point: p})
+		for _, name := range names {
+			points = append(points, sunspecPoint{Model: m, Point: name})
 		}
-	}
-	for _, p := range req.Points {
-		wants = append(wants, want{model: p.Model, point: p.Point, name: strings.TrimSpace(p.Name)})
 	}
 	prefix := strings.TrimSpace(req.Prefix)
 	if prefix == "" {
 		prefix = "sunspec"
 	}
-	created, skipped := 0, 0
 	historize := req.Historize == nil || *req.Historize
-	for _, w := range wants {
-		v, found := values[w.model][w.point]
+	for _, p := range append(points, req.Points...) {
+		v, found := values[p.Model][p.Point]
 		if !found {
-			errs = append(errs, fmt.Sprintf("model %d has no point %s", w.model, w.point))
+			errs = append(errs, fmt.Sprintf("model %d has no point %s", p.Model, p.Point))
 			continue
 		}
-		if !v.Implemented {
+		t, ok := sunspec.TagFor(&v, zeroBased)
+		if !ok || !v.Implemented {
 			skipped++
 			continue
 		}
-		code, dataType, factor, ok := sunspec.TagFor(&v, zeroBased)
-		if !ok {
-			skipped++
-			continue
+		if t.Alias = strings.TrimSpace(p.Name); t.Alias == "" {
+			t.Alias = fmt.Sprintf("%s_%d_%s", prefix, p.Model, strings.ToLower(v.Point))
 		}
-		name := w.name
-		if name == "" {
-			name = fmt.Sprintf("%s_%d_%s", prefix, w.model, strings.ToLower(v.Point))
-		}
-		made, err := h.insertTag(ctx, gw, code, name, dataType, v.Units, factor, historize)
-		if err != nil {
-			log.Printf("[SUNSPEC] import %s: %v", name, err)
-			errs = append(errs, fmt.Sprintf("%s: %v", name, err))
-			continue
-		}
-		if made {
-			created++
-		} else {
-			skipped++
-		}
+		t.Historize = historize
+		tags = append(tags, t)
 	}
-	if created > 0 && h.mqtt != nil {
-		_ = h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload")
-	}
-	if errs == nil {
-		errs = []string{}
-	}
-	c.JSON(http.StatusOK, gin.H{"created": created, "skipped": skipped, "errors": errs})
-}
-
-// insertTag makes one tag unless its code is on the gateway already; a
-// scale factor other than 1 becomes the tag's linear scaling (raw 0→0,
-// 1→factor), so the value is in the point's units.
-func (h *SunSpecHandler) insertTag(ctx context.Context, gw int, code, alias, dataType, unit string, factor float64,
-	historize bool) (bool, error) {
-	var exists bool
-	if err := h.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tags WHERE gateway_id = $1 AND code = $2)`, gw, code).
-		Scan(&exists); err != nil || exists {
-		return false, err
-	}
-	scaled := factor != 1
-	euMax := factor
-	decimals := 2
-	if factor < 1 {
-		decimals = int(math.Min(6, math.Ceil(-math.Log10(factor))))
-	}
-	_, err := h.db.ExecContext(ctx, `
-		INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order, scaling_enabled, scaling_raw_min,
-			scaling_raw_max, scaling_eu_min, scaling_eu_max, scaling_clamp, eu_unit, eu_decimals)
-		VALUES ($1, $2, $3, $4, $5, COALESCE((SELECT max(sort_order) FROM tags WHERE gateway_id = $1), 0) + 1,
-			$6, 0, 1, 0, $7, false, $8, $9)`,
-		gw, code, alias, dataType, historize, scaled, euMax, unit, decimals)
-	return err == nil, err
+	return tags, skipped, errs
 }

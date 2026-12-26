@@ -386,7 +386,9 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 
 **Driver inclusi automaticamente** (nessun file extra necessario):
 Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** · **M-Bus** · **SNMP** · **EtherNet/IP** · **wM-Bus** · **IEC 60870-5-104** · **DNP3** — tutti buildati con `make start`.
-Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
+Il driver-manager li avvia quando crei un gateway, un container per gateway. Connessione,
+indirizzi e collaudo: "Commissioning: gateway e tag". Qui sotto, quello che riguarda
+l'installazione e le particolarità di ogni protocollo.
 
 **BACnet/IP**: il container del driver usa la rete dell'host (deve sentire i broadcast
 Who-Is/I-Am sulla porta UDP 47808 della LAN dell'edificio) e raggiunge Postgres e il broker
@@ -404,7 +406,7 @@ suoi Trend Log che registrano i punti dei tag e mette in `tag_history` (source `
 valori del buco, con il loro orario. Il fuso orario del controllore deve coincidere con quello del
 container (`TZ`). Esito: `openedge gateways bacnet trendlogs <gw>`.
 
-**KNX/IP**: tunnelling verso un'interfaccia KNX/IP (`gateway_ip`, porta 3671) o `"mode":"routing"` sul
+**KNX/IP**: tunnelling verso un'interfaccia KNX/IP (`host`, porta 3671) o `"mode":"routing"` sul
 multicast 224.0.23.12 di un router KNX/IP (`individual_address` del driver, default 15.15.250). Il container
 usa la rete dell'host come BACnet (`"network_mode":"bridge"` per restare sulla rete Docker, con `route_back`
 se l'interfaccia è dietro NAT). Codice tag = `indirizzo:DPT`, es. `1/1/1:9.001`; con indirizzo di comando
@@ -412,7 +414,7 @@ diverso dallo stato `1/2/1:1.001>1/2/0`. Indirizzi da ETS (Indirizzi di gruppo �
 UI → Gateway → "Indirizzi di gruppo", o `openedge gateways knx import <gw> export.xml`. Monitor del bus
 (`openedge gateways knx seen <gw>`) per gli indirizzi non presenti nell'export. Al massimo
 `telegrams_per_s` (default 20) telegrammi al secondo; comandi spenti finché `writes_enabled: true`.
-DPT supportati: 1, 5, 6, 7, 8, 9, 12, 13, 14, 17, 20.
+DPT supportati: 1-3, 5-14, 16-22, 29, 232.
 
 **Alta disponibilità (attivo/standby)**: due server, il Postgres dello standby replica in streaming
 quello dell'attivo (`docker-compose.ha.yml`, `OPENEDGE_HA_MODE=replica`, `OPENEDGE_NODE_NAME`,
@@ -427,8 +429,9 @@ avvia uno stack nativo e misura storico, ritardo, latenza e CPU.
 **M-Bus**: contatori di calore, acqua, gas ed energia su bus M-Bus cablato, tramite convertitore di livello
 seriale-su-TCP (`host`, `port` 10001) o porta seriale del box (`"transport":"serial"`, `device`
 `/dev/ttyUSB0`: il driver-manager la passa al container). `baud` 2400 di default, `timeout_ms` 1000.
-Codice tag = `contatore/record`: `5/0` (indirizzo primario 5, record 0) o `12345678/0` (indirizzo
-secondario a 8 cifre, per i contatori lasciati all'indirizzo 0). Scansione dal pannello "Contatori" o
+Codice tag = `contatore/dato`: il contatore è l'indirizzo primario (`5`) o le 8 cifre di quello
+secondario (`12345678`, per i contatori lasciati all'indirizzo 0), il dato è la sua intestazione DIF/VIF
+(`5/0413`) o il suo posto nella risposta (`5/0`). L'intestazione è più sicura: non dipende dall'ordine. Scansione dal pannello "Contatori" o
 `openedge gateways mbus scan <gw> --wait`, poi `openedge gateways mbus import <gw> --meter 5`. Unità
 normalizzate: kWh, MJ, m³, W, m³/h, °C, K, bar, h. Ciclo di scansione minimo 10 s; per i contatori a
 batteria 15 minuti o più. Sola lettura: nessun comando.
@@ -444,15 +447,16 @@ riavvii diventano allarmi su tag `trap:<regola>/<istanza>`; regole proprie in `t
 `writes_enabled: true`. Guida: docs/drivers/DRIVERS.md.
 
 **EtherNet/IP** (Rockwell ControlLogix/CompactLogix e dispositivi CIP): `host`, `port` 44818, `path` "1,0"
-(backplane, slot; vuoto per una 5380 sulla porta integrata, Micro800, inverter). Codice tag = nome simbolico:
-`Motor_Speed`, `Program:Main.Ricetta.Passi[3].Temp`, `Stato.5` (bit), `:SINT`/`:LREAL`/`:STRING` se serve;
-attributi CIP `@1/1/7`. Letture a pacchetti (Multiple Service Packet) su una connessione (Forward Open).
+(backplane, slot; vuoto per Micro800, inverter e ogni dispositivo che non sta in un rack). Codice tag = nome
+simbolico: `Motor_Speed`, `Program:Main.Ricetta.Passi[3].Temp`, `Stato.5` (bit); attributi CIP con il loro tipo,
+`@1/1/7:SHORT_STRING`. Letture a pacchetti (Multiple Service Packet) su una connessione (Forward Open).
 Lista tag dal pannello "Tag" o `openedge gateways enip upload <gw> --wait`, poi
 `openedge gateways enip import <gw> --tag Motor`. Scritture solo con `writes_enabled: true`.
 
 **Wireless M-Bus** (contatori radio): chiavetta IMST iM871A sulla porta USB del box (`device` `/dev/ttyUSB0`:
 il driver-manager la passa al container) o dietro un server seriale-TCP (`"transport":"tcp"`, `host`, `port`);
-`mode` T1 (default), C1, S1. Codice tag = `contatore/record`, es. `12345678/0`. I contatori cifrati (AES-128 modo 5
+`mode` T1 (default), C1, S1. Codice tag = `contatore/dato`, es. `12345678/0C13` (intestazione DIF/VIF).
+`stale_after_s` sempre: è l'unico modo di accorgersi di un contatore che non trasmette più. I contatori cifrati (AES-128 modo 5
 o ELL) hanno bisogno della chiave del fornitore: pannello "Contatori" o
 `openedge gateways wmbus key <gw> 12345678 <32 cifre hex>`; serve `ENCRYPTION_KEY` sul server (409 altrimenti),
 la chiave è conservata cifrata e non viene mai mostrata. Sola lettura.
@@ -490,7 +494,8 @@ dell'amministratore. Gli edge usano sempre il loro login locale.
 
 **Permessi dei driver**: ogni driver entra nel database con un ruolo suo
 (`<database>_openedge_driver`, creato da `driver-manager` con una password ricavata da quella del server:
-niente da configurare), che non vede utenti, password né token; gira senza root, senza privilegi Linux e
+niente da configurare), che non vede utenti, password né token; dei segreti cifrati apre solo quelli del
+suo gateway (`GATEWAY_KEY`, ricavata da `ENCRYPTION_KEY`, che resta sul server); gira senza root, senza privilegi Linux e
 con il disco in sola lettura. Se nel log di `driver-manager` compare "the drivers use the server's own
 database login", il ruolo del server non può creare ruoli: dargli `CREATEROLE` (o
 `DRIVER_DB_CREDENTIALS=platform`). Per un driver scritto da altri: può scrivere solo in
@@ -503,8 +508,8 @@ database login", il ruolo del server non può creare ruoli: dargli `CREATEROLE` 
 - Con Sign/SignAndEncrypt o `Certificate` il gateway usa un **certificato client** creato una volta e salvato nel DB
   (`opcua_client_identities`). Il server deve fidarsene: scaricalo con
   `GET /api/gateways/{id}/opcua-certificate?format=der` (UI: "Scarica certificato") e importalo nella trust list del
-  server, oppure accettalo dalla lista dei rifiutati dopo il primo tentativo. `cert_file`/`key_file` sostituiscono il
-  certificato generato.
+  server, oppure accettalo dalla lista dei rifiutati dopo il primo tentativo. `tls_cert`/`tls_private_key` (in PEM)
+  sostituiscono il certificato generato.
 - Se il server non offre la combinazione scelta, il driver lo dice nei log con l'elenco degli endpoint disponibili
   (non ripiega su None).
 - **Certificato del server**: alla prima connessione firmata/cifrata il gateway memorizza l'impronta del certificato
@@ -574,9 +579,11 @@ POSTGRES_USER=industrial_user
 PUBLIC_HOST=app.tuazienda.com     # dominio o IP
 ACME_EMAIL=tua@email.com          # solo VPS/Coolify
 
-# Cifra i segreti nel DB (connettori ERP, OIDC, chiavi OPC UA, wM-Bus, push).
+# Cifra i segreti nel DB (password degli apparecchi nei gateway, connettori ERP,
+# OIDC, chiavi OPC UA, wM-Bus, push).
 # Senza, il salvataggio di un segreto risponde 409. Generala una volta e non
-# cambiarla: i segreti già salvati non si leggerebbero più.
+# cambiarla: i segreti già salvati non si leggerebbero più, e i gateway con una
+# password andrebbero in errore finché non la si riscrive.
 ENCRYPTION_KEY=<openssl rand -hex 16>
 
 # Admin iniziale (default: admin123 — cambia dopo il primo login)
@@ -802,7 +809,7 @@ a ogni richiesta: tag, valori dal vivo, storico, allarmi, sinottici, ricette,
 comandi, notifiche, i3X e agenti MCP. Restano comuni i documenti
 dell'organizzazione (ordini, manutenzione, qualità, turni, registri); ciò che
 riguarda l'organizzazione intera (utenti, rapporti, regole, inventario,
-esportazioni, MQTT del browser) risponde `403` con codice `plant_scope`: non è
+MQTT del browser) risponde `403` con codice `plant_scope`: non è
 un guasto. Un sito o un'area che è l'unico limite di qualcuno non si elimina
 (`409`, dice di chi). Per clienti diversi usa organizzazioni diverse, non aree.
 Tabella completa: `docs/getting-started/ROLES_AND_ONBOARDING.md`.
@@ -1136,6 +1143,147 @@ push → Attiva, poi **Invia una prova**.
 
 ---
 
+## Commissioning: gateway e tag
+
+Con la CLI o con i tool MCP (tra parentesi) si fa tutto quello che si fa dalle pagine
+Gateway e Tag. Una configurazione sbagliata viene rifiutata quando si salva, con parole che
+dicono come correggerla: leggile, non riprovare a caso.
+
+Prima di cominciare chiedi: protocollo, indirizzo del dispositivo, l'elenco dei punti (o se
+il dispositivo sa darlo), ogni quanto servono i valori, quali punti si comandano e da chi.
+
+### 1. Il gateway
+
+Un gateway è un dispositivo, un bus o un broker.
+
+```bash
+openedge gateways create --area 3 --name PLC1 --driver S7 --host 192.168.1.20 --config '{"rack":0,"slot":1}'
+openedge gateways test 1             # (test_gateway) il server prova a raggiungere il dispositivo
+openedge gateways diagnostics 1      # (get_gateway) che cosa dice il driver, dopo qualche secondo
+```
+
+| Driver | Connessione (`--config`) | Indirizzo di un tag | Pagina |
+|---|---|---|---|
+| `S7` | `{"host":"192.168.1.20","rack":0,"slot":1}` | `DB10.DBD4`, `DB10.DBX0.3`, `M10.0`, `IW64` | docs/drivers/S7.md |
+| `MODBUS_TCP` | `{"host":"192.168.1.10","slave_id":1}`; seriale: `{"transport":"rtu","device":"/dev/ttyUSB0","baud_rate":9600}` | `40001`, `HR40070`, `40010.3` (bit), `3/40001` (unità 3) | docs/drivers/MODBUS.md |
+| `OPC_UA` | `{"endpoint":"opc.tcp://192.168.1.30:4840","security_mode":"SignAndEncrypt","auth_mode":"Username","username":"u","password":"p"}` | `ns=2;s=Linea1.Temp` | docs/drivers/OPCUA.md |
+| `ETHERNET_IP` | `{"host":"192.168.1.50","path":"1,0"}` | `Motor_Speed`, `Program:Main.Passi[3].Temp` | docs/drivers/DRIVERS.md |
+| `MQTT` | `{"host":"broker.example.com","username":"u","password":"p"}`; senza `host` è il broker della piattaforma | il topic intero, più `json_path` | docs/drivers/MQTT.md |
+| `REDIS` | `{"host":"192.168.1.60","db":0}` | `linea1:temp`, `linea1#temp` (campo di un hash) | docs/drivers/REDIS.md |
+| `LORAWAN` | `{"server_type":"chirpstack","host":"192.168.1.70","application_id":"12"}` | `cella-1/temperature`, `cella-1/@rssi` | docs/drivers/LORAWAN.md |
+| `BACNET_IP` | `{"cov_enabled":true}` | `1001/AI:3` | docs/modules/BUILDINGS.md |
+| `KNX_IP` | `{"host":"192.168.1.90"}` | `1/2/3:9.001`, `1/2/1:1.001>1/2/0` | docs/modules/BUILDINGS.md |
+| `MBUS` | `{"host":"192.168.1.35","port":10001}` | `5/0413`, `12345678/0413` | docs/modules/BUILDINGS.md |
+| `WMBUS` | `{"device":"/dev/ttyUSB0","mode":"T1","stale_after_s":900}` | `12345678/0C13` | docs/drivers/DRIVERS.md |
+| `SNMP` | `{"host":"192.168.1.40","version":"2c","community":"public"}` | `1.3.6.1.2.1.33.1.2.5.0*0.1` | docs/drivers/DRIVERS.md |
+| `IEC_104` | `{"host":"192.168.1.80","common_address":1}` | `1/1001:sp`, `1/1001:sp>5002` | docs/drivers/DRIVERS.md |
+| `DNP3` | `{"host":"192.168.1.81","master_address":1,"outstation_address":10}` | `30/5`, `1/0>12/0` | docs/drivers/DRIVERS.md |
+
+Ogni cosa ha un nome solo, uguale per tutti: `host`, `port`, `username`, `password`, `tls`
+(`endpoint` per OPC UA, `device` per una porta seriale). La pagina del driver ha tutte le
+chiavi e quello che va preparato **sul dispositivo** (PUT/GET e blocchi non ottimizzati su
+S7-1200/1500, certificato da accettare su OPC UA, permessi sul broker): è la causa più comune
+di un gateway che non legge, quindi dillo prima.
+
+`--host`, `--port`, `--stale-after-s`, `--simulation` e `--backup` hanno la loro opzione; il
+resto va in `--config`. Le password rilette sono `********`: rimandate così restano com'erano.
+
+Chiavi che valgono per ogni driver:
+
+| Chiave | A che cosa serve |
+|---|---|
+| `stale_after_s` | Dopo quanti secondi di silenzio un valore non è più buono (`stale`). Dove è il dispositivo a parlare (MQTT, LoRaWAN, KNX, wireless M-Bus, BACnet COV) senza questo nessuno si accorge di un sensore muto. Regola: due invii persi più un margine (un logger ogni 8 ore: 61200). Si può mettere anche su un tag |
+| `simulation` | `true`: nessun dispositivo, valori plausibili nel campo di ogni tag, marcati `simulated`. Per preparare pagine e allarmi e per la formazione. **Va tolta prima di andare in produzione** |
+| `backup` | Che cosa cambia sul secondo dispositivo di una coppia ridondata: `{"host":"10.0.0.2"}`. Se quello in uso tace per 10 secondi si passa all'altro |
+
+**Dieci macchine uguali**: si fa bene la prima, tag e allarmi compresi, e si copia
+(`copy_gateway`). Si dice solo che cosa cambia; o si copia tutto o niente.
+
+```bash
+openedge gateways copy 1 --name "Pompa 2" --set host=192.168.1.21 --names P01=P02 --addresses DB10.=DB11.
+```
+
+Un gateway si sposta in un'altra area della stessa organizzazione con
+`openedge gateways set 1 --area 5` (`update_gateway` con `area_id`): tag, storico e allarmi
+restano, i topic dei valori cambiano. Chi li legge dal broker va avvisato prima.
+
+### 2. I tag
+
+La strada giusta dipende da quanti sono e da che cosa sa dire il dispositivo:
+
+- **Il dispositivo dà l'elenco.** OPC UA: `openedge gateways browse 5` (`browse_opcua_nodes`).
+  Gli altri cercano e creano i tag da soli: `openedge gateways bacnet|knx|mbus|wmbus|snmp|enip|telecontrol|lorawan --help`,
+  `openedge utility sunspec`.
+- **Tanti, da un elenco del cliente.** Un foglio CSV o Excel:
+
+  ```bash
+  openedge tags export 1 --template --out tag.csv   # (get_tag_sheet) intestazioni e quattro esempi per quel driver
+  openedge tags import 1 tag.csv                    # (import_tags) anteprima: che cosa farà ogni riga
+  openedge tags import 1 tag.csv --apply            # tutto o niente
+  ```
+
+  Bastano Nome, Indirizzo e Tipo; ogni altra impostazione ha la sua colonna, in italiano o in
+  inglese. Una colonna che manca non cambia nulla: `tags export` senza `--template` dà i tag che
+  ci sono già, da correggere e reimportare. Mostra l'anteprima alla persona prima di `--apply`.
+- **Uno.**
+
+  ```bash
+  openedge tags create --gateway 1 --alias Pressione --code DB10.DBW4 --data-type INT \
+    --scaling-enabled --scaling-raw-max 27648 --scaling-eu-max 10 --eu-unit bar \
+    --raw-fault-low -4864 --raw-fault-high 32511 --historize --write-access none
+  ```
+
+- **Lo stesso cambiamento su molti** (`update_tags`): `openedge tags set $(openedge tags list --gateway 1 --ids) --scan-rate-ms 500`.
+  Tutti o nessuno.
+
+Che cosa decidere per ogni punto (docs/modules/TAGS.md, docs/reference/EU_SCALING.md):
+
+| Impostazione | Domanda |
+|---|---|
+| `data_type` | Il tipo **sul dispositivo**. Un INT con conversione ha comunque i decimali |
+| `scaling_*`, `eu_unit`, `eu_decimals` | Il dispositivo dà conteggi o già l'unità? `linear`, `sqrt` (portata da differenza di pressione), `table` (serbatoio o sensore con la sua taratura) |
+| `raw_fault_low`, `raw_fault_high` | Che cosa legge con il filo staccato? Oltre quei limiti il valore è cattivo invece di sembrare molto basso |
+| `value_labels` | Uno stato? I suoi testi: `'0=Fermo;1=In marcia;2=Guasto'` |
+| `scan_rate_ms` | Più lento o più veloce del gateway (da 50 ms a un giorno)? Vuoto: come il gateway |
+| `write_access`, `write_min`, `write_max` | Si comanda? `none` per le misure, `operate` per chi ha il permesso di scrittura, `admin` solo per gli amministratori; ed entro quali limiti |
+| `historize`, `historize_mode`, `historize_deadband` | Serve nel tempo? Ogni cambiamento (`change`), ogni lettura (`all`) o un valore per intervallo (`interval`) |
+
+Gli allarmi di un tag: `openedge tags alarms 12 --set '[...]'` (`set_tag_alarms`).
+
+### 3. Le scritture
+
+Leggere non basta per comandare. Per BACnet, KNX, SNMP, EtherNet/IP, IEC 104 e DNP3 le
+scritture sono spente finché la connessione ha `"writes_enabled": true`; per tutti conta
+`write_access` del tag. Prova ogni comando una volta, con qualcuno davanti alla macchina:
+`openedge tags write` dice se il dispositivo ha il valore riletto.
+
+### 4. Prima di andare in produzione
+
+1. `openedge gateways list`: tutti `online`, nessuno `simulated`, tutti i tag buoni.
+2. `openedge tags values --not-good`: vuoto, o ogni riga ha una spiegazione. `config_error` si
+   corregge sul tag, non passa da solo. I motivi: skill `openedge`, sezione 4.
+3. `openedge gateways diagnostics <id>`: nessuna lettura saltata. Se ce ne sono, il tempo di
+   lettura è più corto di quanto il dispositivo regge: alzare `scan_rate_ms` ai valori lenti.
+4. `openedge tags list --forced`: nessun valore forzato rimasto dalle prove.
+5. Confrontare qualche valore, uno per tipo di conversione, con il display della macchina: la
+   scala sbagliata di dieci volte si vede solo così.
+6. Staccare un sensore, dove si può: il tag deve diventare cattivo, non andare a zero.
+7. Dove parla il dispositivo, `stale_after_s` impostato.
+8. Ogni comando provato; `write_access` a `none` o `admin` dove non deve scrivere un operatore.
+9. Per una coppia ridondata: spegnere il primo e vedere `device: backup` nella diagnostica.
+
+Poi docs/deploy/GO-LIVE.md per il resto dell'installazione.
+
+### 5. Dopo
+
+- Spegnere e riaccendere senza perdere niente: `openedge gateways disable|enable`, `openedge tags disable|enable`.
+- Cancellare un gateway cancella i suoi tag e il loro storico: vuole `--force`, e il sì di una persona.
+- Chi ha cambiato un tag e com'era prima: `openedge tags revisions 12`, `openedge tags restore 12 3`.
+- La stessa chiave su molti gateway: `openedge gateways configure --site 1 --driver MQTT --set '{"stale_after_s":86400}'`,
+  poi `--apply`.
+
+---
+
 ## Data logger MQTT con payload binari (decoder, MiDo)
 
 Per dispositivi che non mandano JSON — frame binari/base64/hex, più letture in
@@ -1152,19 +1300,18 @@ openedge decoders test --preset mido --payload-file msg.txt --topic '<topic>'
 Gateway (broker esterno + preset + storico):
 
 ```bash
-openedge gateways create --area <id> --name "MiDo Cariati" --driver MQTT --config '{
-  "broker_host":"broker.example.com","broker_port":1883,
-  "broker_username":"<user>","broker_password":"<pass>",
-  "broker_client_id":"openedge-<org>-<area>",
-  "decoder_preset":"mido","stale_after_minutes":1440,"alarms_on_history":true}'
+openedge gateways create --area <id> --name "MiDo Cariati" --driver MQTT \
+  --host broker.example.com --stale-after-s 86400 --config '{
+  "username":"<user>","password":"<pass>","client_id":"openedge-<org>-<area>",
+  "decoder_preset":"mido","alarms_on_history":true}'
 ```
 
 | Chiave | Effetto |
 |---|---|
 | `decoder_preset` / `decoder_script` | Come leggere il payload. Validati al salvataggio. |
-| `stale_after_minutes` | Minuti senza dati prima che i tag diventino "non aggiornati". Mettilo ben sopra l'intervallo di invio, così un invio saltato non fa scattare nulla (invio ogni 4–6 h → 1440, un giorno). 0/assente con decoder = nessun controllo. |
+| `stale_after_s` | Secondi senza dati prima che i tag non siano più buoni (`stale`). Mettilo ben sopra l'intervallo di invio, così un invio saltato non fa scattare nulla (invio ogni 4-6 h: 86400, un giorno). Assente: nessun controllo. |
 | `alarms_on_history` | Allarmi valutati su tutte le letture del pacchetto con i loro orari; notificato solo ciò che è ancora attivo all'ultima lettura (o la fine di uno già notificato). |
-| `broker_client_id` | Unico per gateway: due client con lo stesso id si scollegano a vicenda. |
+| `client_id` | Il nome con cui il broker riconosce il driver e gli tiene i messaggi. Unico: due client con lo stesso nome si scollegano a vicenda. Senza, ne ha già uno suo. |
 
 Tag: più tag sullo **stesso topic**, distinti dal **percorso JSON** (il campo
 della lettura decodificata). Importali da foglio:
@@ -1398,18 +1545,37 @@ docs/adr/0002-sparkplug-on-every-driver.md.
 
 ## Troubleshooting
 
+### Tag non buoni o valori fermi
+
+```bash
+openedge gateways diagnostics <id>       # stato, errore, tag con problemi e motivo
+openedge tags values --not-good          # di tutta l'organizzazione
+```
+
+Il motivo dice da dove si comincia:
+
+- `comm_failure` su tutti i tag di un gateway → rete, alimentazione, `host` e `port`. L'errore del
+  driver è nella diagnostica.
+- `config_error` → l'indirizzo o il tipo di quel tag. Resta così finché non lo correggi.
+- `device_error` → il dispositivo risponde e rifiuta: permessi, nodo o tag non leggibile. Le sue
+  parole sono in `message`.
+- `stale` → il dispositivo tace, o `stale_after_s` è più corto del suo ritmo di invio.
+- `no_data` → non è mai arrivato nulla: topic o indirizzo sbagliato, dispositivo spento.
+- Gateway `offline` → il driver non gira: "Driver non parte", qui sotto.
+
 ### Driver MQTT: niente dati
 
 ```bash
-docker ps --format '{{.Names}}' | grep driver-mqtt
-docker logs --since 1h <container> 2>&1 | grep -iE 'connect|subscrib|BRIDGED|ERROR'
+openedge gateways diagnostics <id>
+docker logs --since 1h driver-mqtt-<id>
 ```
 
-- `not authorized` → credenziali del broker nel gateway.
-- timeout/refused → uscita verso `broker:porta` bloccata (`nc -zv broker 1883`).
-- `ERROR decoding message` → prova quel payload con `openedge decoders test`.
-- nessun `BRIDGED` ma connesso → i topic dei tag non sono quelli su cui il
-  dispositivo pubblica (`mosquitto_sub -t '<prefisso>/#' -v`).
+- `not authorized` → utente e password del broker nel gateway.
+- timeout o refused → l'uscita verso `host:port` è bloccata (`nc -zv <host> 1883`).
+- tag `device_error` con un decoder → prova quel messaggio con `openedge decoders test`.
+- collegato, ma i tag restano in attesa → i topic dei tag non sono quelli su cui il dispositivo
+  pubblica (`mosquitto_sub -t '<prefisso>/#' -v`), o l'utente non può leggerli: alcuni broker
+  accettano la richiesta e non mandano nulla.
 
 ### Container non parte
 
@@ -1426,7 +1592,7 @@ docker compose logs -f postgres        # log DB
 docker images | grep industrial-driver  # verifica immagini presenti
 make start                              # rebuild tutto se mancano immagini
 docker compose logs -f driver-manager  # log driver-manager
-docker logs openedge-driver-5          # log driver specifico (container ID dal DB)
+docker logs driver-s7-5                # log di un driver: driver-<protocollo>-<id del gateway>
 ```
 
 ### Edge offline
@@ -1603,14 +1769,14 @@ openedge logout                         # cancella credenziali (equivale a confi
 openedge orgs list
 openedge sites list --org 1
 openedge areas list --site 2
-openedge gateways list [--org 1]
+openedge gateways list [--area 3]
 
 # Struttura — creazione (ogni create con --json stampa l'oggetto, id incluso)
 openedge orgs create "Cliente Srl"                        # solo global admin
 openedge sites create "Stabilimento" --org 1
 openedge areas create <site-id> "Reparto A"
-openedge gateways create --area 3 --name PLC1 --driver MODBUS_TCP --config '{"ip":"192.168.1.10","port":502}'
-#   --disabled lo crea spento: il driver parte solo quando lo si attiva
+openedge gateways create --area 3 --name PLC1 --driver MODBUS_TCP --host 192.168.1.10
+openedge gateways copy 1 --name PLC2 --set host=192.168.1.11 --names P01=P02
 openedge tags import <gateway-id> foglio.csv [--apply]
 # Edifici grandi: N apparecchiature da un modello di punti (docs/modules/ENGINEERING.md)
 openedge engineering preview --template uta-px --sheet istanze.xlsx      # anteprima
@@ -1633,10 +1799,11 @@ openedge api PUT /api/organizations/3/mfa-required '{"mfa_required":true}'
 
 # Lettura tag
 openedge tags list --gateway 2
-openedge tags get 42
-openedge tags shadows --gateway 2       # digital twin — funziona anche edge offline
+openedge tags get 42                    # valore e configurazione
+openedge tags values --gateway 2        # valori, qualità e motivo
+openedge tags values --not-good
 
-# Scrittura tag (richiede admin o can_write_tags=true)
+# Scrittura tag (richiede admin o can_write_tags=true); esce 0 se il dispositivo ha confermato
 openedge tags write 43 1
 
 # Storico (medie pesate nel tempo; ogni opzione: openedge history query --help)
@@ -1687,7 +1854,7 @@ openedge tags list --gateway 2 --json | jq '.[].alias'
 ```
 
 Dopo il riavvio di Claude Code, i tool OpenEdge appaiono direttamente nella chat
-(`list_gateways`, `get_tag_value`, `list_active_alarms`, ecc.).
+(`list_gateways`, `get_tag_values`, `list_active_alarms`, ecc.).
 
 ### MCP server remoto (per client che non girano su questa macchina)
 
@@ -1786,6 +1953,10 @@ tutti, non solo quel client.
 "Installa OpenEdge on-prem e dai accesso al cliente via Tailscale"
 "Collega 68 data logger MiDo dal broker MQTT del cliente"
 "Importa i tag da questo foglio sul gateway 12"
+"Metti in servizio questo PLC S7-1500: ecco l'elenco dei segnali"
+"Ho altre nove pompe uguali a questa, cambia solo l'indirizzo"
+"Controlla che il gateway 12 sia pronto per andare in produzione"
+"Prepara l'area 4 in simulazione, il quadro arriva fra due settimane"
 "Come configuro la CLI per on-prem con certificato self-signed?"
 "Aggiungi openedge come MCP server in Claude Code"
 

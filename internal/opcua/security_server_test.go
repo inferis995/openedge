@@ -56,6 +56,15 @@ func clientIdentity(t *testing.T) *Identity {
 	return id
 }
 
+func tryConnect(t *testing.T, cfg *Config) error {
+	t.Helper()
+	c, err := Connect(t.Context(), cfg)
+	if err == nil {
+		c.Close()
+	}
+	return err
+}
+
 // Every combination the driver offers connects, reads and writes.
 func TestSecuredConnectionsReadAndWrite(t *testing.T) {
 	endpoint, nodeID := startTestServer(t)
@@ -69,28 +78,31 @@ func TestSecuredConnectionsReadAndWrite(t *testing.T) {
 		{SecurityMode: ModeAuto, AuthMode: "Anonymous"},
 	}
 	for i, cfg := range cases {
-		cfg := cfg
 		t.Run(fmt.Sprintf("%s-%s-%s", cfg.SecurityMode, orDefault(cfg.SecurityPolicy, "x"), cfg.AuthMode), func(t *testing.T) {
 			cfg.Endpoint = endpoint
 			cfg.Timeout = 10 * time.Second
 			if cfg.NeedsIdentity() {
 				cfg.Identity, cfg.ApplicationURI = identity, ApplicationURI("gateway-1")
 			}
-			c := NewClient(cfg)
-			if err := c.Connect(); err != nil {
+			c, err := Connect(t.Context(), &cfg)
+			if err != nil {
 				t.Fatalf("connect: %v", err)
 			}
-			defer c.Disconnect()
-			want := int32(100 + i)
-			if err := c.WriteValue(nodeID.String(), float64(want), "DINT"); err != nil {
-				t.Fatalf("write: %v", err)
-			}
-			v, _, err := c.ReadValue(nodeID.String())
+			defer c.Close()
+			a, err := ParseAddress(nodeID.String())
 			if err != nil {
-				t.Fatalf("read: %v", err)
+				t.Fatal(err)
 			}
-			if fmt.Sprint(v) != fmt.Sprint(want) {
-				t.Errorf("read back %v (%T), want %d", v, v, want)
+			points, err := c.Resolve(t.Context(), []Address{a})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := int32(100 + i)
+			if back, err := c.Write(t.Context(), points[0], float64(want)); err != nil || back.Err != nil {
+				t.Fatalf("write: %+v %v", back, err)
+			}
+			if v, err := c.Read(t.Context(), points, 0); err != nil || v[0].Value != want {
+				t.Errorf("read back %+v %v, want %d", v, err, want)
 			}
 		})
 	}
@@ -100,18 +112,18 @@ func TestSecuredConnectionsReadAndWrite(t *testing.T) {
 // not offer, fails with a reason instead of falling back to None.
 func TestSecurityMisconfigurationIsReported(t *testing.T) {
 	endpoint, _ := startTestServer(t)
-	c := NewClient(Config{Endpoint: endpoint, SecurityMode: ModeSignAndEncrypt, SecurityPolicy: "Basic256Sha256"})
-	if err := c.Connect(); err == nil || !strings.Contains(err.Error(), "client certificate") {
-		t.Errorf("no certificate: %v", err)
-	}
-	c = NewClient(Config{Endpoint: endpoint, SecurityMode: ModeSignAndEncrypt, SecurityPolicy: "Aes256_Sha256_RsaPss",
-		Identity: clientIdentity(t)})
-	if err := c.Connect(); err == nil || !strings.Contains(err.Error(), "offers no endpoint") {
-		t.Errorf("policy not offered: %v", err)
-	}
-	c = NewClient(Config{Endpoint: endpoint, SecurityMode: "Encrypt"})
-	if err := c.Connect(); err == nil || !strings.Contains(err.Error(), "unknown security mode") {
-		t.Errorf("bad mode: %v", err)
+	for _, x := range []struct {
+		cfg Config
+		why string
+	}{
+		{Config{SecurityMode: ModeSignAndEncrypt, SecurityPolicy: "Basic256Sha256"}, "client certificate"},
+		{Config{SecurityMode: ModeSignAndEncrypt, SecurityPolicy: "Aes256_Sha256_RsaPss", Identity: clientIdentity(t)}, "offers no endpoint"},
+		{Config{SecurityMode: "Encrypt"}, "unknown security mode"},
+	} {
+		x.cfg.Endpoint, x.cfg.Timeout = endpoint, 10*time.Second
+		if err := tryConnect(t, &x.cfg); err == nil || !strings.Contains(err.Error(), x.why) {
+			t.Errorf("%v, want an error with %q", err, x.why)
+		}
 	}
 }
 
@@ -139,7 +151,7 @@ func TestServerCertificateIsChecked(t *testing.T) {
 
 	cfg := secured()
 	cfg.ServerThumbprint = "00:11:22"
-	if err := NewClient(cfg).Connect(); err == nil || !strings.Contains(err.Error(), "not trusted") {
+	if err := tryConnect(t, &cfg); err == nil || !strings.Contains(err.Error(), "not trusted") {
 		t.Fatalf("a wrong pinned thumbprint was accepted: %v", err)
 	}
 
@@ -157,25 +169,21 @@ func TestServerCertificateIsChecked(t *testing.T) {
 	}
 	cfg = secured()
 	cfg.TrustServer = tofu
-	c := NewClient(cfg)
-	if err := c.Connect(); err != nil {
+	if err := tryConnect(t, &cfg); err != nil {
 		t.Fatalf("first connection: %v", err)
 	}
-	c.Disconnect()
 	cfg = secured()
 	cfg.ServerThumbprint = trusted // pinning the one seen works too
-	c = NewClient(cfg)
-	if err := c.Connect(); err != nil {
+	if err := tryConnect(t, &cfg); err != nil {
 		t.Fatalf("pinned to the right thumbprint: %v", err)
 	}
-	c.Disconnect()
 
 	// A different server (new certificate) at the same address.
 	other, _ := startTestServer(t)
 	cfg = secured()
 	cfg.Endpoint = other
 	cfg.TrustServer = tofu
-	if err := NewClient(cfg).Connect(); err == nil {
+	if err := tryConnect(t, &cfg); err == nil {
 		t.Fatal("a server with another certificate was trusted")
 	}
 	if len(seen) != 2 || seen[0] == seen[1] {

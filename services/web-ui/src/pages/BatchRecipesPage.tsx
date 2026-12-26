@@ -28,7 +28,7 @@ import { FormulaEditor, MaterialsEditor, ProcedureEditor } from '@/components/ba
 import { FormulaSheet, MaterialsSheet, ProcedureDocument } from '@/components/batch/RecipeDocument';
 import { NumInput } from '@/components/batch/NumInput';
 import { LoadState } from '@/components/batch/LoadState';
-import { problemText, retryUnlessMissing, serverText, typed } from '@/components/batch/text';
+import { problemText, retryUnlessMissing, serverText, unreadable } from '@/components/batch/text';
 import { useCan } from '@/components/batch/useCan';
 import { NewBatchDialog } from '@/pages/BatchesPage';
 import type { StatusTone } from '@/lib/status';
@@ -55,10 +55,10 @@ function RecipeList() {
     const canEdit = useCan('can_manage_recipes');
     const [q, setQ] = useState('');
     const [open, setOpen] = useState(false);
-    const [form, setForm] = useState({ code: '', name: '', product: '', batch_size: '100', uom: 'kg' });
+    const [form, setForm] = useState({ code: '', name: '', product: '', batch_size: 100 as number | null, uom: 'kg' });
     const { data = [], isLoading, error, refetch } = useQuery({ queryKey: ['batch-recipes', q], queryFn: () => batchApi.recipes(q) });
     const create = useMutation({
-        mutationFn: () => batchApi.createRecipe({ ...form, batch_size: Number(form.batch_size) || 1 }),
+        mutationFn: () => batchApi.createRecipe({ ...form, batch_size: form.batch_size || 1 }),
         onSuccess: (r) => {
             qc.invalidateQueries({ queryKey: ['batch-recipes'] });
             showApiSuccess(t('batch.recipes.created', { code: r.recipe.code }));
@@ -115,13 +115,13 @@ function RecipeList() {
                         <Field label={t('batch.recipes.name')}><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
                         <Field label={t('batch.recipes.product')} optional className="sm:col-span-2"><Input value={form.product} onChange={(e) => setForm({ ...form, product: e.target.value })} placeholder={t('batch.recipes.product_hint')} /></Field>
                         <div className="grid grid-cols-[10rem_6rem] gap-4 sm:col-span-2">
-                            <Field label={t('batch.recipes.batch_size')}><Input inputMode="decimal" value={form.batch_size} onChange={(e) => setForm({ ...form, batch_size: typed(e.target.value) })} /></Field>
+                            <Field label={t('batch.recipes.batch_size')}><NumInput value={form.batch_size} onChange={(n) => setForm({ ...form, batch_size: n })} /></Field>
                             <Field label={t('batch.unit_of_measure')}><Input value={form.uom} onChange={(e) => setForm({ ...form, uom: e.target.value })} /></Field>
                         </div>
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-                        <Button disabled={!form.code.trim() || !form.name.trim() || create.isPending} onClick={() => create.mutate()}>{t('batch.recipes.create')}</Button>
+                        <Button disabled={!form.code.trim() || !form.name.trim() || unreadable(form.batch_size) || create.isPending} onClick={() => create.mutate()}>{t('batch.recipes.create')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -229,6 +229,8 @@ function VersionBody({ v, recipeId, version, canEdit, versions, openVersion, onV
         onSuccess: (nv) => { refresh(nv); onVersion(nv.version); },
         onError: (e) => showApiError(e, t('batch.recipes.action_failed')),
     });
+    // A number that cannot be read is marked in its field, and maybe in another tab.
+    const wrong = unreadable(draft);
     const blockerLeave = dirty;
     useEffect(() => {
         if (!blockerLeave) return;
@@ -255,7 +257,7 @@ function VersionBody({ v, recipeId, version, canEdit, versions, openVersion, onV
                 </div>
                 <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
                     {v.status === 'review' && canEdit && <Button variant="outline" disabled={dirty || act.isPending} onClick={() => setActing('reject')}>{t('batch.recipes.action.reject')}</Button>}
-                    {editable && <Button variant={dirty ? 'default' : 'outline'} onClick={() => save.mutate()} disabled={!dirty || save.isPending}>{t('batch.recipes.save')}</Button>}
+                    {editable && <Button variant={dirty ? 'default' : 'outline'} onClick={() => save.mutate()} disabled={!dirty || wrong || save.isPending}>{t('batch.recipes.save')}</Button>}
                     {main && (
                         <Button variant={dirty ? 'outline' : 'default'} disabled={dirty || act.isPending} title={dirty ? t('batch.recipes.save_first') : undefined}
                             onClick={() => setActing(main)}>{t(`batch.recipes.action.${main}`)}</Button>
@@ -268,6 +270,7 @@ function VersionBody({ v, recipeId, version, canEdit, versions, openVersion, onV
                     }]} />
                 </div>
             </section>
+            {wrong && <p role="alert" className="text-sm font-medium text-status-critical">{t('tags.problem.bad_number')}</p>}
             {v.problems.length > 0 && (
                 <Alert variant="warning">
                     <AlertTriangle aria-hidden />

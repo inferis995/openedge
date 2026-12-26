@@ -13,10 +13,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -27,84 +27,20 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
-	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
-	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
-type writeAck struct {
-	TagID   int    `json:"tag_id"`
-	Success bool   `json:"success"`
-	Message string `json:"message"`
-}
-
-type pendingAck struct {
-	ch chan *writeAck
-	// gatewayID is the gateway the write went to. An ack counts only when it
-	// arrives on that gateway's cmd/write/result/{gateway}: every edge login
-	// may publish on its own gateways' result topics, and matching on the tag
-	// id alone let one organization's box report another's recipe as done.
-	gatewayID int
-}
-
-// resultTopicGateway is the gateway of a cmd/write/result/{gateway} topic, or
-// 0 when the topic has another shape.
-func resultTopicGateway(topic string) int {
-	const prefix = "cmd/write/result/"
-	if !strings.HasPrefix(topic, prefix) {
-		return 0
-	}
-	id, err := strconv.Atoi(strings.TrimPrefix(topic, prefix))
-	if err != nil || id <= 0 {
-		return 0
-	}
-	return id
-}
-
-// takeAck hands an ack to the load waiting for it, if it came from the
-// gateway that load wrote to.
-func (h *RecipesHandler) takeAck(topic string, ack *writeAck) {
-	gw := resultTopicGateway(topic)
-	h.ackMu.Lock()
-	w, ok := h.ackWaiters[ack.TagID]
-	if ok && w.gatewayID != gw {
-		ok = false
-	}
-	if ok {
-		delete(h.ackWaiters, ack.TagID)
-	}
-	h.ackMu.Unlock()
-	if ok {
-		w.ch <- ack
-	}
-}
-
 // RecipesHandler owns the /api/recipes CRUD + load endpoints.
 type RecipesHandler struct {
-	db         *sql.DB
-	mqttClient *mqtt.Client
-
-	ackMu      sync.Mutex
-	ackWaiters map[int]*pendingAck // tagID → waiting Load call
+	db     *sql.DB
+	writer *Writer
 }
 
-func NewRecipesHandler(db *sql.DB, m *mqtt.Client) *RecipesHandler {
-	h := &RecipesHandler{
-		db:         db,
-		mqttClient: m,
-		ackWaiters: make(map[int]*pendingAck),
-	}
+// NewRecipesHandler creates the recipes handler.
+func NewRecipesHandler(db *sql.DB, writer *Writer) *RecipesHandler {
+	h := &RecipesHandler{db: db, writer: writer}
 	Recipes = h
-	if m != nil {
-		m.Subscribe("cmd/write/result/+", func(topic string, payload []byte) {
-			var ack writeAck
-			if json.Unmarshal(payload, &ack) != nil {
-				return
-			}
-			h.takeAck(topic, &ack)
-		})
-	}
 	return h
 }
 
@@ -130,9 +66,10 @@ type RecipeValue struct {
 	DataType  string `json:"data_type,omitempty"`
 	Value     string `json:"value"`
 
-	// Loaded alongside so a recipe load can convert to raw before publishing.
-	// Not serialized: the API speaks engineering units, as the UI does.
-	Scaling scaling.Config `json:"-"`
+	// tag is loaded alongside so a recipe load can convert to raw before
+	// publishing. Not serialized: the API speaks engineering units, as the UI
+	// does.
+	tag models.Tag
 }
 
 type RecipeRun struct {
@@ -238,7 +175,7 @@ func (h *RecipesHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := h.assertTagsBelongToOrg(req.Values, orgID); err != nil {
+	if err := h.checkTags(c.Request.Context(), req.Values, orgID, middleware.IsAdmin(c)); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -296,7 +233,7 @@ func (h *RecipesHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := h.assertTagsBelongToOrg(req.Values, orgID); err != nil {
+	if err = h.checkTags(c.Request.Context(), req.Values, orgID, middleware.IsAdmin(c)); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -382,18 +319,12 @@ type RecipeLoaded struct {
 var OnRecipeRun func(*RecipeLoaded)
 
 // Load executes the recipe: re-validates every tag belongs to the
-// caller's org, publishes one MQTT write per (tag, value), then
-// waits for driver ACKs via the permanent subscription on
-// cmd/write/result/+. Real success/failure from the driver is
-// reported; tags that time out (5s) are marked as failed.
+// caller's org, writes every value and reports what each device made of it
+// (Writer): a value not confirmed in time failed.
 func (h *RecipesHandler) Load(c *gin.Context) {
 	orgID, ok := middleware.GetOrganizationID(c)
 	if !ok {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Organization context not found"})
-		return
-	}
-	if h.mqttClient == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT client not available"})
 		return
 	}
 	id, err := strconv.Atoi(c.Param("id"))
@@ -425,7 +356,7 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 	for _, v := range values {
 		tagInputs = append(tagInputs, recipeValueInput{TagID: v.TagID, Value: v.Value})
 	}
-	if err := h.assertTagsBelongToOrg(tagInputs, orgID); err != nil {
+	if err = h.checkTags(c.Request.Context(), tagInputs, orgID, true); err != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
 	}
@@ -467,7 +398,7 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 		return
 	}
 
-	results := h.writeValues(c.Request.Context(), values, runID)
+	results := h.writeValues(context.WithoutCancel(c.Request.Context()), orgID, values, runID)
 
 	failures := 0
 	for i := range results {
@@ -520,121 +451,83 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 	})
 }
 
-// tagWriteResult is what became of one value written: the driver's
-// acknowledgement, or why it failed.
+// tagWriteResult is what became of one value written: confirmed by the
+// device, or why not.
 type tagWriteResult struct {
 	TagID    int    `json:"tag_id"`
 	TagAlias string `json:"tag_alias"`
 	OK       bool   `json:"ok"`
 	Error    string `json:"error,omitempty"`
+	// ReadBack is what the device holds after the write, in engineering
+	// units, when the driver could read it.
+	ReadBack interface{} `json:"read_back,omitempty"`
 }
 
 // TagWriteResult is a tagWriteResult for the packages that write through
 // the recipe path (the batch engine).
 type TagWriteResult = tagWriteResult
 
-// writeValues publishes one write command per value, to the gateways of the
-// tags, and waits for the drivers' acknowledgements (cmd/write/result/+):
-// a value not acknowledged within 5 s failed. The values are engineering
-// units, converted to raw as a single write does.
-func (h *RecipesHandler) writeValues(ctx context.Context, values []RecipeValue, runID int64) []tagWriteResult { //nolint:gocyclo // each value checked, sent, then acknowledged
-	type result = tagWriteResult
-	aliasMap := make(map[int]string)
-	for _, v := range values {
-		aliasMap[v.TagID] = v.TagAlias
-	}
+// onTheirWay is how many values are on their way to one gateway at a time. A
+// driver writes them one by one: all together, the last of a long list would
+// run out of time before their turn, and pass for not written.
+const onTheirWay = 4
 
-	ackCh := make(chan *writeAck, len(values))
-	h.ackMu.Lock()
-	for _, v := range values {
-		h.ackWaiters[v.TagID] = &pendingAck{ch: ackCh, gatewayID: v.GatewayID}
+// writeValues writes a value to each tag and waits for the devices: the
+// gateways together, the values of each in order. A value not confirmed in time
+// failed, and so do those that follow it on the same gateway, which are not
+// sent.
+func (h *RecipesHandler) writeValues(ctx context.Context, orgID int, values []RecipeValue, runID int64) []tagWriteResult {
+	results := make([]tagWriteResult, len(values))
+	gateways := map[int][]int{}
+	for i := range values {
+		results[i] = tagWriteResult{TagID: values[i].TagID, TagAlias: values[i].TagAlias}
+		gateways[values[i].tag.GatewayID] = append(gateways[values[i].tag.GatewayID], i)
 	}
-	h.ackMu.Unlock()
-	defer func() {
-		h.ackMu.Lock()
-		for _, v := range values {
-			if w, exists := h.ackWaiters[v.TagID]; exists && w.ch == ackCh {
-				delete(h.ackWaiters, v.TagID)
-			}
-		}
-		h.ackMu.Unlock()
-	}()
-
-	results := make([]result, 0, len(values))
-	pendingIDs := make(map[int]bool)
-
-	for _, v := range values {
-		// Engineering units in, raw out — see RecipeValue.deviceValue.
-		if err := gatewayAcceptsWrites(ctx, h.db, v.GatewayID, v.TagCode); err != nil {
-			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: err.Error()})
-			continue
-		}
-		devStr, convErr := v.deviceValue()
-		var devVal interface{}
-		if convErr == nil {
-			// The same check as a single write: type and range of the raw
-			// value, a scaled integer rounded (see toDeviceValue). It also
-			// turns the stored text into a number or a bool: sent as "42",
-			// an OPC UA server got a String for an Int32 node.
-			var raw interface{} = devStr
-			if f, numeric := parseFloatOK(devStr); numeric {
-				raw = f
-				if v.Scaling.Enabled {
-					raw = roundScaledInteger(f, v.DataType)
-				}
-			}
-			devVal, convErr = models.NormalizeWriteValue(raw, v.DataType)
-		}
-		if convErr != nil {
-			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: convErr.Error()})
-			continue
-		}
-		// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
-		if err := CheckInterlocks(ctx, v.TagID, v.Value, WriteSourceFrom(ctx, "recipe")); err != nil {
-			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: err.Error()})
-			continue
-		}
-		if h.mqttClient == nil {
-			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: "MQTT client not available"})
-			continue
-		}
-		cmd := models.NewWriteCommand(v.TagID, v.TagCode, devVal, v.DataType)
-		cmd.RecipeRunID = runID
-		payload, _ := json.Marshal(cmd)
-		topic := fmt.Sprintf("cmd/write/%d", v.GatewayID)
-		if err := h.mqttClient.Publish(topic, string(payload)); err != nil {
-			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: "MQTT publish failed: " + err.Error()})
-		} else {
-			pendingIDs[v.TagID] = true
-		}
+	var wg sync.WaitGroup
+	for _, list := range gateways {
+		wg.Go(func() { h.writeGateway(ctx, orgID, values, list, runID, results) })
 	}
-
-	deadline := time.After(5 * time.Second)
-	for len(pendingIDs) > 0 {
-		select {
-		case ack := <-ackCh:
-			if !pendingIDs[ack.TagID] {
-				continue
-			}
-			r := result{TagID: ack.TagID, TagAlias: aliasMap[ack.TagID], OK: ack.Success}
-			if !ack.Success {
-				r.Error = ack.Message
-			}
-			results = append(results, r)
-			delete(pendingIDs, ack.TagID)
-		case <-deadline:
-			for tagID := range pendingIDs {
-				results = append(results, result{TagID: tagID, TagAlias: aliasMap[tagID], OK: false, Error: "timeout: driver did not respond"})
-			}
-			return results
-		case <-ctx.Done():
-			for tagID := range pendingIDs {
-				results = append(results, result{TagID: tagID, TagAlias: aliasMap[tagID], OK: false, Error: "cancelled"})
-			}
-			return results
-		}
-	}
+	wg.Wait()
 	return results
+}
+
+// writeGateway writes the values of one gateway: those of list.
+func (h *RecipesHandler) writeGateway(ctx context.Context, orgID int, values []RecipeValue, list []int, runID int64, results []tagWriteResult) {
+	type sent struct {
+		i int
+		p *PendingWrite
+	}
+	var waiting []sent
+	silent := false
+	settle := func(most int) {
+		for len(waiting) > most {
+			i, out := waiting[0].i, waiting[0].p.Wait(ctx)
+			waiting = waiting[1:]
+			results[i].OK, results[i].ReadBack = out.Err == nil, out.ReadBack
+			if out.Err != nil {
+				results[i].Error = out.Err.Error()
+				silent = silent || errors.Is(out.Err, ErrNotConfirmed)
+			}
+		}
+	}
+	source := WriteSourceFrom(ctx, "recipe")
+	for _, i := range list {
+		settle(onTheirWay - 1)
+		if silent {
+			results[i].Error = "not sent: the gateway did not confirm the values before this one"
+			continue
+		}
+		// What a recipe, a batch, a schedule or a scene writes was set up by
+		// whoever may (and a load is signed as a whole).
+		p, err := h.writer.Send(ctx, &WriteOrder{Tag: &values[i].tag, OrgID: orgID, Value: values[i].Value, Source: source,
+			Admin: true, Signed: true, RecipeRunID: runID})
+		if err != nil {
+			results[i].Error = err.Error()
+			continue
+		}
+		waiting = append(waiting, sent{i, p})
+	}
+	settle(0)
 }
 
 // TagValue is a value to write to a tag, in engineering units.
@@ -644,8 +537,7 @@ type TagValue struct {
 }
 
 // WriteTagValues writes values to tags of an organization through the same
-// path as a recipe load (gateway check, scaling, type, the driver's
-// acknowledgement), for the batch engine (docs/modules/BATCH.md). A tag that is
+// path as a recipe load (Writer), for the batch engine (docs/modules/BATCH.md). A tag that is
 // not the organization's fails; the others are written.
 func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []TagValue) []TagWriteResult {
 	out := make([]tagWriteResult, 0, len(list))
@@ -654,9 +546,7 @@ func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []T
 		ids[i] = list[i].TagID
 	}
 	rows, err := h.db.QueryContext(ctx, `
-		SELECT t.id, t.alias, t.code, t.gateway_id, t.data_type,
-		       t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max,
-		       t.scaling_eu_min, t.scaling_eu_max, t.scaling_clamp, t.invert
+		SELECT `+models.TagColumns("t")+`
 		FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
 		WHERE t.id = ANY($1) AND s.org_id = $2`, pq.Array(ids), orgID)
 	if err != nil {
@@ -668,9 +558,8 @@ func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []T
 	known := map[int]RecipeValue{}
 	for rows.Next() {
 		var rv RecipeValue
-		if err := rows.Scan(&rv.TagID, &rv.TagAlias, &rv.TagCode, &rv.GatewayID, &rv.DataType,
-			&rv.Scaling.Enabled, &rv.Scaling.RawMin, &rv.Scaling.RawMax,
-			&rv.Scaling.EuMin, &rv.Scaling.EuMax, &rv.Scaling.Clamp, &rv.Scaling.Invert); err == nil {
+		if err := models.ScanTag(rows, &rv.tag); err == nil {
+			rv.fromTag()
 			known[rv.TagID] = rv
 		}
 	}
@@ -692,28 +581,11 @@ func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []T
 		rv.Value = v.Value
 		values = append(values, rv)
 	}
-	// One value per tag at a time: two for the same tag in one round would
-	// wait on the same acknowledgement.
-	for len(values) > 0 {
-		seen := map[int]bool{}
-		var now, later []RecipeValue
-		for i := range values {
-			v := values[i]
-			if seen[v.TagID] {
-				later = append(later, v)
-				continue
-			}
-			seen[v.TagID] = true
-			now = append(now, v)
-		}
-		out = append(out, h.writeValues(ctx, now, 0)...)
-		values = later
-	}
-	return out
+	return append(out, h.writeValues(ctx, orgID, values, 0)...)
 }
 
-// Recipes is the recipe handler core-api made: the one subscribed to the
-// drivers' acknowledgements, which the batch engine writes through.
+// Recipes is the recipe handler core-api made, which the batch engine, the
+// schedules and the scenes write through.
 var Recipes *RecipesHandler
 
 // Runs returns the recent runs for a recipe (newest first).
@@ -760,9 +632,7 @@ func (h *RecipesHandler) Runs(c *gin.Context) {
 // per-row roundtrips.
 func (h *RecipesHandler) loadValues(recipeID int) ([]RecipeValue, error) {
 	rows, err := h.db.Query(`
-		SELECT v.tag_id, t.alias, t.code, t.gateway_id, t.data_type, v.value,
-		       t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max,
-		       t.scaling_eu_min, t.scaling_eu_max, t.scaling_clamp, t.invert
+		SELECT `+models.TagColumns("t")+`, v.value
 		FROM recipe_values v JOIN tags t ON t.id = v.tag_id
 		WHERE v.recipe_id = $1
 		ORDER BY t.alias`, recipeID)
@@ -773,11 +643,10 @@ func (h *RecipesHandler) loadValues(recipeID int) ([]RecipeValue, error) {
 	out := []RecipeValue{}
 	for rows.Next() {
 		var rv RecipeValue
-		if err := rows.Scan(&rv.TagID, &rv.TagAlias, &rv.TagCode, &rv.GatewayID, &rv.DataType, &rv.Value,
-			&rv.Scaling.Enabled, &rv.Scaling.RawMin, &rv.Scaling.RawMax,
-			&rv.Scaling.EuMin, &rv.Scaling.EuMax, &rv.Scaling.Clamp, &rv.Scaling.Invert); err != nil {
+		if err := models.ScanTag(rows, &rv.tag, &rv.Value); err != nil {
 			return nil, err
 		}
+		rv.fromTag()
 		out = append(out, rv)
 	}
 	if err := rows.Err(); err != nil {
@@ -786,68 +655,53 @@ func (h *RecipesHandler) loadValues(recipeID int) ([]RecipeValue, error) {
 	return out, nil
 }
 
-// deviceValue converts a recipe entry to what the device expects.
-//
-// Recipe values are entered by hand, and an operator types the numbers they see
-// everywhere else in the product — engineering units. They were published to
-// the driver verbatim, so a recipe loading "50" onto a tag scaled 0..27648 raw
-// to 0..100 bar commanded 50 raw, about 0.18 bar. A recipe writes a whole batch
-// of setpoints at once, which makes it the same defect as the single tag write
-// with more of the plant behind it.
-//
-// Non-numeric values (BOOL, STRING) and unscaled tags pass through untouched.
-func (rv *RecipeValue) deviceValue() (string, error) {
-	if !rv.Scaling.Enabled {
-		return rv.Value, nil
-	}
-
-	// A value that is not a number is a BOOL or a string setpoint, which has
-	// nothing to convert. That is a type discrimination, not a failure, so the
-	// parse error is discarded on purpose rather than propagated.
-	eu, numeric := parseFloatOK(rv.Value)
-	if !numeric {
-		return rv.Value, nil
-	}
-
-	raw, err := scaling.Reverse(eu, rv.Scaling)
-	if err != nil {
-		return "", err
-	}
-	f, ok := raw.(float64)
-	if !ok {
-		return rv.Value, nil
-	}
-	return strconv.FormatFloat(f, 'f', -1, 64), nil
+// fromTag fills in what the API shows of the tag.
+func (rv *RecipeValue) fromTag() {
+	rv.TagID, rv.TagAlias, rv.TagCode, rv.GatewayID, rv.DataType = rv.tag.ID, rv.tag.Alias, rv.tag.Code, rv.tag.GatewayID, rv.tag.DataType
 }
 
-// parseFloatOK reports whether s is a number, and its value if so.
-func parseFloatOK(s string) (float64, bool) {
-	f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	return f, err == nil
-}
-
-// assertTagsBelongToOrg verifies every tag in `vals` belongs to `orgID`
-// in a single query, so a recipe can't carry tags from another tenant.
-// Empty input is OK (an empty recipe is a valid draft).
-func (h *RecipesHandler) assertTagsBelongToOrg(vals []recipeValueInput, orgID int) error {
-	if len(vals) == 0 {
+// checkTags verifies that every tag of a recipe belongs to the organization
+// and may be written: a recipe carries no tags of another tenant, nor one
+// nobody may write. A tag only administrators write enters a recipe by an
+// administrator's hand. Empty input is OK (an empty recipe is a valid draft).
+func (h *RecipesHandler) checkTags(ctx context.Context, vals []recipeValueInput, orgID int, admin bool) error {
+	ids := map[int]bool{}
+	list := make([]int, 0, len(vals))
+	for _, v := range vals {
+		if !ids[v.TagID] {
+			ids[v.TagID] = true
+			list = append(list, v.TagID)
+		}
+	}
+	if len(list) == 0 {
 		return nil
 	}
-	ids := make([]string, len(vals))
-	for i, v := range vals {
-		ids[i] = strconv.Itoa(v.TagID)
-	}
-	q := fmt.Sprintf(`
-		SELECT COUNT(*) FROM tags t
-		JOIN gateways g ON t.gateway_id = g.id
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		WHERE t.id = ANY('{%s}'::int[]) AND s.org_id = $1`, joinStr(ids, ","))
-	var count int
-	if err := h.db.QueryRow(q, orgID).Scan(&count); err != nil {
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT t.alias, t.write_access FROM tags t JOIN gateways g ON t.gateway_id = g.id
+		JOIN areas a ON g.area_id = a.id JOIN sites s ON a.site_id = s.id
+		WHERE t.id = ANY($1) AND s.org_id = $2`, pq.Array(list), orgID)
+	if err != nil {
 		return fmt.Errorf("validate tags: %w", err)
 	}
-	if count != len(vals) {
+	defer func() { _ = rows.Close() }()
+	found := 0
+	for rows.Next() {
+		var alias, access string
+		if err := rows.Scan(&alias, &access); err != nil {
+			return fmt.Errorf("validate tags: %w", err)
+		}
+		found++
+		if access == models.WriteAccessNone {
+			return fmt.Errorf("%s: %w", alias, ErrTagReadOnly)
+		}
+		if access == models.WriteAccessAdmin && !admin {
+			return fmt.Errorf("%s: %w", alias, ErrWriteAdminOnly)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("validate tags: %w", err)
+	}
+	if found != len(list) {
 		return fmt.Errorf("one or more tags do not belong to this organization")
 	}
 	return nil

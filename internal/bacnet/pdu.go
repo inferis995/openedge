@@ -73,26 +73,33 @@ func (a Address) String() string {
 // (port 47808).
 func ParseAddress(s string) (Address, error) {
 	var a Address
-	host, routed, hasRoute := strings.Cut(strings.TrimSpace(s), "@")
+	s = strings.TrimSpace(s)
+	malformed := func(why interface{}) (Address, error) {
+		return Address{}, fmt.Errorf("the BACnet address %q cannot be used (%v): write it as 10.0.0.5, with :port if it is not %d, and @network:mac for a device behind a router (10.0.0.5@12:0a)", s, why, DefaultPort)
+	}
+	host, routed, hasRoute := strings.Cut(s, "@")
 	if !strings.Contains(host, ":") {
 		host += ":" + strconv.Itoa(DefaultPort)
 	}
 	udp, err := net.ResolveUDPAddr("udp4", host)
 	if err != nil {
-		return a, fmt.Errorf("BACnet address %q: %w", s, err)
+		return malformed(err)
+	}
+	if udp.IP == nil || udp.Port == 0 {
+		return malformed("no address")
 	}
 	a.IP = udp
 	if hasRoute {
-		n, mac, ok := strings.Cut(routed, ":")
-		netNum, err := strconv.ParseUint(n, 10, 16)
-		if !ok || err != nil || netNum == 0 || netNum == uint64(globalNetwork) {
-			return a, fmt.Errorf("BACnet address %q: route must be @network:mac", s)
+		n, mac, _ := strings.Cut(routed, ":")
+		network, err := strconv.ParseUint(n, 10, 16)
+		if err != nil || network == 0 || network == uint64(globalNetwork) {
+			return malformed("the network is a number from 1 to 65534")
 		}
 		m, err := hex.DecodeString(mac)
 		if err != nil || len(m) == 0 || len(m) > 255 {
-			return a, fmt.Errorf("BACnet address %q: bad MAC", s)
+			return malformed("the MAC is in hexadecimal, two digits a byte")
 		}
-		a.Net, a.MAC = uint16(netNum), m
+		a.Net, a.MAC = uint16(network), m
 	}
 	return a, nil
 }

@@ -121,6 +121,11 @@ func applyNamespaceChanges(pub uns.Publisher, ch edgesync.Changes) {
 			log.Printf("[CONFIG-SYNC] asking gateway %d to reload: %v", gw, err)
 		}
 	}
+	if ch.Settings {
+		if err := pub.PublishWithQoS("sys/command/settings-reload", "reload", 1, false); err != nil {
+			log.Printf("[CONFIG-SYNC] asking the drivers to read the settings again: %v", err)
+		}
+	}
 	if len(ch.StaleTopics) > 0 || len(ch.Gateways) > 0 {
 		log.Printf("[CONFIG-SYNC] namespace: %d topics cleared, %d gateways reloaded", len(ch.StaleTopics), len(ch.Gateways))
 	}

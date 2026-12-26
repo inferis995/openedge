@@ -2,26 +2,26 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 
-	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
-// guardFeed keeps a connection to what its account may see for as long as it
-// is open: it ends when the session is retired (a password change, a deleted
-// user) or the account's limits begin or end, and an account limited to some
-// sites or areas gets the messages about its own tags only. A request is
-// checked when it arrives, a connection stays open for days: it is looked at
-// again every so often.
-func guardFeed(ctx context.Context, cancel context.CancelFunc, c *gin.Context, every time.Duration, feed <-chan *redis.Message) (<-chan *redis.Message, error) {
+// feedLimits is what one open connection may see: an account limited to some
+// sites or areas gets the values and the events of its own tags only.
+type feedLimits struct {
+	plant    *plantscope.Scope
+	signedIn func(context.Context) bool
+	reload   func(context.Context) (*plantscope.Scope, error)
+	tags     atomic.Pointer[map[int]bool] // of a limited account
+}
+
+func limitsOf(ctx context.Context, c *gin.Context) (*feedLimits, error) {
 	f := &feedLimits{plant: plantscope.From(c), signedIn: middleware.SessionFollower(c), reload: plantscope.Reloader(c)}
 	if f.plant.Limited() {
 		tags, err := f.plant.TagIDs(ctx)
@@ -30,38 +30,33 @@ func guardFeed(ctx context.Context, cancel context.CancelFunc, c *gin.Context, e
 		}
 		f.tags.Store(&tags)
 	}
-	bg.Go("websocket session", func() {
-		t := time.NewTicker(every)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if !f.stillStand(ctx) {
-					cancel() // the page connects again, if it may
-					return
-				}
-			}
-		}
-	})
-	if !f.plant.Limited() {
-		return feed, nil
-	}
-	out := make(chan *redis.Message)
-	bg.Go("websocket plant scope", func() {
-		defer close(out)
-		f.filter(ctx, feed, out)
-	})
-	return out, nil
+	return f, nil
 }
 
-// feedLimits is what one open connection may see.
-type feedLimits struct {
-	plant    *plantscope.Scope
-	signedIn func(context.Context) bool
-	reload   func(context.Context) (*plantscope.Scope, error)
-	tags     atomic.Pointer[map[int]bool] // of a limited account
+// see says whether a tag is among those the account may see; nil sees all.
+func (f *feedLimits) see(tag int) bool {
+	return f == nil || !f.plant.Limited() || (*f.tags.Load())[tag]
+}
+
+// follow keeps a connection to what its account may see for as long as it is
+// open: it ends when the session is retired (a password change, a deleted
+// user) or the account's limits begin or end. A request is checked when it
+// arrives, a connection stays open for days: it is looked at again every so
+// often.
+func (f *feedLimits) follow(ctx context.Context, end context.CancelFunc, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if !f.stillStand(ctx) {
+				end() // the page connects again, if it may
+				return
+			}
+		}
+	}
 }
 
 // stillStand looks again at the session and at the limits, and takes the tags
@@ -84,38 +79,4 @@ func (f *feedLimits) stillStand(ctx context.Context) bool {
 		log.Printf("[WS] the limits of an open connection were not read again: %v", err)
 	}
 	return true
-}
-
-// filter passes on the messages about the account's tags.
-func (f *feedLimits) filter(ctx context.Context, in <-chan *redis.Message, out chan<- *redis.Message) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case msg, ok := <-in:
-			if !ok {
-				return
-			}
-			if !aboutOneOf(msg.Payload, *f.tags.Load()) {
-				continue
-			}
-			select {
-			case out <- msg:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}
-}
-
-// aboutOneOf reports whether a message is about one of the tags. One that
-// names no tag — a change to a production order — is the organization's.
-func aboutOneOf(payload string, tags map[int]bool) bool {
-	var m struct {
-		TagID *int `json:"tag_id"`
-	}
-	if err := json.Unmarshal([]byte(payload), &m); err != nil {
-		return false
-	}
-	return m.TagID == nil || tags[*m.TagID]
 }

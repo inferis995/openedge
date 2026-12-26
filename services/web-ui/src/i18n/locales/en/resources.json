@@ -155,7 +155,7 @@
       "clear_tag": "Remove the tag from {{label}}",
       "problem": {
         "code": "The code is missing.",
-        "number": "A number is not valid.",
+        "number": "A number is not valid: use a point before the decimals and nothing between the thousands.",
         "days": "Pick at least one day.",
         "service": "Pick the service in each row.",
         "service_tag": "Each service needs at least one tag."
@@ -181,7 +181,7 @@
       "in_use": "{{code}} is still offered by {{resources}}: take it off them first.",
       "problem": {
         "code": "The code is missing.",
-        "number": "A number is not valid."
+        "number": "A number is not valid: use a point before the decimals and nothing between the thousands."
       }
     },
     "set": {

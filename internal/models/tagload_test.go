@@ -6,75 +6,64 @@ import (
 	"testing"
 )
 
-// topLevelColumns counts the entries of a SELECT list, ignoring commas that
-// sit inside a function call such as COALESCE(x, 0).
-func topLevelColumns(list string) []string {
-	var out []string
-	depth, start := 0, 0
-	for i, r := range list {
-		switch r {
-		case '(':
-			depth++
-		case ')':
-			depth--
-		case ',':
-			if depth == 0 {
-				out = append(out, strings.TrimSpace(list[start:i]))
-				start = i + 1
-			}
+// Every field of Tag must be a column of the one list, and every column a
+// field. A field left out is read as its zero value by whoever reads tags:
+// for ScalingEnabled that is silently no conversion at all.
+func TestTheColumnListIsTheTag(t *testing.T) {
+	listed := map[string]bool{}
+	for _, c := range tagColumns {
+		if listed[c.name] {
+			t.Errorf("column %q is listed twice", c.name)
 		}
+		listed[c.name] = true
 	}
-	out = append(out, strings.TrimSpace(list[start:]))
-	return out
-}
-
-// The column list and the scan destinations are two halves of one statement
-// written in two places, and Postgres will not tell you they disagree until a
-// driver starts up in front of a plant. A missing destination is a scan error
-// that takes the whole gateway's tag list with it; a surplus one is the same.
-func TestTheColumnListAndTheScanAgreeOnCount(t *testing.T) {
-	cols := topLevelColumns(DriverTagColumns)
-
-	// Count the destinations by their field names, read out of the source of
-	// truth: every field ScanDriverTag writes into.
-	want := []string{
-		"id", "gateway_id", "code", "alias", "data_type", "historize",
-		"historize_deadband",
-		"scaling_enabled",
-		"scaling_raw_min", "scaling_raw_max",
-		"scaling_eu_min", "scaling_eu_max",
-		"scaling_clamp", "invert",
-	}
-	if len(cols) != len(want) {
-		t.Fatalf("DriverTagColumns selects %d columns, the scan expects %d:\n%v",
-			len(cols), len(want), cols)
-	}
-	for i, col := range cols {
-		if !strings.Contains(col, want[i]) {
-			t.Errorf("column %d is %q, the scan writes it into %q — the two lists "+
-				"have drifted out of order", i, col, want[i])
-		}
-	}
-}
-
-// Every scaling field on Tag must appear in the list. Adding one to the struct
-// and forgetting it here leaves it at its zero value in every driver: for
-// ScalingEnabled that is silently no conversion at all.
-func TestEveryScalingFieldOfTagIsSelected(t *testing.T) {
 	rt := reflect.TypeOf(Tag{})
 	for i := 0; i < rt.NumField(); i++ {
 		f := rt.Field(i)
-		if !strings.HasPrefix(f.Name, "Scaling") && f.Name != "Invert" {
-			continue
-		}
 		col := f.Tag.Get("db")
-		if col == "" {
-			t.Errorf("%s has no db tag, so nothing can check it is selected", f.Name)
-			continue
+		if !listed[col] {
+			t.Errorf("Tag.%s maps to column %q, which is not in tagColumns", f.Name, col)
 		}
-		if !strings.Contains(DriverTagColumns, col) {
-			t.Errorf("Tag.%s maps to column %q, which DriverTagColumns does not "+
-				"select; every driver would read it as its zero value", f.Name, col)
+		if js := strings.Split(f.Tag.Get("json"), ",")[0]; js != col {
+			t.Errorf("Tag.%s is %q in the database and %q in the API", f.Name, col, js)
 		}
+		delete(listed, col)
+	}
+	for col := range listed {
+		t.Errorf("tagColumns lists %q, which no field of Tag maps to", col)
+	}
+}
+
+// Crossing two destinations over is not a compile error and not a scan error
+// when the types line up: scaling_raw_min and scaling_raw_max are both
+// DOUBLE PRECISION, and swapping them inverts every reading of that tag while
+// producing numbers in the right range.
+func TestEachColumnIsReadIntoItsOwnField(t *testing.T) {
+	rt := reflect.TypeOf(Tag{})
+	for _, c := range tagColumns {
+		var tag Tag
+		v := reflect.ValueOf(&tag).Elem()
+		found := false
+		for i := 0; i < rt.NumField(); i++ {
+			if v.Field(i).Addr().Interface() == c.dest(&tag) {
+				found = true
+				if got := rt.Field(i).Tag.Get("db"); got != c.name {
+					t.Errorf("column %q is read into Tag.%s (%s)", c.name, rt.Field(i).Name, got)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("column %q is read into something that is not a field of the tag", c.name)
+		}
+	}
+}
+
+func TestTagColumnsPrefix(t *testing.T) {
+	got := TagColumns("t")
+	if !strings.HasPrefix(got, "t.id, t.gateway_id, ") || !strings.Contains(got, "COALESCE(t.scaling_clamp, false)") {
+		t.Errorf("unexpected list: %s", got)
+	}
+	if n := len(TagColumnNames("id", "created_at")); n != len(tagColumns)-2 {
+		t.Errorf("TagColumnNames left %d columns", n)
 	}
 }

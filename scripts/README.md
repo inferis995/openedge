@@ -16,7 +16,6 @@ eseguirlo.
 | `lib/common.sh` | Funzioni comuni agli script qui sopra |
 | `install-kiosk-linux.sh` | Trasforma un PC Linux in un chiosco sulla web UI (`make kiosk-linux`) |
 | `govulncheck-gate.sh`, `npm-audit-gate.sh` | Controlli sulle dipendenze eseguiti dalla CI ([docs/development/DEPENDENCY-SECURITY.md](../docs/development/DEPENDENCY-SECURITY.md)) |
-| `eu-scaling-alarm-review.sql` | Revisione in sola lettura prima di aggiornare un impianto con la scalatura in unità ingegneristiche ([docs/reference/EU_SCALING.md](../docs/reference/EU_SCALING.md)) |
 | `demo/` | Popola un impianto dimostrativo realistico ([demo/README.md](demo/README.md)) |
 
 Backup, ripristino e aggiornamento, passo per passo:
@@ -24,9 +23,3 @@ Backup, ripristino e aggiornamento, passo per passo:
 su uno stack vero è `test/backup/run.sh`.
 
 Servizio Windows, chiosco e menu di gestione: [`windows/`](../windows/README.md).
-
-## eu-scaling-alarm-review.sql
-
-```bash
-psql "$DATABASE_URL" -f scripts/eu-scaling-alarm-review.sql
-```

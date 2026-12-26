@@ -4,624 +4,740 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
+	"slices"
 	"sync"
 	"time"
 )
 
-// Update is one information object received in the monitor direction.
-type Update struct {
-	Type     TypeID
-	COT      COT
-	CA       uint16
-	Object   InfoObject
-	Received time.Time
+const (
+	// firstPause and maxPause bound the wait before an address that failed is
+	// tried again.
+	firstPause = time.Second
+	maxPause   = 15 * time.Second
+	// silence is how long an interrogation can bring nothing before it is taken
+	// as over: some stations do not say that they finished. longest is for one
+	// that goes on all the same.
+	silence = 30 * time.Second
+	longest = 10 * time.Minute
+	// farewell is how long a station has to confirm the end of the transfer.
+	farewell = time.Second
+)
+
+// ErrNotConnected is what a request gets while no connection transfers data.
+var ErrNotConnected = errors.New("not connected to the station")
+
+// Handler takes what comes from the station. Take is called by one connection
+// at a time, after its Started.
+type Handler struct {
+	// Started: data transfer has started with an address. ctx ends with the
+	// connection.
+	Started func(ctx context.Context, addr string)
+	// Stopped: no connection transfers data, and why.
+	Stopped func(err error)
+	// Take takes an ASDU, false if nobody does: the station keeps it for the
+	// next connection.
+	Take func(a *ASDU) bool
+	// Keep waits until what was taken is safe, false if it will not be. Only
+	// then the station is told that it arrived, and forgets it.
+	Keep func(ctx context.Context) bool
 }
 
-// ErrNotConnected is returned by requests while no session is started.
-var ErrNotConnected = errors.New("no IEC 104 connection to the station")
-
-// Client is a controlling station (master) talking to one controlled
-// station, reachable at one or two addresses of a redundancy group: one
-// connection is started (STARTDT) at a time, the other address takes over
-// when it fails, and every (re)connection is followed by a general
-// interrogation, so nothing is missed across the switch.
+// Client is a controlling station and its connections with one controlled
+// station: one for each address of the redundancy group (IEC 60870-5-104,
+// clause 10). All are kept open and tested; data transfer is started on one of
+// them, and goes to another when that one fails.
 type Client struct {
-	cfg GatewayConfig
+	cfg     GatewayConfig
+	h       Handler
+	cancel  context.CancelFunc
+	loops   sync.WaitGroup
+	news    sync.Mutex // Started and Stopped are told in the order they happen
+	silence time.Duration
+	longest time.Duration
 
-	// OnUpdate receives every monitored object (spontaneous, interrogated,
-	// periodic, return information), in order, on a goroutine of its own:
-	// a slow consumer (a broker that is away) never stalls the link, whose
-	// TESTFR and acknowledgements must go on.
-	OnUpdate func(*Update)
-	// OnState is told when a connection is started (up, its address) and
-	// when it is lost.
-	OnState func(up bool, addr string, err error)
-	// Logf logs; nil is quiet.
-	Logf func(format string, args ...interface{})
-	// Dial opens the TCP connection (tests replace it).
-	Dial func(ctx context.Context, addr string) (net.Conn, error)
-
-	mu      sync.Mutex
-	sess    *session
-	giAgain chan struct{}
-	queue   chan *Update
+	mu     sync.Mutex
+	open   []*link // connected, the oldest first
+	active *link   // where data transfer is started, or being started
+	failed map[string]error
+	closed bool
 }
 
-// queueLen is the objects waiting for OnUpdate before the reading
-// goroutine waits too.
-const queueLen = 65536
-
-// NewClient builds a client; Run connects it.
-func NewClient(cfg *GatewayConfig) *Client {
-	c := &Client{cfg: *cfg, giAgain: make(chan struct{}, 1), queue: make(chan *Update, queueLen)}
-	c.Dial = func(ctx context.Context, addr string) (net.Conn, error) {
-		d := net.Dialer{Timeout: c.cfg.T0, KeepAlive: 30 * time.Second}
-		return d.DialContext(ctx, "tcp", addr)
+// Start connects to the station and stays connected until Close.
+func Start(cfg *GatewayConfig, h Handler) *Client {
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &Client{cfg: *cfg, h: h, silence: silence, longest: longest, cancel: cancel, failed: map[string]error{}}
+	for i, addr := range cfg.Addresses {
+		c.loops.Go(func() {
+			select {
+			case <-time.After(time.Duration(i) * time.Second): // the first address, if it answers, is the one used
+				c.keep(ctx, addr)
+			case <-ctx.Done():
+			}
+		})
 	}
 	return c
 }
 
-func (c *Client) logf(format string, args ...interface{}) {
-	if c.Logf != nil {
-		c.Logf(format, args...)
-	}
-}
-
-// Connected says whether a session is started, and to which address.
-func (c *Client) Connected() (bool, string) {
+// Close ends the data transfer as the standard wants, so that the station
+// keeps what it has not sent yet, and the connections.
+func (c *Client) Close() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.sess == nil {
-		return false, ""
+	c.closed = true
+	l := c.active
+	c.mu.Unlock()
+	if l != nil {
+		l.stop()
 	}
-	return true, c.sess.addr
+	c.cancel()
+	c.loops.Wait()
 }
 
-// Run keeps a session up until ctx ends: it connects to the first address
-// that answers, starts data transfer, interrogates, and goes to the other
-// address when the connection fails.
-func (c *Client) Run(ctx context.Context) {
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case u := <-c.queue:
-				if c.OnUpdate != nil {
-					c.OnUpdate(u)
-				}
-			}
-		}
-	}()
-	addrs := c.cfg.Addresses()
-	backoff := time.Second
-	next := 0
-	for ctx.Err() == nil {
-		addr := addrs[next%len(addrs)]
-		start := time.Now()
-		err := c.runSession(ctx, addr)
+// keep keeps a connection with one address.
+func (c *Client) keep(ctx context.Context, addr string) {
+	for pause := firstPause; ; pause = min(pause*2, maxPause) {
+		began := time.Now()
+		refused, err := c.session(ctx, addr)
 		if ctx.Err() != nil {
 			return
 		}
-		if c.OnState != nil {
-			c.OnState(false, addr, err)
+		c.gone(addr, refused, err)
+		if time.Since(began) > time.Minute {
+			pause = firstPause
 		}
-		c.logf("connection to %s: %v", addr, err)
-		next++ // the other address of the group first
-		if time.Since(start) > time.Minute {
-			backoff = time.Second
-		}
-		if next%len(addrs) == 0 {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(backoff):
-			}
-			if backoff < 30*time.Second {
-				backoff *= 2
-			}
-		}
-	}
-}
-
-// Interrogate runs a general (station) interrogation and waits for its
-// termination: the station's whole image arrives through OnUpdate, with
-// cause "interrogated".
-func (c *Client) Interrogate(ctx context.Context) error {
-	return c.activate(ctx, CIcNa1, 0, QOIStation, true)
-}
-
-// CounterInterrogate reads every integrated total (RQT general, no freeze).
-func (c *Client) CounterInterrogate(ctx context.Context) error {
-	return c.activate(ctx, CCiNa1, 0, QCCGeneral, true)
-}
-
-// ClockSync sets the station's clock.
-func (c *Client) ClockSync(ctx context.Context, t time.Time) error {
-	s := c.current()
-	if s == nil {
-		return ErrNotConnected
-	}
-	a := &ASDU{Type: CCsNa1, COT: CotAct, Originator: c.cfg.Originator, CA: c.cfg.CommonAddress,
-		Objects: []InfoObject{{IOA: 0, Time: t}}}
-	_, err := s.request(ctx, a, false, c.cfg.CommandTimeout)
-	return err
-}
-
-func (c *Client) activate(ctx context.Context, t TypeID, ioa uint32, qual byte, term bool) error {
-	s := c.current()
-	if s == nil {
-		return ErrNotConnected
-	}
-	a := &ASDU{Type: t, COT: CotAct, Originator: c.cfg.Originator, CA: c.cfg.CommonAddress,
-		Objects: []InfoObject{{IOA: ioa, Quality: qual}}}
-	timeout := c.cfg.CommandTimeout
-	if t == CIcNa1 || t == CCiNa1 {
-		timeout = 2 * time.Minute // a large station takes a while to send its image
-	}
-	_, err := s.request(ctx, a, term, timeout)
-	return err
-}
-
-// CommandResult says how far a command went.
-type CommandResult struct {
-	Selected   bool // the select was confirmed
-	Confirmed  bool // the execute was confirmed (positive ACT_CON)
-	Terminated bool // the station sent ACT_TERM
-}
-
-// Command sends a command (C_SC_NA_1, C_DC_NA_1, C_SE_NA_1/NB_1/NC_1) to
-// ca/ioa. With sbo it selects first (S/E = 1) and executes only when the
-// select is confirmed; every step waits for its activation confirmation,
-// a negative one is an error. The termination (ACT_TERM) is waited for but
-// not every station sends one: its absence is reported, not an error.
-func (c *Client) Command(ctx context.Context, t TypeID, ca uint16, ioa uint32, value float64, sbo bool) (CommandResult, error) {
-	var res CommandResult
-	s := c.current()
-	if s == nil {
-		return res, ErrNotConnected
-	}
-	if ca == 0 {
-		ca = c.cfg.CommonAddress
-	}
-	mk := func(sel bool) *ASDU {
-		var q byte
-		if sel {
-			q = SelectBit
-		}
-		return &ASDU{Type: t, COT: CotAct, Originator: c.cfg.Originator, CA: ca,
-			Objects: []InfoObject{{IOA: ioa, Value: value, Quality: q}}}
-	}
-	if sbo {
-		if _, err := s.request(ctx, mk(true), false, c.cfg.CommandTimeout); err != nil {
-			return res, fmt.Errorf("select: %w", err)
-		}
-		res.Selected = true
-	}
-	got, err := s.request(ctx, mk(false), true, c.cfg.CommandTimeout)
-	if err != nil {
-		if got.confirmed {
-			res.Confirmed = true
-			if errors.Is(err, errNoTermination) {
-				return res, nil
-			}
-		}
-		return res, fmt.Errorf("execute: %w", err)
-	}
-	res.Confirmed, res.Terminated = true, true
-	return res, nil
-}
-
-func (c *Client) current() *session {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.sess
-}
-
-// GIRequested is signaled when the station announces it (re)initialized
-// (M_EI_NA_1): the driver interrogates again.
-func (c *Client) GIRequested() <-chan struct{} { return c.giAgain }
-
-// ---------------------------------------------------------------------------
-// session: one TCP connection
-// ---------------------------------------------------------------------------
-
-type waitKey struct {
-	t   TypeID
-	ca  uint16
-	ioa uint32
-}
-
-type session struct {
-	c    *Client
-	conn net.Conn
-	addr string
-
-	wmu      sync.Mutex // writes and the send state
-	cond     *sync.Cond
-	vs, va   uint16      // next N(S); oldest unacknowledged
-	sentAt   []time.Time // send time of each unacknowledged I-frame
-	vr       uint16      // next N(R) expected
-	unacked  int         // I-frames received, not yet acknowledged
-	firstUn  time.Time   // when the oldest of them arrived
-	lastRx   time.Time
-	uPending byte // a U act awaiting its con
-	uSentAt  time.Time
-	started  chan struct{}
-	closed   chan struct{}
-	err      error
-	once     sync.Once
-
-	wmuWait sync.Mutex
-	waiters map[waitKey][]chan *ASDU
-}
-
-func (c *Client) runSession(ctx context.Context, addr string) error {
-	conn, err := c.Dial(ctx, addr)
-	if err != nil {
-		return err
-	}
-	s := &session{c: c, conn: conn, addr: addr, lastRx: time.Now(), started: make(chan struct{}),
-		closed: make(chan struct{}), waiters: map[waitKey][]chan *ASDU{}}
-	s.cond = sync.NewCond(&s.wmu)
-	go s.timers()
-	go func() {
 		select {
 		case <-ctx.Done():
-			s.close(ctx.Err())
-		case <-s.closed:
+			return
+		case <-time.After(pause):
 		}
-	}()
-	readErr := make(chan error, 1)
-	go func() { readErr <- s.readLoop() }()
+	}
+}
 
-	if err := s.sendU(UStartDTAct); err != nil {
-		s.close(err)
-		return err
-	}
-	select {
-	case <-s.started:
-	case <-s.closed:
-		<-readErr
-		return s.err
-	case <-time.After(c.cfg.T1):
-		s.close(errors.New("no STARTDT confirmation within t1"))
-		<-readErr
-		return s.err
-	}
+// gone takes note that an address does not answer. While data transfer goes
+// from one connection to the other nobody is told that it stopped: unless there
+// is no other, or the one it went to refused it.
+func (c *Client) gone(addr string, refused bool, err error) {
+	c.news.Lock()
+	defer c.news.Unlock()
 	c.mu.Lock()
-	c.sess = s
+	if last := c.failed[addr]; !c.closed && (last == nil || last.Error() != err.Error()) {
+		log.Printf("connection to %s: %v", addr, err)
+	}
+	c.failed[addr] = err
+	down := !c.closed && (len(c.open) == 0 || refused && !c.active.isStarted())
 	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		if c.sess == s {
-			c.sess = nil
-		}
-		c.mu.Unlock()
-	}()
-	if c.OnState != nil {
-		c.OnState(true, addr, nil)
+	if down {
+		c.h.Stopped(fmt.Errorf("%s: %w", addr, err))
 	}
-	c.logf("data transfer started with %s", addr)
-	// The station's image, now: whatever happened while no connection
-	// was started (another address, a restart) is in it.
-	select {
-	case c.giAgain <- struct{}{}:
-	default:
-	}
-	<-readErr
-	return s.err
 }
 
-func (s *session) close(err error) {
-	s.once.Do(func() {
-		s.err = err
-		close(s.closed)
-		_ = s.conn.Close()
-		// Wake senders waiting for the window; close may run under wmu
-		// (a failed write), so not here.
-		go func() {
-			s.wmu.Lock()
-			s.cond.Broadcast()
-			s.wmu.Unlock()
-		}()
-	})
-}
-
-func (s *session) write(b []byte) error {
-	_ = s.conn.SetWriteDeadline(time.Now().Add(s.c.cfg.T1))
-	_, err := s.conn.Write(b)
+// session is one connection, from its opening to its end. refused says that
+// data transfer was wanted on it, and never started.
+func (c *Client) session(ctx context.Context, addr string) (refused bool, err error) {
+	d := net.Dialer{Timeout: c.cfg.T0, KeepAlive: 30 * time.Second}
+	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		s.close(err)
+		return false, err
 	}
-	return err
+	l := newLink(ctx, c, conn, addr)
+	c.mu.Lock()
+	c.open = append(c.open, l)
+	c.mu.Unlock()
+	go l.watch()
+	c.elect()
+	l.end(l.read())
+	c.mu.Lock()
+	c.open = slices.DeleteFunc(c.open, func(o *link) bool { return o == l })
+	if c.active == l {
+		c.active, refused = nil, !l.started
+	}
+	c.mu.Unlock()
+	c.elect()
+	return refused, context.Cause(l.ctx)
 }
 
-func (s *session) sendU(fn byte) error {
-	s.wmu.Lock()
-	defer s.wmu.Unlock()
-	if fn == UStartDTAct || fn == UTestFRAct || fn == UStopDTAct {
-		s.uPending, s.uSentAt = fn, time.Now()
+// elect starts data transfer on one of the open connections, if it is not
+// started on any.
+func (c *Client) elect() {
+	c.mu.Lock()
+	var l *link
+	if c.active == nil && len(c.open) > 0 && !c.closed {
+		l = c.open[0]
+		c.active = l
 	}
-	return s.write(EncodeU(fn))
+	c.mu.Unlock()
+	if l != nil {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		_ = l.ask(UStartDTAct)
+	}
 }
 
-// sendI sends an ASDU when the window (k) allows it.
-func (s *session) sendI(asdu []byte) error {
-	s.wmu.Lock()
-	defer s.wmu.Unlock()
-	for seqDiff(s.vs, s.va) >= s.c.cfg.K {
-		select {
-		case <-s.closed:
-			return s.err
-		default:
+// up tells that data transfer has started.
+func (c *Client) up(l *link) {
+	c.news.Lock()
+	defer c.news.Unlock()
+	c.mu.Lock()
+	delete(c.failed, l.addr)
+	c.mu.Unlock()
+	log.Printf("data transfer started with %s", l.addr)
+	c.h.Started(l.ctx, l.addr)
+}
+
+// Spare says what is wrong with the other connection of a redundancy group:
+// nothing when it is ready to take over, or when there is no other.
+func (c *Client) Spare() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, addr := range c.cfg.Addresses {
+		isOpen := slices.ContainsFunc(c.open, func(l *link) bool { return l.addr == addr })
+		if err := c.failed[addr]; err != nil && !isOpen && c.active != nil {
+			return fmt.Sprintf("the other address of the station, %s, does not answer: %v", addr, err)
 		}
-		s.cond.Wait()
 	}
-	select {
-	case <-s.closed:
-		return s.err
-	default:
+	return ""
+}
+
+// started is the connection that transfers data, nil when there is none.
+func (c *Client) started() *link {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.active.isStarted() {
+		return nil
 	}
-	b, err := EncodeI(s.vs, s.vr, asdu)
+	return c.active
+}
+
+// Interrogate asks a station for all its values (general interrogation) or,
+// with counters, for its integrated totals, and waits until it has sent them.
+// complete is false when the station never said that it finished.
+func (c *Client) Interrogate(ctx context.Context, ca uint16, counters bool) (complete bool, err error) {
+	o, t := InfoObject{Quality: QOIStation}, CIcNa1
+	if counters {
+		o, t = InfoObject{Quality: QCCGeneral}, CCiNa1
+	}
+	l := c.started()
+	if l == nil {
+		return false, ErrNotConnected
+	}
+	r, err := l.request(ctx, t, ca, &o)
+	if err != nil {
+		return false, err
+	}
+	defer l.forget(r)
+	if err := r.confirmed(ctx, c.cfg.CommandTimeout); err != nil {
+		return false, err
+	}
+	last := time.Now()
+	for limit := last.Add(c.longest); ; {
+		if t := l.lastInterrogated(); t.After(last) {
+			last = t
+		}
+		wait := min(time.Until(last.Add(c.silence)), time.Until(limit))
+		if wait <= 0 || ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		if err := r.terminated(ctx, wait); !errors.Is(err, errNoTermination) {
+			return err == nil, err
+		}
+	}
+}
+
+// SyncClock sets a station's clock to the time of now.
+func (c *Client) SyncClock(ctx context.Context, ca uint16) error {
+	l := c.started()
+	if l == nil {
+		return ErrNotConnected
+	}
+	r, err := l.request(ctx, CCsNa1, ca, &InfoObject{Time: time.Now()})
 	if err != nil {
 		return err
 	}
-	if err := s.write(b); err != nil {
-		return err
-	}
-	s.vs = (s.vs + 1) & seqMask
-	s.sentAt = append(s.sentAt, time.Now())
-	s.unacked = 0 // an I-frame acknowledges what we received
-	return nil
+	defer l.forget(r)
+	return r.confirmed(ctx, c.cfg.CommandTimeout)
 }
 
-// ack takes the peer's N(R).
-func (s *session) ack(nr uint16) error {
-	s.wmu.Lock()
-	defer s.wmu.Unlock()
-	n := seqDiff(nr, s.va)
-	if n > seqDiff(s.vs, s.va) {
-		return fmt.Errorf("N(R) %d acknowledges frames never sent (V(A) %d, V(S) %d)", nr, s.va, s.vs)
+// Send sends a command to a point and says, in words, how far the station went
+// with it. With select-before-operate the point is selected first, and the
+// command executed only when the station confirmed that.
+//
+// A command that was sent is never repeated, whatever becomes of its answer.
+func (c *Client) Send(ctx context.Context, t TypeID, ca uint16, ioa uint32, value float64) (string, error) {
+	l := c.started()
+	if l == nil {
+		return "", ErrNotConnected
 	}
-	if n > 0 {
-		s.sentAt = s.sentAt[n:]
-		s.va = nr
-		s.cond.Broadcast()
+	done := ""
+	if c.cfg.SBO && t != CBoNa1 { // a bitstring has no select
+		r, err := l.request(ctx, t, ca, &InfoObject{IOA: ioa, Value: value, Quality: SelectBit})
+		if err != nil {
+			return "", err
+		}
+		err = r.confirmed(ctx, c.cfg.CommandTimeout)
+		l.forget(r)
+		if err != nil {
+			return "", fmt.Errorf("the select was not accepted, nothing was executed: %w (a point that takes only direct commands wants select_before_operate off)", err)
+		}
+		done = "selected, "
 	}
-	return nil
+	r, err := l.request(ctx, t, ca, &InfoObject{IOA: ioa, Value: value})
+	if err != nil {
+		return "", err
+	}
+	defer l.forget(r)
+	switch err := r.confirmed(ctx, c.cfg.CommandTimeout); {
+	case errors.Is(err, errNoConfirmation), errors.Is(err, errLost):
+		return "", fmt.Errorf("%w: the command was sent and may have been carried out", err)
+	case err != nil && done == "":
+		return "", fmt.Errorf("%w (a point that must be selected first wants select_before_operate on)", err)
+	case err != nil:
+		return "", err
+	}
+	switch err := r.terminated(ctx, c.cfg.CommandTimeout); {
+	case errors.Is(err, errNoTermination):
+		return done + "executed and confirmed by the station, that did not say when it ended", nil
+	case errors.Is(err, errLost):
+		return done + "executed and confirmed by the station; the connection was lost before it said that it ended", nil
+	case err != nil:
+		return "", err
+	}
+	return done + "executed, confirmed and terminated by the station", nil
 }
 
-func (s *session) readLoop() error {
+var (
+	errNoConfirmation = errors.New("the station does not confirm")
+	errNoTermination  = errors.New("the station did not say that it finished")
+	errLost           = errors.New("the connection was lost")
+)
+
+// request is something asked of the station, that waits for its answers.
+type request struct {
+	l       *link
+	typ     TypeID
+	ca      uint16
+	ioa     uint32
+	value   float64
+	sel     bool
+	answers chan *ASDU
+}
+
+// confirmed waits until the station accepts the request.
+func (r *request) confirmed(ctx context.Context, timeout time.Duration) error {
+	return r.await(ctx, timeout, CotActCon, errNoConfirmation)
+}
+
+// terminated waits until the station has done it.
+func (r *request) terminated(ctx context.Context, timeout time.Duration) error {
+	return r.await(ctx, timeout, CotActTerm, errNoTermination)
+}
+
+func (r *request) await(ctx context.Context, timeout time.Duration, cause COT, silent error) error {
+	limit := time.NewTimer(timeout)
+	defer limit.Stop()
 	for {
-		apci, body, err := ReadAPDU(s.conn)
-		if err != nil {
-			s.close(err)
-			return err
-		}
-		now := time.Now()
-		s.wmu.Lock()
-		s.lastRx = now
-		s.wmu.Unlock()
-		switch apci.Kind {
-		case FrameU:
-			switch apci.UFunc {
-			case UTestFRAct:
-				s.wmu.Lock()
-				err = s.write(EncodeU(UTestFRCon))
-				s.wmu.Unlock()
-			case UStartDTCon, UTestFRCon, UStopDTCon:
-				s.wmu.Lock()
-				if s.uPending != 0 {
-					s.uPending = 0
-				}
-				s.wmu.Unlock()
-				if apci.UFunc == UStartDTCon {
-					select {
-					case <-s.started:
-					default:
-						close(s.started)
-					}
-				}
+		var a *ASDU
+		select {
+		case a = <-r.answers:
+		case <-r.l.ctx.Done():
+			select {
+			case a = <-r.answers: // it came before the connection was lost
 			default:
-				err = fmt.Errorf("unexpected %s from the controlled station", UName(apci.UFunc))
+				return fmt.Errorf("%w (%w)", errLost, context.Cause(r.l.ctx))
 			}
-		case FrameS:
-			err = s.ack(apci.RecvSeq)
-		case FrameI:
-			err = s.receiveI(apci, body, now)
+		case <-ctx.Done():
+			return silent
+		case <-limit.C:
+			return silent
 		}
-		if err != nil {
-			s.close(err)
-			return err
-		}
-	}
-}
-
-func (s *session) receiveI(apci APCI, body []byte, now time.Time) error {
-	s.wmu.Lock()
-	if apci.SendSeq != s.vr {
-		s.wmu.Unlock()
-		return fmt.Errorf("sequence error: N(S) %d, expected %d", apci.SendSeq, s.vr)
-	}
-	s.vr = (s.vr + 1) & seqMask
-	if s.unacked == 0 {
-		s.firstUn = now
-	}
-	s.unacked++
-	var err error
-	if s.unacked >= s.c.cfg.W {
-		err = s.write(EncodeS(s.vr))
-		s.unacked = 0
-	}
-	s.wmu.Unlock()
-	if err != nil {
-		return err
-	}
-	if err := s.ack(apci.RecvSeq); err != nil {
-		return err
-	}
-	a, derr := DecodeASDU(body, s.c.cfg.Location)
-	if derr != nil {
-		// One ASDU the client does not read does not end the session.
-		s.c.logf("%v", derr)
-		if a == nil || len(a.Objects) == 0 {
+		switch {
+		case a.COT >= CotUnkType && a.COT <= CotUnkIOA:
+			return RefusedError{Cause: a.COT, what: fmt.Sprintf("the station refuses %s for %d/%d: %s", r.typ, r.ca, r.ioa, a.COT)}
+		case a.COT == CotDeactCon:
+			return RefusedError{Cause: a.COT, what: "the station deactivated it"}
+		case a.Negative && a.COT == CotActTerm:
+			return RefusedError{Cause: a.COT, what: "the station accepted it and did not carry it out (negative termination)"}
+		case a.Negative:
+			return RefusedError{Cause: a.COT, what: "the station refuses it (negative confirmation)"}
+		case a.COT == cause:
+			return nil
+		case a.COT == CotActTerm:
+			select {
+			case r.answers <- a: // a termination without a confirmation is both
+			default:
+			}
 			return nil
 		}
 	}
-	s.dispatch(a, now)
-	return nil
 }
 
-func (s *session) dispatch(a *ASDU, now time.Time) {
+// RefusedError is the station that says no.
+type RefusedError struct {
+	Cause COT
+	what  string
+}
+
+func (e RefusedError) Error() string { return e.what }
+
+// link is one connection.
+type link struct {
+	c      *Client
+	addr   string
+	conn   net.Conn
+	ctx    context.Context // ends with the connection, its cause says why
+	cancel context.CancelCauseFunc
+
+	due chan struct{} // what was taken is to be acknowledged
+
+	mu       sync.Mutex
+	room     *sync.Cond  // the window opened
+	next     uint16      // N(S) of the next I-frame
+	sent     []time.Time // of the I-frames the station has not acknowledged, the oldest first
+	taken    uint16      // every I-frame before it was taken
+	kept     uint16      // N(R): every I-frame before it is safe
+	owed     int         // I-frames taken after the last acknowledgement began
+	owedAt   time.Time   // when the first of them came
+	heard    time.Time   // the last frame
+	image    time.Time   // the last object of an interrogation
+	busy     bool        // an ASDU is being taken: the station's answers wait behind it
+	asked    byte        // the U-frame that waits for its confirmation
+	askedAt  time.Time
+	started  bool
+	stopping bool
+	requests []*request
+	unread   map[byte]bool // the types that were logged as not read
+}
+
+func newLink(ctx context.Context, c *Client, conn net.Conn, addr string) *link {
+	l := &link{c: c, addr: addr, conn: conn, due: make(chan struct{}, 1), heard: time.Now(), unread: map[byte]bool{}}
+	l.ctx, l.cancel = context.WithCancelCause(ctx)
+	l.room = sync.NewCond(&l.mu)
+	context.AfterFunc(l.ctx, func() {
+		_ = conn.Close()
+		l.mu.Lock()
+		l.room.Broadcast()
+		l.mu.Unlock()
+	})
+	return l
+}
+
+func (l *link) end(err error) { l.cancel(err) }
+
+// isStarted says that a connection transfers data. There may be none.
+func (l *link) isStarted() bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.started && !l.stopping && l.ctx.Err() == nil
+}
+
+func (l *link) lastInterrogated() time.Time {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.image
+}
+
+// write sends a frame. The caller has the lock.
+func (l *link) write(b []byte) error {
+	_ = l.conn.SetWriteDeadline(time.Now().Add(l.c.cfg.T1))
+	_, err := l.conn.Write(b)
+	if err != nil {
+		l.end(err)
+	}
+	return err
+}
+
+// ask sends a U-frame that wants a confirmation. The caller has the lock.
+func (l *link) ask(fn byte) error {
+	l.asked, l.askedAt = fn, time.Now()
+	return l.write(EncodeU(fn))
+}
+
+// stop ends the data transfer: what was taken is acknowledged, what comes from
+// now on is not, and the station keeps it for the next connection.
+func (l *link) stop() {
+	l.mu.Lock()
+	l.stopping = true
+	l.mu.Unlock()
+	l.owe()
+	select {
+	case <-l.ctx.Done():
+	case <-time.After(farewell):
+	}
+}
+
+// owe has what was taken acknowledged.
+func (l *link) owe() {
+	select {
+	case l.due <- struct{}{}:
+	default:
+	}
+}
+
+// acknowledge tells the station that what was taken arrived, once it is safe,
+// and then, if that is what is wanted, to stop the data transfer. Meanwhile the
+// station can go on, up to its k.
+func (l *link) acknowledge() error {
+	l.mu.Lock()
+	taken := l.taken
+	l.owed = 0
+	l.mu.Unlock()
+	if !l.c.h.Keep(l.ctx) {
+		return errors.New("what the station sent could not be kept")
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.kept = taken
+	err := l.write(EncodeS(l.kept))
+	if err == nil && l.stopping && l.owed == 0 && l.asked != UStopDTAct {
+		err = l.ask(UStopDTAct)
+	}
+	return err
+}
+
+// request sends an activation. Its answers are the ones to the same type and
+// address; the caller forgets it when it wants no more of them.
+func (l *link) request(ctx context.Context, t TypeID, ca uint16, o *InfoObject) (*request, error) {
+	asdu, err := EncodeASDU(&ASDU{Type: t, COT: CotAct, Originator: l.c.cfg.Originator, CA: ca, Objects: []InfoObject{*o}}, l.c.cfg.Location)
+	if err != nil {
+		return nil, err
+	}
+	echo, err := DecodeASDU(asdu, l.c.cfg.Location) // the value as the answers have it
+	if err != nil {
+		return nil, err
+	}
+	wake := context.AfterFunc(ctx, func() {
+		l.mu.Lock()
+		l.room.Broadcast()
+		l.mu.Unlock()
+	})
+	defer wake()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for len(l.sent) >= l.c.cfg.K && l.ctx.Err() == nil && ctx.Err() == nil {
+		l.room.Wait()
+	}
 	switch {
-	case a.Type == MEiNa1:
-		s.c.logf("the station reports end of initialization (COI %d): interrogating again", firstQual(a))
+	case l.ctx.Err() != nil:
+		return nil, fmt.Errorf("%w (%w)", errLost, context.Cause(l.ctx))
+	case ctx.Err() != nil:
+		return nil, errors.New("the station does not acknowledge what it was sent before")
+	}
+	r := &request{l: l, typ: t, ca: ca, ioa: o.IOA, value: echo.Objects[0].Value, sel: selects(t, o), answers: make(chan *ASDU, 8)}
+	frame, err := EncodeI(l.next, l.kept, asdu)
+	if err != nil {
+		return nil, err
+	}
+	l.requests = append(l.requests, r)
+	if err := l.write(frame); err != nil {
+		return nil, err
+	}
+	l.next = (l.next + 1) & seqMask
+	l.sent = append(l.sent, time.Now())
+	return r, nil
+}
+
+func selects(t TypeID, o *InfoObject) bool {
+	return t >= CScNa1 && t < CBoNa1 && o.Quality&SelectBit != 0
+}
+
+func (l *link) forget(r *request) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.requests = slices.DeleteFunc(l.requests, func(o *request) bool { return o == r })
+}
+
+// answer gives an ASDU of the control direction to whoever waits for it.
+func (l *link) answer(a *ASDU) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, r := range l.requests {
+		// With another value it is the late answer to a command of before.
+		if r.typ != a.Type || r.ca != a.CA || len(a.Objects) == 0 || a.Objects[0].IOA != r.ioa || a.Objects[0].Value != r.value {
+			continue
+		}
+		// The end is always that of the execution: some stations (lib60870)
+		// send it with the select bit of the select.
+		if sel := selects(a.Type, &a.Objects[0]) && a.COT != CotActTerm; sel != r.sel {
+			continue
+		}
 		select {
-		case s.c.giAgain <- struct{}{}:
+		case r.answers <- a:
 		default:
 		}
 		return
-	case a.Type.Monitor():
-		for i := range a.Objects {
-			select {
-			case s.c.queue <- &Update{Type: a.Type, COT: a.COT, CA: a.CA, Object: a.Objects[i], Received: now}:
-			case <-s.closed:
-				return
-			}
-		}
-		return
-	}
-	// Confirmations and terminations of what we activated, and the
-	// station's refusals (unknown type, cause, address).
-	for i := range a.Objects {
-		k := waitKey{a.Type, a.CA, a.Objects[i].IOA}
-		s.wmuWait.Lock()
-		chans := s.waiters[k]
-		s.wmuWait.Unlock()
-		for _, ch := range chans {
-			select {
-			case ch <- a:
-			default:
-			}
-		}
 	}
 }
 
-func firstQual(a *ASDU) byte {
-	if len(a.Objects) == 0 {
-		return 0
-	}
-	return a.Objects[0].Quality
-}
-
-var errNoTermination = errors.New("confirmed, but the station sent no activation termination")
-
-type reqResult struct{ confirmed bool }
-
-// request sends an activation and waits for its confirmation, and with
-// term for its termination too.
-func (s *session) request(ctx context.Context, a *ASDU, term bool, timeout time.Duration) (reqResult, error) {
-	var res reqResult
-	b, err := EncodeASDU(a, s.c.cfg.Location)
-	if err != nil {
-		return res, err
-	}
-	k := waitKey{a.Type, a.CA, a.Objects[0].IOA}
-	ch := make(chan *ASDU, 16)
-	s.wmuWait.Lock()
-	s.waiters[k] = append(s.waiters[k], ch)
-	s.wmuWait.Unlock()
-	defer func() {
-		s.wmuWait.Lock()
-		list := s.waiters[k]
-		for i := range list {
-			if list[i] == ch {
-				s.waiters[k] = append(list[:i:i], list[i+1:]...)
-				break
-			}
-		}
-		if len(s.waiters[k]) == 0 {
-			delete(s.waiters, k)
-		}
-		s.wmuWait.Unlock()
-	}()
-	if err := s.sendI(b); err != nil {
-		return res, err
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
+// read takes the frames until the connection ends.
+func (l *link) read() error {
 	for {
-		select {
-		case <-ctx.Done():
-			return res, ctx.Err()
-		case <-s.closed:
-			return res, fmt.Errorf("connection lost: %v", s.err)
-		case <-deadline.C:
-			if res.confirmed {
-				return res, errNoTermination
+		apci, body, err := ReadAPDU(l.conn)
+		if err != nil {
+			return err
+		}
+		l.mu.Lock()
+		l.heard = time.Now()
+		l.mu.Unlock()
+		switch apci.Kind {
+		case FrameU:
+			err = l.control(apci.UFunc)
+		case FrameS:
+			err = l.acknowledged(apci.RecvSeq)
+		case FrameI:
+			if err = l.acknowledged(apci.RecvSeq); err == nil {
+				err = l.take(apci.SendSeq, body)
 			}
-			return res, fmt.Errorf("no activation confirmation within %v", timeout)
-		case r := <-ch:
-			switch r.COT {
-			case CotActCon:
-				if r.Negative {
-					return res, fmt.Errorf("the station refused it (negative activation confirmation)")
-				}
-				res.confirmed = true
-				if !term {
-					return res, nil
-				}
-			case CotActTerm:
-				if res.confirmed || !term {
-					return res, nil
-				}
-				// A termination without a confirmation: take it as both.
-				res.confirmed = true
-				return res, nil
-			case CotDeactCon:
-				return res, fmt.Errorf("deactivated by the station")
-			case CotUnkType, CotUnkCOT, CotUnkCA, CotUnkIOA:
-				return res, fmt.Errorf("the station answered %s", r.COT)
-			}
+		}
+		if err != nil {
+			return err
 		}
 	}
 }
 
-// timers runs t1 (no acknowledgement), t2 (acknowledge what we received)
-// and t3 (test an idle link).
-func (s *session) timers() {
+func (l *link) control(fn byte) error {
+	l.mu.Lock()
+	if fn == UTestFRAct {
+		defer l.mu.Unlock()
+		return l.write(EncodeU(UTestFRCon))
+	}
+	waited := l.asked
+	switch {
+	case waited == UStartDTAct && fn == UStartDTCon:
+		l.started = true
+	case waited == UTestFRAct && fn == UTestFRCon, waited == UStopDTAct && fn == UStopDTCon:
+	case fn == UStartDTCon, fn == UTestFRCon, fn == UStopDTCon: // late, or to nobody
+		l.mu.Unlock()
+		return nil
+	default:
+		l.mu.Unlock()
+		return fmt.Errorf("the station sends %s, that only the controlling station sends", UName(fn))
+	}
+	l.asked = 0
+	l.mu.Unlock()
+	switch fn {
+	case UStartDTCon:
+		l.c.up(l)
+	case UStopDTCon:
+		return errors.New("data transfer stopped")
+	}
+	return nil
+}
+
+// acknowledged takes the N(R) of a frame.
+func (l *link) acknowledged(nr uint16) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	oldest := (l.next - uint16(len(l.sent))) & seqMask
+	n := seqDiff(nr, oldest)
+	if n > len(l.sent) {
+		return fmt.Errorf("the station acknowledges frame %d, and the next to be sent is %d", nr, l.next)
+	}
+	if n > 0 {
+		l.sent = l.sent[n:]
+		l.room.Broadcast()
+	}
+	return nil
+}
+
+// take takes an I-frame, and has w of them at a time acknowledged.
+func (l *link) take(ns uint16, body []byte) error {
+	l.mu.Lock()
+	switch {
+	case l.stopping:
+		l.mu.Unlock()
+		return nil
+	case !l.started:
+		l.mu.Unlock()
+		return errors.New("the station sends data before it confirms the start of the data transfer (STARTDT)")
+	case ns != l.taken:
+		l.mu.Unlock()
+		return fmt.Errorf("the station sends frame %d after %d: something was lost", ns, l.taken-1)
+	}
+	came := time.Now()
+	l.busy = true
+	l.mu.Unlock()
+
+	took := true
+	a, err := DecodeASDU(body, l.c.cfg.Location)
+	switch {
+	case err != nil:
+		if !l.unread[body[0]] {
+			l.unread[body[0]] = true
+			log.Printf("what the station sends is not all read: %v", err)
+		}
+	case a.Type.Monitor() || a.Type == MEiNa1:
+		took = l.c.h.Take(a)
+	default:
+		l.answer(a)
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.busy = false
+	// Its answers waited behind this ASDU: that is not time the station took.
+	busy := time.Since(came)
+	l.askedAt = l.askedAt.Add(busy)
+	for i := range l.sent {
+		l.sent[i] = l.sent[i].Add(busy)
+	}
+	if !took {
+		return errors.New("nobody takes what the station sends")
+	}
+	if a != nil && a.COT >= CotInrogen && a.COT <= cotReqco4 {
+		l.image = time.Now()
+	}
+	l.taken = (l.taken + 1) & seqMask
+	if l.owed == 0 {
+		l.owedAt = came
+	}
+	if l.owed++; l.owed >= l.c.cfg.W || l.stopping {
+		l.owe()
+	}
+	return nil
+}
+
+// watch keeps the times: t1 for what waits for an answer, t2 for the frames to
+// acknowledge, t3 for a connection on which nothing passes.
+func (l *link) watch() {
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
-	cfg := &s.c.cfg
 	for {
-		select {
-		case <-s.closed:
-			return
-		case <-tick.C:
-		}
-		now := time.Now()
-		s.wmu.Lock()
 		var err error
-		switch {
-		case len(s.sentAt) > 0 && now.Sub(s.sentAt[0]) > cfg.T1:
-			err = fmt.Errorf("t1: an I-frame was not acknowledged within %v", cfg.T1)
-		case s.uPending != 0 && now.Sub(s.uSentAt) > cfg.T1:
-			err = fmt.Errorf("t1: %s not confirmed within %v", UName(s.uPending), cfg.T1)
-		}
-		if err == nil && s.unacked > 0 && now.Sub(s.firstUn) >= cfg.T2 {
-			err = s.write(EncodeS(s.vr))
-			s.unacked = 0
-		}
-		testNow := err == nil && s.uPending == 0 && now.Sub(s.lastRx) >= cfg.T3
-		s.wmu.Unlock()
-		if err != nil {
-			s.close(err)
+		select {
+		case <-l.ctx.Done():
 			return
+		case <-l.due:
+			err = l.acknowledge()
+		case now := <-tick.C:
+			err = l.check(now)
 		}
-		if testNow {
-			_ = s.sendU(UTestFRAct)
+		if err != nil {
+			l.end(err)
+			return
 		}
 	}
+}
+
+func (l *link) check(now time.Time) error {
+	cfg := &l.c.cfg
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.owed > 0 && now.Sub(l.owedAt) >= cfg.T2 {
+		l.owe()
+	}
+	if l.busy {
+		return nil
+	}
+	switch {
+	case len(l.sent) > 0 && now.Sub(l.sent[0]) > cfg.T1:
+		return fmt.Errorf("the station did not acknowledge what it was sent within t1 (%s)", cfg.T1)
+	case l.asked != 0 && now.Sub(l.askedAt) > cfg.T1:
+		return fmt.Errorf("the station did not confirm %s within t1 (%s)", UName(l.asked), cfg.T1)
+	case l.asked == 0 && now.Sub(l.heard) >= cfg.T3:
+		return l.ask(UTestFRAct)
+	}
+	return nil
 }

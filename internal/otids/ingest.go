@@ -15,8 +15,11 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/calc"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/otassets"
 	"github.com/ralph/industrial-edge-middleware/internal/otwire"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // IngestResult says what a batch did.
@@ -346,10 +349,6 @@ func (s *Store) openIncident(ctx context.Context, org int, d *Detection) (int64,
 	return id, err
 }
 
-// calcDriverType is internal/calc.DriverType: the gateways that hold tags
-// no driver polls.
-const calcDriverType = "CALCULATED"
-
 // alarmTag is the tag a sensor's alarms are filed under: a tag of the
 // area's gateway of calculated tags, made the first time, in the sensor's
 // area or the organization's first. 0 when the organization has no area.
@@ -387,28 +386,19 @@ func (s *Store) alarmTag(ctx context.Context, org int, sensor int64) (int, error
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('calc-gateway'), $1)`, area.Int64); err != nil {
-		return 0, err
-	}
-	var gw int
-	err = tx.QueryRowContext(ctx, `SELECT id FROM gateways WHERE area_id = $1 AND driver_type = $2 ORDER BY id LIMIT 1`, area.Int64, calcDriverType).Scan(&gw)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = tx.QueryRowContext(ctx, `INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled)
-			VALUES ($1, 'calculated', $2, '{}', 1000, true) RETURNING id`, area.Int64, calcDriverType).Scan(&gw)
-	}
+	gw, err := calc.Gateway(ctx, tx, int(area.Int64))
 	if err != nil {
 		return 0, err
 	}
-	alias := truncate("IDS "+name, 90) + fmt.Sprintf(" #%d", sensor)
-	var id int
-	if err := tx.QueryRowContext(ctx, `INSERT INTO tags (gateway_id, code, alias, data_type, historize) VALUES ($1, $2, $3, 'BOOL', false) RETURNING id`,
-		gw, fmt.Sprintf("ot-ids/sensor-%d", sensor), alias).Scan(&id); err != nil {
+	t := models.NewTag(gw, fmt.Sprintf("ot-ids/sensor-%d", sensor), truncate("IDS "+name, 90)+fmt.Sprintf(" #%d", sensor), "BOOL")
+	t.Historize = false
+	if err := tagstore.Insert(ctx, tx, &t); err != nil {
 		return 0, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE ot_ids_sensors SET alarm_tag_id = $3 WHERE org_id = $1 AND id = $2`, org, sensor, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE ot_ids_sensors SET alarm_tag_id = $3 WHERE org_id = $1 AND id = $2`, org, sensor, t.ID); err != nil {
 		return 0, err
 	}
-	return id, tx.Commit()
+	return t.ID, tx.Commit()
 }
 
 // ---- hosts and the inventory -------------------------------------------------

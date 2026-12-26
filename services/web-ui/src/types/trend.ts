@@ -1,10 +1,12 @@
+import type { TagDataType } from './index';
+
 /** Tags with where they are, as GET /tags/with-hierarchy and /tags/hierarchy give them. */
 export interface TagWithHierarchy {
     id: number;
     gateway_id: number;
     code: string;
     alias?: string;
-    data_type: 'BOOL' | 'INT' | 'REAL' | 'DINT' | 'STRING';
+    data_type: TagDataType;
     historize: boolean;
     // Hierarchy info
     gateway_name?: string;

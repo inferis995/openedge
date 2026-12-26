@@ -6,6 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 const (
@@ -194,6 +196,14 @@ func IsGlobalAdmin(c *gin.Context) bool {
 
 	userOrgIDInterface, userHasOrg := mapClaims["org_id"]
 	return !userHasOrg || userOrgIDInterface == nil
+}
+
+// IsAdmin reports whether the caller has the administrator role, of their
+// organization or of all of them.
+func IsAdmin(c *gin.Context) bool {
+	claims, _ := c.Get(UserKey)
+	m, ok := claims.(jwt.MapClaims)
+	return ok && m["role"] == string(models.RoleAdmin)
 }
 
 // RequireOrganizationContext is a helper that ensures organization context exists

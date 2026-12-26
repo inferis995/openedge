@@ -164,7 +164,6 @@ function PublishCard({ settings: s, onSaved }: CardProps) {
             footer={<SaveBar className="w-full" dirty={dirty} valid={!bandError} saving={saving} onReset={reset}
                 onSave={() => void save({
                     publish_mode: form.mode,
-                    retain_last_values: s.retain_last_values === undefined || s.retain_last_values === 'true',
                     rbe_heartbeat_seconds: form.heartbeat,
                     rbe_deadband_percent: band,
                 }, t('systemPage.publish_saved'))} />}>

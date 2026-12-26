@@ -52,6 +52,11 @@ func newHistoryAPI(t *testing.T) *historyAPI {
 	d.Exec(`CREATE TABLE users (id INT PRIMARY KEY, username TEXT, full_name TEXT)`)
 	d.Exec(`CREATE TABLE trend_views (id SERIAL PRIMARY KEY, org_id INT, name TEXT, query TEXT, created_by INT, updated_at TIMESTAMPTZ DEFAULT now(), UNIQUE (org_id, name))`)
 	d.Exec(`UPDATE organizations SET timezone = 'Europe/Rome' WHERE id = 1`)
+	return historyAPIOn(d)
+}
+
+// historyAPIOn is the routes on a database a test already has.
+func historyAPIOn(d *historytest.DB) *historyAPI {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -93,7 +98,13 @@ func (a *historyAPI) do(u login, method, path string, body any) *httptest.Respon
 			a.T.Fatal(err)
 		}
 	}
-	req := httptest.NewRequestWithContext(context.Background(), method, path, &b)
+	return a.send(u, method, path, "application/json", &b)
+}
+
+// send is a request with a body that is not JSON: a form with a file.
+func (a *historyAPI) send(u login, method, path, contentType string, b *bytes.Buffer) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(context.Background(), method, path, b)
+	req.Header.Set("Content-Type", contentType)
 	who, _ := json.Marshal([]any{u.org, u.user, u.name, u.role})
 	req.Header.Set("X-Test", string(who))
 	w := httptest.NewRecorder()
@@ -425,7 +436,7 @@ func TestReadingLeavesNoAuditRecord(t *testing.T) {
 func TestTheLongestIntervalOfTheInstallation(t *testing.T) {
 	a := newHistoryAPI(t)
 	a.Exec(`ALTER TABLE global_settings ADD COLUMN updated_at TIMESTAMPTZ`)
-	a.r.PUT("/api/system/settings", NewSystemHandler(a.DB.DB, nil, nil).UpdateSettings)
+	a.r.PUT("/api/system/settings", NewSystemHandler(a.DB.DB, nil).UpdateSettings)
 	longest := func() int {
 		var got struct {
 			MaxInterval int `json:"default_max_interval_s"`

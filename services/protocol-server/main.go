@@ -75,7 +75,7 @@ func main() {
 	m := newManager(database, rdb, cluster.FromEnv(database), &writeClient{
 		url:   strings.TrimRight(getEnv("CORE_API_URL", "http://core-api:8080"), "/"),
 		token: os.Getenv("PROTOCOL_SERVER_TOKEN"),
-		http:  &http.Client{Timeout: 5 * time.Second},
+		http:  &http.Client{Timeout: 30 * time.Second}, // a write waits for the device
 	})
 	m.bindHost = getEnv("PROTOCOL_SERVER_BIND", "0.0.0.0")
 	m.hostname = getEnv("PROTOCOL_SERVER_HOSTNAME", "")

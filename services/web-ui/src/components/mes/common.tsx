@@ -78,12 +78,12 @@ export function Unanswered({ entry }: { entry?: WaitingEntry }) {
 }
 
 /** A field of a form: the label names the control under it, without an id to write by hand. */
-export function Field({ label, children, hint, optional, className }: { label: ReactNode; children: ReactNode; hint?: ReactNode; optional?: boolean; className?: string }) {
+export function Field({ label, children, hint, error, optional, className }: { label: ReactNode; children: ReactNode; hint?: ReactNode; error?: ReactNode; optional?: boolean; className?: string }) {
     const auto = useId();
     const control = isValidElement(children) && children.type !== Fragment ? children as ReactElement<{ id?: string }> : null;
     const id = control?.props.id ?? auto;
     return (
-        <UiField label={label} htmlFor={control ? id : undefined} hint={hint} optional={optional} className={cn('min-w-0 grid-cols-[minmax(0,1fr)]', className)}>
+        <UiField label={label} htmlFor={control ? id : undefined} hint={hint} error={error} optional={optional} className={cn('min-w-0 grid-cols-[minmax(0,1fr)]', className)}>
             {control ? cloneElement(control, { id }) : children}
         </UiField>
     );

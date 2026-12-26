@@ -59,11 +59,11 @@ func TestLastReadings(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[int]lastReading{
-		1: {42.0, 2, at(time.Hour)},
-		2: {7.0, 1, at(time.Hour)},
-		3: {nil, 2, at(time.Hour)},
-		4: {9.0, 0, at(time.Hour)},
-		5: {"pane", 2, at(time.Minute)},
+		1: {Value: 42.0, Quality: 2, At: at(time.Hour)},
+		2: {Value: 7.0, Quality: 1, At: at(time.Hour)},
+		3: {Quality: 2, At: at(time.Hour)},
+		4: {Value: 9.0, At: at(time.Hour)},
+		5: {Value: "pane", Quality: 2, At: at(time.Minute)},
 	}
 	if len(got) != len(want) {
 		t.Errorf("%d tags, want %d: %v", len(got), len(want), got)
@@ -75,8 +75,8 @@ func TestLastReadings(t *testing.T) {
 	}
 }
 
-// What is published again has the time and the quality of the reading: a tag
-// whose gateway is away is not good.
+// What is published again from the history has the time of the reading, and is
+// not good: whether it still holds is not known.
 func TestRepublishRetained(t *testing.T) {
 	d := historytest.New(t)
 	now := time.Now().Truncate(time.Second)
@@ -91,7 +91,7 @@ func TestRepublishRetained(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", strings.NewReader(`{"org_id": 1}`))
-	NewSystemHandler(d.DB, b, nil).RepublishRetained(c)
+	NewSystemHandler(d.DB, b).RepublishRetained(c)
 	var res republished
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
@@ -104,9 +104,9 @@ func TestRepublishRetained(t *testing.T) {
 		got[p.TagID] = p
 	}
 	for id, want := range map[int]models.TagPayload{
-		1: {TagID: 1, OrgID: 1, Value: 42.0, Quality: 2, Timestamp: now.Add(-time.Hour).UnixMilli(), EUScaled: true},
-		2: {TagID: 2, OrgID: 1, Value: 7.5, Quality: 0, Timestamp: now.Add(-3 * time.Hour).UnixMilli(), EUScaled: true},
-		5: {TagID: 5, OrgID: 1, Value: "pane", Quality: 0, Timestamp: now.Add(-time.Minute).UnixMilli(), EUScaled: true},
+		1: {TagID: 1, OrgID: 1, Value: 42.0, Quality: 2, Reason: models.ReasonStale, Timestamp: now.Add(-time.Hour).UnixMilli()},
+		2: {TagID: 2, OrgID: 1, Value: 7.5, Quality: 1, Reason: models.ReasonStale, Timestamp: now.Add(-3 * time.Hour).UnixMilli()},
+		5: {TagID: 5, OrgID: 1, Value: "pane", Quality: 1, Reason: models.ReasonStale, Timestamp: now.Add(-time.Minute).UnixMilli()},
 	} {
 		if got[id] != want {
 			t.Errorf("tag %d: %+v, want %+v", id, got[id], want)

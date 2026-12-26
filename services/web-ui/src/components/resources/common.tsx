@@ -28,7 +28,7 @@ export function FormPart({ className, children }: { className?: string; children
     return <div className="min-w-0 border-t pt-4"><fieldset className={cn('grid gap-3', className)}>{children}</fieldset></div>;
 }
 
-/** A number that may have decimals, typed as text and read by typedNumber. A phone's digits have no minus: signed keeps its letters. */
+/** A number that may have decimals, typed as text and read by lib/numbers. A phone's digits have no minus: signed keeps its letters. */
 export function NumberInput({ signed, ...props }: ComponentProps<typeof Input> & { signed?: boolean }) {
     return <Input type="text" inputMode={signed ? 'text' : 'decimal'} autoComplete="off" {...props} />;
 }

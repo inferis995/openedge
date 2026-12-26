@@ -28,6 +28,7 @@ import (
 	"github.com/docker/docker/client"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -712,8 +713,9 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		fmt.Sprintf("ORG_ID=%d", driverOrg),
 		"TZ=" + getEnv("TZ", "Europe/Rome"),
 	}
-	if driversWithSecrets[gateway.DriverType] {
-		env = append(env, "ENCRYPTION_KEY="+getEnv("ENCRYPTION_KEY", ""))
+	// Its device's password and nobody else's: ENCRYPTION_KEY stays here.
+	if key := crypto.GatewayKey(gateway.ID); key != "" {
+		env = append(env, "GATEWAY_KEY="+key)
 	}
 	// A driver's pool is small by default (db.ForDriver); a site that needs
 	// otherwise sets it once here for every driver.

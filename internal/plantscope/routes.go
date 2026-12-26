@@ -104,9 +104,10 @@ var Routes = []Route{
 	{Path: "/api/gateways", Access: Part, Params: id("gateways")},
 	{Method: "GET", Path: "/api/gateways/:id/opcua-certificate", Access: Part, Params: id("gateways"), Files: true},
 	{Path: "/api/tags", Access: Part, Params: id("tags")},
-	{Path: "/api/tags/import", Access: Whole},
+	{Path: "/api/tags/bulk", Access: Part, Body: map[string]string{"ids": "tags"}},
+	{Path: "/api/tags/bulk-delete", Access: Part, Body: map[string]string{"ids": "tags"}},
 	{Path: "/api/tags/import/template", Access: Part, Files: true},
-	{Path: "/api/tags/export", Access: Whole},
+	{Path: "/api/tags/export", Access: Part, Files: true}, // of the gateway it names
 	{Path: "/api/decoders", Access: Part},
 	{Path: "/api/calculated-tags", Access: Whole},
 	{Method: "GET", Path: "/api/calculated-tags", Access: Part, Params: id("tags")},

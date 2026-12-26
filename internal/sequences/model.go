@@ -150,21 +150,24 @@ type CondState struct {
 
 // InterlockState is an interlock's live state, kept in interlock_state.
 type InterlockState struct {
-	Status         string      `json:"status"`
-	TrippedAt      *time.Time  `json:"tripped_at"`
-	TrippedBy      string      `json:"tripped_by"`
-	Latched        bool        `json:"latched"`
-	SafeWritten    bool        `json:"safe_written"`
-	WriteAttempts  int         `json:"write_attempts"`
-	LastWriteAt    *time.Time  `json:"last_write_at"`
-	LastWriteError string      `json:"last_write_error"`
-	TripAlarmID    int         `json:"trip_alarm_id,omitempty"`
-	BypassUntil    *time.Time  `json:"bypass_until"`
-	BypassReason   string      `json:"bypass_reason"`
-	BypassBy       *int        `json:"bypass_by"`
-	BypassAlarmID  int         `json:"bypass_alarm_id,omitempty"`
-	Conditions     []CondState `json:"conditions"`
-	EvaluatedAt    *time.Time  `json:"evaluated_at"`
+	Status         string     `json:"status"`
+	TrippedAt      *time.Time `json:"tripped_at"`
+	TrippedBy      string     `json:"tripped_by"`
+	Latched        bool       `json:"latched"`
+	SafeWritten    bool       `json:"safe_written"`
+	WriteAttempts  int        `json:"write_attempts"`
+	LastWriteAt    *time.Time `json:"last_write_at"`
+	LastWriteError string     `json:"last_write_error"`
+	// WriteAlarmID is the open alarm of a safe value that the device did not
+	// take.
+	WriteAlarmID  int         `json:"write_alarm_id,omitempty"`
+	TripAlarmID   int         `json:"trip_alarm_id,omitempty"`
+	BypassUntil   *time.Time  `json:"bypass_until"`
+	BypassReason  string      `json:"bypass_reason"`
+	BypassBy      *int        `json:"bypass_by"`
+	BypassAlarmID int         `json:"bypass_alarm_id,omitempty"`
+	Conditions    []CondState `json:"conditions"`
+	EvaluatedAt   *time.Time  `json:"evaluated_at"`
 }
 
 // Bypassed says whether a bypass is in force at now.

@@ -1,42 +1,39 @@
 package models
 
 // TagPayload is the JSON body of every value on the Unified Namespace,
-// uns/{org}/{site}/{area}/{line}/{machine}/{measure} (internal/topics). It is the contract between the drivers that publish and the three
-// services that consume — core-api, engine-historian and the cloud bridge —
-// and it was previously declared eight times, once in each of them.
-//
-// One declaration matters more here than in most places: a consumer whose copy
-// is missing a field does not fail to parse, it reads the zero value. A
-// missing EUScaled reads as false, which is precisely the state that causes a
-// second conversion of an already-converted value.
+// uns/{org}/{site}/{area}/{line}/{machine}/{measure} (internal/topics): the
+// contract between the drivers that publish and the services that consume
+// (core-api, engine-historian and the cloud bridge). The value is in
+// engineering units already: the driver converts it, nobody after it does.
 type TagPayload struct {
 	TagID     int         `json:"tag_id"`
 	OrgID     int         `json:"org_id"`
 	Value     interface{} `json:"v"`
 	Timestamp int64       `json:"ts"`
-	Quality   int         `json:"q"`
+	Quality   int         `json:"q"` // QualityGood, QualityUncertain, QualityBad
 
-	// EUScaled says the publisher has already applied the tag's
-	// engineering-unit conversion, so no one downstream should apply it again.
-	//
-	// It exists because drivers and core-api are updated independently: the
-	// driver containers come down through OTA, core-api with the stack. During
-	// the window where one is new and the other is not, this flag is the only
-	// thing distinguishing a value in bar from the same number in raw counts.
-	// Both readings are plausible; neither raises an error.
-	//
-	// Omitted when false so an old consumer sees exactly the payload it used
-	// to see.
-	EUScaled bool `json:"eu,omitempty"`
+	// Reason says why the value is not good (a Reason… code of quality.go:
+	// comm_failure, sensor_failure, out_of_range…), or why a good one is not
+	// the device's own (manual). Omitted when there is nothing to say.
+	Reason string `json:"qr,omitempty"`
 
 	// SourceUs is the moment the device itself stamped the value, in
 	// microseconds since the Unix epoch: an IEC 60870-5-104 CP56Time2a, a
 	// DNP3 event time, an OPC UA SourceTimestamp. Present only when the
-	// device sent one; Timestamp stays what it always was (milliseconds).
+	// device sent one; Timestamp is in milliseconds.
 	// The sequence of events (internal/soe, docs/modules/SOE.md) orders by
 	// it and flags every value without it as timed on arrival.
-	//
-	// Omitted when zero: an old consumer sees the payload it always saw, and
-	// a payload from an old driver parses with SourceUs = 0.
 	SourceUs int64 `json:"sts,omitempty"`
+
+	// Past marks a change the device recorded by itself and sent late, older
+	// than the value that is current: it belongs in the history at its own
+	// time and changes nothing on a screen. It is not retained: a client that
+	// connects later reads the current value.
+	Past bool `json:"past,omitempty"`
+
+	// Lost says the platform gave a current value its bad quality, because its
+	// gateway is gone: only in the current values, never sent by a driver. A
+	// device its driver cannot reach has the same reason, and is not back when
+	// the gateway is.
+	Lost bool `json:"lost,omitempty"`
 }

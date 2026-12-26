@@ -168,6 +168,7 @@ Quello che lo storico scrive da sé si riconosce dall'origine della riga:
 | il gateway o il dispositivo non è più collegato | una riga senza valore da quel momento, `source` = `offline` |
 | il collegamento torna ma il dispositivo non manda subito una lettura nuova | dopo 15 secondi il valore di prima viene ripreso dal momento del ritorno, **incerto**, `source` = `held`; vale fino alla prima lettura vera |
 | tutto il server è rimasto spento più di un minuto (manca la corrente) | alla ripartenza, una riga senza valore da quando il broker è stato visto l'ultima volta, `source` = `offline`; poi come per un gateway che torna |
+| una persona forza il valore di un tag | il valore forzato, `source` = `manual`; per gli allarmi di mancata comunicazione non è un segno di vita del dispositivo |
 | la storicizzazione viene spenta | una riga senza valore, `source` = `off`; riaccendendola si salva il valore corrente |
 
 Una media di un'ora con mezz'ora di buco è la media della mezz'ora nota, e

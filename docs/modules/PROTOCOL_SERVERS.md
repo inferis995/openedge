@@ -162,7 +162,9 @@ priorità di ogni punto scrivibile. Il `present-value` è il comando a priorità
 più alta presente; senza comandi è il valore della piattaforma. Una scrittura
 che cambia il valore in vigore viene eseguita sulla piattaforma (e se la
 piattaforma la rifiuta — un interblocco, per esempio — il client riceve
-`write-access-denied` e lo slot non viene tenuto); una scrittura a priorità
+`write-access-denied` e lo slot non viene tenuto; se il dispositivo
+dell'impianto non conferma in tempo riceve `communication / timeout`, perché
+il valore può essere stato scritto lo stesso); una scrittura a priorità
 più bassa di quella in vigore viene solo memorizzata. Rilasciando l'ultimo
 comando **non si scrive nulla**: il punto resta dove la piattaforma l'ha
 lasciato e il `present-value` torna a seguirla. Le priorità **non
@@ -200,17 +202,22 @@ schedule, nessun `WritePropertyMultiple`, nessun BACnet/SC.
   rifiutato (`opcua_server_client_certs`).
 - **Spazio degli indirizzi**: `Objects › OpenEdge › sito › area › linea ›
   macchina › misura`, NodeId stringa stabili (`ns=1;s=OpenEdge/…`), variabili
-  `Double`, `Boolean`, `Int32` o `String` con **valore, qualità**
+  del tipo del tag (`Boolean`, `Int16`, `UInt16`, `Int32`, `UInt32`, `Int64`,
+  `UInt64`, `Double`, `String`; `Double` se il tag ha una conversione; i
+  contatori a 64 bit con tutte le cifre) con **valore, qualità**
   (`Good`, `Uncertain_LastUsableValue`, `Bad_NoCommunication`,
   `Bad_WaitingForInitialData`) e **timestamp di origine** (quello della
   misura), `AccessLevel` CurrentRead, più CurrentWrite se il punto è
   scrivibile e le scritture sono permesse.
 - **Sottoscrizioni** e monitored item: sì; il servizio notifica i cambiamenti
-  letti da Redis una volta al secondo.
+  letti da Redis una volta al secondo. Se Redis non risponde per più di 10
+  secondi i valori diventano `Bad_NoCommunication` (in BACnet, `fault`): un
+  valore che la piattaforma non può più confermare non resta buono.
 - **Write**: solo l'attributo `Value`, solo per utenti che possono scrivere,
   solo su variabili scrivibili; il valore va alla piattaforma (vedi sopra) e
   nulla viene memorizzato nel nodo: quello che si rilegge è il valore della
-  piattaforma.
+  piattaforma. Una scrittura rifiutata dà `Bad_UserAccessDenied`, una che il
+  dispositivo non conferma in tempo `Bad_Timeout`.
 - **Non supportati**: HistoryRead (lo storico resta nell'API e in i3X), Call,
   AddNodes/DeleteNodes, Query, TransferSubscriptions, RegisterServer, utenti
   con certificato X.509.

@@ -47,20 +47,23 @@ export function ToggleRow({ label, hint, checked, onChange, children }: {
                 </div>
                 <Switch id={id} checked={checked} onCheckedChange={onChange} className="mt-0.5" />
             </div>
-            {children && <div className="mt-3">{children}</div>}
+            {children && <div className="mt-3 space-y-3">{children}</div>}
         </div>
     );
 }
 
 /** The rarely used parameters, closed until someone needs them (or has set one). */
-export function Fold({ title, summary, defaultOpen = false, children }: {
+export function Fold({ title, summary, defaultOpen = false, keepOpen = false, children }: {
     title: ReactNode;
     /** What is inside, while it is closed. */
     summary?: ReactNode;
     defaultOpen?: boolean;
+    /** Something inside is to be put right. */
+    keepOpen?: boolean;
     children: ReactNode;
 }) {
-    const [open, setOpen] = useState(defaultOpen);
+    const [opened, setOpen] = useState(defaultOpen);
+    const open = opened || keepOpen;
     return (
         <Collapsible open={open} onOpenChange={setOpen} className="border-t">
             <CollapsibleTrigger className="flex w-full items-center justify-between gap-4 py-3 text-left hover:text-primary max-sm:min-h-12">

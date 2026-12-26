@@ -31,6 +31,10 @@ import (
 // have forgotten about gets executed.
 const DefaultMaxAge = 30 * time.Second
 
+// DeviceTime is how long a device can take to do what it is told, before its
+// driver gives up.
+const DeviceTime = 15 * time.Second
+
 // MinMaxAge is the shortest validity accepted from configuration. Below it,
 // ordinary network latency plus a second of clock difference would start
 // refusing commands that are perfectly fresh.

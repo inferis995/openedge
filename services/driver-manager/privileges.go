@@ -15,16 +15,12 @@ import (
 
 // A driver talks to devices nobody here controls, and parses what they send.
 // It is given what it needs and nothing else: a database login of its own
-// (internal/db/drivers.go), the key of the stored secrets only where it reads
-// one, and a container without privileges.
+// (internal/db/drivers.go), a key that opens the secrets of its own gateway and
+// no other, and a container without privileges.
 
 // credsOwn, for DRIVER_DB_CREDENTIALS: the drivers' login is their own, which
 // is the default; credsPlatform is the server's, as before 4.0.
 const credsOwn = "own"
-
-// driversWithSecrets read a secret core-api stores encrypted: the client key of
-// an OPC UA gateway (internal/opcua), the keys of the wireless meters.
-var driversWithSecrets = map[string]bool{"OPC_UA": true, "WMBUS": true}
 
 // driverDBLogin is the database login of the drivers. Where PostgreSQL does not
 // let the server make a role for them, they work with the server's, as they

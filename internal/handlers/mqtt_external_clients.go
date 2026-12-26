@@ -316,7 +316,7 @@ func (h *MQTTExternalClientsHandler) Create(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 
-	// The organization's name, sites and gateways: every grant is pinned to them.
+	// The organization's gateways: the grants name them.
 	scope, err := orgMQTTScope(ctx, h.db, orgID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "organization not found"})

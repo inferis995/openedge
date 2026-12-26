@@ -1,9 +1,9 @@
 package handlers
 
 import (
-	"database/sql"
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -11,7 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagaddr"
+	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // TagImportRequest represents the import request
@@ -47,6 +50,8 @@ type ParsedTag struct {
 	Address  string
 }
 
+var declaration = regexp.MustCompile(`^(\S+)\s*:\s*(\w+)\s+AT\s+(.+)$`)
+
 // parseTagLine parses a single line in PLC format: "Alias : DataType AT Address;"
 func parseTagLine(line string) (*ParsedTag, error) {
 	// Remove comments (everything after //)
@@ -68,8 +73,7 @@ func parseTagLine(line string) (*ParsedTag, error) {
 	// Example: HMI_CFG_HBeg_1 : DINT AT 42095
 	// Example: MyBool : BOOL AT 40001.0
 	// Example: SiemensVal : INT AT %MW100
-	pattern := regexp.MustCompile(`^(\S+)\s*:\s*(\w+)\s+AT\s+(.+)$`)
-	matches := pattern.FindStringSubmatch(line)
+	matches := declaration.FindStringSubmatch(line)
 
 	if matches == nil {
 		return nil, fmt.Errorf("invalid format: %s", line)
@@ -79,29 +83,11 @@ func parseTagLine(line string) (*ParsedTag, error) {
 	dataType := strings.ToUpper(matches[2])
 	address := matches[3]
 
-	// The list must match the CHECK constraint on tags.data_type, and it did
-	// not: UINT, UDINT and WORD parsed here and were then rejected by the
-	// database on INSERT. The line was accepted, the row was not, and the
-	// operator got a Postgres constraint message instead of a sentence telling
-	// them which types this accepts.
-	//
-	// They are rejected here rather than mapped onto INT or DINT. A silent
-	// widening of a WORD into a signed INT changes what the value MEANS —
-	// 40000 in a WORD is 40000, in an INT16 it is -25536 — and an import is
-	// exactly the moment nobody would notice.
-	validTypes := map[string]bool{
-		"BOOL": true, "INT": true, "DINT": true, "REAL": true, "STRING": true,
+	dt, ok := models.ParseDataType(dataType)
+	if !ok {
+		return nil, fmt.Errorf("unsupported data type %q (supported: %s)", dataType, strings.Join(models.DataTypeNames(), ", "))
 	}
-	if !validTypes[dataType] {
-		return nil, fmt.Errorf(
-			"unsupported data type %q (supported: BOOL, INT, DINT, REAL, STRING)", dataType)
-	}
-
-	return &ParsedTag{
-		Alias:    alias,
-		DataType: dataType,
-		Address:  address,
-	}, nil
+	return &ParsedTag{Alias: alias, DataType: dt.Name, Address: strings.TrimSpace(address)}, nil
 }
 
 // ImportTags handles POST /api/tags/import
@@ -128,68 +114,53 @@ func (h *TagsHandler) ImportTags(c *gin.Context) {
 		return
 	}
 
-	// The org comes from the JWT by way of OrganizationContext, not from the
-	// X-Organization-ID header this handler used to read on its own. The
-	// middleware already refuses a header that disagrees with the token, so
-	// reading the header was not a hole — but it made this endpoint the only
-	// one that fails with 400 when the header is absent, even though the token
-	// says exactly which organization the caller is in.
-	orgID, hasOrg := middleware.GetOrganizationID(c)
-
-	// Which organization owns the gateway is a fact about the gateway, so read
-	// it first and decide afterwards.
-	var gatewayOrgID int
-	err := h.db.QueryRow(`
-		SELECT o.id FROM gateways g
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		JOIN organizations o ON s.org_id = o.id
-		WHERE g.id = $1
-	`, req.GatewayID).Scan(&gatewayOrgID)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
+	if _, ok := h.gatewayInScope(c, req.GatewayID); !ok {
 		return
 	}
 
-	// No organization in the context is the global-admin case, not an error.
-	// OrganizationContext sets it from the JWT for an org-scoped user, and from
-	// the header for a global admin who names one — but a global admin has no
-	// organization of their own, so sending no header leaves it unset. They may
-	// act on any gateway, and the gateway's own organization is the scope.
-	//
-	// Reading the header directly, as this handler used to, hid the difference:
-	// it demanded a header from everybody and then compared the gateway to
-	// whatever the header claimed.
-	if !hasOrg {
-		if !middleware.IsGlobalAdmin(c) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Organization context required"})
-			return
-		}
-	} else if gatewayOrgID != orgID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Access denied"})
-		return
-	}
-
-	// ── Parse everything first ────────────────────────────────────────────
-	type importLine struct {
-		num    int
-		parsed *ParsedTag
-	}
-	var toApply []importLine
+	// Everything is read before anything is written.
+	sheet := &tagsheet.Sheet{}
 	result := TagImportResult{}
-
-	for lineNum, line := range strings.Split(req.Content, "\n") {
-		parsed, parseErr := parseTagLine(line)
-		if parseErr != nil {
-			result.Errors = append(result.Errors, fmt.Sprintf("Line %d: %s", lineNum+1, parseErr.Error()))
+	for i, line := range strings.Split(req.Content, "\n") {
+		parsed, err := parseTagLine(line)
+		if err != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("Line %d: %s", i+1, err))
 			continue
 		}
 		if parsed == nil {
 			continue // blank line or comment
 		}
-		toApply = append(toApply, importLine{num: lineNum + 1, parsed: parsed})
+		row := tagsheet.Row{Line: i + 1}
+		row.Tag.Alias, row.Tag.Code, row.Tag.DataType = parsed.Alias, parsed.Address, parsed.DataType
+		row.Give(tagsheet.FAlias, tagsheet.FAddress, tagsheet.FDataType)
+		if req.Historize {
+			row.Tag.Historize = true
+			row.Give("historize")
+		}
+		sheet.Add(row)
 	}
-
+	ctx := c.Request.Context()
+	gw, err := tagaddr.Of(ctx, h.db, req.GatewayID)
+	if err != nil {
+		tagError(c, err)
+		return
+	}
+	existing, err := h.gatewayTags(ctx, req.GatewayID)
+	if err != nil {
+		slog.Error("tag import", "gateway", req.GatewayID, "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Import failed"})
+		return
+	}
+	plan := planSheet(gw, req.GatewayID, sheet, existing)
+	for i := range plan.Rows {
+		r := &plan.Rows[i]
+		for _, p := range r.Problems {
+			result.Errors = append(result.Errors, fmt.Sprintf("Line %d: %s", r.Line, describe(&p)))
+		}
+		if r.Action == "create" && req.HistorizeDeadband != nil {
+			r.tag.HistorizeDeadband = *req.HistorizeDeadband
+		}
+	}
 	if len(result.Errors) > 0 {
 		// Nothing written. Returning 200 with the error list is what the web UI
 		// already renders, and the zero counts say plainly that the file has to
@@ -197,85 +168,39 @@ func (h *TagsHandler) ImportTags(c *gin.Context) {
 		c.JSON(http.StatusOK, result)
 		return
 	}
-	if len(toApply) == 0 {
-		c.JSON(http.StatusOK, result)
-		return
-	}
-
-	deadband := 0.0
-	if req.HistorizeDeadband != nil {
-		deadband = *req.HistorizeDeadband
-	}
-
-	// ── Apply in one transaction ──────────────────────────────────────────
-	ctx := c.Request.Context()
-	tx, err := h.db.BeginTx(ctx, nil)
-	if err != nil {
-		log.Printf("[API] tag import: cannot open transaction: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Import failed"})
-		return
-	}
-	defer func() { _ = tx.Rollback() }() // no-op after a successful Commit
-
-	for _, item := range toApply {
-		var existingID int
-		lookupErr := tx.QueryRowContext(ctx, `
-			SELECT id FROM tags WHERE gateway_id = $1 AND code = $2
-		`, req.GatewayID, item.parsed.Address).Scan(&existingID)
-
-		switch lookupErr {
-		case sql.ErrNoRows:
-			if _, execErr := tx.ExecContext(ctx, `
-				INSERT INTO tags (gateway_id, code, alias, data_type, historize, historize_deadband)
-				VALUES ($1, $2, $3, $4, $5, $6)
-			`, req.GatewayID, item.parsed.Address, item.parsed.Alias, item.parsed.DataType,
-				req.Historize, deadband); execErr != nil {
-				c.JSON(http.StatusConflict, gin.H{
-					"error":  fmt.Sprintf("Line %d: failed to create: %s", item.num, execErr.Error()),
-					"detail": "nothing was imported; the whole file is applied or none of it is",
-				})
-				return
-			}
-			result.Created++
-		case nil:
-			if _, execErr := tx.ExecContext(ctx, `
-				UPDATE tags SET alias = $1, data_type = $2, historize = COALESCE(historize, false) OR $3 WHERE id = $4
-			`, item.parsed.Alias, item.parsed.DataType, req.Historize, existingID); execErr != nil {
-				c.JSON(http.StatusConflict, gin.H{
-					"error":  fmt.Sprintf("Line %d: failed to update: %s", item.num, execErr.Error()),
-					"detail": "nothing was imported; the whole file is applied or none of it is",
-				})
-				return
-			}
-			result.Updated++
-		default:
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error":  fmt.Sprintf("Line %d: DB error: %s", item.num, lookupErr.Error()),
-				"detail": "nothing was imported; the whole file is applied or none of it is",
-			})
+	if line, err := h.applySheet(c, &plan); err != nil {
+		var bad tagstore.InvalidError
+		if !errors.As(err, &bad) {
+			slog.Error("tag import", "gateway", req.GatewayID, "line", line, "error", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Import failed"})
 			return
 		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		log.Printf("[API] tag import: commit failed: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Import failed"})
+		c.JSON(http.StatusConflict, gin.H{
+			"error":  fmt.Sprintf("Line %d: %v", line, bad),
+			"detail": "nothing was imported; the whole file is applied or none of it is",
+		})
 		return
 	}
-
-	// Only now. A reload sent over a rolled-back import restarts the driver onto
-	// the tag list it already had, which is harmless but pointless; a reload sent
-	// over a HALF-applied import was the actual damage.
-	if (result.Created > 0 || result.Updated > 0) && h.mqttClient != nil {
-		topic := fmt.Sprintf("sys/command/reload/%d", req.GatewayID)
-		if pubErr := h.mqttClient.Publish(topic, "reload"); pubErr != nil {
-			// Same as Update: the import succeeded, but the driver will not pick
-			// the new tags up until it reconnects, so say so.
-			log.Printf("[API] tag import applied but reload command to gateway %d failed: %v", req.GatewayID, pubErr)
-		}
+	result.Created, result.Updated = plan.Created, plan.Updated+plan.Unchanged
+	if plan.Created+plan.Updated > 0 {
+		h.reloadGateways(req.GatewayID)
 	}
-
 	c.JSON(http.StatusOK, result)
+}
+
+// describe is a problem of a row in words.
+func describe(p *tagsheet.Problem) string {
+	switch p.Code {
+	case tagsheet.CodeInvalid:
+		return p.Value
+	case tagsheet.CodeDuplicateName:
+		return fmt.Sprintf("the gateway has another tag with this name (address %s)", p.Value)
+	case tagsheet.CodeDuplicate:
+		return fmt.Sprintf("the address is already on line %s", p.Value)
+	case tagsheet.CodeAmbiguousAddress:
+		return "several tags of the gateway read this address"
+	}
+	return strings.TrimSpace(p.Code + " " + p.Value)
 }
 
 // ExportTags handles GET /api/tags/export?gateway_id=X
@@ -302,36 +227,15 @@ func (h *TagsHandler) ExportTags(c *gin.Context) {
 		return
 	}
 
-	// Query all tags for this gateway
-	rows, err := h.db.Query(`
-		SELECT alias, data_type, code FROM tags
-		WHERE gateway_id = $1
-		ORDER BY code
-	`, gatewayID)
+	tags, err := h.gatewayTags(c.Request.Context(), gatewayID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	defer rows.Close()
-
-	var lines []string
-	for rows.Next() {
-		var alias, dataType, code string
-		if err := rows.Scan(&alias, &dataType, &code); err != nil {
-			continue
-		}
-
-		// Format: Alias : DataType AT Address;
-		// Pad alias to 30 chars for alignment
-		paddedAlias := fmt.Sprintf("%-30s", alias)
-		line := fmt.Sprintf("      %s: %s AT %s;", paddedAlias, dataType, code)
-		lines = append(lines, line)
-	}
-	if err := rows.Err(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the tags"})
 		return
 	}
-
-	content := strings.Join(lines, "\n")
-	c.JSON(http.StatusOK, gin.H{"content": content})
+	lines := make([]string, len(tags))
+	for i := range tags {
+		t := &tags[i]
+		lines[i] = fmt.Sprintf("      %-30s: %s AT %s;", t.Alias, t.DataType, t.Code)
+	}
+	c.JSON(http.StatusOK, gin.H{"content": strings.Join(lines, "\n")})
 }

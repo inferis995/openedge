@@ -254,7 +254,7 @@ func (r *Runner) dueTags(ctx context.Context, ids []int) ([]tagRow, error) {
 		JOIN areas    a ON a.id = g.area_id
 		JOIN sites    s ON s.id = a.site_id
 		LEFT JOIN tag_forecasts f ON f.tag_id = t.id
-		WHERE t.historize = TRUE AND t.data_type IN ('INT', 'DINT', 'REAL', 'BOOL')`
+		WHERE t.historize = TRUE AND t.data_type <> 'STRING'`
 	var args []any
 	if ids != nil {
 		q += ` AND t.id = ANY($1) ORDER BY t.id`

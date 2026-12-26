@@ -16,6 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
 	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/intervals"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // OEE at the end of the shift (or of the day, with no shift on): what the line
@@ -230,7 +231,7 @@ func (h *ForecastHandler) OEEForecasts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	out, err := h.oeeForecasts(c.Request.Context(), org, time.Now())
+	out, err := h.oeeForecasts(c.Request.Context(), org, plantscope.From(c), time.Now())
 	if err != nil {
 		log.Printf("[FORECAST] oee: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read OEE forecasts"})
@@ -239,8 +240,8 @@ func (h *ForecastHandler) OEEForecasts(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"profiles": out})
 }
 
-func (h *ForecastHandler) oeeForecasts(ctx context.Context, org int, now time.Time) ([]OEEForecast, error) {
-	profiles, err := h.oee.enabledProfiles(ctx, &org, nil)
+func (h *ForecastHandler) oeeForecasts(ctx context.Context, org int, plant *plantscope.Scope, now time.Time) ([]OEEForecast, error) {
+	profiles, err := h.oee.enabledProfiles(ctx, &org, plant)
 	if err != nil {
 		return nil, err
 	}
