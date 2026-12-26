@@ -93,13 +93,15 @@ function OrdersList() {
     });
 
     const openNew = () => { setForm({ uom: 'pz' }); cf.reset(); setOpen(true); };
+    // Nothing yet: the page's buttons are in the empty state.
+    const nothing = !isLoading && !error && orders.length === 0 && !(status || machine || text || custom.active);
     return (
         <div className="space-y-6">
             <PageHeader
                 title={t('mes.orders.title')}
                 description={t('mes.orders.subtitle')}
-                secondaryActions={isAdmin() && (!modules || modules.has('production_orders')) ? <Button asChild variant="outline"><Link to="/settings/integrations/erp">{t('vx.orders.import_erp')}</Link></Button> : undefined}
-                actions={isAdmin() ? <Button onClick={openNew}><Plus size={16} /> {t('mes.orders.new')}</Button> : undefined}
+                secondaryActions={!nothing && isAdmin() && (!modules || modules.has('production_orders')) ? <Button asChild variant="outline"><Link to="/settings/integrations/erp">{t('vx.orders.import_erp')}</Link></Button> : undefined}
+                actions={!nothing && isAdmin() ? <Button onClick={openNew}><Plus size={16} /> {t('mes.orders.new')}</Button> : undefined}
             />
             <div className="space-y-3">
                 <Segmented className={SEG} label={t('mes.orders.filter_status')} value={status} onValueChange={setStatus}
@@ -148,7 +150,7 @@ function OrdersList() {
                                         {page.visible.map((o) => (
                                             <TableRow key={o.id} className="cursor-pointer" onClick={() => navigate(`/production-orders/${o.id}`)}>
                                                 <TableCell className="whitespace-nowrap font-medium"><Link to={`/production-orders/${o.id}`} className="text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{o.code}</Link></TableCell>
-                                                {show('item') && <TableCell className="whitespace-nowrap">{o.item}</TableCell>}
+                                                {show('item') && <TableCell className="whitespace-nowrap">{o.item || <None />}</TableCell>}
                                                 {show('machine') && <TableCell className="whitespace-nowrap">{o.asset_name || <None />}</TableCell>}
                                                 {show('state') && <TableCell><StatusBadge status={o.status} /></TableCell>}
                                                 {show('good') && <TableCell className="whitespace-nowrap text-right"><span><span className="font-medium">{fmtNum(o.good_qty)}</span> <span className="text-muted-foreground">{t('vx.panel.of', { total: fmtNum(o.quantity) })} {o.uom}</span></span></TableCell>}

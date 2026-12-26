@@ -262,6 +262,7 @@ const SchedulingPage = () => {
                                         <StatusBadge tone={view.plan.status === 'published' ? 'good' : view.plan.status === 'draft' ? 'info' : 'neutral'}>{t(`sched.status.${view.plan.status}`)}</StatusBadge>
                                         {view.plan.published_at && <span className="text-muted-foreground">{t('sched.published_at', { at: fmtWhen(view.plan.published_at), by: view.plan.published_by })}</span>}
                                         {canPlan && view.plan.status === 'published' && <InfoTip className="-ml-1.5">{t('sched.published_readonly')}</InfoTip>}
+                                        {!canEdit && <span className="text-muted-foreground">{t(`sched.rule.${view.plan.rule}`)}, {t(`sched.direction.${view.plan.direction}`).toLowerCase()}</span>}
                                         {errors.length === 0 && isDraft && <span className="text-muted-foreground">{t('sched.ready_to_publish')}</span>}
                                     </span>
                                 )}

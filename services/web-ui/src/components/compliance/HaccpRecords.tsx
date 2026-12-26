@@ -40,6 +40,8 @@ export default function HaccpRecords() {
     const shown = useMemo(() => (onlyOut ? ofPoint.filter((r) => !r.within) : ofPoint), [ofPoint, onlyOut]);
     const pager = usePagination(shown, 50);
 
+    const result = (r: HACCPRecord) => (r.within ? <StatusBadge tone="good">{t('haccp.within')}</StatusBadge> : <StatusBadge tone="critical">{t('haccp.out')}</StatusBadge>);
+
     const table = (rows: HACCPRecord[]) => (
         <Table>
             <TableHeader><TableRow>
@@ -54,7 +56,7 @@ export default function HaccpRecords() {
                         <TableCell className="font-medium">{r.ccp_name}</TableCell>
                         <TableCell className="whitespace-nowrap text-right" title={String(r.value)}>{fmtReading(r.value, lang)} <span className="text-xs text-muted-foreground">{unitOf(r.ccp_id)}</span></TableCell>
                         <TableCell className="whitespace-nowrap text-right text-muted-foreground">{fmtLimits(r, lang, t)}</TableCell>
-                        <TableCell>{r.within ? <StatusBadge tone="good">{t('haccp.within')}</StatusBadge> : <StatusBadge tone="critical">{t('haccp.out')}</StatusBadge>}</TableCell>
+                        <TableCell>{result(r)}</TableCell>
                         <TableCell>{t(`haccp.src.${r.source}`)}</TableCell>
                         <TableCell>{r.source === 'manual' && r.recorded_by ? r.recorded_by : <None />}</TableCell>
                         <TableCell className="max-w-64">{r.note || <None />}</TableCell>
@@ -62,6 +64,19 @@ export default function HaccpRecords() {
                 ))}
             </TableBody>
         </Table>
+    );
+
+    const phoneList = (rows: HACCPRecord[]) => (
+        <ul className="divide-y sm:hidden">
+            {rows.map((r) => (
+                <li key={r.id} className="space-y-1 px-4 py-3 text-sm">
+                    <div className="flex items-baseline justify-between gap-3"><span className="min-w-0 font-medium">{r.ccp_name}</span><span className="shrink-0 text-base font-semibold">{fmtReading(r.value, lang)} <span className="text-xs font-normal text-muted-foreground">{unitOf(r.ccp_id)}</span></span></div>
+                    <div className="flex items-center justify-between gap-3">{result(r)}<span className="text-muted-foreground">{t('haccp.limit')} {fmtLimits(r, lang, t)} {unitOf(r.ccp_id)}</span></div>
+                    <p className="text-xs text-muted-foreground">{[fmtTime(r.at), t(`haccp.src.${r.source}`), r.source === 'manual' && r.recorded_by].filter(Boolean).join(', ')}</p>
+                    {r.note && <p>{r.note}</p>}
+                </li>
+            ))}
+        </ul>
     );
 
     return (
@@ -94,7 +109,7 @@ export default function HaccpRecords() {
                 </Toolbar>
                 <QueryState isLoading={isLoading} error={list ? undefined : error} onRetry={() => void refetch()}>
                     <div className="rounded-lg border bg-card">
-                        {shown.length === 0 ? <EmptyState icon={ClipboardCheck} title={t('haccp.no_records')} description={list?.length ? undefined : t('haccp.no_records_hint')} /> : table(pager.visible)}
+                        {shown.length === 0 ? <EmptyState icon={ClipboardCheck} title={t('haccp.no_records')} description={list?.length ? undefined : t('haccp.no_records_hint')} /> : <>{phoneList(pager.visible)}<div className="max-sm:hidden">{table(pager.visible)}</div></>}
                         {shown.length > pager.pageSize && <div className="border-t px-3"><DataTablePagination {...pager} /></div>}
                     </div>
                 </QueryState>

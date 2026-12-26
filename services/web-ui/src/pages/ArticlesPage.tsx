@@ -65,7 +65,7 @@ export default function ArticlesPage() {
         <div className="space-y-6">
             <PageHeader title={t('articles.title')} description={t('articles.subtitle')}
                 actions={isAdmin() ? <>
-                    <Button onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button>
+                    {(rows.length > 0 || filtered) && <Button onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button>}
                     <MoreActions actions={[
                         { id: 'gs1', label: t('gs1.settings'), onSelect: () => setGs1Settings(true) },
                         { id: 'fields', label: t('customFields.manage'), onSelect: () => navigate('/settings/modules/custom-fields?entity=article') },

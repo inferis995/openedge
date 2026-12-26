@@ -63,7 +63,7 @@ function CorrectiveForm({ deviation: d, onClose }: { deviation: Deviation; onClo
                     </div>
                 </form>
                 <DialogFooter className="sm:items-center">
-                    {!what.trim() && <p className="text-xs text-muted-foreground sm:mr-auto">{t('haccp.corrective.missing')}</p>}
+                    {!what.trim() && <p className="text-xs text-muted-foreground max-sm:order-last sm:mr-auto">{t('haccp.corrective.missing')}</p>}
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button type="submit" form="corrective" disabled={!what.trim() || save.isPending}>{t('haccp.corrective.save')}</Button>
                 </DialogFooter>

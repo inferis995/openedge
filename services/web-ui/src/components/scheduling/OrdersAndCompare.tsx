@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { DataTablePagination } from '@/components/ui/data-table';
 import { FilterChip, SearchInput, Toolbar } from '@/components/ui/filters';
@@ -58,12 +59,13 @@ function MaterialsDialog({ orderId, code, onClose, canEdit }: { orderId: number;
                             {canEdit && <IconButton size="sm" icon={Trash2} label={t('common.delete')} onClick={() => setRows(list.filter((_, k) => k !== i))} />}
                         </div>
                     ))}
-                    {list.length === 0 && <p className="text-sm text-muted-foreground">{t('sched.materials.none')}</p>}
-                    {canEdit && <Button variant="outline" size="sm" onClick={() => setRows([...list, { item: '', quantity: 1, uom: '' }])}><Plus className="size-4" />{t('sched.materials.add')}</Button>}
+                    {q.data ? list.length === 0 && <p className="text-sm text-muted-foreground">{t('sched.materials.none')}</p>
+                        : <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()}><span /></QueryState>}
+                    {canEdit && q.data && <Button variant="outline" size="sm" onClick={() => setRows([...list, { item: '', quantity: 1, uom: '' }])}><Plus className="size-4" />{t('sched.materials.add')}</Button>}
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{canEdit ? t('common.cancel') : t('common.close')}</Button>
-                    {canEdit && <Button disabled={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>}
+                    {canEdit && <Button disabled={!q.data || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>}
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -190,6 +192,7 @@ export function CompareTab({ plans, current }: { plans: PlanRow[]; current?: num
         ['sched.kpi.late_orders', c.a.kpi.late_orders, c.b.kpi.late_orders, 'low', ''],
         ['sched.kpi.tardiness', c.a.kpi.tardiness_h, c.b.kpi.tardiness_h, 'low', ' h'],
         ['sched.kpi.utilization', c.a.kpi.utilization_pct, c.b.kpi.utilization_pct, 'high', ' %'],
+        ['sched.kpi.setups', c.a.kpi.setups, c.b.kpi.setups, 'low', ''],
         ['sched.compare.setup_h', c.a.kpi.setup_h, c.b.kpi.setup_h, 'low', ' h'],
         ['sched.compare.length', c.a.kpi.makespan_h, c.b.kpi.makespan_h, 'low', ' h'],
     ] as const);

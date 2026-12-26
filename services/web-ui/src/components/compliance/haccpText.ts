@@ -13,11 +13,13 @@ export function fmtLimits(c: Limits, lang: string, t: TFunction): string {
     return c.limit_max != null ? `≤ ${n(c.limit_max)}` : '';
 }
 
-/** A length of time in its nearest unit: "25 min", "3 h", "2 giorni". */
+/** A length of time, exact to the minute below two days: "25 min", "2 h 5 min", "3 giorni". */
 export function fmtSpan(minutes: number, lang: string): string {
     const m = Math.max(0, Math.round(minutes));
-    const [n, unit] = m < 90 ? [m, 'minute'] : m < 2880 ? [Math.round(m / 60), 'hour'] : [Math.round(m / 1440), 'day'];
-    return new Intl.NumberFormat(lang, { style: 'unit', unit: unit as string, unitDisplay: unit === 'day' ? 'long' : 'short' }).format(n as number);
+    const part = (n: number, unit: string, unitDisplay: 'short' | 'long' = 'short') => new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay }).format(n);
+    if (m < 90) return part(m, 'minute');
+    if (m >= 2880) return part(Math.round(m / 1440), 'day', 'long');
+    return [part(Math.floor(m / 60), 'hour'), ...(m % 60 ? [part(m % 60, 'minute')] : [])].join(' ');
 }
 
 export const minutesSince = (iso: string, now = Date.now()): number => (now - new Date(iso).getTime()) / 60_000;

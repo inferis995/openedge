@@ -78,7 +78,8 @@ const OperatorPanelPage = () => {
                 <>
                     {on('downtime') && <StopsCard asset={machine} />}
                     {/* The work on the left; next to it, where there is room,
-                        what is due and what comes next. */}
+                        what is due and what comes next. On a narrower screen
+                        what is due stays above the work. */}
                     <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
                         <div className="min-w-0 flex-1 space-y-4">
                             {on('batch') && <BatchPanelCard asset={machine} />}
@@ -87,7 +88,7 @@ const OperatorPanelPage = () => {
                             {on('labor') && <LaborPanelCard asset={machine} />}
                             {on('quality_nc') && <PanelNcCard asset={machine} />}
                         </div>
-                        <div className="space-y-4 empty:hidden xl:w-96 xl:shrink-0">
+                        <div className="empty:hidden max-xl:contents xl:w-96 xl:shrink-0 xl:space-y-4">
                             {on('quality') && <SamplesCard asset={machine} />}
                             {on('scheduling') && <MachineQueueCard asset={machine} />}
                         </div>
@@ -266,7 +267,7 @@ function SamplesCard({ asset }: { asset: number }) {
     const { data: due = [] } = useQuery({ queryKey: ['mes-panel', 'due', asset], queryFn: () => mesApi.due(asset), refetchInterval: 30_000 });
     if (due.length === 0) return null;
     return (
-        <section className="overflow-hidden rounded-lg border border-l-8 border-l-signal-info bg-card" aria-labelledby="panel-samples">
+        <section className="overflow-hidden rounded-lg border border-l-8 border-l-signal-info bg-card max-xl:order-first" aria-labelledby="panel-samples">
             <h2 id="panel-samples" className="px-4 py-3 text-lg font-semibold">{t('mes.panel.samples_due', { count: due.length })}</h2>
             <div className="divide-y border-t">
                 {due.map((c) => (

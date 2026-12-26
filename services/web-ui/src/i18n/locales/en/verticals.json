@@ -340,7 +340,7 @@
             "use_usual": "Use these limits",
             "monitoring": "How it is checked",
             "source": "Probe that measures the point",
-            "manual_hint": "Without a probe the reading is taken by hand, from the \"HACCP reading\" page.",
+            "manual_hint": "Without a probe the reading is taken by hand, from the \"HACCP readings\" page.",
             "tag_hint": "The probe's value is recorded by itself at every interval.",
             "interval": "Record every",
             "delay": "Deviation after",

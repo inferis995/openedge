@@ -12,9 +12,10 @@ describe('HACCP figures as people read them', () => {
         expect(fmtLimits({}, 'it', i18n.t)).toBe('');
     });
 
-    it('writes a delay in its nearest unit', () => {
+    it('writes a length of time without losing the minutes', () => {
         expect(fmtSpan(25, 'it')).toMatch(/^25\smin$/);
         expect(fmtSpan(180, 'it')).toMatch(/^3\sh$/);
+        expect(fmtSpan(145, 'it')).toMatch(/^2\sh 25\smin$/);
         expect(fmtSpan(4320, 'it')).toMatch(/^3\sgiorni$/);
     });
 });

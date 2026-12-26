@@ -62,7 +62,7 @@ function BatchList() {
     return (
         <div className="space-y-6">
             <PageHeader title={t('batch.title')} description={t('batch.description')}
-                actions={<Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('batch.new')}</Button>}
+                actions={(data.length > 0 || filter !== 'all' || !!q) && <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('batch.new')}</Button>}
                 secondaryActions={<Button variant="outline" asChild><Link to="/batch-recipes">{t('batch.recipes.title')}</Link></Button>} />
             <div className="space-y-3">
                 <Toolbar>

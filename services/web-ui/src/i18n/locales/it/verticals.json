@@ -340,7 +340,7 @@
             "use_usual": "Usa questi limiti",
             "monitoring": "Come si controlla",
             "source": "Sonda che misura il punto",
-            "manual_hint": "Senza una sonda la lettura si fa a mano, dalla pagina «Lettura HACCP».",
+            "manual_hint": "Senza una sonda la lettura si fa a mano, dalla pagina «Letture HACCP».",
             "tag_hint": "Il valore della sonda viene registrato da solo a ogni intervallo.",
             "interval": "Registrazione ogni",
             "delay": "Deviazione dopo",

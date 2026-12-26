@@ -190,13 +190,14 @@ const RecipesPage = () => {
         setValues((v) => v.map((r) => (r.tag_id === id ? { ...r, value } : r)));
 
     const closeLoad = () => { setLoadingRecipe(null); setLoadResult(null); };
-    /** A tag inside a dialog: its name, and under it which gateway writes it. */
-    const tagCell = (id: number, fallback?: string) => {
+    /** A tag inside a dialog: its name, and under it which gateway writes it and the type of its value. */
+    const tagCell = (id: number, fallback?: string, type?: string) => {
         const t = tagsById[id];
+        const under = [t?.gateway_name, t?.data_type ?? type].filter(Boolean).join(', ');
         return (
             <span className="block min-w-0">
                 <span className="block break-words font-medium leading-tight">{t?.alias ?? t?.code ?? fallback ?? tr('recipesPage.tag_n', { id })}</span>
-                {t?.gateway_name && <span className="block truncate text-xs text-muted-foreground">{t.gateway_name}</span>}
+                {under && <span className="block truncate text-xs text-muted-foreground">{under}</span>}
             </span>
         );
     };
@@ -337,7 +338,7 @@ const RecipesPage = () => {
                             return (
                                 <li key={v.tag_id} className="px-3 py-1.5 text-sm">
                                     <div className="flex items-center gap-3">
-                                        <span className="min-w-0 flex-1">{tagCell(v.tag_id, v.tag_alias)}</span>
+                                        <span className="min-w-0 flex-1">{tagCell(v.tag_id, v.tag_alias, v.data_type)}</span>
                                         <span className="text-right text-base font-semibold">{shown(v.value)}
                                             {unitOf(v.tag_id) && <span className="ml-1 text-sm font-normal text-muted-foreground">{unitOf(v.tag_id)}</span>}</span>
                                         {loadResult && (

@@ -27,6 +27,12 @@ export default function HaccpPoints({ edit, setEdit, onNew }: { edit: Partial<CC
     const remove = async (c: CCP) => {
         if (await confirmAction({ title: t('haccp.delete_confirm', { name: c.name }), description: t('haccp.delete_hint'), confirmLabel: t('haccp.delete'), destructive: true })) del.mutate(c.id);
     };
+    const actions = (c: CCP) => (
+        <RowActions label={c.name} actions={[
+            { id: 'edit', label: t('common.edit'), icon: Pencil, onSelect: () => setEdit(c) },
+            { id: 'delete', label: t('common.delete'), icon: Trash2, onSelect: () => void remove(c), destructive: true, separatorBefore: true },
+        ]} />
+    );
     const noLimit = !!edit && edit.limit_min == null && edit.limit_max == null;
     const crossed = !!edit && edit.limit_min != null && edit.limit_max != null && edit.limit_min > edit.limit_max;
     const problem = !edit ? '' : !edit.name ? t('haccp.need_name') : noLimit ? t('vx.ccp.need_limit') : crossed ? t('vx.ccp.range_invalid') : '';
@@ -35,8 +41,22 @@ export default function HaccpPoints({ edit, setEdit, onNew }: { edit: Partial<CC
             <p className="max-w-[80ch] text-sm text-muted-foreground">{t('vx.ccp.help')}</p>
             <QueryState isLoading={isLoading} error={list.length ? undefined : error} onRetry={() => void refetch()}>
                 <div className="rounded-lg border bg-card">
-                    {list.length === 0 ? <EmptyState icon={Thermometer} title={t('haccp.empty')} description={t('haccp.empty_hint')} action={onNew && <Button onClick={onNew}>{t('haccp.new')}</Button>} /> : (
-                        <Table>
+                    {list.length === 0 ? <EmptyState icon={Thermometer} title={t('haccp.empty')} description={t('haccp.empty_hint')} action={onNew && <Button onClick={onNew}>{t('haccp.new')}</Button>} /> : <>
+                        <ul className="divide-y sm:hidden">
+                            {list.map((c) => (
+                                <li key={c.id} className="flex items-start gap-2 py-3 pl-4 pr-2 text-sm">
+                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                        <p className="text-base font-medium">{c.name}</p>
+                                        <p className="text-muted-foreground">{[c.location, t(`haccp.kind.${c.kind}`)].filter(Boolean).join(', ')}</p>
+                                        <p>{fmtLimits(c, i18n.language, t)} {c.unit}, {t('vx.ccp.every', { time: fmtSpan(c.interval_minutes, i18n.language) }).toLowerCase()}</p>
+                                        <p>{c.tag_id ? c.tag_alias : t('haccp.manual')}</p>
+                                        {!c.enabled && <StatusBadge tone="neutral">{t('vx.ccp.off')}</StatusBadge>}
+                                    </div>
+                                    {admin && actions(c)}
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="max-sm:hidden"><Table>
                             <TableHeader><TableRow>
                                 <TableHead>{t('haccp.ccp')}</TableHead><TableHead>{t('haccp.kind_label')}</TableHead><TableHead>{t('haccp.hazard')}</TableHead>
                                 <TableHead className="text-right">{t('haccp.limits')}</TableHead><TableHead>{t('haccp.source')}</TableHead><TableHead>{t('haccp.every')}</TableHead>{admin && <TableHead />}
@@ -59,18 +79,13 @@ export default function HaccpPoints({ edit, setEdit, onNew }: { edit: Partial<CC
                                         <TableCell>{c.tag_id ? c.tag_alias : t('haccp.manual')}</TableCell>
                                         <TableCell className="whitespace-nowrap">{t('vx.ccp.every', { time: fmtSpan(c.interval_minutes, i18n.language) })}</TableCell>
                                         {admin && (
-                                            <TableCell>
-                                                <RowActions label={c.name} actions={[
-                                                    { id: 'edit', label: t('common.edit'), icon: Pencil, onSelect: () => setEdit(c) },
-                                                    { id: 'delete', label: t('common.delete'), icon: Trash2, onSelect: () => void remove(c), destructive: true, separatorBefore: true },
-                                                ]} />
-                                            </TableCell>
+                                            <TableCell>{actions(c)}</TableCell>
                                         )}
                                     </TableRow>
                                 ))}
                             </TableBody>
-                        </Table>
-                    )}
+                        </Table></div>
+                    </>}
                 </div>
             </QueryState>
             <Dialog open={edit !== null} onOpenChange={(o) => { if (!o) setEdit(null); }}>
@@ -81,7 +96,7 @@ export default function HaccpPoints({ edit, setEdit, onNew }: { edit: Partial<CC
                     </DialogHeader>
                     {edit && <CcpForm value={edit} onChange={setEdit} />}
                     <DialogFooter className="sm:items-center">
-                        {problem && <p className="text-xs text-muted-foreground sm:mr-auto">{problem}</p>}
+                        {problem && <p className="text-xs text-muted-foreground max-sm:order-last sm:mr-auto">{problem}</p>}
                         <Button variant="outline" onClick={() => setEdit(null)}>{t('common.cancel')}</Button>
                         <Button disabled={save.isPending || !!problem} onClick={() => save.mutate()}>{t('common.save')}</Button>
                     </DialogFooter>

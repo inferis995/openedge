@@ -69,7 +69,7 @@ function RecipeList() {
     return (
         <div className="space-y-6">
             <PageHeader title={t('batch.recipes.title')} description={t('batch.recipes.description')}
-                actions={canEdit && <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('batch.recipes.new')}</Button>}
+                actions={canEdit && (data.length > 0 || !!q) && <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('batch.recipes.new')}</Button>}
                 secondaryActions={<Button variant="outline" asChild><Link to="/batch-equipment">{t('batch.equipment.title')}</Link></Button>} />
             <div className="space-y-3">
                 <Toolbar><SearchInput className="sm:w-72" value={q} onValueChange={setQ} placeholder={t('batch.recipes.search')} /></Toolbar>

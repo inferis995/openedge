@@ -41,6 +41,7 @@ export function DeltaTab({ org, a }: { org: number; a: Assessment }) {
     const d = q.data;
     const sign = (v: number | null | undefined) => (v == null ? '–' : `${v > 0 ? '+' : ''}${fmtPct(v, lang)}`);
     // The server sends null for a list with nothing in it.
+    const domains = d?.domains ?? [];
     const improved = d?.improved ?? [];
     const worsened = d?.worsened ?? [];
     return (
@@ -53,12 +54,12 @@ export function DeltaTab({ org, a }: { org: number; a: Assessment }) {
                         <KpiTile label={t('asm.delta.change')} value={sign(d.change)} unit={t('asm.delta.points')} tone={d.change != null && d.change < 0 ? 'warning' : undefined} />
                         <KpiTile label={t('asm.delta.gaps')} value={d.gaps_after} period={t('asm.delta.gaps_before', { count: d.gaps_before })} />
                     </KpiGrid>
-                    <Section title={t('asm.delta.by_domain')}>
+                    {domains.length > 0 && <Section title={t('asm.delta.by_domain')}>
                         <div className="overflow-hidden rounded-lg border bg-card">
                             <Table>
                                 <TableHeader><TableRow><TableHead>{t('asm.domain')}</TableHead><TableHead className="w-[30%] max-sm:hidden" aria-label={t('asm.kpi.compliance')} /><TableHead className="text-right">{t('asm.delta.before_pct')}</TableHead>
                                     <TableHead className="text-right">{t('asm.delta.after_pct')}</TableHead><TableHead className="text-right">{t('asm.delta.change')}</TableHead></TableRow></TableHeader>
-                                <TableBody>{(d.domains ?? []).map((x) => (
+                                <TableBody>{domains.map((x) => (
                                     <TableRow key={x.framework + x.domain}>
                                         <TableCell>{tx(x.name, lang)}</TableCell>
                                         <TableCell className="max-sm:hidden!"><LevelBar value={x.after} notch={x.before} /></TableCell>
@@ -69,7 +70,7 @@ export function DeltaTab({ org, a }: { org: number; a: Assessment }) {
                             </Table>
                         </div>
                         <p className="text-xs text-muted-foreground max-sm:hidden">{t('asm.delta.notch')}</p>
-                    </Section>
+                    </Section>}
                     {improved.length > 0 && <ChangedAnswers title={t('asm.delta.improved', { count: improved.length })} rows={improved} />}
                     {worsened.length > 0 && <ChangedAnswers title={t('asm.delta.worsened', { count: worsened.length })} rows={worsened} />}
                 </div>
