@@ -95,6 +95,11 @@ How this file is kept (docs/development/RELEASES.md):
   `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
   `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
   for.
+- **A disabled gateway is no longer left in error.** Where its driver had
+  never started, disabling it said nothing to the broker, which kept the last
+  status: the gateway stayed "error" for good and every restart of the
+  historian drew a gap in its tags' history. It is now "offline" within
+  seconds, also after a restore.
 
 - **The links in the emails open.** An invitation and a password reset led to
   `https://localhost:3000` on every server without a proxy: `docker-compose.yml`
