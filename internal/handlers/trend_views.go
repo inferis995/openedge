@@ -94,6 +94,15 @@ func callerIsAdmin(c *gin.Context) bool {
 }
 
 // List handles GET /api/trend-views.
+//
+// @Summary Saved trend views
+// @Description The views of the organization, by name. query is the view as the page has it in its address: pens (a tag id each, then ~ and what was chosen for it), range (5m to 365d, today, yesterday, week, lastweek, month, lastmonth) or from and to (ISO 8601), and the page's own choices.
+// @Tags history
+// @Produce json
+// @Param X-Organization-ID header int false "Organization"
+// @Success 200 {array} TrendView
+// @Failure 403 {object} map[string]string
+// @Router /api/trend-views [get]
 func (h *TrendViewsHandler) List(c *gin.Context) {
 	orgID, ok := middleware.GetOrganizationID(c)
 	if !ok {
@@ -133,6 +142,21 @@ func (h *TrendViewsHandler) List(c *gin.Context) {
 
 // Save handles POST /api/trend-views: creates a view, or replaces the one
 // with the same name when the caller wrote it or is an admin.
+//
+// @Summary Save a trend view
+// @Description A name that is taken is refused (409, name_taken) unless replace is true; only its author or an administrator may replace a view. With the id of a view it only gives that one another name.
+// @Tags history
+// @Accept json
+// @Produce json
+// @Param X-Organization-ID header int false "Organization"
+// @Param view body object{name=string,query=string,replace=boolean,id=integer} true "query as in GET /api/trend-views: pens is required"
+// @Success 200 {object} object{id=integer} "Replaced, or renamed"
+// @Success 201 {object} object{id=integer} "Created"
+// @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string "Another user's view, or tags of another organization (tags_not_found)"
+// @Failure 404 {object} map[string]string
+// @Failure 409 {object} map[string]string
+// @Router /api/trend-views [post]
 func (h *TrendViewsHandler) Save(c *gin.Context) {
 	orgID, ok := middleware.GetOrganizationID(c)
 	if !ok {
@@ -217,6 +241,15 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 }
 
 // Delete handles DELETE /api/trend-views/:id (its author or an admin).
+//
+// @Summary Delete a trend view
+// @Tags history
+// @Param X-Organization-ID header int false "Organization"
+// @Param id path int true "View"
+// @Success 204
+// @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Router /api/trend-views/{id} [delete]
 func (h *TrendViewsHandler) Delete(c *gin.Context) {
 	orgID, ok := middleware.GetOrganizationID(c)
 	if !ok {
