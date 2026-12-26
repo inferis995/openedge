@@ -250,8 +250,9 @@ How this file is kept (docs/development/RELEASES.md):
   address.**
 
 - **Photos and files over 1 MB are accepted** in incidents, assessments, work
-  orders, synoptics, tag sheets and the asset inventory. The web server in
-  front refused them with error 413, whatever limit the page showed.
+  orders, synoptics, tag sheets, a sensor's batches, network logs and the asset
+  inventory. The web server in front refused them with error 413, whatever limit
+  the page showed.
 
 - **MQTT logins and permissions are checked against what the broker has** at
   every connection. A broker brought back with older files gets the current
@@ -277,10 +278,6 @@ How this file is kept (docs/development/RELEASES.md):
 - **PDF report tables no longer cut a name or a header when there is room.**
   Every column after the first had the same width; when something would be
   cut, each column now takes what its words need.
-- **Uploads over 1 MB pass the web server.** The page's nginx kept its default
-  limit and answered 413 to files the API takes (inventories, sheets, evidence,
-  a sensor's batches); it now lets 65 MB through, Zeek logs and archives up to
-  1 GB, and the API's own limits hold.
 - **MCP: every tool that acts on the plant says so.** `activate_scene`,
   `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
   `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
