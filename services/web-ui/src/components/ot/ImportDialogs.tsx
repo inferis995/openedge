@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { FileUp, Info, TriangleAlert } from '@/components/icons';
+import { importRowError } from '@/lib/importRowError';
 import { otApi, type AdvisoryImport, type ApplyStats, type Preview, type ZeekStats } from '@/api/otAssets';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,7 @@ function Stats({ s, lead }: { s: ApplyStats; lead?: ReactNode }) {
                     <div>
                         <p className="font-medium">{t('ota.import.row_errors', { count: s.errors.length })}</p>
                         <ul className="mt-1 max-h-40 overflow-y-auto">
-                            {s.errors.map((e, i) => <li key={i}>{t('ota.import.row', { row: e.row })}: {e.error}</li>)}
+                            {s.errors.map((e, i) => <li key={i}>{t('ota.import.row', { row: e.row })}: {importRowError(t, e.error)}</li>)}
                         </ul>
                     </div>
                 </Alert>

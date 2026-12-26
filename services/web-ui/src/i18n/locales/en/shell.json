@@ -108,5 +108,21 @@
       "module_config_desc": "The pages that configure each active pack."
     },
     "skip_to_content": "Skip to content"
+  },
+  "importRow": {
+    "name": "The name is missing",
+    "tax_code": "The tax code has letters and digits only",
+    "vat_number": "The VAT number has letters and digits only",
+    "country": "Write the country with two letters, for example IT or DE",
+    "cpv": "“{{value}}” is not a CPV code (eight digits, for example 72000000-5)",
+    "relevance": "“{{value}}” is not one of the relevance criteria",
+    "relevance_reason": "The reason for the relevance is missing",
+    "remote_note": "What the supplier reaches remotely, and how, is missing",
+    "two_matches": "Two suppliers of the register match this row: correct them first",
+    "same_row": "The same supplier as row {{row}}",
+    "ip": "“{{value}}” is not an IP address and was left out",
+    "mac": "“{{value}}” is not a MAC address and was left out",
+    "role": "The role “{{value}}” is not in the list and was left out",
+    "nothing": "Row skipped: no name, IP, MAC, host name or serial number"
   }
 }

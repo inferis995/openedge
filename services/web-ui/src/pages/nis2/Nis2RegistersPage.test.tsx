@@ -186,7 +186,7 @@ describe('NIS2 registers', () => {
         const dialog = await screen.findByRole('dialog');
         const input = within(dialog).getByLabelText('CSV or Excel file');
         fireEvent.change(input, { target: { files: [new File(['name'], 'a.csv')] } });
-        expect(await within(dialog).findByText(/country: two letters/)).toBeTruthy();
+        expect(await within(dialog).findByText(/Write the country with two letters/)).toBeTruthy();
         expect((within(dialog).getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
         fireEvent.change(input, { target: { files: [new File(['name'], 'b.csv')] } });
         await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false));
