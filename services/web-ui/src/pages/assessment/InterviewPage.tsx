@@ -267,12 +267,12 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                 <div className="h-2 min-w-24 flex-1 overflow-hidden rounded-[2px] bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prog.pct} aria-label={t('asm.progress')}>
                     <div className="h-full bg-chart-1 transition-all" style={{ width: `${prog.pct}%` }} />
                 </div>
-                <span className="text-sm" data-testid="progress"><span className="font-semibold">{prog.done}/{prog.total}</span> <span className="text-muted-foreground">{t('asm.iv.assessed')}</span></span>
+                <span className="text-sm" data-testid="progress"><span className="font-semibold">{prog.done}/{prog.total}</span> <span className="text-muted-foreground max-sm:sr-only">{t('asm.iv.assessed')}</span></span>
                 <SyncState sync={sync} online={online} waiting={sync.pending + (uploadsWaiting.data ?? 0)} />
                 <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setShowList(true)}><List className="size-4" aria-hidden />{t('asm.iv.list')}</Button>
             </div>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
-                <QuestionList {...list} onPick={go} className="overflow-hidden rounded-lg border bg-card max-lg:hidden lg:sticky lg:top-10 lg:max-h-[calc(100dvh-9rem)]" />
+                <QuestionList {...list} onPick={go} className="overflow-hidden rounded-lg border bg-card max-lg:hidden lg:sticky lg:top-10 lg:max-h-[max(20rem,calc(100dvh-14rem))]" />
                 <article ref={questionRef} className="min-w-0 scroll-mt-16 rounded-lg border bg-card" aria-labelledby="iv-q">
                     <div className="space-y-5 p-4 sm:p-6">
                         <div className="space-y-2">
@@ -408,7 +408,7 @@ function SyncState({ sync, online, waiting }: { sync: { pending: number; sending
             {!online || sync.failing ? <><CloudOff className="size-4 text-status-warning" aria-hidden /><span className="text-foreground">{t('asm.iv.offline', { count: waiting })}</span></>
                 : sync.sending ? <><Loader2 className="size-4 animate-spin" aria-hidden />{t('asm.iv.saving')}</>
                     : waiting > 0 ? t('asm.iv.waiting', { count: waiting })
-                        : <><Check className="size-4" aria-hidden />{t('asm.iv.saved')}</>}
+                        : <><Check className="size-4" aria-hidden /><span className="max-sm:sr-only">{t('asm.iv.saved')}</span></>}
         </span>
     );
 }

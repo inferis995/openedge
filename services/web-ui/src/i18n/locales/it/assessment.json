@@ -65,7 +65,7 @@
       "overdue_other": "{{count}} scadute",
       "effort": "Impegno stimato",
       "effort_help": "Per una carenza piena 2, 8 o 25 giorni/uomo secondo la classe di impegno; in proporzione per una parziale. Da confermare con chi farà il lavoro.",
-      "of_latest": "{{number}}, il più recente",
+      "of_latest": "ultimo, {{number}}",
       "high_one": "{{count}} a rischio alto",
       "high_other": "{{count}} a rischio alto"
     },
@@ -135,7 +135,7 @@
       "na": "non applicabili",
       "open": "da valutare"
     },
-    "fw_figures": "Conformità {{compliance}} %, valutato il {{coverage}} % delle domande.",
+    "fw_figures": "Conformità {{compliance}} %, copertura {{coverage}} %.",
     "domain": "Dominio",
     "domain_chart": "Conformità per dominio",
     "answered": "Valutate",
@@ -325,7 +325,8 @@
       "load_failed": "Le azioni non sono state caricate",
       "empty_open": "Nessuna azione aperta",
       "to_assessment": "Apri l'assessment",
-      "to_assessments": "Vai agli assessment"
+      "to_assessments": "Vai agli assessment",
+      "nobody": "Nessuno"
     },
     "set": {
       "title": "Assessment",
@@ -390,7 +391,6 @@
     "interview_continue": "Continua l'intervista",
     "reassess_start": "Avvia rivalutazione",
     "delete_help": "Si perdono risposte, note, evidenze e commenti.",
-    "of_org": "{{org}}: {{frameworks}}",
     "score_failed": "I punteggi non sono stati caricati",
     "lang": {"it": "italiano", "en": "inglese"},
     "domain_line": "Maturità {{maturity}} su 5, {{done}} di {{total}} valutate",
@@ -412,6 +412,7 @@
     "unselect": "Annulla selezione",
     "uploaded_at": "Il",
     "size": "Dimensione",
-    "started": "Iniziato"
+    "started": "Iniziato",
+    "sl_wanted_short": "voluto SL {{sl}}"
   }
 }

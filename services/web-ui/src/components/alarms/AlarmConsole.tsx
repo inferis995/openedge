@@ -194,20 +194,20 @@ export default function AlarmConsole() {
             )}
 
             <div className="flex-1 overflow-auto">
-                <Table className="min-w-[900px]">
+                <Table className="min-w-[960px] table-fixed">
                     <TableHeader>
                         <TableRow>
-                            <TableHead className="w-8">
+                            <TableHead className="w-12">
                                 <Checkbox checked={allSelected} disabled={visible.length === 0}
                                     onCheckedChange={v => setSelected(v ? new Set(visible.map(r => r.id)) : new Set())} />
                             </TableHead>
-                            <TableHead className="w-14">{t('alarmwf.col_priority')}</TableHead>
-                            <TableHead className="w-32">{t('alarmwf.col_state')}</TableHead>
+                            <TableHead className="w-16">{t('alarmwf.col_priority')}</TableHead>
+                            <TableHead className="w-48">{t('alarmwf.col_state')}</TableHead>
                             <TableHead>{t('alarmwf.col_alarm')}</TableHead>
-                            <TableHead className="w-24 text-right">{t('alarmwf.col_value')}</TableHead>
-                            <TableHead className="w-32">{t('alarmwf.col_raised')}</TableHead>
-                            <TableHead className="w-40">{t('alarmwf.col_response')}</TableHead>
-                            <TableHead className="w-44 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                            <TableHead className="w-20 text-right">{t('alarmwf.col_value')}</TableHead>
+                            <TableHead className="w-28">{t('alarmwf.col_raised')}</TableHead>
+                            <TableHead className="w-28">{t('alarmwf.col_response')}</TableHead>
+                            <TableHead className="w-52 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -225,8 +225,8 @@ export default function AlarmConsole() {
                                     {r.shelf?.until && <div className="text-xs text-muted-foreground mt-0.5">{t('alarmwf.until', { time: new Date(r.shelf.until).toLocaleTimeString(i18n.language) })}</div>}
                                     {r.state === 'DSUPR' && r.suppressed_reason && <div className="text-xs text-muted-foreground mt-0.5 truncate">{r.suppressed_reason}</div>}
                                 </TableCell>
-                                <TableCell className="max-w-0">
-                                    <div className="truncate"><span className="font-medium">{r.message || r.tag}</span></div>
+                                <TableCell>
+                                    <div className="line-clamp-2 font-medium" title={r.message || r.tag}>{r.message || r.tag}</div>
                                     <div className="truncate text-xs text-muted-foreground">
                                         {[r.message ? r.tag : '', r.site, r.area, r.machine].filter(Boolean).join(', ')}
                                         {r.escalation && r.escalation.level > 0 && !r.escalation.stopped_at && <span className="ml-2 font-medium text-status-warning">{t('alarmwf.escalated_level', { level: r.escalation.level })}</span>}

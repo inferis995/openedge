@@ -65,7 +65,7 @@
       "overdue_other": "{{count}} overdue",
       "effort": "Estimated effort",
       "effort_help": "For a full gap 2, 8 or 25 person-days by effort class; in proportion for a partial one. To be confirmed with who does the work.",
-      "of_latest": "{{number}}, the most recent",
+      "of_latest": "latest, {{number}}",
       "high_one": "{{count}} at high risk",
       "high_other": "{{count}} at high risk"
     },
@@ -135,7 +135,7 @@
       "na": "not applicable",
       "open": "to assess"
     },
-    "fw_figures": "Compliance {{compliance}} %, {{coverage}} % of the questions assessed.",
+    "fw_figures": "Compliance {{compliance}} %, coverage {{coverage}} %.",
     "domain": "Domain",
     "domain_chart": "Compliance per domain",
     "answered": "Assessed",
@@ -325,7 +325,8 @@
       "load_failed": "The actions were not loaded",
       "empty_open": "No open actions",
       "to_assessment": "Open the assessment",
-      "to_assessments": "Go to the assessments"
+      "to_assessments": "Go to the assessments",
+      "nobody": "Nobody"
     },
     "set": {
       "title": "Assessment",
@@ -390,7 +391,6 @@
     "interview_continue": "Continue the interview",
     "reassess_start": "Start the re-assessment",
     "delete_help": "Answers, notes, evidence and comments are lost.",
-    "of_org": "{{org}}: {{frameworks}}",
     "score_failed": "The scores were not loaded",
     "lang": {"it": "Italian", "en": "English"},
     "domain_line": "Maturity {{maturity}} of 5, {{done}} of {{total}} assessed",
@@ -412,6 +412,7 @@
     "unselect": "Clear selection",
     "uploaded_at": "On",
     "size": "Size",
-    "started": "Started"
+    "started": "Started",
+    "sl_wanted_short": "SL {{sl}} wanted"
   }
 }

@@ -91,7 +91,7 @@ export default function SignaturesList({ recordType, recordId, compact, empty }:
                             </div>
                         </TableCell>
                         <TableCell>{meaning(s)}</TableCell>
-                        <TableCell className="whitespace-nowrap">
+                        <TableCell className="sm:whitespace-nowrap">
                             <div>
                                 <span className="block">{s.local_time} {s.time_zone}</span>
                                 <span className="block text-xs text-muted-foreground">{utc(s.signed_at)} UTC</span>

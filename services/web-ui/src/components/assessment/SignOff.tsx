@@ -34,7 +34,7 @@ export function SignOff({ org, a, onClose }: { org: number; a: Assessment; onClo
                 </DialogHeader>
                 {a.summary.unanswered > 0 && <Alert variant="warning"><AlertTriangle aria-hidden /><AlertDescription>{t('asm.signoff_unanswered', { count: a.summary.unanswered })}</AlertDescription></Alert>}
                 <ul className="list-disc space-y-1 pl-5 text-sm">
-                    <li>{t('asm.signoff_point1', { answered: a.summary.answered, total: a.summary.applicable })}</li>
+                    <li>{t('asm.signoff_point1', { answered: a.summary.applicable - a.summary.unanswered, total: a.summary.applicable })}</li>
                     <li>{t('asm.signoff_point3')}</li>
                     <li>{t('asm.signoff_point2')}</li>
                 </ul>

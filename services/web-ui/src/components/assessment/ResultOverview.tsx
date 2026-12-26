@@ -25,7 +25,7 @@ export function ResultOverview({ org, a, score, onGaps }: { org: number; a: Asse
                     const name = splitName(f.name, lang);
                     return (
                         <Section key={f.key} title={name.short} description={name.rest || undefined}>
-                            <p className="text-sm">{t('asm.fw_figures', { compliance: fmtPct(f.compliance, lang), coverage: fmtPct(f.coverage, lang) })}</p>
+                            {score.frameworks.length > 1 && <p className="text-sm">{t('asm.fw_figures', { compliance: fmtPct(f.compliance, lang), coverage: fmtPct(f.coverage, lang) })}</p>}
                             {f.requirements && <RequirementsMet r={f.requirements} id={`requirements-${f.key}`} />}
                             {f.zones && f.zones.length > 0 ? <ZoneLevelsTable zones={f.zones} /> : <DomainTable framework={f} />}
                             <ScoreNote note={a.frameworks.find((k) => k.key === f.key)?.score_note} lang={lang} />

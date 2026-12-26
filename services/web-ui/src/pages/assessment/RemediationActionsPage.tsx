@@ -140,7 +140,7 @@ export default function RemediationActionsPage() {
                                             <TableCell>{writer ? (
                                                 <NativeSelect aria-label={t('asm.act.owner')} className={cn(QUIET, 'max-w-44', !r.owner_id && 'text-muted-foreground')} value={r.owner_id ?? 0}
                                                     onChange={(e) => update.mutate({ id: r.id, body: { owner_id: Number(e.target.value) } })}>
-                                                    <option value={0}>{t('asm.act.no_owner')}</option>
+                                                    <option value={0}>{t('asm.act.nobody')}</option>
                                                     {(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                                                     {/* Somebody who left the organization still owns it until it is given to another. */}
                                                     {!!r.owner_id && people.data && !people.data.some((p) => p.id === r.owner_id) && <option value={r.owner_id}>{r.owner}</option>}

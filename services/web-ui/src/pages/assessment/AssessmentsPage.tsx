@@ -62,7 +62,7 @@ export default function AssessmentsPage() {
     const names = (a: Assessment) => a.frameworks.map((f) => splitName(f.name, lang).short).join(', ');
     const canAnswer = (a: Assessment) => a.status === 'in_progress' && a.can_write;
     const interview = (a: Assessment, className?: string) => (
-        <Button size="sm" variant="outline" asChild className={className}><Link to={`/assessments/${a.id}/interview`} onClick={(e) => e.stopPropagation()}>{t(a.summary.answered > 0 ? 'asm.interview_continue' : 'asm.interview_start')}</Link></Button>
+        <Button size="sm" variant="outline" asChild className={className}><Link to={`/assessments/${a.id}/interview`} onClick={(e) => e.stopPropagation()}>{t(a.summary.unanswered < a.summary.applicable ? 'asm.interview_continue' : 'asm.interview_start')}</Link></Button>
     );
     return (
         <div className="space-y-6">
@@ -76,7 +76,7 @@ export default function AssessmentsPage() {
                                     <TableHeader><TableRow>
                                         <TableHead>{t('asm.customer')}</TableHead><TableHead className="text-right">{t('asm.kpi.assessments')}</TableHead>
                                         <TableHead>{t('asm.latest')}</TableHead><TableHead className="text-right">{t('asm.kpi.compliance')}</TableHead>
-                                        <TableHead className="text-right">{t('asm.kpi.open_gaps')}</TableHead><TableHead className="text-right">{t('asm.kpi.high_gaps')}</TableHead>
+                                        <TableHead className="text-right">{t('asm.kpi.open_gaps')}</TableHead><TableHead className="whitespace-nowrap text-right">{t('asm.kpi.high_gaps')}</TableHead>
                                         <TableHead className="text-right">{t('asm.kpi.open_actions')}</TableHead><TableHead className="text-right">{t('asm.act.overdue')}</TableHead>
                                     </TableRow></TableHeader>
                                     <TableBody>{customers.map((o) => (
@@ -119,7 +119,7 @@ export default function AssessmentsPage() {
                                     <Table>
                                         <TableHeader><TableRow>
                                             <TableHead className="w-[34%]">{t('asm.one')}</TableHead><TableHead>{t('asm.status_label')}</TableHead><TableHead className="w-[18%]">{t('asm.progress')}</TableHead>
-                                            <TableHead className="text-right">{t('asm.kpi.compliance')}</TableHead><TableHead className="text-right">{t('asm.kpi.open_gaps')}</TableHead><TableHead className="text-right">{t('asm.kpi.high_gaps')}</TableHead>
+                                            <TableHead className="text-right">{t('asm.kpi.compliance')}</TableHead><TableHead className="text-right">{t('asm.kpi.open_gaps')}</TableHead><TableHead className="whitespace-nowrap text-right">{t('asm.kpi.high_gaps')}</TableHead>
                                             <TableHead><span className="sr-only">{t('asm.actions_col')}</span></TableHead>
                                         </TableRow></TableHeader>
                                         <TableBody>{rows.map((a) => (
@@ -142,7 +142,7 @@ export default function AssessmentsPage() {
                                             <span className="block"><span className="block font-medium">{a.title}</span><span className="block text-xs text-muted-foreground">{a.number}, {names(a)}</span></span>
                                             <span className="flex items-center justify-between gap-3 text-sm"><StatusPill status={a.status} />
                                                 <span>{t('asm.kpi.compliance')} <span className="font-semibold"><Percent value={a.summary.compliance} /></span></span></span>
-                                            {a.summary.applicable > 0 && <span className="flex items-center gap-3 text-sm"><LevelBar value={a.summary.coverage} /><span className="shrink-0 text-muted-foreground">{t('asm.kpi.answered', { done: a.summary.answered, total: a.summary.applicable })}</span></span>}
+                                            {a.summary.applicable > 0 && <span className="flex items-center gap-3 text-sm"><LevelBar value={a.summary.coverage} /><span className="shrink-0 text-muted-foreground">{t('asm.kpi.answered', { done: a.summary.applicable - a.summary.unanswered, total: a.summary.applicable })}</span></span>}
                                         </Link>
                                         {canAnswer(a) && interview(a, 'w-full max-sm:min-h-11')}
                                     </li>

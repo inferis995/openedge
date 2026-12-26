@@ -2,7 +2,7 @@
 // outlined is wanted and still missing.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FrameworkScore, FRLevel, Requirements, ZoneScore } from '@/api/assessment';
+import type { FrameworkScore, FRLevel, Requirements, Tally, ZoneScore } from '@/api/assessment';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fmtPct, tx } from '@/lib/assessment';
@@ -10,6 +10,9 @@ import { cn } from '@/lib/utils';
 import { withoutCode } from './format';
 
 const none = <span className="font-normal text-muted-foreground">–</span>;
+
+/** The questions with an answer: "not applicable" is one too, as in the interview's own count. */
+const given = (x: Tally) => x.answered + x.na;
 
 /** A percentage (or a figure up to `max`) as a bar; the notch is where it stood before. */
 export function LevelBar({ value, max = 100, notch, className }: { value: number | null | undefined; max?: number; notch?: number | null; className?: string }) {
@@ -72,7 +75,7 @@ export function ZoneLevelsTable({ zones }: { zones: ZoneScore[] }) {
     const lang = i18n.language;
     const [picked, setPicked] = useState(zones[0].zone_id);
     const one = zones.find((z) => z.zone_id === picked) ?? zones[0];
-    const answered = (z: ZoneScore) => z.frs.reduce((s, f) => s + f.answered, 0);
+    const answered = (z: ZoneScore) => z.frs.reduce((s, f) => s + given(f), 0);
     const applicable = (z: ZoneScore) => z.frs.reduce((s, f) => s + f.applicable, 0);
     return (
         <div className="space-y-3">
@@ -83,7 +86,7 @@ export function ZoneLevelsTable({ zones }: { zones: ZoneScore[] }) {
                         {zones.map((z) => (
                             <TableHead key={z.zone_id} className="py-2 align-bottom">
                                 <span className="block text-foreground">{z.name}</span>
-                                <span className="block font-normal">{t('asm.sl_wanted', { sl: z.sl_target })}</span>
+                                <span className="block whitespace-nowrap font-normal">{t('asm.sl_wanted_short', { sl: z.sl_target })}</span>
                             </TableHead>
                         ))}
                     </TableRow></TableHeader>
@@ -100,7 +103,7 @@ export function ZoneLevelsTable({ zones }: { zones: ZoneScore[] }) {
                                 <TableCell>{withoutCode(tx(f.name, lang))}</TableCell>
                                 {zones.map((z) => {
                                     const x = z.frs[i];
-                                    return <TableCell key={z.zone_id}>{x ? <LevelCell reached={x.sl_achieved} wanted={x.sl_target} answered={x.answered} applicable={x.applicable} /> : none}</TableCell>;
+                                    return <TableCell key={z.zone_id}>{x ? <LevelCell reached={x.sl_achieved} wanted={x.sl_target} answered={given(x)} applicable={x.applicable} /> : none}</TableCell>;
                                 })}
                             </TableRow>
                         ))}
@@ -121,7 +124,7 @@ export function ZoneLevelsTable({ zones }: { zones: ZoneScore[] }) {
                     {one.frs.map((f) => (
                         <li key={f.fr} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                             <span className="min-w-0">{withoutCode(tx(f.name, lang))}</span>
-                            <LevelCell reached={f.sl_achieved} wanted={f.sl_target} answered={f.answered} applicable={f.applicable} />
+                            <LevelCell reached={f.sl_achieved} wanted={f.sl_target} answered={given(f)} applicable={f.applicable} />
                         </li>
                     ))}
                 </ul>
@@ -149,7 +152,7 @@ export function DomainTable({ framework: f }: { framework: FrameworkScore }) {
                             <TableCell><LevelBar value={d.compliance} /></TableCell>
                             <TableCell className="whitespace-nowrap text-right font-semibold">{d.compliance == null ? none : <>{fmtPct(d.compliance, lang)}<span className="font-normal text-muted-foreground"> %</span></>}</TableCell>
                             <TableCell className="whitespace-nowrap text-right">{d.maturity == null ? none : <>{fmtPct(d.maturity, lang)}<span className="text-muted-foreground"> / 5</span></>}</TableCell>
-                            <TableCell className={cn('whitespace-nowrap text-right', d.answered >= d.applicable && 'text-muted-foreground')}>{d.answered} / {d.applicable}</TableCell>
+                            <TableCell className={cn('whitespace-nowrap text-right', given(d) >= d.applicable && 'text-muted-foreground')}>{given(d)} / {d.applicable}</TableCell>
                         </TableRow>
                     ))}</TableBody>
                 </Table>
@@ -161,7 +164,7 @@ export function DomainTable({ framework: f }: { framework: FrameworkScore }) {
                         <span className="shrink-0 font-semibold">{d.compliance == null ? none : <>{fmtPct(d.compliance, lang)}<span className="font-normal text-muted-foreground"> %</span></>}</span>
                     </div>
                     <LevelBar value={d.compliance} className="mt-1.5" />
-                    <p className="mt-1 text-xs text-muted-foreground">{t('asm.domain_line', { maturity: fmtPct(d.maturity, lang), done: d.answered, total: d.applicable })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{t('asm.domain_line', { maturity: fmtPct(d.maturity, lang), done: given(d), total: d.applicable })}</p>
                 </li>
             ))}</ul>
         </>

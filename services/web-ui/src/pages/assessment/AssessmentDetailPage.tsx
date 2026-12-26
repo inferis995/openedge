@@ -81,13 +81,13 @@ export default function AssessmentDetailPage() {
     const complete = answering && x.summary.applicable > 0 && x.summary.unanswered === 0;
     const interview = (
         <Button key="interview" variant={answering && !complete ? 'default' : 'outline'} asChild><Link to={`/assessments/${x.id}/interview`}>
-            {t(!answering ? 'asm.answers_view' : x.summary.answered > 0 ? 'asm.interview_continue' : 'asm.interview_start')}</Link></Button>
+            {t(!answering ? 'asm.answers_view' : x.summary.unanswered < x.summary.applicable ? 'asm.interview_continue' : 'asm.interview_start')}</Link></Button>
     );
     const high = (s?.gaps ?? []).filter((g) => g.level === 'high').length;
     return (
         <div className="space-y-6">
             <PageHeader title={x.title} breadcrumbs={[...crumbs, { label: x.number }]}
-                description={t('asm.of_org', { org: x.organization, frameworks: x.frameworks.map((f) => splitName(f.name, lang).short).join(', ') })}
+                description={x.frameworks.map((f) => splitName(f.name, lang).short).join(', ')}
                 secondaryActions={<>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild><Button variant="outline" disabled={downloading}><Download className="size-4" aria-hidden />{t('asm.reports')}</Button></DropdownMenuTrigger>
@@ -120,6 +120,7 @@ export default function AssessmentDetailPage() {
                         : x.status === 'review' && x.can_write ? <Button onClick={() => setSigning(true)}>{t('asm.signoff')}</Button> : undefined}>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">
                     <StatusPill status={x.status} />
+                    <span>{x.organization}</span>
                     {x.approval && <span>{t(x.approval.kind === 'signature' ? 'asm.signed_by' : 'asm.approved_by', { name: x.approval.name, date: x.frozen_at ? fmtWhen(x.frozen_at, lang) : '' })}</span>}
                     {x.previous_number && <Link className="text-primary underline-offset-2 hover:underline" to={`/assessments/${x.previous_id}`}>{t('asm.reassessment_of', { number: x.previous_number })}</Link>}
                     {!x.can_write && x.status !== 'frozen' && <span>{t('asm.read_only')}</span>}
@@ -128,7 +129,7 @@ export default function AssessmentDetailPage() {
             <KpiGrid>
                 <KpiTile label={t('asm.kpi.compliance')} value={fmtPct(s?.overall.compliance, lang)} unit="%" help={t('asm.kpi.compliance_help')} />
                 <KpiTile label={t('asm.kpi.maturity')} value={fmtPct(s?.overall.maturity, lang)} unit="/ 5" help={t('asm.kpi.maturity_help')} />
-                <KpiTile label={t('asm.kpi.coverage')} value={fmtPct(s?.overall.coverage, lang)} unit="%" period={s && t('asm.kpi.answered', { done: s.overall.answered, total: s.overall.applicable })} />
+                <KpiTile label={t('asm.kpi.coverage')} value={fmtPct(s?.overall.coverage, lang)} unit="%" period={s && t('asm.kpi.answered', { done: s.overall.applicable - s.unanswered, total: s.overall.applicable })} />
                 <KpiTile label={t('asm.kpi.open_gaps')} value={s ? (s.gaps?.length ?? 0) : '–'} />
                 <KpiTile label={t('asm.kpi.high_gaps')} value={s ? high : '–'} tone={high ? 'warning' : undefined} />
                 <KpiTile label={t('asm.kpi.effort')} value={fmtPct(s?.effort_days, lang)} unit={t('asm.person_days')} help={t('asm.kpi.effort_help')} />
