@@ -201,6 +201,157 @@ func TestNonConformities(t *testing.T) {
 	expect(t, "namespace events", len(f.changes) > 5, "true")
 }
 
+// TestReworkOfALotOfUnknownQuantity: a lot nobody gave a quantity to is held
+// for its rework and released when the NC closes, as any other.
+func TestReworkOfALotOfUnknownQuantity(t *testing.T) {
+	f := newFixture(t)
+	ctx, st := f.ctx, f.st
+	unknown := f.lot("L-300", 0)
+	held, err := st.CreateNC(ctx, 1, &NCInput{Title: sp("Fuori quota"), LotID: &unknown.ID, QtyAffected: fp(5)}, bob)
+	must(t, err)
+	_, err = st.ProposeDisposition(ctx, 1, held.ID, &DispositionInput{Lines: []Line{{Decision: DecRework, Qty: 5}}}, manager)
+	must(t, err)
+	_, err = st.Act(ctx, 1, held.ID, &ActInput{Action: ActApprove}, carla)
+	must(t, err)
+	l5, _ := f.lots.GetLot(ctx, 1, unknown.ID)
+	expect(t, "held", fmt.Sprint(l5.Quantity, " ", l5.Status), "0 quarantine")
+	_, err = st.Act(ctx, 1, held.ID, &ActInput{Action: ActClose}, manager)
+	must(t, err)
+	l5, _ = f.lots.GetLot(ctx, 1, unknown.ID)
+	expect(t, "reworked", l5.Status, "released")
+}
+
+// Two non-conformities on one lot: scrapped whole by the first, it is not
+// back with the second's rework.
+func TestScrappedLotStaysScrapped(t *testing.T) {
+	f := newFixture(t)
+	ctx, st := f.ctx, f.st
+	l := f.lot("L-400", 100)
+	open := func(title string, qty float64) *NC {
+		n, err := st.CreateNC(ctx, 1, &NCInput{Title: &title, LotID: &l.ID, QtyAffected: &qty}, bob)
+		must(t, err)
+		return n
+	}
+	first, second := open("Cricche", 100), open("Bave", 5)
+	for _, c := range []struct {
+		nc   int64
+		line Line
+	}{{first.ID, Line{Decision: DecScrap, Qty: 100}}, {second.ID, Line{Decision: DecRework, Qty: 5}}} {
+		_, err := st.ProposeDisposition(ctx, 1, c.nc, &DispositionInput{Lines: []Line{c.line}}, manager)
+		must(t, err)
+		for _, a := range []string{ActApprove, ActClose} {
+			_, err = st.Act(ctx, 1, c.nc, &ActInput{Action: a}, carla)
+			must(t, err)
+			now, _ := f.lots.GetLot(ctx, 1, l.ID)
+			expect(t, "after "+a+" of "+c.line.Decision, fmt.Sprint(now.Quantity, " ", now.Status), "0 scrapped")
+		}
+	}
+}
+
+// Pieces made into a lot while quality moves it are not lost.
+func TestLotFilledWhileQualityMovesIt(t *testing.T) {
+	f := newFixture(t)
+	ctx, st := f.ctx, f.st
+	l := f.lot("L-500", 100)
+	meanwhile := func(move func() error) {
+		t.Helper()
+		tx, err := f.db.BeginTx(ctx, nil)
+		must(t, err)
+		defer func() { _ = tx.Rollback() }()
+		_, err = tx.ExecContext(ctx, `UPDATE lots SET quantity = quantity + 50 WHERE id = $1`, l.ID)
+		must(t, err)
+		done := make(chan error, 1)
+		go func() { done <- move() }()
+		time.Sleep(300 * time.Millisecond)
+		must(t, tx.Commit())
+		must(t, <-done)
+	}
+	is := func(want string) {
+		t.Helper()
+		now, err := f.lots.GetLot(ctx, 1, l.ID)
+		must(t, err)
+		expect(t, "the lot", fmt.Sprint(now.Quantity, " ", now.Status), want)
+	}
+	var nc *NC
+	meanwhile(func() (err error) {
+		nc, err = st.CreateNC(ctx, 1, &NCInput{Title: sp("Bave"), LotID: &l.ID, QtyAffected: fp(15)}, bob)
+		return err
+	})
+	is("150 quarantine")
+	_, err := st.ProposeDisposition(ctx, 1, nc.ID, &DispositionInput{Lines: []Line{{Decision: DecScrap, Qty: 10}, {Decision: DecRework, Qty: 5}}}, manager)
+	must(t, err)
+	act := func(action string) func() error {
+		return func() error {
+			_, aerr := st.Act(ctx, 1, nc.ID, &ActInput{Action: action}, carla)
+			return aerr
+		}
+	}
+	meanwhile(act(ActApprove))
+	is("190 quarantine")
+	meanwhile(act(ActClose))
+	is("240 released")
+}
+
+// What is approved is approved once, as it was read: of two approvals that
+// arrive together one moves the lot, and a disposition proposed again (or a
+// cancelled NC) meanwhile is not what was approved.
+func TestADispositionIsApprovedOnce(t *testing.T) {
+	f := newFixture(t)
+	ctx, st := f.ctx, f.st
+	approve := func(id int64) error {
+		_, err := st.Act(ctx, 1, id, &ActInput{Action: ActApprove}, carla)
+		return err
+	}
+	propose := func(id int64, scrap float64) error {
+		_, err := st.ProposeDisposition(ctx, 1, id, &DispositionInput{Lines: []Line{{Decision: DecScrap, Qty: scrap},
+			{Decision: DecRework, Qty: 30 - scrap}}}, manager)
+		return err
+	}
+	for i, c := range []struct {
+		name      string
+		meanwhile func(id int64) error
+		lot, nc   string
+	}{
+		{"two approvals", approve, "80 quarantine", "approved"},
+		{"proposed again", func(id int64) error { return propose(id, 25) }, "100 quarantine", "disposition"},
+		{"cancelled", func(id int64) error {
+			_, err := st.Act(ctx, 1, id, &ActInput{Action: ActCancel, Note: "doppia"}, carla)
+			return err
+		}, "100 quarantine", "cancelled"},
+	} {
+		l := f.lot(fmt.Sprint("L-60", i), 100)
+		n, err := st.CreateNC(ctx, 1, &NCInput{Title: sp("Bave"), LotID: &l.ID, QtyAffected: fp(30)}, bob)
+		must(t, err)
+		must(t, propose(n.ID, 20))
+		// A movement being recorded holds the lot: the approval waits there.
+		tx, err := f.db.BeginTx(ctx, nil)
+		must(t, err)
+		_, err = tx.ExecContext(ctx, `SELECT 1 FROM lots WHERE id = $1 FOR UPDATE`, l.ID)
+		must(t, err)
+		done := make(chan error, 2)
+		go func() { done <- approve(n.ID) }()
+		time.Sleep(200 * time.Millisecond)
+		go func() { done <- c.meanwhile(n.ID) }()
+		time.Sleep(200 * time.Millisecond)
+		must(t, tx.Rollback())
+		refused := 0
+		for range 2 {
+			var conflict *ConflictError
+			if err = <-done; errors.As(err, &conflict) {
+				refused++
+			} else {
+				must(t, err)
+			}
+		}
+		now, err := f.lots.GetLot(ctx, 1, l.ID)
+		must(t, err)
+		n, err = st.GetNC(ctx, 1, n.ID)
+		must(t, err)
+		expect(t, c.name, fmt.Sprint(refused, " refused, lot ", now.Quantity, " ", now.Status, ", NC ", n.Status),
+			"1 refused, lot "+c.lot+", NC "+c.nc)
+	}
+}
+
 func (f *fixture) characteristic() int {
 	var id int
 	must(f.t, f.db.QueryRowContext(f.ctx, `INSERT INTO quality_characteristics (org_id, name, chart, subgroup_size, asset_id)

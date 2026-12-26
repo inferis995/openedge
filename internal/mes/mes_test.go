@@ -243,3 +243,87 @@ func TestGenealogy(t *testing.T) {
 		t.Fatalf("lot 7: %v", other)
 	}
 }
+
+// A counter's readings between two states: a drop counts nothing until a
+// later reading says what it was.
+func TestCounterStateDrops(t *testing.T) {
+	cases := []struct {
+		name     string
+		readings []float64
+		max      float64
+		want     float64
+		resets   int
+	}{
+		{"a glitch to zero and back", []float64{1000, 1010, 0, 1010, 1012}, 0, 12, 0},
+		{"a glitch that lasts several readings", []float64{1000, 1010, 0, 0, 0, 1010, 1012}, 0, 12, 0},
+		{"a glitch with the counter's range known is no rollover", []float64{65000, 65010, 0, 65012}, 65535, 12, 0},
+		{"a restart", []float64{1000, 1030, 0, 20, 25}, 0, 55, 1},
+		{"a restart read after its first pieces", []float64{1000, 1030, 4, 6}, 0, 36, 1},
+		{"two restarts", []float64{100, 110, 0, 30, 0, 5}, 0, 45, 2},
+		{"a rollover", []float64{65530, 65535, 2, 7}, 65535, 13, 0},
+		{"a correction on the machine", []float64{1000, 1010, 1009, 1011}, 0, 11, 0},
+		{"a correction that stays below", []float64{1000, 1010, 1000, 1005}, 0, 15, 0},
+		{"a negative reading", []float64{100, 110, -5, 3}, 0, 13, 1},
+		{"not a number", []float64{100, 110, math.NaN(), 115}, 0, 15, 0},
+	}
+	for _, c := range cases {
+		st := CounterState{Last: math.NaN()}
+		var total float64
+		resets := 0
+		for _, v := range c.readings {
+			var d float64
+			var reset bool
+			st, d, reset = st.Next(v, c.max)
+			total += d
+			if reset {
+				resets++
+			}
+		}
+		if total != c.want || resets != c.resets {
+			t.Errorf("%s: counted %v with %d resets, want %v and %d", c.name, total, resets, c.want, c.resets)
+		}
+	}
+}
+
+// What a drop nobody confirmed counts when the order ends: the counter's
+// value now says it was a glitch, or else it was a restart.
+func TestCounterStateSettle(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	cases := []struct {
+		name      string
+		suspect   *float64
+		now       *float64
+		want      float64
+		wantReset bool
+	}{
+		{"nothing pending", nil, f(1020), 0, false},
+		{"back above: a glitch", f(0), f(1015), 5, false},
+		{"still down: a restart", f(4), f(4), 4, true},
+		{"advanced since", f(4), f(6), 6, true},
+		{"no value now", f(4), nil, 4, true},
+	}
+	for _, c := range cases {
+		st, d, reset := CounterState{Last: 1010, Suspect: c.suspect}.Settle(c.now, 0)
+		if d != c.want || reset != c.wantReset || st.Suspect != nil {
+			t.Errorf("%s: %v %v, want %v %v", c.name, d, reset, c.want, c.wantReset)
+		}
+	}
+	// With the counter's range known, a drop to zero in the middle of it is
+	// a machine switched off, not a rollover; one from its top is.
+	for _, c := range []struct{ last, low, want float64 }{{40010, 0, 0}, {40010, 3, 3}, {65530, 4, 10}, {65530, 0, 0}} {
+		if _, d, _ := (CounterState{Last: c.last, Suspect: f(c.low)}).Settle(f(c.low), 65535); d != c.want {
+			t.Errorf("stopped at %v after %v of 65535: %v, want %v", c.low, c.last, d, c.want)
+		}
+	}
+	// Started again on the false zero: the counter back where it was counts
+	// nothing, one that starts from there counts from there.
+	st, _, _ := CounterState{Last: 1010, Suspect: f(0)}.Settle(f(0), 0)
+	if _, d, _ := st.Next(1012, 0); d != 0 {
+		t.Errorf("back at 1012 after the stop: %v counted", d)
+	}
+	next, d, _ := st.Next(0, 0)
+	next, more, _ := next.Next(5, 0)
+	if _, last, _ := next.Next(1015, 0); d != 0 || more != 5 || last != 1010 {
+		t.Errorf("a real restart: %v, %v and %v counted, want 0, 5 and 1010", d, more, last)
+	}
+}

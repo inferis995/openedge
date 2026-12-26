@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { mesApi } from '@/api/mes';
 
-export const selectClass = 'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
+export const selectClass = 'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50';
 
 export function useMachines() {
     return useQuery({ queryKey: ['mes-machines'], queryFn: mesApi.machines, staleTime: 30_000 });

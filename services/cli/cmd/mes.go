@@ -18,10 +18,10 @@ import (
 // organization switched off fails with "module … is switched off".
 
 var (
-	mesStatus, mesCode, mesItem, mesReason, mesComment, mesBy, mesFrom, mesTo, mesValues string
-	mesMachine, mesQty, mesTotalTag, mesGoodTag, mesScrapTag, mesReasonID, mesSize       int
-	mesCycle, mesGood, mesScrap, mesDefects                                              float64
-	mesUnjustified, mesBackward, mesMark                                                 bool
+	mesStatus, mesCode, mesItem, mesReason, mesComment, mesBy, mesFrom, mesTo, mesValues, mesClientID string
+	mesMachine, mesQty, mesTotalTag, mesGoodTag, mesScrapTag, mesReasonID, mesSize                    int
+	mesCycle, mesGood, mesScrap, mesDefects                                                           float64
+	mesUnjustified, mesBackward, mesMark                                                              bool
 )
 
 var mesCmd = &cobra.Command{
@@ -153,6 +153,18 @@ func mesActionCmd(action, short string) *cobra.Command {
 	}
 }
 
+// quantityBody is an entry of pieces, for an order or an operation.
+func quantityBody() map[string]interface{} {
+	body := map[string]interface{}{"good": mesGood, "scrap": mesScrap, "reason": mesReason}
+	if mesClientID != "" {
+		body["client_id"] = mesClientID
+	}
+	return body
+}
+
+// clientIDHelp says what naming an entry is for.
+const clientIDHelp = "a name for this entry: sent again with it (the answer was lost), it is recorded once"
+
 var mesOrdersQtyCmd = &cobra.Command{
 	Use:   "qty <id>",
 	Short: "Record good and scrap pieces by hand (negative to correct)",
@@ -160,7 +172,7 @@ var mesOrdersQtyCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		var out interface{}
 		if err := GetClient().Post("/api/production-orders/"+args[0]+"/quantities",
-			map[string]interface{}{"good": mesGood, "scrap": mesScrap, "reason": mesReason}, &out); err != nil {
+			quantityBody(), &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -357,32 +369,12 @@ var mesSPCSampleCmd = &cobra.Command{
 	},
 }
 
-// lotID reads a lot id, or finds the lot by its code.
-func lotID(arg string) (string, error) {
-	if _, err := strconv.Atoi(arg); err == nil {
-		return arg, nil
-	}
-	var list []struct {
-		ID   int64  `json:"id"`
-		Code string `json:"code"`
-	}
-	if err := GetClient().Get("/api/traceability/lots?q="+url.QueryEscape(arg), &list); err != nil {
-		return "", err
-	}
-	for _, l := range list {
-		if l.Code == arg {
-			return strconv.FormatInt(l.ID, 10), nil
-		}
-	}
-	return "", fmt.Errorf("no lot %q", arg)
-}
-
 var mesTraceCmd = &cobra.Command{
-	Use:   "trace <lot-id|lot-code>",
+	Use:   "trace <lot-code>",
 	Short: "Lot genealogy: where a lot went (forward) or what it is made of (--backward)",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := lotID(args[0])
+		id, err := lotNamed(args[0])
 		if err != nil {
 			return err
 		}
@@ -548,6 +540,7 @@ func init() {
 	mesOrdersQtyCmd.Flags().Float64Var(&mesGood, "good", 0, "good pieces")
 	mesOrdersQtyCmd.Flags().Float64Var(&mesScrap, "scrap", 0, "scrap pieces")
 	mesOrdersQtyCmd.Flags().StringVar(&mesReason, "reason", "", "why")
+	mesOrdersQtyCmd.Flags().StringVar(&mesClientID, "client-id", "", clientIDHelp)
 	mesOrdersCmd.AddCommand(mesOrdersListCmd, mesOrdersGetCmd, mesOrdersCreateCmd, mesOrdersQtyCmd)
 	for _, a := range []struct{ action, short string }{{"release", "Release a planned order"}, {"start", "Start an order on its machine"},
 		{"pause", "Pause a running order"}, {"resume", "Resume a paused order"}, {"complete", "Complete an order"},
@@ -608,9 +601,10 @@ func mesTools() []mcpTool {
 			"One order is active (running or paused) per machine.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "action": propStr("release, start, pause, resume, complete, close or reopen"),
 				"reason": propStr("A note")}, []string{"order_id", "action"})},
-		{Name: "add_order_quantity", Description: "Record good and scrap pieces of an order by hand (negative values correct a mistake).",
+		{Name: "add_order_quantity", Description: "Record good and scrap pieces of an order by hand (negative values correct a mistake). " +
+			"Give client_id: if no answer comes, call again with the same one and the pieces are recorded once.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "good": propAny("Good pieces"),
-				"scrap": propAny("Scrap pieces"), "reason": propStr("Why")}, []string{"order_id"})},
+				"scrap": propAny("Scrap pieces"), "reason": propStr("Why"), "client_id": propStr("A unique name for this entry")}, []string{"order_id"})},
 		{Name: "list_downtime", Description: "Machine stops (module downtime), detected from the machine state or a run tag: machine, start, " +
 			"duration, reason (empty when nobody justified it), order and shift.",
 			InputSchema: jsonSchema(period(map[string]interface{}{"asset_id": propInt("Only this machine"), "unjustified": propBool("Only the stops to justify")}))},
@@ -636,14 +630,14 @@ func mesTools() []mcpTool {
 				[]string{"characteristic_id"})},
 		{Name: "get_lot_trace", Description: "Lot genealogy (module traceability): forward, where a lot went (orders that consumed it, lots they made); " +
 			"backward, what a lot is made of. Each order comes with its machine's process values over its run.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{"lot": propStr("Lot id or lot code"),
-				"direction": propStr("forward (default) or backward")}, []string{"lot"})},
-	}, mesOperationTools()...)
+			InputSchema: jsonSchema(map[string]interface{}{"lot": propStr("The lot's code"), "lot_id": propInt("Or its id"),
+				"direction": propStr("forward (default) or backward")})},
+	}, append(mesOperationTools(), mesLotTools()...)...)
 }
 
 func (s *mcpServer) mesTool(name string, args map[string]interface{}) (string, bool, error) {
 	for _, tool := range []func(string, map[string]interface{}) (string, bool, error){
-		s.mesOrderTool, s.mesOperationTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool,
+		s.mesOrderTool, s.mesOperationTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool, s.mesLotTool,
 	} {
 		if out, ok, err := tool(name, args); ok {
 			return out, true, err
@@ -701,7 +695,7 @@ func (s *mcpServer) mesOrderTool(name string, args map[string]interface{}) (stri
 		case "set_production_order_status":
 			out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/actions", id), pick(args, "action", "reason"))
 		default:
-			out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/quantities", id), pick(args, "good", "scrap", "reason"))
+			out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/quantities", id), pick(args, "good", "scrap", "reason", "client_id"))
 		}
 		return out, true, err
 	}
@@ -779,16 +773,7 @@ func (s *mcpServer) mesTraceTool(name string, args map[string]interface{}) (stri
 	if name != "get_lot_trace" {
 		return "", false, nil
 	}
-	lot := strings.TrimSpace(strArg(args, "lot"))
-	if lot == "" {
-		if n := intArg(args, "lot"); n > 0 {
-			lot = strconv.Itoa(n)
-		}
-	}
-	if lot == "" {
-		return "", true, fmt.Errorf("lot is required")
-	}
-	id, err := s.lotByCode(lot)
+	id, err := s.lotArg(args)
 	if err != nil {
 		return "", true, err
 	}
@@ -798,24 +783,4 @@ func (s *mcpServer) mesTraceTool(name string, args map[string]interface{}) (stri
 	}
 	out, err := s.toolGet("/api/traceability/lots/" + id + "/trace?direction=" + url.QueryEscape(dir))
 	return out, true, err
-}
-
-// lotByCode reads a lot id, or finds the lot by its code.
-func (s *mcpServer) lotByCode(lot string) (string, error) {
-	if _, err := strconv.Atoi(lot); err == nil {
-		return lot, nil
-	}
-	var list []struct {
-		ID   int64  `json:"id"`
-		Code string `json:"code"`
-	}
-	if err := s.client.Get("/api/traceability/lots?q="+url.QueryEscape(lot), &list); err != nil {
-		return "", err
-	}
-	for _, l := range list {
-		if l.Code == lot {
-			return strconv.FormatInt(l.ID, 10), nil
-		}
-	}
-	return "", fmt.Errorf("no lot %q", lot)
 }

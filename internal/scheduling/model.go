@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -505,7 +506,7 @@ func (b *builder) problemOps(keep map[string]Placement) {
 				}
 			}
 		}
-		if pl, ok := keep[oi.Key]; ok && !op.Locked && !op.Done && usableIn(m, pl.Resource) {
+		if pl, ok := keep[oi.Key]; ok && !op.Locked && !op.Done && usableIn(m, pl.Resource) && slices.Contains(oi.Candidates, pl.Resource) {
 			op.Pinned, op.Fixed = true, pl
 		}
 		if oi.NoStandard && !op.Done {

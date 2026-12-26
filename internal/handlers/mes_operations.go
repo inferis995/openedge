@@ -99,7 +99,7 @@ func (h *MESHandler) OperationAction(c *gin.Context) {
 }
 
 // OperationQuantity POST /api/production-orders/:id/operations/:op/quantities
-// {"good": 10, "scrap": 2, "reason": ""}.
+// {"good": 10, "scrap": 2, "reason": "", "client_id": ""}.
 func (h *MESHandler) OperationQuantity(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -113,16 +113,12 @@ func (h *MESHandler) OperationQuantity(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req struct {
-		Good   float64 `json:"good"`
-		Scrap  float64 `json:"scrap"`
-		Reason string  `json:"reason"`
-	}
+	var req mes.QuantityInput
 	if err := c.ShouldBindJSON(&req); err != nil || len(req.Reason) > 500 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "body: {\"good\": n, \"scrap\": n, \"reason\": \"…\"}"})
 		return
 	}
-	out, err := h.Store.AddOperationQuantity(c.Request.Context(), org, id, opID, req.Good, req.Scrap, req.Reason, mesUser(c))
+	out, err := h.Store.RecordOperationQuantity(c.Request.Context(), org, id, opID, &req, mesUser(c))
 	if err != nil {
 		mesError(c, err)
 		return
