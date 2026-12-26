@@ -382,22 +382,22 @@ func TestPeakAlarmOfAMeterNobodyWatches(t *testing.T) {
 			if org != 1 || tag != 3 {
 				t.Errorf("cleared for organization %d, tag %d", org, tag)
 			}
-			_, err := d.ExecContext(ctx, `UPDATE alarm_events SET status = 'CLEARED', clear_time = NOW() WHERE id = $1`, ev)
-			return err
+			_, uerr := d.ExecContext(ctx, `UPDATE alarm_events SET status = 'CLEARED', clear_time = NOW() WHERE id = $1`, ev)
+			return uerr
 		},
 	}
 	settings := Settings{Calendar: "it-arera-f123", HDDBase: 18, CDDBase: 22, R2Min: 0.75, CVRMSEMax: 0.2, PeakEnabled: true, PeakMinElapsedS: 60}
 	set := func(on bool) {
 		t.Helper()
 		settings.PeakEnabled = on
-		if err := st.PutSettings(ctx, 1, settings); err != nil {
-			t.Fatal(err)
+		if perr := st.PutSettings(ctx, 1, settings); perr != nil {
+			t.Fatal(perr)
 		}
 	}
 	open := func() (n int) {
 		t.Helper()
-		if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_events WHERE clear_time IS NULL`).Scan(&n); err != nil {
-			t.Fatal(err)
+		if qerr := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_events WHERE clear_time IS NULL`).Scan(&n); qerr != nil {
+			t.Fatal(qerr)
 		}
 		return n
 	}
@@ -405,8 +405,8 @@ func TestPeakAlarmOfAMeterNobodyWatches(t *testing.T) {
 		"the forecast switched off": func() { set(false) },
 		"the meter disabled": func() {
 			m.Enabled = false
-			if _, err := st.SaveMeter(ctx, 1, m); err != nil {
-				t.Fatal(err)
+			if _, serr := st.SaveMeter(ctx, 1, m); serr != nil {
+				t.Fatal(serr)
 			}
 		},
 	} {

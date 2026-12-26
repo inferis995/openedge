@@ -2350,6 +2350,11 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy","tenant_billing"]}'
 . "$ROOT/test/acceptance/nis2.sh"
 . "$ROOT/test/acceptance/ot_ids_risk.sh"
 
+echo "== an organization goes with everything this run has recorded in it"
+check "it is deleted" 204 "$(api DELETE /organizations/2)"
+check "and is no longer listed" False \
+	"$(api GET /organizations > /dev/null; python3 -c "import json; d=json.load(open('$WORK/last.json')); print(2 in [o['id'] for o in (d if isinstance(d, list) else d['data'])])")"
+
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"
 [ "$FAIL" -eq 0 ]

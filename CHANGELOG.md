@@ -137,6 +137,8 @@ How this file is kept (docs/development/RELEASES.md):
   reports count readings from the hourly summaries.
   The peak alarm of an energy meter ends when the meter is deleted or disabled,
   or when the peak forecast is switched off: it stayed active for ever.
+  An organization with defects, batches, labour hours or tenant statements
+  recorded can be deleted: it answered 500.
 
 - **Seen while the pages were made again.** A site can be deleted. An alarm
   raised by a rule carries the tag's value, and a rule keeps its template when
