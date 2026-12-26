@@ -443,6 +443,8 @@ type toolHistory struct {
 	End    string        `json:"end"`
 	TZ     string        `json:"tz"`
 	Series []*toolSeries `json:"series"`
+	// LeftOut are the tags of a view that are no longer there.
+	LeftOut []int `json:"left_out_tag_ids,omitempty"`
 }
 
 // question is what the query API is asked for, and how many rows of a tag are
@@ -508,7 +510,7 @@ func (s *mcpServer) toolTrendData(ctx context.Context, client *api.Client, a ask
 	if err != nil {
 		return nil, err
 	}
-	data, err := viewData(ctx, client, view, q.Values)
+	data, gone, err := viewData(ctx, client, view, q.Values)
 	if err != nil {
 		return nil, err
 	}
@@ -516,10 +518,15 @@ func (s *mcpServer) toolTrendData(ctx context.Context, client *api.Client, a ask
 	if err := json.Unmarshal(data, &ans); err != nil {
 		return nil, fmt.Errorf("unreadable answer: %w", err)
 	}
-	return s.answerHistory(ctx, client, &ans, q)
+	out, err := s.answerHistory(ctx, client, &ans, q)
+	if err != nil {
+		return nil, err
+	}
+	out.LeftOut = gone
+	return out, nil
 }
 
-func (s *mcpServer) answerHistory(ctx context.Context, client *api.Client, ans *historyAnswer, q question) (interface{}, error) {
+func (s *mcpServer) answerHistory(ctx context.Context, client *api.Client, ans *historyAnswer, q question) (*toolHistory, error) {
 	if q.chart {
 		if err := summarize(ctx, client, ans, q.rows); err != nil {
 			return nil, err
