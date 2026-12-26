@@ -107,7 +107,8 @@ func mesError(c *gin.Context, err error) {
 }
 
 func idParam(c *gin.Context, name string) (int64, bool) {
-	id, err := strconv.ParseInt(c.Param(name), 10, 64)
+	// The size of an int: most ids become one, and none may change on the way.
+	id, err := strconv.ParseInt(c.Param(name), 10, strconv.IntSize)
 	if err != nil || id <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid " + name})
 		return 0, false

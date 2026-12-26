@@ -60,7 +60,7 @@ var ErrBadName = errors.New("not the name of a backup")
 // resolve is the path of the backup called name in dir. Names come from the
 // API: only those of a backup are accepted, so none can leave the folder.
 func resolve(dir, name string) (string, error) {
-	if name != filepath.Base(name) || !IsBackupName(name) {
+	if strings.Contains(name, "..") || name != filepath.Base(name) || !IsBackupName(name) {
 		return "", ErrBadName
 	}
 	return filepath.Join(dir, name), nil

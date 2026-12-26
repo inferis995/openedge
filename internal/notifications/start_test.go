@@ -61,8 +61,8 @@ func TestARelayThatHangsUpAfterTakingTheMessage(t *testing.T) {
 	if err := c.sendSMTP(ctx, l.Addr().String(), nil, []byte("Subject: oven\r\n\r\nhot\r\n")); err != nil {
 		t.Errorf("the relay took it: %v", err)
 	}
-	if body := <-taken; !strings.Contains(body, "hot") {
-		t.Errorf("taken: %q", body)
+	if subject, body := readMail(t, <-taken); !strings.Contains(body, "hot") || !strings.Contains(subject, "—") {
+		t.Errorf("taken: %q, %q", subject, body)
 	}
 }
 

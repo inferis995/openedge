@@ -343,7 +343,8 @@ func (s *mcpServer) automationScheduleTool(name string, args map[string]interfac
 		if err != nil {
 			return "", true, err
 		}
-		return "{\"schedule\": " + one + ",\n\"preview\": " + preview + "}", true, nil
+		out, err := together(map[string]string{"schedule": one, "preview": preview})
+		return out, true, err
 	case "get_schedule_value_now":
 		id := intArg(args, "schedule_id")
 		if id <= 0 {

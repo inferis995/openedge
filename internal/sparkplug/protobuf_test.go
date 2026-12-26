@@ -1,6 +1,8 @@
 package sparkplug
 
 import (
+	"fmt"
+	"math"
 	"testing"
 )
 
@@ -237,5 +239,45 @@ func TestQualityConversion(t *testing.T) {
 			t.Errorf("Metric %d: Quality mismatch: got %d, want %d", i, m.Quality, expected[i])
 		}
 		t.Logf("Metric %d: Quality=%d", i, m.Quality)
+	}
+}
+
+// A value its type cannot hold is sent as no value: wrapped around, a tank at
+// 70000 l would be at 4464 for whoever receives it.
+func TestAValueThatDoesNotFitIsNull(t *testing.T) {
+	for _, c := range []struct {
+		dt    MetricDataType
+		value interface{}
+		want  interface{} // nil: no value
+	}{
+		{DataTypeInt32, int64(1) << 31, nil},
+		{DataTypeInt32, float64(-1<<31) - 1, nil},
+		{DataTypeInt32, uint32(math.MaxUint32), nil},
+		{DataTypeInt32, uint64(math.MaxUint64), nil},
+		{DataTypeInt32, math.NaN(), nil},
+		{DataTypeInt32, int64(math.MinInt32), int32(math.MinInt32)},
+		{DataTypeInt32, uint16(65535), int32(65535)},
+		{DataTypeInt32, -3.7, int32(-3)},
+		{DataTypeUInt32, -1, nil},
+		{DataTypeUInt32, float64(1 << 32), nil},
+		{DataTypeUInt32, int64(math.MaxUint32), uint32(math.MaxUint32)},
+		{DataTypeInt64, uint64(1) << 63, nil},
+		{DataTypeInt64, math.Ldexp(1, 63), nil},
+		{DataTypeInt64, int64(math.MinInt64), int64(math.MinInt64)},
+		{DataTypeUInt64, int8(-1), nil},
+		{DataTypeUInt64, math.Inf(1), nil},
+		{DataTypeInt32, nil, nil},
+	} {
+		raw, err := EncodePayload(&Payload{Metrics: []Metric{{Name: "m", DataType: c.dt, Value: c.value}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := DecodePayloadProtobuf(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := p.Metrics[0]; m.IsNull != (c.want == nil) || c.want != nil && fmt.Sprint(m.Value) != fmt.Sprint(c.want) {
+			t.Errorf("%v as type %d: value %v, null %v; want %v", c.value, c.dt, m.Value, m.IsNull, c.want)
+		}
 	}
 }

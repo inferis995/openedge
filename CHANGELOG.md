@@ -66,6 +66,23 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **The links in the emails open.** An invitation and a password reset led to
+  `https://localhost:3000` on every server without a proxy: `docker-compose.yml`
+  did not pass on `OPENEDGE_PUBLIC_URL`, and the emails did not read it. Unset,
+  they use the first address of `ALLOWED_ORIGINS`.
+
+- **Every email has a date, an id and an encoded subject.** The alarms, the
+  invitations and the password reset went without, which some relays refuse; an
+  accented tag name could arrive unreadable, and one with a line break could
+  change the message.
+
+- **Sparkplug B: large and out-of-range integers.** An unsigned 32-bit value
+  above 2,147,483,647 of another maker's device was stored as a negative one. A
+  value its type cannot hold is sent as null, no longer as another number.
+
+- **The log says which topic was published, not what**: a payload can be a
+  configuration.
+
 - **A server opened from another computer signs in and shows live values.**
   With the default settings the interface worked only on
   `http://localhost:3000`: from `http://<the server's address>:3000` the
