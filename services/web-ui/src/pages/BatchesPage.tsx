@@ -158,6 +158,8 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
     const [order, setOrder] = useState<number | ''>('');
     const [units, setUnits] = useState<Record<string, number>>({});
     const [params, setParams] = useState<Record<string, string>>({});
+    // A class with one unit is chosen by itself; among more, the server refuses to guess.
+    const unitToChoose = !!version?.procedure.unit_procedures.some((up) => !units[up.key] && (classes.find((c) => c.id === up.equipment_class_id)?.units ?? []).length > 1);
     const create = useMutation({
         mutationFn: () => {
             const overrides: Record<string, string> = {};
@@ -210,7 +212,7 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
                 )}
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button disabled={!version || create.isPending} onClick={() => create.mutate()}>{t('batch.create')}</Button>
+                    <Button disabled={!version || unitToChoose || create.isPending} onClick={() => create.mutate()}>{t('batch.create')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

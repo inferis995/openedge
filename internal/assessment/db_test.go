@@ -274,7 +274,19 @@ func TestAssessmentLifecycle(t *testing.T) {
 		t.Errorf("a changed snapshot not found: %+v", s)
 	}
 
-	// Actions from the gaps of the re-assessment.
+	// Actions from the gaps of the re-assessment: the one chosen, then all.
+	scored, err := st.Score(ctx, 1, y.ID)
+	if err != nil || len(scored.Gaps) != 3 {
+		t.Fatalf("gaps %+v %v", scored, err)
+	}
+	key := AnswerKey(scored.Gaps[0].Framework, scored.Gaps[0].QuestionID, scored.Gaps[0].ZoneID)
+	if _, err = st.ActionsFromGaps(ctx, 1, y.ID, &GapActionsInput{Keys: []string{key, "none|none|0"}}, as); !IsValidation(err) {
+		t.Errorf("a gap that is not there: %v", err)
+	}
+	chosen, err := st.ActionsFromGaps(ctx, 1, y.ID, &GapActionsInput{Keys: []string{key}, OwnerID: &bob.UserID}, as)
+	if err != nil || len(chosen) != 1 || chosen[0].QuestionID != scored.Gaps[0].QuestionID {
+		t.Fatalf("one gap chosen: %+v %v", chosen, err)
+	}
 	acts, err := st.ActionsFromGaps(ctx, 1, y.ID, &GapActionsInput{OwnerID: &bob.UserID}, as)
 	if err != nil || len(acts) != 3 || acts[0].Owner != "Bob Bianchi" || acts[0].DueAt == nil {
 		t.Fatalf("actions %+v %v", acts, err)

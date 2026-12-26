@@ -43,7 +43,7 @@ describe('pinned synoptics', () => {
         vi.spyOn(synopticsApi, 'get').mockResolvedValue(page(11, [widget({ label: 'Now {{value}}', config: { tagBinding: 7 } })]));
         vi.spyOn(tagsApi, 'getShadowBatch').mockResolvedValue([{ tag_id: 7, value: 42, quality: 0, ts: '2026-01-01T00:00:00Z' }] as never);
         show(<PinnedSynopticCard synopticId={11} />);
-        expect(await screen.findByText(/Now 42/)).toBeInTheDocument();
+        expect(await screen.findByText(/Now 42/)).toBeTruthy();
     });
 
     it('on a wall screen any page is one tap away, and the way out is the dashboard', async () => {
@@ -53,7 +53,7 @@ describe('pinned synoptics', () => {
         const third = i18n.t('tvSynoptics.page', { n: 3 });
         screen.getByRole('button', { name: third }).click();
         await vi.waitFor(() => expect(get).toHaveBeenCalledWith(13));
-        expect(screen.getByRole('button', { name: third })).toHaveAttribute('aria-current', 'true');
-        expect(screen.getByRole('link', { name: i18n.t('common.close') })).toHaveAttribute('href', '/');
+        expect(screen.getByRole('button', { name: third }).getAttribute('aria-current')).toBe('true');
+        expect(screen.getByRole('link', { name: i18n.t('common.close') }).getAttribute('href')).toBe('/');
     });
 });

@@ -668,7 +668,7 @@
         align-self: start;
         min-height: 2.5rem;
         margin-right: -0.5rem;
-        padding-left: 0.25rem;
+        padding: 0 0 0 0.25rem;
     }
     table.responsive-table tbody td[data-card="title"]::before,
     table.responsive-table tbody td[data-card="state"]::before {

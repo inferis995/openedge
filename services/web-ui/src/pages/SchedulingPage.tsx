@@ -142,8 +142,11 @@ const SchedulingPage = () => {
         onSuccess: () => {
             const p = new URLSearchParams(params);
             p.delete('plan');
+            // Out of the list at once: the page would read the deleted plan again.
+            qc.setQueryData<typeof planList>(['sched-plans'], (l) => l?.filter((x) => x.id !== planId));
             setParams(p, { replace: true });
-            refresh();
+            void qc.invalidateQueries({ queryKey: ['sched-plans'] });
+            void qc.invalidateQueries({ queryKey: ['sched-status'] });
         },
         onError: (e) => showApiError(e),
     });

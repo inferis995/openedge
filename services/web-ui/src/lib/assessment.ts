@@ -187,14 +187,6 @@ export function retryDelay(attempt: number): number {
     return Math.min(60_000, 1000 * 2 ** Math.max(0, attempt));
 }
 
-/** A colour tone for a compliance %. */
-export function complianceTone(v: number | null | undefined): 'good' | 'warning' | 'critical' | undefined {
-    if (v == null) return undefined;
-    if (v >= 75) return 'good';
-    if (v >= 50) return 'warning';
-    return 'critical';
-}
-
 export function fmtPct(v: number | null | undefined, lang: string): string {
     if (v == null) return '–';
     return new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(v);

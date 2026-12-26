@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { SynopticWidget } from '@/api/synoptics';
 import { cn } from '@/lib/utils';
 import type { TagWithHierarchy } from '@/types/trend';
+import { valueLabel } from './HtmlWidget';
 import type { LiveValue } from './SynopticWidget';
 
 /**
@@ -40,7 +41,9 @@ export function ReadingList({ widgets, tags, valueOf, className }: {
             {rows.map((r) => {
                 const live = valueOf(r.tagId);
                 const v = live?.value;
-                const text = v === undefined || v === null ? '–' : typeof v === 'number' ? v.toFixed(r.decimals) : String(v);
+                const text = v === undefined || v === null ? '–'
+                    : valueLabel(tags.find((x) => x.id === r.tagId)?.value_labels, v)
+                    ?? (typeof v === 'number' ? v.toFixed(r.decimals) : typeof v === 'boolean' ? t(v ? 'synopticWidget.on' : 'synopticWidget.off') : String(v));
                 return (
                     <div key={r.key} className="flex items-center justify-between gap-3 px-4 py-3">
                         <dt className="min-w-0">

@@ -342,7 +342,7 @@ func otSecurity(site int, areas map[string]int) {
 
 func assessment(site int) {
 	log.Println("== OT security assessment (NIS2 + quick check)")
-	const title = "Assessment NIS2 — Stabilimento Reggio Emilia"
+	const title = "Assessment NIS2, Stabilimento Reggio Emilia"
 	id := find("/assessments", "title", title)
 	if id == 0 {
 		_, out := api.do("POST", "/assessments", map[string]interface{}{
