@@ -16,6 +16,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // ForecastHandler serves tag forecasts and the profiles that shape them.
@@ -463,6 +464,7 @@ func (h *ForecastHandler) Overview(c *gin.Context) {
 		LEFT JOIN tag_forecasts f ON f.tag_id = t.id
 		WHERE s.org_id = $1 AND t.historize = TRUE
 		  AND t.data_type IN ('INT', 'DINT', 'REAL', 'BOOL')
+		  AND `+plantscope.From(c).Areas("a.id")+`
 		ORDER BY s.name, a.name, g.name, t.alias
 		LIMIT 5000`, orgID)
 	if err != nil {

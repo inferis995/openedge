@@ -70,6 +70,9 @@ func plant(t *testing.T) *sql.DB {
 		`CREATE TABLE user_areas (user_id INT, area_id INT)`,
 		`CREATE TABLE alarm_events (id INT PRIMARY KEY, tag_id INT)`,
 		`CREATE TABLE recipe_values (recipe_id INT, tag_id INT, value FLOAT)`,
+		`CREATE TABLE sequences (id INT PRIMARY KEY, definition JSONB)`,
+		`CREATE TABLE synoptics (id INT PRIMARY KEY, site_id INT, layout JSONB)`,
+		`CREATE TABLE oee_profiles (id INT PRIMARY KEY, area_id INT, produced_tag_id INT)`,
 		`INSERT INTO users VALUES (1, 1), (2, 1), (3, 1), (4, 1), (5, NULL), (6, 1), (7, 1)`,
 		`INSERT INTO sites VALUES (1, 1), (2, 1), (3, 1), (4, 2)`,
 		`INSERT INTO areas VALUES (11, 1), (12, 1), (21, 2), (41, 4)`,
@@ -80,6 +83,10 @@ func plant(t *testing.T) *sql.DB {
 		`INSERT INTO user_areas VALUES (3, 11), (4, 11), (5, 11), (6, 11), (6, 21)`,
 		`INSERT INTO alarm_events VALUES (1, 1101), (2, 2101), (3, NULL)`,
 		`INSERT INTO recipe_values VALUES (1, 1101, 5), (2, 1101, 5), (2, 2101, 6), (3, 2101, 7)`,
+		`INSERT INTO sequences VALUES (1, '{"steps": [{"tag_id": 1101}]}'), (2, '{"steps": [{"tag_id": 1101}, {"tag_id": 1201}]}'),
+			(3, '{"steps": [{"tag_id": 1201}]}'), (4, '{"steps": []}'), (5, '{"steps": [{"tag_id": 77777}]}')`,
+		`INSERT INTO synoptics VALUES (1, 1, '[{"tagId": 1101}, {"tagId": 1201}]'), (2, 1, '[{"tagId": 1201}]'), (3, 2, '[]'), (4, 1, '[]')`,
+		`INSERT INTO oee_profiles VALUES (1, NULL, 1101), (2, 21, NULL)`,
 	} {
 		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -225,6 +232,9 @@ func (tc *call) check(t *testing.T, r http.Handler) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	got := w.Body.String()
+	if l := w.Header().Get("Content-Length"); l != "" && l != fmt.Sprint(len(got)) {
+		t.Errorf("%s: %s bytes announced, %d sent", tc.name, l, len(got))
+	}
 	if w.Code != tc.status || !strings.Contains(got, tc.want) || tc.not != "" && strings.Contains(got, tc.not) {
 		t.Errorf("%s (%s %s %s): %d %s", tc.name, tc.method, tc.path, tc.body, w.Code, got)
 	}
@@ -237,7 +247,8 @@ func TestRequests(t *testing.T) {
 		body, _ := io.ReadAll(c.Request.Body)
 		c.JSON(http.StatusOK, gin.H{"reached": string(body)})
 	}
-	for _, path := range []string{"/api/tags/:id", "/api/gateways/:id", "/api/sites/:id", "/api/areas/:id", "/api/recipes/:id", "/api/alarms/:id"} {
+	for _, path := range []string{"/api/tags/:id", "/api/gateways/:id", "/api/sites/:id", "/api/areas/:id", "/api/recipes/:id", "/api/alarms/:id",
+		"/api/sequences/:id", "/api/synoptics/:id"} {
 		r.GET(path, reached)
 		r.POST(path+"/act", reached)
 	}
@@ -286,6 +297,14 @@ func TestRequests(t *testing.T) {
 		{name: "a recipe of the area", method: "POST", path: "/api/recipes/1/act", status: 200},
 		{name: "a recipe that writes elsewhere too", method: "POST", path: "/api/recipes/2/act", status: 403, want: Refused},
 		{name: "a recipe of elsewhere", method: "POST", path: "/api/recipes/3/act", status: 404},
+
+		{name: "a sequence that runs elsewhere too", method: "GET", path: "/api/sequences/2", status: 403, want: Refused},
+		{name: "a sequence of elsewhere", method: "GET", path: "/api/sequences/3", status: 404},
+		{name: "a sequence of nothing", method: "GET", path: "/api/sequences/4", status: 200},
+		{name: "a drawing in part", method: "GET", path: "/api/synoptics/1", status: 200},
+		{name: "changing a drawing in part", method: "POST", path: "/api/synoptics/1/act", status: 403, want: Refused},
+		{name: "a drawing of the area next door", method: "GET", path: "/api/synoptics/2", status: 404},
+		{name: "a drawing of another site", method: "GET", path: "/api/synoptics/3", status: 404},
 
 		{name: "the filter of a list", method: "GET", path: "/api/tags?area_id=21", status: 404},
 		{name: "a list in the address", method: "GET", path: "/api/tags?tag_ids=1101,2101", status: 403},
@@ -339,7 +358,10 @@ func TestAnswers(t *testing.T) {
 	r.GET("/api/gateways/:id", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"gateway": gin.H{"id": 210, "name": "other"}, "area_id": 21})
 	})
-	r.GET("/api/alarms", func(c *gin.Context) { c.Data(http.StatusOK, "text/csv", []byte("other;1")) })
+	r.GET("/api/alarms", func(c *gin.Context) {
+		c.Header("Content-Length", "7")
+		c.Data(http.StatusOK, "text/csv", []byte("other;1"))
+	})
 	r.GET("/api/alarms/active", func(c *gin.Context) {
 		c.Header("Content-Length", "99")
 		c.Data(http.StatusOK, "application/problem+json", []byte(`[{"tag_id":2101}]`))
@@ -358,6 +380,24 @@ func TestAnswers(t *testing.T) {
 		panic("boom")
 	})
 	r.PATCH("/api/tags", func(c *gin.Context) { c.Data(http.StatusOK, "application/json", []byte(`{"cut`)) })
+	names := func(c *gin.Context) {
+		c.JSON(http.StatusOK, []gin.H{{"id": 1, "name": "one"}, {"id": 2, "name": "two"}, {"id": 3, "name": "three"}, {"id": 4, "name": "four"},
+			{"id": 5, "name": "five"}, {"id": 6, "name": "six"}})
+	}
+	r.GET("/api/sequences", names)
+	r.GET("/api/sequences/:id", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"sequence": gin.H{"id": 1}, "versions": []gin.H{{"id": 3, "name": "not a sequence"}}})
+	})
+	r.GET("/api/synoptics", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"items": []gin.H{{"id": 1, "site_id": 1, "layout": []gin.H{{"id": 3, "tagId": 1101}, {"id": 2, "tagId": 1201, "label": "other"}}},
+			{"id": 2, "site_id": 1, "name": "other"}, {"id": 4, "site_id": 1, "name": "empty"}}, "total": 3})
+	})
+	r.GET("/api/sequence-runs", func(c *gin.Context) {
+		c.JSON(http.StatusOK, []gin.H{{"id": 3, "sequence_id": 1}, {"id": 1, "sequence_id": 3, "name": "other"}})
+	})
+	r.GET("/api/oee", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"id": 2, "profiles": []gin.H{{"profile_id": 1}, {"profile_id": 2, "name": "other"}}, "best": gin.H{"profile_id": 2, "name": "other"}})
+	})
 	r.GET("/api/tags/:id", func(c *gin.Context) {
 		s := From(c)
 		c.JSON(http.StatusOK, gin.H{"limited": s.Limited(), "condition": s.Areas("area_id")})
@@ -368,6 +408,13 @@ func TestAnswers(t *testing.T) {
 		{name: "no limits", user: 1, method: "GET", path: "/api/tags", status: 200, want: "gone"},
 		{name: "rows by id", method: "GET", path: "/api/areas", status: 200, want: `[{"id":11}]`},
 		{name: "an answer about elsewhere", method: "GET", path: "/api/gateways/110", status: 404, not: "other"},
+		{name: "rows that are no more than a name", method: "GET", path: "/api/sequences", status: 200,
+			want: `[{"id":1,"name":"one"},{"id":2,"name":"two"},{"id":4,"name":"four"},{"id":6,"name":"six"}]`},
+		{name: "the ids below a row are not of its table", method: "GET", path: "/api/sequences/1", status: 200, want: "not a sequence"},
+		{name: "rows under a key", method: "GET", path: "/api/synoptics", status: 200,
+			want: `{"items":[{"id":1,"layout":[{"id":3,"tagId":1101}],"site_id":1},{"id":4,"name":"empty","site_id":1}],"total":3}`},
+		{name: "rows that point at one", method: "GET", path: "/api/sequence-runs", status: 200, want: `[{"id":3,"sequence_id":1}]`},
+		{name: "a field that points at one", method: "GET", path: "/api/oee", status: 200, want: `{"id":2,"profiles":[{"profile_id":1}]}`},
 		{name: "a file nobody declared", method: "GET", path: "/api/alarms", status: 403, want: Refused, not: "other"},
 		{name: "JSON by another name", method: "GET", path: "/api/alarms/active", status: 200, want: `[]`, not: "2101"},
 		{name: "a declared file", method: "GET", path: "/api/batches", status: 200, want: "a;1"},

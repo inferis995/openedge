@@ -112,7 +112,7 @@ func (s *Scope) guard(c *gin.Context) {
 		if out, err = s.outside(ctx, named, false); err == nil && !out.empty() {
 			// Everything it names, that is: a recipe that writes here and
 			// there exists, and saying it does not would mislead.
-			if named.size() == out.size() {
+			if named.within(out) {
 				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "not found"})
 				return
 			}
@@ -172,9 +172,20 @@ func (s *Scope) readRequest(c *gin.Context, rule *Route, named, inBody *refs) er
 			addList(named, k, p.Value)
 		}
 		if table := rule.Params[p.Key]; table != "" {
-			if err := s.addNamed(ctx, rule, table, p.Value, named); err != nil {
+			of := newRefs()
+			if err := s.addNamed(ctx, rule, table, p.Value, of); err != nil {
 				return err
 			}
+			if rule.Partly && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
+				out, err := s.outside(ctx, of, false)
+				if err != nil {
+					return err
+				}
+				if !of.within(out) {
+					continue // the answer is cut
+				}
+			}
+			named.merge(of)
 		}
 	}
 	for key, values := range c.Request.URL.Query() {
@@ -200,7 +211,7 @@ func (s *Scope) readRequest(c *gin.Context, rule *Route, named, inBody *refs) er
 			}
 		}
 	}
-	walker{i3x: rule.I3X}.collect(doc, nil, inBody)
+	walker{i3x: rule.I3X}.collect(doc, "", inBody)
 	return s.addBodyObjects(ctx, rule, doc, inBody)
 }
 
@@ -355,6 +366,10 @@ func repeatsKey(raw []byte) bool {
 // answer runs the handler and takes out of what it says what is not the
 // account's.
 func (s *Scope) answer(c *gin.Context, rule *Route) {
+	rows := rule.Rows
+	if c.FullPath() != rule.Path {
+		rows = ""
+	}
 	w := &heldWriter{ResponseWriter: c.Writer, status: http.StatusOK, files: rule.Files}
 	c.Writer = w
 	func() {
@@ -366,6 +381,8 @@ func (s *Scope) answer(c *gin.Context, rule *Route) {
 	if w.passing {
 		return
 	}
+	// What goes out may be shorter than what the handler announced.
+	c.Writer.Header().Del("Content-Length")
 	body, status := w.body.Bytes(), w.status
 	if status < 300 && len(body) > 0 {
 		if !w.json() {
@@ -373,7 +390,7 @@ func (s *Scope) answer(c *gin.Context, rule *Route) {
 			refuse(c, msgWhole)
 			return
 		}
-		cut, kept, err := s.cut(c.Request.Context(), rule, body)
+		cut, kept, err := s.cut(c.Request.Context(), rule, rows, body)
 		switch {
 		case err != nil:
 			log.Printf("[plantscope] %s %s: %v", c.Request.Method, c.FullPath(), err)
@@ -385,9 +402,6 @@ func (s *Scope) answer(c *gin.Context, rule *Route) {
 		}
 		body = cut
 	}
-	if len(body) > 0 {
-		c.Writer.Header().Del("Content-Length")
-	}
 	c.Writer.WriteHeader(status)
 	if len(body) == 0 {
 		c.Writer.WriteHeaderNow()
@@ -398,23 +412,26 @@ func (s *Scope) answer(c *gin.Context, rule *Route) {
 
 // cut takes out of a JSON answer what is outside the scope. An answer with
 // nothing to take out is passed on as it is, byte by byte.
-func (s *Scope) cut(ctx context.Context, rule *Route, body []byte) (out []byte, kept bool, err error) {
+func (s *Scope) cut(ctx context.Context, rule *Route, rows string, body []byte) (out []byte, kept bool, err error) {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
 	var doc any
 	if derr := d.Decode(&doc); derr != nil {
 		return nil, false, derr
 	}
-	var rows *Kind
-	if k, ok := plantTables[rule.Rows]; ok {
-		rows = &k
+	doc, whole, err := s.cutObjects(ctx, rule, rows, doc)
+	if err != nil || doc == nil {
+		return nil, false, err
 	}
 	w := walker{i3x: rule.I3X}
 	named := newRefs()
 	w.collect(doc, rows, named)
 	outside, err := s.outside(ctx, named, true)
-	if err != nil || outside.empty() {
-		return body, true, err
+	if err != nil {
+		return nil, false, err
+	}
+	if outside.empty() && whole {
+		return body, true, nil
 	}
 	doc, kept = w.prune(doc, rows, outside)
 	if !kept {
@@ -422,6 +439,75 @@ func (s *Scope) cut(ctx context.Context, rule *Route, body []byte) (out []byte, 
 	}
 	out, err = json.Marshal(doc)
 	return out, true, err
+}
+
+// cutObjects takes out the objects that act on, or are about, nothing the
+// account may see: rows that say no more than a name, which the references
+// alone would leave there. whole is true when nothing was taken out; the
+// document is nil when nothing is left.
+func (s *Scope) cutObjects(ctx context.Context, rule *Route, rows string, doc any) (cut any, whole bool, err error) {
+	if _, plant := plantTables[rows]; plant {
+		rows = "" // the references find them
+	}
+	if rows == "" && len(rule.Refs) == 0 {
+		return doc, true, nil
+	}
+	found := map[string]map[int]struct{}{}
+	objects{rows: rows, refs: rule.Refs, at: func(table string, id int) bool {
+		if found[table] == nil {
+			found[table] = map[int]struct{}{}
+		}
+		found[table][id] = struct{}{}
+		return true
+	}}.walk(doc, rows)
+	gone := map[string]map[int]bool{}
+	for table, ids := range found {
+		if gone[table], err = s.elsewhere(ctx, table, ids); err != nil {
+			return nil, false, err
+		}
+	}
+	whole = true
+	cut, kept := objects{rows: rows, refs: rule.Refs, at: func(table string, id int) bool {
+		if gone[table][id] {
+			whole = false
+			return false
+		}
+		return true
+	}}.walk(doc, rows)
+	if !kept {
+		return nil, false, nil
+	}
+	return cut, whole, nil
+}
+
+// elsewhere picks, among the rows of a table, those that name something and
+// nothing of the account's.
+func (s *Scope) elsewhere(ctx context.Context, table string, ids map[int]struct{}) (map[int]bool, error) {
+	list := make([]int64, 0, len(ids))
+	for id := range ids {
+		if id == int(int32(id)) {
+			list = append(list, int64(id))
+		}
+	}
+	of, err := s.read(ctx, table, list)
+	if err != nil {
+		return nil, err
+	}
+	all := newRefs()
+	for _, r := range of {
+		all.merge(r)
+	}
+	outside, err := s.outside(ctx, all, true)
+	if err != nil {
+		return nil, err
+	}
+	gone := map[int]bool{}
+	for id, r := range of {
+		if r.within(outside) {
+			gone[id] = true
+		}
+	}
+	return gone, nil
 }
 
 // heldWriter keeps the answer back until it has been looked at. A file passes

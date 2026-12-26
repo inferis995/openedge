@@ -52,13 +52,13 @@ func TestWhatARequestNames(t *testing.T) {
 		{`{"ids": ["tag-12"]}`, ""},
 	} {
 		r := newRefs()
-		walker{}.collect(parse(t, tc.body), nil, r)
+		walker{}.collect(parse(t, tc.body), "", r)
 		if got := show(r); got != tc.want {
 			t.Errorf("%s names %q, want %q", tc.body, got, tc.want)
 		}
 	}
 	r := newRefs()
-	walker{i3x: true}.collect(parse(t, `{"ids": ["tag-12", "gw-3"], "parent": "area-4", "name": "tag-x"}`), nil, r)
+	walker{i3x: true}.collect(parse(t, `{"ids": ["tag-12", "gw-3"], "parent": "area-4", "name": "tag-x"}`), "", r)
 	if got := show(r); got != "tag 12, gateway 3, area 4" {
 		t.Errorf("on the i3X interface: %q", got)
 	}
@@ -88,10 +88,9 @@ func TestPrune(t *testing.T) {
 	out.add(Tag, 9)
 	out.add(Gateway, 90)
 	out.add(Area, 900)
-	area, tag := Area, Tag
 	for _, tc := range []struct {
 		name, body, want string
-		rows             *Kind
+		rows             string
 		i3x              bool
 	}{
 		{name: "the rows of others", body: `{"data": [{"tag_id": 1}, {"tag_id": 9}], "total": 2}`, want: `{"data":[{"tag_id":1}],"total":2}`},
@@ -99,15 +98,16 @@ func TestPrune(t *testing.T) {
 		{name: "the document itself", body: `{"tag_id": 9, "value": 1}`, want: ""},
 		{name: "a list of ids", body: `{"tag_ids": [1, 9]}`, want: `{"tag_ids":[1]}`},
 		{name: "a list of others' ids only", body: `[{"tag_ids": [9]}, {"tag_ids": []}]`, want: `[{"tag_ids":[]}]`},
-		{name: "a field that is somebody else's", body: `{"name": "x", "last_alarm": {"tag_id": 9}}`, want: `{"last_alarm":null,"name":"x"}`},
-		{name: "rows named by id", body: `[{"id": 900}, {"id": 1}]`, want: `[{"id":1}]`, rows: &area},
+		{name: "a field that is somebody else's", body: `{"name": "x", "last_alarm": {"tag_id": 9}}`, want: `{"name":"x"}`},
+		{name: "rows named by id", body: `[{"id": 900}, {"id": 1}]`, want: `[{"id":1}]`, rows: "areas"},
 		{name: "rows under a key", body: `{"areas": [{"id": 900, "name": "x"}, {"id": 2, "tags": [{"id": 9}]}]}`, want: `{"areas":[{"id":2,"tags":[]}]}`},
-		{name: "a drawing keeps the shape without its value", body: `{"elements": [{"type": "tank", "tagId": 1}, {"type": "pump", "tagId": 9}]}`,
+		{name: "a shape that shows somebody else's value", body: `{"elements": [{"type": "tank", "tagId": 1}, {"type": "pump", "tagId": 9}]}`,
 			want: `{"elements":[{"tagId":1,"type":"tank"}]}`},
+		{name: "a map of shapes", body: `{"bindings": {"fill": {"tagId": 9}, "level": {"tagId": 1}}, "empty": null}`, want: `{"bindings":{"level":{"tagId":1}},"empty":null}`},
 		{name: "i3X", body: `[{"elementId": "tag-9"}, {"elementId": "tag-1", "parentId": "gw-1"}, {"parentId": "gw-90"}]`,
 			want: `[{"elementId":"tag-1","parentId":"gw-1"}]`, i3x: true},
 		{name: "numbers stay as written", body: `[{"tag_id": 1, "v": 12345678901234567890, "w": 1.10}, {"tag_id": 9}]`,
-			want: `[{"tag_id":1,"v":12345678901234567890,"w":1.10}]`, rows: &tag},
+			want: `[{"tag_id":1,"v":12345678901234567890,"w":1.10}]`, rows: "tags"},
 	} {
 		got, kept := walker{i3x: tc.i3x}.prune(parse(t, tc.body), tc.rows, out)
 		text := ""
@@ -162,9 +162,9 @@ func TestTheTableOfRoutes(t *testing.T) {
 			t.Errorf("%s is there twice", key)
 		}
 		seen[key] = true
-		for _, m := range []map[string]string{r.Params, r.Query, r.Body} {
+		for _, m := range []map[string]string{r.Params, r.Query, r.Body, r.Refs, {"the rows": r.Rows}} {
 			for p, table := range m {
-				if _, plant := plantTables[table]; !plant && Documents[table] == "" {
+				if _, plant := plantTables[table]; table != "" && !plant && Documents[table] == "" {
 					t.Errorf("%s: %s is the id of %q, which nothing can read", key, p, table)
 				}
 			}
@@ -174,11 +174,31 @@ func TestTheTableOfRoutes(t *testing.T) {
 				t.Errorf("%s: the field %q is looked for as %q", key, p, fold(p))
 			}
 		}
-		if _, plant := plantTables[r.Rows]; r.Rows != "" && !plant {
-			t.Errorf("%s: rows of %q", key, r.Rows)
-		}
-		if r.Access == Whole && (r.Params != nil || r.Query != nil || r.Body != nil || r.Needs != "" || r.Files || r.Raw || r.Rows != "") {
+		if r.Access == Whole && (r.Params != nil || r.Query != nil || r.Body != nil || r.Needs != "" || r.Files || r.Raw || r.Rows != "" || r.Refs != nil || r.Partly) {
 			t.Errorf("%s is refused: the rest of its rule is never used", key)
+		}
+	}
+}
+
+func TestWithin(t *testing.T) {
+	out := newRefs()
+	out.add(Tag, 9)
+	out.add(Area, 900)
+	out.add(Site, 2)
+	for raw, want := range map[string]bool{
+		`{}`:                          false,
+		`{"tag_id": 9}`:               true,
+		`{"tag_ids": [9, 1]}`:         false,
+		`{"tag_id": 9, "area_id": 1}`: false,
+		// The site is the account's too, the machine on it is not.
+		`{"tag_id": 9, "site_id": 1}`: true,
+		`{"site_id": 1}`:              false,
+		`{"site_id": 2}`:              true,
+	} {
+		r := newRefs()
+		walker{}.collect(parse(t, raw), "", r)
+		if r.within(out) != want {
+			t.Errorf("%s: %v", raw, !want)
 		}
 	}
 }

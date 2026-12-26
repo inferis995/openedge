@@ -52,13 +52,32 @@ func (r *refs) empty() bool {
 
 func (r *refs) has(k Kind, id int) bool { _, ok := r[k][id]; return ok }
 
-// size counts the references.
-func (r *refs) size() int {
-	n := 0
-	for _, m := range r {
-		n += len(m)
+// merge adds the references of o.
+func (r *refs) merge(o *refs) {
+	for k, m := range o {
+		for id := range m {
+			r[k][id] = struct{}{}
+		}
 	}
-	return n
+}
+
+// within reports whether r names something and all of it is in o. A site
+// counts only when nothing more precise is named: the machine of the area next
+// door is on a site the account sees too.
+func (r *refs) within(o *refs) bool {
+	precise := false
+	for _, k := range []Kind{Tag, Gateway, Area, Site} {
+		if k == Site && precise {
+			break
+		}
+		for id := range r[k] {
+			if !o.has(k, id) {
+				return false
+			}
+			precise = true
+		}
+	}
+	return precise
 }
 
 // fold brings a key to the form under which encoding/json takes it for a
@@ -97,20 +116,20 @@ func refKey(key string) (Kind, bool) {
 	return 0, false
 }
 
-// rowKey says what the objects under a key are, when they are things of the
-// plant themselves: "areas": [{"id": 3, "name": …}].
-func rowKey(key string) (Kind, bool) {
+// rowsUnder says of which table the objects under a key are, when they are
+// things of the plant themselves: "areas": [{"id": 3, "name": …}].
+func rowsUnder(key string) string {
 	switch fold(key) {
 	case "tags", "tag":
-		return Tag, true
+		return "tags"
 	case "gateways", "gateway":
-		return Gateway, true
+		return "gateways"
 	case "areas", "area":
-		return Area, true
+		return "areas"
 	case "sites", "site":
-		return Site, true
+		return "sites"
 	}
-	return 0, false
+	return ""
 }
 
 // tagMap recognizes the fields that give names to tags: the variables of an
@@ -179,21 +198,21 @@ func number(v any) (int, bool) {
 	return 0, false
 }
 
-// walker goes through a JSON document. rows is what the objects at this level
-// are, if they are things of the plant; i3x reads the ids of that interface.
+// walker goes through a JSON document. i3x reads the ids of that interface.
 type walker struct{ i3x bool }
 
-// collect adds to r everything v names.
-func (w walker) collect(v any, rows *Kind, r *refs) {
+// collect adds to r everything v names. rows is the table the objects at this
+// level are rows of, if any.
+func (w walker) collect(v any, rows string, r *refs) {
 	switch v := v.(type) {
 	case []any:
 		for _, e := range v {
 			w.collect(e, rows, r)
 		}
 	case map[string]any:
-		if rows != nil {
+		if k, plant := plantTables[rows]; plant {
 			if id, ok := number(v["id"]); ok {
-				r.add(*rows, id)
+				r.add(k, id)
 			}
 		}
 		for key, val := range v {
@@ -217,13 +236,6 @@ func (w walker) collect(v any, rows *Kind, r *refs) {
 			w.collect(val, rowsUnder(key), r)
 		}
 	}
-}
-
-func rowsUnder(key string) *Kind {
-	if k, ok := rowKey(key); ok {
-		return &k
-	}
-	return nil
 }
 
 func eachScalar(v any, f func(any)) {
@@ -251,7 +263,7 @@ func parseI3X(v any) (Kind, int, bool) {
 
 // prune takes out of v what names something in out: the row of a list, the
 // element of a list of ids. It reports whether v itself may stay.
-func (w walker) prune(v any, rows *Kind, out *refs) (any, bool) {
+func (w walker) prune(v any, rows string, out *refs) (any, bool) {
 	switch v := v.(type) {
 	case []any:
 		kept := v[:0]
@@ -262,17 +274,21 @@ func (w walker) prune(v any, rows *Kind, out *refs) (any, bool) {
 		}
 		return kept, true
 	case map[string]any:
-		if rows != nil {
-			if id, ok := number(v["id"]); ok && out.has(*rows, id) {
+		if k, plant := plantTables[rows]; plant {
+			if id, ok := number(v["id"]); ok && out.has(k, id) {
 				return nil, false
 			}
 		}
 		for key, val := range v {
-			kept, ok := w.pruneField(key, val, out)
-			if !ok {
+			cut, whole := w.pruneField(key, val, out)
+			switch {
+			case !whole:
 				return nil, false
+			case cut == nil && val != nil:
+				delete(v, key) // the field is somebody else's, the object is not
+			default:
+				v[key] = cut
 			}
-			v[key] = kept
 		}
 		return v, true
 	}
@@ -280,7 +296,7 @@ func (w walker) prune(v any, rows *Kind, out *refs) (any, bool) {
 }
 
 // pruneField is prune for one field of an object: false when the field says
-// that the whole object is somebody else's.
+// that the whole object is somebody else's, nil when only the field is.
 func (w walker) pruneField(key string, val any, out *refs) (any, bool) {
 	outside := func(e any) bool {
 		if k, ok := refKey(key); ok {
@@ -309,11 +325,58 @@ func (w walker) pruneField(key string, val any, out *refs) (any, bool) {
 	} else if outside(val) {
 		return nil, false
 	}
-	kept, ok := w.prune(val, rowsUnder(key), out)
+	cut, ok := w.prune(val, rowsUnder(key), out)
 	if !ok {
-		return nil, true // the field is somebody else's, the object is not
+		return nil, true
 	}
-	return kept, true
+	return cut, true
+}
+
+// objects goes through an answer whose objects are, or point at, rows of the
+// tables of documents.go: at reports the object of a table with an id, and
+// answers whether it may stay. The rows are those of the list the answer is,
+// or of the lists in it when it wraps them ({"items": […], "total": 2}), or
+// the answer itself; the keys of refs are found anywhere.
+type objects struct {
+	rows string
+	refs map[string]string
+	at   func(table string, id int) bool
+}
+
+func (o objects) walk(v any, rows string) (any, bool) {
+	switch v := v.(type) {
+	case []any:
+		kept := v[:0]
+		for _, e := range v {
+			if cut, ok := o.walk(e, rows); ok {
+				kept = append(kept, cut)
+			}
+		}
+		return kept, true
+	case map[string]any:
+		_, isRow := v["id"]
+		if id, ok := number(v["id"]); ok && rows != "" && !o.at(rows, id) {
+			return nil, false
+		}
+		for key, table := range o.refs {
+			if id, ok := number(v[key]); ok && !o.at(table, id) {
+				return nil, false
+			}
+		}
+		for key, val := range v {
+			below := ""
+			if _, list := val.([]any); list && !isRow {
+				below = rows
+			}
+			if cut, ok := o.walk(val, below); ok {
+				v[key] = cut
+			} else {
+				delete(v, key)
+			}
+		}
+		return v, true
+	}
+	return v, true
 }
 
 // outside resolves references: those of r the account may not see. With

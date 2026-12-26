@@ -37,9 +37,17 @@ type Route struct {
 	Needs string
 	// I3X: ids are written the way of the i3X interface ("tag-12").
 	I3X bool
-	// Rows is what the objects of the answer are, when they are things of the
-	// plant named by "id" alone.
+	// Rows is the table the rows of the answer are of, when their "id" is all
+	// that tells whose they are; of this very path, not of those under it.
+	// Refs is the same for a field of an object at any depth, under them too
+	// ({"profile_id": "oee_profiles"}).
 	Rows string
+	Refs map[string]string
+	// Partly: an object of Params that is partly about elsewhere may be read,
+	// without that part: a drawing of the whole line shows the account's
+	// tanks. Elsewhere such an object is refused: a sequence without some of
+	// its steps would say something false.
+	Partly bool
 	// Files: the answer may be something other than JSON (a file, a picture)
 	// which cannot be corrected here, because the handler narrows it or
 	// because it is about the object the request names. Without it such an
@@ -107,11 +115,11 @@ var Routes = []Route{
 		Body: map[string]string{"ids": "tags"}},
 	{Path: "/api/i3x/v1/alarms", Access: Part, I3X: true, Params: id("alarm_events"), Query: map[string]string{"equipment_id": "gateways"}},
 	{Path: "/api/uns", Access: Whole},
-	{Path: "/api/uns/machines", Access: Part, Params: id("assets")},
-	{Path: "/api/synoptics", Access: Part, Params: id("synoptics")},
+	{Path: "/api/uns/machines", Access: Part, Params: id("assets"), Rows: "assets"},
+	{Path: "/api/synoptics", Access: Part, Params: id("synoptics"), Rows: "synoptics", Partly: true},
 	{Path: "/api/equipment", Access: Part},
 	{Path: "/api/dashboard", Access: Part},
-	{Path: "/api/custom-kpis", Access: Part, Params: id("custom_kpis")},
+	{Path: "/api/custom-kpis", Access: Part, Params: id("custom_kpis"), Rows: "custom_kpis"},
 
 	// Alarms.
 	{Path: "/api/alarms", Access: Part, Params: id("alarm_events"),
@@ -126,23 +134,23 @@ var Routes = []Route{
 	{Method: "GET", Path: "/api/maintenance", Access: Part},
 
 	// Commands that go through a stored object.
-	{Path: "/api/recipes", Access: Part, Params: id("recipes")},
-	{Path: "/api/sequences", Access: Part, Params: id("sequences")},
-	{Path: "/api/sequence-runs", Access: Part, Params: id("sequence_runs")},
-	{Path: "/api/interlocks", Access: Part, Params: id("interlocks")},
+	{Path: "/api/recipes", Access: Part, Params: id("recipes"), Rows: "recipes", Partly: true},
+	{Path: "/api/sequences", Access: Part, Params: id("sequences"), Rows: "sequences"},
+	{Path: "/api/sequence-runs", Access: Part, Params: id("sequence_runs"), Refs: map[string]string{"sequence_id": "sequences"}},
+	{Path: "/api/interlocks", Access: Part, Params: id("interlocks"), Rows: "interlocks"},
 	{Path: "/api/automation", Access: Part},
-	{Path: "/api/automation/schedules", Access: Part, Params: id("automation_schedules")},
-	{Path: "/api/automation/scenes", Access: Part, Params: id("automation_scenes")},
+	{Path: "/api/automation/schedules", Access: Part, Params: id("automation_schedules"), Rows: "automation_schedules"},
+	{Path: "/api/automation/scenes", Access: Part, Params: id("automation_scenes"), Rows: "automation_scenes"},
 	{Path: "/api/automation/runs", Access: Whole},
-	{Path: "/api/batches", Access: Part, Params: id("batches"), Files: true},
-	{Path: "/api/batch-recipes", Access: Part, Params: id("batch_recipes")},
+	{Path: "/api/batches", Access: Part, Params: id("batches"), Rows: "batches", Files: true},
+	{Path: "/api/batch-recipes", Access: Part, Params: id("batch_recipes"), Rows: "batch_recipes"},
 	{Path: "/api/batch-equipment", Access: Part},
 
 	// Production figures by line.
-	{Path: "/api/oee", Access: Part},
+	{Path: "/api/oee", Access: Part, Refs: map[string]string{"profile_id": "oee_profiles"}},
 	{Path: "/api/oee/test-tag", Access: Part, Params: id("tags")},
 	{Path: "/api/oee/profiles", Access: Part, Params: id("oee_profiles")},
-	{Path: "/api/oee/alert-rules", Access: Part, Params: id("oee_alert_rules"), Query: map[string]string{"profile_id": "oee_profiles"},
+	{Path: "/api/oee/alert-rules", Access: Part, Params: id("oee_alert_rules"), Rows: "oee_alert_rules", Query: map[string]string{"profile_id": "oee_profiles"},
 		Body: map[string]string{"profile_id": "oee_profiles"}},
 	{Path: "/api/oee/history-v2", Access: Part, Query: map[string]string{"profile_id": "oee_profiles"}, Needs: "profile_id"},
 	{Path: "/api/oee/by-shift", Access: Part, Query: map[string]string{"profile_id": "oee_profiles"}, Needs: "profile_id"},
@@ -156,7 +164,8 @@ var Routes = []Route{
 	{Method: "GET", Path: "/api/energy/variables", Access: Part, Params: id("energy_variables")},
 	{Path: "/api/energy/balance", Access: Part, Needs: "site_id"},
 	{Path: "/api/energy/dashboard", Access: Part, Needs: "site_id"},
-	{Path: "/api/forecast", Access: Part, Params: id("assets")},
+	{Path: "/api/forecast", Access: Part, Refs: map[string]string{"profile_id": "oee_profiles"}},
+	{Path: "/api/forecast/assets", Access: Part, Params: id("assets"), Rows: "assets"},
 
 	// Documents of the organization: orders, maintenance, quality, people,
 	// safety. Who may open them is the role's business, not the area's; what
@@ -164,22 +173,23 @@ var Routes = []Route{
 	{Path: "/api/shifts", Access: Part},
 	{Path: "/api/shift-log", Access: Part},
 	{Path: "/api/downtime", Access: Part},
-	{Path: "/api/downtime/detectors", Access: Part, Params: id("downtime_detectors")},
+	{Path: "/api/downtime/detectors", Access: Part, Params: id("downtime_detectors"), Rows: "downtime_detectors"},
 	{Path: "/api/production-orders", Access: Part, Files: true},
 	{Path: "/api/erp", Access: Part},
 	{Path: "/api/articles", Access: Part, Files: true},
 	{Path: "/api/gs1", Access: Part, Files: true},
 	{Path: "/api/traceability", Access: Part, Files: true},
 	{Path: "/api/scheduling", Access: Part},
-	{Path: "/api/quality", Access: Part, Params: id("quality_characteristic")},
+	{Path: "/api/quality", Access: Part},
+	{Path: "/api/quality/characteristics", Access: Part, Params: id("quality_characteristic"), Rows: "quality_characteristic"},
 	{Path: "/api/nc", Access: Part, Files: true},
 	{Path: "/api/capa", Access: Part, Files: true},
 	{Path: "/api/labor", Access: Part, Files: true},
 	{Path: "/api/cmms", Access: Part, Files: true},
-	{Path: "/api/cmms/assets", Access: Part, Files: true, Params: id("assets")},
+	{Path: "/api/cmms/assets", Access: Part, Params: id("cmms_assets"), Rows: "cmms_assets"},
 	{Path: "/api/custom-fields", Access: Part, Files: true},
 	{Path: "/api/haccp", Access: Part, Files: true},
-	{Path: "/api/haccp/ccps", Access: Part, Params: id("haccp_ccps")},
+	{Path: "/api/haccp/ccps", Access: Part, Params: id("haccp_ccps"), Rows: "haccp_ccps"},
 	{Path: "/api/compliance", Access: Whole},
 	{Path: "/api/compliance/signatures", Access: Part, Files: true},
 	{Method: "GET", Path: "/api/compliance/signature-actions", Access: Part},
@@ -201,13 +211,13 @@ var Routes = []Route{
 	{Path: "/api/edge", Access: Whole},
 	{Path: "/api/engineering", Access: Whole},
 	{Path: "/api/fdd", Access: Whole},
-	{Method: "GET", Path: "/api/fdd/equipment", Access: Part, Params: id("fdd_equipment")},
+	{Method: "GET", Path: "/api/fdd/equipment", Access: Part, Params: id("fdd_equipment"), Rows: "fdd_equipment"},
 	{Path: "/api/fleet", Access: Whole},
 	{Path: "/api/haystack", Access: Whole},
 	{Path: "/api/infrastructure", Access: Whole},
 	{Path: "/api/inventory", Access: Whole},
 	{Path: "/api/occupancy", Access: Whole},
-	{Method: "GET", Path: "/api/occupancy/spaces", Access: Part, Params: id("occupancy_spaces")},
+	{Method: "GET", Path: "/api/occupancy/spaces", Access: Part, Params: id("occupancy_spaces"), Rows: "occupancy_spaces"},
 	{Method: "GET", Path: "/api/occupancy/analytics", Access: Part, Needs: "site_id"},
 	{Path: "/api/protocol-servers", Access: Whole},
 	{Path: "/api/releases", Access: Whole},
@@ -222,7 +232,7 @@ var Routes = []Route{
 	{Method: "GET", Path: "/api/soe/export.pdf", Access: Part, Needs: "area_id|site_id", Files: true},
 	{Path: "/api/special-systems", Access: Whole},
 	{Method: "GET", Path: "/api/special-systems/meta", Access: Part},
-	{Method: "GET", Path: "/api/special-systems/systems", Access: Part, Params: id("special_systems")},
+	{Method: "GET", Path: "/api/special-systems/systems", Access: Part, Params: id("special_systems"), Rows: "special_systems"},
 	{Method: "GET", Path: "/api/special-systems/cameras", Access: Part},
 	{Method: "GET", Path: "/api/special-systems/dashboard", Access: Part, Needs: "site_id"},
 	{Method: "GET", Path: "/api/special-systems/events", Access: Part, Needs: "site_id"},

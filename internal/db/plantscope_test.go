@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/lib/pq"
+
 	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
@@ -18,8 +20,9 @@ func TestPlantScopeReadsTheSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	for table, query := range plantscope.Documents {
+		var id int
 		var out sql.NullString
-		if err := owner.QueryRowContext(t.Context(), query, 1).Scan(&out); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if err := owner.QueryRowContext(t.Context(), query, pq.Array([]int64{1, 2})).Scan(&id, &out); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			t.Errorf("%s: %v", table, err)
 		}
 	}
