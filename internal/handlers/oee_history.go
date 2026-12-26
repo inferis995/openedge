@@ -207,6 +207,9 @@ func (h *OEEHandler) rows(ctx context.Context, loc *time.Location, where string,
 		m.Produced, m.Good = r.PiecesProduced, r.PiecesGood
 		m.Availability, m.Performance, m.Quality = r.AvailabilitySource, r.PerformanceSource, r.QualitySource
 		m.Assumed = slices.Contains(r.Notes, noteRunAssumed)
+		if r.Quality != nil && m.Judged > 0 {
+			r.PiecesChecked = &m.Judged
+		}
 		if r.Notes == nil {
 			r.Notes = []string{}
 		}
