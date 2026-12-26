@@ -84,7 +84,7 @@ export function BaselineTab({ org, writer }: { org: number; writer: boolean }) {
                                     <span className="flex items-baseline justify-between gap-3"><span className="font-medium">{t(`otids.bkind.${e.kind}`)}</span>
                                         <span className="shrink-0 text-xs text-muted-foreground">{fmtDay(e.last_seen)}</span></span>
                                     <span className="mt-1 block break-words text-sm">{parties(e)}</span>
-                                    <span className="mt-0.5 block break-words text-xs text-muted-foreground">{[what(e), hoursText(e.hours), t(`otids.origin.${e.origin}`)].filter(Boolean).join(', ')}</span>
+                                    <span className="mt-0.5 block break-words text-xs text-muted-foreground">{[what(e), t(`otids.origin.${e.origin}`), e.hours?.length ? t('otids.at_hours', { h: hoursText(e.hours) }) : ''].filter(Boolean).join(', ')}</span>
                                 </div>
                                 {writer && actions(e)}
                             </li>

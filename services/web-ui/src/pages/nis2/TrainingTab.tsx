@@ -113,7 +113,7 @@ function TrainingDialog({ org, manager, meta, row, onClose }: { org: number; man
     const detach = useWrite((fid: number) => nis2RegistersApi.removeTrainingFile(org, row?.id ?? 0, fid));
     return (
         <RecordDialog wide title={row ? `${row.person_name}, ${row.course}` : t('nis2reg.tr.new')} description={t('nis2reg.tr.dialog_help')} manager={manager} pending={save.isPending} onClose={onClose} onSave={() => save.mutate()}
-            actions={row && <DeleteButton onClick={() => void askDelete(t('nis2reg.tr.delete'), () => remove.mutate())} />}
+            actions={row && <DeleteButton onClick={() => void askDelete(t('nis2reg.tr.delete'), () => remove.mutate(), `${row.person_name}, ${row.course}`)} />}
             after={row ? <FileList title={t('nis2reg.tr.evidence')} files={row.files} load={(x) => nis2RegistersApi.trainingFile(org, row.id, x.id)} adding={attach.isPending}
                 onAdd={manager ? (x) => attach.mutate(x) : undefined} onRemove={manager ? (x) => detach.mutate(x.id) : undefined} />
                 : <p className="text-sm text-muted-foreground">{t('nis2reg.tr.evidence_later')}</p>}>

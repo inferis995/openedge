@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectionParams, hoursText, level4, preview } from './otIdsRisk';
+import { bandOf, detectionParams, hoursText, level4, preview, protocolLabel } from './otIdsRisk';
 import type { Detection } from '@/api/otIdsRisk';
 
 describe('otIdsRisk', () => {
@@ -14,6 +14,22 @@ describe('otIdsRisk', () => {
         expect(level4(three, 10)).toBe('high');
         expect(level4(three, 25)).toBe('critical');
         expect(level4({ bands: [{ key: 'medium', max: 25, name: { it: '', en: '' } }] }, 9)).toBe('medium');
+    });
+
+    it('finds the band of a score, the last one above the scale', () => {
+        const two = { bands: [{ key: 'low', max: 6, name: { it: '', en: '' } }, { key: 'high', max: 20, name: { it: '', en: '' } }] };
+        expect(bandOf(two, 6)?.key).toBe('low');
+        expect(bandOf(two, 7)?.key).toBe('high');
+        expect(bandOf(two, 25)?.key).toBe('high');
+        expect(bandOf({ bands: [] }, 3)).toBeUndefined();
+    });
+
+    it('writes a protocol by its usual name', () => {
+        expect(protocolLabel('s7comm')).toBe('S7');
+        expect(protocolLabel('modbus')).toBe('Modbus/TCP');
+        expect(protocolLabel('smb')).toBe('SMB');
+        expect(protocolLabel('unknown')).toBe('');
+        expect(protocolLabel('')).toBe('');
     });
 
     it('previews the residual like the server', () => {

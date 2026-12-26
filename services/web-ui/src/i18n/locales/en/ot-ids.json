@@ -6,7 +6,7 @@
       "settings": "IDS sensors",
       "settings_hint": "Passive sensors, tokens, learning period, alarms"
     },
-    "title": "Network findings",
+    "title": "Network detections",
     "help": "What the passive sensors saw that is out of the ordinary, to be judged case by case. It helps you see; it is not a certified IDS.",
     "sensors": "Manage sensors",
     "add_sensor": "Add a sensor",
@@ -16,7 +16,7 @@
     "end_learning": "End learning",
     "end_learning_q": "End the learning period now?",
     "end_learning_help": "From now on, what is not in the expected behavior opens a detection.",
-    "done": "Done for {{count}} findings",
+    "done": "Done for {{count}} detections",
     "act_failed": "The operation failed",
     "incident_opened": "Incident opened",
     "kpi": {
@@ -29,11 +29,11 @@
     },
     "tab": { "detections": "Detections", "baseline": "Expected behavior", "coverage": "Sensors and coverage" },
     "f": {
-      "status": "Status", "severity": "Severity", "any_severity": "Any severity", "at_least": "At least {{s}}", "kind": "Kind", "any_kind": "Any kind",
+      "status": "Status", "severity": "Severity", "any_severity": "Any severity", "kind": "Kind", "any_kind": "Any kind",
       "search": "Search address or text", "origin": "Origin", "any_origin": "All", "from_warning": "Warning or worse", "from_high": "High or worse", "from_critical": "Critical only"
     },
     "status": {
-      "active": "Open and acknowledged", "open": "Open", "acknowledged": "Acknowledged", "whitelisted": "Expected", "closed": "Closed", "all": "All"
+      "open": "Open", "acknowledged": "Acknowledged", "whitelisted": "Expected", "closed": "Closed"
     },
     "sev": { "info": "Info", "warning": "Warning", "high": "High", "critical": "Critical", "none": "Never" },
     "kind": {
@@ -68,9 +68,9 @@
     },
     "origin": { "learned": "Learned", "accepted": "Accepted" },
     "col": {
-      "severity": "Severity", "what": "What", "zones": "Zones", "last": "Last time", "count": "Times", "status": "Status", "zone": "Zone", "assets": "Devices",
+      "last": "Last time", "count": "Times", "status": "Status", "zone": "Zone", "assets": "Devices",
       "seen": "Seen in 24 hours", "covered": "Coverage", "from": "From", "to": "To", "protocol": "Protocol", "when": "When", "sensor": "Sensor", "alarm": "Alarm",
-      "incident": "Incident", "hours": "Hours of the day", "finding": "Finding", "device": "Device", "expected": "Expected traffic", "last_traffic": "Last traffic"
+      "incident": "Incident", "hours": "Hours", "finding": "Detection", "device": "Device", "expected": "Expected traffic", "last_traffic": "Last traffic"
     },
     "act": {
       "acknowledge": "Acknowledge", "whitelist": "Mark as expected", "close": "Close", "reopen": "Reopen",
@@ -86,7 +86,6 @@
     "evidence": "Raw data from the sensor",
     "note": "Note",
     "open_incident": "Open NIS2 incident",
-    "cross_zone_hint": "If the flow is legitimate, the right fix is a conduit (or a rule) between the two zones.",
     "to_zones": "Zones and conduits",
     "broadcast": "Whole network (broadcast)",
     "baseline_help": "The traffic the sensors learned or a person accepted. If you delete an entry, that traffic will be reported again.",
@@ -97,24 +96,22 @@
     "health": { "online": "Online", "stale": "Late", "offline": "Silent", "never": "Never connected", "disabled": "Off" },
     "set": {
       "title": "IDS sensors",
-      "help": "The passive sensors, the period they learn in, and when a finding becomes an alarm or an incident.",
+      "help": "The passive sensors, the period they learn in, and when a detection becomes an alarm or an incident.",
       "sensors": "Sensors",
-      "sensors_help": "Each sensor has its own token (shown once) and, optionally, the fingerprint of its client certificate for mutual TLS. Its alarms are filed under the area given.",
       "name": "Name", "name_ph": "Cell 1 switch", "area": "Alarm area", "area_first": "The first area", "zone": "Zone watched",
       "health": "Status", "last": "Last report", "traffic": "Data received", "token": "Token", "cert": "Certificate", "on": "On",
       "batches": "{{count}} batches", "dropped": "{{count}} packets dropped", "queued": "{{count}} batches queued",
       "rotate": "Generate a new token", "rotate_q": "Make a new token?", "rotate_help": "The current token stops working at once: update the sensor.",
-      "cert_edit": "Sensor certificate", "cert_prompt": "SHA-256 fingerprint of the client certificate (empty: none required)",
-      "delete_q": "Delete the sensor \"{{name}}\"?",
+      "cert_edit": "Sensor certificate", "delete_q": "Delete the sensor \"{{name}}\"?",
       "token_title": "Token of the sensor \"{{name}}\"",
       "token_once": "Copy it now: it will not be shown again. Whoever holds it can send data as the sensor.",
       "token_how": "On the sensor's machine, plugged into the mirror port:",
       "token_saved": "I saved the token",
-      "copy": "Copy", "copied": "Copied",
+      "copied": "Copied",
       "behavior": "Learning",
       "learned_until": "Learning ended on {{date}}.",
       "not_learning": "No learning period: it starts with the first sensor.",
-      "learn_days": "Days", "forget": "Forget what was learned before (accepted entries stay)", "learn": "Start learning",
+      "forget": "Forget what was learned before (accepted entries stay)", "learn": "Start learning",
       "learning_started": "Learning started",
       "learning_days": "Learning of the first sensor", "learning_days_help": "At least a week of typical production.",
       "off_hours": "Report traffic at unusual hours", "off_hours_help": "Two devices that talk at an hour they never did, after at least 10 observations.",
@@ -123,19 +120,19 @@
       "alarm_min": "Becomes an alarm", "alarm_min_help": "With notifications and escalation, like any other alarm.",
       "incident_min": "Opens a NIS2 incident", "incident_min_help": "The incident opens by itself and is left to be completed.",
       "incident_none": "No NIS2 incident module is available.",
-      "offline_minutes": "Sensor silent after", "offline_minutes_help": "A sensor that sends nothing any more opens a finding.",
-      "retention": "Keep closed findings for", "retention_help": "Then they are deleted, together with those marked as expected.",
-      "saved": "Settings saved", "save_failed": "Saving failed", "new_sensor": "New sensor", "new_sensor_help": "After the registration you get the token the sensor sends its data with.", "name_help": "Usually the switch or the cabinet it is connected to.", "zone_none": "None in particular", "create": "Register sensor", "access": "Access", "alarms_in": "alarms in {{area}}", "version": "v. {{v}}", "no_cert": "No certificate", "batches_one": "{{n}} report", "batches_other": "{{n}} reports", "dropped_one": "{{n}} packet lost", "dropped_other": "{{n}} packets lost", "queued_one": "{{n}} report waiting", "queued_other": "{{n}} reports waiting", "cert_title": "Certificate of \"{{name}}\"", "cert_help": "With the fingerprint of the client certificate, OpenEdge accepts data only from who presents it (mutual TLS).", "cert_label": "SHA-256 fingerprint", "cert_empty": "Leave empty to require no certificate.", "cert_save": "Save fingerprint", "delete": "Delete sensor", "delete_help": "Its findings stay.", "copy_token": "Copy the token", "copy_commands": "Copy the commands", "behavior_help": "While it lasts, the traffic seen becomes the expected behaviour. Repeat it after a change to the plant.", "learn_for": "Learn for", "days": "days", "minutes": "minutes", "per_minute": "in a minute", "rules": "When to report", "group_alarms": "Alarms and incidents", "group_scans": "Network scans", "group_times": "Times and durations", "every_finding": "Every finding", "save": "Save settings"
+      "offline_minutes": "Sensor silent after", "offline_minutes_help": "A sensor that sends nothing any more opens a detection.",
+      "retention": "Keep closed detections for", "retention_help": "Then they are deleted, together with those marked as expected.",
+      "saved": "Settings saved", "save_failed": "Saving failed", "new_sensor": "New sensor", "new_sensor_help": "After the registration you get the token the sensor sends its data with.", "name_help": "Usually the switch or the cabinet it is connected to.", "zone_none": "None in particular", "create": "Register sensor", "access": "Access", "alarms_in": "alarms in {{area}}", "version": "v. {{v}}", "no_cert": "No certificate", "batches_one": "{{n}} report", "batches_other": "{{n}} reports", "dropped_one": "{{n}} packet lost", "dropped_other": "{{n}} packets lost", "queued_one": "{{n}} report waiting", "queued_other": "{{n}} reports waiting", "cert_title": "Certificate of \"{{name}}\"", "cert_help": "With the fingerprint of the client certificate, OpenEdge accepts data only from who presents it (mutual TLS).", "cert_label": "SHA-256 fingerprint", "cert_empty": "Leave empty to require no certificate.", "cert_save": "Save fingerprint", "delete": "Delete sensor", "delete_help": "Its detections stay.", "copy_token": "Copy the token", "copy_commands": "Copy the commands", "behavior_help": "While it lasts, the traffic seen becomes the expected behavior. Repeat it after a change to the plant.", "learn_for": "Learn for", "days": "days", "minutes": "minutes", "per_minute": "in a minute", "rules": "When to report", "group_alarms": "Alarms and incidents", "group_scans": "Network scans", "group_times": "Times and durations", "every_finding": "Every detection", "save": "Save settings"
     },
-    "learning_help": "The traffic seen now becomes the expected behaviour. Until then only flows between zones that the conduits do not allow are reported.",
+    "learning_help": "The traffic seen now becomes the expected behavior. Until then only flows between zones that the conduits do not allow are reported.",
     "coverage": "Coverage of the zones",
     "many": {"active": "To follow", "open": "Open", "acknowledged": "Taken on", "whitelisted": "Expected", "closed": "Closed", "all": "All", "learned": "Learned", "accepted": "Accepted"},
-    "all": "All findings",
+    "all": "All detections",
     "port": "port {{port}}/{{transport}}",
     "fact": {"hour": "at hour {{hour}}", "unanswered_one": "{{count}} target without an answer", "unanswered_other": "{{count}} targets without an answer", "hosts_one": "{{count}} new host on the same port", "hosts_other": "{{count}} new hosts on the same port", "macs": "claimed by {{count}} MACs"},
     "what_to_do": "What to do",
-    "todo": {"new_device": "Ask who looks after the area whether the device was connected on purpose. If so, mark it as expected and complete it in the inventory; if not, disconnect it.", "new_pair": "Check whether a configuration changed or a new program was connected. Traffic towards the Internet always needs an explanation.", "new_protocol": "Check whether a new service was turned on at one of the two ends. If it is not needed, turn it off.", "dangerous_op": "Ask at once who was working on this device. If nobody claims it, compare the program with its backup and isolate the source.", "off_hours": "Check whether work or a scheduled task was planned at that hour.", "cross_zone": "If the flow is needed, allow it with a conduit or a rule between the two zones. If not, block it on the firewall.", "scan": "If it is an authorized inventory tool, mark it as expected. Otherwise isolate the source and check it: a scan often comes before an attack.", "ip_conflict": "Find the two devices by their MAC and correct the address of one. If either is unknown, treat it as an intrusion.", "sensor_offline": "Check the sensor's power, mirror port and network. The finding closes by itself when the sensor reports again."},
-    "did": {"acknowledge": "Finding taken on", "whitelist": "Marked as expected", "close": "Finding closed", "reopen": "Finding reopened"},
+    "todo": {"new_device": "Ask who looks after the area whether the device was connected on purpose. If so, mark it as expected and complete it in the inventory; if not, disconnect it.", "new_pair": "Check whether a configuration changed or a new program was connected. Traffic towards the Internet always needs an explanation.", "new_protocol": "Check whether a new service was turned on at one of the two ends. If it is not needed, turn it off.", "dangerous_op": "Ask at once who was working on this device. If nobody claims it, compare the program with its backup and isolate the source.", "off_hours": "Check whether work or a scheduled task was planned at that hour.", "cross_zone": "If the flow is needed, allow it with a conduit or a rule between the two zones. If not, block it on the firewall.", "scan": "If it is an authorized inventory tool, mark it as expected. Otherwise isolate the source and check it: a scan often comes before an attack.", "ip_conflict": "Find the two devices by their MAC and correct the address of one. If either is unknown, treat it as an intrusion.", "sensor_offline": "Check the sensor's power, mirror port and network. The detection closes by itself when the sensor reports again."},
+    "did": {"acknowledge": "Detection taken on", "whitelist": "Marked as expected", "close": "Detection closed", "reopen": "Detection reopened"},
     "pick_one": "Select: {{name}}",
     "picked_one": "{{count}} selected",
     "picked_other": "{{count}} selected",
@@ -150,6 +147,7 @@
     "baseline_empty_help": "While learning, the sensors fill this list with what is normal for the plant.",
     "no_zones": "No zones",
     "no_zones_help": "Divide the plant into zones to know which ones are watched.",
-    "from_to": "From {{from}} to {{to}}"
+    "from_to": "From {{from}} to {{to}}",
+    "at_hours": "hours {{h}}"
   }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -54,6 +54,13 @@ export default function Nis2RegistersPage() {
     const settings = useQuery({ queryKey: ['nis2reg', 'settings', org], queryFn: () => nis2RegistersApi.settings(org as number), enabled });
     const summary = useQuery({ queryKey: ['nis2reg', 'summary', org], queryFn: () => nis2RegistersApi.summary(org as number), enabled });
     const due = useQuery({ queryKey: ['nis2reg', 'deadlines', org], queryFn: () => nis2RegistersApi.deadlines(org as number, 60), enabled });
+    // Opened on a tab that is beyond the edge of a phone: bring its name in sight.
+    const strip = useRef<HTMLDivElement>(null);
+    const ready = !!meta.data && !!settings.data;
+    useEffect(() => {
+        const name = strip.current?.querySelector<HTMLElement>('[data-state=active]');
+        if (strip.current && name) strip.current.scrollLeft = name.offsetLeft - 24;
+    }, [tab, ready]);
     if (!org) return <EmptyState icon={ClipboardCheck} title={t('nis2.pick_org')} />;
     const manager = !!me.data?.manager;
     const s = summary.data;
@@ -64,7 +71,8 @@ export default function Nis2RegistersPage() {
     const error = me.error ?? meta.error ?? settings.error;
     const props = meta.data && { org, manager, meta: meta.data, open, setOpen };
     const items = due.data ?? [];
-    const beside = items.length > 0 || !!due.error;
+    // Beside the figures while short, under them once all of it is asked for.
+    const beside = (items.length > 0 && !allDue) || !!due.error;
     return (
         <div className="space-y-6">
             <PageHeader title={t('nis2reg.title')} description={t('nis2reg.help')} secondaryActions={<>
@@ -84,7 +92,7 @@ export default function Nis2RegistersPage() {
                     <AlertDescription>{t('nis2reg.not_listed')} {manager && <button type="button" className="font-medium underline underline-offset-2" onClick={() => setConfiguring(true)}>{t('nis2reg.set_listed')}</button>}</AlertDescription>
                 </Alert>
             )}
-            <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', beside && 'lg:grid-cols-2', allDue && 'lg:items-start')}>
+            <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', beside && 'lg:grid-cols-2')}>
                 <KpiGrid className={beside ? 'xl:grid-cols-3' : undefined}>
                     <KpiTile label={t('nis2reg.kpi.overdue')} value={s?.overdue ?? <None />} tone={s?.overdue ? 'critical' : undefined} help={t('nis2reg.kpi.overdue_help')} />
                     <KpiTile label={t('nis2reg.kpi.due_30')} value={s?.due_30 ?? <None />} tone={s?.due_30 ? 'warning' : undefined} />
@@ -98,7 +106,7 @@ export default function Nis2RegistersPage() {
             </div>
             <QueryState isLoading={!error && (me.isLoading || meta.isLoading || settings.isLoading)} error={error} onRetry={() => { void me.refetch(); void meta.refetch(); void settings.refetch(); }}>
                 {props && st && <Tabs value={tab} onValueChange={(v) => go(v as TabKey)}>
-                    <TabsList>
+                    <TabsList ref={strip}>
                         {TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`nis2reg.tab.${k}`)}</TabsTrigger>)}
                     </TabsList>
                     <TabsContent value="duties"><DutiesTab key={org} {...props} /></TabsContent>
@@ -128,7 +136,7 @@ function DueList({ items, all, setAll, onOpen }: { items: Deadline[]; all: boole
                 {(all ? items : items.slice(0, DUE_SHOWN)).map((d) => {
                     // A yearly duty carries its year: it belongs to the name.
                     const year = d.kind === 'duty' && !!d.detail && /^\d{4}$/.test(d.detail);
-                    const facts = [t(`nis2reg.due.kind.${d.kind}`), !year && d.detail, d.owner_name].filter(Boolean).join(', ');
+                    const facts = [t(`nis2reg.due.kind.${d.kind}`), year || d.detail === d.owner_name ? '' : d.detail, d.owner_name].filter(Boolean).join(', ');
                     return (
                         <li key={d.item} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
                             <div className="min-w-0">

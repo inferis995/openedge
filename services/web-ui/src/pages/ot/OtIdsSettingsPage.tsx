@@ -116,7 +116,7 @@ export default function OtIdsSettingsPage() {
                                         <TableCell><div>{t('otids.set.batches', { count: s.batches, n: fmtNum(s.batches) })}
                                             {(st.dropped ?? 0) > 0 && <span className="block text-xs text-status-warning">{t('otids.set.dropped', { count: st.dropped, n: fmtNum(st.dropped) })}</span>}
                                             {(st.queue_files ?? 0) > 1 && <span className="block text-xs text-muted-foreground">{t('otids.set.queued', { count: st.queue_files, n: fmtNum(st.queue_files) })}</span>}</div></TableCell>
-                                        <TableCell><div className="text-xs">{t('otids.set.token')} <span className="font-mono">{s.token_hint}</span>
+                                        <TableCell><div className="whitespace-nowrap text-xs">{t('otids.set.token')} <span className="font-mono">{s.token_hint}</span>
                                             <span className="block text-muted-foreground" title={s.cert_sha256 || undefined}>{s.cert_sha256 ? <>{t('otids.set.cert')} <span className="font-mono">{s.cert_sha256.slice(0, 12)}…</span></> : t('otids.set.no_cert')}</span></div></TableCell>
                                         <TableCell><Switch aria-label={t('otids.set.on')} checked={s.enabled} disabled={!writer} onCheckedChange={(on) => void upd(s.id, { enabled: on })} /></TableCell>
                                         {writer && <TableCell><RowActions label={s.name} actions={[

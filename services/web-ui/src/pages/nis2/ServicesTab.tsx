@@ -41,7 +41,7 @@ export function ServicesTab({ org, manager, meta, open, setOpen, settings }: Tab
         try { download(await nis2RegistersApi.exportServices(org, columns, lang), 'nis2-services.csv'); } catch (e) { showApiError(e, t('nis2reg.download_failed')); }
     };
     const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
-    const hours = (n: number | null) => (n === null ? <None /> : <>{nf.format(n)} <span className="text-muted-foreground">h</span></>);
+    const hours = (n: number | null) => (n === null ? <None /> : <span>{nf.format(n)} <span className="text-muted-foreground">h</span></span>);
     return (
         <div className="space-y-3">
             <Toolbar>
@@ -114,7 +114,7 @@ function ServiceDialog({ org, manager, meta, settings, service: s, onClose }: {
     const levels = settings.service_levels.filter((x) => x.kind === 'service');
     return (
         <RecordDialog wide title={s ? s.name : t('nis2reg.srv.new')} description={t('nis2reg.srv.dialog_help')} manager={manager} pending={save.isPending} onClose={onClose} onSave={() => save.mutate()}
-            actions={s && <DeleteButton onClick={() => void askDelete(t('nis2reg.srv.delete'), () => remove.mutate())} />}>
+            actions={s && <DeleteButton onClick={() => void askDelete(t('nis2reg.delete_ask', { name: s.name }), () => remove.mutate())} />}>
             <FieldGroup>
                 <Field wide label={t('nis2reg.srv.name')}>{(i) => <Input id={i} required value={f.name} onChange={(e) => set('name', e.target.value)} />}</Field>
                 <Field wide label={t('nis2reg.description')}>{(i) => <Textarea id={i} rows={2} value={f.description} onChange={(e) => set('description', e.target.value)} />}</Field>

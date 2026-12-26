@@ -98,7 +98,7 @@
       "reference_help": "Per esempio il numero di protocollo rilasciato dal portale.",
       "edit_own": "Modifica titolo e date",
       "delete_change": "Eliminare questa variazione?",
-      "change_help": "Registra una variazione dei dati comunicati ad ACN (sede, rappresentante legale, contatti, spazi IP…): va comunicata sul portale entro 14 giorni.",
+      "change_help": "Una variazione dei dati comunicati ad ACN (sede, rappresentante legale, contatti, spazi IP) va comunicata sul portale entro 14 giorni.",
       "happened_on": "Quando è cambiato",
       "what_changed": "Che cosa è cambiato",
       "own_help": "Una scadenza della tua organizzazione, una tantum o ogni anno: per esempio il riesame interno o la prova del piano di continuità.",
@@ -199,7 +199,8 @@
       "save_version": "Salva versione",
       "delete_version": "Eliminare la bozza {{v}}?",
       "sign_about": "Firma elettronica",
-      "sign_help": "Se il pacchetto Compliance richiede la firma elettronica, viene chiesta dopo aver premuto Registra. Con la regola dei due operatori non può firmare chi ha preparato la bozza."
+      "sign_help": "Se il pacchetto Compliance richiede la firma elettronica, viene chiesta dopo aver premuto Registra. Con la regola dei due operatori non può firmare chi ha preparato la bozza.",
+      "delete_help": "Si eliminano anche le sue bozze."
     },
     "sup": {
       "one": "Fornitore",
@@ -273,7 +274,7 @@
         "actions": "Con azioni",
         "not_acceptable": "Non accettabile"
       },
-      "search": "Cerca nome, partita IVA o servizio",
+      "search": "Cerca nome o partita IVA",
       "next_review": "Prossima valutazione",
       "contract_over_one": "finito da {{count}} giorno",
       "contract_over_other": "finito da {{count}} giorni",
@@ -393,6 +394,7 @@
     "clear_filters": "Azzera filtri",
     "uploading": "Caricamento",
     "remove_file_ask": "Eliminare {{name}}?",
-    "to_verify_help": "La fonte di questo termine è ancora da controllare sul testo ufficiale."
+    "to_verify_help": "La fonte di questo termine è ancora da controllare sul testo ufficiale.",
+    "delete_ask": "Eliminare {{name}}?"
   }
 }

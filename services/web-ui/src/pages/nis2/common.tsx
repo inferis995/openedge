@@ -1,6 +1,6 @@
 // Components the tabs of the NIS2 registers share: fields, the dialog of a
 // record, files, a due day, the legal references.
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Trash2, Upload, type IconType } from '@/components/icons';
 import type { Catalog, Day, FileRef, Meta, Ref } from '@/api/nis2Registers';
@@ -56,7 +56,7 @@ export function OwnerSelect({ id, people, value, onChange }: { id: string; peopl
 
 export function OwnerName({ name }: { name: string }) {
     const { t } = useTranslation();
-    return name ? <>{name}</> : <span className="text-muted-foreground">{t('nis2reg.unassigned')}</span>;
+    return name ? <>{name}</> : <span className="whitespace-nowrap text-muted-foreground">{t('nis2reg.unassigned')}</span>;
 }
 
 /** Several of a list, ticked one by one; searchable when long. */
@@ -130,8 +130,11 @@ export function ListHeading({ title, children }: { title: string; children?: Rea
 /** A form inside a record, saved on its own. */
 export function InlineForm({ label, pending, saveLabel, onSave, onClose, children }: { label: string; pending: boolean; saveLabel?: string; onSave: () => void; onClose: () => void; children: ReactNode }) {
     const { t } = useTranslation();
+    const form = useRef<HTMLFormElement>(null);
+    // The button that opened it is gone: the keyboard goes on from the first field.
+    useEffect(() => { form.current?.querySelector<HTMLElement>('input, select, textarea')?.focus(); }, []);
     return (
-        <form aria-label={label} className="grid gap-4 border-l-2 border-primary py-1 pl-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
+        <form ref={form} aria-label={label} className="grid gap-4 border-l-2 border-primary py-1 pl-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
             {children}
             <div className="flex justify-end gap-2 sm:col-span-2">
                 <Button type="button" size="sm" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
@@ -172,11 +175,11 @@ export function FileList({ title, files, load, onAdd, adding, onRemove }: {
         <section className="space-y-2">
             <ListHeading title={title}>{onAdd && <UploadButton label={t('nis2reg.add_file')} pending={adding} onFile={onAdd} />}</ListHeading>
             {files.length === 0 ? <p className="text-sm text-muted-foreground">{t('nis2reg.no_files')}</p> : (
-                <ul className="divide-y border-y">
+                <ul className="divide-y border-t">
                     {files.map((f) => (
                         <li key={f.id} className="flex min-h-11 items-center justify-between gap-2 py-1 text-sm">
                             <FileName file={f} load={() => load(f)} />
-                            {onRemove && <IconButton icon={Trash2} size="sm" label={t('nis2reg.remove_file', { name: f.filename })} onClick={() => void askDelete(t('nis2reg.remove_file_ask', { name: f.filename }), () => onRemove(f))} />}
+                            {onRemove && <IconButton icon={Trash2} size="sm" label={t('nis2reg.remove_file', { name: f.filename })} onClick={() => void askDelete(t('nis2reg.delete_ask', { name: f.filename }), () => onRemove(f))} />}
                         </li>
                     ))}
                 </ul>

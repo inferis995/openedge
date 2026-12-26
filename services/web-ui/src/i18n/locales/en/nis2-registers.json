@@ -98,7 +98,7 @@
       "reference_help": "For example the protocol number the portal gave.",
       "edit_own": "Edit title and dates",
       "delete_change": "Delete this change?",
-      "change_help": "Record a change of the data given to ACN (address, legal representative, contacts, IP space…): it has to be communicated on the portal within 14 days.",
+      "change_help": "A change of the data given to ACN (address, legal representative, contacts, IP space) has to be communicated on the portal within 14 days.",
       "happened_on": "When it changed",
       "what_changed": "What changed",
       "own_help": "A deadline of your organization, one-off or yearly: for example the internal review or the test of the continuity plan.",
@@ -199,7 +199,8 @@
       "save_version": "Save version",
       "delete_version": "Delete draft {{v}}?",
       "sign_about": "Electronic signature",
-      "sign_help": "If the Compliance pack asks for an electronic signature, it is asked after you press Record. Under the two-person rule the author of the draft cannot sign."
+      "sign_help": "If the Compliance pack asks for an electronic signature, it is asked after you press Record. Under the two-person rule the author of the draft cannot sign.",
+      "delete_help": "Its drafts are deleted too."
     },
     "sup": {
       "one": "Supplier",
@@ -273,7 +274,7 @@
         "actions": "With actions",
         "not_acceptable": "Not acceptable"
       },
-      "search": "Search name, VAT number or service",
+      "search": "Search name or VAT number",
       "next_review": "Next review",
       "contract_over_one": "ended {{count}} day ago",
       "contract_over_other": "ended {{count}} days ago",
@@ -393,6 +394,7 @@
     "clear_filters": "Clear filters",
     "uploading": "Uploading",
     "remove_file_ask": "Delete {{name}}?",
-    "to_verify_help": "The source of this term is still to be checked on the official text."
+    "to_verify_help": "The source of this term is still to be checked on the official text.",
+    "delete_ask": "Delete {{name}}?"
   }
 }

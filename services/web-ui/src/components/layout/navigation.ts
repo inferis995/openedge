@@ -29,7 +29,7 @@ import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork, SlidersHorizontal,
+    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork,
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
     Thermometer, AirVent, DoorOpen, CalendarCheck, Receipt, Hammer, Boxes, Package,
     ClipboardPen, Link2, PenLine, Archive, FileCheck, KeyRound, UserPlus, LayoutGrid,
@@ -108,7 +108,7 @@ const SETTINGS: SettingsSection[] = [
     {
         key: 'settings.section.modules', icon: LayoutGrid, items: [
             { key: 'settings.item.modules', path: '/settings/modules', icon: LayoutGrid, hint: 'settings.hint.modules', scope: 'admin' },
-            { key: 'nav.energy_settings', path: '/settings/modules/energy', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings', scope: 'all' },
+            { key: 'nav.energy_settings', path: '/settings/modules/energy', icon: Zap, hint: 'nav.hint.energy_settings', scope: 'all' },
             { key: 'nav.retention', path: '/settings/modules/retention', icon: Archive, hint: 'nav.hint.retention', scope: 'admin' },
             // Configuration only: how OEE is computed per machine. Shifts and
             // recipes are operational data and stay in Produzione

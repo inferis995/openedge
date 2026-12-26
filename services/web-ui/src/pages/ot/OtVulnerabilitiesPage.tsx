@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, FileJson, ShieldAlert, Trash2 } from '@/components/icons';
+import { CheckCircle2, FileJson, Bug, Trash2 } from '@/components/icons';
 import { otApi, type Advisory, type VulnMatch } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -139,7 +139,7 @@ export default function OtVulnerabilitiesPage() {
                                 {filtered || advisories.length > 0
                                     ? <EmptyState icon={CheckCircle2} title={filtered ? t('empty.no_match') : t('ota.vuln.empty')} description={filtered ? undefined : t('ota.vuln.empty_matched')}
                                         action={filtered ? <Button variant="outline" onClick={() => { setStatus(OPEN); setZone(''); setKev(false); }}>{t('tagsPage.clear_filters')}</Button> : undefined} />
-                                    : <EmptyState icon={ShieldAlert} title={t('ota.vuln.empty')} description={t('ota.vuln.empty_help')} action={importButton('outline')} />}
+                                    : <EmptyState icon={Bug} title={t('ota.vuln.empty')} description={t('ota.vuln.empty_help')} action={importButton('outline')} />}
                             </div>
                         ) : (
                             <ListDetail className="xl:grid-cols-[minmax(0,1fr)_25rem]" picked={found ? found.id : null} onBack={() => setPicked(null)} backLabel={t('ota.vuln.all')} list={(
@@ -175,7 +175,7 @@ export default function OtVulnerabilitiesPage() {
                 </TabsContent>
                 <TabsContent value="zones">
                     <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
-                        {byZone.length === 0 ? <div className="rounded-lg border bg-card"><EmptyState icon={ShieldAlert} title={t('ota.vuln.empty')} description={t('ota.vuln.empty_help')} /></div> : (
+                        {byZone.length === 0 ? <div className="rounded-lg border bg-card"><EmptyState icon={Bug} title={t('ota.vuln.empty')} description={t('ota.vuln.empty_help')} /></div> : (
                             <div className="overflow-hidden rounded-lg border bg-card"><Table>
                                 <TableHeader><TableRow>
                                     <TableHead>{t('ota.field.zone')}</TableHead><TableHead>{t('ota.sl.wanted')}</TableHead><TableHead>{t('ota.vuln.max_exposure')}</TableHead>

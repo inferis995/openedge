@@ -68,13 +68,13 @@ export function DutiesTab({ org, manager, meta, open, setOpen }: TabProps) {
                             const settled = SETTLED.includes(d.state);
                             return (
                                 <TableRow key={id(d)} className="cursor-pointer" onClick={() => setOpen(id(d))}>
-                                    <TableCell className="sm:min-w-72">
+                                    <TableCell className="sm:min-w-72"><div className="min-w-0">
                                         <RowTitle onOpen={() => setOpen(id(d))} sub={d.event_note ? `${d.event_note}, ${day(d.event_on)}` : undefined}>{tx(d.title)}{d.rule === 'yearly' ? ` ${d.occurrence}` : ''}</RowTitle>
                                         {(d.custom_id || d.uncertain) && <span className="flex flex-wrap gap-1 pt-0.5 max-sm:justify-end">
                                             {d.custom_id ? <Badge variant="outline">{t('nis2reg.duty.own')}</Badge> : null}
                                             {d.uncertain && <Badge variant="outline" title={t('nis2reg.to_verify_help')}>{t('nis2reg.to_verify')}</Badge>}
                                         </span>}
-                                    </TableCell>
+                                    </div></TableCell>
                                     <TableCell><DueDay day={d.due} overdue={d.state === 'overdue'} settled={settled} note={d.state === 'upcoming' && d.from && d.from !== d.due ? t('nis2reg.duty.from', { day: day(d.from) }) : undefined} /></TableCell>
                                     <TableCell><StatusBadge tone={tone(d)}>{t(`nis2reg.duty.state.${d.state}`)}</StatusBadge></TableCell>
                                     <TableCell>{settled && !d.owner_name ? <None /> : <OwnerName name={d.owner_name} />}</TableCell>
@@ -126,7 +126,7 @@ function DutyDialog({ org, manager, meta, duty: d, onClose }: { org: number; man
                 <Refs refs={d.refs} catalog={meta.catalog} /></div>}
             actions={<>
                 {d.custom_id ? <Button type="button" variant="ghost" className="sm:mr-auto" onClick={() => setOwn(true)}>{t('nis2reg.duty.edit_own')}</Button> : null}
-                {d.rule === 'event' && d.event_on && <DeleteButton onClick={() => void askDelete(t('nis2reg.duty.delete_change'), () => remove.mutate())} />}
+                {d.rule === 'event' && d.event_on && <DeleteButton onClick={() => void askDelete(t('nis2reg.duty.delete_change'), () => remove.mutate(), d.event_note)} />}
             </>}
             after={<FileList title={t('nis2reg.duty.receipts')} files={d.receipts} load={(x) => nis2RegistersApi.receipt(org, d, x.id)} adding={attach.isPending}
                 onAdd={manager ? (x) => attach.mutate(x) : undefined} onRemove={manager && d.status === 'todo' ? (x) => detach.mutate(x.id) : undefined} />}>
@@ -176,7 +176,7 @@ function OwnDutyDialog({ org, meta, duty, onClose }: { org: number; meta: TabPro
     const remove = useWrite(() => nis2RegistersApi.removeCustomDuty(org, duty?.id ?? 0), onClose);
     return (
         <RecordDialog title={duty ? duty.title : t('nis2reg.duty.new_own')} description={t('nis2reg.duty.own_help')} manager pending={save.isPending} onClose={onClose} onSave={() => save.mutate()}
-            actions={duty && <DeleteButton onClick={() => void askDelete(t('nis2reg.duty.delete_own'), () => remove.mutate(), t('nis2reg.duty.delete_own_help'))} />}>
+            actions={duty && <DeleteButton onClick={() => void askDelete(t('nis2reg.delete_ask', { name: duty.title }), () => remove.mutate(), t('nis2reg.duty.delete_own_help'))} />}>
             <FieldGroup>
                 <Field wide label={t('nis2reg.title_label')}>{(i) => <Input id={i} required value={f.title} onChange={(e) => set('title', e.target.value)} />}</Field>
                 <Field wide label={t('nis2reg.description')}>{(i) => <Textarea id={i} rows={2} value={f.description} onChange={(e) => set('description', e.target.value)} />}</Field>

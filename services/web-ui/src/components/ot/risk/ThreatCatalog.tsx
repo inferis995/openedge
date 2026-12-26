@@ -63,18 +63,19 @@ export function ThreatCatalog({ org, writer, threats, scales, lang }: { org: num
                         return (
                             <Fragment key={x.key}>
                                 <TableRow className={cn('cursor-pointer', on && 'border-b-0')} onClick={() => setOpen(on ? null : x.key)}>
-                                    <TableCell className="whitespace-nowrap font-mono text-xs">{x.key}</TableCell>
+                                    <TableCell className="whitespace-nowrap font-mono text-xs max-sm:hidden!">{x.key}</TableCell>
                                     <TableCell><button type="button" aria-expanded={on} className="flex items-start gap-1.5 text-left font-medium hover:underline">
                                         <ChevronRight size={16} className={cn('mt-0.5 shrink-0 text-muted-foreground transition-transform', on && 'rotate-90')} aria-hidden />
-                                        <span>{txt(x.name)}{x.custom && <Badge variant="outline" className="ml-2">{t('otrisk.set.own')}</Badge>}</span></button></TableCell>
+                                        <span>{txt(x.name)}{x.custom && <Badge variant="outline" className="ml-2">{t('otrisk.set.own')}</Badge>}
+                                            <span className="mt-0.5 block text-xs font-normal text-muted-foreground sm:hidden">{x.key}, {t('otrisk.set.attacker').toLowerCase()} SL {x.attacker_sl}</span></span></button></TableCell>
                                     <TableCell className="whitespace-nowrap">{likelihood(x.likelihood)}</TableCell>
                                     <TableCell>{w.top ? <div>{w.top}<span className="ml-2 text-xs text-muted-foreground">{w.on}</span></div> : none}</TableCell>
-                                    <TableCell className="whitespace-nowrap text-right">SL {x.attacker_sl}</TableCell>
+                                    <TableCell className="whitespace-nowrap text-right max-sm:hidden!">SL {x.attacker_sl}</TableCell>
                                     {writer && threats.some((y) => y.custom) && <TableCell>{x.custom && x.id && <RowActions label={txt(x.name)} actions={[{ id: 'delete', label: t('otrisk.set.threat_delete'), icon: Trash2, destructive: true, onSelect: () => void remove(x) }]} />}</TableCell>}
                                 </TableRow>
                                 {on && (
                                     <TableRow className="hover:bg-transparent">
-                                        <TableCell colSpan={6} className="pb-5 pt-0 sm:pl-8">
+                                        <TableCell colSpan={6} className="pb-5 pt-0">
                                             <div className="w-full space-y-4 text-left text-sm sm:max-w-4xl">
                                                 <p className="max-w-[80ch]">{txt(x.description)}</p>
                                                 <div className="grid gap-x-10 gap-y-4 md:grid-cols-2">

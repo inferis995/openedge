@@ -121,7 +121,7 @@ function SupplierDialog({ org, manager, meta, supplier: s, onClose }: { org: num
     const rel = meta.catalog.relevance.find((x) => x.key === f.relevance);
     return (
         <RecordDialog wide title={s ? s.name : t('nis2reg.sup.new')} description={t(s ? 'nis2reg.sup.dialog_help' : 'nis2reg.sup.new_help')} manager={manager} pending={save.isPending} onClose={onClose} onSave={() => save.mutate()} inlineForm={inlineForm}
-            actions={s && !s.last_review && <DeleteButton onClick={() => void askDelete(t('nis2reg.sup.delete'), () => remove.mutate())} />}
+            actions={s && !s.last_review && <DeleteButton onClick={() => void askDelete(t('nis2reg.delete_ask', { name: s.name }), () => remove.mutate())} />}
             before={s && <Reviews org={org} manager={manager} supplier={s} onForm={setInlineForm} />}>
             <FieldGroup title={t('nis2reg.sup.supply')}>
                 <Field wide label={t('nis2reg.sup.name')}>{(i) => <Input id={i} required value={f.name} onChange={(e) => set('name', e.target.value)} />}</Field>
@@ -190,7 +190,7 @@ function Reviews({ org, manager, supplier, onForm }: { org: number; manager: boo
             </InlineForm>}
             <QueryState isLoading={detail.isLoading} error={detail.data ? undefined : detail.error} onRetry={() => void detail.refetch()}>
                 {reviews.length === 0 ? <p className="text-sm text-muted-foreground">{t('nis2reg.sup.no_reviews')}</p> : (
-                    <ul className="divide-y border-y">{reviews.map((r) => (
+                    <ul className="divide-y border-t">{reviews.map((r) => (
                         <li key={r.id} className="grid gap-x-4 gap-y-0.5 py-2 text-sm sm:grid-cols-[7.5rem_minmax(0,1fr)]">
                             <span className="sm:row-span-2">{day(r.reviewed_on)}</span>
                             <span className="flex flex-wrap items-center gap-x-3"><StatusBadge tone={OUTCOME_TONE[r.outcome]}>{t(`nis2reg.sup.outcome.${r.outcome}`)}</StatusBadge><span className="text-muted-foreground">{r.reviewed_by}</span></span>

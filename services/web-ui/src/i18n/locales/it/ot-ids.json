@@ -29,11 +29,11 @@
     },
     "tab": { "detections": "Rilevamenti", "baseline": "Comportamento atteso", "coverage": "Sensori e copertura" },
     "f": {
-      "status": "Stato", "severity": "Gravità", "any_severity": "Ogni gravità", "at_least": "Almeno {{s}}", "kind": "Tipo", "any_kind": "Ogni tipo",
+      "status": "Stato", "severity": "Gravità", "any_severity": "Ogni gravità", "kind": "Tipo", "any_kind": "Ogni tipo",
       "search": "Cerca indirizzo o testo", "origin": "Origine", "any_origin": "Tutte", "from_warning": "Avviso o più grave", "from_high": "Alto o più grave", "from_critical": "Solo critico"
     },
     "status": {
-      "active": "Aperti e presi in carico", "open": "Aperto", "acknowledged": "Preso in carico", "whitelisted": "Atteso", "closed": "Chiuso", "all": "Tutti"
+      "open": "Aperto", "acknowledged": "Preso in carico", "whitelisted": "Atteso", "closed": "Chiuso"
     },
     "sev": { "info": "Informativo", "warning": "Avviso", "high": "Alto", "critical": "Critico", "none": "Mai" },
     "kind": {
@@ -68,9 +68,9 @@
     },
     "origin": { "learned": "Appreso", "accepted": "Accettato" },
     "col": {
-      "severity": "Gravità", "what": "Cosa", "zones": "Zone", "last": "Ultima volta", "count": "Volte", "status": "Stato", "zone": "Zona", "assets": "Dispositivi",
+      "last": "Ultima volta", "count": "Volte", "status": "Stato", "zone": "Zona", "assets": "Dispositivi",
       "seen": "Visti in 24 ore", "covered": "Copertura", "from": "Da", "to": "A", "protocol": "Protocollo", "when": "Quando", "sensor": "Sensore", "alarm": "Allarme",
-      "incident": "Incidente", "hours": "Ore del giorno", "finding": "Rilevamento", "device": "Dispositivo", "expected": "Traffico atteso", "last_traffic": "Ultimo traffico"
+      "incident": "Incidente", "hours": "Ore", "finding": "Rilevamento", "device": "Dispositivo", "expected": "Traffico atteso", "last_traffic": "Ultimo traffico"
     },
     "act": {
       "acknowledge": "Prendi in carico", "whitelist": "Segna come atteso", "close": "Chiudi", "reopen": "Riapri",
@@ -86,7 +86,6 @@
     "evidence": "Dati grezzi del sensore",
     "note": "Nota",
     "open_incident": "Apri incidente NIS2",
-    "cross_zone_hint": "Se il flusso è legittimo, la correzione giusta è un condotto (o una regola) tra le due zone.",
     "to_zones": "Zone e condotti",
     "broadcast": "Tutta la rete (broadcast)",
     "baseline_help": "Il traffico appreso dai sensori o accettato da una persona. Se elimini una voce, quel traffico tornerà a essere segnalato.",
@@ -99,22 +98,20 @@
       "title": "Sensori IDS",
       "help": "I sensori passivi, il periodo in cui imparano e quando un rilevamento diventa allarme o incidente.",
       "sensors": "Sensori",
-      "sensors_help": "Ogni sensore ha un proprio token (mostrato una sola volta) e, se vuoi, l'impronta del certificato client per il TLS reciproco. I suoi allarmi sono archiviati nell'area indicata.",
       "name": "Nome", "name_ph": "Switch cella 1", "area": "Area degli allarmi", "area_first": "La prima area", "zone": "Zona osservata",
       "health": "Stato", "last": "Ultimo invio", "traffic": "Dati ricevuti", "token": "Token", "cert": "Certificato", "on": "Attivo",
       "batches": "{{count}} lotti", "dropped": "{{count}} pacchetti persi", "queued": "{{count}} lotti in coda",
       "rotate": "Genera un nuovo token", "rotate_q": "Generare un nuovo token?", "rotate_help": "Il token attuale smette subito di funzionare: aggiorna il sensore.",
-      "cert_edit": "Certificato del sensore", "cert_prompt": "Impronta SHA-256 del certificato client (vuoto: nessun vincolo)",
-      "delete_q": "Eliminare il sensore «{{name}}»?",
+      "cert_edit": "Certificato del sensore", "delete_q": "Eliminare il sensore «{{name}}»?",
       "token_title": "Token del sensore «{{name}}»",
       "token_once": "Copialo ora: non sarà più mostrato. Chi lo possiede può inviare dati a nome del sensore.",
       "token_how": "Sulla macchina del sensore, collegata alla porta mirror:",
       "token_saved": "Ho salvato il token",
-      "copy": "Copia", "copied": "Copiato",
+      "copied": "Copiato",
       "behavior": "Apprendimento",
       "learned_until": "Apprendimento concluso il {{date}}.",
       "not_learning": "Nessun periodo di apprendimento: comincia con il primo sensore.",
-      "learn_days": "Giorni", "forget": "Dimentica ciò che era stato appreso prima (le voci accettate restano)", "learn": "Avvia apprendimento",
+      "forget": "Dimentica ciò che era stato appreso prima (le voci accettate restano)", "learn": "Avvia apprendimento",
       "learning_started": "Apprendimento avviato",
       "learning_days": "Apprendimento del primo sensore", "learning_days_help": "Almeno una settimana di produzione tipica.",
       "off_hours": "Segnala il traffico fuori orario", "off_hours_help": "Due dispositivi che comunicano in un'ora in cui non l'hanno mai fatto, dopo almeno 10 osservazioni.",
@@ -150,6 +147,7 @@
     "baseline_empty_help": "Durante l'apprendimento i sensori riempiono questo elenco con ciò che è normale per l'impianto.",
     "no_zones": "Nessuna zona",
     "no_zones_help": "Dividi l'impianto in zone per sapere quali sono sorvegliate.",
-    "from_to": "Da {{from}} a {{to}}"
+    "from_to": "Da {{from}} a {{to}}",
+    "at_hours": "ore {{h}}"
   }
 }

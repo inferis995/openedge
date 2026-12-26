@@ -208,7 +208,7 @@ export default function OtAssetDetailPage() {
                             <Panel title={t('ota.files')} actions={writer ? (
                                 <Button asChild size="sm" variant="outline"><label className="cursor-pointer focus-within:outline-2 focus-within:outline-ring">
                                     <FileUp className="size-4" aria-hidden />{t('ota.add_file')}
-                                    <input type="file" className="sr-only" accept="image/*,.pdf,.txt,.csv,.xlsx,.docx,.zip" capture="environment"
+                                    <input type="file" className="sr-only" accept="image/*,.pdf,.txt,.csv,.xlsx,.docx,.zip"
                                         onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
                                 </label></Button>) : undefined}>
                                 {q.data.files.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{t('ota.files_none')}</p> : (

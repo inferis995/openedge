@@ -47,6 +47,7 @@ export function DocumentsTab({ org, manager, meta, open, setOpen }: TabProps) {
     const words = (r: Row) => (r.doc ? `${r.doc.title} ${typeOf(r.doc)} ${r.doc.measure_codes.join(' ')}` : `${tx(r.type.title)} ${r.type.codes.join(' ')}`);
     const rows = inOrder(by[filter].filter((r) => !needle || words(r).toLowerCase().includes(needle)),
         (r) => (!r.doc ? 1 : r.doc.review_overdue ? 0 : toApprove(r.doc) ? 2 : 3), (r) => r.doc?.next_review_on ?? '', words);
+    const withAdd = manager && rows.some((r) => !r.doc);
     const current = open ? all.find((d) => String(d.id) === open) : undefined;
     return (
         <div className="space-y-3">
@@ -64,17 +65,18 @@ export function DocumentsTab({ org, manager, meta, open, setOpen }: TabProps) {
                     <Table>
                         <TableHeader><TableRow>
                             <TableHead>{t('nis2reg.doc.one')}</TableHead><TableHead>{t('nis2reg.state')}</TableHead><TableHead>{t('nis2reg.next_review')}</TableHead>
-                            <TableHead>{t('nis2reg.doc.approval')}</TableHead><TableHead className="hidden xl:table-cell">{t('nis2reg.doc.codes')}</TableHead><TableHead className="hidden lg:table-cell">{t('nis2reg.owner')}</TableHead>
+                            <TableHead>{t('nis2reg.doc.approval')}</TableHead><TableHead className="hidden xl:table-cell">{t('nis2reg.doc.codes')}</TableHead><TableHead className="hidden lg:table-cell">{t('nis2reg.owner')}</TableHead>{withAdd && <TableHead />}
                         </TableRow></TableHeader>
                         <TableBody>{rows.map((r) => {
                             if (!r.doc) return (
                                 <TableRow key={r.type.key} className={manager ? 'cursor-pointer' : undefined} onClick={manager ? () => setAdding(r.type.key) : undefined}>
-                                    <TableCell className="text-muted-foreground sm:min-w-64">{tx(r.type.title)}</TableCell>
+                                    <TableCell className="text-muted-foreground sm:min-w-56">{tx(r.type.title)}</TableCell>
                                     <TableCell><StatusBadge tone="warning">{t('nis2reg.doc.state.missing')}</StatusBadge></TableCell>
                                     <TableCell className="max-sm:hidden!"><None /></TableCell>
-                                    <TableCell className={manager ? undefined : 'max-sm:hidden!'}>{manager ? <Button variant="outline" size="sm" aria-label={t('nis2reg.doc.add_type', { name: tx(r.type.title) })} onClick={(e) => { e.stopPropagation(); setAdding(r.type.key); }}>{t('common.add')}</Button> : <None />}</TableCell>
-                                    <TableCell className="hidden text-muted-foreground xl:table-cell">{r.type.codes.join(', ')}</TableCell>
+                                    <TableCell className="max-sm:hidden!"><None /></TableCell>
+                                    <TableCell className="hidden text-muted-foreground xl:table-cell"><Codes codes={r.type.codes} /></TableCell>
                                     <TableCell className="hidden max-sm:hidden! lg:table-cell"><None /></TableCell>
+                                    {withAdd && <TableCell className="py-1.5 text-right"><Button variant="outline" size="sm" aria-label={t('nis2reg.doc.add_type', { name: tx(r.type.title) })} onClick={(e) => { e.stopPropagation(); setAdding(r.type.key); }}>{t('common.add')}</Button></TableCell>}
                                 </TableRow>
                             );
                             const d = r.doc;
@@ -83,16 +85,17 @@ export function DocumentsTab({ org, manager, meta, open, setOpen }: TabProps) {
                             const type = typeOf(d);
                             return (
                                 <TableRow key={d.id} className="cursor-pointer" onClick={() => setOpen(d.id)}>
-                                    <TableCell className="sm:min-w-64"><RowTitle onOpen={() => setOpen(d.id)} sub={type.toLowerCase() === d.title.toLowerCase() ? undefined : type}>{d.title}</RowTitle></TableCell>
+                                    <TableCell className="sm:min-w-56"><RowTitle onOpen={() => setOpen(d.id)} sub={type.toLowerCase() === d.title.toLowerCase() ? undefined : type}>{d.title}</RowTitle></TableCell>
                                     <TableCell><div>
                                         <StatusBadge tone={TONE[d.state] ?? 'warning'}>{t(`nis2reg.doc.state.${d.state || 'none'}`)}</StatusBadge>
-                                        {draft && <div className="text-xs font-medium text-status-warning">{t('nis2reg.doc.draft_waiting', { v: draft.version })}</div>}
+                                        {draft && <div className="whitespace-nowrap text-xs font-medium text-status-warning">{t('nis2reg.doc.draft_waiting', { v: draft.version })}</div>}
                                     </div></TableCell>
                                     <TableCell><DueDay day={d.next_review_on} overdue={d.review_overdue || undefined} settled={d.retired} /></TableCell>
-                                    <TableCell>{ok ? <div>{t('nis2reg.doc.version_on', { v: ok.version, day: day(ok.approved_on) })}
+                                    <TableCell>{ok ? <div><span className="whitespace-nowrap">{t('nis2reg.doc.version_on', { v: ok.version, day: day(ok.approved_on) })}</span>
                                         <div className="text-xs text-muted-foreground">{ok.approver_name}</div></div> : <None />}</TableCell>
-                                    <TableCell className="hidden xl:table-cell">{d.measure_codes.join(', ') || <None />}</TableCell>
+                                    <TableCell className="hidden xl:table-cell"><Codes codes={d.measure_codes} /></TableCell>
                                     <TableCell className="hidden lg:table-cell"><OwnerName name={d.owner_name} /></TableCell>
+                                    {withAdd && <TableCell className="max-sm:hidden!" />}
                                 </TableRow>
                             );
                         })}</TableBody>
@@ -103,6 +106,12 @@ export function DocumentsTab({ org, manager, meta, open, setOpen }: TabProps) {
             {adding !== null && <DocumentDialog org={org} manager={manager} meta={meta} type={adding} onClose={() => setAdding(null)} onSaved={(d) => { setAdding(null); setOpen(d.id); }} />}
         </div>
     );
+}
+
+/** Codes wrap one by one, never inside one. */
+function Codes({ codes }: { codes: string[] }) {
+    if (codes.length === 0) return <None />;
+    return <span className="flex flex-wrap gap-x-2 max-sm:justify-end">{codes.map((c) => <span key={c} className="whitespace-nowrap">{c}</span>)}</span>;
 }
 
 function DocumentDialog({ org, manager, meta, doc, type = '', onClose, onSaved }: {
@@ -126,7 +135,7 @@ function DocumentDialog({ org, manager, meta, doc, type = '', onClose, onSaved }
     return (
         <RecordDialog wide title={doc ? doc.title : t('nis2reg.doc.new')} description={t(doc ? 'nis2reg.doc.dialog_help' : 'nis2reg.doc.new_help')} manager={manager} pending={save.isPending}
             onClose={onClose} onSave={() => save.mutate()} saveLabel={doc ? undefined : t('nis2reg.doc.create')} inlineForm={inlineForm}
-            actions={doc && !doc.versions.some((v) => v.state !== 'draft') && <DeleteButton onClick={() => void askDelete(t('nis2reg.doc.delete'), () => remove.mutate())} />}
+            actions={doc && !doc.versions.some((v) => v.state !== 'draft') && <DeleteButton onClick={() => void askDelete(t('nis2reg.delete_ask', { name: doc.title }), () => remove.mutate(), t('nis2reg.doc.delete_help'))} />}
             before={doc && <Versions org={org} manager={manager && !doc.retired} doc={doc} months={def?.review_months} onForm={setInlineForm} />}>
             <FieldGroup title={doc && t('nis2reg.doc.data')}>
                 <Field wide={f.doc_type !== 'other'} label={t('nis2reg.doc.type')} help={def && <Refs refs={[def.ref]} catalog={meta.catalog} />}>{(i) => <NativeSelect id={i} className="w-full" value={f.doc_type} onChange={(e) => {
@@ -149,18 +158,18 @@ function DocumentDialog({ org, manager, meta, doc, type = '', onClose, onSaved }
 /** The history of a document: a draft changes, an approved version does not. */
 function Versions({ org, manager, doc, months, onForm }: { org: number; manager: boolean; doc: RegDocument; months?: number; onForm: (open: boolean) => void }) {
     const { t } = useTranslation();
-    // One form at a time: a version being written ('new' or its id), or the approval of one.
+    // One draft at a time (the server refuses a second one), and one form at a time: a version being written ('new' or its id), or the approval of one.
     const [form, setForm] = useState<{ kind: 'edit' | 'approve'; id: number | 'new' } | null>(null);
     const show = (x: typeof form) => { setForm(x); onForm(x !== null); };
     const close = () => show(null);
     return (
         <section className="space-y-3">
             <ListHeading title={t('nis2reg.doc.versions')}>
-                {manager && !form && <Button type="button" variant="outline" size="sm" onClick={() => show({ kind: 'edit', id: 'new' })}><Plus className="size-4" aria-hidden />{t('nis2reg.doc.new_version')}</Button>}
+                {manager && !form && !doc.versions.some((v) => v.state === 'draft') && <Button type="button" variant="outline" size="sm" onClick={() => show({ kind: 'edit', id: 'new' })}><Plus className="size-4" aria-hidden />{t('nis2reg.doc.new_version')}</Button>}
             </ListHeading>
             {form?.id === 'new' && <VersionForm org={org} doc={doc} onClose={close} />}
             {doc.versions.length === 0 ? <p className="text-sm text-muted-foreground">{t('nis2reg.doc.no_versions')}</p> : (
-                <ul className="divide-y border-y">
+                <ul className="divide-y border-t">
                     {doc.versions.map((v) => (
                         <li key={v.id} className="space-y-3 py-3 text-sm">
                             <VersionRow org={org} doc={doc.id} version={v} manager={manager && !form} onEdit={() => show({ kind: 'edit', id: v.id })} onApprove={() => show({ kind: 'approve', id: v.id })} />
