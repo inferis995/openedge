@@ -175,7 +175,7 @@ function Register() {
                                         <TableRow key={e.id}>
                                             <TableCell className="font-medium">{e.operator}</TableCell>
                                             <TableCell>{e.activity_name}</TableCell>
-                                            <TableCell className={on || e.asset ? 'max-w-72' : 'max-sm:hidden!'}>
+                                            <TableCell className="max-w-72">
                                                 <span>{on || e.asset || '–'}{on && e.asset && <span className="block text-muted-foreground">{e.asset}</span>}</span>
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap">{fmtWhen(e.start_at)}</TableCell>

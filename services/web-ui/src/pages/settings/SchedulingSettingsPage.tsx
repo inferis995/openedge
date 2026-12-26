@@ -26,6 +26,12 @@ const ITALIAN = ['01-01', '01-06', '04-25', '05-01', '06-02', '08-15', '11-01', 
 const isFixed = (s: string) => /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s);
 
 type NumberKey = 'horizon_days' | 'freeze_hours' | 'late_tolerance_min' | 'default_op_minutes' | 'maintenance_minutes' | 'stop_minutes';
+/** What the server accepts (internal/scheduling/store.go). */
+const LIMITS: Record<NumberKey, [number, number]> = {
+    horizon_days: [1, 365], freeze_hours: [0, 720], late_tolerance_min: [0, 1440],
+    default_op_minutes: [0, 10080], maintenance_minutes: [0, 10080], stop_minutes: [0, 10080],
+};
+const inRange = (s: SchedSettings, k: NumberKey) => s[k] >= LIMITS[k][0] && s[k] <= LIMITS[k][1];
 
 /** The days already in a list, each with the cross that takes it away. */
 function Days({ items, name, onRemove }: { items: string[]; name: (v: string) => string; onRemove?: (v: string) => void }) {
@@ -65,8 +71,10 @@ export default function SchedulingSettingsPage() {
         onError: (e) => showApiError(e),
     });
     const lang = i18n.language;
-    const num = (k: NumberKey, name: string, unit: string, min: number, max: number): ReactNode => s && (
-        <NumberField id={`sch-${k}`} label={t(`sched.settings.${name}`)} hint={t(`sched.settings.${name}_help`)} unit={unit} min={min} max={max} disabled={!admin}
+    const num = (k: NumberKey, name: string, unit: string): ReactNode => s && (
+        <NumberField id={`sch-${k}`} label={t(`sched.settings.${name}`)} unit={unit} min={LIMITS[k][0]} max={LIMITS[k][1]} disabled={!admin}
+            hint={inRange(s, k) ? t(`sched.settings.${name}_help`)
+                : <span role="alert" className="font-medium text-status-critical">{t('sched.settings.out_of_range', { min: LIMITS[k][0], max: LIMITS[k][1] })}</span>}
             value={s[k]} onChange={(v) => setS({ ...s, [k]: v })} />
     );
     const holidays = (patch: Partial<SchedSettings['holidays']>) => s && setS({ ...s, holidays: { ...s.holidays, ...patch } });
@@ -93,10 +101,10 @@ export default function SchedulingSettingsPage() {
                                         {(['forward', 'backward'] as Direction[]).map((d) => <option key={d} value={d}>{t(`sched.direction.${d}`)}</option>)}
                                     </NativeSelect>
                                 </Field>
-                                {num('horizon_days', 'horizon', t('sched.settings.days'), 1, 365)}
-                                {num('freeze_hours', 'freeze', t('sched.settings.hours'), 0, 720)}
-                                {num('late_tolerance_min', 'tolerance', t('sched.settings.minutes'), 0, 1440)}
-                                {num('default_op_minutes', 'default_op', t('sched.settings.minutes'), 0, 10080)}
+                                {num('horizon_days', 'horizon', t('sched.settings.days'))}
+                                {num('freeze_hours', 'freeze', t('sched.settings.hours'))}
+                                {num('late_tolerance_min', 'tolerance', t('sched.settings.minutes'))}
+                                {num('default_op_minutes', 'default_op', t('sched.settings.minutes'))}
                             </div>
                         </SettingsCard>
                         <SettingsCard title={t('sched.settings.setups')}>
@@ -142,8 +150,8 @@ export default function SchedulingSettingsPage() {
                         </SettingsCard>
                         <SettingsCard title={t('sched.settings.stops')}>
                             <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                                {num('maintenance_minutes', 'maintenance', t('sched.settings.minutes'), 0, 10080)}
-                                {num('stop_minutes', 'stop', t('sched.settings.minutes'), 0, 10080)}
+                                {num('maintenance_minutes', 'maintenance', t('sched.settings.minutes'))}
+                                {num('stop_minutes', 'stop', t('sched.settings.minutes'))}
                             </div>
                             <div className="mt-4 border-t pt-1">
                                 <SwitchRow id="sch-mat" label={t('sched.settings.material')} hint={t('sched.settings.material_help')} checked={s.material_check} disabled={!admin} onChange={(v) => setS({ ...s, material_check: v })} />
@@ -167,7 +175,7 @@ export default function SchedulingSettingsPage() {
                         </SettingsCard>
                         {admin && (
                             <div className={cn('rounded-lg border bg-card px-4 py-3', draft && 'sticky bottom-0 z-10')}>
-                                <SaveBar dirty={!!draft} saving={save.isPending} onSave={() => save.mutate(s)} onReset={() => setS(null)} />
+                                <SaveBar dirty={!!draft} saving={save.isPending} valid={(Object.keys(LIMITS) as NumberKey[]).every((k) => inRange(s, k))} onSave={() => save.mutate(s)} onReset={() => setS(null)} />
                             </div>
                         )}
                     </>

@@ -311,7 +311,8 @@
       "no_days": "No day.",
       "remove_day": "Remove {{day}}",
       "stops": "Stopped machines and materials",
-      "material_help": "Warns when components are short; the plan is still calculated."
+      "material_help": "Warns when components are short; the plan is still calculated.",
+      "out_of_range": "A number from {{min}} to {{max}}."
     },
     "calculate": "Compute plan",
     "severity": {

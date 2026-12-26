@@ -34,7 +34,8 @@ export default function CustomFieldsPage() {
     const qc = useQueryClient();
     const [params, setParams] = useSearchParams();
     const entitiesQ = useQuery({ queryKey: ['custom-field-entities'], queryFn: customFieldsApi.entities });
-    const entities = useMemo(() => entitiesQ.data?.entities ?? [], [entitiesQ.data]);
+    // A record without states comes as null, and the editor counts them.
+    const entities = useMemo(() => (entitiesQ.data?.entities ?? []).map((e) => ({ ...e, states: e.states ?? [] })), [entitiesQ.data]);
     const selected = (params.get('entity') as CustomEntity | null) ?? entities[0]?.key ?? 'production_order';
     const entity = entities.find((e) => e.key === selected) ?? entities[0];
     const fieldsQ = useQuery({
