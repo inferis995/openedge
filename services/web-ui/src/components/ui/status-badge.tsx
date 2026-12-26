@@ -4,26 +4,27 @@ import { cn } from '@/lib/utils';
 import type { StatusTone } from '@/lib/status';
 
 const TONES: Record<StatusTone, string> = {
-    good: 'border-status-good/30 bg-status-good/10 text-status-good',
-    warning: 'border-status-warning/30 bg-status-warning/10 text-status-warning',
-    critical: 'border-status-critical/30 bg-status-critical/10 text-status-critical',
-    info: 'border-status-info/30 bg-status-info/10 text-status-info',
-    neutral: 'border-border bg-muted text-status-neutral',
+    good: 'border-transparent px-0 text-foreground',
+    warning: 'border-status-warning/35 bg-status-warning/10 text-status-warning',
+    critical: 'border-status-critical/35 bg-status-critical/10 text-status-critical',
+    info: 'border-status-info/30 bg-status-info/8 text-status-info',
+    neutral: 'border-transparent px-0 text-muted-foreground',
 };
 
 const DOTS: Record<StatusTone, string> = {
-    good: 'bg-status-good',
-    warning: 'bg-status-warning',
-    critical: 'bg-status-critical',
-    info: 'bg-status-info',
-    neutral: 'bg-status-neutral',
+    good: 'bg-signal-good',
+    warning: 'bg-signal-warning',
+    critical: 'bg-signal-critical',
+    info: 'bg-signal-info',
+    neutral: 'bg-signal-neutral',
 };
 
 /**
  * A state in a word: online, in alarm, disabled. Four meanings, four
- * colours, from the design tokens (--status-*), the same in every page and
- * readable in both themes. The dot repeats the tone for who cannot tell red
- * from green, the word says it for everybody.
+ * colours, from the design tokens, the same in every page and readable in
+ * both themes. What is normal is a lamp and plain words; only what wants
+ * attention gets a box, so in a table of two hundred rows the eye lands on
+ * the three that matter (ISA-101).
  */
 export function StatusBadge({ tone, children, dot = true, pulse = false, className }: {
     tone: StatusTone;
@@ -34,8 +35,8 @@ export function StatusBadge({ tone, children, dot = true, pulse = false, classNa
     className?: string;
 }) {
     return (
-        <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', TONES[tone], className)}>
-            {dot && <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', DOTS[tone], pulse && 'animate-pulse')} />}
+        <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 py-px text-xs font-medium', TONES[tone], className)}>
+            {dot && <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOTS[tone], pulse && 'animate-pulse')} />}
             {children}
         </span>
     );

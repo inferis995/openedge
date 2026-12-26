@@ -9,6 +9,8 @@ import (
 	"math"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 // Maintenance plans: a work order every so many days (calendar), or every
@@ -260,7 +262,8 @@ func (st *Store) RunPlans(ctx context.Context, skip map[int]bool, now time.Time)
 		desc := fmt.Sprintf("Piano: %s", p.Title)
 		if p.Kind != PlanCalendar {
 			source = SourceCondition
-			desc = fmt.Sprintf("Piano su condizione: %s (lettura %.1f, intervallo %.1f)", p.Title, *p.Reading, *p.IntervalValue)
+			desc = fmt.Sprintf("Piano su condizione: %s (lettura %s, intervallo %s)", p.Title,
+				reports.FormatNumber(*p.Reading, 1, "it"), reports.FormatNumber(*p.IntervalValue, 1, "it"))
 		}
 		asset, planID := p.AssetID, p.ID
 		w, err := st.CreateWorkOrder(ctx, p.orgID, &WOInput{Title: p.Title, Description: desc, AssetID: &asset, Source: source,

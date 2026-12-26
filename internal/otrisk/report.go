@@ -272,10 +272,11 @@ func treatmentName(t string, env *reports.SectionEnv) string {
 	case "avoid":
 		return env.Word("Evitare", "Avoid")
 	}
-	return "—"
+	return "–"
 }
 
-var bandColors = map[string][3]uint8{"low": {187, 247, 208}, "medium": {254, 240, 138}, "high": {254, 215, 170}, "critical": {254, 202, 202}}
+// The cells of the matrix, in the steps of the web page: grey, then amber, then red.
+var bandColors = map[string][3]uint8{"low": {232, 236, 234}, "medium": {250, 232, 196}, "high": {243, 200, 130}, "critical": {238, 176, 170}}
 
 func heatDiagram(sc *Scales, rs []Risk, residual bool, x0 float64, label string) []reports.DiagramBox {
 	m := HeatMap(sc, rs, residual)

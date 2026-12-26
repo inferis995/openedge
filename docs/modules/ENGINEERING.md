@@ -50,6 +50,13 @@ ne crea dei doppioni; un tag esistente sullo stesso indirizzo viene adottato
 (aggiornato) invece di essere duplicato. Il nome di un tag non è una chiave: si
 può rinominare liberamente.
 
+**Quello che la sorgente non dice non cambia.** Storicizzazione, banda morta,
+modalità e intervalli di memorizzazione, linea, unità, decimali e scalatura
+lasciati fuori da un modello, da un EDE o da una griglia Haystack restano come
+sono su un tag che esiste; su un tag nuovo valgono le impostazioni predefinite,
+con la storicizzazione attiva. Per togliere, per esempio, la scalatura a un
+tag si modifica il tag.
+
 Le unità della diagnostica guasti (`fdd_equipment`, [BUILDINGS.md](BUILDINGS.md))
 restano a parte: i tag fatti qui si associano a un'unità FDD come ogni altro
 tag (`POST /api/fdd/match` ne riconosce i ruoli dai nomi).
@@ -87,7 +94,9 @@ Ogni punto ha: il **ruolo** (quelli dei modelli di apparecchiatura,
 `heating_valve`…; uno non noto è ammesso), lo schema del **nome** e
 dell'**indirizzo** (e del percorso JSON per MQTT), tipo di dato, unità,
 decimali, **scalatura** (`raw_min`, `raw_max`, `eu_min`, `eu_max`, `clamp`),
-storicizzazione (sì per impostazione predefinita) e banda morta, **scrivibile**,
+**memorizzazione** (`historize`, `deadband`, `historize_mode`,
+`historize_min_interval_ms`, `historize_max_interval_s`, `trend_line`, come in
+un tag: la modalità `interval` richiede l'intervallo minimo), **scrivibile**,
 **etichette dei valori**, **allarmi predefiniti** (quelli del core: `high`,
 `low`, `high_high`, `low_low` con soglia, `bool_true`, `bool_false`; uno per
 tipo per tag, aggiornato alla riapplicazione), marker Haystack propri, e
@@ -193,6 +202,10 @@ scansione BACnet, griglia Haystack, rinomina, eliminazione) → **anteprima**
   unit-code, vendor-specific-address;
 - numeri con la virgola o il punto decimale; file UTF-8 o Windows-1252.
 
+`historize` (`true` o `false`) nelle opzioni vale per tutti i punti del file;
+senza, i tag nuovi sono storicizzati e quelli esistenti restano come sono. Lo
+stesso per l'unità di un oggetto senza unit-code.
+
 La traduzione: tipo di oggetto → tipo di dato (`BOOL` per i binari, `DINT`
 per i multistato e gli interi, `REAL` per gli analogici, `STRING`);
 unit-code → l'unità del file delle unità se c'è, altrimenti il simbolo
@@ -245,7 +258,7 @@ scrive siti, apparecchiature e punti come griglia Haystack 4:
 |---|---|
 | sito | `id` `@s.{id}`, `dis`, `navName`, `site` |
 | apparecchiatura | `id` `@e.{id}`, `dis`, `navName`, `equip` e i marker del modello, `siteRef`, `oeTemplate`, `oeType` |
-| punto | `id` `@p.{tag}`, `dis`, `navName`, `point` e i marker, `kind` (`Number`, `Bool`, `Str`), `unit`, `his` se storicizzato, `writable`, `siteRef`, `equipRef`, `enum` (binari), `oeCode`, `oeGateway`, `oeRole`, `oeStates` (`1=Auto,2=Eco`), e per BACnet `bacnetCur` (`AI3`) e `bacnetDevice` |
+| punto | `id` `@p.{tag}`, `dis`, `navName`, `point` e i marker, `kind` (`Number`, `Bool`, `Str`), `unit`, `his` se storicizzato (altrimenti `oeHis` `F`), `writable`, `siteRef`, `equipRef`, `enum` (binari), `oeCode`, `oeGateway`, `oeRole`, `oeStates` (`1=Auto,2=Eco`), e per BACnet `bacnetCur` (`AI3`) e `bacnetDevice` |
 
 I tag `oe…` sono personalizzati: servono a reimportare la griglia senza
 perdere niente.
@@ -264,9 +277,12 @@ Le righe `equip` diventano macchine (nome da `navName` o `dis`, modello da
 macchina del loro `equipRef`. L'indirizzo viene da `oeCode`, altrimenti da
 `bacnetCur` (con `bacnetDevice` o `device`), altrimenti dal tag indicato da
 `address_tag`; un punto senza indirizzo è un errore della sua riga. Il tipo
-viene da `kind`, le etichette da `oeStates` o da `enum`, il ruolo da `oeRole`
+viene da `kind` (un tag numerico che esiste tiene il suo: una griglia dice
+`Number`, non quale numero), le etichette da `oeStates` o da `enum`, il ruolo da `oeRole`
 o, in mancanza, dal ruolo della mappatura i cui marker il punto ha tutti
-(il più specifico, tra quelli del modello della macchina). I marker oltre a
+(il più specifico, tra quelli del modello della macchina). `his` attiva la
+storicizzazione e `oeHis` `F` la spegne; senza nessuno dei due, un tag nuovo è
+storicizzato e uno esistente resta com'è. I marker oltre a
 quelli della mappatura diventano marker propri del punto. I siti della
 griglia non vengono creati: le macchine vanno nell'area scelta (o in quella
 del gateway).

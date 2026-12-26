@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
 // ErrNotFound is what every lookup answers for a row of another
@@ -202,9 +204,16 @@ func (s Settings) ZoneOr(scheduleZone string, siteID int, fallback ...string) (*
 }
 
 // ServerZone is the server's own zone, by name (TZ, Europe/Rome in the
-// shipped containers) so that a report says "Europe/Rome", not "Local".
+// shipped containers; without it the one the system is set to) so that a
+// report says "Europe/Rome", not "Local", which is no zone to a browser either.
 func ServerZone() *time.Location {
-	if tz := strings.TrimSpace(os.Getenv("TZ")); tz != "" {
+	tz, set := os.LookupEnv("TZ")
+	if !set {
+		if at, err := os.Readlink("/etc/localtime"); err == nil {
+			_, tz, _ = strings.Cut(at, "zoneinfo/")
+		}
+	}
+	if tz = strings.TrimSpace(tz); tz != "" {
 		if loc, err := time.LoadLocation(tz); err == nil {
 			return loc
 		}
@@ -630,7 +639,8 @@ func (st *Store) SaveSchedule(ctx context.Context, orgID int, s *Schedule, user 
 	if err != nil {
 		return nil, err
 	}
-	loc, err := settings.Zone(s.Timezone, tpl.Definition.Header.SiteID)
+	site := tpl.Definition.Header.SiteID
+	loc, err := settings.ZoneOr(s.Timezone, site, orgzone.Load(ctx, st.DB, orgID).Names(site)...)
 	if err != nil {
 		return nil, invalid("%v", err)
 	}

@@ -14,6 +14,8 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 // Order is a production order (ISA-95 job order).
@@ -969,15 +971,20 @@ type OrderSummary struct {
 	Operations []OperationSummary `json:"operations,omitempty"`
 }
 
-// ProcessValue is one tag's statistics over an order's run.
+// ProcessValue is one tag's statistics over an order's run: the value in force
+// when the order started counts, and the average is over time. A setpoint
+// nobody touched has its value and no samples.
 type ProcessValue struct {
-	TagID   int      `json:"tag_id"`
-	Alias   string   `json:"alias"`
-	Unit    string   `json:"unit"`
+	TagID int    `json:"tag_id"`
+	Alias string `json:"alias"`
+	Unit  string `json:"unit"`
+	// Samples are the good readings taken while the order ran.
 	Samples int      `json:"samples"`
 	Min     *float64 `json:"min,omitempty"`
 	Avg     *float64 `json:"avg,omitempty"`
 	Max     *float64 `json:"max,omitempty"`
+	// Coverage is the part of the run, 0 to 1, over which the value is known.
+	Coverage float64 `json:"coverage"`
 }
 
 // activeIntervals reads an order's running stretches from its events.
@@ -1102,33 +1109,51 @@ func (s *Store) summary(ctx context.Context, org int, id int64, full bool) (*Ord
 	return out, nil
 }
 
-// processValues are the statistics of a machine's numeric tags over a
-// stretch of history.
+// processValues are the statistics of a machine's tags over a stretch of
+// history. A text has no figures, only its samples.
 func (s *Store) processValues(ctx context.Context, org, asset int, from, to time.Time) ([]ProcessValue, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT t.id, t.alias, COALESCE(t.eu_unit, ''),
-			(SELECT COUNT(*) FROM tag_history h WHERE h.tag_id = t.id AND h.time >= $3 AND h.time <= $4),
-			(SELECT MIN(h.value) FROM tag_history h WHERE h.tag_id = t.id AND h.time >= $3 AND h.time <= $4),
-			(SELECT AVG(h.value) FROM tag_history h WHERE h.tag_id = t.id AND h.time >= $3 AND h.time <= $4),
-			(SELECT MAX(h.value) FROM tag_history h WHERE h.tag_id = t.id AND h.time >= $3 AND h.time <= $4)
-		FROM asset_tags at JOIN assets a ON a.id = at.asset_id AND a.org_id = $1
-		JOIN tags t ON t.id = at.tag_id
-		WHERE at.asset_id = $2 ORDER BY t.alias LIMIT 100`, org, asset, from, to)
+	var ids pq.Int64Array
+	err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(array_agg(x.id ORDER BY x.alias, x.id), '{}') FROM (
+		SELECT DISTINCT t.id, t.alias FROM asset_tags at JOIN assets a ON a.id = at.asset_id AND a.org_id = $1
+		JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = $2 ORDER BY t.alias, t.id LIMIT 100) x`, org, asset).Scan(&ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading the tags of the machine: %w", err)
+	}
+	of := make([]int, len(ids))
+	for i, id := range ids {
+		of[i] = int(id)
+	}
+	hist := history.NewAt(s.DB, s.now)
+	tags, _, err := hist.Tags(ctx, history.Caller{Org: org}, of)
+	if err != nil {
+		return nil, fmt.Errorf("reading the tags of the machine: %w", err)
+	}
+	if to.Sub(from) < time.Millisecond { // an order started this instant
+		to = from.Add(time.Millisecond)
+	}
+	runs, err := hist.Windows(ctx, tags, []history.Window{{From: from, To: to}}, nil)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	out := []ProcessValue{}
-	for rows.Next() {
-		var p ProcessValue
-		var mn, av, mx sql.NullFloat64
-		if err := rows.Scan(&p.TagID, &p.Alias, &p.Unit, &p.Samples, &mn, &av, &mx); err != nil {
-			return nil, err
+	out := make([]ProcessValue, len(tags))
+	for i, t := range tags {
+		b := &runs[i][0]
+		known := reports.Coverage(time.Duration(b.GoodMs)*time.Millisecond, to.Sub(from))
+		p := ProcessValue{TagID: t.ID, Alias: t.Name, Unit: t.Unit, Samples: int(b.Count), Coverage: math.Round(known*1e4) / 1e4}
+		if !t.Text() {
+			p.Min, p.Avg, p.Max = figure(history.Min.Of(b)), figure(history.Average.Of(b)), figure(history.Max.Of(b))
 		}
-		p.Min, p.Avg, p.Max = floatPtr(mn), floatPtr(av), floatPtr(mx)
-		out = append(out, p)
+		out[i] = p
 	}
-	return out, rows.Err()
+	return out, nil
+}
+
+// figure is a number of the history, nil when nothing is known.
+func figure(v float64) *float64 {
+	if math.IsNaN(v) {
+		return nil
+	}
+	return &v
 }
 
 // ActiveOrderOn is the running or paused order of a machine, nil for none:

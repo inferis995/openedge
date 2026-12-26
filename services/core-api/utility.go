@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -11,10 +12,12 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 	"github.com/ralph/industrial-edge-middleware/internal/utility"
 )
 
@@ -72,27 +75,17 @@ func redisCurrent(rc *redis.Client) func(int) (int, int64, bool) {
 // night flow alarm when it is over the threshold (clears it when it is
 // back under): an alarm_events row on the district's net inflow tag, in
 // the ISA-18.2 workflow like every alarm, fanned out (notifications,
-// webhooks, the namespace).
+// webhooks, the namespace). Only the district's last night moves the alarm,
+// and only when at least half of it is known; a night worked out again does not
+// raise a second time the alarm somebody has closed.
 func evaluateNight(ctx context.Context, db *sql.DB, d *utility.District, night time.Time) (handlers.MNFResult, error) {
 	res := handlers.MNFResult{Night: night.Format("2006-01-02"), Action: "none"}
-	nf, ok, err := d.Night(ctx, db, night)
+	nf, err := d.Record(ctx, db, history.New(db), night)
 	if err != nil {
 		return res, err
 	}
-	if !ok {
-		return res, handlers.ErrNoNightData
-	}
-	res.Flow = &nf
-	res.Over = d.Threshold != nil && nf.MNF > *d.Threshold
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO water_mnf (district_id, night, mnf_m3h, mnf_at, avg_m3h, buckets, over, computed_at)
-		VALUES ($1, $2::date, $3, $4, $5, $6, $7, now())
-		ON CONFLICT (district_id, night) DO UPDATE SET mnf_m3h = EXCLUDED.mnf_m3h, mnf_at = EXCLUDED.mnf_at,
-			avg_m3h = EXCLUDED.avg_m3h, buckets = EXCLUDED.buckets, over = EXCLUDED.over, computed_at = now()`,
-		d.ID, res.Night, nf.MNF, nf.At, nf.Avg, nf.Buckets, res.Over); err != nil {
-		return res, fmt.Errorf("storing the night: %w", err)
-	}
-	if d.NetTagID == nil || d.Threshold == nil {
+	res.Flow, res.Over = &nf.NightFlow, nf.Over
+	if !nf.Latest || !nf.Enough() || d.NetTagID == nil || d.Threshold == nil {
 		return res, nil
 	}
 	// The open alarm, if the workflow has not closed it meanwhile.
@@ -106,9 +99,10 @@ func evaluateNight(ctx context.Context, db *sql.DB, d *utility.District, night t
 	now := time.Now()
 	status := ""
 	switch {
+	case res.Over && open == nil && nf.Again:
 	case res.Over && open == nil:
-		msg := fmt.Sprintf("%s: minimum night flow %.2f m³/h over %.2f m³/h (night %s): possible leak",
-			d.Name, nf.MNF, *d.Threshold, res.Night)
+		msg := fmt.Sprintf("%s: portata minima notturna %s m³/h, soglia %s m³/h (notte del %s), possibile perdita",
+			d.Name, reports.FormatNumber(nf.MNF, 2, "it"), reports.FormatNumber(*d.Threshold, 2, "it"), night.Format("02/01/2006"))
 		id, oerr := alarms.OpenEvent(ctx, db, *d.NetTagID, mnfAlarmType, "warning", msg, nf.MNF, now)
 		if oerr != nil {
 			return res, oerr
@@ -124,7 +118,7 @@ func evaluateNight(ctx context.Context, db *sql.DB, d *utility.District, night t
 		}
 		_, _ = db.ExecContext(ctx, `UPDATE water_districts SET alarm_event_id = NULL WHERE id = $1`, d.ID)
 		res.AlarmID, res.Action, status = open, "cleared", "CLEARED"
-		fanOutUtilityAlarm(ctx, db, *open, *d.NetTagID, status, d.Name+": night flow back under the threshold", nf.MNF, now)
+		fanOutUtilityAlarm(ctx, db, *open, *d.NetTagID, status, d.Name+": portata notturna di nuovo sotto la soglia", nf.MNF, now)
 	}
 	return res, nil
 }
@@ -156,11 +150,12 @@ func fanOutTagAlarm(ctx context.Context, db *sql.DB, eventID, tagID int, alarmTy
 	handleAlarmEvent(topic, payload, db)
 }
 
-// runNightFlowJob evaluates, every ten minutes, each district whose night
-// window ended today (in its zone) and has no result yet, skipping the
-// organizations that switched the water module off. Only the active
-// server runs it.
+// runNightFlowJob evaluates, every ten minutes, the last nights of each
+// district that have no figure yet or whose readings have come late,
+// skipping the organizations that switched the water module off. Only the
+// active server runs it.
 func runNightFlowJob(db *sql.DB, node *cluster.Node) {
+	nights := utility.NewNights(db, history.New(db))
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for range tick.C {
@@ -177,27 +172,30 @@ func runNightFlowJob(db *sql.DB, node *cluster.Node) {
 			log.Printf("[WATER] districts: %v", err)
 		}
 		for i := range list {
-			d := &list[i]
-			if off[d.OrgID] {
-				continue
-			}
-			now := time.Now().In(d.Location())
-			_, end := d.NightWindow(now)
-			if now.Before(end) {
-				continue
-			}
-			var done bool
-			_ = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM water_mnf WHERE district_id = $1 AND night = $2::date)`,
-				d.ID, now.Format("2006-01-02")).Scan(&done)
-			if done {
-				continue
-			}
-			if res, err := evaluateNight(ctx, db, d, now); err != nil {
-				log.Printf("[WATER] district %s: %v", d.Name, err)
-			} else if res.Action != "none" {
-				log.Printf("[WATER] district %s: night flow %.2f m³/h, alarm %s", d.Name, res.Flow.MNF, res.Action)
+			if !off[list[i].OrgID] {
+				evaluateNights(ctx, db, nights, &list[i])
 			}
 		}
 		cancel()
+	}
+}
+
+// evaluateNights works out a district's nights that are due.
+func evaluateNights(ctx context.Context, db *sql.DB, nights *utility.Nights, d *utility.District) {
+	due, err := nights.Due(ctx, d)
+	if err != nil {
+		log.Printf("[WATER] district %s: %v", d.Name, err)
+		return
+	}
+	for _, night := range due {
+		res, err := evaluateNight(ctx, db, d, night)
+		switch {
+		case errors.Is(err, utility.ErrNightNotIn), errors.Is(err, utility.ErrNoNightData):
+		case err != nil:
+			nights.Again(d, night)
+			log.Printf("[WATER] district %s, night %s: %v", d.Name, res.Night, err)
+		case res.Action != "none" && res.Action != "kept":
+			log.Printf("[WATER] district %s: night flow %.2f m³/h, alarm %s", d.Name, res.Flow.MNF, res.Action)
+		}
 	}
 }

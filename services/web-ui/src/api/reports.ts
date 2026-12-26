@@ -19,7 +19,7 @@ export const BUILDINGS_SECTIONS: { type: BuildingsSectionType; module: string }[
 ];
 /** The list of an entity's records with their custom fields as columns (docs/modules/CUSTOM_FIELDS.md). */
 export type CustomSectionType = 'custom_records';
-export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType | CustomSectionType;
+export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'alarm_kpi' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType | CustomSectionType;
 export type Aggregate = 'avg' | 'min' | 'max' | 'last' | 'sum' | 'count' | 'delta' | 'integral';
 export type PeriodKind = 'day' | 'week' | 'month' | 'custom';
 export type ReportFormat = 'pdf' | 'xlsx';
@@ -157,18 +157,6 @@ export interface ReportsMeta {
     preset_calendars: Record<string, PresetCalendar>;
     shipped_templates: Record<string, Definition>;
     server_timezone: string;
-}
-
-/** Saves a file the browser received as a blob. */
-export function saveBlob(data: Blob, filename: string) {
-    const url = window.URL.createObjectURL(data);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
 }
 
 /** The file name the server gave in Content-Disposition, or a fallback. */

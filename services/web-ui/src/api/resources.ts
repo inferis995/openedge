@@ -250,11 +250,15 @@ export interface ResourceKpis {
     people: number;
     energy_kwh: number | null;
     energy_source: string;
+    /** The part of the period gone by, 0 to 1, over which the energy is known. */
+    energy_coverage: number | null;
     kwh_per_person: number | null;
     /** % by resource code. */
     utilization: Record<string, number>;
     utilization_mean: number | null;
     availability: Record<string, number>;
+    /** The part of the period gone by, 0 to 1, over which each availability is known. */
+    availability_coverage: Record<string, number>;
     availability_mean: number | null;
 }
 

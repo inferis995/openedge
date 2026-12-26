@@ -59,7 +59,7 @@ export interface GlobalSettings {
     backup_s3_retention_days?: string;
     kpi_target_alarms_per_day?: string;
     kpi_target_open_critical?: string;
-    kpi_target_bad_quality_1h?: string;
+    kpi_target_bad_quality?: string;
     kpi_target_writes_24h_min?: string;
     kpi_target_recipe_loads_24h_min?: string;
     kpi_target_logins_24h_min?: string;
@@ -89,6 +89,8 @@ export interface GlobalSettings {
     influx_flush_interval?: string;
     // Historian data retention
     historian_retention_days?: string;
+    // Longest time between two stored readings, in seconds; absent: 600.
+    historian_max_interval_s?: string;
 }
 
 export interface UpdateSettingsRequest {
@@ -129,6 +131,8 @@ export interface UpdateSettingsRequest {
     // data: the server refuses it (409) without the confirmation.
     historian_retention_days?: number;
     confirm_retention_reduction?: boolean;
+    // For the tags without one of their own; 0: only when the value changes.
+    historian_max_interval_s?: number;
 }
 
 // What the operator edits in the Notifications panel. We keep the shape

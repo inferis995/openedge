@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 )
@@ -134,13 +135,48 @@ func TestMCPToolResultsAreCompactAndErrorsFlagged(t *testing.T) {
 	}
 }
 
+// A result that is too long is shortened to JSON that can still be read, with
+// what was left out.
 func TestMCPOutputCap(t *testing.T) {
 	old := mcpMaxOutputBytes
-	mcpMaxOutputBytes = 20
+	mcpMaxOutputBytes = 1500
 	defer func() { mcpMaxOutputBytes = old }()
-	out := capOutput(strings.Repeat("à", 50))
-	if !strings.Contains(out, "TRUNCATED") || !strings.HasPrefix(out, strings.Repeat("à", 10)) {
-		t.Fatalf("cut at a rune boundary with a note: %q", out)
+
+	rows := make([]map[string]int, 1000)
+	for i := range rows {
+		rows[i] = map[string]int{"id": i}
+	}
+	list, _ := json.Marshal(map[string]interface{}{"total": 1000, "items": rows})
+	series, _ := json.Marshal(map[string]interface{}{"series": []interface{}{
+		map[string]interface{}{"tag_id": 1, "rows": rows}, map[string]interface{}{"tag_id": 2, "rows": rows}}})
+	for name, in := range map[string]string{"list": string(list), "series": string(series), "text": strings.Repeat("à", 5000)} {
+		out := capOutput(in)
+		var got struct {
+			Truncated cutNote
+			Result    interface{}
+		}
+		if err := json.Unmarshal([]byte(out), &got); err != nil || len(out) > mcpMaxOutputBytes || !utf8.ValidString(out) || got.Truncated.Note == "" {
+			t.Fatalf("%s: %v, %d bytes: %s", name, err, len(out), out)
+		}
+		switch name {
+		case "list":
+			r := got.Result.(map[string]interface{})
+			if n := len(r["items"].([]interface{})); r["total"] != 1000.0 || n < 20 || got.Truncated.Lists[0] != (cutList{"$.items", n, 1000}) {
+				t.Errorf("list: %s", out)
+			}
+		case "series":
+			r := got.Result.(map[string]interface{})["series"].([]interface{})
+			if len(r) != 2 || len(got.Truncated.Lists) != 2 || got.Truncated.Lists[1].Path != "$.series[1].rows" {
+				t.Errorf("each series keeps its first rows: %s", out)
+			}
+		case "text":
+			if !strings.HasPrefix(got.Result.(string), strings.Repeat("à", 100)) {
+				t.Errorf("text: %s", out)
+			}
+		}
+	}
+	if got := capOutput(`{"a": 1}`); got != `{"a": 1}` {
+		t.Errorf("a short answer is touched: %s", got)
 	}
 }
 

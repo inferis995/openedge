@@ -378,7 +378,7 @@ func MigrateMES(ctx context.Context, db Execer) {
 	// Downtime nobody justified is a loss of its own in the OEE loss tree.
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO oee_loss_categories (code, loss_pillar, display_label, color)
-		VALUES ('unjustified_stop', 'availability', 'Fermi non giustificati', '#64748b')
+		VALUES ('unjustified_stop', 'availability', 'Fermi non giustificati', '#8A9598')
 		ON CONFLICT (code) DO NOTHING`); err != nil {
 		log.Printf("Warning: MES loss category: %v", err)
 	}

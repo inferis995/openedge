@@ -115,7 +115,7 @@ func cell(s string) reports.Cell { return reports.Cell{Text: s} }
 
 func numCell(v *float64, dec int, lang string) reports.Cell {
 	if v == nil {
-		return reports.Cell{Text: "—"}
+		return reports.Cell{Text: "–"}
 	}
 	x := *v
 	return reports.Cell{Text: reports.FormatNumber(x, dec, lang), Num: &x, Decimals: dec}
@@ -123,7 +123,7 @@ func numCell(v *float64, dec int, lang string) reports.Cell {
 
 func pct(v *float64, lang string) string {
 	if v == nil {
-		return "—"
+		return "–"
 	}
 	return reports.FormatNumber(*v, 1, lang) + " %"
 }
@@ -143,7 +143,7 @@ func valueName(v string, m *int, env *reports.SectionEnv) string {
 		s = env.Word("Non valutata", "Not assessed")
 	}
 	if m != nil {
-		s += fmt.Sprintf(" · M%d", *m)
+		s += fmt.Sprintf(", M%d", *m)
 	}
 	return s
 }
@@ -263,7 +263,7 @@ func init() {
 		return reports.Section{Type: typ, Title: title, Params: raw}
 	}
 	reports.RegisterTemplate(TemplateExecutive, &reports.Definition{
-		Title: "Assessment di sicurezza OT — sintesi", Language: "it", Vertical: modules.Assessment,
+		Title: "Assessment di sicurezza OT, sintesi", Language: "it", Vertical: modules.Assessment,
 		Header: reports.Header{ShowOrganization: true, ShowLogo: true, HidePeriod: true},
 		Sections: []reports.Section{
 			sec(SectionOverview, "Perimetro e metodo", Params{Brief: true}),
@@ -277,7 +277,7 @@ func init() {
 		},
 	})
 	reports.RegisterTemplate(TemplateTechnical, &reports.Definition{
-		Title: "Assessment di sicurezza OT — rapporto tecnico", Language: "it", Vertical: modules.Assessment,
+		Title: "Assessment di sicurezza OT, rapporto tecnico", Language: "it", Vertical: modules.Assessment,
 		Header: reports.Header{ShowOrganization: true, ShowLogo: true, HidePeriod: true},
 		Sections: []reports.Section{
 			sec(SectionOverview, "Perimetro", Params{}),
@@ -289,8 +289,8 @@ func init() {
 			sec(SectionGaps, "Carenze", Params{}),
 			sec(SectionRoadmap, "Piano di rientro", Params{}),
 			sec(SectionDelta, "Rispetto al precedente", Params{}),
-			sec(SectionAnswers, "Allegato A — Risposte", Params{}),
-			sec(SectionEvidence, "Allegato B — Evidenze", Params{}),
+			sec(SectionAnswers, "Allegato A: risposte", Params{}),
+			sec(SectionEvidence, "Allegato B: evidenze", Params{}),
 		},
 	})
 }
@@ -312,7 +312,7 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 		b.Title = env.Word("Perimetro", "Scope")
 	}
 	rows := [][]string{
-		{env.Word("Assessment", "Assessment"), a.Number + " — " + a.Title},
+		{env.Word("Assessment", "Assessment"), a.Number + ", " + a.Title},
 		{env.Word("Organizzazione", "Organization"), a.Organization},
 		{env.Word("Stato", "Status"), statusName(a.Status, env)},
 		{env.Word("Responsabile", "Lead assessor"), a.Lead},
@@ -329,7 +329,7 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 	for _, f := range d.fws {
 		x := f.Name.In(d.lang) + " (" + f.Version + ")"
 		if f.EntityType != "" {
-			x += " — " + entityName(f.EntityType, d.lang)
+			x += ", " + entityName(f.EntityType, d.lang)
 		}
 		fw = append(fw, x)
 	}
@@ -338,7 +338,7 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 		rows = append(rows, []string{env.Word("Assessment precedente", "Previous assessment"), a.PreviousNumber})
 	}
 	if a.FrozenAt != nil {
-		rows = append(rows, []string{env.Word("Congelato", "Frozen"), a.FrozenAt.UTC().Format("2006-01-02 15:04 UTC") + " — " + a.FrozenBy})
+		rows = append(rows, []string{env.Word("Congelato", "Frozen"), a.FrozenAt.UTC().Format("2006-01-02 15:04 UTC") + ", " + a.FrozenBy})
 	}
 	if a.Approval != nil {
 		x := a.Approval.Name
@@ -351,7 +351,7 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 			x = env.Word("Approvato da ", "Approved by ") + x
 		}
 		if a.Approval.Note != "" {
-			x += " — " + a.Approval.Note
+			x += ": " + a.Approval.Note
 		}
 		rows = append(rows, []string{env.Word("Approvazione", "Sign-off"), x})
 	}
@@ -489,7 +489,7 @@ func renderSummary(_ context.Context, env *reports.SectionEnv, d *reportData, _ 
 		}
 	}
 	tile := func(label string, v *float64, dec int, unit string) reports.TileValue {
-		t := reports.TileValue{Label: label, Value: "—", Unit: unit, Decimals: dec}
+		t := reports.TileValue{Label: label, Value: "–", Unit: unit, Decimals: dec}
 		if v != nil {
 			x := *v
 			t.Num, t.Value = &x, reports.FormatNumber(x, dec, d.lang)
@@ -716,7 +716,7 @@ func renderSL(_ context.Context, env *reports.SectionEnv, d *reportData, _ Param
 	sameTarget := true
 	for zi := range zoneFw.Zones {
 		z := &zoneFw.Zones[zi]
-		t := reports.Table{Caption: fmt.Sprintf("%s — SL-T %d", z.Name, z.SLT), Columns: []string{env.Word("Requisito fondamentale", "Foundational requirement"),
+		t := reports.Table{Caption: fmt.Sprintf("%s, SL-T %d", z.Name, z.SLT), Columns: []string{env.Word("Requisito fondamentale", "Foundational requirement"),
 			"SL-T", "SL-A", env.Word("Conformità %", "Compliance %"), env.Word("Valutate", "Assessed")}}
 		s := reports.ChartSeries{Name: "SL-A " + z.Name}
 		for fri := range z.FRs {
@@ -761,7 +761,7 @@ func gapTable(env *reports.SectionEnv, gaps []Gap, lang string, withRemediation 
 		row := []reports.Cell{cell(strconv.Itoa(i + 1)), cell(ref), cell(g.Text.In(lang)), cell(valueName(g.Value, g.Maturity, env)),
 			cell(reports.FormatNumber(g.Risk, 1, lang) + " " + levelName(g.Level, env))}
 		if withRemediation {
-			row = append(row, cell(g.Remediation.In(lang)), cell(className(g.Effort, env)+" · "+reports.FormatNumber(g.EffortDays, 1, lang)+env.Word(" gg", " d")))
+			row = append(row, cell(g.Remediation.In(lang)), cell(className(g.Effort, env)+", "+reports.FormatNumber(g.EffortDays, 1, lang)+env.Word(" gg", " d")))
 		}
 		t.Rows = append(t.Rows, row)
 	}
@@ -817,7 +817,7 @@ func renderRoadmap(_ context.Context, env *reports.SectionEnv, d *reportData, p 
 			g := &gs[gi]
 			ref := g.QuestionID
 			if g.Zone != "" {
-				ref += " · " + g.Zone
+				ref += ", " + g.Zone
 			}
 			x.Rows = append(x.Rows, []reports.Cell{cell(ref), cell(g.Remediation.In(d.lang)), cell(reports.FormatNumber(g.Risk, 1, d.lang)), cell(className(g.Cost, env))})
 		}
@@ -864,7 +864,7 @@ func renderDelta(ctx context.Context, env *reports.SectionEnv, d *reportData, _ 
 			}
 			ref := x.QuestionID
 			if x.Zone != "" {
-				ref += " · " + x.Zone
+				ref += ", " + x.Zone
 			}
 			t.Rows = append(t.Rows, []reports.Cell{cell(ref), cell(x.Text.In(d.lang)), cell(x.Before), cell(x.After)})
 		}
@@ -915,7 +915,7 @@ func renderMethod(_ context.Context, env *reports.SectionEnv, d *reportData, p P
 }
 
 func renderAnswers(_ context.Context, env *reports.SectionEnv, d *reportData, _ Params) (reports.Block, error) {
-	b := reports.Block{Title: env.Word("Allegato — Tutte le risposte", "Annex — All answers")}
+	b := reports.Block{Title: env.Word("Allegato: tutte le risposte", "Annex: all answers")}
 	for _, f := range d.fws {
 		t := reports.Table{Caption: f.Name.In(d.lang), Text: true, Wrap: true, Columns: []string{env.Word("Rif.", "Ref."), env.Word("Domanda", "Question"),
 			env.Word("Risposta", "Answer"), env.Word("Note", "Notes"), env.Word("Evid.", "Evid.")}}
@@ -923,7 +923,7 @@ func renderAnswers(_ context.Context, env *reports.SectionEnv, d *reportData, _ 
 			a := d.answers[AnswerKey(f.Key, it.Q.ID, it.ZoneID())]
 			ref := it.Q.ID + "\n" + refsText(it.Q.Refs, d.lang)
 			if it.Zone != nil {
-				ref = it.Q.ID + " · " + it.Zone.Name + "\n" + refsText(it.Q.Refs, d.lang)
+				ref = it.Q.ID + ", " + it.Zone.Name + "\n" + refsText(it.Q.Refs, d.lang)
 			}
 			val, notes, ev := valueName("", nil, env), "", ""
 			if a != nil {
@@ -950,7 +950,7 @@ func renderAnswers(_ context.Context, env *reports.SectionEnv, d *reportData, _ 
 }
 
 func renderEvidence(ctx context.Context, env *reports.SectionEnv, d *reportData, _ Params) (reports.Block, error) {
-	b := reports.Block{Title: env.Word("Allegato — Evidenze", "Annex — Evidence")}
+	b := reports.Block{Title: env.Word("Allegato: evidenze", "Annex: evidence")}
 	list, err := (&Store{DB: env.DB}).ListEvidence(ctx, env.OrgID, d.a.ID)
 	if err != nil {
 		return b, err
@@ -975,7 +975,7 @@ func renderEvidence(ctx context.Context, env *reports.SectionEnv, d *reportData,
 			q = env.Word("(assessment)", "(assessment)")
 		}
 		if zn := zone[e.ZoneID]; zn != "" {
-			q += " · " + zn
+			q += ", " + zn
 		}
 		t.Rows = append(t.Rows, []reports.Cell{cell(e.Filename), cell(q), cell(reports.FormatNumber(float64(e.Size)/1024, 0, d.lang) + " KB"),
 			cell(e.SHA256), cell(e.UploadedBy + " " + e.UploadedAt.Format("2006-01-02"))})

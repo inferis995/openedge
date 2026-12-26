@@ -1,6 +1,56 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+const STATUS_HEAD = /^(stato|status|state)$/i
+const NOTHING = /^[\s–—-]*$/
+
+/** The text of a column header that is there to be seen: "Actions" kept for a screen reader alone is no label. */
+function headLabel(th: Element): string {
+    const text = (th.textContent || "").trim()
+    return th.querySelector(".sr-only")?.textContent?.trim() === text ? "" : text
+}
+
+/** A single small button, a row's menu or its bin, that fits beside the title. */
+function oneIcon(cell: Element): boolean {
+    const buttons = cell.querySelectorAll("button,a[href],input,select")
+    return buttons.length === 1 && !(cell.textContent || "").trim() && buttons[0].querySelector("svg") !== null
+}
+
+/**
+ * What a cell is in the card its row becomes on a phone: the title of the card
+ * (the first column), its state (beside the title), the checkbox or arrow in
+ * front of it, the menu after it, or a value that is missing and need not take
+ * a line.
+ */
+function stampRow(row: Element, heads: string[]) {
+    const cells = Array.from(row.children) as HTMLElement[]
+    // One sentence across the table, or a heading between groups of rows.
+    const spans = cells.some(cell => cell.hasAttribute("colspan"))
+    let title: HTMLElement | undefined
+    let state: HTMLElement | undefined
+    cells.forEach((cell, i) => {
+        // An empty label is the signal for "no prefix": checkbox and
+        // action columns have no header text and want none shown.
+        const label = heads[i] ?? ""
+        cell.setAttribute("data-label", label)
+        if (cell.className.includes("max-sm:hidden")) return
+        const text = cell.textContent || ""
+        let part = ""
+        if (spans) part = ""
+        else if (!label) {
+            if (!text.trim() && !cell.querySelector("button,a,input,select,svg,img,canvas,[style]")) part = "empty"
+            else part = !title && cell.querySelector("button,input") ? "select" : oneIcon(cell) ? "menu" : ""
+        }
+        else if (NOTHING.test(text) && (text.trim() !== "" || cell.childElementCount === 0)) part = "empty"
+        else if (!state && STATUS_HEAD.test(label)) { part = "state"; state = cell }
+        else if (!title) { part = "title"; title = cell }
+        if (part) cell.setAttribute("data-card", part)
+        else cell.removeAttribute("data-card")
+    })
+    // A state with no title beside it is a value like the others.
+    if (!title) state?.removeAttribute("data-card")
+}
+
 /**
  * A table that becomes a list of cards on a phone.
  *
@@ -8,12 +58,12 @@ import { cn } from "@/lib/utils"
  * scrolled sideways, which is technically fine and unusable in practice: you
  * see the first two columns of each row and have to drag to read the rest.
  *
- * Each cell is stamped with the text of its column header, and CSS below sm
- * turns every row into a card of label/value pairs. The stamping is done from
- * the DOM rather than through a column-definition API because that way all
- * twenty-one existing tables get it without being rewritten — and a table
- * whose header changes stays correct without anyone remembering to update a
- * parallel list.
+ * Each cell is stamped with the text of its column header and with its part in
+ * the card, and CSS below sm turns every row into a card: a title, its state,
+ * and label/value pairs. The stamping is done from the DOM rather than through
+ * a column-definition API because that way every table gets it without being
+ * rewritten, and a table whose header changes stays correct without anyone
+ * remembering to update a parallel list.
  */
 const Table = React.forwardRef<
     HTMLTableElement,
@@ -25,23 +75,26 @@ const Table = React.forwardRef<
         const table = inner.current
         if (!table) return
 
-        const stamp = () => {
+        const stamp = (rows?: Set<Element>) => {
             const heads = Array.from(table.querySelectorAll("thead th"))
-                .map(th => (th.textContent || "").trim())
-            table.querySelectorAll("tbody tr").forEach(row => {
-                Array.from(row.children).forEach((cell, i) => {
-                    // An empty label is the signal for "no prefix": checkbox and
-                    // action columns have no header text and want none shown.
-                    cell.setAttribute("data-label", heads[i] ?? "")
-                })
-            })
+                .map(headLabel)
+            ;(rows ?? table.querySelectorAll("tbody tr")).forEach(row => stampRow(row, heads))
         }
         stamp()
 
         // Rows arrive after the first render, and change on every filter,
-        // sort and page. Restamping on mutation keeps the labels honest.
-        const observer = new MutationObserver(stamp)
-        observer.observe(table, { childList: true, subtree: true })
+        // sort and page; a value may arrive where there was none. Restamping
+        // on mutation keeps the cards honest, and only the rows that changed.
+        const observer = new MutationObserver(records => {
+            const rows = new Set<Element>()
+            for (const { target } of records) {
+                const row = (target instanceof Element ? target : target.parentElement)?.closest("tbody tr")
+                if (!row) return stamp()
+                rows.add(row)
+            }
+            stamp(rows)
+        })
+        observer.observe(table, { childList: true, characterData: true, subtree: true })
         return () => observer.disconnect()
     })
 
@@ -65,7 +118,7 @@ const TableHeader = React.forwardRef<
     HTMLTableSectionElement,
     React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-    <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />
+    <thead ref={ref} className={cn("[&_tr]:border-b [&_tr]:bg-muted/70 [&_tr]:hover:bg-muted/70", className)} {...props} />
 ))
 TableHeader.displayName = "TableHeader"
 
@@ -103,7 +156,7 @@ const TableRow = React.forwardRef<
     <tr
         ref={ref}
         className={cn(
-            "border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+            "border-b hover:bg-muted/60 data-[state=selected]:bg-primary/8",
             className
         )}
         {...props}
@@ -118,7 +171,7 @@ const TableHead = React.forwardRef<
     <th
         ref={ref}
         className={cn(
-            "h-10 px-4 text-left align-middle text-xs font-medium text-muted-foreground has-[[role=checkbox]]:pr-0",
+            "h-9 px-3 text-left align-middle text-xs font-semibold text-muted-foreground first:pl-4 last:pr-4 has-[[role=checkbox]]:pr-0",
             className
         )}
         {...props}
@@ -132,7 +185,7 @@ const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
     <td
         ref={ref}
-        className={cn("px-4 py-3 align-middle has-[[role=checkbox]]:pr-0", className)}
+        className={cn("px-3 py-2.5 align-middle first:pl-4 last:pr-4 has-[[role=checkbox]]:pr-0", className)}
         {...props}
     />
 ))

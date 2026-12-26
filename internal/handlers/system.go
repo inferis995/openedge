@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -171,11 +174,11 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 		fail("gateways", err)
 		return
 	}
-	if err := each(`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.created_at
+	if err := each(`SELECT `+tagColumns+`
 		FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
 		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY t.id`, func(r *sql.Rows) error {
 		var t models.Tag
-		err := r.Scan(&t.ID, &t.GatewayID, &t.Code, &t.Alias, &t.DataType, &t.Historize, &t.HistorizeDeadband, &t.CreatedAt)
+		err := scanTag(r, &t)
 		config.Tags = append(config.Tags, t)
 		return err
 	}); err != nil {
@@ -302,6 +305,9 @@ type UpdateSettingsRequest struct {
 	// with 409 until ConfirmRetentionReduction says somebody meant it.
 	HistorianRetentionDays    *int `json:"historian_retention_days"`
 	ConfirmRetentionReduction bool `json:"confirm_retention_reduction"`
+	// Seconds after which a value that does not change is stored all the same,
+	// for the tags that have no longest interval of their own. 0: never.
+	HistorianMaxIntervalS *int `json:"historian_max_interval_s"`
 	// Ignored. The System page used to send it with every save, and it cut the
 	// history to that many days; a page still open in a browser keeps sending
 	// it (internal/db/retention.go).
@@ -375,7 +381,7 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if !h.updateRetention(c, &req) {
+	if !h.updateHistorian(c, &req) {
 		return
 	}
 
@@ -635,6 +641,30 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Settings updated successfully"})
 }
 
+// updateHistorian applies what the request says of the whole process history.
+// false means the response has been written.
+func (h *SystemHandler) updateHistorian(c *gin.Context, req *UpdateSettingsRequest) bool {
+	longest := req.HistorianMaxIntervalS
+	if longest != nil && (*longest < 0 || *longest > models.MaxHistorizeMaxIntervalS) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": fmt.Sprintf("historian_max_interval_s must be between 0 and %d", models.MaxHistorizeMaxIntervalS),
+		})
+		return false
+	}
+	if !h.updateRetention(c, req) {
+		return false
+	}
+	if longest == nil {
+		return true
+	}
+	if err := h.upsertSetting("historian_max_interval_s", strconv.Itoa(*longest)); err != nil {
+		log.Printf("[SETTINGS] historian_max_interval_s: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update historian_max_interval_s"})
+		return false
+	}
+	return true
+}
+
 // updateRetention applies historian_retention_days when the request carries
 // it. false means the response has been written.
 func (h *SystemHandler) updateRetention(c *gin.Context, req *UpdateSettingsRequest) bool {
@@ -693,12 +723,12 @@ func (h *SystemHandler) GetMetrics(c *gin.Context) {
 	c.JSON(http.StatusOK, metrics)
 }
 
-// RepublishRetained handles POST /api/system/mqtt/republish-retained.
-// One-shot backfill, not a new path: it publishes each tag's last known
-// value (the last real sample in history) as a RETAINED message on the tag's
-// Unified Namespace topic, with the platform's payload. After this call the
-// broker holds one retained message per tag and the drivers' retained
-// publishes keep it fresh on every device window. Admin-only, explicit.
+// RepublishRetained handles POST /api/system/mqtt/republish-retained: it
+// publishes the last reading each tag has in the history as a retained message
+// on the tag's Unified Namespace topic, with its own time and quality. Of a
+// tag that has gone bad since, that is its last usable value, bad since then.
+// The drivers' retained publishes keep the topics fresh from there on.
+// Admin-only, explicit.
 func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 	var req struct {
 		OrgID int `json:"org_id"`
@@ -708,98 +738,95 @@ func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT broker not connected"})
 		return
 	}
+	ctx := c.Request.Context()
+	orgs, err := h.republishable(ctx, req.OrgID)
+	if err != nil {
+		slog.Error("republishing: listing the tags", "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list tags"})
+		return
+	}
+	var r republished
+	for org, tags := range orgs {
+		topics, err := uns.OrgTopics(ctx, h.db, org)
+		if err != nil {
+			slog.Error("republishing: the topics of an organization", "org", org, "error", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "reading the tags failed part way: run it again"})
+			return
+		}
+		for part := range slices.Chunk(tags, 1000) {
+			if err := h.republish(ctx, org, part, topics, &r); err != nil {
+				slog.Error("republishing: the last readings", "org", org, "error", err)
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "reading the tags failed part way: run it again"})
+				return
+			}
+		}
+	}
+	slog.Info("last readings republished", "published", r.Published, "skipped", r.Skipped, "failed", r.Failed)
+	c.JSON(http.StatusOK, r)
+}
 
-	query := `SELECT t.id, t.alias, s.org_id, o.name, st.name, a.name, g.name, g.id
+// republished is how it went.
+type republished struct {
+	Published int      `json:"published"`
+	Skipped   int      `json:"skipped"` // no reading yet, or no topic
+	Failed    int      `json:"failed"`
+	Errors    []string `json:"errors"` // the first few
+}
+
+// republishable lists the tags by organization; org 0 is all of them.
+func (h *SystemHandler) republishable(ctx context.Context, org int) (map[int][]int64, error) {
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT st.org_id, t.id
 		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites st ON st.id = a.site_id
-		JOIN organizations o ON o.id = st.org_id`
-	var rows *sql.Rows
-	var err error
-	if req.OrgID > 0 {
-		query += ` WHERE o.id = $1`
-		rows, err = h.db.QueryContext(c.Request.Context(), query, req.OrgID)
-	} else {
-		rows, err = h.db.QueryContext(c.Request.Context(), query)
-	}
+		WHERE $1 = 0 OR st.org_id = $1
+		ORDER BY t.id`, org)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list tags"})
-		return
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-
-	published, skipped, failed := 0, 0, 0
-	var firstErrs []string
-	orgTopics := map[int]map[int]string{}
+	out := map[int][]int64{}
 	for rows.Next() {
-		var tagID, orgID, gwID int
-		var alias, orgName, siteName, areaName, gwName string
-		if err := rows.Scan(&tagID, &alias, &orgID, &orgName, &siteName, &areaName, &gwName, &gwID); err != nil {
+		var id int
+		var tag int64
+		if err := rows.Scan(&id, &tag); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], tag)
+	}
+	return out, rows.Err()
+}
+
+func (h *SystemHandler) republish(ctx context.Context, org int, tags []int64, topics map[int]string, r *republished) error {
+	last, err := lastReadings(ctx, h.db, tags)
+	if err != nil {
+		return err
+	}
+	for _, t := range tags {
+		tag := int(t)
+		reading, ok := last[tag]
+		topic := topics[tag]
+		if !ok || topic == "" || reading.Value == nil {
+			r.Skipped++
 			continue
 		}
-		// Last known value: the last REAL sample in history (value NOT NULL).
-		// tag_shadow is not trusted here — it can hold a placeholder zero
-		// written by an earlier backfill over an offline stretch, while the
-		// sweep's offline markers are NULL by design. History is the source
-		// of truth; a tag with no real sample yet is skipped, never invented.
-		var hval sql.NullString
-		var htime time.Time
-		herr := h.db.QueryRowContext(c.Request.Context(),
-			`SELECT value::text, time FROM tag_history
-			 WHERE tag_id = $1 AND value IS NOT NULL
-			 ORDER BY time DESC LIMIT 1`, tagID).Scan(&hval, &htime)
-		if herr != nil || !hval.Valid {
-			skipped++
-			continue
+		payload, err := json.Marshal(models.TagPayload{
+			TagID: tag, OrgID: org, Value: reading.Value, Timestamp: reading.At.UnixMilli(), Quality: reading.Quality,
+			EUScaled: true, // the history is in engineering units
+		})
+		if err == nil {
+			err = h.mqttClient.PublishWithQoS(topic, string(payload), 1, true)
 		}
-		var v interface{}
-		if uerr := json.Unmarshal([]byte(hval.String), &v); uerr != nil {
-			v = hval.String
-		}
-		shadow := TagShadowResponse{TagID: tagID, Value: v,
-			Ts: htime.UnixMilli(), Quality: 0, Source: "history"}
-		ApplyStaleAging(c.Request.Context(), h.db, gwID, &shadow)
-		payload := models.TagPayload{
-			TagID:     tagID,
-			OrgID:     orgID,
-			Value:     shadow.Value,
-			Timestamp: shadow.Ts,
-			Quality:   shadow.Quality,
-		}
-		payloadBytes, err := json.Marshal(payload)
 		if err != nil {
-			skipped++
-			continue
-		}
-		byTag, ok := orgTopics[orgID]
-		if !ok {
-			byTag, err = uns.OrgTopics(c.Request.Context(), h.db, orgID)
-			if err != nil {
-				byTag = map[int]string{}
-			}
-			orgTopics[orgID] = byTag
-		}
-		topic := byTag[tagID]
-		if topic == "" {
-			skipped++
-			continue
-		}
-		if err := h.mqttClient.PublishWithQoS(topic, string(payloadBytes), 1, true); err != nil {
-			failed++
-			if len(firstErrs) < 5 {
-				firstErrs = append(firstErrs, fmt.Sprintf("tag %d: %v", tagID, err))
+			r.Failed++
+			if len(r.Errors) < 5 {
+				r.Errors = append(r.Errors, fmt.Sprintf("tag %d: %v", tag, err))
 			}
 			continue
 		}
-		published++
+		r.Published++
 	}
-	if err := rows.Err(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "reading the tags failed part way: run it again"})
-		return
-	}
-	log.Printf("[SYSTEM] republish-retained: published=%d skipped=%d failed=%d", published, skipped, failed)
-	c.JSON(http.StatusOK, gin.H{
-		"published": published, "skipped": skipped, "failed": failed, "errors": firstErrs,
-	})
+	return nil
 }

@@ -20,7 +20,7 @@ export function templateLayout(id: SynopticTemplateId): SynopticWidget[] {
         label = '', config: SynopticWidget['config'] = {}): SynopticWidget =>
         ({ id: `tpl-${Date.now().toString(36)}-${n++}`, type, x, y, w: width, h: height, tagId: null, label, config });
 
-    const title = (text: string) => w('label', 40, 24, 600, 44, text, { fontSize: 26, color: '#e2e8f0' });
+    const title = (text: string) => w('label', 40, 24, 600, 44, text, { fontSize: 28, bold: true, textAlign: 'left' });
     const clock = () => w('clock', 1110, 24, 130, 56);
 
     switch (id) {

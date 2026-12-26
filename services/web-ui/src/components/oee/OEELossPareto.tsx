@@ -1,210 +1,125 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Loader2, AlertCircle, Wrench, Activity, Gauge } from 'lucide-react';
+import { oeeApi, type OEELossTree, type OEEReliability } from '@/api/dashboard';
+import { BarChart3 } from '@/components/icons';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { RangeBar } from '@/components/ui/range-bar';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { KpiGrid, KpiTile } from '@/components/verticals/kit';
+import { formatMinutes, formatNumber, formatPercent, MISSING, OEE_PERIODS, type OEEPeriodName } from '@/lib/oee';
+import { cn } from '@/lib/utils';
+import { PlantClock } from './AnalysisBar';
 
-import { oeeApi } from '@/api/dashboard';
-import i18n from '@/i18n';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-
-// OEELossPareto — il "Pareto delle cause di perdita". Mostra le 6 Big
-// Losses (ISO 22400-2) ordinate per durata totale decrescente, con barra
-// percentuale e count eventi. Sotto: MTBF / MTTR cards.
-//
-// Popolato automaticamente dal cron worker (PopulateLossEvents):
-// allarmi critical chiusi → breakdown, maintenance setup → setup.
-// Niente data entry operatore — il caporeparto vede solo il risultato.
-
-interface Props {
-    profileId: number;
-    profileName: string;
-}
-
-type Range = '24h' | '7d' | '30d';
-
-// label = i18n key, resolved with t() at render.
-const RANGE_CFG: Record<Range, { hours: number; label: string }> = {
-    '24h': { hours: 24,      label: 'oee.range_24h' },
-    '7d':  { hours: 24 * 7,  label: 'oee.range_7d' },
-    '30d': { hours: 24 * 30, label: 'oee.range_30d' },
-};
-
-const formatMinutes = (m: number): string => {
-    if (m < 60) return `${m.toFixed(0)} min`;
-    if (m < 1440) return `${(m / 60).toFixed(1)} h`;
-    return `${(m / 1440).toFixed(1)} ${i18n.t('oee.unit_days_short')}`;
-};
-
-// Window computed at fetch time (inside queryFn): reading the clock during render is impure.
-const windowEndingNow = (hours: number): { from: string; to: string } => {
-    const now = Date.now();
-    return {
-        from: new Date(now - hours * 3600_000).toISOString(),
-        to: new Date(now).toISOString(),
-    };
-};
-
-const pillarBadge = (pillar: string): string => {
-    if (pillar === 'availability') return 'bg-status-info/10 text-status-info';
-    if (pillar === 'performance')  return 'bg-status-warning/10 text-status-warning';
-    return 'bg-purple-500/10 text-purple-500';
-};
-
-export const OEELossPareto = ({ profileId, profileName }: Props) => {
+/** Where the time of a line went, the largest loss first, and how often it breaks down. */
+export function OEELossPareto({ line, period }: { line: number; period: OEEPeriodName }) {
     const { t } = useTranslation();
-    const [range, setRange] = useState<Range>('7d');
-    const cfg = RANGE_CFG[range];
-
-    const { data: lossData, isLoading } = useQuery({
-        queryKey: ['oee-loss-tree', profileId, range],
-        queryFn: () => {
-            const { from, to } = windowEndingNow(cfg.hours);
-            return oeeApi.lossTree({ profile_id: profileId, from, to });
-        },
+    const { from } = OEE_PERIODS[period];
+    const losses = useQuery({
+        queryKey: ['oee-loss-tree', line, period],
+        queryFn: ({ signal }) => oeeApi.lossTree({ profile_id: line, from }, signal),
+        placeholderData: keepPreviousData,
     });
-
-    const { data: reliab } = useQuery({
-        queryKey: ['oee-reliability', profileId, range],
-        queryFn: () => {
-            const { from, to } = windowEndingNow(cfg.hours);
-            return oeeApi.reliability(profileId, from, to);
-        },
+    const reliability = useQuery({
+        queryKey: ['oee-reliability', line, period],
+        queryFn: ({ signal }) => oeeApi.reliability(line, { from }, signal),
+        placeholderData: keepPreviousData,
     });
-
+    if (losses.isPending || reliability.isPending) return <PageSkeleton variant="table" rows={5} />;
+    const failed = losses.error ?? reliability.error;
+    if (failed && (!losses.data || !reliability.data)) {
+        return <ErrorState title={t('oee.losses_error')} error={failed} onRetry={() => { void losses.refetch(); void reliability.refetch(); }} />;
+    }
+    if (!losses.data || !reliability.data) return null;
     return (
-        <div className="space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-                <div>
-                    <h3 className="text-base font-semibold">{profileName}</h3>
-                    <p className="text-xs text-muted-foreground">
-                        {t('oee.pareto_subtitle')}
-                    </p>
-                </div>
-                <div className="flex items-center gap-1">
-                    {(Object.keys(RANGE_CFG) as Range[]).map((r) => (
-                        <Button
-                            key={r}
-                            size="sm"
-                            variant={r === range ? 'default' : 'outline'}
-                            onClick={() => setRange(r)}
-                            className="h-9 sm:h-7 px-2 text-xs"
-                        >
-                            {t(RANGE_CFG[r].label)}
-                        </Button>
-                    ))}
-                </div>
-            </div>
-
-            {/* MTBF / MTTR cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-xs text-muted-foreground flex items-center gap-2">
-                            <Activity size={12} /> MTBF
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-3xl font-bold tracking-tight">
-                            {reliab && reliab.mtbf_hours > 0 ? reliab.mtbf_hours.toFixed(1) : '—'}
-                            <span className="text-base text-muted-foreground ml-1">h</span>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                            {t('oee.mtbf_desc')}
-                        </p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-xs text-muted-foreground flex items-center gap-2">
-                            <Wrench size={12} /> MTTR
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-3xl font-bold tracking-tight">
-                            {reliab && reliab.mttr_minutes > 0 ? formatMinutes(reliab.mttr_minutes) : '—'}
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                            {t('oee.mttr_desc')}
-                        </p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-xs text-muted-foreground flex items-center gap-2">
-                            <AlertCircle size={12} /> {t('oee.breakdowns')}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-3xl font-bold tracking-tight">
-                            {reliab?.breakdown_count ?? 0}
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                            {t('oee.breakdowns_desc')}
-                        </p>
-                    </CardContent>
-                </Card>
-            </div>
-
-            {/* Pareto chart */}
-            <Card>
-                <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-                    <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                        <Gauge size={14} /> {t('oee.pareto_title')}
-                    </CardTitle>
-                    {lossData && lossData.total_minutes > 0 && (
-                        <Badge variant="outline" className="text-xs">
-                            {t('oee.total', { value: formatMinutes(lossData.total_minutes) })}
-                        </Badge>
-                    )}
-                </CardHeader>
-                <CardContent>
-                    {isLoading ? (
-                        <div className="flex items-center justify-center h-48 text-muted-foreground">
-                            <Loader2 className="animate-spin" /> &nbsp; {t('common.loading')}
-                        </div>
-                    ) : !lossData || lossData.total_minutes === 0 ? (
-                        <div className="py-12 text-center text-sm text-muted-foreground">
-                            {t('oee.pareto_empty')}
-                            <p className="text-xs mt-2">
-                                {t('oee.pareto_empty_hint')}
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="space-y-2">
-                            {lossData.categories.map((c) => (
-                                <div key={c.category_id} className="space-y-1">
-                                    <div className="flex items-center justify-between text-xs">
-                                        <div className="flex items-center gap-2 min-w-0">
-                                            <Badge className={`text-[10px] ${pillarBadge(c.pillar)} border-none`}>
-                                                {t(`oee.pillar_${c.pillar}`, { defaultValue: c.pillar })}
-                                            </Badge>
-                                            <span className="font-medium truncate">{c.display_label}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-mono whitespace-nowrap">
-                                            <span>{t('oee.events', { count: c.events_count })}</span>
-                                            <span>·</span>
-                                            <span className="text-foreground font-semibold">{formatMinutes(c.total_minutes)}</span>
-                                            <span>·</span>
-                                            <span>{c.percent_of_total.toFixed(0)}%</span>
-                                        </div>
-                                    </div>
-                                    <div className="w-full h-3 bg-muted rounded overflow-hidden">
-                                        <div
-                                            className="h-3 rounded transition-all"
-                                            style={{
-                                                width: `${c.percent_of_total}%`,
-                                                background: c.color,
-                                            }}
-                                        />
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+        <div className={cn('space-y-4', (losses.isPlaceholderData || reliability.isPlaceholderData) && 'opacity-60')}>
+            <Reliability r={reliability.data} lost={losses.data.total_minutes} />
+            <Pareto tree={losses.data} />
+            <PlantClock tz={losses.data.tz} at={losses.data.to} />
         </div>
     );
-};
+}
+
+function Reliability({ r, lost }: { r: OEEReliability; lost: number }) {
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language;
+    const partly = r.coverage !== null && r.coverage < 95 ? t('oee.remark_coverage', { value: formatPercent(r.coverage, 0, lang) }) : undefined;
+    const why = r.breakdown_count === 0 ? t('oee.no_breakdowns') : r.mtbf_minutes === null ? t('oee.run_not_measured') : undefined;
+    return (
+        <KpiGrid className="xl:grid-cols-5">
+            <KpiTile label={t('oee.lost_time')} value={formatMinutes(lost, lang)} />
+            <KpiTile label={t('oee.breakdowns')} value={formatNumber(r.breakdown_count, 0, lang)} help={t('oee.breakdowns_help')} />
+            <KpiTile label={t('oee.mtbf')} value={formatMinutes(r.mtbf_minutes, lang)} period={why} help={t('oee.mtbf_help')} />
+            <KpiTile label={t('oee.mttr')} value={formatMinutes(r.mttr_minutes, lang)} help={t('oee.mttr_help')} />
+            <KpiTile className="max-xl:col-span-2" label={t('oee.run_time')} value={r.total_run_min === null ? MISSING : formatMinutes(r.total_run_min, lang)}
+                period={r.total_run_min === null ? t('oee.run_not_measured') : partly} />
+        </KpiGrid>
+    );
+}
+
+function Pareto({ tree }: { tree: OEELossTree }) {
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language;
+    // A category without minutes may be one that nothing measures: it is not told as a zero.
+    const found = tree.categories.filter((c) => c.total_minutes > 0).sort((a, b) => b.total_minutes - a.total_minutes);
+    const rows = found.map((c, i) => ({
+        id: c.category_id, name: t(`oee.loss_${c.code}`, { defaultValue: c.display_label }), factor: t(`oee.${c.pillar}`), count: c.events_count,
+        time: formatMinutes(c.total_minutes, lang), bar: (100 * c.total_minutes) / found[0].total_minutes,
+        share: formatPercent(c.percent_of_total, 0, lang),
+        cumulative: formatPercent(Math.min(100, found.slice(0, i + 1).reduce((sum, x) => sum + x.percent_of_total, 0)), 0, lang),
+    }));
+    return (
+        <Card className="@container overflow-hidden">
+            <CardHeader><CardTitle>{t('oee.losses_title')}</CardTitle></CardHeader>
+            {rows.length === 0 ? <EmptyState icon={BarChart3} title={t('oee.losses_empty')} description={t('oee.losses_from')} className="border-t" />
+                : (
+                    <>
+                        <div className="hidden @2xl:block">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('oee.loss_cause')}</TableHead>
+                                        <TableHead>{t('oee.loss_factor')}</TableHead>
+                                        <TableHead className="text-right">{t('oee.loss_stops')}</TableHead>
+                                        <TableHead className="text-right">{t('oee.loss_time')}</TableHead>
+                                        <TableHead className="w-[26%]" aria-hidden />
+                                        <TableHead className="text-right">{t('oee.loss_share')}</TableHead>
+                                        <TableHead className="text-right">{t('oee.loss_cumulative')}</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {rows.map((r) => (
+                                        <TableRow key={r.id}>
+                                            <TableCell className="font-medium">{r.name}</TableCell>
+                                            <TableCell className="text-muted-foreground">{r.factor}</TableCell>
+                                            <TableCell className="text-right">{r.count}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-right font-semibold">{r.time}</TableCell>
+                                            <TableCell aria-hidden><RangeBar value={r.bar} className="h-3" /></TableCell>
+                                            <TableCell className="text-right">{r.share}</TableCell>
+                                            <TableCell className="text-right text-muted-foreground">{r.cumulative}</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                        <ul className="divide-y border-t @2xl:hidden">
+                            {rows.map((r) => (
+                                <li key={r.id} className="space-y-1.5 px-4 py-3">
+                                    <div className="flex items-baseline justify-between gap-3">
+                                        <span className="min-w-0 font-medium">{r.name}</span>
+                                        <span className="whitespace-nowrap font-semibold">{r.time}</span>
+                                    </div>
+                                    <RangeBar value={r.bar} />
+                                    <div className="flex justify-between gap-3 text-sm text-muted-foreground">
+                                        <span>{r.factor}, {t('oee.stops', { count: r.count })}</span>
+                                        <span>{r.share}</span>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
+        </Card>
+    );
+}

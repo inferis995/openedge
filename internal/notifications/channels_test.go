@@ -166,8 +166,8 @@ func TestTeams_ClearedUsesGreenColor(t *testing.T) {
 		t.Fatalf("Send: %v", err)
 	}
 
-	if !strings.Contains(string(gotBody), "36a64f") {
-		t.Error("expected green themeColor (36a64f) for CLEARED event")
+	if !strings.Contains(string(gotBody), "278F5B") {
+		t.Error("expected green themeColor (278F5B) for CLEARED event")
 	}
 }
 

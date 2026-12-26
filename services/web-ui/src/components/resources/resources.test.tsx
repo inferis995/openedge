@@ -315,7 +315,7 @@ describe('the pages', () => {
         expect(await screen.findByText('I comandi inviati non sono stati caricati')).toBeTruthy();
         expect(await screen.findByText('Le impostazioni non sono state caricate')).toBeTruthy();
         // Not 0: how many failed is not known.
-        expect(screen.getByText('Comandi non riusciti').closest('[class*="border"]')?.textContent).toContain('—');
+        expect(screen.getByText('Comandi non riusciti').closest('[class*="border"]')?.textContent).toContain('–');
     });
 
     it('let who may write tags override, and give back also what is suspended', async () => {
@@ -419,7 +419,7 @@ describe('the pages', () => {
         const none = { run_hours: 0, fixed_hours: 0, saved_hours: 0, saved_kwh: 0, saved_cost: 0, saved_pct: 0 };
         vi.spyOn(resourcesApi, 'savings').mockResolvedValue({ price_kwh: 0.2, price_source: 'configured', currency: 'EUR', resources: [{ resource: 'SALA-1', basis: 'plan', ...none }], total: none });
         vi.spyOn(resourcesApi, 'kpis').mockResolvedValue({
-            bookings: 1, cancelled: 0, people: 0, energy_kwh: null, energy_source: '', kwh_per_person: null, utilization: {}, utilization_mean: null, availability: {}, availability_mean: null,
+            bookings: 1, cancelled: 0, people: 0, energy_kwh: 40, energy_source: 'counter', energy_coverage: 0.5, kwh_per_person: 10, utilization: {}, utilization_mean: null, availability: { 'SALA-1': 100 }, availability_coverage: { 'SALA-1': 0.75 }, availability_mean: 100,
         });
         vi.spyOn(resourcesApi, 'settings').mockResolvedValue({ timezone: 'America/New_York', lead_min: 30, lag_min: 5, default_min: 60, merge_gap_min: 15, price_kwh: 0.2, energy_tag_id: null, currency: 'EUR' });
         wrap(<ResourceChargesPage />);
@@ -434,6 +434,8 @@ describe('the pages', () => {
         expect(screen.queryByText('Riunione')).toBeNull();
         expect(screen.getByText('Senza prenotazione')).toBeTruthy();
         expect(await screen.findByText(/nessun comando ancora/)).toBeTruthy();
+        expect(screen.getByText('tempo con dati: 50%')).toBeTruthy();
+        expect(screen.getByText('tempo con dati: 75%')).toBeTruthy();
     });
 
     it('charge by the browser\'s days when it does not know the site\'s zone', async () => {

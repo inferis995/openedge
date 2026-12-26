@@ -8,63 +8,46 @@ import (
 	"time"
 )
 
-// The OEE read-only MCP tools. Every OEE history endpoint answers 400 without
-// both from and to, so the period is always sent: the last 24 hours unless
-// the caller gives one.
+// The OEE read-only MCP tools. Without a period they answer the last 24 hours.
+// What the caller gives goes as it is: the server reads it by the plant's
+// clock, and says what is wrong with it.
 
 const (
-	oeeFromHelp = "Start, RFC3339 or YYYY-MM-DD (optional: 24 h before the end)"
-	oeeToHelp   = "End, RFC3339 or YYYY-MM-DD (optional: now). A bare date is that day's midnight, so the day itself is left out: to include 10 November give 2026-11-11"
+	oeeFromHelp = "Start: now-7d, today, today-30d, 2026-11-10, \"2026-11-10 06:00\" or RFC3339 (optional: 24 h before the end)"
+	oeeToHelp   = "End, written like from (optional: now). A bare date is that day's midnight, so the day itself is left out: to include 10 November give 2026-11-11"
 )
 
-// oeePeriod is the period to send: what the caller gave, with the missing
-// end filled in. A bare date is midnight UTC, as the API reads it.
-func oeePeriod(args map[string]interface{}, now time.Time) (from, to time.Time, err error) {
-	parse := func(key string) (time.Time, bool, error) {
-		v := strings.TrimSpace(strArg(args, key))
-		if v == "" {
-			return time.Time{}, false, nil
-		}
-		if t, perr := time.Parse(time.RFC3339, v); perr == nil {
-			return t, true, nil
-		}
-		if t, perr := time.Parse("2006-01-02", v); perr == nil {
-			return t, true, nil
-		}
-		return time.Time{}, false, fmt.Errorf("%s: %q is not RFC3339 or YYYY-MM-DD", key, v)
+func oeePeriod(args map[string]interface{}) (from, to string, err error) {
+	from, to = strings.TrimSpace(strArg(args, "from")), strings.TrimSpace(strArg(args, "to"))
+	switch {
+	case to == "" && from == "":
+		return "now-24h", "now", nil
+	case to == "":
+		return from, "now", nil
+	case from != "":
+		return from, to, nil
 	}
-	from, hasFrom, err := parse("from")
-	if err != nil {
-		return from, to, err
+	if t, err := time.Parse(time.RFC3339, to); err == nil {
+		return t.Add(-24 * time.Hour).Format(time.RFC3339), to, nil
 	}
-	to, hasTo, err := parse("to")
-	if err != nil {
-		return from, to, err
+	if t, err := time.Parse(time.DateOnly, to); err == nil {
+		return t.AddDate(0, 0, -1).Format(time.DateOnly), to, nil
 	}
-	if !hasTo {
-		to = now
-	}
-	if !hasFrom {
-		from = to.Add(-24 * time.Hour)
-	}
-	if !from.Before(to) {
-		return from, to, fmt.Errorf("from must be before to")
-	}
-	return from, to, nil
+	return "", "", fmt.Errorf("from is required when to is %q", to)
 }
 
 // oeeToolRequest builds the API path and query for an OEE tool. history and
 // by-shift take an optional profile (none: the whole plant); loss tree and
 // reliability need one.
-func oeeToolRequest(name string, args map[string]interface{}, now time.Time) (string, url.Values, error) {
+func oeeToolRequest(name string, args map[string]interface{}) (string, url.Values, error) {
 	profileID := intArg(args, "profile_id")
-	from, to, err := oeePeriod(args, now)
+	from, to, err := oeePeriod(args)
 	if err != nil {
 		return "", nil, err
 	}
 	q := url.Values{}
-	q.Set("from", from.UTC().Format(time.RFC3339))
-	q.Set("to", to.UTC().Format(time.RFC3339))
+	q.Set("from", from)
+	q.Set("to", to)
 	switch name {
 	case "get_oee_history", "get_oee_by_shift":
 		if profileID > 0 {

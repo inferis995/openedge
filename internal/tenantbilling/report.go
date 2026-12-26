@@ -3,6 +3,7 @@ package tenantbilling
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,23 +74,30 @@ func num(v float64, dec int, lang string) reports.Cell {
 	return reports.Cell{Text: reports.FormatNumber(v, dec, lang), Num: &x, Decimals: dec}
 }
 
-func readingText(r *Reading, loc *time.Location, lang string) (string, string) {
+// readingCells are what the register showed, and when and how it was read.
+func readingCells(r *Reading, loc *time.Location, lang string) (value, taken reports.Cell) {
 	if r == nil {
-		return "—", "—"
+		return reports.Cell{Text: "–"}, reports.Cell{Text: "–"}
 	}
 	src := word(lang, "storico", "history")
 	if r.Source == SourceManual {
 		src = word(lang, "manuale", "manual")
 	}
-	return reports.FormatNumber(r.Value, 3, lang), r.At.In(loc).Format("02/01/2006 15:04") + " (" + src + ")"
+	return num(r.Value, 3, lang), reports.Cell{Text: r.At.In(loc).Format("02/01/2006 15:04") + " (" + src + ")"}
+}
+
+// zoneOf is the time zone a statement was worked out in.
+func zoneOf(name string) *time.Location {
+	loc, err := time.LoadLocation(name)
+	if err != nil || name == "" {
+		return reports.ServerZone()
+	}
+	return loc
 }
 
 // Document is a statement as a report document, ready for the PDF.
 func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
-	loc, err := time.LoadLocation(st.Zone)
-	if err != nil || st.Zone == "" {
-		loc = time.Local
-	}
+	loc := zoneOf(st.Zone)
 	title := KindName(st.Kind, lang)
 	if st.Number != "" {
 		title += " " + st.Number
@@ -101,13 +109,17 @@ func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
 	if from, to, err := PeriodBounds(st.PeriodFrom, st.PeriodTo, loc); err == nil {
 		doc.From, doc.To = from, to
 	}
-	doc.Blocks = append(doc.Blocks, headerBlock(st, lang), meterBlock(st, loc, lang), linesBlock(st, lang), totalsBlock(st, lang))
+	doc.Blocks = append(doc.Blocks, headerBlock(st, loc, lang), meterBlock(st, loc, lang), linesBlock(st, lang), totalsBlock(st, lang))
 	if len(st.Warnings) > 0 || st.Estimated {
 		text := ""
 		if st.Estimated {
-			text = word(lang, "ATTENZIONE: alcuni consumi sono stimati (vedi le letture). ", "NOTE: some consumption is estimated (see the readings). ")
+			text = word(lang, "Attenzione: alcuni consumi sono stimati (vedi le letture). ", "Note: some consumption is estimated (see the readings). ")
 		}
-		doc.Blocks = append(doc.Blocks, reports.Block{Title: word(lang, "Avvertenze", "Warnings"), Text: text + strings.Join(st.Warnings, "\n")})
+		lines := make([]string, 0, len(st.Warnings))
+		for _, w := range st.Warnings {
+			lines = append(lines, WarningText(w, lang))
+		}
+		doc.Blocks = append(doc.Blocks, reports.Block{Title: word(lang, "Avvertenze", "Warnings"), Text: text + strings.Join(lines, "\n")})
 	}
 	doc.Blocks = append(doc.Blocks, reports.Block{Text: word(lang,
 		"Documento di ripartizione e addebito dei consumi. Non è una fattura elettronica né un documento fiscale (FatturaPA/SdI non gestiti).",
@@ -115,7 +127,7 @@ func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
 	return doc
 }
 
-func headerBlock(st *Statement, lang string) reports.Block {
+func headerBlock(st *Statement, loc *time.Location, lang string) reports.Block {
 	t := &st.Tenant
 	rows := [][2]string{
 		{word(lang, "Inquilino", "Tenant"), t.Name},
@@ -126,7 +138,7 @@ func headerBlock(st *Statement, lang string) reports.Block {
 		{word(lang, "Periodo", "Period"), dayText(st.PeriodFrom, lang) + " – " + dayText(st.PeriodTo, lang)},
 	}
 	if st.Number != "" && st.IssuedAt != nil {
-		rows = append(rows, [2]string{word(lang, "Emesso il", "Issued on"), st.IssuedAt.Format("02/01/2006")})
+		rows = append(rows, [2]string{word(lang, "Emesso il", "Issued on"), st.IssuedAt.In(loc).Format("02/01/2006")})
 	}
 	if st.RefID != nil {
 		rows = append(rows, [2]string{word(lang, "Rettifica del rendiconto", "Corrects statement"), "#" + strconv.Itoa(*st.RefID)})
@@ -149,8 +161,8 @@ func meterBlock(st *Statement, loc *time.Location, lang string) reports.Block {
 		word(lang, "Rilevata", "Taken"), word(lang, "Consumo", "Consumption"), word(lang, "Unità", "Unit"), word(lang, "Metodo", "Method")}}
 	for i := range st.Meters {
 		m := &st.Meters[i]
-		sv, sa := readingText(m.Start, loc, lang)
-		ev, ea := readingText(m.End, loc, lang)
+		sv, sa := readingCells(m.Start, loc, lang)
+		ev, ea := readingCells(m.End, loc, lang)
 		method := consName(m.Method, lang)
 		if len(m.Replacements) > 0 {
 			method += word(lang, fmt.Sprintf(", %d sostituzioni", len(m.Replacements)), fmt.Sprintf(", %d replacements", len(m.Replacements)))
@@ -158,17 +170,31 @@ func meterBlock(st *Statement, loc *time.Location, lang string) reports.Block {
 		if m.Rollovers > 0 {
 			method += word(lang, ", giro contatore", ", rollover")
 		}
+		if m.Resets > 0 {
+			method += word(lang, ", azzerato o sostituito", ", reset or replaced")
+		}
 		if m.Multiplier != 1 && m.Multiplier != 0 {
 			method += " ×" + reports.FormatNumber(m.Multiplier, 4, lang)
 		}
-		tb.Rows = append(tb.Rows, []reports.Cell{{Text: m.Name}, {Text: utilityName(m.Utility, lang)}, {Text: sv}, {Text: sa}, {Text: ev},
-			{Text: ea}, num(m.Quantity, 3, lang), {Text: m.Unit}, {Text: method}})
+		tb.Rows = append(tb.Rows, []reports.Cell{{Text: m.Name}, {Text: utilityName(m.Utility, lang)}, sv, sa, ev,
+			ea, quantityCell(m, lang), {Text: m.Unit}, {Text: method}})
+		if m.Note != "" {
+			tb.Notes = append(tb.Notes, m.Name+": "+m.Note)
+		}
 	}
 	b := reports.Block{Title: word(lang, "Letture dei contatori", "Meter readings"), Tables: []reports.Table{tb}}
 	if len(st.Meters) == 0 {
 		b.Text = word(lang, "Nessun contatore.", "No meters.")
 	}
 	return b
+}
+
+// quantityCell is what a meter measured, a dash when nothing is known.
+func quantityCell(m *MeterResult, lang string) reports.Cell {
+	if m.Method == ConsMissing {
+		return reports.Cell{Text: "–"}
+	}
+	return num(m.Quantity, 3, lang)
 }
 
 func linesBlock(st *Statement, lang string) reports.Block {
@@ -179,10 +205,13 @@ func linesBlock(st *Statement, lang string) reports.Block {
 		l := &st.Lines[i]
 		item := l.Text
 		if item == "" {
-			item = utilityName(l.Utility, lang) + " — " + l.Rule
+			item = utilityName(l.Utility, lang) + ", " + l.Rule
 		}
 		if l.Estimated {
 			item += word(lang, " (stima)", " (estimate)")
+		}
+		if l.Note != "" && (i == 0 || st.Lines[i-1].RuleID != l.RuleID) { // once, not at every band
+			item += ", " + l.Note
 		}
 		alloc := ""
 		if l.Method != "" {
@@ -218,7 +247,7 @@ func WriteCSV(w io.Writer, list []Statement) error {
 	cw := csvsafe.NewWriter(w)
 	cw.Comma = ';'
 	if err := cw.Write([]string{"number", "kind", "status", "issued_at", "tenant", "vat_number", "fiscal_code", "period_from", "period_to",
-		"vat_pct", "net", "vat", "total", "currency", "estimated", "ref_id", "statement_id"}); err != nil {
+		"vat_pct", "net", "vat", "total", "currency", "estimated", "ref_id", "statement_id", "notes"}); err != nil {
 		return err
 	}
 	f := func(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
@@ -238,11 +267,25 @@ func WriteCSV(w io.Writer, list []Statement) error {
 		for _, r := range rows {
 			if err := cw.Write([]string{st.Number, st.Kind, st.Status, issued, st.Tenant.Name, st.Tenant.VATNumber, st.Tenant.FiscalCode,
 				st.PeriodFrom, st.PeriodTo, strconv.FormatFloat(r.Pct, 'f', -1, 64), f(r.Net), f(r.VAT), f(r.Net + r.VAT), st.Currency,
-				strconv.FormatBool(st.Estimated), ref, strconv.Itoa(st.ID)}); err != nil {
+				strconv.FormatBool(st.Estimated), ref, strconv.Itoa(st.ID), lineNotes(st)}); err != nil {
 				return err
 			}
 		}
 	}
 	cw.Flush()
 	return cw.Error()
+}
+
+// lineNotes are the notes of a statement's lines, each once: two rules can
+// share a meter.
+func lineNotes(st *Statement) string {
+	var out []string
+	for i := range st.Lines {
+		for _, n := range strings.Split(st.Lines[i].Note, "; ") {
+			if n != "" && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return strings.Join(out, "; ")
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
@@ -305,14 +306,14 @@ func text(s string) reports.Cell { return reports.Cell{Text: s} }
 
 func pct(p *float64, lang string) reports.Cell {
 	if p == nil {
-		return text("—")
+		return text("–")
 	}
 	return num(*p, 1, lang)
 }
 
 func when(t *time.Time, doc *rdoc) string {
 	if t == nil {
-		return "—"
+		return "–"
 	}
 	return t.In(doc.loc).Format("02/01/2006 15:04")
 }
@@ -531,7 +532,7 @@ func spcBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc *rd
 		if cp != nil && spc.Variables(c.Chart) {
 			row = append(row, num(cp.Mean, c.Decimals, lang), pct2(cp.Cp, lang), pct2(cp.Cpk, lang), pct2(cp.Pp, lang), pct2(cp.Ppk, lang))
 		} else {
-			row = append(row, text("—"), text("—"), text("—"), text("—"), text("—"))
+			row = append(row, text("–"), text("–"), text("–"), text("–"), text("–"))
 		}
 		t.Rows = append(t.Rows, row)
 	}
@@ -545,38 +546,36 @@ func spcBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc *rd
 
 func pct2(p *float64, lang string) reports.Cell {
 	if p == nil {
-		return text("—")
+		return text("–")
 	}
 	return num(*p, 2, lang)
 }
 
 // interconnectionBlock: for each machine, the evidence that it exchanges
 // data with the factory's information system: the tags read from it and
-// their protocol, the first and last value of the period and how many, the
+// their protocol, the first and last good value of the period and how many (the
+// row an outage leaves in the history comes from nobody), the
 // orders that reached it from the ERP and the confirmations returned, the
 // setpoints and recipes sent to it.
 func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionParams, doc *rdoc, b *reports.Block) error {
 	lang := doc.Language
 	rows, err := db.QueryContext(ctx, `
 		SELECT a.id, a.name, COALESCE(a.equipment_type, ''),
-			COUNT(DISTINCT t.id),
-			COALESCE(string_agg(DISTINCT g.driver_type, ', '), ''),
-			(SELECT MIN(h.time) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.time >= $2 AND h.time < $3),
-			(SELECT MAX(h.time) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.time >= $2 AND h.time < $3),
-			(SELECT COUNT(*) FROM tag_history h WHERE h.tag_id IN (SELECT tag_id FROM asset_tags WHERE asset_id = a.id) AND h.time >= $2 AND h.time < $3)
+			COALESCE(array_agg(DISTINCT t.id) FILTER (WHERE t.id IS NOT NULL), '{}'),
+			COALESCE(string_agg(DISTINCT g.driver_type, ', '), '')
 		FROM assets a
 		LEFT JOIN asset_tags at ON at.asset_id = a.id
 		LEFT JOIN tags t ON t.id = at.tag_id
 		LEFT JOIN gateways g ON g.id = t.gateway_id
-		WHERE a.org_id = $1 AND (COALESCE(cardinality($4::int[]), 0) = 0 OR a.id = ANY($4))
-		GROUP BY a.id, a.name, a.equipment_type ORDER BY a.name`, org, doc.From, doc.To, pq.Array(p.Machines))
+		WHERE a.org_id = $1 AND (COALESCE(cardinality($2::int[]), 0) = 0 OR a.id = ANY($2))
+		GROUP BY a.id, a.name, a.equipment_type ORDER BY a.name`, org, pq.Array(p.Machines))
 	if err != nil {
 		return err
 	}
 	type machine struct {
 		id                       int
 		name, kind, protocols    string
-		tags                     int
+		tags                     pq.Int64Array
 		first, last              sql.NullTime
 		samples                  int64
 		ordersIn, confirmations  int
@@ -584,17 +583,40 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionPa
 		writes                   int
 	}
 	var list []machine
+	var tagIDs []int
 	for rows.Next() {
 		var m machine
-		if err := rows.Scan(&m.id, &m.name, &m.kind, &m.tags, &m.protocols, &m.first, &m.last, &m.samples); err != nil {
+		if err = rows.Scan(&m.id, &m.name, &m.kind, &m.tags, &m.protocols); err != nil {
 			_ = rows.Close()
 			return err
 		}
 		list = append(list, m)
+		for _, id := range m.tags {
+			tagIDs = append(tagIDs, int(id))
+		}
 	}
 	_ = rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	recorded, err := history.New(db).Recorded(ctx, tagIDs, doc.From, doc.To)
+	if err != nil {
+		return err
+	}
 	for i := range list {
 		m := &list[i]
+		for _, id := range m.tags {
+			r, ok := recorded[int(id)]
+			if !ok {
+				continue
+			}
+			if m.samples += r.Count; !m.first.Valid || r.First.Before(m.first.Time) {
+				m.first = sql.NullTime{Time: r.First, Valid: true}
+			}
+			if !m.last.Valid || r.Last.After(m.last.Time) {
+				m.last = sql.NullTime{Time: r.Last, Valid: true}
+			}
+		}
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*), MAX(i.imported_at) FROM erp_imports i JOIN production_orders o ON o.id = i.order_id
 			WHERE i.org_id = $1 AND o.asset_id = $2 AND i.imported_at >= $3 AND i.imported_at < $4`, org, m.id, doc.From, doc.To).
 			Scan(&m.ordersIn, &m.lastOrderIn)
@@ -608,13 +630,13 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionPa
 	}
 	nt := func(t sql.NullTime) string {
 		if !t.Valid {
-			return "—"
+			return "–"
 		}
 		return when(&t.Time, doc)
 	}
 	yes := doc.Word("sì", "yes")
 	no := doc.Word("no", "no")
-	t := reports.Table{Columns: []string{doc.Word("Macchina", "Machine"), doc.Word("Tipo", "Type"), doc.Word("Protocollo", "Protocol"),
+	t := reports.Table{Wrap: true, Columns: []string{doc.Word("Macchina", "Machine"), doc.Word("Tipo", "Type"), doc.Word("Protocollo", "Protocol"),
 		"Tag", doc.Word("Interconnessa", "Connected"), doc.Word("Primo dato", "First value"), doc.Word("Ultimo dato", "Last value"),
 		doc.Word("Valori", "Values"), doc.Word("Ordini da ERP", "Orders from ERP"), doc.Word("Ultimo ordine", "Last order"),
 		doc.Word("Consuntivi a ERP", "Confirmations to ERP"), doc.Word("Ultimo consuntivo", "Last confirmation"),
@@ -627,7 +649,7 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionPa
 			ok = yes
 			connected++
 		}
-		t.Rows = append(t.Rows, []reports.Cell{text(m.name), text(m.kind), text(m.protocols), num(float64(m.tags), 0, lang), text(ok),
+		t.Rows = append(t.Rows, []reports.Cell{text(m.name), text(m.kind), text(m.protocols), num(float64(len(m.tags)), 0, lang), text(ok),
 			text(nt(m.first)), text(nt(m.last)), num(float64(m.samples), 0, lang), num(float64(m.ordersIn), 0, lang), text(nt(m.lastOrderIn)),
 			num(float64(m.confirmations), 0, lang), text(nt(m.lastConfirm)), num(float64(m.writes), 0, lang)})
 	}

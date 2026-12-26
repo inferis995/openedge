@@ -1,14 +1,17 @@
 // The pieces the pages and the dialogs of Risorse e prenotazioni share.
 import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, X } from '@/components/icons';
 
 import type { Booking, ResourceAction, ResourceStatus } from '@/api/resources';
 import { TagPicker } from '@/components/automation/common';
+import { useNote } from '@/components/automation/useNote';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatApiError } from '@/lib/api-error-handler';
 import { bookingState, runState, startDelay, type BookingState } from '@/lib/resources';
@@ -17,13 +20,12 @@ import { cn } from '@/lib/utils';
 
 /** A field of a form, with what it means under it. */
 export function FormField({ id, label, hint, className, children }: { id: string; label: string; hint?: ReactNode; className?: string; children: ReactNode }) {
-    return (
-        <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1', className)}>
-            <Label htmlFor={id} className="leading-5">{label}</Label>
-            {children}
-            {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-        </div>
-    );
+    return <Field htmlFor={id} label={label} hint={hint} className={cn('min-w-0', className)}>{children}</Field>;
+}
+
+/** A part of a long form, with a line above it. */
+export function FormPart({ className, children }: { className?: string; children: ReactNode }) {
+    return <div className="min-w-0 border-t pt-4"><fieldset className={cn('grid gap-3', className)}>{children}</fieldset></div>;
 }
 
 /** A number that may have decimals, typed as text and read by typedNumber. A phone's digits have no minus: signed keeps its letters. */
@@ -37,28 +39,27 @@ export function TagField({ label, value, onChange, hint, className }: {
 }) {
     const { t } = useTranslation();
     return (
-        <div role="group" aria-label={label} className={cn('grid min-w-0 content-start gap-1', className)}>
-            <span className="text-sm font-medium leading-5">{label}</span>
+        <div role="group" aria-label={label} className={cn('min-w-0', className)}><Field label={label} hint={hint}>
             <div className="flex min-w-0 gap-1">
                 <div className="min-w-0 flex-1"><TagPicker value={value ?? undefined} onChange={onChange} placeholder={t('res.form.no_tag')} /></div>
                 {value !== null && (
-                    <Button type="button" variant="ghost" size="icon" aria-label={t('res.form.clear_tag', { label })} onClick={() => onChange(null)}><X className="size-4" aria-hidden /></Button>
+                    <IconButton icon={X} label={t('res.form.clear_tag', { label })} onClick={() => onChange(null)} />
                 )}
             </div>
-            {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-        </div>
+        </Field></div>
     );
 }
 
 /** What the server refused, said in the dialog: what was typed stays, to be corrected. */
 export function Refusal({ error }: { error: unknown }) {
     const { t } = useTranslation();
+    const note = useNote();
     if (!error) return null;
+    const { message } = formatApiError(error);
     return (
-        <p role="alert" className="flex items-start gap-2 rounded-md border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="min-w-0 break-words">{t('res.refused')}<br /><span className="text-muted-foreground">{formatApiError(error).message}</span></span>
-        </p>
+        <Alert variant="destructive"><AlertTriangle aria-hidden />
+            <AlertDescription className="break-words"><p className="font-medium">{t('res.refused')}</p><p>{note(message) || message}</p></AlertDescription>
+        </Alert>
     );
 }
 
@@ -67,7 +68,7 @@ export function FormFooter({ form, problem, pending, onClose, label }: { form: s
     const { t } = useTranslation();
     return (
         <DialogFooter className="sm:items-center">
-            {problem && <p className="text-xs text-muted-foreground sm:mr-auto">{problem}</p>}
+            {problem && <p className="text-sm text-muted-foreground sm:mr-auto">{problem}</p>}
             <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
             <Button type="submit" form={form} disabled={!!problem || pending}>{label ?? t('common.save')}</Button>
         </DialogFooter>

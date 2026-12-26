@@ -273,7 +273,7 @@ func XLSX(x *Export) ([]byte, error) {
 	_ = f.SetSheetName("Sheet1", sumName)
 	info := [][]interface{}{
 		{word(lang, "Organizzazione", "Organization"), x.Organization.Name},
-		{word(lang, "Assessment", "Assessment"), a.Number + " — " + a.Title},
+		{word(lang, "Assessment", "Assessment"), a.Number + ", " + a.Title},
 		{word(lang, "Stato", "Status"), a.Status},
 		{word(lang, "Conformità %", "Compliance %"), num(x.Scores.Overall.Compliance)},
 		{word(lang, "Maturità", "Maturity"), num(x.Scores.Overall.Maturity)},

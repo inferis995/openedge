@@ -1,22 +1,24 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Check, ChevronRight, Thermometer } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Thermometer } from '@/components/icons';
 
 import { haccpApi, type PointStatus } from '@/api/compliance';
-import { showApiError } from '@/lib/api-error-handler';
-import { fmtTime } from '@/lib/mesFormat';
-import { limitsText, parseReading, withinLimits } from '@/lib/haccp';
-import { cn } from '@/lib/utils';
+import { fmtLimits, fmtReading, fmtSpan, minutesSince } from '@/components/compliance/haccpText';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { EmptyState } from '@/components/ui/empty-state';
-import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { PageHeader } from '@/components/ui/page-header';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { showApiError } from '@/lib/api-error-handler';
+import { parseReading, withinLimits } from '@/lib/haccp';
+import { fmtWhen } from '@/lib/mesFormat';
+import { cn } from '@/lib/utils';
 
 /**
  * Manual readings, made for a phone (the installed app): the points read by
@@ -24,7 +26,8 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
  * an immediate answer when the value is out of the limits.
  */
 const HaccpReadingPage = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language;
     const qc = useQueryClient();
     const online = useOnlineStatus();
     const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery({ queryKey: ['haccp-status'], queryFn: haccpApi.status, refetchInterval: 30_000 });
@@ -36,78 +39,85 @@ const HaccpReadingPage = () => {
         mutationFn: () => haccpApi.reading(picked!.ccp.id, parseReading(value)!, note),
         onSuccess: (r) => {
             setDone({ name: picked!.ccp.name, within: r.record.within });
-            setPicked(null);
-            setValue('');
-            setNote('');
+            leave();
             qc.invalidateQueries({ queryKey: ['haccp-status'] });
         },
         onError: (e) => showApiError(e, t('haccp.reading.failed')),
     });
-    const points = (data?.points ?? []).filter((p) => p.ccp.enabled)
-        .sort((a, b) => Number(!!a.ccp.tag_id) - Number(!!b.ccp.tag_id) || Number(b.due) - Number(a.due));
+    // What was typed belongs to the point it was typed for.
+    const leave = () => { setPicked(null); setValue(''); setNote(''); };
+    const points = (data?.points ?? []).filter((p) => p.ccp.enabled);
+    const byHand = points.filter((p) => !p.ccp.tag_id);
+    const groups = [
+        { key: 'due', list: byHand.filter((p) => p.due) },
+        { key: 'done', list: byHand.filter((p) => !p.due) },
+        { key: 'probe', list: points.filter((p) => p.ccp.tag_id) },
+    ].filter((g) => g.list.length > 0);
     const v = parseReading(value);
     const out = v !== null && picked !== null && !withinLimits(picked.ccp, v);
+    const limits = (p: PointStatus) => `${fmtLimits(p.ccp, lang, t)} ${p.ccp.unit}`;
+
+    if (picked) {
+        return (
+            <form className="max-w-xl space-y-5" onSubmit={(e) => { e.preventDefault(); if (v !== null) save.mutate(); }}>
+                <div>
+                    <Button type="button" variant="ghost" className="-ml-3 h-11 px-3 text-base" onClick={leave}><ChevronLeft size={20} /> {t('haccp.reading.all_points')}</Button>
+                    <PageHeader title={picked.ccp.name} description={picked.ccp.location} />
+                </div>
+                <ConnectionBanner errors={error ? [error] : []} lastUpdate={dataUpdatedAt || undefined} />
+                <div className="flex items-baseline justify-between gap-4 border-y py-3 text-lg"><span className="text-muted-foreground">{t('vx.reading.acceptable')}</span><strong className="text-2xl font-semibold">{limits(picked)}</strong></div>
+                <div className="grid gap-2">
+                    <Label htmlFor="haccp-value" className="text-base">{t('vx.reading.value')}</Label>
+                    <div className="relative">
+                        <Input id="haccp-value" autoFocus autoComplete="off" inputMode="decimal" className={cn('h-24 px-16 text-center text-5xl font-semibold max-sm:h-24 max-sm:text-5xl', out && 'border-2 border-signal-critical text-status-critical')}
+                            value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={out} aria-describedby={out ? 'haccp-out' : undefined} />
+                        <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-2xl text-muted-foreground">{picked.ccp.unit}</span>
+                        {/* Some phones' number keys have no minus. */}
+                        <Button type="button" variant="ghost" className="absolute left-2 top-1/2 h-12 w-12 -translate-y-1/2 p-0 text-lg sm:hidden" aria-label={t('haccp.reading.sign')} onClick={() => setValue(value.startsWith('-') ? value.slice(1) : `-${value}`)}>+/-</Button>
+                    </div>
+                </div>
+                {out && <Alert variant="destructive" id="haccp-out" className="text-base font-medium"><AlertTriangle /><p>{t('haccp.reading.will_deviate')}</p></Alert>}
+                <div className="grid gap-2">
+                    <Label htmlFor="haccp-note" className="text-base">{t('haccp.note')} <span className="font-normal text-muted-foreground">({t('common.optional')})</span></Label>
+                    <Input id="haccp-note" className="h-12 text-base" value={note} onChange={(e) => setNote(e.target.value)} />
+                </div>
+                <Button type="submit" className="h-16 w-full text-lg" disabled={v === null || save.isPending || !online}>{save.isPending ? t('haccp.reading.saving') : t('haccp.reading.save')}</Button>
+            </form>
+        );
+    }
 
     return (
-        <div className="mx-auto max-w-md space-y-4">
-            <PageHeader
-                title={t('haccp.reading.title')}
-                icon={Thermometer}
-                description={t('vx.reading.help')}
-                breadcrumbs={[{ label: t('haccp.title'), to: '/haccp' }, { label: t('haccp.reading.title') }]}
-            />
+        <div className="max-w-xl space-y-5">
+            <PageHeader title={t('haccp.reading.title')} description={t('vx.reading.help')} breadcrumbs={[{ label: t('haccp.title'), to: '/haccp' }, { label: t('haccp.reading.title') }]} />
             <ConnectionBanner errors={error ? [error] : []} lastUpdate={dataUpdatedAt || undefined} />
-            {done && (
-                <div role="status" className={cn('flex items-center gap-2 rounded-lg border-2 p-3 text-sm font-medium',
-                    done.within ? 'border-status-good/50 bg-status-good/10 text-status-good' : 'border-status-critical/60 bg-status-critical/10 text-status-critical')}>
-                    {done.within ? <Check size={18} aria-hidden /> : <AlertTriangle size={18} aria-hidden />}
-                    {done.within ? t('haccp.reading.ok', { name: done.name }) : t('haccp.reading.out', { name: done.name })}
-                </div>
+            {done && (done.within
+                ? <Alert variant="success" className="text-base"><CheckCircle2 /><p className="font-medium">{t('haccp.reading.ok', { name: done.name })}</p></Alert>
+                : <Alert variant="destructive" className="text-base"><AlertTriangle /><div><p className="font-medium">{t('haccp.reading.out', { name: done.name })}</p><Link className="inline-flex min-h-11 items-center font-medium text-primary hover:underline" to="/haccp">{t('haccp.reading.go_action')}</Link></div></Alert>
             )}
-            {isLoading ? <PageSkeleton variant="cards" rows={3} /> : !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : !picked ? (
-                <div className="space-y-2">
-                    {points.length === 0 && <EmptyState icon={Thermometer} title={t('haccp.empty')} description={t('vx.reading.empty_hint')} className="rounded-lg border" />}
-                    {points.map((p) => (
-                        <button key={p.ccp.id} type="button" onClick={() => { setDone(null); setPicked(p); }}
-                            className={cn('flex min-h-16 w-full items-center gap-3 rounded-lg border-2 bg-card p-4 text-left active:bg-muted',
-                                p.state === 'deviation' ? 'border-status-critical/60' : p.due ? 'border-status-warning/70' : 'border-border')}>
-                            <span className="min-w-0 flex-1">
-                                <span className="block font-medium">{p.ccp.name}</span>
-                                <span className="block text-sm text-muted-foreground">{t('haccp.limits')} {limitsText(p.ccp)} · {p.last_record ? fmtTime(p.last_record.at) : t('haccp.no_record')}</span>
-                            </span>
-                            {p.due && <StatusBadge tone="warning">{t('haccp.due')}</StatusBadge>}
-                            {!p.ccp.tag_id && !p.due && <StatusBadge tone="neutral" dot={false}>{t('haccp.manual')}</StatusBadge>}
-                            <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                        </button>
-                    ))}
-                </div>
-            ) : (
-                <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (v !== null) save.mutate(); }}>
-                    <div className="rounded-lg border bg-card p-4">
-                        <div className="text-lg font-semibold">{picked.ccp.name}</div>
-                        <div className="text-sm text-muted-foreground">{t('vx.reading.acceptable')} <strong className="text-foreground">{limitsText(picked.ccp)}</strong></div>
-                        {picked.ccp.location && <div className="text-xs text-muted-foreground">{picked.ccp.location}</div>}
-                    </div>
-                    <div className="grid gap-1">
-                        <Label htmlFor="haccp-value" className="text-base">{t('vx.reading.value', { unit: picked.ccp.unit })}</Label>
-                        <Input id="haccp-value" autoFocus inputMode="decimal" className={cn('h-20 text-center text-4xl font-semibold tabular-nums', out && 'border-2 border-status-critical')}
-                            placeholder={picked.ccp.unit} value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={out} />
-                    </div>
-                    {out && (
-                        <p role="alert" className="flex items-start gap-2 rounded-lg border-2 border-status-critical/60 bg-status-critical/10 p-3 text-sm font-medium text-status-critical">
-                            <AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden /> {t('haccp.reading.will_deviate')}
-                        </p>
-                    )}
-                    <div className="grid gap-1">
-                        <Label htmlFor="haccp-note">{t('haccp.reading.note')}</Label>
-                        <Input id="haccp-note" className="h-12" value={note} onChange={(e) => setNote(e.target.value)} />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                        <Button type="button" variant="outline" className="h-14 text-base" onClick={() => setPicked(null)}>{t('common.cancel')}</Button>
-                        <Button type="submit" className="h-14 text-base" disabled={v === null || save.isPending || !online}>{t('haccp.reading.save')}</Button>
-                    </div>
-                </form>
-            )}
+            {isLoading ? <PageSkeleton variant="table" rows={4} /> : !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : points.length === 0 ? (
+                <div className="rounded-lg border bg-card"><EmptyState icon={Thermometer} title={t('haccp.empty')} description={t('vx.reading.empty_hint')} /></div>
+            ) : groups.map((g) => (
+                <section key={g.key} className="space-y-2">
+                    <h2 className="text-base font-semibold">{t(`haccp.reading.group.${g.key}`)}</h2>
+                    <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+                        {g.list.map((p) => (
+                            <li key={p.ccp.id}>
+                                <button type="button" onClick={() => { setDone(null); setPicked(p); }} className="flex min-h-18 w-full items-center gap-3 px-4 py-3 text-left hover:bg-accent focus-visible:-outline-offset-2 active:bg-muted">
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block text-lg font-medium leading-6">{p.ccp.name}</span>
+                                        <span className="block text-sm text-muted-foreground">{t('haccp.limit')} {limits(p)}</span>
+                                        {p.due
+                                            ? <span className="block text-sm font-medium text-status-warning">{p.next_due ? t('haccp.late_by', { time: fmtSpan(minutesSince(p.next_due), lang) }) : t('haccp.never_checked')}</span>
+                                            : p.last_record && <span className="block text-sm text-muted-foreground">{fmtWhen(p.last_record.at)}</span>}
+                                    </span>
+                                    {p.last_record && <span className={cn('shrink-0 text-xl font-semibold', p.state === 'deviation' && 'text-status-critical', p.state === 'out' && 'text-status-warning')}>{fmtReading(p.last_record.value, lang, p.ccp)} <span className="text-sm font-normal text-muted-foreground">{p.ccp.unit}</span></span>}
+                                    <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ))}
         </div>
     );
 };

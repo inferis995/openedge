@@ -180,7 +180,7 @@ export const qualityApi = {
     attach: async (path: string, file: File): Promise<Attachment> => {
         const fd = new FormData();
         fd.append('file', file);
-        return (await api.post(`${path}/attachments`, fd, { timeout: 60_000 })).data;
+        return (await api.post(`${path}/attachments`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60_000 })).data;
     },
     attachmentBlob: async (path: string, att: number): Promise<Blob> =>
         (await api.get(`${path}/attachments/${att}`, { responseType: 'blob' })).data,

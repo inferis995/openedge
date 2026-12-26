@@ -28,8 +28,8 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 
 | Pacchetto | Guide |
 |---|---|
-| Core | [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) · [Server BACnet e OPC UA](modules/PROTOCOL_SERVERS.md) |
-| Produzione / MES | [MES-lite](modules/MES.md) · [Schedulazione](modules/SCHEDULING.md) · [Batch (ISA-88)](modules/BATCH.md) · [Tempi di lavoro](modules/LABOR.md) · [Giornale di turno](modules/SHIFT_LOG.md) · [CMMS](modules/CMMS.md) · [GS1](modules/GS1.md) |
+| Core | [Storico, trend ed esportazioni](modules/HISTORIAN.md) · [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) · [Server BACnet e OPC UA](modules/PROTOCOL_SERVERS.md) |
+| Produzione / MES | [MES-lite](modules/MES.md) · [OEE e KPI](modules/OEE.md) · [Schedulazione](modules/SCHEDULING.md) · [Batch (ISA-88)](modules/BATCH.md) · [Tempi di lavoro](modules/LABOR.md) · [Giornale di turno](modules/SHIFT_LOG.md) · [CMMS](modules/CMMS.md) · [GS1](modules/GS1.md) |
 | Qualità | [Non conformità e CAPA](modules/QUALITY_NC.md) · SPC e tracciabilità nel [MES](modules/MES.md) |
 | Edifici / BMS | [Diagnostica guasti HVAC](modules/BUILDINGS.md) · [Interblocchi e sequenze](modules/SEQUENCES.md) · [Programmi orari e scenari](modules/AUTOMATION.md) · [Ingegneria massiva (modelli, EDE, Haystack)](modules/ENGINEERING.md) · [Occupazione degli spazi](modules/OCCUPANCY.md) · [Risorse e prenotazioni](modules/RESOURCES.md) · [Sistemi speciali](modules/SPECIAL_SYSTEMS.md) |
 | Energia | [Energia (ISO 50001)](modules/ENERGY.md) · [Ripartizione consumi e addebito inquilini](modules/TENANT_BILLING.md) |
@@ -65,6 +65,7 @@ IEC 60870-5-104, DNP3.
 | | |
 |---|---|
 | [Contribuire](../CONTRIBUTING.md) | Ambiente, controlli, pull request |
+| [Grafica dell'interfaccia](development/UI.md) | Colori, caratteri, componenti e regole di ogni schermata |
 | [Rilasci](development/RELEASES.md) | Canali, preparare un rilascio, verificare le firme |
 | [Collaudo del rilascio](development/RELEASE-ACCEPTANCE.md) | Il giro di collaudo on-prem |
 | [Sicurezza delle dipendenze](development/DEPENDENCY-SECURITY.md) | Tenere aggiornate le dipendenze |

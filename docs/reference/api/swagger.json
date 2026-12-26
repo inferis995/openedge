@@ -1140,9 +1140,9 @@
                 }
             }
         },
-        "/api/history": {
+        "/api/history/analysis": {
             "get": {
-                "description": "Query historical data for a tag from PostgreSQL with automatic aggregate selection",
+                "description": "For each tag: average, standard deviation and percentiles weighted by time, extremes and when they were, change, counter increase, integral, slope, time in each state, time beyond each alarm threshold, part of the time with a usable value, longest silence. For several tags also how they move together (correlation, and the delay at which it is highest). The body of a POST can also have limits of its own, up to 20 for a tag: {\"limits\":{\"12\":[{\"name\":\"warm\",\"value\":60,\"above\":true}]}}.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1152,52 +1152,49 @@
                 "tags": [
                     "history"
                 ],
-                "summary": "Query historical data",
+                "summary": "Analyze the history",
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Organization ID",
+                        "description": "Organization",
                         "name": "X-Organization-ID",
-                        "in": "header",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag ids, separated by commas (up to 50)",
+                        "name": "tag_ids",
+                        "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone",
+                        "name": "tz",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
-                        "description": "Tag ID",
-                        "name": "tag_id",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Start time (ISO 8601)",
-                        "name": "start",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "End time (ISO 8601)",
-                        "name": "end",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Aggregation function (mean, max, min, last)",
-                        "name": "agg",
+                        "description": "Bars of the histogram (default 24)",
+                        "name": "bins",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Aggregation interval (e.g., 1m, 5m, 1h, 1d)",
-                        "name": "interval",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Include statistics in response",
-                        "name": "stats",
+                        "description": "linear or step, in place of the tag's own",
+                        "name": "line",
                         "in": "query"
                     }
                 ],
@@ -1205,11 +1202,11 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/internal_handlers.HistoryResponse"
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Report"
                         }
                     },
                     "400": {
-                        "description": "Invalid request",
+                        "description": "Bad Request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1226,8 +1223,101 @@
                             }
                         }
                     },
-                    "500": {
-                        "description": "Server error",
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "For each tag: average, standard deviation and percentiles weighted by time, extremes and when they were, change, counter increase, integral, slope, time in each state, time beyond each alarm threshold, part of the time with a usable value, longest silence. For several tags also how they move together (correlation, and the delay at which it is highest). The body of a POST can also have limits of its own, up to 20 for a tag: {\"limits\":{\"12\":[{\"name\":\"warm\",\"value\":60,\"above\":true}]}}.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Analyze the history",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag ids, separated by commas (up to 50)",
+                        "name": "tag_ids",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Bars of the histogram (default 24)",
+                        "name": "bins",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "linear or step, in place of the tag's own",
+                        "name": "line",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Report"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1240,38 +1330,50 @@
         },
         "/api/history/events": {
             "get": {
-                "description": "Query system events (connections, etc.) from PostgreSQL - only for existing gateways",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Connections and disconnections of the gateways over a period, oldest first. When there are more than the limit, the most recent ones are returned and the X-Truncated header is set.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "history"
                 ],
-                "summary": "Query historical events",
+                "summary": "Gateway events",
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Organization ID",
+                        "description": "Organization",
                         "name": "X-Organization-ID",
-                        "in": "header",
-                        "required": true
+                        "in": "header"
                     },
                     {
                         "type": "string",
-                        "description": "Start time (ISO 8601)",
+                        "description": "As in /api/history/query",
                         "name": "start",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "End time (ISO 8601)",
+                        "description": "As in /api/history/query",
                         "name": "end",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone of start and end (default: the plant's)",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Of one gateway",
+                        "name": "gateway_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Up to 5000 (the default)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1282,10 +1384,16 @@
                             "items": {
                                 "$ref": "#/definitions/internal_handlers.HistoryEvent"
                             }
+                        },
+                        "headers": {
+                            "X-Truncated": {
+                                "type": "string",
+                                "description": "true when there are more than the limit"
+                            }
                         }
                     },
                     "400": {
-                        "description": "Invalid request",
+                        "description": "Bad Request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1295,15 +1403,6 @@
                     },
                     "403": {
                         "description": "Forbidden",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Server error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1314,58 +1413,128 @@
                 }
             }
         },
-        "/api/history/stats": {
+        "/api/history/export": {
             "get": {
-                "description": "Get statistical summary (min, max, avg, stddev) for a tag over a time range",
+                "description": "A CSV file or an Excel workbook of the readings as they were stored, or of values calculated over intervals. The workbook also has the period and time zone, the statistics of each tag, the interruptions and a chart. A file that would be too big is refused with the number of rows (422, file_too_big), and so is a period that begins where the readings are no longer kept (422, not_kept: since says from when they are, interval what there is before). lang=it writes CSV as Excel reads it in Italy (semicolon, decimal comma); separator, decimal and times change it. Needs the permission to export data. Two files are made at a time: a third waits 30 seconds, then 503.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
-                    "application/json"
+                    "text/csv",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 ],
                 "tags": [
                     "history"
                 ],
-                "summary": "Get tag statistics",
+                "summary": "Export the history",
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Organization ID",
+                        "description": "Organization",
                         "name": "X-Organization-ID",
-                        "in": "header",
-                        "required": true
+                        "in": "header"
                     },
                     {
-                        "type": "integer",
-                        "description": "Tag ID",
-                        "name": "tag_id",
+                        "type": "string",
+                        "description": "Tag ids, separated by commas (up to 200)",
+                        "name": "tag_ids",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Start time (ISO 8601)",
+                        "description": "As in /api/history/query",
                         "name": "start",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "End time (ISO 8601)",
+                        "description": "As in /api/history/query",
                         "name": "end",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone of the times (default: the plant's)",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "csv or xlsx",
+                        "name": "format",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "15m, 1h, 1d…: calculated values; left out: the readings",
+                        "name": "interval",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "functions",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "linear or step, in place of the tag's own",
+                        "name": "line",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "wide (a column per tag) or long (a row per tag and instant)",
+                        "name": "layout",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Names of the states in place of their numbers (default true)",
+                        "name": "labels",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma, semicolon or tab",
+                        "name": "separator",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "point or comma",
+                        "name": "decimal",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "iso or local",
+                        "name": "times",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "it or en",
+                        "name": "lang",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/internal_handlers.TagStatsResponse"
+                            "type": "file"
+                        },
+                        "headers": {
+                            "X-Rows": {
+                                "type": "integer",
+                                "description": "Rows of the file"
+                            }
                         }
                     },
                     "400": {
-                        "description": "Invalid request",
+                        "description": "Bad Request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1382,8 +1551,902 @@
                             }
                         }
                     },
-                    "500": {
-                        "description": "Server error",
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "A CSV file or an Excel workbook of the readings as they were stored, or of values calculated over intervals. The workbook also has the period and time zone, the statistics of each tag, the interruptions and a chart. A file that would be too big is refused with the number of rows (422, file_too_big), and so is a period that begins where the readings are no longer kept (422, not_kept: since says from when they are, interval what there is before). lang=it writes CSV as Excel reads it in Italy (semicolon, decimal comma); separator, decimal and times change it. Needs the permission to export data. Two files are made at a time: a third waits 30 seconds, then 503.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/csv",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Export the history",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag ids, separated by commas (up to 200)",
+                        "name": "tag_ids",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone of the times (default: the plant's)",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "csv or xlsx",
+                        "name": "format",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "15m, 1h, 1d…: calculated values; left out: the readings",
+                        "name": "interval",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "functions",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "linear or step, in place of the tag's own",
+                        "name": "line",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "wide (a column per tag) or long (a row per tag and instant)",
+                        "name": "layout",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Names of the states in place of their numbers (default true)",
+                        "name": "labels",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma, semicolon or tab",
+                        "name": "separator",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "point or comma",
+                        "name": "decimal",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "iso or local",
+                        "name": "times",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "it or en",
+                        "name": "lang",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        },
+                        "headers": {
+                            "X-Rows": {
+                                "type": "integer",
+                                "description": "Rows of the file"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/history/notes": {
+            "get": {
+                "description": "Notes of a period: those of the tags asked for, and those of no tag.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Notes on the trends",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in /api/history/query",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone of start and end (default: the plant's)",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag ids, separated by commas; left out: the notes of every tag",
+                        "name": "tag_ids",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/internal_handlers.TrendNote"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Write a note on the trends",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Note: start (epoch ms) and body, and end and tag_id when it has them",
+                        "name": "note",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.trendNoteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/history/notes/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Change a note on the trends",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Note",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The whole note, as when it is written",
+                        "name": "note",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.trendNoteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "history"
+                ],
+                "summary": "Delete a note on the trends",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Note",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/history/query": {
+            "get": {
+                "description": "Readings, or values calculated over intervals, of up to 50 tags. mode=auto gives a chart what it needs: the readings when they are few, intervals with their extremes otherwise. mode=raw gives the readings as they were stored, a page at a time (next). mode=interval calculates the functions asked for, weighted by time: a value that arrived once in eight hours counts for eight hours. Each series also has the last reading before the period, which is the value it begins with. Quality: 0 good, 1 uncertain, 2 bad (no value). The same names work in the address of a GET and in the body of a POST.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Query the history",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag ids, separated by commas (up to 50)",
+                        "name": "tag_ids",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339, a local time, now-8h, today, yesterday (default: 24 hours before the end)",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The same (default: now)",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone (default: the plant's)",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "auto, raw or interval",
+                        "name": "mode",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "About how many values a chart can show (auto; default 1000)",
+                        "name": "points",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "A number and ms, s, m, h, d, w, mo or y: 30s, 15m, 1h, 1d, 1w, 1mo (mode=interval; up to 100,000 intervals in the period)",
+                        "name": "interval",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "average, min, max, range, stddev, first, last, delta, increase, integral, count, percent_good, sample_average",
+                        "name": "functions",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Readings per tag (mode=raw; default 10000, up to 100000)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "linear or step, in place of the tag's own",
+                        "name": "line",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.historyAnswer"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Readings, or values calculated over intervals, of up to 50 tags. mode=auto gives a chart what it needs: the readings when they are few, intervals with their extremes otherwise. mode=raw gives the readings as they were stored, a page at a time (next). mode=interval calculates the functions asked for, weighted by time: a value that arrived once in eight hours counts for eight hours. Each series also has the last reading before the period, which is the value it begins with. Quality: 0 good, 1 uncertain, 2 bad (no value). The same names work in the address of a GET and in the body of a POST.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Query the history",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag ids, separated by commas (up to 50)",
+                        "name": "tag_ids",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339, a local time, now-8h, today, yesterday (default: 24 hours before the end)",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The same (default: now)",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone (default: the plant's)",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "auto, raw or interval",
+                        "name": "mode",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "About how many values a chart can show (auto; default 1000)",
+                        "name": "points",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "A number and ms, s, m, h, d, w, mo or y: 30s, 15m, 1h, 1d, 1w, 1mo (mode=interval; up to 100,000 intervals in the period)",
+                        "name": "interval",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "average, min, max, range, stddev, first, last, delta, increase, integral, count, percent_good, sample_average",
+                        "name": "functions",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Readings per tag (mode=raw; default 10000, up to 100000)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "linear or step, in place of the tag's own",
+                        "name": "line",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.historyAnswer"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/history/range": {
+            "get": {
+                "description": "First and last reading of each tag, and the last value. Readings with a time in the future are left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Period covered by the history",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag ids, separated by commas (up to 50)",
+                        "name": "tag_ids",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.historyRange"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/history/storage": {
+            "get": {
+                "description": "For each tag: whether and when its readings are stored (on change, every one, at an interval; deadband; shortest and longest time between two), how its trend is drawn, the readings of the last 24 hours and the time of the last one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Storage settings of the tags",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag ids, separated by commas",
+                        "name": "tag_ids",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Of one gateway",
+                        "name": "gateway_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Part of the name, the address or the gateway",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Up to 1000 (default 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "For the next page",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.storageAnswer"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Changes only what is given, for up to 1000 tags at once (all or none), administrators only. mode is change, all or interval; the interval mode needs min_interval_ms. deadband is in the unit of the tag; max_interval_s null is the installation's, 0 never; trend_line is auto, linear or step. It applies at once, without a restart.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Change the storage settings of some tags",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "description": "tag_ids and what to change",
+                        "name": "change",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.storageChange"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/oee/recompute": {
+            "post": {
+                "description": "For readings that arrived more than two days late, or a profile that was changed: the hourly job goes back two days by itself. At most 31 days at a time; it answers when it is done, which can take minutes, and goes on when the caller leaves. Administrators only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "oee"
+                ],
+                "summary": "Compute the OEE history again",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "description": "2026-12-01, now-7d, or with the offset; to is now when left out",
+                        "name": "period",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "from": {
+                                    "type": "string"
+                                },
+                                "to": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "from": {
+                                    "type": "string"
+                                },
+                                "rows": {
+                                    "type": "integer"
+                                },
+                                "to": {
+                                    "type": "string"
+                                },
+                                "tz": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -2575,6 +3638,196 @@
                 }
             }
         },
+        "/api/trend-views": {
+            "get": {
+                "description": "The views of the organization, by name. query is the view as the page has it in its address: pens (a tag id each, then ~ and what was chosen for it), range (5m to 365d, today, yesterday, week, lastweek, month, lastmonth) or from and to (ISO 8601), and the page's own choices.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Saved trend views",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/internal_handlers.TrendView"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "A name that is taken is refused (409, name_taken) unless replace is true; only its author or an administrator may replace a view. With the id of a view it only gives that one another name.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "history"
+                ],
+                "summary": "Save a trend view",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "description": "query as in GET /api/trend-views: pens is required",
+                        "name": "view",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "query": {
+                                    "type": "string"
+                                },
+                                "replace": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Replaced, or renamed",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Another user's view, or tags of another organization (tags_not_found)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/trend-views/{id}": {
+            "delete": {
+                "tags": [
+                    "history"
+                ],
+                "summary": "Delete a trend view",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization",
+                        "name": "X-Organization-ID",
+                        "in": "header"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "View",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/system/problems": {
             "get": {
                 "security": [
@@ -2601,6 +3854,494 @@
         }
     },
     "definitions": {
+        "github_com_ralph_industrial-edge-middleware_internal_history.Analysis": {
+            "type": "object",
+            "properties": {
+                "average": {
+                    "type": "number"
+                },
+                "bad_readings": {
+                    "type": "integer"
+                },
+                "bad_seconds": {
+                    "type": "integer"
+                },
+                "code": {
+                    "description": "its address on the gateway",
+                    "type": "string"
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "decimals": {
+                    "type": "integer"
+                },
+                "delta": {
+                    "type": "number"
+                },
+                "first": {
+                    "description": "the value the window begins with, or the first in it",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading"
+                        }
+                    ]
+                },
+                "good_seconds": {
+                    "type": "integer"
+                },
+                "histogram": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Histogram"
+                },
+                "historize": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "increase": {
+                    "type": "number"
+                },
+                "integral": {
+                    "type": "number"
+                },
+                "known_seconds": {
+                    "description": "of the window up to now, with a good or a bad value",
+                    "type": "integer"
+                },
+                "last": {
+                    "description": "the last reading there is",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading"
+                        }
+                    ]
+                },
+                "limits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Beyond"
+                    }
+                },
+                "line": {
+                    "description": "Line is how the value goes from one reading to the next.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Line"
+                        }
+                    ]
+                },
+                "longest_silence_seconds": {
+                    "description": "LongestSilence is the longest time without a reading, in seconds.",
+                    "type": "integer"
+                },
+                "max": {
+                    "type": "number"
+                },
+                "max_at": {
+                    "type": "integer"
+                },
+                "min": {
+                    "type": "number"
+                },
+                "min_at": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "description": "site / area / gateway",
+                    "type": "string"
+                },
+                "percent_good": {
+                    "description": "PercentGood is the part of the window (up to now) with a usable value.",
+                    "type": "number"
+                },
+                "percentiles": {
+                    "description": "Percentiles: the value it was below for that part of the time.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "number",
+                        "format": "float64"
+                    }
+                },
+                "r2": {
+                    "type": "number"
+                },
+                "range": {
+                    "type": "number"
+                },
+                "range_max": {
+                    "type": "number"
+                },
+                "range_min": {
+                    "description": "The engineering range, when the tag is scaled.",
+                    "type": "number"
+                },
+                "readings": {
+                    "description": "good ones",
+                    "type": "integer"
+                },
+                "sample_average": {
+                    "type": "number"
+                },
+                "slope_per_hour": {
+                    "description": "Slope is how much the value goes up in an hour (least squares), R2 how\nwell a straight line describes it.",
+                    "type": "number"
+                },
+                "source": {
+                    "description": "as in Series",
+                    "type": "string"
+                },
+                "states": {
+                    "description": "States is the time in each value, for tags whose values are states.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.State"
+                    }
+                },
+                "stddev": {
+                    "type": "number"
+                },
+                "trace": {
+                    "description": "Trace is the average over the common intervals of the answer.",
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "uncertain_readings": {
+                    "type": "integer"
+                },
+                "unit": {
+                    "type": "string"
+                },
+                "value_labels": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Beyond": {
+            "type": "object",
+            "properties": {
+                "above": {
+                    "description": "beyond it means above it",
+                    "type": "boolean"
+                },
+                "longest_seconds": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "percent": {
+                    "type": "number"
+                },
+                "seconds": {
+                    "type": "number"
+                },
+                "times": {
+                    "description": "how many times it went there",
+                    "type": "integer"
+                },
+                "value": {
+                    "type": "number"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Correlation": {
+            "type": "object",
+            "properties": {
+                "a": {
+                    "type": "integer"
+                },
+                "b": {
+                    "type": "integer"
+                },
+                "best_lag_seconds": {
+                    "description": "BestLag is by how many seconds B follows A when they are most alike\n(negative: comes before), BestR the correlation there.",
+                    "type": "integer"
+                },
+                "best_r": {
+                    "type": "number"
+                },
+                "points": {
+                    "type": "integer"
+                },
+                "r": {
+                    "description": "R at no shift.",
+                    "type": "number"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Histogram": {
+            "type": "object",
+            "properties": {
+                "edges": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "hours": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Line": {
+            "type": "string",
+            "enum": [
+                "step",
+                "linear"
+            ],
+            "x-enum-comments": {
+                "Linear": "straight to the next reading",
+                "Step": "held until the next reading"
+            },
+            "x-enum-descriptions": [
+                "held until the next reading",
+                "straight to the next reading"
+            ],
+            "x-enum-varnames": [
+                "Step",
+                "Linear"
+            ]
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Mode": {
+            "type": "string",
+            "enum": [
+                "auto",
+                "raw",
+                "interval"
+            ],
+            "x-enum-varnames": [
+                "Auto",
+                "Raw",
+                "Intervals"
+            ]
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Reading": {
+            "type": "object",
+            "properties": {
+                "quality": {
+                    "description": "0 good, 1 uncertain, 2 bad",
+                    "type": "integer"
+                },
+                "time": {
+                    "description": "epoch ms",
+                    "type": "integer"
+                },
+                "value": {
+                    "type": "number"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Report": {
+            "type": "object",
+            "properties": {
+                "correlations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Correlation"
+                    }
+                },
+                "end": {
+                    "type": "integer"
+                },
+                "interval": {
+                    "description": "of the traces",
+                    "type": "string"
+                },
+                "start": {
+                    "type": "integer"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Analysis"
+                    }
+                },
+                "times": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "tz": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Series": {
+            "type": "object",
+            "properties": {
+                "after": {
+                    "description": "After is the first reading after the window, towards which a straight\nline goes.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading"
+                        }
+                    ]
+                },
+                "before": {
+                    "description": "Before is the last reading before the window: the value it begins with.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading"
+                        }
+                    ]
+                },
+                "code": {
+                    "description": "its address on the gateway",
+                    "type": "string"
+                },
+                "columns": {
+                    "description": "Columns: \"value\" for readings; \"value\", \"min\" and \"max\" for a chart's\nintervals; the functions asked for otherwise. null: no usable value.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "number"
+                        }
+                    }
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "decimals": {
+                    "type": "integer"
+                },
+                "historize": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "interval": {
+                    "type": "string"
+                },
+                "known_until": {
+                    "description": "KnownUntil is the instant up to which the last value holds: the end of\nthe window, or now.",
+                    "type": "integer"
+                },
+                "line": {
+                    "description": "Line is how the value goes from one reading to the next.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Line"
+                        }
+                    ]
+                },
+                "mode": {
+                    "description": "raw or interval",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Mode"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "next": {
+                    "type": "integer"
+                },
+                "path": {
+                    "description": "site / area / gateway",
+                    "type": "string"
+                },
+                "quality": {
+                    "description": "Quality of the readings: 0 good, 1 uncertain, 2 bad. Left out when all\nare good.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "range_max": {
+                    "type": "number"
+                },
+                "range_min": {
+                    "description": "The engineering range, when the tag is scaled.",
+                    "type": "number"
+                },
+                "source": {
+                    "description": "Source is what was read: \"raw\", or the coarsest rollup (\"1m\", \"1h\",\n\"1d\"), whose figures are close but not to the last reading.",
+                    "type": "string"
+                },
+                "texts": {
+                    "description": "Texts are the values of a STRING tag: a value is an index in it.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "times": {
+                    "description": "Times are the instants of the readings, or the beginnings of the\nintervals (epoch ms).",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "truncated": {
+                    "description": "Truncated: there are more readings than the limit; the next page\nbegins at Next.",
+                    "type": "boolean"
+                },
+                "unit": {
+                    "type": "string"
+                },
+                "value_labels": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.Span": {
+            "type": "object",
+            "properties": {
+                "first": {
+                    "description": "epoch ms",
+                    "type": "integer"
+                },
+                "last": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Reading"
+                },
+                "tag_id": {
+                    "type": "integer"
+                },
+                "text": {
+                    "description": "the last value of a STRING tag",
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_ralph_industrial-edge-middleware_internal_history.State": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "description": "how many times it went there",
+                    "type": "integer"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "longest_seconds": {
+                    "type": "number"
+                },
+                "percent": {
+                    "description": "of the time with a usable value",
+                    "type": "number"
+                },
+                "seconds": {
+                    "type": "number"
+                },
+                "value": {
+                    "type": "number"
+                }
+            }
+        },
         "github_com_ralph_industrial-edge-middleware_internal_models.AlarmDefinition": {
             "type": "object",
             "properties": {
@@ -2802,6 +4543,16 @@
                 "historize_deadband": {
                     "type": "number"
                 },
+                "historize_max_interval_s": {
+                    "type": "integer"
+                },
+                "historize_min_interval_ms": {
+                    "type": "integer"
+                },
+                "historize_mode": {
+                    "description": "How its readings are stored (historize.go). HistorizeMaxIntervalS is\nnil for the installation's setting.",
+                    "type": "string"
+                },
                 "id": {
                     "type": "integer"
                 },
@@ -2833,6 +4584,10 @@
                 },
                 "sort_order": {
                     "type": "number"
+                },
+                "trend_line": {
+                    "description": "TrendLine is how its value is drawn between two readings: auto, linear\nor step.",
+                    "type": "string"
                 },
                 "value_labels": {
                     "description": "ValueLabels name the tag's values (state texts); see ValueLabels.",
@@ -2992,6 +4747,10 @@
                     "description": "EdgeAgentID gives the new gateway to one of the organization's boxes; 0\nor absent leaves it to the server. It was accepted only on update, so a\ngateway created with a box chosen in the form went to the server.",
                     "type": "integer"
                 },
+                "enabled": {
+                    "description": "Optional, default true: false stores it switched off",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -3067,6 +4826,17 @@
                 "historize_deadband": {
                     "type": "number"
                 },
+                "historize_max_interval_s": {
+                    "description": "null: the installation's",
+                    "type": "integer"
+                },
+                "historize_min_interval_ms": {
+                    "type": "integer"
+                },
+                "historize_mode": {
+                    "description": "How its readings are stored: see models.Tag.",
+                    "type": "string"
+                },
                 "invert": {
                     "type": "boolean"
                 },
@@ -3092,6 +4862,9 @@
                 },
                 "scaling_raw_min": {
                     "type": "number"
+                },
+                "trend_line": {
+                    "type": "string"
                 }
             }
         },
@@ -3158,78 +4931,28 @@
                 }
             }
         },
-        "internal_handlers.HistoryDataPoint": {
-            "type": "object",
-            "properties": {
-                "max": {
-                    "type": "number"
-                },
-                "min": {
-                    "description": "The bucket's extremes, when the point stands for several samples: the\nchart draws them as an envelope, so a spike averaged away still shows.",
-                    "type": "number"
-                },
-                "quality": {
-                    "type": "integer"
-                },
-                "sample_count": {
-                    "description": "Points aggregated into this bucket",
-                    "type": "integer"
-                },
-                "source": {
-                    "description": "\"raw\", \"1m\", \"1h\", \"1d\"",
-                    "type": "string"
-                },
-                "timestamp": {
-                    "type": "integer"
-                },
-                "value": {
-                    "description": "nil = gap in chart",
-                    "type": "number"
-                }
-            }
-        },
         "internal_handlers.HistoryEvent": {
             "type": "object",
             "properties": {
+                "gateway_id": {
+                    "type": "integer"
+                },
                 "message": {
                     "type": "string"
                 },
                 "source": {
-                    "description": "gateway name or id",
+                    "description": "the gateway's name",
                     "type": "string"
                 },
                 "status": {
                     "type": "string"
                 },
                 "timestamp": {
+                    "description": "epoch ms",
                     "type": "integer"
                 },
                 "type": {
-                    "description": "connection, alert",
                     "type": "string"
-                }
-            }
-        },
-        "internal_handlers.HistoryResponse": {
-            "type": "object",
-            "properties": {
-                "auto_interval": {
-                    "description": "Whether interval was auto-selected",
-                    "type": "boolean"
-                },
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/internal_handlers.HistoryDataPoint"
-                    }
-                },
-                "source": {
-                    "description": "Which aggregate level was used",
-                    "type": "string"
-                },
-                "total_points": {
-                    "description": "Number of data points returned",
-                    "type": "integer"
                 }
             }
         },
@@ -3289,35 +5012,113 @@
                 }
             }
         },
-        "internal_handlers.TagStatsResponse": {
+        "internal_handlers.TagStorage": {
             "type": "object",
             "properties": {
-                "avg_value": {
+                "code": {
+                    "type": "string"
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "deadband": {
+                    "description": "in the tag's unit",
                     "type": "number"
                 },
-                "first_timestamp": {
+                "historize": {
+                    "type": "boolean"
+                },
+                "id": {
                     "type": "integer"
                 },
-                "first_value": {
-                    "type": "number"
-                },
-                "last_timestamp": {
+                "last_at": {
+                    "description": "epoch ms of the last reading stored",
                     "type": "integer"
                 },
-                "last_value": {
-                    "type": "number"
+                "line": {
+                    "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Line"
                 },
-                "max_value": {
-                    "type": "number"
-                },
-                "min_value": {
-                    "type": "number"
-                },
-                "sample_count": {
+                "max_interval_s": {
+                    "description": "MaxIntervalS: at least this often while readings arrive, even if they\ndo not change. null: the installation's; 0: only when they change.",
                     "type": "integer"
                 },
-                "std_dev": {
-                    "type": "number"
+                "min_interval_ms": {
+                    "description": "MinIntervalMs: never more often than this; 0: no limit.",
+                    "type": "integer"
+                },
+                "mode": {
+                    "description": "Mode: change (when it moves by more than the deadband), all (every\nreading that arrives) or interval (one each min_interval).",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "readings_24h": {
+                    "type": "integer"
+                },
+                "trend_line": {
+                    "description": "TrendLine: auto, linear or step; Line is what auto comes to.",
+                    "type": "string"
+                },
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handlers.TrendNote": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "editable": {
+                    "description": "Editable: the caller wrote it, or is an administrator.",
+                    "type": "boolean"
+                },
+                "end": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "start": {
+                    "description": "epoch ms",
+                    "type": "integer"
+                },
+                "tag_id": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handlers.TrendView": {
+            "type": "object",
+            "properties": {
+                "author": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "query": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -3427,6 +5228,17 @@
                 "historize_deadband": {
                     "type": "number"
                 },
+                "historize_max_interval_s": {
+                    "description": "null: the installation's",
+                    "type": "integer"
+                },
+                "historize_min_interval_ms": {
+                    "type": "integer"
+                },
+                "historize_mode": {
+                    "description": "How its readings are stored: see models.Tag.",
+                    "type": "string"
+                },
                 "invert": {
                     "type": "boolean"
                 },
@@ -3452,6 +5264,9 @@
                 "scaling_raw_min": {
                     "type": "number"
                 },
+                "trend_line": {
+                    "type": "string"
+                },
                 "value_labels": {
                     "description": "ValueLabels replaces the tag's value names; {} clears them.",
                     "allOf": [
@@ -3469,6 +5284,130 @@
             ],
             "properties": {
                 "value": {}
+            }
+        },
+        "internal_handlers.historyAnswer": {
+            "type": "object",
+            "properties": {
+                "end": {
+                    "type": "integer"
+                },
+                "now": {
+                    "description": "the server's clock: a chart's live edge",
+                    "type": "integer"
+                },
+                "series": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Series"
+                    }
+                },
+                "start": {
+                    "description": "epoch ms",
+                    "type": "integer"
+                },
+                "tz": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handlers.historyRange": {
+            "type": "object",
+            "properties": {
+                "first": {
+                    "description": "epoch ms, of all the tags",
+                    "type": "integer"
+                },
+                "last": {
+                    "type": "integer"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_history.Span"
+                    }
+                }
+            }
+        },
+        "internal_handlers.storageAnswer": {
+            "type": "object",
+            "properties": {
+                "default_max_interval_s": {
+                    "description": "What applies to the whole installation.",
+                    "type": "integer"
+                },
+                "historized": {
+                    "type": "integer"
+                },
+                "readings_24h": {
+                    "description": "of all the tags that match",
+                    "type": "integer"
+                },
+                "retention_days": {
+                    "description": "0: for ever",
+                    "type": "integer"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_handlers.TagStorage"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_handlers.storageChange": {
+            "type": "object",
+            "properties": {
+                "deadband": {
+                    "type": "number"
+                },
+                "historize": {
+                    "type": "boolean"
+                },
+                "max_interval_s": {
+                    "description": "null: the installation's",
+                    "type": "integer"
+                },
+                "min_interval_ms": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "tag_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "trend_line": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handlers.trendNoteRequest": {
+            "type": "object",
+            "required": [
+                "body",
+                "start"
+            ],
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "end": {
+                    "type": "integer"
+                },
+                "start": {
+                    "description": "epoch ms",
+                    "type": "integer"
+                },
+                "tag_id": {
+                    "type": "integer"
+                }
             }
         }
     }

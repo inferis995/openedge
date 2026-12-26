@@ -76,8 +76,8 @@ describe('an answer in words', () => {
         expect(money(1234.4, 'Euro', 'it')).toBe('1234 Euro');
     });
     it('says how far it can be trusted', () => {
-        expect(trustText({ ...base, typical_error: 0.123, tests: 20 }, t, 'it')).toBe('error(12|20) · history(60)');
-        expect(trustText({ ...base, typical_error: 0.004, tests: 20 }, t, 'it')).toBe('error(<1|20) · history(60)');
+        expect(trustText({ ...base, typical_error: 0.123, tests: 20 }, t, 'it')).toBe('error(12|20), history(60)');
+        expect(trustText({ ...base, typical_error: 0.004, tests: 20 }, t, 'it')).toBe('error(<1|20), history(60)');
     });
     it('uses the digits a number deserves', () => {
         expect([1234.5, 12.345, 1.234, 0.01234, 0].map(v => amount(v, '', 'en'))).toEqual(['1,235', '12.3', '1.23', '0.012', '0']);

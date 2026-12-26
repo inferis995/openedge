@@ -1037,7 +1037,7 @@ func (h *QualityHandler) Report8D(c *gin.Context) {
 		lang = "it"
 	}
 	def := qms.Template8DFor(id, lang)
-	def.Title = map[string]string{"it": "Rapporto 8D", "en": "8D report"}[lang] + " · " + x.Number
+	def.Title = map[string]string{"it": "Rapporto 8D", "en": "8D report"}[lang] + ", " + x.Number
 	def.Header.Subtitle = x.Title
 	svc := h.Reports
 	if svc == nil {

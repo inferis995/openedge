@@ -13,12 +13,13 @@ const htmlCard = `<!DOCTYPE html>
 <html lang="it"><head><meta charset="UTF-8">
 <meta name="oe-props" content="temp, portata">
 <style>
-html,body{margin:0;height:100%;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}
-.w{padding:18px 22px;display:flex;flex-direction:column;gap:10px;height:100%;box-sizing:border-box}
-h2{margin:0;font-size:14px;font-weight:600;color:#94a3b8;letter-spacing:.04em;text-transform:uppercase}
-.v{font-size:54px;font-weight:700;line-height:1}.u{font-size:20px;color:#94a3b8;margin-left:6px}
-.bar{height:10px;border-radius:5px;background:#1e293b;overflow:hidden}.bar>i{display:block;height:100%;background:#22c55e;transition:width .6s}
-.row{display:flex;justify-content:space-between;font-size:13px;color:#94a3b8}.bad .v{color:#f87171}.bad .bar>i{background:#ef4444}
+html,body{margin:0;height:100%;font-family:"Sofia Sans","Segoe UI",system-ui,sans-serif;background:#fff;color:#1b2428}
+.w{padding:16px 20px;display:flex;flex-direction:column;gap:10px;height:100%;box-sizing:border-box;border:1px solid #cfd4d3;border-radius:2px}
+h2{margin:0;font-size:16px;font-weight:600}
+.v{font-size:56px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}.u{font-size:22px;color:#545f64;margin-left:6px}
+.bar{height:12px;background:#e8ebea;position:relative}.bar>i{display:block;height:100%;background:#5c95bc;transition:width .6s}
+.bar::after{content:"";position:absolute;left:60%;top:-4px;bottom:-4px;width:2px;background:#d82018}
+.row{display:flex;justify-content:space-between;font-size:14px;color:#545f64}.bad .v{color:#b51f16}.bad .bar>i{background:#d82018}
 </style></head><body><div class="w" id="w">
 <h2>Pastorizzazione HTST</h2>
 <div><span class="v" id="t">--</span><span class="u">°C</span></div>
@@ -36,7 +37,7 @@ bind();
 
 func synoptic(site int) {
 	log.Println("== synoptic")
-	const name = "Linea 1 — ricevimento e pastorizzazione"
+	const name = "Linea 1, ricevimento e pastorizzazione"
 	if find("/synoptics", "name", name) > 0 {
 		return
 	}
@@ -54,7 +55,7 @@ func synoptic(site int) {
 		return map[string]interface{}{"id": fmt.Sprintf("w%d", n), "type": typ, "x": x, "y": y, "w": wd, "h": ht, "tagId": t, "label": label, "config": cfg}
 	}
 	layout := []map[string]interface{}{
-		w("label", 40, 24, 700, 44, "Linea 1 — ricevimento e pastorizzazione", 0, map[string]interface{}{"fontSize": 26, "color": "#e2e8f0"}),
+		w("label", 40, 24, 700, 44, "Linea 1, ricevimento e pastorizzazione", 0, map[string]interface{}{"fontSize": 28, "bold": true, "textAlign": "left"}),
 		w("clock", 1110, 24, 130, 56, "", 0, nil),
 		w("silo", 60, 120, 130, 260, "Silo latte crudo", id("Livello silo latte crudo"), map[string]interface{}{"min": 0, "max": 100, "showPercentage": true}),
 		w("pipe", 190, 330, 120, 18, "", 0, map[string]interface{}{"strokeWidth": 100}),
@@ -77,7 +78,7 @@ func synoptic(site int) {
 		w("value", 1070, 520, 170, 70, "Scarti", id("Scarti confezionamento"), map[string]interface{}{"decimals": 0}),
 	}
 	api.do("POST", "/synoptics", map[string]interface{}{"name": name, "site_id": site, "description": "Ricevimento latte, pastorizzazione e stoccaggio",
-		"background_color": "#0b1220", "canvas_w": 1280, "canvas_h": 660, "layout": layout})
+		"background_color": "#D9DEDD", "canvas_w": 1280, "canvas_h": 660, "layout": layout})
 }
 
 func mes() {
@@ -341,7 +342,7 @@ func otSecurity(site int, areas map[string]int) {
 
 func assessment(site int) {
 	log.Println("== OT security assessment (NIS2 + quick check)")
-	const title = "Assessment NIS2 — Stabilimento Reggio Emilia"
+	const title = "Assessment NIS2, Stabilimento Reggio Emilia"
 	id := find("/assessments", "title", title)
 	if id == 0 {
 		_, out := api.do("POST", "/assessments", map[string]interface{}{

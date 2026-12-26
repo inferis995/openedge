@@ -1,39 +1,20 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow
-} from '@/components/ui/table';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue
-} from '@/components/ui/select';
-import {
-    Play,
-    Pause,
-    Trash2,
-    Radio,
-    Filter,
-    ArrowDown,
-    Wifi,
-    Zap
-} from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type MqttClient } from 'mqtt';
-import { connectAuthenticatedMqtt, currentUnsFilter } from '@/lib/mqtt-client';
-import { decodeSparkplugB, isProtobufData, convertSparkplugQuality } from '@/utils/sparkplugDecoder';
 import { useTranslation } from 'react-i18next';
-import i18n from '@/i18n';
+
+import { Pause, Play, Radio } from '@/components/icons';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FilterChip, SearchInput, Segmented, Toolbar } from '@/components/ui/filters';
+import { NativeSelect } from '@/components/ui/native-select';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { InfoTip } from '@/components/verticals/kit';
+import i18n from '@/i18n';
+import { connectAuthenticatedMqtt, currentUnsFilter } from '@/lib/mqtt-client';
+import { cn } from '@/lib/utils';
+import { useNavigationStore } from '@/stores/useNavigationStore';
+import { convertSparkplugQuality, decodeSparkplugB, isProtobufData } from '@/utils/sparkplugDecoder';
 
 type MessageFormat = 'all' | 'legacy' | 'sparkplug';
 
@@ -49,25 +30,82 @@ interface MqttMessage {
     format: 'legacy' | 'sparkplug';
 }
 
-const MAX_MESSAGES = 200; // Reduced from 500
+const MAX_MESSAGES = 200;
 const BATCH_INTERVAL = 100; // Batch updates every 100ms
 
-const MqttMonitorPage = () => {
+const QUALITY = [
+    { tone: 'good', label: 'mqttMonitor.q_good' },
+    { tone: 'warning', label: 'mqttMonitor.q_uncertain' },
+    { tone: 'critical', label: 'mqttMonitor.q_bad' },
+] as const;
+const qualityOf = (q: number) => QUALITY[q === 0 ? 0 : q === 1 ? 1 : 2];
+
+/** The value as it travels: a point for the decimals, true and false. */
+const formatValue = (value: number | boolean | string) =>
+    typeof value === 'number' && !Number.isInteger(value) ? String(Number(value.toFixed(4))) : String(value);
+
+const formatTime = (date: Date) => {
+    const time = date.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `${time}.${String(date.getMilliseconds()).padStart(3, '0')}`;
+};
+/** A value kept by the broker can be days old: then the hour alone would lie. */
+const formatStamp = (date: Date) => (date.toDateString() === new Date().toDateString()
+    ? formatTime(date)
+    : date.toLocaleString(i18n.language, { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }));
+
+/** "[DBIRTH] press-1": a Sparkplug node or device that comes or goes, not a value. */
+const LIFECYCLE = /^\[([DN])(BIRTH|DEATH)\] ?/;
+
+const matches = (m: MqttMessage, format: MessageFormat, text: string) => {
+    if (format !== 'all' && m.format !== format) return false;
+    const q = text.trim().toLowerCase();
+    return !q || m.topic.toLowerCase().includes(q) || m.tagAlias.toLowerCase().includes(q) || (m.tagId > 0 && String(m.tagId).includes(q));
+};
+
+// Two lines on a phone (the topic, then time, quality and value), one from sm upwards.
+const ROW = 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 sm:grid-cols-[6.5rem_3rem_minmax(0,1fr)_minmax(5rem,auto)_6rem]';
+
+const MessageRow = ({ msg, time }: { msg: MqttMessage; time: string }) => {
+    const { t } = useTranslation();
+    const life = msg.format === 'sparkplug' ? LIFECYCLE.exec(msg.tagAlias) : null;
+    const death = life?.[2] === 'DEATH';
+    const alias = life || (msg.tagAlias && msg.tagAlias !== msg.topic.split('/').pop()) ? msg.tagAlias : null;
+    const quality = qualityOf(msg.quality);
+    return (
+        <div role="row" className={cn(ROW, 'border-b py-2 text-xs last:border-b-0 sm:py-1.5', death && 'bg-status-critical/8')}>
+            <span role="cell" className="order-2 tabular-nums text-muted-foreground sm:order-none">{time}</span>
+            <span role="cell" className="hidden tabular-nums text-muted-foreground sm:block">{msg.tagId > 0 ? msg.tagId : '–'}</span>
+            <span role="cell" className="order-1 col-span-3 min-w-0 break-words font-mono sm:order-none sm:col-span-1">
+                {alias && <span className={cn('mr-2 font-semibold', death && 'text-status-critical')}>{alias}</span>}
+                <span className={alias ? 'text-muted-foreground' : undefined}>
+                    {msg.topic.split('/').map((part, i) => <Fragment key={i}>{i > 0 && <>/<wbr /></>}{part}</Fragment>)}
+                </span>
+            </span>
+            <span role="cell" className="order-4 max-w-56 break-all text-right font-mono font-semibold sm:order-none">{formatValue(msg.value)}</span>
+            <span role="cell" className="order-3 sm:order-none">
+                <StatusBadge tone={quality.tone} className={quality.tone === 'good' ? 'max-sm:hidden' : undefined}>{t(quality.label)}</StatusBadge>
+            </span>
+        </div>
+    );
+};
+
+const Monitor = () => {
     const { t } = useTranslation();
     const [messages, setMessages] = useState<MqttMessage[]>([]);
-    const [isConnected, setIsConnected] = useState(false);
+    // 'opening' until the broker answers the first time.
+    const [link, setLink] = useState<'opening' | 'open' | 'down'>('opening');
     const [isPaused, setIsPaused] = useState(false);
     const [filter, setFilter] = useState('');
     const [formatFilter, setFormatFilter] = useState<MessageFormat>('all');
     const [view, setView] = useState<'live' | 'last'>('live');
-    // Ultimo messaggio per topic: popolato anche dai retained all'iscrizione,
-    // quindi mostra l'ultimo valore noto anche senza traffico live.
+    // The last message of each topic. The broker sends the ones it keeps on
+    // subscribing, so this fills up without any live traffic.
     const [lastByTopic, setLastByTopic] = useState<Map<string, MqttMessage>>(new Map());
     const [autoScroll, setAutoScroll] = useState(true);
     const [stats, setStats] = useState({ total: 0, legacy: 0, sparkplug: 0 });
 
     const clientRef = useRef<MqttClient | null>(null);
-    const tableEndRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
     const isPausedRef = useRef(false);
     const isMountedRef = useRef(true);
     const pendingMessagesRef = useRef<MqttMessage[]>([]);
@@ -150,7 +188,7 @@ const MqttMonitorPage = () => {
         const wire = (client: MqttClient) => {
             client.on('connect', () => {
                 if (!isMountedRef.current) return;
-                setIsConnected(true);
+                setLink('open');
                 console.warn('[MQTT Monitor] Connected to MQTT broker');
 
                 // The organization's Unified Namespace: uns/{org}/#
@@ -333,7 +371,7 @@ const MqttMonitorPage = () => {
 
             client.on('close', () => {
                 if (!isMountedRef.current) return;
-                setIsConnected(false);
+                setLink('down');
                 console.warn('[MQTT Monitor] Disconnected');
             });
 
@@ -354,6 +392,7 @@ const MqttMonitorPage = () => {
             })
             .catch((err) => {
                 console.error('[MQTT Monitor] no MQTT credentials, not connecting:', err);
+                if (!disposed) setLink('down');
             });
 
         return () => {
@@ -382,12 +421,11 @@ const MqttMonitorPage = () => {
         };
     }, [addMessage]);
 
-    // Auto-scroll to bottom
+    // Follow the newest: scroll the list, never the page.
     useEffect(() => {
-        if (autoScroll && tableEndRef.current) {
-            tableEndRef.current.scrollIntoView({ behavior: 'smooth' });
-        }
-    }, [messages, autoScroll]);
+        const list = listRef.current;
+        if (autoScroll && view === 'live' && list) list.scrollTop = list.scrollHeight;
+    }, [messages, autoScroll, view]);
 
     // Resume: add paused messages
     const handleResume = useCallback(() => {
@@ -403,331 +441,99 @@ const MqttMonitorPage = () => {
         setStats({ total: 0, legacy: 0, sparkplug: 0 });
     };
 
-    const getQualityBadge = (quality: number) => {
-        if (quality === 0) {
-            return <Badge className="border-status-good/30 bg-status-good/10 text-status-good">{t('mqttMonitor.q_good')}</Badge>;
-        } else if (quality === 1) {
-            return <Badge className="border-status-warning/30 bg-status-warning/10 text-status-warning">{t('mqttMonitor.q_uncertain')}</Badge>;
-        } else {
-            return <Badge className="border-status-critical/30 bg-status-critical/10 text-status-critical">{t('mqttMonitor.q_bad')}</Badge>;
-        }
-    };
+    const live = view === 'live';
+    const shown = useMemo(() => {
+        const all = live ? messages : [...lastByTopic.values()].sort((a, b) => a.topic.localeCompare(b.topic));
+        return all.filter((m) => matches(m, formatFilter, filter));
+    }, [live, messages, lastByTopic, formatFilter, filter]);
+    const total = live ? messages.length : lastByTopic.size;
+    const n = (v: number) => v.toLocaleString(i18n.language);
 
-    const getFormatBadge = (format: 'legacy' | 'sparkplug') => {
-        if (format === 'sparkplug') {
-            return <Badge className="bg-[#c8e600] text-black gap-1"><Zap className="h-3 w-3" />SPB</Badge>;
-        }
-        return <Badge className="bg-muted text-muted-foreground">LEG</Badge>;
-    };
-
-    const formatValue = (value: number | boolean | string) => {
-        if (typeof value === 'boolean') {
-            return value ? 'TRUE' : 'FALSE';
-        }
-        if (typeof value === 'number') {
-            return Number.isInteger(value) ? value.toString() : value.toFixed(4);
-        }
-        return String(value);
-    };
-
-    const formatTime = (date: Date) => {
-        const time = date.toLocaleTimeString(i18n.language, {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit'
-        });
-        const ms = date.getMilliseconds().toString().padStart(3, '0');
-        return `${time}.${ms}`;
-    };
-
-    // Filter messages by format and text
-    const filteredMessages = messages.filter(m => {
-        // Format filter
-        if (formatFilter === 'legacy' && m.format !== 'legacy') return false;
-        if (formatFilter === 'sparkplug' && m.format !== 'sparkplug') return false;
-
-        // Text filter
-        if (filter) {
-            return m.topic.toLowerCase().includes(filter.toLowerCase()) ||
-                m.tagAlias.toLowerCase().includes(filter.toLowerCase()) ||
-                m.tagId.toString().includes(filter);
-        }
-        return true;
-    });
+    const emptyTitle = total > 0 ? 'mqttMonitor.no_match'
+        : link === 'down' ? 'mqttMonitor.not_connected'
+            : live && isPaused ? 'mqttMonitor.paused' : 'mqttMonitor.waiting';
+    const emptyText = total > 0 ? undefined : link === 'down' ? t('mqttMonitor.not_connected_desc') : t('mqttMonitor.waiting_desc');
 
     return (
-        <div className="space-y-4 h-full flex flex-col">
-            {/* Header */}
+        <div className="space-y-4">
             <SettingsPageHeader
                 icon={Radio}
                 title={t('mqttMonitor.title')}
-                description={<>{t('mqttMonitor.subtitle', { total: stats.total.toLocaleString(i18n.language) })}
-                <span className="ml-2 text-muted-foreground">{t('mqttMonitor.split', { legacy: stats.legacy, sparkplug: stats.sparkplug })}</span></>}
-                actions={<>
-                <div className="flex items-center gap-2">
-                    <Badge variant={isConnected ? 'default' : 'destructive'} className="gap-1">
-                        <Wifi className="h-3 w-3" />
-                        {isConnected ? t('mqttMonitor.connected') : t('mqttMonitor.disconnected')}
-                    </Badge>
-                </div>
-                </>}
+                description={t('mqttMonitor.subtitle')}
+                actions={
+                    <StatusBadge tone={link === 'open' ? 'good' : link === 'down' ? 'critical' : 'neutral'}>
+                        {t(link === 'open' ? 'mqttMonitor.connected' : link === 'down' ? 'mqttMonitor.disconnected' : 'mqttMonitor.connecting')}
+                    </StatusBadge>
+                }
             />
 
-            {/* Controls */}
-            <Card>
-                <CardContent className="py-3">
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-                        {/* Pause/Resume */}
-                        {isPaused ? (
-                            <Button onClick={handleResume} variant="default" className="gap-2">
-                                <Play className="h-4 w-4" />
-                                {t('mqttMonitor.resume')}
-                            </Button>
-                        ) : (
-                            <Button onClick={() => setIsPaused(true)} variant="outline" className="gap-2">
-                                <Pause className="h-4 w-4" />
-                                {t('mqttMonitor.pause')}
-                            </Button>
-                        )}
+            <Toolbar>
+                <Segmented value={view} onValueChange={setView} label={t('mqttMonitor.view')} options={[
+                    { value: 'live', label: t('mqttMonitor.view_live') },
+                    { value: 'last', label: t('mqttMonitor.view_last') },
+                ]} />
+                <SearchInput value={filter} onValueChange={setFilter} placeholder={t('mqttMonitor.filter_ph')} className="sm:w-auto sm:min-w-56 sm:flex-1" />
+                <NativeSelect value={formatFilter} onChange={(e) => setFormatFilter(e.target.value as MessageFormat)} aria-label={t('mqttMonitor.col_format')} className="max-sm:w-full sm:w-44">
+                    <option value="all">{t('mqttMonitor.all')}</option>
+                    <option value="legacy">Unified Namespace</option>
+                    <option value="sparkplug">Sparkplug B</option>
+                </NativeSelect>
+            </Toolbar>
 
-                        {/* Clear */}
-                        <Button onClick={handleClear} variant="outline" className="gap-2">
-                            <Trash2 className="h-4 w-4" />
-                            {t('mqttMonitor.clear')}
-                        </Button>
-
-                        {/* Auto-scroll */}
-                        <Button
-                            onClick={() => setAutoScroll(!autoScroll)}
-                            variant={autoScroll ? 'default' : 'outline'}
-                            className="gap-2"
-                        >
-                            <ArrowDown className="h-4 w-4" />
-                            {t('mqttMonitor.autoscroll')}
-                        </Button>
-
-                        {/* Vista Live / Ultimi valori */}
-                        <div className="flex items-center gap-1 p-1 rounded-md border bg-muted/50">
-                            <Button
-                                size="sm"
-                                variant={view === 'live' ? 'default' : 'ghost'}
-                                className="h-7 text-xs gap-1"
-                                onClick={() => setView('live')}
-                            >
-                                <Radio className="h-3 w-3" />
-                                {t('mqttMonitor.view_live')}
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant={view === 'last' ? 'default' : 'ghost'}
-                                className="h-7 text-xs gap-1"
-                                onClick={() => setView('last')}
-                            >
-                                <Zap className="h-3 w-3" />
-                                {t('mqttMonitor.view_last', { count: lastByTopic.size })}
-                            </Button>
-                        </div>
-
-                        {/* Format Filter */}
-                        <div className="flex items-center gap-2">
-                            <span className="text-sm text-muted-foreground">{t('mqttMonitor.format_label')}</span>
-                            <Select value={formatFilter} onValueChange={(v) => setFormatFilter(v as MessageFormat)}>
-                                <SelectTrigger className="w-[140px]">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">{t('mqttMonitor.all')}</SelectItem>
-                                    <SelectItem value="legacy">UNS (uns/#)</SelectItem>
-                                    <SelectItem value="sparkplug">Sparkplug B</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        {/* Filter */}
-                        <div className="w-full sm:w-auto sm:flex-1 flex items-center gap-2 sm:ml-4">
-                            <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
-                            <Input
-                                placeholder={t('mqttMonitor.filter_ph')}
-                                value={filter}
-                                onChange={(e) => setFilter(e.target.value)}
-                                className="w-full sm:max-w-sm"
-                            />
-                        </div>
-
-                        {/* Stats */}
-                        <div className="text-sm text-muted-foreground">
-                            {t('mqttMonitor.showing', { shown: filteredMessages.length, total: messages.length })}
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-
-            {/* Messages Table */}
-            {view === 'live' && (
-            <Card className="flex-1 overflow-hidden">
-                <CardHeader className="py-3">
-                    <CardTitle className="text-base">{t('mqttMonitor.stream')}</CardTitle>
-                    <CardDescription>
-                        {t('mqttMonitor.stream_desc', { max: MAX_MESSAGES })}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="p-0">
-                    <div className="h-[calc(100vh-380px)] overflow-auto">
-                        <Table>
-                            <TableHeader className="sticky top-0 bg-background z-10">
-                                <TableRow>
-                                    <TableHead className="w-[100px]">{t('mqttMonitor.col_time')}</TableHead>
-                                    <TableHead className="w-[70px]">{t('mqttMonitor.col_format')}</TableHead>
-                                    <TableHead className="w-[80px] hidden sm:table-cell">{t('mqttMonitor.col_tag_id')}</TableHead>
-                                    <TableHead>{t('mqttMonitor.col_topic')}</TableHead>
-                                    <TableHead className="w-[120px] text-right">{t('mqttMonitor.col_value')}</TableHead>
-                                    <TableHead className="w-[100px] text-center hidden sm:table-cell">{t('mqttMonitor.col_quality')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {filteredMessages.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
-                                            {isPaused ? t('mqttMonitor.paused') : t('mqttMonitor.waiting')}
-                                        </TableCell>
-                                    </TableRow>
+            <section className="overflow-hidden rounded-lg border bg-card">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-2">
+                    <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                        {live
+                            ? t('mqttMonitor.counts', { count: stats.total, total: n(stats.total), uns: n(stats.legacy), sparkplug: n(stats.sparkplug) })
+                            : t('mqttMonitor.topics', { count: lastByTopic.size })}
+                        {(filter.trim() || formatFilter !== 'all') && <>. {t('mqttMonitor.shown', { shown: n(shown.length), total: n(total) })}</>}
+                        <InfoTip label={t('mqttMonitor.about')}>{live ? t('mqttMonitor.stream_desc', { max: MAX_MESSAGES }) : t('mqttMonitor.last_desc')}</InfoTip>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="ghost" size="sm" onClick={handleClear}>{t('mqttMonitor.clear')}</Button>
+                        {live && (
+                            <>
+                                <FilterChip pressed={autoScroll} onPressedChange={setAutoScroll} className="h-8">{t('mqttMonitor.autoscroll')}</FilterChip>
+                                {isPaused ? (
+                                    <Button size="sm" onClick={handleResume}><Play size={16} aria-hidden />{t('mqttMonitor.resume')}</Button>
                                 ) : (
-                                    filteredMessages.map((msg) => {
-                                        const isLifecycle = msg.format === 'sparkplug' &&
-                                            (msg.tagAlias.startsWith('[DBIRTH]') ||
-                                                msg.tagAlias.startsWith('[NBIRTH]') ||
-                                                msg.tagAlias.startsWith('[DDEATH]') ||
-                                                msg.tagAlias.startsWith('[NDEATH]'));
-                                        const isDeath = isLifecycle && (msg.tagAlias.includes('DEATH'));
-
-                                        return (
-                                            <TableRow
-                                                key={msg.id}
-                                                className={`font-mono text-sm ${isLifecycle
-                                                    ? isDeath
-                                                        ? 'bg-status-critical/10 italic'
-                                                        : 'bg-status-good/10 italic'
-                                                    : msg.format === 'sparkplug'
-                                                        ? 'bg-[#c8e600]/5'
-                                                        : ''
-                                                    }`}
-                                            >
-                                                <TableCell className="text-muted-foreground">
-                                                    {formatTime(msg.receivedAt)}
-                                                </TableCell>
-                                                <TableCell>
-                                                    {getFormatBadge(msg.format)}
-                                                </TableCell>
-                                                <TableCell className="hidden sm:table-cell">
-                                                    {msg.tagId > 0 ? (
-                                                        <Badge variant="outline">{msg.tagId}</Badge>
-                                                    ) : (
-                                                        <span className="text-muted-foreground">-</span>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-xs">
-                                                    <div className="truncate max-w-[140px] sm:max-w-[350px]" title={msg.topic}>
-                                                        {isLifecycle ? (
-                                                            <span>
-                                                                <span className={`font-semibold ${isDeath ? 'text-status-critical' : 'text-status-good'}`}>
-                                                                    {msg.tagAlias}
-                                                                </span>
-                                                                <span className="text-muted-foreground ml-1 text-[10px]">({msg.topic})</span>
-                                                            </span>
-                                                        ) : msg.tagAlias && msg.tagAlias !== msg.topic.split('/').pop() ? (
-                                                            <span>
-                                                                <span className="font-medium text-[#4a5500] dark:text-[#c8e600]">{msg.tagAlias}</span>
-                                                                <span className="text-muted-foreground ml-1">({msg.topic})</span>
-                                                            </span>
-                                                        ) : (
-                                                            <span>{msg.topic}</span>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className={`text-right font-semibold ${isLifecycle ? (isDeath ? 'text-status-critical' : 'text-status-good') : 'text-foreground'}`}>
-                                                    {formatValue(msg.value)}
-                                                </TableCell>
-                                                <TableCell className="text-center hidden sm:table-cell">
-                                                    {getQualityBadge(msg.quality)}
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })
+                                    <Button size="sm" variant="outline" onClick={() => setIsPaused(true)}><Pause size={16} aria-hidden />{t('mqttMonitor.pause')}</Button>
                                 )}
-                            </TableBody>
-                        </Table>
-                        <div ref={tableEndRef} />
+                            </>
+                        )}
                     </div>
-                </CardContent>
-            </Card>
-            )}
+                </div>
 
-            {/* Ultimi valori: un rigo per topic, dall'ultimo messaggio visto
-                (retained all'iscrizione + live). E quello che legge un'app esterna. */}
-            {view === 'last' && (
-            <Card className="flex-1 overflow-hidden">
-                <CardHeader className="py-3">
-                    <CardTitle className="text-base">{t('mqttMonitor.last_title')}</CardTitle>
-                    <CardDescription>
-                        {t('mqttMonitor.last_desc', { count: lastByTopic.size })}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="p-0">
-                    <div className="h-[calc(100vh-380px)] overflow-auto">
-                        <Table>
-                            <TableHeader className="sticky top-0 bg-background z-10">
-                                <TableRow>
-                                    <TableHead className="w-[70px]">{t('mqttMonitor.col_format')}</TableHead>
-                                    <TableHead>{t('mqttMonitor.col_topic')}</TableHead>
-                                    <TableHead className="w-[120px] text-right">{t('mqttMonitor.col_value')}</TableHead>
-                                    <TableHead className="w-[110px] text-right hidden sm:table-cell">{t('mqttMonitor.col_time')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {[...lastByTopic.values()]
-                                    .filter(m => {
-                                        if (formatFilter === 'legacy' && m.format !== 'legacy') return false;
-                                        if (formatFilter === 'sparkplug' && m.format !== 'sparkplug') return false;
-                                        if (filter) {
-                                            return m.topic.toLowerCase().includes(filter.toLowerCase()) ||
-                                                m.tagAlias.toLowerCase().includes(filter.toLowerCase());
-                                        }
-                                        return true;
-                                    })
-                                    .sort((a, b) => a.topic.localeCompare(b.topic))
-                                    .map((msg) => (
-                                        <TableRow key={msg.topic} className="font-mono text-sm">
-                                            <TableCell>
-                                                {getFormatBadge(msg.format)}
-                                            </TableCell>
-                                            <TableCell className="text-xs">
-                                                <div className="truncate max-w-[140px] sm:max-w-[350px]" title={msg.topic}>
-                                                    {msg.tagAlias && msg.tagAlias !== msg.topic.split('/').pop() ? (
-                                                        <span>
-                                                            <span className="font-medium text-[#4a5500] dark:text-[#c8e600]">{msg.tagAlias}</span>
-                                                            <span className="text-muted-foreground ml-1">({msg.topic})</span>
-                                                        </span>
-                                                    ) : (
-                                                        <span>{msg.topic}</span>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell className="text-right font-semibold">
-                                                {formatValue(msg.value)}
-                                            </TableCell>
-                                            <TableCell className="text-right text-muted-foreground hidden sm:table-cell">
-                                                {formatTime(new Date(msg.timestamp))}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                            </TableBody>
-                        </Table>
+                {shown.length === 0 ? (
+                    <EmptyState icon={Radio} title={t(emptyTitle)} description={emptyText} className="min-h-64" />
+                ) : (
+                    <div key={view} ref={listRef} role="table" aria-label={t(live ? 'mqttMonitor.view_live' : 'mqttMonitor.view_last')} tabIndex={0}
+                        className="h-[60dvh] overflow-y-auto sm:h-[calc(100dvh-21rem)] sm:min-h-80">
+                        <div role="rowgroup" className="sticky top-0 z-10 border-b bg-card max-sm:hidden">
+                            <div role="row" className={cn(ROW, 'py-1.5 text-xs font-medium text-muted-foreground')}>
+                                <span role="columnheader">{t('mqttMonitor.col_time')}</span>
+                                <span role="columnheader">{t('mqttMonitor.col_tag_id')}</span>
+                                <span role="columnheader">{t('mqttMonitor.col_topic')}</span>
+                                <span role="columnheader" className="text-right">{t('mqttMonitor.col_value')}</span>
+                                <span role="columnheader">{t('mqttMonitor.col_quality')}</span>
+                            </div>
+                        </div>
+                        <div role="rowgroup">
+                            {shown.map((m) => (
+                                <MessageRow key={live ? m.id : m.topic} msg={m} time={live ? formatTime(m.receivedAt) : formatStamp(new Date(m.timestamp))} />
+                            ))}
+                        </div>
                     </div>
-                </CardContent>
-            </Card>
-            )}
+                )}
+            </section>
         </div>
     );
+};
+
+/** The credentials belong to one organization: another one picked in the header is another connection. */
+const MqttMonitorPage = () => {
+    const orgId = useNavigationStore((s) => s.selectedOrgId);
+    return <Monitor key={orgId ?? 'none'} />;
 };
 
 export default MqttMonitorPage;

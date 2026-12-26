@@ -67,7 +67,7 @@ func (c *emailChannel) Name() string  { return "email" }
 func (c *emailChannel) Enabled() bool { return c.enabled }
 
 func (c *emailChannel) Send(ctx context.Context, e *Event) error {
-	subject := fmt.Sprintf("[OpenEdge][%s] %s — %s",
+	subject := fmt.Sprintf("[OpenEdge][%s] %s: %s",
 		strings.ToUpper(e.Severity), strings.ToUpper(e.Status), e.TagAlias)
 	body := renderText(*e)
 

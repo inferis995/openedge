@@ -45,6 +45,8 @@ type SectionEnv struct {
 	Language string
 	// SiteID is the template header's site (0: the whole organization).
 	SiteID int
+	// Now is when the report is made: nothing is known after it.
+	Now time.Time
 }
 
 // Word picks the language's word.
@@ -108,7 +110,10 @@ func renderExtra(ctx context.Context, src DataSource, def *Definition, in *Input
 	if !ok || k.Render == nil {
 		return Block{}, false, nil
 	}
-	env := &SectionEnv{From: from, To: to, Zone: loc, Calendar: in.Calendar, Language: def.Language, SiteID: def.Header.SiteID}
+	env := &SectionEnv{From: from, To: to, Zone: loc, Calendar: in.Calendar, Language: def.Language, SiteID: def.Header.SiteID, Now: in.GeneratedAt}
+	if env.Now.IsZero() {
+		env.Now = time.Now()
+	}
 	if o, ok := src.(orgDB); ok {
 		env.DB, env.OrgID = o.OrgDB()
 	}

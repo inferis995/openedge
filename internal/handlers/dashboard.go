@@ -12,14 +12,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/memo"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
@@ -33,18 +40,27 @@ type DashboardHandler struct {
 	// per non creare dipendenze obbligatorie tra handler.
 	OEE *OEEHandler
 	// Redis carries each gateway's health (gateway_health:<id>), written by
-	// the drivers. Without it the gateways are counted as unknown.
+	// the drivers, and the tags' live values. Without it the gateways are
+	// counted as unknown.
 	Redis RedisClient
+	// KPIs gives the custom KPIs, when set.
+	KPIs *CustomKPIsHandler
+
+	// inError keeps each organization's (0: every one) tags in error for a
+	// few seconds: they are counted from the current value of every tag.
+	inError memo.Cache[int, int]
 }
 
 // NewDashboardHandler costruisce l'handler e cattura l'uptime di processo.
 func NewDashboardHandler(db *sql.DB) *DashboardHandler {
-	return &DashboardHandler{db: db, startedAt: time.Now()}
+	ttl := overviewTTL()
+	return &DashboardHandler{db: db, startedAt: time.Now(), inError: memo.Cache[int, int]{TTL: ttl, Stale: 5 * ttl}}
 }
 
 // DashboardOverview è la response shape consumata dal frontend.
 type DashboardOverview struct {
 	GeneratedAt time.Time         `json:"generated_at"`
+	TZ          string            `json:"tz"` // the plant's clock, for the times
 	System      SystemStatus      `json:"system"`
 	Alarms      AlarmsBlock       `json:"alarms"`
 	Gateways    GatewaysBlock     `json:"gateways"`
@@ -57,6 +73,8 @@ type DashboardOverview struct {
 	// profili) la UI mostra un'unica card; in modalità "profiles" mostra
 	// rollup + griglia di card per profilo.
 	OEE *OEEOverview `json:"oee,omitempty"`
+	// OEEError is why there is no OEE when there should be one.
+	OEEError string `json:"oee_error,omitempty"`
 }
 
 // MaintenanceBlock è il widget "manutenzione in corso" della dashboard.
@@ -112,9 +130,10 @@ type AlarmSummary struct {
 	GatewayName string    `json:"gateway_name"`
 }
 
-// TrendBucket è un giorno della sparkline a 7 punti.
+// TrendBucket is a day of the plant.
 type TrendBucket struct {
-	Bucket time.Time `json:"bucket"`
+	Bucket time.Time `json:"bucket"` // when it began
+	Date   string    `json:"date"`
 	Count  int       `json:"count"`
 }
 
@@ -152,57 +171,86 @@ type ActivityEvent struct {
 	Severity  string    `json:"severity,omitempty"`
 }
 
-// KPIWidget è una metrica derivata mostrata come "big number + trend".
-// Il design dei KPI è volutamente uniforme — l'operatore guarda il valore
-// e la freccia e capisce in 1 secondo se siamo meglio o peggio.
+// KPIWidget is a figure shown large, with how it moved.
 type KPIWidget struct {
-	Key      string  `json:"key"`   // identificatore stabile per il frontend
-	Label    string  `json:"label"` // etichetta human-friendly
-	Value    float64 `json:"value"`
-	Unit     string  `json:"unit"`
-	Trend    string  `json:"trend"`     // up | down | flat
-	DeltaPct float64 `json:"delta_pct"` // % vs periodo precedente
-	GoodWhen string  `json:"good_when"` // "up" o "down" — guida il colore
-	// Target è la soglia configurabile (settings kpi_target_<key>).
-	// Quando popolato, il frontend mostra "Target ≤ N" (good_when=down) o
-	// "Target ≥ N" (good_when=up) e colora il valore in base al rispetto
-	// del target. Nil = nessun target configurato.
+	Key   string `json:"key"`   // stable, for the page
+	Label string `json:"label"` // for people
+	// Value is null when it is not known: Note says why.
+	Value    *float64 `json:"value"`
+	Unit     string   `json:"unit"`
+	Decimals *int     `json:"decimals,omitempty"`
+	Trend    string   `json:"trend"` // up, down or flat
+	// DeltaPct is the difference from the period before, null when there is
+	// nothing to compare with.
+	DeltaPct *float64 `json:"delta_pct"`
+	GoodWhen string   `json:"good_when"` // up or down: which way is good
+	// Target is the threshold set for it: the most acceptable when GoodWhen
+	// is down, the least when it is up. TargetMet needs a value.
 	Target    *float64 `json:"target,omitempty"`
 	TargetMet *bool    `json:"target_met,omitempty"`
+
+	// Of a custom KPI: its period, how much of it is known, and why there is
+	// no value (KPIFigure).
+	From     *time.Time `json:"from,omitempty"`
+	To       *time.Time `json:"to,omitempty"`
+	Coverage *float64   `json:"coverage,omitempty"`
+	Note     string     `json:"note,omitempty"`
+}
+
+// judge says whether the target is met.
+func (w *KPIWidget) judge() {
+	if w.Target == nil || w.Value == nil {
+		return
+	}
+	met := *w.Value >= *w.Target
+	if w.GoodWhen == "down" {
+		met = *w.Value <= *w.Target
+	}
+	w.TargetMet = &met
 }
 
 // Overview risponde al GET. Ogni blocco è popolato indipendentemente —
 // un fallimento in una query NON impedisce alle altre di tornare valori.
 func (h *DashboardHandler) Overview(c *gin.Context) {
 	sc := dashScopeOf(c)
+	loc := h.zone(c.Request.Context(), sc)
 	resp := DashboardOverview{
 		GeneratedAt: time.Now().UTC(),
+		TZ:          loc.String(),
 		System:      h.system(),
 	}
-	resp.Alarms = h.alarms(sc)
+	resp.Alarms = h.alarms(c.Request.Context(), sc, loc)
 	resp.Gateways = h.gateways(sc)
 	resp.Operations = h.operations(sc)
 	resp.Activity = h.activity(sc)
 	// I KPI di sistema + i custom KPI definiti dall'utente vivono insieme
 	// nella stessa lista perché l'UI li renderizza uguale. Custom KPIs
 	// vengono dopo i system KPIs così l'ordine è prevedibile.
-	resp.KPI = h.applyTargets(h.kpis(sc))
+	ctx := c.Request.Context()
+	resp.KPI = h.applyTargets(h.kpis(ctx, sc))
 	// The blocks of vertical modules only for an organization that uses
 	// them (internal/modules): the dashboard is core, their data is not.
-	ctx := c.Request.Context()
 	on := func(key string) bool { return sc.all || modules.Enabled(ctx, h.db, sc.org, key) }
-	if on(modules.KPIs) {
-		resp.KPI = append(resp.KPI, EvaluateAllFor(h.db, sc)...)
+	if h.KPIs != nil && on(modules.KPIs) {
+		custom, err := h.KPIs.widgets(ctx, sc)
+		if err != nil {
+			slog.Error("dashboard: custom KPIs", "error", err)
+		}
+		resp.KPI = append(resp.KPI, custom...)
 	}
 	if on(modules.Shifts) {
-		resp.Shift = h.currentShift(ctx, sc)
+		resp.Shift = h.currentShift(ctx, sc, loc)
 	}
 	if on(modules.Maintenance) {
 		resp.Maintenance = h.currentMaintenance(sc)
 	}
 	if h.OEE != nil && on(modules.OEE) {
-		o := h.OEE.overviewFor(ctx, sc.orgPtr())
-		resp.OEE = &o
+		if o, err := h.OEE.overviewFor(sc.orgPtr()); err != nil {
+			log.Printf("[DASHBOARD] OEE: %v", err)
+			resp.OEEError = err.Error()
+		} else {
+			resp.OEE = &o
+		}
 	}
 	c.JSON(http.StatusOK, resp)
 }
@@ -231,13 +279,13 @@ func (h *DashboardHandler) currentMaintenance(sc dashScope) *MaintenanceBlock {
 // currentShift riusa la stessa logica di ShiftsHandler.Current ma rende
 // solo i campi che la dashboard mostra (nome + tempo restante + operatori
 // + conteggio allarmi del turno). Nil se nessun turno è in corso.
-func (h *DashboardHandler) currentShift(ctx context.Context, sc dashScope) *ShiftBlock {
+func (h *DashboardHandler) currentShift(ctx context.Context, sc dashScope, loc *time.Location) *ShiftBlock {
 	list, err := shifts.Load(ctx, h.db, sc.shifts())
 	if err != nil {
 		return nil
 	}
 	now := time.Now()
-	sh, startedAt, endsAt := shifts.ActiveAt(list, now)
+	sh, startedAt, endsAt := shifts.ActiveAtIn(list, now, loc)
 	if sh == nil {
 		return nil
 	}
@@ -250,16 +298,16 @@ func (h *DashboardHandler) currentShift(ctx context.Context, sc dashScope) *Shif
 		Operators:   []string{},
 	}
 
-	// Operatori designati per oggi (string list — basta lo username per
-	// la card "turno corrente"; il dettaglio sta nella pagina Shifts).
+	// The people assigned on the day the shift began: a night shift is still
+	// theirs after midnight.
 	opsRows, err := h.db.QueryContext(ctx, `
 		SELECT u.username FROM shift_assignments a
 		JOIN users u ON u.id = a.user_id
 		WHERE a.shift_id = $1
-		  AND a.valid_from <= CURRENT_DATE
-		  AND (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
+		  AND a.valid_from <= $2::date
+		  AND (a.valid_to IS NULL OR a.valid_to >= $2::date)
 		  AND `+sc.users("u.id")+`
-		ORDER BY u.username`, sh.ID)
+		ORDER BY u.username`, sh.ID, startedAt.Format(time.DateOnly))
 	if err == nil {
 		defer opsRows.Close()
 		for opsRows.Next() {
@@ -280,6 +328,15 @@ func (h *DashboardHandler) currentShift(ctx context.Context, sc dashScope) *Shif
 	return out
 }
 
+// zone is the clock of the organization's days and shifts, the server's when
+// the dashboard is of all of them.
+func (h *DashboardHandler) zone(ctx context.Context, sc dashScope) *time.Location {
+	if sc.all {
+		return serverZone()
+	}
+	return orgzone.Load(ctx, h.db, sc.org).Location(0, serverZone())
+}
+
 func (h *DashboardHandler) system() SystemStatus {
 	dbOk := h.db.Ping() == nil
 	return SystemStatus{
@@ -289,7 +346,7 @@ func (h *DashboardHandler) system() SystemStatus {
 	}
 }
 
-func (h *DashboardHandler) alarms(sc dashScope) AlarmsBlock {
+func (h *DashboardHandler) alarms(ctx context.Context, sc dashScope, loc *time.Location) AlarmsBlock {
 	out := AlarmsBlock{
 		ActiveByLevel: map[string]int{"critical": 0, "high": 0, "medium": 0, "low": 0},
 		Trend7d:       []TrendBucket{},
@@ -311,31 +368,29 @@ func (h *DashboardHandler) alarms(sc dashScope) AlarmsBlock {
 		}
 	}
 	// Fired last 24h.
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM alarm_events WHERE trigger_time > NOW() - INTERVAL '24 hours' AND ` + sc.tags("tag_id")).
+	_ = h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_events WHERE trigger_time > NOW() - INTERVAL '24 hours' AND `+sc.tags("tag_id")).
 		Scan(&out.Last24hFired)
 
-	// 7d trend — one bucket per day, oldest first. Empty days are zero
-	// so the sparkline doesn't have gaps the frontend has to fill.
-	now := time.Now().UTC()
-	rows2, err := h.db.Query(`
-		SELECT date_trunc('day', trigger_time) AS bucket, COUNT(*)
+	// The last seven days, oldest first; one without alarms is a zero.
+	days := lastDays(time.Now().In(loc), 7)
+	from := make([]time.Time, len(days))
+	for i, d := range days {
+		from[i] = d.From
+		out.Trend7d = append(out.Trend7d, TrendBucket{Bucket: d.From, Date: d.From.Format(time.DateOnly)})
+	}
+	//nolint:gosec // the scope is an int of the session (dashboard_scope.go); every value is an argument
+	rows2, err := h.db.QueryContext(ctx, `
+		SELECT width_bucket(trigger_time, $1::timestamptz[]) - 1 AS day, COUNT(*)
 		FROM alarm_events
-		WHERE trigger_time > NOW() - INTERVAL '7 days' AND ` + sc.tags("tag_id") + `
-		GROUP BY bucket ORDER BY bucket`)
+		WHERE trigger_time >= $2 AND trigger_time < $3 AND `+sc.tags("tag_id")+`
+		GROUP BY day`, pq.Array(from), from[0], days[len(days)-1].To)
 	if err == nil {
 		defer rows2.Close()
-		seen := map[time.Time]int{}
 		for rows2.Next() {
-			var t time.Time
-			var n int
-			if err := rows2.Scan(&t, &n); err == nil {
-				seen[t.UTC()] = n
+			var day, n int
+			if rows2.Scan(&day, &n) == nil {
+				out.Trend7d[day].Count = n
 			}
-		}
-		// Backfill missing days with zero to make the sparkline always 7 long.
-		for i := 6; i >= 0; i-- {
-			d := time.Date(now.Year(), now.Month(), now.Day()-i, 0, 0, 0, 0, time.UTC)
-			out.Trend7d = append(out.Trend7d, TrendBucket{Bucket: d, Count: seen[d]})
 		}
 	}
 
@@ -363,9 +418,7 @@ func (h *DashboardHandler) alarms(sc dashScope) AlarmsBlock {
 func (h *DashboardHandler) gateways(sc dashScope) GatewaysBlock {
 	out := GatewaysBlock{OfflineList: []GatewayBrief{}}
 	// The health is in Redis (gateway_health:<id>), as GET /api/gateways
-	// reads it. This block used to count every gateway as unknown, on the
-	// claim that the page would fill in the rest from /api/gateways; it never
-	// did, and the status bar said "0/N gateways online" on every plant.
+	// reads it.
 	rows, err := h.db.QueryContext(context.Background(),
 		`SELECT id, name, driver_type FROM gateways WHERE enabled = true AND `+sc.gateways("id")+` ORDER BY name`)
 	if err != nil {
@@ -416,9 +469,9 @@ func (h *DashboardHandler) operations(sc dashScope) OperationsBlock {
 	}
 
 	// Conteggio attività operatori ultime 24h — recipe_runs, audit_logs(tag.write), audit_logs(login).
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM recipe_runs WHERE triggered_at > NOW() - INTERVAL '24 hours' AND ` + sc.orgCol("org_id")).Scan(&out.RecipeLoads24h)
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'tag.write' AND created_at > NOW() - INTERVAL '24 hours' AND ` + sc.users("user_id")).Scan(&out.Writes24h)
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'login' AND success = true AND created_at > NOW() - INTERVAL '24 hours' AND ` + sc.users("user_id")).Scan(&out.Logins24h)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM recipe_runs WHERE triggered_at > NOW() - INTERVAL '24 hours' AND `+sc.orgCol("org_id")).Scan(&out.RecipeLoads24h)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'tag.write' AND created_at > NOW() - INTERVAL '24 hours' AND `+sc.users("user_id")).Scan(&out.Writes24h)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE action = 'login' AND success = true AND created_at > NOW() - INTERVAL '24 hours' AND `+sc.users("user_id")).Scan(&out.Logins24h)
 	return out
 }
 
@@ -463,7 +516,7 @@ func (h *DashboardHandler) activity(sc dashScope) []ActivityEvent {
 				events = append(events, ActivityEvent{
 					Type: "recipe", Timestamp: t,
 					Title:   "Ricetta " + name,
-					Details: who + " — " + status,
+					Details: who + ", " + status,
 				})
 			}
 		}
@@ -527,170 +580,150 @@ func sortByTimestampDesc(events []ActivityEvent) {
 	}
 }
 
-func (h *DashboardHandler) kpis(sc dashScope) []KPIWidget {
-	out := []KPIWidget{}
-
-	// KPI #1 — Allarmi/giorno (media ultimi 7gg vs 7gg precedenti).
-	currentAvg := h.alarmAvgPerDay(sc, 7, 0)
-	prevAvg := h.alarmAvgPerDay(sc, 7, 7)
-	out = append(out, kpi("alarms_per_day", "Allarmi al giorno", currentAvg, "/g", prevAvg, "down"))
-
-	// KPI #2 — Allarmi critical aperti (snapshot, no delta).
-	var crit int
-	_ = h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM alarm_events WHERE status IN ('ACTIVE','ACKNOWLEDGED') AND LOWER(severity)='critical' AND ` + sc.tags("tag_id")).Scan(&crit)
-	out = append(out, KPIWidget{
-		Key: "open_critical", Label: "Critical attivi", Value: float64(crit),
-		Unit: "", Trend: "flat", DeltaPct: 0, GoodWhen: "down",
-	})
-
-	// KPI #3 — Write PLC nelle 24h vs 24h precedenti.
-	writes := "action='tag.write' AND success=true AND " + sc.users("user_id")
-	cur24w := h.countSince(`audit_logs`, writes, "24 hours", 0)
-	prev24w := h.countSince(`audit_logs`, writes, "24 hours", 24)
-	out = append(out, kpi("writes_24h", "Write PLC (24h)", float64(cur24w), "", float64(prev24w), "up"))
-
-	// KPI #4 — Caricamenti ricette nelle 24h.
-	cur24r := h.countSince(`recipe_runs`, sc.orgCol("org_id"), "24 hours", 0)
-	prev24r := h.countSince(`recipe_runs`, sc.orgCol("org_id"), "24 hours", 24)
-	out = append(out, kpi("recipe_loads_24h", "Ricette caricate (24h)", float64(cur24r), "", float64(prev24r), "up"))
-
-	// KPI #5 — Login operatori nelle 24h.
-	logins := "action='login' AND success=true AND " + sc.users("user_id")
-	cur24l := h.countSince(`audit_logs`, logins, "24 hours", 0)
-	prev24l := h.countSince(`audit_logs`, logins, "24 hours", 24)
-	out = append(out, kpi("logins_24h", "Login (24h)", float64(cur24l), "", float64(prev24l), "flat"))
-
-	// KPI #6 — Tag con quality BAD nell'ultima ora.
-	var bad int
-	_ = h.db.QueryRow(`
-		SELECT COUNT(DISTINCT tag_id) FROM tag_history
-		WHERE time > NOW() - INTERVAL '1 hour' AND quality > 0 AND ` + sc.tags("tag_id")).Scan(&bad)
-	out = append(out, KPIWidget{
-		Key: "bad_quality_1h", Label: "Tag in errore (1h)", Value: float64(bad),
-		Unit: "", Trend: "flat", GoodWhen: "down",
-	})
-
-	return out
-}
-
-// alarmAvgPerDay calcola la media giornaliera nelle ultime `windowDays`
-// giorni, traslata indietro di `offsetDays` (per il confronto periodo
-// precedente). Restituisce 0 se non ci sono dati — l'UI mostra "—".
-func (h *DashboardHandler) alarmAvgPerDay(sc dashScope, windowDays, offsetDays int) float64 {
-	var n int
-	q := `SELECT COUNT(*) FROM alarm_events
-	      WHERE trigger_time > NOW() - INTERVAL '` +
-		itoaDash(windowDays+offsetDays) + ` days'
-	      AND trigger_time <= NOW() - INTERVAL '` +
-		itoaDash(offsetDays) + ` days' AND ` + sc.tags("tag_id")
-	_ = h.db.QueryRow(q).Scan(&n)
-	if windowDays == 0 {
-		return 0
-	}
-	return float64(n) / float64(windowDays)
-}
-
-// countSince conta righe in `table` che soddisfano `where`, nella finestra
-// `interval` traslata di `offsetHours` indietro.
-func (h *DashboardHandler) countSince(table, where, interval string, offsetHours int) int {
-	var n int
-	q := `SELECT COUNT(*) FROM ` + table + `
-	      WHERE ` + where + ` AND ` + timestampCol(table) + ` > NOW() - INTERVAL '` + itoaDash(offsetHours) + ` hours' - INTERVAL '` + interval + `'
-	      AND ` + timestampCol(table) + ` <= NOW() - INTERVAL '` + itoaDash(offsetHours) + ` hours'`
-	_ = h.db.QueryRow(q).Scan(&n)
-	return n
-}
-
-// timestampCol restituisce il nome della colonna timestamp per le tabelle
-// che la dashboard interroga — i nomi differiscono tra audit_logs e recipe_runs.
-func timestampCol(table string) string {
-	switch table {
-	case "recipe_runs":
-		return "triggered_at"
-	case "audit_logs":
-		return "created_at"
-	}
-	return "created_at"
-}
-
-// itoa minimale per evitare l'import di "strconv" per uno scopo banale.
-func itoaDash(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	buf := [20]byte{}
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
-}
-
-// kpi costruisce un KPIWidget calcolando trend + delta% rispetto al periodo
-// precedente. Trend "flat" quando il delta è < 2% (rumore).
-func kpi(key, label string, current float64, unit string, prev float64, goodWhen string) KPIWidget {
-	w := KPIWidget{Key: key, Label: label, Value: current, Unit: unit, GoodWhen: goodWhen, Trend: "flat"}
-	if prev == 0 {
-		if current > 0 {
-			w.Trend = "up"
-			w.DeltaPct = 100
+func (h *DashboardHandler) kpis(ctx context.Context, sc dashScope) []KPIWidget {
+	// Alarms a day, over the last 7 days and over the 7 before.
+	alarms := func(from, to int) *float64 {
+		n := h.count(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM alarm_events WHERE trigger_time > NOW() - INTERVAL '%d days'
+			AND trigger_time <= NOW() - INTERVAL '%d days' AND `, from, to)+sc.tags("tag_id"))
+		if n != nil {
+			*n /= 7
 		}
-		return w
+		return n
 	}
-	delta := (current - prev) / prev * 100
-	w.DeltaPct = delta
-	switch {
-	case delta > 2:
-		w.Trend = "up"
-	case delta < -2:
-		w.Trend = "down"
+	// What people did in the last 24 hours, and in the 24 before.
+	done := func(table, at, where string) (now, before *float64) {
+		q := `SELECT COUNT(*) FROM ` + table + ` WHERE ` + where + ` AND ` + at
+		return h.count(ctx, q+` > NOW() - INTERVAL '24 hours'`),
+			h.count(ctx, q+` > NOW() - INTERVAL '48 hours' AND `+at+` <= NOW() - INTERVAL '24 hours'`)
 	}
-	return w
+	users := sc.users("user_id")
+	writes, writesBefore := done("audit_logs", "created_at", "action = 'tag.write' AND success AND "+users)
+	recipes, recipesBefore := done("recipe_runs", "triggered_at", sc.orgCol("org_id"))
+	logins, loginsBefore := done("audit_logs", "created_at", "action = 'login' AND success AND "+users)
+	critical := h.count(ctx, `SELECT COUNT(*) FROM alarm_events
+		WHERE status IN ('ACTIVE','ACKNOWLEDGED') AND LOWER(severity) = 'critical' AND `+sc.tags("tag_id"))
+	return []KPIWidget{
+		kpi("alarms_per_day", "Allarmi al giorno", alarms(7, 0), "/g", alarms(14, 7), "down"),
+		kpi("open_critical", "Critical attivi", critical, "", nil, "down"),
+		kpi("writes_24h", "Write PLC (24h)", writes, "", writesBefore, "up"),
+		kpi("recipe_loads_24h", "Ricette caricate (24h)", recipes, "", recipesBefore, "up"), //nolint:misspell // Italian
+		kpi("logins_24h", "Login (24h)", logins, "", loginsBefore, "flat"),
+		kpi("bad_quality", "Tag in errore", h.tagsInError(ctx, sc), "", nil, "down"),
+	}
 }
 
-// applyTargets popola Target + TargetMet leggendo i setting
-// kpi_target_<key> (o kpi_target_<key>_min per i KPI good_when=up).
-// Chiamato dopo aver costruito la lista di KPI così la logica trend
-// resta separata da quella della soglia.
+// count runs a query that counts; nil when it fails, which is not zero.
+func (h *DashboardHandler) count(ctx context.Context, query string) *float64 {
+	var n float64
+	if err := h.db.QueryRowContext(ctx, query).Scan(&n); err != nil {
+		slog.Error("dashboard: a KPI", "error", err)
+		return nil
+	}
+	return &n
+}
+
+// tagsInError counts the tags whose current value cannot be relied on: bad
+// or uncertain as it came, or too old for its gateway. The current value is
+// the live one or, for a tag that has none, the last one stored. A tag that
+// has never had a value is not in error, nor is one of a gateway that is
+// switched off.
+func (h *DashboardHandler) tagsInError(asked context.Context, sc dashScope) *float64 {
+	n, err := h.inError.Get(sc.org, func() (int, error) {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(asked), 30*time.Second)
+		defer cancel()
+		tags, err := h.enabledTags(ctx, sc)
+		if err != nil {
+			return 0, err
+		}
+		n := 0
+		live := liveShadows(ctx, h.db, h.Redis, tags)
+		var rest []int64
+		for _, t := range tags {
+			if s, ok := live[t.id]; !ok {
+				rest = append(rest, int64(t.id))
+			} else if s.Quality != history.Good {
+				n++
+			}
+		}
+		last, err := lastReadings(ctx, h.db, rest)
+		if err != nil {
+			return 0, err
+		}
+		for _, r := range last {
+			if r.Quality != history.Good {
+				n++
+			}
+		}
+		return n, nil
+	})
+	if err != nil {
+		slog.Error("dashboard: tags in error", "error", err)
+		return nil
+	}
+	v := float64(n)
+	return &v
+}
+
+func (h *DashboardHandler) enabledTags(ctx context.Context, sc dashScope) ([]tagRef, error) {
+	//nolint:gosec // the scope's conditions are of constants and integers
+	rows, err := h.db.QueryContext(ctx, `SELECT t.id, t.gateway_id FROM tags t JOIN gateways g ON g.id = t.gateway_id
+		WHERE g.enabled AND `+sc.gateways("g.id"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []tagRef
+	for rows.Next() {
+		var t tagRef
+		if err := rows.Scan(&t.id, &t.gateway); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// kpi is a figure with how it moved from the period before (nil: there is
+// none to compare with).
+func kpi(key, label string, current *float64, unit string, before *float64, goodWhen string) KPIWidget {
+	return KPIWidget{
+		Key: key, Label: label, Value: current, Unit: unit, GoodWhen: goodWhen,
+		DeltaPct: deltaPct(current, before), Trend: trendOf(current, before),
+	}
+}
+
+// trendOf is which way a figure went; flat within 2 %, which is noise.
+func trendOf(current, before *float64) string {
+	if current == nil || before == nil {
+		return "flat"
+	}
+	switch noise := math.Abs(*before) * 0.02; {
+	case *current > *before+noise:
+		return "up"
+	case *current < *before-noise:
+		return "down"
+	}
+	return "flat"
+}
+
+// applyTargets reads the thresholds of the KPIs from the settings:
+// kpi_target_<key>, the most acceptable, when down is good, and
+// kpi_target_<key>_min, the least, when it is not.
 func (h *DashboardHandler) applyTargets(kpis []KPIWidget) []KPIWidget {
 	for i := range kpis {
 		k := &kpis[i]
-		// Per good_when=down (allarmi/giorno, critical aperti, errori)
-		// cerchiamo kpi_target_<key> e il target è il MASSIMO accettabile.
-		// Per good_when=up (write, login, ricette) cerchiamo
-		// kpi_target_<key>_min e il target è il MINIMO desiderato.
 		key := "kpi_target_" + k.Key
-		if k.GoodWhen == "up" {
+		if k.GoodWhen != "down" {
 			key += "_min"
 		}
 		var raw string
 		_ = h.db.QueryRow(`SELECT value FROM global_settings WHERE key = $1`, key).Scan(&raw)
-		raw = strings.TrimSpace(raw)
-		if raw == "" {
-			continue
-		}
-		target := parseFloat(raw)
+		target := parseFloat(strings.TrimSpace(raw))
 		if target < 0 {
 			continue
 		}
 		k.Target = &target
-		met := false
-		if k.GoodWhen == "down" {
-			met = k.Value <= target
-		} else {
-			met = k.Value >= target
-		}
-		k.TargetMet = &met
+		k.judge()
 	}
 	return kpis
 }

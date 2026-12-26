@@ -1,16 +1,16 @@
 {
     "tagImport": {
         "title": "Importa tag",
-        "subtitle": "Da un foglio Excel o CSV: vedi cosa succede riga per riga prima di salvare.",
-        "tab_file": "Excel / CSV",
+        "subtitle": "Da un foglio Excel o CSV: prima di salvare vedi cosa succede, riga per riga.",
+        "tab_file": "Excel o CSV",
         "tab_text": "Testo PLC",
-        "drop": "Trascina qui il file, o clicca per sceglierlo",
-        "drop_hint": "Excel (.xlsx) o CSV, con una riga di intestazione. Le colonne si riconoscono in italiano o in inglese.",
+        "drop": "Trascina qui il file o scegline uno",
+        "drop_hint": "Excel (.xlsx) o CSV, con una riga di intestazione in italiano o in inglese",
         "reading": "Lettura del file…",
         "template_title": "Non hai un file pronto?",
-        "template_desc": "Scarica il modello: ha le colonne giuste, esempi con indirizzi nel formato del driver {{driver}} e un foglio di istruzioni.",
-        "template_xlsx": "Modello Excel",
-        "template_csv": "Modello CSV",
+        "template_desc": "Il modello ha le colonne giuste, gli esempi di indirizzo per {{driver}} e le istruzioni.",
+        "template_xlsx": "Scarica modello Excel",
+        "template_csv": "Scarica modello CSV",
         "template_failed": "Impossibile scaricare il modello",
         "read_failed": "Impossibile leggere il file",
         "apply_failed": "Importazione non riuscita",
@@ -52,6 +52,10 @@
             "data_type": "Tipo",
             "historize": "Storicizza",
             "deadband": "Banda morta",
+            "historize_mode": "Cosa salvare",
+            "min_interval": "Intervallo minimo",
+            "max_interval": "Intervallo massimo",
+            "trend_line": "Linea nel trend",
             "unit": "Unità",
             "decimals": "Decimali",
             "scaling": "Scalatura",
@@ -68,6 +72,8 @@
             "bad_type": "Tipo «{{value}}» non valido: usa BOOL, INT, DINT, REAL o STRING",
             "bad_number": "{{field}}: «{{value}}» non è un numero",
             "bad_bool": "{{field}}: «{{value}}» non è sì o no",
+            "bad_choice": "{{field}}: «{{value}}» non è una delle scelte possibili",
+            "interval_range": "{{field}}: «{{value}}» è fuori dai limiti",
             "too_long": "{{field}}: troppo lungo (al massimo {{value}} caratteri)",
             "duplicate_address": "Indirizzo (e percorso JSON) già usato alla riga {{value}} di questo file",
             "scaling_range": "Scalatura: grezzo min e grezzo max non possono essere uguali",
@@ -80,6 +86,7 @@
             "unreadable_file": "Il file non si legge: salvalo come Excel (.xlsx) o CSV ({{value}})",
             "udt_managed": "Tag generato da un'istanza UDT: si modifica dal tipo UDT",
             "ambiguous_address": "Più tag leggono questo indirizzo: indica il percorso JSON per dire quale"
-        }
+        },
+        "accepted_types": "Tipi e indirizzi accettati"
     }
 }

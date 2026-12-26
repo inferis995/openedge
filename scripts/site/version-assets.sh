@@ -4,7 +4,7 @@
 # changes. Run after editing anything under site/assets/.
 set -euo pipefail
 cd "$(dirname "$0")/../../site"
-for f in assets/style.css assets/site.js assets/motion.js assets/vendor/lenis.min.js; do
+for f in assets/style.css assets/site.js assets/page.js; do
   v=$(sha256sum "$f" | cut -c1-10)
   for page in index.html en/index.html; do
     sed -E -i "s#(\"(\.\./)?${f//./\\.})(\?v=[0-9a-f]+)?\"#\1?v=${v}\"#g" "$page"

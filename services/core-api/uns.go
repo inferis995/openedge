@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -216,11 +217,16 @@ func unsResyncOnChange() gin.HandlerFunc {
 		}
 		org, _ := middleware.GetOrganizationID(c)
 		unsSyncer.Request(org) // 0: a global administrator's change, every organization
+		if unsPublisher != nil {
+			// The historian keeps the tags in memory for a minute: a tag just
+			// historised, or stored in another way, is so from now on.
+			_ = unsPublisher.PublishWithQoS(topics.TagsChanged, strconv.Itoa(org), 1, false)
+		}
 	}
 }
 
 func unsRelevant(path string) bool {
-	for _, skip := range []string{"/write", "/release", "/ack", "/acknowledge", "/test", "/downlink", "/discover", "/refresh"} {
+	for _, skip := range []string{"/write", "/release", "/ack", "/acknowledge", "/test", "/downlink", "/discover", "/refresh", "/preview"} {
 		if strings.HasSuffix(path, skip) {
 			return false
 		}
@@ -228,7 +234,7 @@ func unsRelevant(path string) bool {
 	for _, p := range []string{
 		"/api/tags", "/api/gateways", "/api/sites", "/api/areas", "/api/organizations",
 		"/api/forecast/assets", "/api/alarms", "/api/equipment", "/api/inventory",
-		"/api/calculated-tags",
+		"/api/calculated-tags", "/api/history/storage", "/api/engineering",
 	} {
 		if path == p || strings.HasPrefix(path, p+"/") {
 			return true

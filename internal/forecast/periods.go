@@ -45,7 +45,7 @@ type Window struct {
 // organization has shifts and one is on), the day and the month, in the
 // plant's local time.
 func (c *Calendar) Windows(now time.Time) []Window {
-	loc := time.Local
+	loc := time.UTC
 	if c != nil && c.Loc != nil {
 		loc = c.Loc
 	}
@@ -65,78 +65,20 @@ func (c *Calendar) Windows(now time.Time) []Window {
 
 // currentShift is the shift on at t, with its bounds.
 func (c *Calendar) currentShift(t time.Time) (Window, bool) {
-	lt := t.In(c.Loc)
-	midnight := time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, c.Loc)
-	since := lt.Sub(midnight)
-	at := func(day time.Time, d time.Duration) time.Time {
-		// Wall-clock time of day, so a shift keeps its hours across DST.
-		return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, c.Loc).Add(d)
-	}
-	for _, s := range c.Shifts {
-		w := Window{Period: PeriodShift, Name: s.Name}
-		switch {
-		case s.End > s.Start:
-			if !s.Weekdays[lt.Weekday()] || since < s.Start || since >= s.End {
-				continue
+	today := c.day(t)
+	for _, day := range []time.Time{today, today.AddDate(0, 0, -1)} { // the one of last night may still be on
+		for i := range c.Shifts {
+			s := &c.Shifts[i]
+			if from, to := s.on(day); s.Weekdays[day.Weekday()] && !t.Before(from) && t.Before(to) {
+				return Window{Period: PeriodShift, Name: s.Name, Start: from, End: to}, true
 			}
-			w.Start, w.End = at(midnight, s.Start), at(midnight, s.End)
-		case s.Weekdays[lt.Weekday()] && since >= s.Start:
-			// Past midnight, started today.
-			w.Start, w.End = at(midnight, s.Start), at(midnight.AddDate(0, 0, 1), s.End)
-		case s.Weekdays[lt.AddDate(0, 0, -1).Weekday()] && since < s.End:
-			// Past midnight, started yesterday.
-			w.Start, w.End = at(midnight.AddDate(0, 0, -1), s.Start), at(midnight, s.End)
-		default:
-			continue
 		}
-		return w, true
 	}
 	return Window{}, false
 }
 
 // MaxPeriodExtrapolation is how far past the horizon a total is followed.
 const MaxPeriodExtrapolation = 31 * 24 * time.Hour
-
-// SoFar measures a series from start to its end: the reset-free increase of
-// a counter, or the hours on of a state. ok is false when the series does not
-// reach back to start or has no value in the period.
-func SoFar(s *Series, kind Kind, start time.Time) (float64, bool) {
-	if len(s.Values) == 0 || s.Start.After(start) {
-		return 0, false
-	}
-	from := int(start.Sub(s.Start) / s.Step)
-	if from >= len(s.Values) {
-		return 0, false
-	}
-	vals := s.Values[from:]
-	switch kind {
-	case KindCounter:
-		total, prev, seen := 0.0, math.NaN(), false
-		for _, v := range vals {
-			if math.IsNaN(v) {
-				continue
-			}
-			if seen {
-				if v >= prev {
-					total += v - prev
-				}
-				// A reset: the counter starts again from v, nothing lost.
-			}
-			prev, seen = v, true
-		}
-		return total, seen
-	case KindState:
-		hours, seen := 0.0, false
-		for _, v := range vals {
-			if !math.IsNaN(v) {
-				hours += clamp01(v) * s.Step.Hours()
-				seen = true
-			}
-		}
-		return hours, seen
-	}
-	return 0, false
-}
 
 // ProjectTotal is a period's total: soFar plus what the forecast adds from
 // its start to the period's end. last is the counter's latest value. ok is

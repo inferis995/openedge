@@ -3,6 +3,7 @@ package reports
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 // A table keeps its layout as long as nothing is cut; when a name or a
@@ -33,6 +34,43 @@ func TestFitWidths(t *testing.T) {
 		}
 		if math.Abs(sum(got)-sum(c.widths)) > 0.01 {
 			t.Errorf("%s: the table is %v wide, was %v", c.name, sum(got), sum(c.widths))
+		}
+	}
+}
+
+// A line narrower than a letter ends: the library alone goes round for ever,
+// with the server's memory.
+func TestALineNarrowerThanALetter(t *testing.T) {
+	p, err := newPDFWriter(&Document{Language: "it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.font(true, 9)
+	done := make(chan []string, 1)
+	go func() { done <- p.split("%", "%", 8) }()
+	select {
+	case ls := <-done:
+		if len(ls) != 1 || ls[0] != "%" {
+			t.Errorf("%q", ls)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("it never ends")
+	}
+}
+
+// Every line of a paragraph is written in the font it was wrapped in, also
+// the lines without the letter that asked for the other font.
+func TestALineKeepsItsParagraphsFont(t *testing.T) {
+	p, err := newPDFWriter(&Document{Language: "it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.font(false, 10)
+	whole := "Rischio, il peso della domanda per la distanza dalla maturità piena, un livello su cinque alla volta. Alto se ≥ 3, medio se ≥ 1,5."
+	for _, l := range p.split(whole, whole, p.contentWidth()) {
+		p.fontFor(whole)
+		if got := p.fit(l, p.contentWidth()); got != l {
+			t.Errorf("cut: %q", got)
 		}
 	}
 }

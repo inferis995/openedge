@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"sort"
 	"sync"
 	"time"
@@ -89,6 +90,7 @@ type Manager struct {
 	definitions  map[int][]models.AlarmDefinition  // tag_id -> definitions
 	activeTracks map[int]map[int]*activeAlarmTrack // tag_id -> definition_id -> track
 	samples      map[int]*sampleState              // tag_id -> health state, only for tags with a health rule
+	readings     map[int]reading                   // tag_id -> last good value, for Reevaluate; also of tags without rules
 	pendingIO    []alarmIO                         // ordered queue drained outside the lock
 	ioDraining   bool                              // a goroutine is inside drainIO
 	restored     bool                              // the alarms still open were read back
@@ -416,147 +418,106 @@ func (m *Manager) EvaluateTag(tagID int, alias string, value interface{}, qualit
 // overtemperature hours after it happened. The health rules still count the
 // arrival as the sign of life, since that is what they watch for.
 func (m *Manager) EvaluateTagAt(tagID int, alias string, value interface{}, quality int, at time.Time) {
-	m.evaluateAt(tagID, alias, value, quality, at, true)
-}
-
-// EvaluateThresholdsAt re-runs only the value rules (low/high/...) for one
-// reading, without recording a sign of life. Periodic sweeps use it so
-// thresholds converge after a rule edit, while frozen/comm_loss keep counting
-// real silence — feeding them a fresh "now" here would silence those alarms
-// forever.
-func (m *Manager) EvaluateThresholdsAt(tagID int, alias string, value interface{}, quality int, at time.Time) {
-	m.evaluateAt(tagID, alias, value, quality, at, false)
-}
-
-func (m *Manager) evaluateAt(tagID int, alias string, value interface{}, quality int, at time.Time, markLife bool) {
 	floatVal, isNumeric := toFloat(value)
-
-	m.mu.Lock()
-
-	defs, exists := m.definitions[tagID]
-	if !exists || len(defs) == 0 {
-		m.mu.Unlock()
-		return
-	}
-
-	now := at
-	if now.IsZero() {
-		now = time.Now()
-	}
-
-	// A trustworthy reading is the sign of life the health rules wait for, so
-	// it is recorded before the quality gate below. That gate is exactly what
-	// used to make a dead PLC silent: no usable sample, no evaluation, and
-	// therefore no alarm about the very thing that had gone wrong.
-	if markLife && quality == qualityGood && isNumeric {
-		m.recordGoodSample(tagID, defs, floatVal, time.Now())
-	}
-
 	if quality != qualityGood || !isNumeric {
 		// Bad quality, or a type the value rules cannot compare. Nothing here
 		// can be judged; the health rules will notice on the next tick.
-		m.mu.Unlock()
 		return
 	}
-
-	if m.activeTracks[tagID] == nil {
-		m.activeTracks[tagID] = make(map[int]*activeAlarmTrack)
-	}
-	tracks := m.activeTracks[tagID]
-
-	for _, def := range defs {
-		if isHealthAlarm(def.AlarmType) {
-			// Judged on the clock in tickDelays. Letting a health rule fall
-			// through here would be worse than ignoring it: isConditionViolated
-			// does not know these types, so every incoming sample would look
-			// like a recovery and clear an alarm that is still perfectly true.
-			continue
-		}
-
-		isViolating := isConditionViolated(def, floatVal)
-		track, isTracking := tracks[def.ID]
-
-		logging.Debugf("[ALARM-MANAGER-DEBUG] tagID=%d, defID=%d, type=%s, val=%v, isViolating=%v, isTracking=%v, Triggered=%v",
-			tagID, def.ID, def.AlarmType, floatVal, isViolating, isTracking, track != nil && track.Triggered)
-
-		if isViolating {
-			if !isTracking {
-				// Condition just met. Start tracking.
-				tracks[def.ID] = &activeAlarmTrack{
-					Definition:   def,
-					ActiveSince:  now,
-					Triggered:    false,
-					InitialValue: floatVal,
-					Event:        &eventRef{},
-				}
-				track = tracks[def.ID]
-
-				// Evaluate immediately if delay is 0
-				if def.DelaySeconds == 0 {
-					track.Triggered = true
-					track.FiredAt = now
-					track.NextInsertRetry = now.Add(alarmInsertRetryInterval)
-					m.queueIO(alarmIO{
-						tagID:       tagID,
-						alias:       alias,
-						def:         def,
-						value:       floatVal,
-						status:      "ACTIVE",
-						ref:         track.Event,
-						triggeredAt: now,
-						notify:      true,
-					})
-				}
-			}
-			// Delay ticking is handled by StartTicker() background loop now
-		} else {
-			// Not violating. Check if we need to clear an active alarm.
-			// Important: Use Deadband for clearing to prevent chattering!
-			if isTracking {
-				// Still inside the delay window and the condition has already
-				// stopped being violated: cancel the pending alarm.
-				//
-				// A delay exists precisely to require the condition to PERSIST,
-				// but the clearing test uses the deadband, so a value between
-				// (threshold - deadband) and threshold was neither "violating"
-				// nor "cleared" and left the track in place — tickDelays then
-				// raised a full alarm on a process that had been back in spec
-				// for almost the whole delay. Hysteresis is only meaningful
-				// once an alarm has actually been announced.
-				if !track.Triggered {
-					delete(tracks, def.ID)
-					continue
-				}
-				if isCleared(def, floatVal) {
-					if track.Triggered {
-						// It was fired, so we must update the database and publish a
-						// CLEAR event. Both happen in drainIO, DB first: the callback
-						// publishes downstream and consumers must never see a
-						// still-ACTIVE row for a cleared alarm.
-						m.queueIO(alarmIO{
-							tagID:       tagID,
-							alias:       alias,
-							def:         def,
-							value:       floatVal,
-							status:      "CLEARED",
-							ref:         track.Event,
-							triggeredAt: track.FiredAt,
-							clearedAt:   now,
-							notify:      true,
-						})
-					}
-					// Remove from tracking
-					delete(tracks, def.ID)
-				}
-			}
-		}
+	if at.IsZero() {
+		at = time.Now()
 	}
 
+	m.mu.Lock()
+	m.remember(tagID, reading{alias: alias, value: floatVal, at: at})
+	if defs := m.definitions[tagID]; len(defs) > 0 {
+		// The sign of life the health rules wait for.
+		m.recordGoodSample(tagID, defs, floatVal, time.Now())
+		m.judge(tagID, alias, defs, floatVal, at)
+	}
 	m.mu.Unlock()
 
 	// Everything that can block — the DB writes and the MQTT publish done by
 	// OnAlarmEvent — happens here, with the lock released.
 	m.drainIO()
+}
+
+// judge runs one reading, taken at `at`, through the value rules of a tag.
+// MUST be called with m.mu held.
+func (m *Manager) judge(tagID int, alias string, defs []models.AlarmDefinition, v float64, at time.Time) {
+	for i := range defs {
+		// Health rules are judged on the clock in tickDelays. Letting one fall
+		// through here would be worse than ignoring it: isConditionViolated
+		// does not know these types, so every incoming sample would look like
+		// a recovery and clear an alarm that is still perfectly true.
+		if !isHealthAlarm(defs[i].AlarmType) {
+			m.judgeRule(tagID, alias, &defs[i], v, at)
+		}
+	}
+}
+
+// judgeRule advances one value rule by one reading.
+// MUST be called with m.mu held.
+func (m *Manager) judgeRule(tagID int, alias string, def *models.AlarmDefinition, v float64, at time.Time) {
+	tracks := m.activeTracks[tagID]
+	if tracks == nil {
+		tracks = make(map[int]*activeAlarmTrack)
+		m.activeTracks[tagID] = tracks
+	}
+	track, isTracking := tracks[def.ID]
+	isViolating := isConditionViolated(*def, v)
+
+	logging.Debugf("[ALARM-MANAGER-DEBUG] tagID=%d, defID=%d, type=%s, val=%v, isViolating=%v, isTracking=%v, Triggered=%v",
+		tagID, def.ID, def.AlarmType, v, isViolating, isTracking, track != nil && track.Triggered)
+
+	switch {
+	case isViolating && !isTracking:
+		// Condition just met. Start tracking; a delay is counted by the
+		// StartTicker background loop.
+		track = &activeAlarmTrack{Definition: *def, ActiveSince: at, InitialValue: v, Event: &eventRef{}}
+		tracks[def.ID] = track
+		if def.DelaySeconds == 0 {
+			track.Triggered = true
+			track.FiredAt = at
+			track.NextInsertRetry = at.Add(alarmInsertRetryInterval)
+			m.queueIO(alarmIO{
+				tagID: tagID, alias: alias, def: *def, value: v,
+				status: "ACTIVE", ref: track.Event, triggeredAt: at, notify: true,
+			})
+		}
+
+	case isViolating || !isTracking:
+		// Still violated, or still in spec: nothing changes.
+
+	case !track.Triggered:
+		// Still inside the delay window and the condition has already
+		// stopped being violated: cancel the pending alarm.
+		//
+		// A delay exists precisely to require the condition to PERSIST,
+		// but the clearing test uses the deadband, so a value between
+		// (threshold - deadband) and threshold was neither "violating"
+		// nor "cleared" and left the track in place — tickDelays then
+		// raised a full alarm on a process that had been back in spec
+		// for almost the whole delay. Hysteresis is only meaningful
+		// once an alarm has actually been announced.
+		delete(tracks, def.ID)
+
+	case isCleared(*def, v):
+		// It was fired, so the database is updated and a CLEAR event is
+		// published. Both happen in drainIO, DB first: the callback publishes
+		// downstream and consumers must never see a still-ACTIVE row for a
+		// cleared alarm.
+		if at.Before(track.FiredAt) {
+			// The rule was changed after the reading: with a delay, the alarm
+			// is younger than the reading that ends it.
+			at = track.FiredAt
+		}
+		m.queueIO(alarmIO{
+			tagID: tagID, alias: alias, def: *def, value: v,
+			status: "CLEARED", ref: track.Event, triggeredAt: track.FiredAt, clearedAt: at, notify: true,
+		})
+		delete(tracks, def.ID)
+	}
 }
 
 // Point is one reading of a tag, taken at At.
@@ -580,26 +541,25 @@ type Point struct {
 // told about. An excursion that started and ended inside the batch is only
 // recorded — waking somebody for something that ended hours ago helps nobody.
 func (m *Manager) EvaluateTagSeries(tagID int, alias string, points []Point, quality int) {
-	if len(points) == 0 {
+	if len(points) == 0 || quality != qualityGood {
 		return
 	}
 	sorted := append([]Point(nil), points...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].At.Before(sorted[j].At) })
 
+	newest, isNumeric := toFloat(sorted[len(sorted)-1].Value)
+
 	m.mu.Lock()
-	defs, exists := m.definitions[tagID]
-	if !exists || len(defs) == 0 {
+	if isNumeric {
+		m.remember(tagID, reading{alias: alias, value: newest, at: sorted[len(sorted)-1].At})
+	}
+	defs := m.definitions[tagID]
+	if len(defs) == 0 {
 		m.mu.Unlock()
 		return
 	}
-	if quality == qualityGood {
-		if v, ok := toFloat(sorted[len(sorted)-1].Value); ok {
-			m.recordGoodSample(tagID, defs, v, time.Now())
-		}
-	}
-	if quality != qualityGood {
-		m.mu.Unlock()
-		return
+	if isNumeric {
+		m.recordGoodSample(tagID, defs, newest, time.Now())
 	}
 	if m.activeTracks[tagID] == nil {
 		m.activeTracks[tagID] = make(map[int]*activeAlarmTrack)
@@ -1040,12 +1000,14 @@ func isCleared(def models.AlarmDefinition, val float64) bool {
 	return true
 }
 
+// toFloat answers false for what the rules cannot compare: a text, and the
+// NaN or infinity of a transmitter in fault, which is no reading at all.
 func toFloat(val interface{}) (float64, bool) {
 	switch v := val.(type) {
 	case float64:
-		return v, true
+		return v, !math.IsNaN(v) && !math.IsInf(v, 0)
 	case float32:
-		return float64(v), true
+		return toFloat(float64(v))
 	case int:
 		return float64(v), true
 	case int16:

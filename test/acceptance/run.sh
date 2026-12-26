@@ -126,6 +126,9 @@ audited() { # audited "condition on audit_logs"
 	return 0
 }
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
+# A REAL tag is a straight line between two values, unless its settings say
+# that a value holds until the next one: what is worked out by hand below.
+stairs() { api PUT /history/storage "{\"tag_ids\":[$(IFS=,; echo "$*")],\"trend_line\":\"step\"}"; } # stairs TAG...
 
 # A leftover run on these ports would answer instead of this one.
 for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18094 18025 18091 18092 44818 \
@@ -326,6 +329,27 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 sleep 3
 check "CLI write reaches S7" 1111 "$(state 's["s7_db1_int_2"]')"
 check "MCP write reaches OPC UA" 19.5 "$(state 's["opcua"]["Flow"]')"
+check "CLI: the value is read back" 1111 "$("$WORK/cli" tags get 6 --json | python3 -c 'import sys,json; print(json.load(sys.stdin)["value"])')"
+CLI_FAILED=""
+while read -r c; do
+	# shellcheck disable=SC2086 # the words of a command line
+	"$WORK/cli" $c < /dev/null > "$WORK/cli-read.log" 2>&1 || CLI_FAILED="$CLI_FAILED [$c: $(tail -1 "$WORK/cli-read.log")]"
+done <<'EOF'
+tags list
+tags get 6
+tags shadows
+aiops summary
+aiops anomalies --tag 6
+aiops digest
+history query 6
+history stats 6
+history range 6
+history events
+history notes list
+history storage list
+trends list
+EOF
+check "CLI: every reading command answers" "" "$CLI_FAILED"
 
 echo "== MQTT"
 pub -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
@@ -758,7 +782,7 @@ check "rival: BACnet schedules refused" 403 "$(rapi GET "/gateways/$RBMS/bacnet/
 check "rival: schedule refresh refused" 403 "$(rapi POST "/gateways/$RBMS/bacnet/devices/2001/schedules/refresh")"
 check "rival: its BACnet points still listed" 200 "$(rapi GET "/gateways/$RBMS/bacnet/devices")"
 check "rival: its BACnet tag still read" "200 rival_supply_temp" "$(rapi GET "/tags/$RPOINT") $(json '["alias"]')"
-check "rival: history (trend) still answers" 200 "$(rapi GET "/history?tag_id=$RPOINT&start=$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)&end=$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+check "rival: history (trend) still answers" 200 "$(rapi GET "/history/query?tag_ids=$RPOINT&start=now-1h")"
 check "rival: trend views still answer" 200 "$(rapi GET /trend-views)"
 check "rival: synoptics still answer" 200 "$(rapi GET /synoptics)"
 check "rival: i3X still answers" 200 "$(rapi GET /i3x/v1/equipment)"
@@ -1051,7 +1075,8 @@ psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "INSERT INTO global_settings (key, v
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "UPDATE users SET email = 'operatore@acceptance.test' WHERE username = 'operatore'"
 # Yesterday in Rome, one reading every hour on a tag nothing else writes, a
 # reading the day before (the counter's start) and one today (outside the
-# period), and an alarm.
+# period), and an alarm. The tag holds each reading until the next one: what
+# the day is worth does not depend on today's reading.
 RTZ=Europe/Rome
 YDAY=$(python3 -c "import datetime, zoneinfo; print(datetime.datetime.now(zoneinfo.ZoneInfo('$RTZ')).date() - datetime.timedelta(days=1))")
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
@@ -1064,12 +1089,29 @@ psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
 	INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
 	VALUES (13, 'ACTIVE', 'HIGH', 'critical', 'Soglia superata (prova)', 1100, (TIMESTAMP '$YDAY 10:05') AT TIME ZONE '$RTZ')"
 # What the report must say, straight from the history.
+# By time: a value counts for as long as it lasted, and the day begins with
+# the one of the evening before.
+check "the tag of the report is a stair on trends" "200 1" "$(stairs 13) $(json '["updated"]')"
 read -r EXP_AVG EXP_MIN EXP_MAX EXP_LAST EXP_DELTA < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' -c "
-	WITH d AS (SELECT time, value FROM tag_history WHERE tag_id = 13
-		AND time >= TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' AND time < (TIMESTAMP '$YDAY' + INTERVAL '1 day') AT TIME ZONE '$RTZ')
-	SELECT avg(value), min(value), max(value), (array_agg(value ORDER BY time DESC))[1],
-		(array_agg(value ORDER BY time DESC))[1] - (SELECT value FROM tag_history WHERE tag_id = 13
-			AND time < TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' ORDER BY time DESC LIMIT 1) FROM d")
+	WITH day AS (SELECT TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' AS a, (TIMESTAMP '$YDAY' + INTERVAL '1 day') AT TIME ZONE '$RTZ' AS b),
+	held AS (SELECT greatest(time, a) AS since, lead(time, 1, b) OVER (ORDER BY time) AS until, value, a FROM tag_history, day WHERE tag_id = 13 AND time < b),
+	d AS (SELECT since, extract(epoch FROM until - since) AS secs, value FROM held WHERE until > a)
+	SELECT sum(value * secs) / sum(secs), min(value), max(value), (array_agg(value ORDER BY since DESC))[1],
+		(array_agg(value ORDER BY since DESC))[1] - (array_agg(value ORDER BY since))[1] FROM d")
+check "the history API says the same of that day" "True" \
+	"$(api GET "/history/query?tag_ids=13&start=yesterday&end=today&interval=1d&tz=$RTZ&functions=average,min,max,last,increase" > /dev/null
+	python3 -c "
+import json; c = json.load(open('$WORK/last.json'))['series'][0]['columns']
+print(all(abs(c[f][0] - x) < 1e-6 for f, x in zip(['average', 'min', 'max', 'last', 'increase'], [$EXP_AVG, $EXP_MIN, $EXP_MAX, $EXP_LAST, $EXP_DELTA])))")"
+"$WORK/cli" history query lora_tag --start yesterday --end today --interval 1d --tz "$RTZ" --functions average --json > "$WORK/cli-history.json" 2>&1
+check "so does the CLI, that finds the tag by name" "True" \
+	"$(python3 -c "import json; print(abs(json.load(open('$WORK/cli-history.json'))['series'][0]['columns']['average'][0] - $EXP_AVG) < 1e-6)")"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"query_history\",\"arguments\":{\"tags\":[\"lora_tag\"],\"start\":\"yesterday\",\"end\":\"today\",\"interval\":\"1d\",\"tz\":\"$RTZ\",\"functions\":[\"average\"]}}}" \
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-history.out" 2> "$WORK/mcp-history.log"
+check "and the MCP server" "True" "$(python3 -c "
+import json; r = json.loads(open('$WORK/mcp-history.out').read().splitlines()[1])['result']
+print(abs(json.loads(r['content'][0]['text'])['series'][0]['rows'][0][1] - $EXP_AVG) < 0.001)")"
 check "reports settings: the organization's time zone" 200 \
 	"$(api PUT /reports/settings "{\"timezone\":\"$RTZ\",\"retention_days\":30,\"link_threshold_kb\":5120,\"link_ttl_hours\":24}")"
 TPL='{"name":"Giornaliero","definition":{"title":"Report giornaliero","header":{"show_organization":true,"site_id":1},
@@ -1568,7 +1610,7 @@ for _ in $(seq 40); do [ "$(pushlog "sum(1 for r in L if r['name'] in ('op-phone
 sleep 1
 check "the alarm reaches the operator's phone: VAPID verified, payload decrypted" "ok /alarms/$PUSH_AID high" \
 	"$(pushlog "' '.join(str(x) for r in L if r['name'] == 'op-phone' for x in (r['status'], r.get('payload', {}).get('url'), r['urgency']))")"
-check "what the lock screen shows" "CRITICAL · ua_flow|Portata alta (push) (77.5 / 50)" \
+check "what the lock screen shows" "CRITICAL: ua_flow|Portata alta (push) (77.5 / 50)" \
 	"$(pushlog "[r['payload']['title'] + '|' + r['payload']['body'] for r in L if r['name'] == 'op-phone'][0]")"
 check "org B's user gets nothing of org A's alarm" 0 "$(pushlog "sum(1 for r in L if r['name'] == 'rival')")"
 check "an expired subscription (410) is removed" "1 0" \
@@ -1619,7 +1661,7 @@ n = 0
 for p in sorted(glob.glob('$WORK/mail/*.eml')):
     m = email.message_from_binary_file(open(p, 'rb'))
     s = str(email.header.make_header(email.header.decode_header(m['Subject'] or '')))
-    if 'Escalation level $1 ' in s and 'mb_real' in s and '$2' in (m['X-Envelope-To'] or ''):
+    if 'Escalation level $1,' in s and 'mb_real' in s and '$2' in (m['X-Envelope-To'] or ''):
         n += 1
 print(n)"
 }
@@ -2004,6 +2046,7 @@ check "the inverter read through the Modbus driver at six-digit addresses, scale
 # 10:00 to 13:00: PR 0.8 on 100 kWp, specific yield 4.8, availability 75 %.
 api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1000\",\"alias\":\"meteo_poa\",\"data_type\":\"REAL\"}" > /dev/null
 POA=$(json '["id"]')
+check "the irradiance and the power are stairs: each value holds until the next" "200 2" "$(stairs "$POA" "$(sstid inv_103_w)") $(json '["updated"]')"
 DAY=2026-03-10
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
 	INSERT INTO tag_history (time, tag_id, value) VALUES
@@ -2029,6 +2072,7 @@ api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1010\",\"alias\":\"dist_in\",\"
 DIN=$(json '["id"]')
 api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1012\",\"alias\":\"dist_out\",\"data_type\":\"REAL\"}" > /dev/null
 DOUT=$(json '["id"]')
+check "so are the flows of the district" "200 2" "$(stairs "$DIN" "$DOUT") $(json '["updated"]')"
 NIGHT=2026-03-11
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
 	INSERT INTO tag_history (time, tag_id, value) VALUES
@@ -2094,6 +2138,7 @@ EN_GW2=$(json '["id"]')
 EN_BASE=$(en_tag "$EN_GW2" en_base)
 EN_TEMP=$(en_tag "$EN_GW2" en_temp)
 EN_PEAK=$(en_tag "$EN_GW2" en_peak_kw)
+check "the powers metersim publishes hold until the next one" "200 2" "$(stairs "$EN_HVAC" "$EN_PEAK") $(json '["updated"]')"
 LORA_NODE=uns/2/plant/line/_unassigned/lora
 SEDE_NODE=uns/2/sede/centrale/_unassigned/contatori
 check "an organization has the energy module on by default" "200 0" "$(aapi GET /energy/meters) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
@@ -2304,6 +2349,11 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy","tenant_billing"]}'
 . "$ROOT/test/acceptance/ot_assets.sh"
 . "$ROOT/test/acceptance/nis2.sh"
 . "$ROOT/test/acceptance/ot_ids_risk.sh"
+
+echo "== an organization goes with everything this run has recorded in it"
+check "it is deleted" 204 "$(api DELETE /organizations/2)"
+check "and is no longer listed" False \
+	"$(api GET /organizations > /dev/null; python3 -c "import json; d=json.load(open('$WORK/last.json')); print(2 in [o['id'] for o in (d if isinstance(d, list) else d['data'])])")"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

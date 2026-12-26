@@ -22,18 +22,18 @@ import PwaChrome from '@/components/pwa/PwaChrome';
 import SettingsLayout from '@/pages/settings/SettingsLayout';
 import { LEGACY_SETTINGS_REDIRECTS } from '@/pages/settings/redirects';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { PageErrorBoundary } from '@/components/ErrorBoundary';
 import PageLoading from '@/components/PageLoading';
 import { Suspense, useEffect, useState, useRef } from 'react';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-import { useTrendStore } from '@/stores/useTrendStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAsmOrgStore } from '@/hooks/useAssessmentOrg';
 import { isAssessmentOnly } from '@/hooks/useNavigation';
 import { organizationsApi } from '@/api/organizations';
 import { useSparkplugListener } from '@/hooks/useSparkplugListener';
 import { useOrgTheme } from '@/hooks/useOrgTheme';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/icons';
 import i18n from '@/i18n';
 import { lazyPage } from '@/lib/lazyPage';
 
@@ -53,6 +53,7 @@ const InventoryPage = lazyPage(() => import('@/pages/InventoryPage'));
 const TagsPage = lazyPage(() => import('@/pages/TagsPage'));
 const TrendPage = lazyPage(() => import('@/pages/TrendPage'));
 const HistoryPage = lazyPage(() => import('@/pages/HistoryPage'));
+const HistoryStoragePage = lazyPage(() => import('@/pages/HistoryStoragePage'));
 const MqttMonitorPage = lazyPage(() => import('@/pages/MqttMonitorPage'));
 const AlarmsPage = lazyPage(() => import('@/pages/AlarmsPage'));
 const AlarmKpiPage = lazyPage(() => import('@/pages/AlarmKpiPage'));
@@ -180,10 +181,10 @@ const PublicWrapper = () => (
 
 function App() {
     const { selectedOrgId, setSelectedOrgId } = useNavigationStore();
-    const { resetStore: resetTrendStore } = useTrendStore();
+    const queryClient = useQueryClient();
     const { user } = useAuthStore();
     const [isInitializing, setIsInitializing] = useState(true);
-    const prevOrgIdRef = useRef<number | null>(null);
+    const seenBy = useRef<{ org: number | null; user: number | undefined }>({ org: null, user: undefined });
 
     // Global Sparkplug B listener - tracks device online/offline status across all pages
     useSparkplugListener();
@@ -191,13 +192,17 @@ function App() {
     // Per-organization accent color (yellow default, B/W auto-inverts).
     useOrgTheme();
 
-    // Reset trend store when organization changes
+    // What was read of an organization, or by a user, is not shown to another:
+    // most answers are kept under a key that does not say whose they are.
+    const userId = user?.id;
     useEffect(() => {
-        if (prevOrgIdRef.current !== null && prevOrgIdRef.current !== selectedOrgId) {
-            resetTrendStore();
+        const { org, user: before } = seenBy.current;
+        if ((org !== null && org !== selectedOrgId) || (before !== undefined && before !== userId)) {
+            queryClient.removeQueries({ type: 'inactive' });
+            void queryClient.resetQueries();
         }
-        prevOrgIdRef.current = selectedOrgId;
-    }, [selectedOrgId, resetTrendStore]);
+        seenBy.current = { org: selectedOrgId, user: userId };
+    }, [selectedOrgId, userId, queryClient]);
 
     useEffect(() => {
         const initOrganization = async () => {
@@ -277,6 +282,7 @@ function App() {
                     <Route path="/energy" element={<EnergyDashboardPage />} />
                     <Route path="/energy/meters" element={<EnergyMetersPage />} />
                     <Route path="/history" element={<HistoryPage />} />
+                    <Route path="/history-storage" element={<HistoryStoragePage />} />
                     <Route path="/alarms" element={<AlarmsPage />} />
                     <Route path="/alarm-kpis" element={<AlarmKpiPage />} />
                     <Route path="/alarms/:id" element={<AlarmDetailPage />} />

@@ -5,7 +5,7 @@ import { gs1Api, type Gs1Settings } from '@/api/gs1';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/mes/common';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 /** The organization's GS1 company prefix and the resolver its QR codes point to (administrators). */
@@ -37,14 +37,14 @@ function SettingsForm({ initial, defaultResolver, onClose }: { initial: Gs1Setti
                     <DialogDescription>{t('gs1.settings_desc')}</DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4">
-                    <div className="grid gap-1.5"><Label htmlFor="gs1-prefix">{t('gs1.company_prefix')}</Label>
-                        <Input id="gs1-prefix" inputMode="numeric" maxLength={12} value={form.company_prefix}
+                    <Field label={t('gs1.company_prefix')} hint={t('gs1.company_prefix_hint')}>
+                        <Input id="gs1-prefix" className="w-48" inputMode="numeric" maxLength={12} value={form.company_prefix}
                             onChange={(e) => setForm({ ...form, company_prefix: e.target.value.replace(/\D/g, '') })} />
-                        <p className="text-xs text-muted-foreground">{t('gs1.company_prefix_hint')}</p></div>
-                    <div className="grid gap-1.5"><Label htmlFor="gs1-resolver">{t('gs1.resolver')}</Label>
+                    </Field>
+                    <Field label={t('gs1.resolver')} hint={t('gs1.resolver_hint', { url: defaultResolver })}>
                         <Input id="gs1-resolver" type="url" placeholder={defaultResolver} value={form.resolver_url}
                             onChange={(e) => setForm({ ...form, resolver_url: e.target.value })} />
-                        <p className="text-xs text-muted-foreground">{t('gs1.resolver_hint', { url: defaultResolver })}</p></div>
+                    </Field>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>

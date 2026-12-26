@@ -35,8 +35,9 @@ How this file is kept (docs/development/RELEASES.md):
 - **The web pages have a Content Security Policy** and the usual protective
   headers: scripts only from OpenEdge itself. Imported HTML widgets keep
   working, in a frame of their own without access to the session. The
-  interface's font is now part of the application: browsers no longer ask
-  Google Fonts for it, which also makes it right on a plant without internet.
+  interface's fonts are now part of the application: browsers no longer ask
+  Google Fonts for them, which also makes them right on a plant without
+  internet.
 
 - **Exports are text to a spreadsheet.** In every CSV, what a spreadsheet would
   read as a formula gets an apostrophe in front, also where a program with
@@ -66,6 +67,112 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **The history's own jobs always find a process to run in.** Rollups,
+  compression and retention shared 8 processes with the parallel queries and
+  could be put off under load; PostgreSQL now has 27 (`max_worker_processes`
+  in `postgres/postgresql.conf`).
+
+- **The history knows what a tag was worth at every moment, also when it sends
+  one reading every eight hours.** The value in force when a period begins is
+  part of it, a value lasts until the next one, and time without data is a gap
+  that no line crosses and no average counts. Averages, minimums, totals and
+  times in a state are weighted by time: before, they counted rows, and a
+  value that did not change for a shift weighed as much as one that lasted a
+  second. A counter's increase includes its resets and rollovers.
+
+- **A jump is drawn as a jump.** When a tag that was steady changes, the
+  reading held just before the change is stored too. Before, the line rose
+  slowly from the last stored reading, up to ten minutes earlier, and the
+  average was wrong with it.
+
+- **When the whole server is off, the trend shows a gap.** After a power cut
+  every curve went on at its last value until the server was back. Now each
+  value ends when the broker was last seen and is taken up again when its
+  gateway is back; the outage is among the events of the history (`OpenEdge
+  was off`).
+
+- **Readings with a wrong time.** Those older than what is kept, from a log
+  that is being emptied, are left out and counted; those of a device whose
+  clock is years behind, or drifts, are stored at the time they arrive.
+  Corrections and late readings are stored at their own time and replace what
+  they correct. The live value no longer stands still when a device's clock
+  goes back.
+
+- **The averages of a month or of a year are right.** Long periods were read
+  from hourly rows averaged as if they were equal. The hour and the day of an
+  upgrade are complete too.
+
+- **The trend shows the figures of the period on screen.** After a zoom the
+  pen table kept those of the period before until the answer came; choosing
+  another organization opened the tags of the one before. The chart says when
+  it is still reading, which period a comparison is of, between which two
+  readings a value lies, and what could not be read, with a button to try
+  again.
+
+- **The OEE goes by time and by the plant's clock.** Overlapping shifts count
+  once, time without data is left out and shown (`coverage`), and what a
+  counter counted while its gateway was away is production. The quality is
+  about the pieces that were checked, and says how many (`pieces_checked`).
+  The expected OEE of the forecasts takes the shift so far from the OEE page.
+  Custom KPIs measure consumption as the energy pages and the reports do.
+
+- **A tenant pays what the meter counted.** When a counter goes silent before
+  the end of the period, the statement bills what it read until then and
+  estimates only the missing days. Water balances, the minimum night flow and
+  the PV performance ratio compare the meters over the same hours: totalizers
+  read once a day no longer look like a leak. Energy, water and PV pages show
+  for how much of the period there is data, and a meter without readings is
+  not a zero.
+
+- **Shifts, days and reports follow the plant's clock**, not the server's: the
+  current shift and its operators (also after midnight in a night shift), the
+  seven days of alarms, the first run of a scheduled report, the dates of
+  reports and statements. A shift from 06:00 to 06:00 is a whole day.
+
+- **AI historian.** The usual values and the anomalies are weighted by time
+  and leave out the outages; on/off tags have their usual time on. The
+  predictions weeks ahead read the hours by time too, so a tag saved only when
+  it changes is no longer taken for one without data.
+
+- **Other fixes.** Settings of a calculated tag that a change does not mention
+  are kept, and so are those of a tag that an import leaves out. Renaming a
+  water district leaves its meters' tags alone. A tag that has never been read
+  is unknown, not good. In reports a number of readings has no unit and an
+  integral has its own (kWh for kW). Interconnection evidence and service
+  reports count readings from the hourly summaries.
+  The peak alarm of an energy meter ends when the meter is deleted or disabled,
+  or when the peak forecast is switched off: it stayed active for ever.
+  An organization with defects, batches, labour hours or tenant statements
+  recorded can be deleted: it answered 500.
+
+- **Seen while the pages were made again.** A site can be deleted. An alarm
+  raised by a rule carries the tag's value, and a rule keeps its template when
+  it is saved. The service no longer stops when a live update and a keep-alive
+  leave at the same moment. A step of a sequence that failed or timed out is
+  logged once. A calculated tag no longer counts as a connection without
+  encryption, and LoRaWAN gateways show their server's address. Evidence files
+  of an incident ask before they are deleted, and a download that fails says
+  so. The figures at the top of the incidents no longer follow the filter. A
+  room whose sensor only says whether somebody is there shows no degree of
+  use instead of 0%. A page that could not read its data keeps the message in
+  sight while it tries again. Photos of a work order and attachments of a
+  non-conformity upload (they were always refused). Publishing the last values
+  again to the broker works. Deleting the site, the area or the organization
+  chosen at the top no longer leaves the pages on an error. A SIEM destination
+  can be deleted while it is sending. The open actions of the assessments leave
+  out those of the incidents, as their list does.
+
+- **PDF report tables no longer cut a name or a header when there is room,
+  and no longer break a word in two.** Every column after the first had the
+  same width; now each takes what its words need.
+- **Uploads over 1 MB pass the web server.** The page's nginx kept its default
+  limit and answered 413 to files the API takes (inventories, sheets, evidence,
+  a sensor's batches); it now lets 65 MB through, Zeek logs and archives up to
+  1 GB, and the API's own limits hold.
+- **MCP: every tool that acts on the plant says so.** `activate_scene`,
+  `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
+  `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
+  for.
 - **A disabled gateway is no longer left in error.** Where its driver had
   never started, disabling it said nothing to the broker, which kept the last
   status: the gateway stayed "error" for good and every restart of the
@@ -225,14 +332,6 @@ How this file is kept (docs/development/RELEASES.md):
   for alarms, settings, permissions and exports. Gateways show as unknown,
   not offline, while Redis is away.
 
-- **PDF report tables no longer cut a name or a header when there is room.**
-  Every column after the first had the same width; when something would be
-  cut, each column now takes what its words need.
-- **MCP: every tool that acts on the plant says so.** `activate_scene`,
-  `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
-  `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
-  for.
-
 - **History is no longer cut to 90 days by mistake.** Two settings drove the
   same clean-up of `tag_history`. The **System** page sent the older one
   (`db_retention_days`, 90 days by default) on every save, whatever had been
@@ -321,6 +420,23 @@ How this file is kept (docs/development/RELEASES.md):
   counts what an order consumed already, nor expired lots.
 
 ### Changed (action may be needed)
+
+- **One set of endpoints for the history.** `/api/history/query`,
+  `/analysis`, `/export`, `/events`, `/notes` and `/storage` replace the older
+  ones, which are gone. The MCP tool `get_tag_history` is replaced by
+  `query_history`. In `/api/dashboard/overview` the seven days of alarms have
+  a `date`, and the answer has `tz`.
+
+- **How often a steady value is stored has a setting**: every 10 minutes
+  unless changed, for the whole installation or tag by tag (0 = only the
+  changes). The dead band is in the unit of the tag.
+
+- **A figure that is not known is `null`**, not 0, in the OEE, custom KPIs,
+  energy, water and PV answers, and an empty cell in their files.
+
+- **An export of readings that are no longer kept is refused** (`422`,
+  `not_kept`) instead of being written short: ask for an interval, or for the
+  part that is there.
 
 - **Automatic backups are on after the update**, even if they never ran
   before. They use the `backups` Docker volume: check the time and how many
@@ -460,6 +576,51 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Changed
 
+- **The history takes less space.** Fewer rows for tags that do not change, and
+  the 1-minute summary is compressed after a week, about 50 bytes a row
+  instead of 200. Late readings still reach it for 30 days.
+
+- **A read-only token can ask what does not fit an address**: history query,
+  analysis and export, the test of a calculated tag or of a rule, the link of
+  a report, the previews. Everything else that is not a GET is still refused.
+
+- **The command line** says an error once, on stderr, with exit code 1 for a
+  failure and 2 for a wrong command line; its output is plain text when
+  piped. Its days are the plant's. `openedge whoami` shows where it connects
+  and does not print the token.
+
+- Reading the history leaves no record in the audit log. Events and notes of
+  the history take the plant's day when `tz` is not given.
+- **A new look, on the web and on the phone.** Every page, dialog, wall screen,
+  document and mail was drawn again with one set of colours, icons, buttons and
+  words. Panels are neutral, as on a control room screen (ISA-101): colour is
+  left for what asks for somebody (IEC 60073), and a state always has a word or
+  a shape beside its colour. The fonts (Sofia Sans, Iosevka) come with the
+  application. On a phone tables become cards, the actions of a row are in one
+  menu and nothing scrolls sideways. Light and dark follow the device or the
+  choice of the user. The logo is new too.
+
+- **Synoptics: redrawn symbols and a new editor**, with the palette, the page
+  and the properties side by side. Drawings that exist keep their layout and
+  the colours chosen in them; what had no colour of its own takes the new ones.
+
+- **The rules of the interface are written and checked**: tokens, components
+  and words are in [docs/development/UI.md](docs/development/UI.md), and
+  `npm run lint` refuses a colour, a size or a control outside of them.
+
+- **What the server writes for people is in plain words.** The shift log names
+  the tag, the machine and the order instead of the call that was made. Alarms
+  of HACCP checks, statistical control, labour and equipment faults are written
+  in the language of the plant, and the common refusals of the server are
+  translated in the interface. An alarm is confirmed, everywhere with the same
+  word.
+
+- **Pages print as documents**: the menu stays out, and a row or a card is not
+  cut between two pages.
+
+- **A gateway can be created without starting it**: `enabled` in `POST
+  /api/gateways` is respected, and `openedge gateways create` has `--disabled`.
+
 - **The interface opens faster.** The first visit downloads 0.46 MB instead of
   1.7: each page, chart library and language is loaded when it is shown.
 
@@ -485,6 +646,35 @@ How this file is kept (docs/development/RELEASES.md):
 - Gateway events are written when the status changes, not at every heartbeat.
 
 ### Added
+
+- **A new trend page.** Up to 30 tags of any site, in lanes or overlaid, live
+  or on any period in the plant's time. Two cursors with the difference and
+  the slope between them; minimum, average and maximum of every pen, the time
+  in each state and over a threshold, the distribution, two tags compared
+  with the delay at which they resemble each other most; comparison with a
+  period before; alarms, notes and gateway outages on the chart; saved views
+  shared with the organization; a picture of the chart. On a phone the chart
+  comes first ([docs/modules/HISTORIAN.md](docs/modules/HISTORIAN.md)).
+
+- **Exports of the history to CSV and Excel**: the readings as they are
+  stored, or values at an interval (average, minimum, maximum, increase of a
+  counter, integral and others), in the plant's time and in the format an
+  Italian or an international spreadsheet opens as it is. The workbook has a
+  summary per tag, the outages and a chart per unit. Up to 5 million rows in
+  CSV and 1 million in Excel; a file is whole or it is an error, never one
+  that ends early.
+
+- **A page of what is stored** (*Storicizzazione*): for every tag how it is
+  stored, how many rows a day it makes and when the last one came, with
+  changes to many tags at once; how much space the history takes and until
+  when it is kept.
+
+- **The history from the command line and for agents.** `openedge history`
+  (`query`, `stats`, `export`, `range`, `events`, `notes`, `storage`),
+  `openedge trends` (saved views), `openedge settings history-retention` and
+  `history-max-interval`, `openedge oee recompute`, with the MCP tools for the
+  same. Answers give the quality in words, times with their zone, and a
+  bounded size.
 
 - **Forecasts weeks and months ahead, in plain words.** *Forecasts → Coming
   up* answers two questions about any tag or energy meter: when it gets to a
@@ -539,8 +729,8 @@ How this file is kept (docs/development/RELEASES.md):
 
 - Health check and Prometheus metrics for the historian, and metrics for
   backups, notifications, the database schema, the audit trail, live
-  connections and caught defects. `HISTORIAN_SPOOL_MAX_BYTES` (2 GB),
-  `HISTORIAN_SPOOL_MAX_DAYS` (7) and `HISTORIAN_MAX_FUTURE_SECONDS` (60).
+  connections and caught defects. `HISTORIAN_SPOOL_MAX_BYTES` (2 GB) and
+  `HISTORIAN_SPOOL_MAX_DAYS` (7).
 
 - `test/load/outage.sh` stops the database, the broker and the historian under
   load, freezes the database, and counts every value: 319,859 of 319,859

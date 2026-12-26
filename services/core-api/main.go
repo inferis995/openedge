@@ -36,6 +36,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/memlimit"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -125,6 +126,7 @@ func main() {
 		fmt.Println(version.String())
 		return
 	}
+	memlimit.FromContainer()
 
 	// Structured logging — LOG_FORMAT=json for production (machine-parseable),
 	// default is text (human-readable for local dev).
@@ -284,7 +286,7 @@ func main() {
 
 	// Comm_loss across driver restarts: silences opened and closed every 5
 	// minutes.
-	startCommLossSweep(database, mqttClient)
+	startCommLossSweep(database, redisClient)
 
 	// The retained part of the namespace (metadata, cleared topics)
 	// follows the configuration.
@@ -416,6 +418,7 @@ func main() {
 
 	// Create history handler with PostgreSQL (no InfluxDB)
 	historyHandler := handlers.NewHistoryHandler(database)
+	storageHandler := handlers.NewStorageHandler(database)
 
 	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr)
 	mqttClientsHandler := handlers.NewMQTTExternalClientsHandler(database, dynsecClient)
@@ -833,6 +836,8 @@ func main() {
 		// compete with the first for it.
 		haNode := cluster.FromEnv(database)
 		nightFlowNode = haNode
+		mqttClient.BeforeSubscribing(func() { plant.note(false) })
+		bg.Loop(context.Background(), "hearing watch", func(ctx context.Context) { plant.watch(ctx, mqttClient, haNode, 10*time.Second) })
 		haHandler = handlers.NewHAHandler(haNode)
 		// The alarm workflow: console, acknowledgements, shelving,
 		// escalations, on-call (docs/modules/ALARMS.md). Its worker runs on the
@@ -999,8 +1004,7 @@ func main() {
 		reports := api.Group("/reports")
 		reports.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
-			reports.GET("/history.csv", reportsHandler.HistoryCSV)
-			reports.GET("/alarms.csv", reportsHandler.AlarmsCSV)
+			reports.GET("/alarms.csv", middleware.RequirePermission(database, middleware.PermExportData), reportsHandler.AlarmsCSV)
 			// Audit log spans every user across the platform, so it is
 			// gated behind global admin only — org admins read their own
 			// scoped events through other UI surfaces.
@@ -1214,9 +1218,7 @@ func main() {
 			shifts.DELETE("/assignments/:aid", middleware.RequirePermission(database, middleware.PermManageShifts), shiftsHandler.DeleteAssignment)
 		}
 
-		// Custom KPIs (metriche di produzione definite dall'operatore).
-		// Lettura per tutti gli autenticati (i KPI custom appaiono nella
-		// dashboard di chiunque), scritture admin-only.
+		// Custom KPIs: everyone reads them, they are on everyone's dashboard.
 		customKPIsHandler := handlers.NewCustomKPIsHandler(database)
 		customKPIs := api.Group("/custom-kpis")
 		customKPIs.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.KPIs))
@@ -1251,8 +1253,7 @@ func main() {
 		{
 			oeeGrp.GET("", oeeHandler.Snapshot)
 			oeeGrp.GET("/history", oeeHandler.History)
-			// Test pre-config: verifica che un tag sia adatto al ruolo
-			// (running BOOL o counter monotono) prima che l'admin salvi.
+			// What a tag did in the last days, before a profile is made on it.
 			oeeGrp.GET("/test-tag/:id", oeeHandler.TestTag)
 			// Profiles CRUD — admin-only sulle scritture. La lettura è
 			// per tutti gli autenticati (la dashboard renderizza la lista).
@@ -1262,19 +1263,16 @@ func main() {
 			oeeGrp.PUT("/profiles/:id", middleware.RequireRole(models.RoleAdmin), oeeHandler.UpdateProfile)
 			oeeGrp.DELETE("/profiles/:id", middleware.RequireRole(models.RoleAdmin), oeeHandler.DeleteProfile)
 
-			// Storico persistente — query del rollup orario/giornaliero
-			// salvato dal cron worker. Range time-bounded; default ultime
-			// 24h se non specificato.
+			// The history: a row for every hour, day and shift, written by
+			// runOEECronWorker, and computed again on demand.
 			oeeHistoryHandler := handlers.NewOEEHistoryHandler(database, oeeHandler)
 			oeeGrp.GET("/history-v2", oeeHistoryHandler.History)
-			// Matrice "OEE per turno × giorno" — aggregata da oee_history
-			// con join sui turni. Funziona dopo che il cron ha popolato
-			// le ore con shift_id stampato.
 			oeeGrp.GET("/by-shift", oeeHistoryHandler.ByShift)
+			oeeGrp.POST("/recompute", middleware.RequireRole(models.RoleAdmin), oeeHistoryHandler.Recompute)
 
 			// Loss tree + Pareto cause + MTBF/MTTR. Popolato in automatico
 			// dal cron worker (PopulateLossEvents).
-			lossesHandler := handlers.NewLossesHandler(database)
+			lossesHandler := handlers.NewLossesHandler(database, oeeHandler)
 			oeeGrp.GET("/loss-tree", lossesHandler.LossTree)
 			oeeGrp.GET("/loss-categories", lossesHandler.ListCategories)
 			oeeGrp.GET("/profiles/:id/reliability", lossesHandler.MTBFMTTR)
@@ -1291,7 +1289,7 @@ func main() {
 			oeeGrp.GET("/hierarchy", oeeHandler.Hierarchy)
 
 			// Export CSV — report professionali scaricabili.
-			exportHandler := handlers.NewOEEExportHandler(database, oeeHandler, oeeHistoryHandler, lossesHandler)
+			exportHandler := handlers.NewOEEExportHandler(database, oeeHandler, lossesHandler)
 			exportPerm := middleware.RequirePermission(database, middleware.PermExportData)
 			oeeGrp.GET("/export/history.csv", exportPerm, exportHandler.ExportHistoryCSV)
 			oeeGrp.GET("/export/by-shift.csv", exportPerm, exportHandler.ExportByShiftCSV)
@@ -1299,10 +1297,8 @@ func main() {
 			oeeGrp.GET("/export/profiles.csv", exportPerm, exportHandler.ExportProfilesCSV)
 		}
 
-		// Cron worker OEE: ogni ora salva snapshot per profilo; a
-		// mezzanotte UTC aggrega in snapshot giornaliero. Ogni 5 minuti
-		// valuta le alert rules. Goroutine dedicata, niente cron lib.
-		bg.Loop(context.Background(), "oee snapshots", func(context.Context) { runOEECronWorker(database, oeeHandler, notifDispatcher) })
+		// The OEE's history, losses and alert rules.
+		bg.Loop(context.Background(), "oee history", func(context.Context) { runOEECronWorker(database, oeeHandler, notifDispatcher) })
 
 		// The machines' state, OEE and shift on the namespace (_state, _oee).
 		startMachineEvents(database, unsPublisher, redisClient, oeeHandler)
@@ -1412,6 +1408,7 @@ func main() {
 		// / operations / activity timeline / KPI / OEE). Refresh ogni 30s.
 		dashboardHandler := handlers.NewDashboardHandler(database)
 		dashboardHandler.OEE = oeeHandler
+		dashboardHandler.KPIs = customKPIsHandler
 		dashboardHandler.Redis = redisClient
 		dashboard := api.Group("/dashboard")
 		dashboard.Use(middleware.RequireAuth, middleware.OrganizationContext())
@@ -1419,20 +1416,30 @@ func main() {
 			dashboard.GET("/overview", dashboardHandler.Overview)
 		}
 
-		// History endpoints (PostgreSQL-based)
+		// The history of the tags (internal/history).
 		history := api.Group("/history")
 		history.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
-			history.GET("", historyHandler.Query)
-			// The trend chart draws several tags on one axis, so it asks for
-			// them together. It has always called this path; until now nothing
-			// answered, and selecting a tag produced a 404 and an empty graph.
-			history.POST("/batch", historyHandler.BatchQuery)
-			// The trend as an Excel workbook: samples, or buckets with min/max.
-			history.POST("/export.xlsx", middleware.RequirePermission(database, middleware.PermExportData), historyHandler.ExportXLSX)
-			history.GET("/stats", historyHandler.GetTagStats)
+			// Each question can be asked with a GET, for a program or a
+			// read-only token, or with a POST, for a list of tags too long
+			// for an address.
+			export := middleware.RequirePermission(database, middleware.PermExportData)
+			history.GET("/query", historyHandler.Query)
+			history.POST("/query", historyHandler.Query)
+			history.GET("/analysis", historyHandler.Analysis)
+			history.POST("/analysis", historyHandler.Analysis)
+			history.GET("/export", export, historyHandler.Export)
+			history.POST("/export", export, historyHandler.Export)
+			history.GET("/range", historyHandler.Range)
 			history.GET("/events", historyHandler.QueryEvents)
-			history.GET("/data-range", historyHandler.GetDataRange)
+
+			history.GET("/notes", historyHandler.ListNotes)
+			history.POST("/notes", historyHandler.CreateNote)
+			history.PUT("/notes/:id", historyHandler.UpdateNote)
+			history.DELETE("/notes/:id", historyHandler.DeleteNote)
+
+			history.GET("/storage", storageHandler.List)
+			history.PUT("/storage", middleware.RequireRole(models.RoleAdmin), storageHandler.Update)
 		}
 
 		// AI-Ops endpoints (read-only, consumed by Paperclip agents)
@@ -1806,28 +1813,11 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 		}
 	}
 
-	// Data freshness gates the dot the inventory paints: a driver that is
-	// connected to the broker but whose device has not sent anything within
-	// its stale_after_minutes is shown offline. Otherwise every gateway
-	// looks alive from the link alone and nobody notices a silent device.
-	// New gateways get a grace period of one stale window from creation.
 	if status == gatewayhealth.StatusOnline && db != nil {
-		var staleMin sql.NullFloat64
-		var refAgeMin sql.NullFloat64
-		qerr := db.QueryRowContext(context.Background(), `
-			SELECT (g.connection_config->>'stale_after_minutes')::float,
-			       EXTRACT(EPOCH FROM (NOW() - COALESCE(
-			           (SELECT MAX(h.time) FROM tag_history h
-			            JOIN tags t ON t.id = h.tag_id
-			            WHERE t.gateway_id = g.id AND h.value IS NOT NULL),
-			           g.created_at))) / 60
-			FROM gateways g WHERE g.id = $1`, gatewayID,
-		).Scan(&staleMin, &refAgeMin)
-		if qerr != nil {
-			log.Printf("[HEALTH] could not check data freshness of gateway %d: %v", gatewayID, qerr)
-		} else if staleMin.Valid && staleMin.Float64 > 0 && refAgeMin.Valid && refAgeMin.Float64 >= staleMin.Float64 {
-			log.Printf("[HEALTH] gateway %d driver online but no data for %.0f min (limit %.0f): reporting offline",
-				gatewayID, refAgeMin.Float64, staleMin.Float64)
+		silent, err := silentGateway(context.Background(), db, redisClient, gatewayID, plant)
+		if err != nil {
+			log.Printf("[HEALTH] %v", err)
+		} else if silent {
 			status = gatewayhealth.StatusOffline
 		}
 	}
@@ -1872,7 +1862,8 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 }
 
 // handleDataUpdate processes tag data updates from MQTT
-// Payload: TagPayload JSON
+// Payload: TagPayload JSON; retained says the broker kept the message from
+// before: it is not news.
 func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *redis.Client) {
 	if redisClient == nil {
 		return
@@ -1888,6 +1879,14 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	if update.TagID == 0 {
 		return
 	}
+	key := fmt.Sprintf("realtime:%d", update.TagID)
+	// A time that cannot be true (a clock ahead, or in another unit) would
+	// hold the live value: nothing that follows is newer than next year.
+	now := time.Now()
+	ts, own := uns.ReadingTime(now, 0, update.Timestamp)
+	timed := own && update.Timestamp != 0
+	fixed := ts != update.Timestamp
+	update.Timestamp = ts
 	// The tag must be the topic's, and the organization is the tag's, not
 	// what the payload says.
 	if owners != nil {
@@ -1896,35 +1895,27 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 			rejectedLive.Add(1)
 			return
 		}
-		update.OrgID = t.OrgID
-		if fixed, err := json.Marshal(update); err == nil {
-			payload = fixed
+		update.OrgID, fixed = t.OrgID, true
+	}
+	stored := readLive(redisClient, key)
+	if timed && !retained && clocks.wentBack(update.TagID, now.UnixMilli(), ts, stored.Timestamp) {
+		update.Timestamp, fixed = now.UnixMilli(), true
+	}
+	if scaleLive(&update) || fixed {
+		if p, err := json.Marshal(update); err == nil {
+			payload = p
 		}
 	}
 
-	// Engineering-unit conversion now happens in the driver, once, so that the
-	// historian and the alarm engine see the same units as this cache does.
-	// (They did not: the historian subscribes to the values itself and stored the
-	// raw value, so a scaled tag's trend and its gauge disagreed, and alarm
-	// thresholds typed in engineering units were compared against raw counts.)
-	//
-	// This branch remains for drivers that have not been updated yet. The
-	// containers come down through OTA independently of this service, so for
-	// the length of a rollout both kinds of publisher are on the broker at
-	// once, and the flag is the only thing telling them apart — a value in bar
-	// and the same number in raw counts are both plausible readings.
-	//
-	// It can be deleted once no unflagged publisher remains in the field.
-	if cfg, ok := scalingCache.Load(update.TagID); ok && !update.EUScaled {
-		update.Value = scaling.Apply(update.Value, cfg.(scaling.Config))
-		update.EUScaled = true
-		// Re-encode the payload with the scaled value so Redis/WS get EU data.
-		if scaled, err := json.Marshal(update); err == nil {
-			payload = scaled
-		}
+	known := retained && stored.knows(&update, timed)
+	if timed || !known {
+		noteArrival(&update, retained)
+	}
+	if known {
+		return
 	}
 
-	// 3. InfluxDB v2 push (if enabled in global_settings). Every sample is
+	// InfluxDB v2 push (if enabled in global_settings). Every sample is
 	// history, whatever its age, so this comes before the ordering check.
 	if influxWriter != nil {
 		influxWriter.Write(update.TagID, update.OrgID, "", update.Value, update.Quality, update.Timestamp)
@@ -1932,13 +1923,38 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 
 	// A sample older than the current value (a batch of past readings, a late
 	// message) is history only: it must not replace what the screens show.
-	// When it arrived, and the time it carries: the remote sites view.
-	noteArrival(&update, retained)
-	key := fmt.Sprintf("realtime:%d", update.TagID)
-	if olderThanStored(redisClient, key, update.Timestamp) {
+	if stored.Timestamp > update.Timestamp && !stored.ofTheFuture(now) {
 		return
 	}
+	storeLive(redisClient, key, &update, payload)
+}
 
+// scaleLive converts a value to engineering units, and says whether it did.
+//
+// Engineering-unit conversion now happens in the driver, once, so that the
+// historian and the alarm engine see the same units as this cache does.
+// (They did not: the historian subscribes to the values itself and stored the
+// raw value, so a scaled tag's trend and its gauge disagreed, and alarm
+// thresholds typed in engineering units were compared against raw counts.)
+//
+// This remains for drivers that have not been updated yet. The containers come
+// down through OTA independently of this service, so for the length of a
+// rollout both kinds of publisher are on the broker at once, and the flag is
+// the only thing telling them apart — a value in bar and the same number in
+// raw counts are both plausible readings.
+//
+// It can be deleted once no unflagged publisher remains in the field.
+func scaleLive(update *models.TagPayload) bool {
+	cfg, ok := scalingCache.Load(update.TagID)
+	if !ok || update.EUScaled {
+		return false
+	}
+	update.Value, update.EUScaled = scaling.Apply(update.Value, cfg.(scaling.Config)), true
+	return true
+}
+
+// storeLive makes a value the tag's current one, and tells the screens.
+func storeLive(redisClient *redis.Client, key string, update *models.TagPayload, payload []byte) {
 	// 1. Store in Redis for "Current Value" endpoints
 	// Cache for 24h or indefinite? 0 = no expire
 	if err := redisClient.Set(key, string(payload), 0); err != nil {
@@ -1956,7 +1972,7 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 		}
 	}
 
-	// 4. Digital Twin shadow — persistent last-known-value with no TTL.
+	// 3. Digital Twin shadow — persistent last-known-value with no TTL.
 	// Written on every live MQTT update; survives edge going offline.
 	// GET /api/tags/:id/shadow reads this key, falling back to tag_history.
 	shadowKey := fmt.Sprintf("tag_shadow:%d", update.TagID)
@@ -1970,28 +1986,6 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	if err := redisClient.Set(shadowKey, string(shadowPayload), 0); err != nil {
 		log.Printf("Error storing tag shadow for tag %d: %v", update.TagID, err)
 	}
-}
-
-// olderThanStored reports whether the current value under key was taken
-// after ts. A device that sends hours of readings in one message, or a
-// message that arrives late, carries samples older than what is already on
-// screen: written over it, they made the current value jump back in time.
-// Without a time on either side it answers false (the old behaviour).
-func olderThanStored(redisClient *redis.Client, key string, ts int64) bool {
-	if ts <= 0 {
-		return false
-	}
-	cur, err := redisClient.Get(key)
-	if err != nil || cur == "" {
-		return false
-	}
-	var stored struct {
-		Ts int64 `json:"ts"`
-	}
-	if json.Unmarshal([]byte(cur), &stored) != nil {
-		return false
-	}
-	return stored.Ts > ts
 }
 
 // handleAlarmEvent processes alarm state changes from MQTT drivers.
@@ -2399,7 +2393,7 @@ type gatewayAnnouncer struct {
 }
 
 func (a gatewayAnnouncer) GatewayDown(gatewayID int, name, reason string) {
-	a.dispatch("critical", fmt.Sprintf("Gateway %q NON RAGGIUNGIBILE — %s. "+
+	a.dispatch("critical", fmt.Sprintf("Gateway %q NON RAGGIUNGIBILE: %s. "+
 		"I dati di questo gateway non stanno più arrivando.", name, reason), gatewayID)
 }
 
@@ -2565,60 +2559,34 @@ func getCloudMQTTConfig(db *sql.DB) *CloudMQTTConfig {
 	}
 }
 
-// runOEECronWorker è la goroutine che alimenta oee_history. Tick "minuto
-// uno" di ogni ora: salva snapshot orario per ogni profilo abilitato +
-// rollup fabbrica. A mezzanotte UTC: aggrega snapshot giornaliero.
-//
-// Idempotente via UNIQUE(profile_id, bucket_start, bucket_size) — se il
-// servizio riparte dopo un crash, il replay non duplica righe.
-//
-// Niente cron expression / libreria esterna: il pattern "wake up al
-// prossimo minuto:zero" è 10 righe di ticker e basta per l'uso.
-func runOEECronWorker(db *sql.DB, oee *handlers.OEEHandler, dispatcher *notifications.Dispatcher) {
+// runOEECronWorker keeps the history of the OEE. Every hour it computes the
+// last two days again (what a gateway kept while it was away arrives late)
+// and records the losses; every five minutes it evaluates the alert rules.
+// At the start, whatever is missing since the last hour in the history.
+func runOEECronWorker(database *sql.DB, oee *handlers.OEEHandler, dispatcher *notifications.Dispatcher) {
 	log.Println("[OEE-CRON] worker started")
+	// Not on top of the other services' start.
+	time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute + 5*time.Second)))
 
-	// Wait until next minute:00 + 5s di margine — non sovrapporci al
-	// boot di altri servizi e ci diamo tempo che il DB sia stabile.
-	now := time.Now().UTC()
-	next := now.Truncate(time.Minute).Add(time.Minute + 5*time.Second)
-	time.Sleep(time.Until(next))
-
+	var hour time.Time
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
-
-	// Recovery: al boot facciamo un primo snapshot per l'ora corrente
-	// così non si aspetta fino a HH:00 prossimo.
-	if err := handlers.RecordHourlySnapshot(db, oee, time.Now().UTC()); err != nil {
-		log.Printf("[OEE-CRON] initial snapshot failed: %v", err)
-	}
-
-	for t := range ticker.C {
-		u := t.UTC()
-		// All'ora esatta (minuto 0): snapshot orario.
-		if u.Minute() == 0 {
-			if err := handlers.RecordHourlySnapshot(db, oee, u); err != nil {
-				log.Printf("[OEE-CRON] hourly snapshot failed: %v", err)
-			} else {
-				log.Printf("[OEE-CRON] hourly snapshot ok @ %s", u.Format("2006-01-02 15:00"))
+	for t := time.Now(); ; t = <-ticker.C {
+		ctx := context.Background()
+		// By the clock and not by the minute: a tick that was missed while
+		// something took long must not skip an hour.
+		if at := t.Truncate(time.Hour); at.After(hour) {
+			hour = at
+			if err := oee.KeepHistory(ctx, t); err != nil {
+				log.Printf("[OEE-CRON] history: %v", err)
 			}
-			// Loss events: ogni ora cattura allarmi critical chiusi nelle
-			// ultime 2h + maintenance setup. Idempotente.
-			if err := handlers.PopulateLossEvents(db, u); err != nil {
-				log.Printf("[OEE-CRON] populate loss events failed: %v", err)
-			}
-			// Mezzanotte UTC: aggregazione giornaliera del giorno precedente.
-			if u.Hour() == 0 {
-				if err := handlers.RecordDailySnapshot(db, oee, u); err != nil {
-					log.Printf("[OEE-CRON] daily snapshot failed: %v", err)
-				} else {
-					log.Println("[OEE-CRON] daily snapshot ok")
-				}
+			if err := handlers.PopulateLossEvents(ctx, database, t); err != nil {
+				log.Printf("[OEE-CRON] losses: %v", err)
 			}
 		}
-		// Ogni 5 minuti: valuta alert rules.
-		if u.Minute()%5 == 0 {
-			if err := handlers.EvaluateAlertRules(db, dispatcher, u); err != nil {
-				log.Printf("[OEE-CRON] evaluate alert rules failed: %v", err)
+		if t.Minute()%5 == 0 {
+			if err := handlers.EvaluateAlertRules(ctx, database, dispatcher, t); err != nil {
+				log.Printf("[OEE-CRON] alert rules: %v", err)
 			}
 		}
 	}
@@ -2651,7 +2619,7 @@ func announceForecastRisk(d *notifications.Dispatcher, n forecast.RiskNotice) {
 		"low": "soglia bassa", "low_low": "soglia bassissima",
 		"bool_true": "stato attivo", "bool_false": "stato non attivo",
 	}[n.Risk.Type]
-	desc := fmt.Sprintf("Previsione: %s raggiungerà la %s (%g) verso %s — %s.",
+	desc := fmt.Sprintf("Previsione: %s raggiungerà la %s (%g) verso %s, %s.",
 		n.Alias, limit, n.Risk.Value, n.Risk.At.In(time.Local).Format("02/01 15:04"), likelihood)
 	if n.Risk.Message != "" {
 		desc += " " + n.Risk.Message

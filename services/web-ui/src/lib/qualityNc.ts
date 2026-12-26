@@ -71,6 +71,6 @@ export const CAPA_STEPS: { status: Capa['status']; d: string }[] = [
 ];
 
 export function money(v: number | undefined | null, currency = 'EUR', lang = 'it'): string {
-    if (v === undefined || v === null || !Number.isFinite(v)) return '—';
+    if (v === undefined || v === null || !Number.isFinite(v)) return '–';
     return new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'it-IT', { style: 'currency', currency }).format(v);
 }

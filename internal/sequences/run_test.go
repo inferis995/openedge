@@ -152,7 +152,16 @@ func TestTimeoutContinues(t *testing.T) {
 	t0 := time.Unix(1000, 0)
 	r, _ := NewRun(ahuStart(OnTimeoutContinue), nil, "test", t0)
 	p.tick(r, t0)
-	p.tick(r, t0.Add(61*time.Second))
+	plan := p.tick(r, t0.Add(61*time.Second))
+	timeouts := 0
+	for _, e := range plan.Events {
+		if e.Kind == "step_"+StepTimeout {
+			timeouts++
+		}
+	}
+	if timeouts != 1 {
+		t.Errorf("the timeout is logged %d times: %+v", timeouts, plan.Events)
+	}
 	if r.Status != RunRunning || r.Step != 1 || r.Steps[0].Status != StepTimeout {
 		t.Fatalf("continue: %s step %d %+v", r.Status, r.Step, r.Steps[0])
 	}

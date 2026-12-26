@@ -5,9 +5,9 @@ export type SystemState = 'ok' | 'warning' | 'fault' | 'unknown';
 
 /** The colour of each state but "ok", which has the widget's own colours. */
 export const SYSTEM_COLORS: Record<Exclude<SystemState, 'ok'>, string> = {
-    warning: '#f59e0b',
-    fault: '#ef4444',
-    unknown: '#94a3b8',
+    warning: 'hsl(var(--signal-warning))',
+    fault: 'hsl(var(--signal-critical))',
+    unknown: 'hsl(var(--chart-6))',
 };
 
 /**

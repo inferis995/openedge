@@ -1,189 +1,177 @@
 package calc
 
-import "math"
+import (
+	"math"
 
-// The window functions. Each gets the samples of a tag for (from, to], led by
-// the sample held when the window opens (Ts <= from) when there is one, and
-// answers the value, its quality and whether there was anything good to
-// compute it from.
+	"github.com/ralph/industrial-edge-middleware/internal/history"
+)
+
+// The window functions, over (from, to].
 //
 // A value holds until the next one (sample and hold): that is how the
-// historian stores a tag — on change, past a deadband — so a steady value
+// historian stores a tag (on change, past a deadband), so a steady value
 // between two samples is the first of them, not a line drawn between the two.
-// Samples of bad quality open a gap: they count in no sum and no average.
-// The result is uncertain when the tag's latest sample is not good.
+// Samples of bad quality open a gap: nothing is known until the next good
+// one, and it counts in no sum and no average. A result is uncertain when any
+// part of its window is not known or doubtful, and bad when nothing is.
 
-// lastQ is the quality the result inherits: uncertain when the tag's latest
-// sample is not good.
-func lastQ(s []Sample) int {
-	if len(s) > 0 && s[len(s)-1].Q != Good {
+// Figures is what a tag did over a window: all that the window functions
+// need, whatever the number of samples it comes from.
+type Figures struct {
+	// Span is the length of the window, Known how much of it the tag had a
+	// value for, in ms.
+	Span, Known int64
+
+	min, max    float64
+	first, last float64
+	area        float64 // value × ms
+	up          float64 // how much a counter advanced
+	sum         float64 // of the samples in the window, for one of no length
+	n           int     // samples in the window
+	some        bool    // there is a value
+	doubtful    bool    // of a sample that is uncertain, or the latest is bad
+}
+
+func usable(x *Sample) bool {
+	return x.Q < Bad && !math.IsNaN(x.V) && !math.IsInf(x.V, 0)
+}
+
+// Measure works out the figures of (from, to] from its samples, ascending
+// and led by the one held at from when there is one. top is the largest value
+// a counter can show, 0 when it is not known.
+func Measure(s []Sample, from, to int64, top float64) Figures {
+	f := Figures{Span: to - from}
+	for i := range s {
+		x := &s[i]
+		if !usable(x) {
+			f.doubtful = f.doubtful || i == len(s)-1
+			continue
+		}
+		end := to
+		if i+1 < len(s) {
+			end = min(to, s[i+1].Ts)
+		}
+		if d := end - max(from, x.Ts); d > 0 {
+			f.Known += d
+			f.area += x.V * float64(d)
+		}
+		f.see(x.V, top)
+		if x.Ts > from {
+			f.sum, f.n = f.sum+x.V, f.n+1
+		}
+		f.doubtful = f.doubtful || x.Q != Good
+	}
+	return f
+}
+
+func (f *Figures) see(v, top float64) {
+	if !f.some {
+		f.min, f.max, f.first, f.last, f.some = v, v, v, v, true
+		return
+	}
+	f.min, f.max = min(f.min, v), max(f.max, v)
+	f.up += history.Advance(f.last, v, top)
+	f.last = v
+}
+
+// join adds the figures of the stretch of time that follows.
+func (f *Figures) join(o *Figures, top float64) {
+	f.Span, f.Known = f.Span+o.Span, f.Known+o.Known
+	f.area, f.sum, f.n = f.area+o.area, f.sum+o.sum, f.n+o.n
+	f.doubtful = f.doubtful || o.doubtful
+	if !o.some {
+		return
+	}
+	if !f.some {
+		f.min, f.max, f.first, f.up, f.some = o.min, o.max, o.first, o.up, true
+	} else {
+		f.min, f.max = min(f.min, o.min), max(f.max, o.max)
+		// The same value, unless a gap came between the two.
+		f.up += history.Advance(f.last, o.first, top) + o.up
+	}
+	f.last = o.last
+}
+
+func (f *Figures) quality() int {
+	if f.doubtful || f.Known < f.Span {
 		return Uncertain
 	}
 	return Good
 }
 
-// Segments calls fn for each stretch of time (ms), within [from, to], during
-// which one good sample held. It answers the total time covered.
-func Segments(s []Sample, from, to int64, fn func(v float64, dt int64)) int64 {
-	var total int64
-	for i, x := range s {
-		start := x.Ts
-		if start < from {
-			start = from
-		}
-		end := to
-		if i+1 < len(s) {
-			end = s[i+1].Ts
-			if end > to {
-				end = to
-			}
-		}
-		if end <= start || x.Q != Good {
-			continue
-		}
-		fn(x.V, end-start)
-		total += end - start
+// Avg is the average weighted by time.
+func (f *Figures) Avg() (float64, int, bool) {
+	switch {
+	case f.Known > 0:
+		return f.area / float64(f.Known), f.quality(), true
+	case f.n > 0: // samples at the very end: they held for no time
+		return f.sum / float64(f.n), f.quality(), true
 	}
-	return total
+	return 0, Bad, false
 }
 
-// WindowAvg is the time-weighted average over the window.
+// Integral is value × hours: the energy in kWh of a power in kW, the volume
+// in m³ of a flow in m³/h.
+func (f *Figures) Integral() (float64, int, bool) {
+	return f.figure(f.area / 3.6e6)
+}
+
+// Min is the smallest value the tag held.
+func (f *Figures) Min() (float64, int, bool) { return f.figure(f.min) }
+
+// Max is the largest value the tag held.
+func (f *Figures) Max() (float64, int, bool) { return f.figure(f.max) }
+
+// Delta is the latest value less the one held when the window opened (the
+// first in it, when the tag has none that old).
+func (f *Figures) Delta() (float64, int, bool) { return f.figure(f.last - f.first) }
+
+// Counter is how much a counter (an energy meter's register, a piece
+// counter) advanced, across rollovers and resets (history.Advance).
+func (f *Figures) Counter() (float64, int, bool) { return f.figure(f.up) }
+
+func (f *Figures) figure(v float64) (float64, int, bool) {
+	if !f.some {
+		return 0, Bad, false
+	}
+	return v, f.quality(), true
+}
+
+// The same from the samples of a window.
+
+// WindowAvg is Figures.Avg.
 func WindowAvg(s []Sample, from, to int64) (float64, int, bool) {
-	var sum float64
-	total := Segments(s, from, to, func(v float64, dt int64) { sum += v * float64(dt) })
-	if total > 0 {
-		return sum / float64(total), lastQ(s), true
-	}
-	// No time covered (one sample exactly at the end): the plain mean of the
-	// good samples in the window.
-	n := 0
-	for _, x := range s {
-		if x.Q == Good && x.Ts > from {
-			sum += x.V
-			n++
-		}
-	}
-	if n == 0 {
-		return 0, Bad, false
-	}
-	return sum / float64(n), lastQ(s), true
+	f := Measure(s, from, to, 0)
+	return f.Avg()
 }
 
-// WindowIntegral is the integral over the window in value·hours: the energy in
-// kWh of a power in kW, the volume in m³ of a flow in m³/h.
+// WindowIntegral is Figures.Integral.
 func WindowIntegral(s []Sample, from, to int64) (float64, int, bool) {
-	var sum float64
-	total := Segments(s, from, to, func(v float64, dt int64) { sum += v * float64(dt) })
-	if total == 0 {
-		// Nothing held for any time: no good sample at all is bad, a single
-		// one at the window's end integrates to nothing.
-		for _, x := range s {
-			if x.Q == Good {
-				return 0, lastQ(s), true
-			}
-		}
-		return 0, Bad, false
-	}
-	return sum / 3.6e6, lastQ(s), true
+	f := Measure(s, from, to, 0)
+	return f.Integral()
 }
 
-// WindowMin is the smallest value the tag held during the window.
+// WindowMin is Figures.Min.
 func WindowMin(s []Sample, from, to int64) (float64, int, bool) {
-	return extreme(s, from, math.Min)
+	f := Measure(s, from, to, 0)
+	return f.Min()
 }
 
-// WindowMax is the largest value the tag held during the window.
+// WindowMax is Figures.Max.
 func WindowMax(s []Sample, from, to int64) (float64, int, bool) {
-	return extreme(s, from, math.Max)
+	f := Measure(s, from, to, 0)
+	return f.Max()
 }
 
-func extreme(s []Sample, from int64, pick func(a, b float64) float64) (float64, int, bool) {
-	found := false
-	var m float64
-	for _, x := range s {
-		if x.Q != Good {
-			continue
-		}
-		if !found {
-			m, found = x.V, true
-			continue
-		}
-		m = pick(m, x.V)
-	}
-	if !found {
-		return 0, Bad, false
-	}
-	return m, lastQ(s), true
-}
-
-// WindowDelta is the change over the window: the latest good value minus the
-// one held when the window opened (or, if the tag has no value that old, the
-// first good one in the window).
+// WindowDelta is Figures.Delta.
 func WindowDelta(s []Sample, from, to int64) (float64, int, bool) {
-	first, last := -1, -1
-	for i, x := range s {
-		if x.Q != Good {
-			continue
-		}
-		if first < 0 {
-			first = i
-		}
-		last = i
-	}
-	if first < 0 {
-		return 0, Bad, false
-	}
-	return s[last].V - s[first].V, lastQ(s), true
+	f := Measure(s, from, to, 0)
+	return f.Delta()
 }
 
-// Counters that wrap without being told how large they get.
-var autoRollover = []float64{65535, 4294967295}
-
-// WindowCounterDelta is how much a counter (an energy meter's register, a
-// piece counter) advanced over the window, across rollovers and resets.
-//
-// A counter that goes down either wrapped around or was reset:
-//   - with max given (the counter's largest value, 65535 for a 16-bit
-//     register, 999999 for a six-digit meter), it wrapped: it advanced by
-//     max − previous + 1 + current;
-//   - without, it wrapped when the previous value was within the last 10 % of
-//     a 16- or 32-bit counter (65535, 4294967295), and was reset to zero
-//     otherwise: it advanced by current.
-func WindowCounterDelta(s []Sample, from, to int64, max float64) (float64, int, bool) {
-	var sum float64
-	prev, have := 0.0, false
-	for _, x := range s {
-		if x.Q != Good {
-			continue
-		}
-		if !have {
-			prev, have = x.V, true
-			continue
-		}
-		sum += CounterIncrement(prev, x.V, max)
-		prev = x.V
-	}
-	if !have {
-		return 0, Bad, false
-	}
-	return sum, lastQ(s), true
-}
-
-// CounterIncrement is how much a counter advanced from prev to cur.
-func CounterIncrement(prev, cur, max float64) float64 {
-	if cur >= prev {
-		return cur - prev
-	}
-	if max > 0 {
-		if prev <= max {
-			return max - prev + 1 + cur
-		}
-		return cur // above its own maximum: it was reset
-	}
-	for _, m := range autoRollover {
-		if prev <= m && prev >= 0.9*m {
-			return m - prev + 1 + cur
-		}
-	}
-	return cur
+// WindowCounterDelta is Figures.Counter; top, when given, is the counter's
+// largest value (65535 for a 16-bit register, 999999 for a six-digit meter).
+func WindowCounterDelta(s []Sample, from, to int64, top float64) (float64, int, bool) {
+	f := Measure(s, from, to, top)
+	return f.Counter()
 }

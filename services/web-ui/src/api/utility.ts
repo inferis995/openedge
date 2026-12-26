@@ -94,21 +94,31 @@ export interface District {
   alarm_event_id: number | null;
 }
 
-export interface Balance { input_m3: number; output_m3: number; loss_m3: number; loss_pct: number; coverage: number }
+/** Over the time in which every meter is known, `coverage` of the period (0 to 1); null is not known. */
+export interface Balance {
+  input_m3: number | null;
+  output_m3: number | null;
+  loss_m3: number | null;
+  loss_pct: number | null;
+  coverage: number;
+  meters: { tag_id: number; role: 'input' | 'output'; m3: number | null; coverage: number }[];
+}
 
 export interface Night {
   night: string;
   mnf_m3h: number;
   at: string | null;
   avg_m3h: number;
+  /** Intervals of the night with every meter known, out of buckets_expected. */
   buckets: number;
+  buckets_expected: number;
   over_threshold: boolean;
   computed_at: string;
 }
 
 export interface NightResult {
   night: string;
-  flow: { mnf_m3h: number; at: string; avg_m3h: number; buckets: number } | null;
+  flow: { mnf_m3h: number; at: string; avg_m3h: number; buckets: number; buckets_expected: number } | null;
   over_threshold: boolean;
   alarm_event_id: number | null;
   action: string;
@@ -130,16 +140,22 @@ export interface Plant {
   threshold_wm2: number;
 }
 
+/** null: not known, or the plant has no tag for it. The coverages are parts, 0 to 1, of the time gone by. */
 export interface Performance {
-  energy_kwh: number;
-  export_kwh: number;
-  irradiation_kwh_m2: number;
-  reference_yield_h: number;
-  specific_yield_kwh_kwp: number;
-  performance_ratio: number;
-  availability_pct: number;
-  sun_hours: number;
-  producing_sun_hours: number;
+  energy_kwh: number | null;
+  export_kwh: number | null;
+  irradiation_kwh_m2: number | null;
+  reference_yield_h: number | null;
+  specific_yield_kwh_kwp: number | null;
+  performance_ratio: number | null;
+  availability_pct: number | null;
+  sun_hours: number | null;
+  producing_sun_hours: number | null;
+  /** Of the performance ratio. */
+  coverage: number | null;
+  energy_coverage: number | null;
+  export_coverage: number | null;
+  irradiation_coverage: number | null;
 }
 
 export interface PlantDay extends Performance { day: string }
@@ -194,21 +210,4 @@ export const sunspecApi = {
 /** A quality count as "12 / 1 / 0". */
 export function qualityLine(q: QualityCount): string {
   return `${q.good} / ${q.uncertain} / ${q.bad}`;
-}
-
-/** Bytes, human readable. */
-export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MiB`;
-}
-
-/** A delay in ms, human readable. */
-export function formatLag(ms: number | null): string {
-  if (ms === null || ms === undefined) return '—';
-  const a = Math.abs(ms);
-  if (a < 1000) return `${ms} ms`;
-  if (a < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  if (a < 3_600_000) return `${(ms / 60_000).toFixed(1)} min`;
-  return `${(ms / 3_600_000).toFixed(1)} h`;
 }

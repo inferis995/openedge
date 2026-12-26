@@ -14,6 +14,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
@@ -42,7 +43,9 @@ const outlooksLockKey = advisoryLockKey + 1
 // Runner forecasts the tags that are due, in batches, and stores the result in
 // tag_forecasts. One runs inside core-api.
 type Runner struct {
-	DB      *sql.DB
+	DB *sql.DB
+	// Hist tells for how long a state was on and what a counter counted.
+	Hist    *history.Store
 	Engines []Forecaster
 	// Tick is how often due tags are looked for.
 	Tick time.Duration
@@ -71,7 +74,7 @@ func NewRunner(db *sql.DB, url string) *Runner {
 	if url != "" {
 		engines = append(engines, NewRemote(url, "", 2*time.Minute))
 	}
-	return &Runner{DB: db, Engines: engines, Tick: time.Minute, Batch: 200, Now: time.Now, Outlooks: &Outlooks{DB: db}}
+	return &Runner{DB: db, Hist: history.New(db), Engines: engines, Tick: time.Minute, Batch: 200, Now: time.Now, Outlooks: &Outlooks{DB: db}}
 }
 
 // Start runs until ctx is done.
@@ -175,22 +178,27 @@ func (r *Runner) tell(n *OutlookNotice) {
 //
 // Only reliable and unreliable forecasts are kept like this: learning, error
 // and disabled ones run on their own schedule. A profile or machine change
-// clears data_until, so it is always forecast again.
+// clears data_until, so it is always forecast again. So is a state, which is
+// stored when it changes and goes on in the meantime, and a total whose period
+// is over.
 func (r *Runner) skipUnchanged(ctx context.Context, tags []tagRow) []tagRow {
 	if len(tags) == 0 {
 		return tags
 	}
-	ids := make([]int, len(tags))
-	for i, t := range tags {
-		ids[i] = t.id
+	ids := make([]int, 0, len(tags))
+	for _, t := range tags {
+		if !t.isBool {
+			ids = append(ids, t.id)
+		}
 	}
 	rows, err := r.DB.QueryContext(ctx, `
 		SELECT f.tag_id FROM tag_forecasts f
 		WHERE f.tag_id = ANY($1) AND f.status IN ('ok', 'unreliable')
 		  AND f.details ? 'data_until' AND f.details->>'data_until' IS NOT NULL
 		  AND NOT EXISTS (SELECT 1 FROM tag_history h
-		                  WHERE h.tag_id = f.tag_id AND h.time > (f.details->>'data_until')::timestamptz)`,
-		pq.Array(ids))
+		                  WHERE h.tag_id = f.tag_id AND h.time > (f.details->>'data_until')::timestamptz)
+		  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(f.periods) p WHERE (p->>'end')::timestamptz <= $2)`,
+		pq.Array(ids), r.Now())
 	if err != nil {
 		return tags // cannot tell: forecast them all, as before
 	}
@@ -301,13 +309,13 @@ func (r *Runner) forecast(ctx context.Context, tags []tagRow) error {
 		}
 		j := Job{TagID: t.id, IsBool: t.isBool, Settings: eff, Calendar: cals[t.org]}
 		if eff.Enabled {
-			s, err := r.history(ctx, t.id, eff, now)
+			s, err := r.history(ctx, &t, eff, now)
 			if err != nil {
 				log.Printf("[FORECAST] tag %d: history: %v", t.id, err)
 			}
 			if st, ok := states[t.id]; ok && len(s.Values) > 0 {
 				// Its machine says when it runs: learn from running time only.
-				if state, serr := r.seriesAt(ctx, st, s.Step, len(s.Values), now); serr == nil {
+				if state, serr := r.dutyAt(ctx, st, s.Step, len(s.Values), now); serr == nil {
 					MaskStopped(&s, state)
 					j.StateTagID = st
 				}
@@ -369,13 +377,14 @@ func orgsOf(tags []tagRow) []int {
 }
 
 // history reads a tag's past at the step its measurements call for, from the
-// narrowest continuous aggregate that has it, or from the raw table.
-func (r *Runner) history(ctx context.Context, tagID int, eff Effective, now time.Time) (Series, error) {
+// narrowest continuous aggregate that has it, or from the raw table; of a
+// state, for how much of each step it was on.
+func (r *Runner) history(ctx context.Context, tag *tagRow, eff Effective, now time.Time) (Series, error) {
 	var times []time.Time
 	rows, err := r.DB.QueryContext(ctx, `
 		SELECT time FROM tag_history
 		WHERE tag_id = $1 AND value IS NOT NULL
-		ORDER BY time DESC LIMIT 200`, tagID)
+		ORDER BY time DESC LIMIT 200`, tag.id)
 	if err != nil {
 		return Series{}, err
 	}
@@ -392,7 +401,57 @@ func (r *Runner) history(ctx context.Context, tagID int, eff Effective, now time
 		return Series{Step: time.Hour, Start: now}, nil
 	}
 	step := ChooseStep(times)
-	return r.seriesAt(ctx, tagID, step, ContextSteps(eff.ContextDays, step), now)
+	if tag.isBool {
+		return r.dutyAt(ctx, tag.id, step, ContextSteps(eff.ContextDays, step), now)
+	}
+	return r.seriesAt(ctx, tag.id, step, ContextSteps(eff.ContextDays, step), now)
+}
+
+// stateRows is how many readings of a state are gone through for a forecast;
+// beyond that, the averages of its minutes do.
+const stateRows = 50_000
+
+// stateOn are the values of a state that is on, whatever its type.
+var stateOn = history.Band{Low: 0.5, High: math.Inf(1)}
+
+// state is the history of a tag read as a state: it lasts until the next
+// reading, however long that takes to come.
+func (r *Runner) state(ctx context.Context, tagID int, windows []history.Window) ([]history.Bucket, error) {
+	tags, _, err := r.Hist.Tags(ctx, history.Caller{}, []int{tagID})
+	if err != nil || len(tags) == 0 {
+		return nil, err
+	}
+	tags[0].Line = history.Step
+	b, err := r.Hist.TimeInBand(ctx, tags, windows, map[int]history.Band{tagID: stateOn}, stateRows)
+	if err != nil {
+		return nil, err
+	}
+	return b[0], nil
+}
+
+// dutyAt is for how much of each of n steps ending now a state was on, NaN
+// where it is not known.
+func (r *Runner) dutyAt(ctx context.Context, tagID int, step time.Duration, n int, now time.Time) (Series, error) {
+	end := now.Truncate(step)
+	if !end.Equal(now) {
+		end = end.Add(step)
+	}
+	windows := make([]history.Window, n)
+	for i := range windows {
+		from := end.Add(-time.Duration(n-i) * step)
+		windows[i] = history.Window{From: from, To: from.Add(step)}
+	}
+	b, err := r.state(ctx, tagID, windows)
+	if err != nil {
+		return Series{}, err
+	}
+	samples := make([]Sample, 0, n)
+	for i := range b {
+		if b[i].GoodMs > 0 {
+			samples = append(samples, Sample{T: windows[i].From, V: float64(b[i].InMs) / float64(b[i].GoodMs)})
+		}
+	}
+	return Resample(samples, step, now, n), nil
 }
 
 // seriesAt reads n steps of a tag's past at the given step, ending now.

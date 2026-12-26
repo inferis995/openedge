@@ -125,6 +125,7 @@ func (s *Snapshot) loadTags(ctx context.Context, db *sql.DB, ids []int) error {
 	byID := map[int]*ExistingTag{}
 	rows, err := db.QueryContext(ctx, `
 		SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, COALESCE(t.historize, false), COALESCE(t.historize_deadband, 0),
+		       t.historize_mode, t.historize_min_interval_ms, t.historize_max_interval_s, t.trend_line,
 		       t.eu_unit, t.eu_decimals, t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max,
 		       t.scaling_eu_min, t.scaling_eu_max, t.scaling_clamp, t.invert, COALESCE(t.json_path, ''), t.value_labels,
 		       COALESCE(p.role, ''), COALESCE(p.writable, false), COALESCE(p.haystack, '{}'), p.tag_id IS NOT NULL
@@ -138,6 +139,7 @@ func (s *Snapshot) loadTags(ctx context.Context, db *sql.DB, ids []int) error {
 		t := &e.Tag
 		var labels models.ValueLabels
 		if err = rows.Scan(&e.ID, &e.GatewayID, &t.Address, &t.Alias, &t.DataType, &t.Historize, &t.Deadband,
+			&t.Mode, &t.MinIntervalMs, &t.MaxIntervalS, &t.TrendLine,
 			&t.Unit, &t.Decimals, &t.Scaling, &t.RawMin, &t.RawMax, &t.EuMin, &t.EuMax, &t.Clamp, &t.Invert,
 			&t.JSONPath, &labels, &e.Role, &e.Writable, pq.Array(&e.Haystack), &e.HasMeta); err != nil {
 			_ = rows.Close()
@@ -330,15 +332,21 @@ func orEmpty(s []string) []string {
 // writePoint writes one tag, its labels, its machine, its metadata and its
 // alarms; it returns the alarms written.
 func writePoint(ctx context.Context, tx *sql.Tx, org int, d *Desired, dp *DPoint, pp *PointPlan, machine int) (int, error) {
-	r := &dp.Row
+	row := dp.Row
+	row.DataType = pp.DataType // settled by the plan
 	id := pp.TagID
 	var err error
 	if pp.Action == ActCreate {
-		if id, err = tagsheet.InsertRow(ctx, tx, dp.GatewayID, r); err != nil {
+		if row.Historize == nil {
+			// A point engineered for a building is worth keeping.
+			yes := true
+			row.Historize = &yes
+		}
+		if id, err = tagsheet.InsertRow(ctx, tx, dp.GatewayID, &row); err != nil {
 			return 0, err
 		}
 		pp.TagID = id
-	} else if err = tagsheet.UpdateRow(ctx, tx, id, r, map[tagsheet.Field]bool{tagsheet.FJSONPath: r.JSONPath != nil}); err != nil {
+	} else if err = tagsheet.UpdateRow(ctx, tx, id, &row, map[tagsheet.Field]bool{tagsheet.FJSONPath: row.JSONPath != nil}); err != nil {
 		return 0, err
 	}
 	if dp.States != nil {

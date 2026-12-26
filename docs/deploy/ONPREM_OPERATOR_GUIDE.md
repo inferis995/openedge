@@ -28,8 +28,12 @@ italiano a inglese in qualsiasi momento; la scelta resta salvata nel browser.
 ## 2. Le pagine che un operatore usa ogni giorno
 
 ### Trend
-Scegliere uno o più tag e vedere valori live e storico sullo stesso grafico.
-Utile per "la linea 1 oggi è stabile?".
+Scegliere uno o più tag (fino a 30) e vederli nel tempo, in diretta o in un
+periodo passato. Utile per "la linea 1 oggi è stabile?" e "era così anche
+ieri?" (*Confronta con*). Un tratto vuoto vuol dire che in quel momento il
+valore non era noto, di solito perché il collegamento era caduto. Si possono
+scrivere **note** sul grafico, salvare una **vista** con un nome ed
+**esportare** in Excel o CSV. Tutto in [HISTORIAN.md](../modules/HISTORIAN.md).
 
 ### Allarmi
 Allarmi attivi e recenti di tutto l'impianto. Da qui gli operatori possono
@@ -49,16 +53,16 @@ Blu alle 03:00?".
 
 ### Report
 Esportazioni CSV di:
-- **Storico dei tag**: campioni grezzi dell'historian per un intervallo e un
-  filtro sui tag.
+- **Storico dei tag**: le letture salvate, o un valore ogni quarto d'ora, ora
+  o giorno, dei tag scelti; in Excel o in CSV, con gli orari dell'impianto.
 - **Eventi di allarme**: tutte le attivazioni e i rientri con gravità e
   valore.
 - **Log di audit** *(solo amministratori)*: ogni azione degli operatori su
   tutto il sistema.
 
-Aprire il file in Excel o LibreOffice. Gli orari sono in UTC; se i report
-devono riportare l'ora locale, formattare la colonna in Excel dopo
-l'importazione.
+Aprire il file in Excel o LibreOffice. Lo storico dei tag ha gli orari
+dell'impianto e, nel formato italiano, si apre con un doppio clic; allarmi e
+audit hanno gli orari in UTC.
 
 ### Diagnostica *(solo amministratori)*
 Salute in tempo reale: uso del disco, carico della CPU, memoria, stato dei
@@ -207,11 +211,11 @@ Per un PC touchscreen fisso su cui l'operatore non deve mai vedere il desktop.
 | Il caricamento di una ricetta risulta "fallito" | La pubblicazione MQTT verso il gateway non è riuscita. Verificare che il broker sia attivo (Diagnostica) e che il container del driver del gateway sia in esecuzione. |
 | Gli allarmi non arrivano per e-mail | Impostazioni → Notifiche → "Invia una prova". L'errore per canale dice esattamente cosa non va (autenticazione, host, destinatario). |
 | L'ultimo backup non è riuscito | Impostazioni → Sistema → Backup: la pagina dice perché (di solito lo spazio sul disco). Risolto il problema, **Fai un backup ora**. Vedere [BACKUP.md](BACKUP.md). |
-| Il disco si riempie in fretta | Diagnostica → scheda Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare **Durata dello storico** (`historian_retention_days`) in Impostazioni → Sistema. |
+| Il disco si riempie in fretta | Impostazioni → Sistema → Diagnostica, riquadro Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare **Durata dello storico** (`historian_retention_days`) in Impostazioni → Sistema, e in **Storicizzazione** quali tag salvano più letture al giorno: a una misura che scrive a ogni scansione si dà una banda morta ([HISTORIAN.md](../modules/HISTORIAN.md#conservazione-e-spazio)). |
 | Dopo un aggiornamento qualcosa non va | `make update-rollback`: torna alla versione di prima, senza perdere dati. Se l'aggiornamento non è partito, l'ha già fatto da solo. |
 | Server perso, o database rovinato | [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), un passo alla volta. |
-| Dopo un aggiornamento le modifiche sono rifiutate ("the upgrade of the database … is incomplete") | Diagnostica → scheda Schema del database: dice quali istruzioni sono fallite e perché. L'aggiornamento viene ritentato da solo; di solito basta che finisca ciò che blocca il database (un backup in corso). Vedere [DEPLOYMENT.md](DEPLOYMENT.md), "Schema del database e migrazioni". |
-| L'operatore ha dimenticato la password | Amministrazione → Utenti → reset. In modalità on-prem non c'è il reset via e-mail (di proposito: SMTP non è garantito). |
+| Dopo un aggiornamento le modifiche sono rifiutate ("the upgrade of the database … is incomplete") | Impostazioni → Sistema → Diagnostica, riquadro Schema del database: dice quali istruzioni sono fallite e perché. L'aggiornamento viene ritentato da solo; di solito basta che finisca ciò che blocca il database (un backup in corso). Vedere [DEPLOYMENT.md](DEPLOYMENT.md), "Schema del database e migrazioni". |
+| L'operatore ha dimenticato la password | Impostazioni → Utenti → reset. In modalità on-prem non c'è il reset via e-mail (di proposito: SMTP non è garantito). |
 
 ---
 

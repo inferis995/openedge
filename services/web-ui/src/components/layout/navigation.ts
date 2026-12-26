@@ -12,7 +12,7 @@
 //    Energia, …), look back (Report). Configuration is not in it.
 //  - settingsSections: everything that configures the product, in one
 //    Impostazioni area with its own menu (/settings/…).
-import type { LucideIcon } from 'lucide-react';
+import type { IconType } from '@/components/icons';
 import { laborNavItems, qualityLaborSettingsItems, qualitySection } from './navQualityLabor';
 import { batchNavItems } from './navigation.batch';
 import { sequencesNavItems } from './navigation.sequences';
@@ -29,18 +29,18 @@ import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork, SlidersHorizontal,
+    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork,
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
     Thermometer, AirVent, DoorOpen, CalendarCheck, Receipt, Hammer, Boxes, Package,
     ClipboardPen, Link2, PenLine, Archive, FileCheck, KeyRound, UserPlus, LayoutGrid,
     HardDrive, Database, Key, ScrollText, Webhook, Share2, Lock, Stethoscope, Settings2, Code2, ListPlus, PackageSearch,
-} from 'lucide-react';
+} from '@/components/icons';
 
 export interface NavItem {
     /** i18n key of the label. */
     key: string;
     path: string;
-    icon: LucideIcon;
+    icon: IconType;
     /** i18n key of a one-line explanation, shown in the quick search and as the page's description. */
     hint?: string;
     /** Shows the count of unacknowledged alarms next to the entry. */
@@ -51,7 +51,7 @@ export interface NavSection {
     /** i18n key of the heading, under nav.section.* */
     key: string;
     /** The section's icon, shown when the sidebar is folded to a rail. */
-    icon?: LucideIcon;
+    icon?: IconType;
     items: NavItem[];
 }
 
@@ -79,7 +79,7 @@ export interface SettingsItem extends NavItem {
 }
 
 export interface SettingsSection extends NavSection {
-    icon: LucideIcon;
+    icon: IconType;
     items: SettingsItem[];
 }
 
@@ -108,7 +108,7 @@ const SETTINGS: SettingsSection[] = [
     {
         key: 'settings.section.modules', icon: LayoutGrid, items: [
             { key: 'settings.item.modules', path: '/settings/modules', icon: LayoutGrid, hint: 'settings.hint.modules', scope: 'admin' },
-            { key: 'nav.energy_settings', path: '/settings/modules/energy', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings', scope: 'all' },
+            { key: 'nav.energy_settings', path: '/settings/modules/energy', icon: Zap, hint: 'nav.hint.energy_settings', scope: 'all' },
             { key: 'nav.retention', path: '/settings/modules/retention', icon: Archive, hint: 'nav.hint.retention', scope: 'admin' },
             // Configuration only: how OEE is computed per machine. Shifts and
             // recipes are operational data and stay in Produzione
@@ -247,6 +247,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.alarms', path: '/alarms', icon: Bell, hint: 'nav.hint.alarms', badge: 'alarms' },
                 { key: 'nav.trend', path: '/trend', icon: TrendingUp, hint: 'nav.hint.trend' },
                 { key: 'nav.historian', path: '/history', icon: History, hint: 'nav.hint.historian' },
+                { key: 'historyStorage.nav', path: '/history-storage', icon: Database, hint: 'historyStorage.nav_hint' },
                 { key: 'nav.uns', path: '/uns', icon: FolderTree, hint: 'nav.hint.uns' },
                 { key: 'nav.map', path: '/map', icon: Map, hint: 'nav.hint.map' },
             ],
@@ -425,9 +426,7 @@ export function breadcrumbsFor(pathname: string, nav: NavSection[], settings: Se
         const hit = findSettingsItem(settings, pathname);
         if (hit) {
             crumbs.push({ key: hit.section.key, path: hit.section.items[0].path });
-            if (hit.item.path !== hit.section.items[0].path || hit.section.items.length === 1) {
-                crumbs.push({ key: hit.item.key, path: hit.item.path });
-            }
+            crumbs.push({ key: hit.item.key, path: hit.item.path });
         }
         return crumbs;
     }

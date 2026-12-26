@@ -18,10 +18,8 @@ func (oneCalc) Load(context.Context) ([]calc.Definition, []calc.RuleDef, map[int
 	return []calc.Definition{{TagID: 100, OrgID: 1, Expression: "level * 2", Trigger: calc.OnChange, Enabled: true, UpdatedAt: time.Unix(1, 0)}},
 		nil, map[int]*calc.TagSet{1: set}, nil
 }
-func (oneCalc) RuleStates(context.Context) (map[int]calc.RuleState, error) { return nil, nil }
-func (oneCalc) History(context.Context, int, int64, int64, int) ([]calc.Sample, error) {
-	return nil, nil
-}
+func (oneCalc) RuleStates(context.Context) (map[int]calc.RuleState, error)             { return nil, nil }
+func (oneCalc) Samples(context.Context, int, int64, int64, func(calc.Sample)) error    { return nil }
 func (oneCalc) SaveStatus(context.Context, []calc.CalcStatus, []calc.RuleStatus) error { return nil }
 func (oneCalc) RecordTransition(context.Context, *calc.RuleEvent) (int64, error)       { return 0, nil }
 
@@ -53,7 +51,7 @@ func TestACalculatedTagSeesItsInputGoAway(t *testing.T) {
 	if smp := next("the value"); smp.V != 42 || smp.Q != 0 {
 		t.Fatalf("21 * 2 = %+v", smp)
 	}
-	s.offlineMarkers([]int{42}, now+1000)
+	s.endValue(&TagInfo{ID: 42}, time.UnixMilli(now+1000))
 	if smp := next("its input is gone"); smp.Q != 2 {
 		t.Errorf("published as %+v, want bad quality", smp)
 	}

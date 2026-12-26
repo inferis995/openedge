@@ -506,9 +506,10 @@ Una sala accesa 08:30–12:10 e 13:30–15:10 (5,33 ore) che terrebbe l'orario
 | `bookings`, `cancelled` | prenotazioni che iniziano nel periodo: valide, annullate |
 | `people` | somma delle persone delle prenotazioni valide |
 | `energy_kwh` | l'energia elettrica dell'**organizzazione** nel periodo. `energy_source` è `energy` (i contatori elettrici generali del pacchetto Energia, a giorni interi) o `counter` (il tag `energy_tag_id`). Se mancano entrambi è vuota |
+| `energy_coverage` | la parte del periodo già passata, da 0 a 1, di cui si conosce l'energia: sotto 1 il consumo è di quella parte soltanto |
 | `kwh_per_person` | `energy_kwh` / `people` |
 | `utilization` | per risorsa attiva: ore prenotate dentro l'orario fisso / ore dell'orario fisso, in %. Senza anticipo e ritardo; due prenotazioni sovrapposte contano una volta |
-| `availability` | per risorsa con `avail_tag_id`: quanta parte del tempo il tag è stato acceso, in %. Il tempo senza un valore valido non conta |
+| `availability` | per risorsa con `avail_tag_id`: quanta parte del tempo il tag è stato acceso, in %. Il tempo senza un valore valido non conta: `availability_coverage` dice, da 0 a 1, di quanto periodo si sa |
 | `utilization_mean`, `availability_mean` | media semplice tra le risorse |
 
 ## Report

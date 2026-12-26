@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlarmClock, LogIn, LogOut, Timer } from 'lucide-react';
 import { toast } from 'sonner';
-import { clockToast } from './clockToast';
+import { clockToast, scanFailed } from './clockToast';
 import { useNow } from './useNow';
 import { laborApi, type ClockInput, type Entry, type ScanHit } from '@/api/labor';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { ScanInput } from '@/components/scan/ScanInput';
 import { showApiError } from '@/lib/api-error-handler';
 import { fmtHours, shiftEndsIn } from '@/lib/labor';
@@ -19,20 +18,25 @@ import { cn } from '@/lib/utils';
 /** The target picked by a scan, waiting for an activity. */
 interface Target { hit: ScanHit; label: string }
 
+/** A button for a hand in a glove: 56px, and a long name goes on two lines. */
+const BIG = 'h-auto min-h-14 whitespace-normal py-2 text-base leading-tight';
+
 function OpenEntry({ e, onStop, busy }: { e: Entry; onStop: () => void; busy: boolean }) {
     const { t } = useTranslation();
     const now = useNow();
     const left = shiftEndsIn(e, 30, now);
     const running = Math.max(e.elapsed_s, (now - new Date(e.start_at).getTime()) / 1000);
+    const name = e.operation_name || e.order_code || e.work_order || e.activity_name;
+    const where = [e.activity_name, e.order_code, e.asset].filter((x) => x && x !== name).join(', ');
     return (
-        <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-status-good/50 bg-card p-3">
-            <div className="min-w-0">
-                <div className="font-semibold">{e.operation_name || e.order_code || e.work_order || e.activity_name}</div>
-                <div className="text-sm text-muted-foreground">{e.activity_name}{e.order_code && e.operation_name ? ` · ${e.order_code}` : ''}{e.asset ? ` · ${e.asset}` : ''}</div>
-                <div className="flex items-center gap-1 text-sm tabular-nums"><Timer className="h-4 w-4" aria-hidden />{fmtHours(running)} {t('lab.since', { time: new Date(e.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</div>
-                {left !== null && <div className="flex items-center gap-1 text-sm font-medium text-status-warning"><AlarmClock className="h-4 w-4" aria-hidden />{t('lab.shift_ends_in', { count: left })}</div>}
+        <li className="flex flex-wrap items-center gap-x-6 gap-y-3 p-4">
+            <div className="min-w-0 flex-1 basis-56">
+                <p className="text-lg font-semibold leading-snug">{name}</p>
+                {where && <p className="text-muted-foreground">{where}</p>}
+                <p className="mt-1"><span className="text-2xl font-semibold">{fmtHours(running)}</span> <span className="text-muted-foreground">{t('lab.since', { time: new Date(e.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</span></p>
+                {left !== null && <StatusBadge tone="warning" className="mt-2 whitespace-normal">{t('lab.shift_ends_in', { count: left })}</StatusBadge>}
             </div>
-            <Button size="lg" variant="outline" className="h-14 gap-2 text-lg" disabled={busy} onClick={onStop}><LogOut className="h-5 w-5" aria-hidden />{t('lab.stop')}</Button>
+            <Button className={cn(BIG, 'min-w-32 text-lg max-sm:w-full')} disabled={busy} onClick={onStop}>{t('lab.stop')}</Button>
         </li>
     );
 }
@@ -42,7 +46,11 @@ function OpenEntry({ e, onStop, busy }: { e: Entry; onStop: () => void; busy: bo
  * (or typed code) of the order, operation or work order to clock on, then
  * the activity. Indirect activities (cleaning, training…) need no scan.
  */
-export default function LaborClock({ source = 'mobile' }: { source?: string }) {
+export default function LaborClock({ source = 'mobile', wide }: {
+    source?: string;
+    /** On a desktop: what is running beside what can be started. */
+    wide?: boolean;
+}) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const online = useOnlineStatus();
@@ -68,13 +76,14 @@ export default function LaborClock({ source = 'mobile' }: { source?: string }) {
             if (hit.kind === 'operator') { toast.info(t('lab.badge_on_panel')); return; }
             setTarget({ hit, label: hit.label });
         },
-        onError: (e) => showApiError(e, t('lab.scan_failed')),
+        onError: (e) => scanFailed(t, e),
     });
-    if (me.isLoading) return <PageSkeleton variant="cards" rows={2} />;
+    if (me.isLoading) return <PageSkeleton variant="form" rows={3} />;
     if (me.error && !me.data) return <ErrorState error={me.error} onRetry={() => void me.refetch()} />;
     const open = me.data?.open ?? [];
     const busy = !online || clock.isPending;
     const activities = acts.data ?? [];
+    const indirect = activities.filter((a) => a.target === 'none');
     const forTarget = (h: ScanHit) => activities.filter((a) => (h.kind === 'work_order' ? a.target === 'work_order' : a.target === 'operation' || a.target === 'order'));
     const inOn = (activityId: number, h?: ScanHit) => clock.mutate({
         action: 'in', activity_id: activityId,
@@ -84,39 +93,46 @@ export default function LaborClock({ source = 'mobile' }: { source?: string }) {
         asset_id: h?.kind === 'machine' ? h.id : undefined,
     });
     return (
-        <div className="space-y-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="text-sm text-muted-foreground">{me.data?.operator ? t('lab.you_are', { name: me.data.operator.name }) : t('lab.first_clock')}</div>
-                <div className="text-sm">{t('lab.today')} <b className="tabular-nums">{fmtHours(me.data?.today_s ?? 0)}</b></div>
-            </div>
-            {open.length === 0 ? (
-                <EmptyState icon={Timer} title={t('lab.not_clocked')} description={t('lab.not_clocked_hint')} className="rounded-lg border py-6" />
-            ) : (
-                <ul className="space-y-2" aria-label={t('lab.running')}>
-                    {open.map((e) => <OpenEntry key={e.id} e={e} busy={busy} onStop={() => clock.mutate({ action: 'out', entry_id: e.id })} />)}
-                </ul>
-            )}
-            {open.length > 1 && <Button variant="outline" className="h-12 w-full" disabled={busy} onClick={() => clock.mutate({ action: 'out' })}>{t('lab.stop_all')}</Button>}
-            <section className="space-y-2 rounded-lg border p-3" aria-labelledby="lab-start">
-                <h2 id="lab-start" className="flex items-center gap-2 font-semibold"><LogIn className="h-5 w-5" aria-hidden />{t('lab.start_title')}</h2>
+        <div className={cn('space-y-4', wide && 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0')}>
+            <section className="divide-y rounded-lg border bg-card" aria-labelledby="lab-now">
+                <div className="flex items-end justify-between gap-4 p-4">
+                    <div className="min-w-0">
+                        <h2 id="lab-now" className="text-lg font-semibold leading-snug">{open.length > 0 ? t('lab.running') : t('lab.not_clocked')}</h2>
+                        <p className="text-sm text-muted-foreground">{me.data?.operator ? t('lab.you_are', { name: me.data.operator.name }) : t('lab.first_clock')}</p>
+                    </div>
+                    <p className="shrink-0 text-right"><span className="block text-sm text-muted-foreground">{t('lab.today')}</span><span className="text-3xl font-semibold leading-none">{fmtHours(me.data?.today_s ?? 0)}</span></p>
+                </div>
+                {open.length > 0 && (
+                    <ul className="divide-y" aria-label={t('lab.running')}>
+                        {open.map((e) => <OpenEntry key={e.id} e={e} busy={busy} onStop={() => clock.mutate({ action: 'out', entry_id: e.id })} />)}
+                    </ul>
+                )}
+                {open.length > 1 && <div className="p-4"><Button variant="outline" className={cn(BIG, 'w-full')} disabled={busy} onClick={() => clock.mutate({ action: 'out' })}>{t('lab.stop_all')}</Button></div>}
+            </section>
+            <section className="space-y-4 rounded-lg border bg-card p-4" aria-labelledby="lab-start">
+                <div>
+                    <h2 id="lab-start" className="text-lg font-semibold leading-snug">{t('lab.start_title')}</h2>
+                    <p className="text-sm text-muted-foreground">{t('lab.start_help')}</p>
+                </div>
                 <ScanInput onCode={(c) => scan.mutate(c)} disabled={busy} placeholder={t('lab.scan_placeholder')} autoFocus={false} />
-                {target && (
-                    <div className="space-y-2 rounded-md bg-muted/40 p-2">
-                        <div className="text-sm">{t(`lab.kind.${target.hit.kind}`)}: <b>{target.label}</b></div>
+                {target ? (
+                    <div className="space-y-3 border-t pt-4">
+                        <p><span className="text-muted-foreground">{t(`lab.kind.${target.hit.kind}`)}</span> <span className="text-lg font-semibold">{target.label}</span></p>
                         <div className="grid gap-2 sm:grid-cols-2">
                             {forTarget(target.hit).map((a) => (
-                                <Button key={a.id} size="lg" className="h-14 text-base" disabled={busy} onClick={() => inOn(a.id, target.hit)}>{a.name}</Button>
+                                <Button key={a.id} variant="outline" className={BIG} disabled={busy} onClick={() => inOn(a.id, target.hit)}>{a.name}</Button>
                             ))}
                         </div>
-                        <Button variant="ghost" size="sm" onClick={() => setTarget(null)}>{t('common.cancel')}</Button>
+                        <Button variant="ghost" className={cn(BIG, 'w-full')} onClick={() => setTarget(null)}>{t('common.cancel')}</Button>
+                    </div>
+                ) : indirect.length > 0 && (
+                    <div className="space-y-2 border-t pt-4">
+                        <h3 className="text-sm font-medium">{t('lab.or_indirect')}</h3>
+                        <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+                            {indirect.map((a) => <Button key={a.id} variant="outline" className={BIG} disabled={busy} onClick={() => inOn(a.id)}>{a.name}</Button>)}
+                        </div>
                     </div>
                 )}
-                <div className="text-sm text-muted-foreground">{t('lab.or_indirect')}</div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {activities.filter((a) => a.target === 'none').map((a) => (
-                        <Button key={a.id} variant="outline" className={cn('h-14 text-base')} disabled={busy} onClick={() => inOn(a.id)}>{a.name}</Button>
-                    ))}
-                </div>
             </section>
         </div>
     );

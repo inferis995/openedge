@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -27,6 +28,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 // The Compliance pack (docs/modules/COMPLIANCE.md): the tamper-evident audit trail,
@@ -364,12 +366,13 @@ func raiseHACCPAlarm(db *sql.DB) func(ctx context.Context, c *haccp.CCP, d *hacc
 	return func(ctx context.Context, c *haccp.CCP, d *haccp.Deviation, v float64) (int, error) {
 		lim := ""
 		if c.LimitMin != nil {
-			lim += fmt.Sprintf(" min %.2f", *c.LimitMin)
+			lim += " minimo " + reports.FormatNumber(*c.LimitMin, 2, "it")
 		}
 		if c.LimitMax != nil {
-			lim += fmt.Sprintf(" max %.2f", *c.LimitMax)
+			lim += " massimo " + reports.FormatNumber(*c.LimitMax, 2, "it")
 		}
-		msg := fmt.Sprintf("HACCP %s: %.2f %s outside the critical limits (%s): corrective action required", c.Name, v, c.Unit, lim[1:])
+		msg := fmt.Sprintf("HACCP %s: %s fuori dai limiti critici (%s), serve un'azione correttiva",
+			c.Name, strings.TrimSpace(reports.FormatNumber(v, 2, "it")+" "+c.Unit), strings.TrimSpace(lim))
 		now := time.Now()
 		id, err := alarms.OpenEvent(ctx, db, *c.TagID, haccpAlarmType, "critical", msg, v, now)
 		if err != nil {
@@ -388,6 +391,6 @@ func clearHACCPAlarm(db *sql.DB) func(ctx context.Context, c *haccp.CCP, id int,
 			log.Printf("[HACCP] clearing the alarm of %s: %v", c.Name, err)
 			return
 		}
-		fanOutTagAlarm(ctx, db, id, *c.TagID, haccpAlarmType, "critical", "CLEARED", "HACCP "+c.Name+": back within the critical limits", v, now)
+		fanOutTagAlarm(ctx, db, id, *c.TagID, haccpAlarmType, "critical", "CLEARED", "HACCP "+c.Name+": di nuovo entro i limiti critici", v, now)
 	}
 }

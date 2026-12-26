@@ -6,35 +6,43 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
-// The trend chart's own endpoint.
-//
-// TrendPage has always called POST /api/history/batch, and until now nothing
-// answered it: every attempt to chart a tag returned 404 and left an empty
-// graph. It never looked like a failure, because a chart with no data is
-// indistinguishable from a plant with no data — which is why it survived so
-// long and why the check belongs here, against the assembled stack, rather
-// than in a unit test on either side of the gap.
+// What the trend chart asks for, against the assembled stack: a chart with no
+// data looks the same as a plant with no data, so a break between the page,
+// the API and the historian does not look like a failure.
 
-type batchSeries map[string][]struct {
-	Timestamp int64    `json:"timestamp"`
-	Value     *float64 `json:"value"`
-	Quality   int      `json:"quality"`
+type historySeries struct {
+	Series []struct {
+		ID      int                   `json:"id"`
+		Mode    string                `json:"mode"`
+		Times   []int64               `json:"times"`
+		Columns map[string][]*float64 `json:"columns"`
+		Before  *struct {
+			Value *float64 `json:"value"`
+		} `json:"before"`
+	} `json:"series"`
 }
 
-func batchQuery(t *testing.T, c *apiClient, body interface{}) (int, []byte) {
+// values are those of the only series of an answer.
+func (h historySeries) values() []*float64 {
+	if len(h.Series) == 0 {
+		return nil
+	}
+	return h.Series[0].Columns["value"]
+}
+
+func historyQuery(t *testing.T, c *apiClient, body interface{}) (int, []byte) {
 	t.Helper()
-	return c.do(http.MethodPost, "/api/history/batch", body)
+	return c.do(http.MethodPost, "/api/history/query", body)
 }
 
 // The path the page actually walks: publish a value, then ask for it the way
 // the chart does.
-func TestTrendBatchReturnsTheSeries(t *testing.T) {
+func TestTrendReturnsTheSeries(t *testing.T) {
 	admin, _ := adminSession(t)
 	fx := newFixture(t, admin)
 	org := &apiClient{t: t, token: admin.token, orgID: fmt.Sprintf("%d", fx.org.ID)}
@@ -53,15 +61,10 @@ func TestTrendBatchReturnsTheSeries(t *testing.T) {
 		"q":      0,
 	})
 
-	// Under an hour on purpose: determineAggregationLevel sends anything longer
-	// to the 1-minute continuous aggregate, which materialises on its own
-	// schedule and would report a fresh point as missing. The batch endpoint has
-	// no raw=true, so the window is what selects raw.
 	body := map[string]interface{}{
 		"tag_ids": []int{fx.tagID},
 		"start":   time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339),
 		"end":     time.Now().Add(30 * time.Second).UTC().Format(time.RFC3339),
-		"agg":     "avg",
 	}
 
 	// Poll rather than sleep: the historian persists on its own schedule, and a
@@ -70,7 +73,7 @@ func TestTrendBatchReturnsTheSeries(t *testing.T) {
 	var raw []byte
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		status, raw = batchQuery(t, org, body)
+		status, raw = historyQuery(t, org, body)
 		if status == http.StatusOK && strings.Contains(string(raw), "42.5") {
 			break
 		}
@@ -83,31 +86,22 @@ func TestTrendBatchReturnsTheSeries(t *testing.T) {
 		t.Fatalf("the endpoint the trend page calls answered %d — %s", status, truncate(raw))
 	}
 
-	var series batchSeries
-	if err := json.Unmarshal(raw, &series); err != nil {
-		t.Fatalf("decode batch response: %v — %s", err, truncate(raw))
+	var got historySeries
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("decode: %v — %s", err, truncate(raw))
 	}
-	points, ok := series[strconv.Itoa(fx.tagID)]
-	if !ok {
-		t.Fatalf("no entry for tag %d; the chart indexes by tag id — got %s", fx.tagID, truncate(raw))
+	if len(got.Series) != 1 || got.Series[0].ID != fx.tagID {
+		t.Fatalf("not the series of tag %d: %s", fx.tagID, truncate(raw))
 	}
-	if len(points) == 0 {
-		t.Fatal("the series came back empty for a tag that has a value")
-	}
-	found := false
-	for _, p := range points {
-		if p.Value != nil && *p.Value > 42 && *p.Value < 43 {
-			found = true
-		}
-	}
-	if !found {
+	v := got.values()
+	if len(v) == 0 || v[len(v)-1] == nil || *v[len(v)-1] != want {
 		t.Fatalf("the published value is not in the series: %s", truncate(raw))
 	}
 }
 
-// A batch is not a reason to trust a list of ids. One tag from another tenant
+// A list of ids is not a reason to trust them. One tag from another tenant
 // among your own must be refused like any other.
-func TestTrendBatchRefusesAnotherTenantsTag(t *testing.T) {
+func TestTrendRefusesAnotherTenantsTag(t *testing.T) {
 	admin, _ := adminSession(t)
 	mine := newFixture(t, admin)
 	theirs := newFixture(t, admin)
@@ -117,7 +111,7 @@ func TestTrendBatchRefusesAnotherTenantsTag(t *testing.T) {
 	orgAdmin.orgID = fmt.Sprintf("%d", mine.org.ID)
 
 	// The org admin can read their own tag.
-	if status, raw := batchQuery(t, orgAdmin, map[string]interface{}{
+	if status, raw := historyQuery(t, orgAdmin, map[string]interface{}{
 		"tag_ids": []int{mine.tagID},
 		"start":   time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
 		"end":     time.Now().UTC().Format(time.RFC3339),
@@ -127,7 +121,7 @@ func TestTrendBatchRefusesAnotherTenantsTag(t *testing.T) {
 
 	// The same request with one foreign id mixed in must be refused entirely,
 	// not answered with the tags that happen to be theirs.
-	status, raw := batchQuery(t, orgAdmin, map[string]interface{}{
+	status, raw := historyQuery(t, orgAdmin, map[string]interface{}{
 		"tag_ids": []int{mine.tagID, theirs.tagID},
 		"start":   time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
 		"end":     time.Now().UTC().Format(time.RFC3339),
@@ -140,7 +134,7 @@ func TestTrendBatchRefusesAnotherTenantsTag(t *testing.T) {
 	}
 }
 
-func TestTrendBatchValidatesItsInput(t *testing.T) {
+func TestTrendValidatesItsInput(t *testing.T) {
 	admin, _ := adminSession(t)
 	fx := newFixture(t, admin)
 	org := &apiClient{t: t, token: admin.token, orgID: fmt.Sprintf("%d", fx.org.ID)}
@@ -161,15 +155,15 @@ func TestTrendBatchValidatesItsInput(t *testing.T) {
 		{"no tags", map[string]interface{}{"tag_ids": []int{}, "start": hourAgo, "end": now}},
 		{"too many tags", map[string]interface{}{"tag_ids": many, "start": hourAgo, "end": now}},
 		{"end before start", map[string]interface{}{"tag_ids": []int{fx.tagID}, "start": now, "end": hourAgo}},
-		{"unparseable start", map[string]interface{}{"tag_ids": []int{fx.tagID}, "start": "yesterday", "end": now}},
-		// agg is interpolated into SQL by the query builders, so anything
-		// outside the whitelist has to be refused before it gets there.
-		{"an aggregate that is not one", map[string]interface{}{
-			"tag_ids": []int{fx.tagID}, "start": hourAgo, "end": now, "agg": "count(*); DROP TABLE tag_history"}},
+		{"unparseable start", map[string]interface{}{"tag_ids": []int{fx.tagID}, "start": "the other day", "end": now}},
+		{"a function that is not one", map[string]interface{}{
+			"tag_ids": []int{fx.tagID}, "start": hourAgo, "end": now, "functions": []string{"count(*); DROP TABLE tag_history"}}},
+		{"a field that is not one", map[string]interface{}{
+			"tag_ids": []int{fx.tagID}, "start": hourAgo, "end": now, "agg": "max"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			status, raw := batchQuery(t, org, tc.body)
+			status, raw := historyQuery(t, org, tc.body)
 			if status != http.StatusBadRequest {
 				t.Fatalf("want 400, got %d — %s", status, truncate(raw))
 			}
@@ -177,83 +171,72 @@ func TestTrendBatchValidatesItsInput(t *testing.T) {
 	}
 }
 
-// The chart asks for as many values as it has pixels. With more samples than
-// that, each value is a bucket carrying its min and max — a spike averaged
-// away still shows in the envelope; with fewer, the samples come back as they
-// are.
-func TestTrendBatchSizesBucketsToTheChartAndKeepsTheExtremes(t *testing.T) {
+// The chart asks for as many values as it has pixels. With more readings than
+// it can draw, each value is an interval with its min and max, so that a spike
+// still shows; with fewer, the readings come back as they are.
+func TestTrendFitsTheChartAndKeepsTheExtremes(t *testing.T) {
 	admin, _ := adminSession(t)
 	fx := newFixture(t, admin)
 	org := &apiClient{t: t, token: admin.token, orgID: fmt.Sprintf("%d", fx.org.ID)}
 	mq := mqttConnect(t, "e2e-trend-points-"+uniqueSuffix())
 
-	// 120 readings 5 s apart over the last 10 minutes, one of them a spike.
+	// 600 readings a second apart, one of them a spike: more than the 500 any
+	// chart is given as they are.
+	const readings = 600
 	start := time.Now().Add(-11 * time.Minute).Truncate(time.Minute)
-	for i := 0; i < 120; i++ {
+	for i := 0; i < readings; i++ {
 		v := 10.0 + float64(i%3)*0.1 // changes every sample: the historian keeps them all
-		if i == 60 {
+		if i == readings/2 {
 			v = 99
 		}
 		publish(t, mq, fx.dataTopic, map[string]interface{}{
 			"tag_id": fx.tagID, "org_id": fx.org.ID, "v": v,
-			"ts": start.Add(time.Duration(i) * 5 * time.Second).UnixMilli(), "q": 0,
+			"ts": start.Add(time.Duration(i) * time.Second).UnixMilli(), "q": 0,
 		})
 	}
 
-	type point struct {
-		Value *float64 `json:"value"`
-		Min   *float64 `json:"min"`
-		Max   *float64 `json:"max"`
-	}
-	ask := func(points int) []point {
-		body := map[string]interface{}{
+	ask := func(points int) historySeries {
+		status, raw := historyQuery(t, org, map[string]interface{}{
 			"tag_ids": []int{fx.tagID},
 			"start":   start.Add(-time.Second).UTC().Format(time.RFC3339),
 			"end":     start.Add(10 * time.Minute).UTC().Format(time.RFC3339),
-			"agg":     "avg", "points": points,
-		}
-		status, raw := batchQuery(t, org, body)
+			"points":  points,
+		})
 		if status != http.StatusOK {
-			t.Fatalf("batch with points=%d: %d %s", points, status, truncate(raw))
+			t.Fatalf("points=%d: %d %s", points, status, truncate(raw))
 		}
-		var out map[string][]point
+		var out historySeries
 		if err := json.Unmarshal(raw, &out); err != nil {
 			t.Fatalf("decode: %v", err)
 		}
-		return out[strconv.Itoa(fx.tagID)]
+		return out
 	}
 
-	// Wait for the historian to have all of them (asking for every sample).
+	// Wait for the historian to have all of them.
 	deadline := time.Now().Add(30 * time.Second)
-	for len(ask(1000)) < 120 {
+	for len(ask(1000).values()) < readings {
 		if time.Now().After(deadline) {
-			t.Fatalf("only %d of 120 readings reached tag_history", len(ask(1000)))
+			t.Fatalf("only %d of %d readings reached tag_history", len(ask(1000).values()), readings)
 		}
 		time.Sleep(time.Second)
 	}
 
-	// Room for every sample: the samples, no envelope.
-	all := ask(1000)
-	if all[len(all)/2].Min != nil {
-		t.Errorf("a window with fewer samples than points came back bucketed")
+	// Room for every reading: the readings, no envelope.
+	if all := ask(1000).Series[0]; all.Mode != "raw" || all.Columns["max"] != nil {
+		t.Errorf("a window with fewer readings than points came back in intervals")
 	}
 
-	// Room for 50: buckets, fewer than the samples, the spike in a max.
-	b := ask(50)
-	if len(b) >= 120 || len(b) < 10 {
-		t.Fatalf("%d values for 50 points over 120 samples", len(b))
+	// Room for 10: intervals, fewer than the readings, the spike in a max.
+	b := ask(10).Series[0]
+	if n := len(b.Times); b.Mode != "interval" || n >= readings || n < 5 {
+		t.Fatalf("mode %s, %d values for 10 points over %d readings", b.Mode, n, readings)
 	}
 	spike := false
-	for _, p := range b {
-		if p.Min == nil || p.Max == nil {
-			continue
-		}
-		if *p.Max == 99 {
-			spike = true
-		}
+	for _, v := range b.Columns["max"] {
+		spike = spike || v != nil && *v == 99
 	}
 	if !spike {
-		t.Errorf("the spike is in no bucket's max — it was averaged away")
+		t.Errorf("the spike is in no interval's max: it was averaged away")
 	}
 }
 

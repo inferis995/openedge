@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,10 +16,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/i3x"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
-
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
 // I3XHandler exposes OpenEdge data via the CESMII i3X Access API standard.
@@ -37,11 +39,12 @@ type I3XHandler struct {
 	db          *sql.DB
 	mqttClient  MQTTClient
 	redisClient RedisClient
+	store       *history.Store
 }
 
 // NewI3XHandler creates a new i3X Access API handler
 func NewI3XHandler(db *sql.DB, mqttClient MQTTClient, redisClient RedisClient) *I3XHandler {
-	return &I3XHandler{db: db, mqttClient: mqttClient, redisClient: redisClient}
+	return &I3XHandler{db: db, mqttClient: mqttClient, redisClient: redisClient, store: history.New(db)}
 }
 
 // ─── ID helpers ──────────────────────────────────────────────────────────────
@@ -996,92 +999,120 @@ func (h *I3XHandler) scanAlarmRows(c *gin.Context, rows *sql.Rows) []i3x.Alarm {
 
 // ─── History ─────────────────────────────────────────────────────────────────
 
-// GetPropertyHistory handles GET /api/i3x/v1/properties/:id/history
-// Returns raw time-series samples for a tag from the TimescaleDB historian.
-// Query params: from (RFC3339), to (RFC3339), limit (int, default 500, max 5000).
+const (
+	i3xHistoryDefault = 500
+	i3xHistoryMax     = 5000
+)
+
+// GetPropertyHistory handles GET /api/i3x/v1/properties/:id/history: the
+// samples of a tag as they were stored. from and to are instants as
+// history.ParseTime reads them (the last hour when they are left out), limit
+// how many samples at most (500, up to 5000): the newest ones, and the answer
+// says when there are others.
 func (h *I3XHandler) GetPropertyHistory(c *gin.Context) {
 	tagID, ok := parseTagID(c.Param("id"))
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"code": "INVALID_ID", "message": "Property ID must be in the form tag-{n}"})
 		return
 	}
-
-	// Org isolation: verify the tag belongs to the caller's org.
-	var ownerOrgID int
-	err := h.db.QueryRowContext(context.Background(), `
-		SELECT s.org_id
-		FROM tags t
-		JOIN gateways g ON t.gateway_id = g.id
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		WHERE t.id = $1`, tagID).Scan(&ownerOrgID)
-	if err == sql.ErrNoRows {
-		c.JSON(http.StatusNotFound, gin.H{"code": "NOT_FOUND", "message": "Property not found"})
-		return
-	}
+	ctx := c.Request.Context()
+	tags, _, err := h.store.Tags(ctx, history.Caller{}, []int{tagID})
 	if err != nil {
+		log.Printf("[i3X] GetPropertyHistory: reading the tag: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"code": "DB_ERROR", "message": "Failed to query property"})
 		return
 	}
-	orgFilter := middleware.GetOrgFilterForQuery(c)
-	if orgFilter != nil && *orgFilter != ownerOrgID {
+	if len(tags) == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"code": "NOT_FOUND", "message": "Property not found"})
+		return
+	}
+	tag := tags[0]
+	if org := middleware.GetOrgFilterForQuery(c); org != nil && *org != tag.OrgID {
 		c.JSON(http.StatusForbidden, gin.H{"code": "FORBIDDEN", "message": "Access denied"})
 		return
 	}
-
-	// Default time range: last hour.
-	from := time.Now().Add(-1 * time.Hour)
-	to := time.Now()
-	if v := c.Query("from"); v != "" {
-		if t, err2 := time.Parse(time.RFC3339, v); err2 == nil {
-			from = t
-		}
-	}
-	if v := c.Query("to"); v != "" {
-		if t, err2 := time.Parse(time.RFC3339, v); err2 == nil {
-			to = t
-		}
-	}
-	limit := 500
-	if v := c.Query("limit"); v != "" {
-		if n, err2 := strconv.Atoi(v); err2 == nil && n > 0 && n <= 5000 {
-			limit = n
-		}
-	}
-
-	rows, err := h.db.QueryContext(context.Background(), `
-		SELECT time, value FROM tag_history
-		WHERE tag_id = $1 AND time >= $2 AND time <= $3
-		ORDER BY time ASC LIMIT $4`, tagID, from, to, limit)
+	from, to, limit, err := h.historyParams(c, tag)
 	if err != nil {
-		log.Printf("[i3X] GetPropertyHistory query error: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"code": "INVALID_PARAMETER", "message": err.Error()})
+		return
+	}
+	out, err := h.propertyHistory(ctx, tag, from, to, limit)
+	if err != nil {
+		log.Printf("[i3X] GetPropertyHistory: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"code": "DB_ERROR", "message": "Failed to query history"})
 		return
 	}
-	defer func() {
-		if cerr := rows.Close(); cerr != nil {
-			log.Printf("[i3X] GetPropertyHistory rows.Close: %v", cerr)
-		}
-	}()
+	c.JSON(http.StatusOK, out)
+}
 
-	var points []i3x.PropertyHistoryPoint
-	for rows.Next() {
-		var ts time.Time
-		var val sql.NullFloat64
-		if err2 := rows.Scan(&ts, &val); err2 != nil {
-			continue
+func (h *I3XHandler) historyParams(c *gin.Context, tag *history.Tag) (from, to time.Time, limit int, err error) {
+	loc, now := orgzone.Load(c.Request.Context(), h.db, tag.OrgID).Location(tag.SiteID, serverZone()), time.Now()
+	from, to, limit = now.Add(-time.Hour), now, i3xHistoryDefault
+	if v := c.Query("to"); v != "" {
+		if to, err = history.ParseTime(v, now, loc); err != nil {
+			return from, to, limit, fmt.Errorf("to: %w", err)
 		}
-		p := i3x.PropertyHistoryPoint{Timestamp: ts}
-		if val.Valid {
-			v := val.Float64
-			p.Value = &v
+		from = to.Add(-time.Hour)
+	}
+	if v := c.Query("from"); v != "" {
+		if from, err = history.ParseTime(v, now, loc); err != nil {
+			return from, to, limit, fmt.Errorf("from: %w", err)
 		}
-		points = append(points, p)
 	}
-	if points == nil {
-		points = []i3x.PropertyHistoryPoint{}
+	if !to.After(from) {
+		return from, to, limit, errors.New("to must be after from")
 	}
-	c.JSON(http.StatusOK, i3x.ListResponse[i3x.PropertyHistoryPoint]{Items: points, Total: len(points)})
+	if v := c.Query("limit"); v != "" {
+		if limit, err = strconv.Atoi(v); err != nil || limit < 1 || limit > i3xHistoryMax {
+			return from, to, limit, fmt.Errorf("limit must be a whole number between 1 and %d", i3xHistoryMax)
+		}
+	}
+	return from, to, limit, nil
+}
+
+func (h *I3XHandler) propertyHistory(ctx context.Context, tag *history.Tag, from, to time.Time, limit int) (*i3x.PropertyHistory, error) {
+	since, more, err := h.store.SinceLast(ctx, tag, from, to, limit)
+	if err != nil {
+		return nil, err
+	}
+	// A little over the limit: those of the same millisecond stay together,
+	// or the next page would leave some out.
+	list, err := h.store.Query(ctx, []*history.Tag{tag}, history.Query{Start: since, End: to, Mode: history.Raw, Limit: limit + 1000})
+	if err != nil {
+		return nil, err
+	}
+	s := list[0]
+	point := func(at int64, v float64, quality int) i3x.PropertyHistoryPoint {
+		p := i3x.PropertyHistoryPoint{Timestamp: time.UnixMilli(at).UTC()}
+		switch {
+		case quality == history.Bad || math.IsNaN(v):
+		case tag.Text():
+			p.Value = s.Texts[int(v)]
+		case tag.DataType == "BOOL":
+			p.Value = v != 0
+		default:
+			p.Value = v
+		}
+		p.Quality = i3x.MapQuality(quality, p.Value != nil)
+		return p
+	}
+	out := &i3x.PropertyHistory{Items: make([]i3x.PropertyHistoryPoint, len(s.Times)), Count: len(s.Times), From: from.UTC(), To: to.UTC(), Truncated: more}
+	for i, at := range s.Times {
+		quality := history.Good
+		if s.Quality != nil {
+			quality = s.Quality[i]
+		}
+		out.Items[i] = point(at, s.Columns["value"][i], quality)
+	}
+	if b := s.Before; b != nil {
+		p := point(b.Time, float64(b.Value), b.Quality)
+		out.Before = &p
+	}
+	if more {
+		next := since.UTC()
+		out.Next = &next
+	}
+	return out, nil
 }
 
 // ─── Equipment children ───────────────────────────────────────────────────────
@@ -1368,6 +1399,7 @@ func (h *I3XHandler) AcknowledgeAlarm(c *gin.Context) {
 // Returns current values for up to 500 properties in a single request.
 // Request body: {"ids": ["tag-1", "tag-42", ...]}.
 func (h *I3XHandler) BatchReadProperties(c *gin.Context) {
+	audit.Skip(c) // a POST that changes nothing
 	var req struct {
 		IDs []string `json:"ids" binding:"required"`
 	}

@@ -4,19 +4,19 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, X } from 'lucide-react';
+import { Plus, X } from '@/components/icons';
 
 import { resourcesApi, type Resource } from '@/api/resources';
 import { useOrgTags } from '@/components/automation/useOrgTags';
 import { useOrgSites } from '@/components/buildings/useOrgSites';
-import { NativeSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { showApiSuccess } from '@/lib/api-error-handler';
 import { resourceForm, resourceInput, resourceProblem, WEEK, type ResourceForm } from '@/lib/resources';
-import { FormField, FormFooter, NumberInput, Refusal, TagField } from './common';
+import { FormField, FormFooter, FormPart, NumberInput, Refusal, TagField } from './common';
 import { useReread, useResources, useResourceSettings, useServices } from './useResources';
 
 export function ResourceDialog({ resource, onClose }: { resource?: Resource; onClose: () => void }) {
@@ -49,7 +49,7 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                     <DialogTitle>{resource ? t('res.edit', { code: resource.code }) : t('res.new')}</DialogTitle>
                     <DialogDescription>{t('res.form.help')}</DialogDescription>
                 </DialogHeader>
-                <form id="resource" className="grid gap-6" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+                <form id="resource" className="grid gap-5" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <FormField id="rs-code" label={t('res.form.code')} hint={resource && t('res.form.code_hint_edit')}><Input {...text('code')} maxLength={64} autoComplete="off" /></FormField>
                         <FormField id="rs-name" label={t('res.form.name')}><Input {...text('name')} maxLength={120} /></FormField>
@@ -65,7 +65,7 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                         </FormField>
                     </div>
 
-                    <fieldset className="grid gap-3 sm:grid-cols-2">
+                    <FormPart className="sm:grid-cols-2">
                         <legend className="mb-1 text-sm font-semibold">{t('res.form.command')}</legend>
                         <p className="text-sm text-muted-foreground sm:col-span-2">{t('res.form.command_help')}</p>
                         <TagField className="sm:col-span-2" label={t('res.form.command_tag')} value={f.command_tag_id} onChange={setCommand} />
@@ -95,9 +95,9 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                                 <span className="text-xs text-muted-foreground">{t('res.form.enabled_hint')}</span>
                             </label>
                         </div>
-                    </fieldset>
+                    </FormPart>
 
-                    <fieldset className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <FormPart className="grid-cols-2 sm:grid-cols-3">
                         <legend className="mb-1 text-sm font-semibold">{t('res.form.compare')}</legend>
                         <p className="col-span-full text-sm text-muted-foreground">{t('res.form.compare_help')}</p>
                         <FormField id="rs-fixed_start" label={t('res.form.fixed_start')}><Input {...text('fixed_start')} type="time" /></FormField>
@@ -115,9 +115,9 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                             </div>
                         </div>
                         <TagField className="col-span-full" label={t('res.form.avail_tag')} value={f.avail_tag_id} onChange={(id) => set({ avail_tag_id: id })} hint={t('res.form.avail_hint')} />
-                    </fieldset>
+                    </FormPart>
 
-                    <fieldset className="grid gap-3">
+                    <FormPart>
                         <legend className="mb-1 text-sm font-semibold">{t('res.form.services')}</legend>
                         <p className="text-sm text-muted-foreground">{t('res.form.services_help')}</p>
                         {f.services.map((s, i) => (
@@ -145,7 +145,7 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                                     <Plus className="size-4" aria-hidden /> {t('res.form.add_service')}
                                 </Button>
                             )}
-                    </fieldset>
+                    </FormPart>
                     <Refusal error={save.error} />
                 </form>
                 <FormFooter form="resource" problem={problem && t(`res.form.problem.${problem}`)} pending={save.isPending} onClose={onClose} />

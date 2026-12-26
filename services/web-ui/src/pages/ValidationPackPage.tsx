@@ -1,13 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ClipboardCheck, FileDown, PenLine } from 'lucide-react';
+import { Download, FileText, Info } from '@/components/icons';
 
 import { complianceApi } from '@/api/compliance';
+import SignaturesList from '@/components/compliance/SignaturesList';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { MoreActions } from '@/components/ui/more-actions';
+import { PageHeader } from '@/components/ui/page-header';
+import { Section } from '@/components/verticals/kit';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
-import { Button } from '@/components/ui/button';
-import SignaturesList from '@/components/compliance/SignaturesList';
-import { PageHeader } from '@/components/ui/page-header';
+
+const CHAPTERS = ['system', 'config', 'iq', 'oq', 'matrix', 'approval'] as const;
 
 /** The IQ/OQ documentation pack: a template for the customer's validation team. */
 const ValidationPackPage = () => {
@@ -29,25 +34,37 @@ const ValidationPackPage = () => {
         <div className="space-y-6">
             <PageHeader
                 title={t('compliance.validation.title')}
-                icon={ClipboardCheck}
                 description={t('compliance.validation.subtitle')}
+                secondaryActions={<Button variant="outline" onClick={() => approve.mutate()} disabled={approve.isPending}>{t('compliance.validation.approve')}</Button>}
+                actions={<>
+                    <Button onClick={() => download('pdf')}><Download size={16} /> {t('compliance.validation.download_pdf')}</Button>
+                    <MoreActions actions={[{ id: 'md', label: t('compliance.validation.download_md'), icon: FileText, onSelect: () => void download('md') }]} />
+                </>}
             />
-            <div className="flex gap-3 rounded-lg border border-status-warning/50 bg-status-warning/5 p-4 text-sm">
-                <AlertTriangle className="shrink-0 text-status-warning" size={18} />
-                <div>
-                    <div className="font-semibold">{t('compliance.validation.disclaimer_title')}</div>
+
+            <Section title={t('compliance.validation.contents_title')}>
+                <ol className="divide-y rounded-lg border bg-card text-sm">
+                    {CHAPTERS.map((k, i) => (
+                        <li key={k} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 px-4 py-2.5 md:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,2fr)]">
+                            <span className="text-muted-foreground">{i + 1}</span>
+                            <span className="font-medium">{t(`compliance.validation.contents.${k}`)}</span>
+                            <span className="text-muted-foreground max-md:col-start-2">{t(`compliance.validation.contents_help.${k}`)}</span>
+                        </li>
+                    ))}
+                </ol>
+            </Section>
+
+            <Alert>
+                <Info />
+                <div className="max-w-[90ch]">
+                    <p className="font-semibold">{t('compliance.validation.disclaimer_title')}</p>
                     <p>{t('compliance.validation.disclaimer')}</p>
                 </div>
-            </div>
-            <ul className="list-disc space-y-1 pl-6 text-sm">
-                {(['system', 'config', 'iq', 'oq', 'matrix', 'approval'] as const).map((k) => <li key={k}>{t(`compliance.validation.contents.${k}`)}</li>)}
-            </ul>
-            <div className="flex flex-wrap gap-2">
-                <Button className="gap-2" onClick={() => download('pdf')}><FileDown size={16} /> PDF</Button>
-                <Button variant="outline" className="gap-2" onClick={() => download('md')}><FileDown size={16} /> Markdown</Button>
-                <Button variant="outline" className="gap-2" onClick={() => approve.mutate()}><PenLine size={16} /> {t('compliance.validation.approve')}</Button>
-            </div>
-            <SignaturesList recordType="validation_pack" compact />
+            </Alert>
+
+            <Section title={t('compliance.validation.approvals')}>
+                <SignaturesList recordType="validation_pack" empty={{ title: t('compliance.validation.not_approved'), description: t('compliance.validation.not_approved_hint') }} />
+            </Section>
         </div>
     );
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import '@/i18n';
+import i18n from '@/i18n';
 import { SynopticWidgetView } from './SynopticWidget';
 import { SYSTEM_COLORS } from '@/lib/systemState';
 import type { SynopticWidget } from '@/api/synoptics';
@@ -36,7 +36,7 @@ describe('lighting and conveyor symbols', () => {
         expect(stateOf(light.container)).toBe('fault');
         const belt = render(<SynopticWidgetView widget={w('conveyor', { showStatus: true })} live={{ value: 3, quality: 0 }} />);
         expect(stateOf(belt.container)).toBe('ok');
-        expect(belt.container.textContent).toContain('RUN');
+        expect(belt.container.textContent).toContain(i18n.t('synopticWidget.running'));
     });
 
     it('moves and lights up only when on', () => {
@@ -50,8 +50,8 @@ describe('lighting and conveyor symbols', () => {
 
     it('says a circuit is on or off, not running', () => {
         const text = (value: number) => render(<SynopticWidgetView widget={w('lighting', { showStatus: true })} live={{ value, quality: 0 }} />).container.textContent;
-        expect(text(1)).toContain('ON');
-        expect(text(0)).toContain('OFF');
+        expect(text(1)).toContain(i18n.t('synopticWidget.on'));
+        expect(text(0)).toContain(i18n.t('synopticWidget.off'));
     });
 
     it('shows the state\'s name', () => {

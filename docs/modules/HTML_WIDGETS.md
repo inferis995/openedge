@@ -47,7 +47,7 @@ Regole:
 
 | Chiamata | Cosa fa |
 |---|---|
-| `cwidget.history(prop, opzioni)` | Lo storico della proprietà: `Promise<[{t, v, q}]>` con `t` in unix secondi, `v` il valore (`null` = buco), `q` `'good'`/`'uncertain'`/`'bad'` |
+| `cwidget.history(prop, opzioni)` | Lo storico della proprietà: `Promise<[{t, v, q}]>` con `t` in unix secondi, `v` il valore (il testo per un tag STRING, `null` = buco), `q` `'good'`/`'uncertain'`/`'bad'` |
 | `cwidget.alarms(prop?)` | Gli allarmi aperti dei tag collegati (o di una sola proprietà): `Promise<[allarme]>`, priorità più alta prima |
 | `cwidget.on('alarms', cb)` | `cb` quando un allarme dei tag collegati cambia: nuovo, riconosciuto (anche dalla pagina Allarmi), rientrato, accantonato. Rileggi con `cwidget.alarms()`; può arrivare più di una volta per lo stesso cambio |
 | `cwidget.ack(id, commento)` | Riconosce l'allarme: `Promise<{ok, message}>` come `write` |
@@ -55,8 +55,8 @@ Regole:
 Opzioni di `history` (tutte facoltative):
 
 - `from` / `to`: `'-8h'`, `'-30m'`, `'-2d'`, `'now'`, unix secondi, una data ISO o un `Date`. Di default l'ultima ora. Al massimo 366 giorni per chiamata.
-- `step`: `'30s'`, `'5m'`, `'1h'`, `'1d'`: un punto per intervallo. Senza, la piattaforma sceglie il passo come nel Trend.
-- `agg`: `'mean'` (default), `'min'`, `'max'`, `'last'`.
+- `step`: `'30s'`, `'5m'`, `'1h'`, `'1d'`: un punto per intervallo. Senza, le letture come sono arrivate (la prima è il valore con cui il periodo comincia) o, quando sono troppe, intervalli scelti dalla piattaforma come nel Trend.
+- `agg`: `'mean'` (default, la media nel tempo), `'min'`, `'max'`, `'last'`: cosa dare di ogni intervallo.
 
 Un allarme di `cwidget.alarms()`:
 
@@ -142,8 +142,8 @@ chiede: una scrittura rifiutata non lascia un numero falso a schermo.
 function render() {
   const t = document.getElementById('t');
   t.textContent = Number(cwidget.tMandata ?? 0).toFixed(1) + ' °C';
-  t.style.color = cwidget.alarm('tMandata') === 'active' ? '#ef4444'
-    : cwidget.quality('tMandata') === 'bad' ? '#64748b' : '#e2e8f0';
+  t.style.color = cwidget.alarm('tMandata') === 'active' ? '#c62828'
+    : cwidget.quality('tMandata') === 'bad' ? '#8f9b9f' : '#1b2428';
   document.getElementById('m').textContent = cwidget.text('modo') ?? cwidget.modo;
 }
 ['tMandata', 'modo'].forEach(p => cwidget.on(p, render));
@@ -160,7 +160,7 @@ document.getElementById('rel').onclick = () => cwidget.release('setpoint');
 ## Importare e collegare (UI)
 
 1. Sinottico → modifica → aggiungi widget **Pagina HTML** (ridimensionabile).
-2. Pannello destro → **Importa file .html**: le properties vengono rilevate.
+2. Pannello destro → **Importa un file .html**: le properties vengono rilevate.
 3. Per ogni property scegli il tag; per `ts` scegli **⏱ Timestamp automatico**.
 4. Salva: in vista i valori arrivano live via socket come gli altri widget.
 

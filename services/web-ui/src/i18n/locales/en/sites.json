@@ -1,11 +1,14 @@
 {
     "sites": {
-        "subtitle": "The organization's plants and locations. Click a site to see its areas.",
+        "subtitle": "The organization's plants and offices.",
         "add": "New site",
         "create_title": "New site",
         "name": "Site name",
         "name_placeholder": "e.g. Milan plant",
         "edit_title": "Edit site",
-        "edit_desc": "Change the site's name."
+        "create_desc": "A plant or an office. Its areas and their gateways go inside it.",
+        "save_create": "Create site",
+        "open_areas": "Open areas",
+        "server_zone": "Same as the server"
     }
 }

@@ -127,6 +127,8 @@ export interface Rule {
 
 export interface RuleRequest {
     name: string;
+    /** The template the rule came from: sent back when saving, or the server forgets it. */
+    template?: string;
     description?: string;
     condition: string;
     clear_condition?: string;

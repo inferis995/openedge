@@ -261,8 +261,7 @@ func (s *mcpServer) codeSearch(args map[string]interface{}) (string, error) {
 		return string(data), nil
 	}
 
-	query := strings.ToLower(strArg(args, "query"))
-	terms := strings.FieldsFunc(query, func(r rune) bool { return r == ' ' || r == '_' || r == ',' || r == '-' })
+	terms := searchTerms(strArg(args, "query"))
 	if len(terms) == 0 {
 		return "", fmt.Errorf("give query (keywords), names or code")
 	}
@@ -276,33 +275,9 @@ func (s *mcpServer) codeSearch(args map[string]interface{}) (string, error) {
 	}
 	var hits []hit
 	for _, t := range catalog {
-		name := strings.ToLower(t.Name)
-		desc := strings.ToLower(t.Description)
-		score, matched := 0, 0
-		for _, term := range terms {
-			stem := strings.TrimSuffix(term, "s") // "alarms" finds "alarm"
-			if len(stem) < 3 {
-				stem = term
-			}
-			hitTerm := false
-			if strings.Contains(name, stem) {
-				score += 5
-				hitTerm = true
-			}
-			if strings.Contains(desc, stem) {
-				score++
-				hitTerm = true
-			}
-			if hitTerm {
-				matched++
-			}
+		if score := searchScore(t, terms); score > 0 {
+			hits = append(hits, hit{t, score})
 		}
-		if matched == 0 {
-			continue
-		}
-		// Operations matching every term come first.
-		score += 10 * matched
-		hits = append(hits, hit{t, score})
 	}
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	if len(hits) > limit {
@@ -314,6 +289,46 @@ func (s *mcpServer) codeSearch(args map[string]interface{}) (string, error) {
 	}
 	data, _ := json.Marshal(map[string]interface{}{"matches": out, "readOnlyExecute": !s.codeAllowWrites})
 	return string(data), nil
+}
+
+// fillers are the words of a question that say nothing of the operation: they
+// are part of half the descriptions.
+var fillers = map[string]bool{"a": true, "an": true, "the": true, "of": true, "for": true, "in": true, "on": true, "to": true, "and": true,
+	"or": true, "all": true, "with": true, "by": true, "how": true, "what": true, "which": true, "is": true, "are": true, "my": true}
+
+func searchTerms(query string) []string {
+	words := strings.FieldsFunc(strings.ToLower(query), func(r rune) bool { return strings.ContainsRune(" _,-?.:;'\"/", r) })
+	terms := make([]string, 0, len(words))
+	for _, w := range words {
+		if !fillers[w] {
+			terms = append(terms, w)
+		}
+	}
+	return terms
+}
+
+// searchScore: a word in the name counts more than one in the description,
+// and operations with every word come first.
+func searchScore(t mcpTool, terms []string) int {
+	name, desc := strings.ToLower(t.Name), strings.ToLower(t.Description)
+	score := 0
+	for _, term := range terms {
+		stem := strings.TrimSuffix(term, "s") // "alarms" finds "alarm"
+		if len(stem) < 3 {
+			stem = term
+		}
+		hit := 0
+		if strings.Contains(name, stem) {
+			hit += 5
+		}
+		if strings.Contains(desc, stem) {
+			hit++
+		}
+		if hit > 0 {
+			score += 10 + hit
+		}
+	}
+	return score
 }
 
 // codeCatalog is what execute can reach: the classic catalog.
@@ -330,6 +345,10 @@ func (s *mcpServer) codeExecute(args map[string]interface{}) (string, error) {
 	}
 	defaultOrg := intArg(args, "org_id")
 	calls := 0
+	// The operations answer to the script: their results may be larger than
+	// what a model is given.
+	script := *s
+	script.inScript = true
 
 	call := func(name string, callArgs map[string]interface{}) (interface{}, error) {
 		calls++
@@ -350,7 +369,7 @@ func (s *mcpServer) codeExecute(args map[string]interface{}) (string, error) {
 		if _, has := callArgs["org_id"]; !has && defaultOrg > 0 {
 			callArgs["org_id"] = float64(defaultOrg)
 		}
-		out, err := s.executeTool(name, callArgs)
+		out, err := script.executeTool(name, callArgs)
 		if err != nil {
 			if api.Unauthorized(err) {
 				s.upstreamUnauthorized = true

@@ -34,8 +34,8 @@ type retentionDB struct {
 
 func newRetentionDB(t *testing.T) *retentionDB {
 	t.Helper()
-	db := timescaleTestDB(t)
-	r := &retentionDB{T: t, db: db, ctx: context.Background()}
+	r := &retentionDB{T: t, db: timescaleTestDB(t), ctx: context.Background()}
+	db := r.db
 	for _, q := range []string{
 		`DROP MATERIALIZED VIEW IF EXISTS tag_history_1h`,
 		`DROP MATERIALIZED VIEW IF EXISTS tag_history_1m`,

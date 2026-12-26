@@ -59,11 +59,19 @@ flowchart LR
   un server singolo è sempre attivo). Uno standby mantiene aggiornati gli
   ultimi valori e non fa altro; quando diventa attivo legge dal database lo
   stato di ciascuna regola.
-- Le **finestre** (`avg(tag, "1h")`…) tengono in memoria i campioni di cui
-  hanno bisogno, fino alla finestra più lunga sul tag più il valore in
-  vigore alla sua apertura, al massimo 20.000 campioni per tag. Una nuova
-  finestra viene prima riempita da `tag_history`, così una media sull'ultima
-  ora è tale fin dall'inizio, non dal riavvio.
+- Le **finestre** (`avg(tag, "1h")`…) coprono sempre tutta la loro
+  lunghezza, qualunque sia la frequenza del tag. In memoria restano gli
+  ultimi campioni, al massimo 20.000 per tag; quelli più vecchi diventano
+  blocchi (area, minimo, massimo, primo e ultimo valore, avanzamento del
+  contatore, tempo noto) lunghi 1/2880 della finestra più lunga sul tag: 30
+  secondi per 24 ore, un secondo sotto i 48 minuti. Il risultato è quello di
+  tutti i campioni; solo il blocco in cui la finestra si apre conta per la
+  parte che vi cade dentro.
+- Una nuova finestra viene riempita da `tag_history`, così una media
+  sull'ultima ora è tale fin dall'inizio, non dal riavvio. Un valore arrivato
+  in ritardo (un gateway che consegna ciò che aveva conservato) va al suo
+  posto fra i campioni; quando cade fra i blocchi, un minuto dopo le finestre
+  del tag vengono rilette dallo storico.
 - **Stato.** L'ultimo valore, la qualità, l'orario di valutazione e l'errore
   di ogni tag calcolato (`calc_status`) e regola (`rule_state`) vengono
   scritti ogni cinque secondi, in due istruzioni qualunque sia il loro
@@ -132,7 +140,9 @@ Il primo argomento è un tag, il secondo una finestra da `"1s"` a `"24h"`
 (`"90s"`, `"15m"`, `"1h"`, `"1d"`). Un valore resta in vigore fino al
 successivo (sample and hold — come lo storico salva un tag: al cambiamento,
 oltre una banda morta). I campioni di qualità cattiva aprono un vuoto: non
-contano in nessuna somma e in nessuna media.
+contano in nessuna somma e in nessuna media. Se una parte della finestra non
+è nota (un vuoto, o un tag che ha meno storia della finestra) il risultato
+riguarda la parte nota ed è **incerto**; se non è noto nulla è **cattivo**.
 
 | Funzione | Risultato |
 |---|---|
@@ -155,8 +165,8 @@ overflow quando il valore precedente era nell'ultimo 10 % di un contatore a
 
 Il risultato è buono quanto il peggiore degli input che ha **letto**: un
 input di qualità cattiva (o ancora senza valore) lo rende cattivo, uno
-incerto lo rende incerto. Gli input che l'espressione non ha letto non
-contano: `good(flow) ? flow : 0` è buono mentre `flow` è cattivo. Una
+incerto, o una finestra nota solo in parte, lo rende incerto. Gli input che
+l'espressione non ha letto non contano: `good(flow) ? flow : 0` è buono mentre `flow` è cattivo. Una
 divisione per zero o qualsiasi altro risultato non finito è cattivo. Un
 valore cattivo viene pubblicato con `q: 2` e salvato come un vuoto nello
 storico, come quello di un driver.
@@ -348,7 +358,7 @@ queste prove (due prove, nell'ordine mostrato):
 
 - I tag calcolati sono valutati sul server, non su un dispositivo edge: un
   dispositivo edge non li riceve.
-- Una finestra copre al massimo 24 h e 20.000 campioni per tag.
+- Una finestra copre al massimo 24 h.
 - Una componente connessa del grafo è un solo worker: diecimila tag
   calcolati che leggono tutti un tag comune vengono valutati su una sola
   goroutine.

@@ -50,6 +50,15 @@ afterEach(() => {
 });
 
 describe('Impostazioni › Campi personalizzati', () => {
+    it('opens the editor of a record that has no states, which the server sends as null', async () => {
+        const noStates = { ...entities.entities[1], key: 'machine', states: null } as unknown as EntitiesResponse['entities'][number];
+        vi.spyOn(customFieldsApi, 'entities').mockResolvedValue({ ...entities, entities: [noStates] });
+        renderPage('/settings/modules/custom-fields?entity=machine');
+        await screen.findByRole('heading', { level: 2 });
+        fireEvent.click(screen.getByRole('button', { name: 'Nuovo campo' }));
+        expect(await screen.findByRole('dialog')).toBeTruthy();
+    });
+
     it('lists an entity\'s fields with their type, usage and lock', async () => {
         renderPage();
         const list = await screen.findByTestId('custom-field-list');

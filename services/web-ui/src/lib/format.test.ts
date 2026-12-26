@@ -6,7 +6,7 @@ describe('formatLiveValue', () => {
         expect(formatLiveValue(3.6, 2, 'it')).toBe('3,60');
         expect(formatLiveValue(2.354, undefined, 'it')).toBe('2,35');
         expect(formatLiveValue(2.5, undefined, 'en')).toBe('2.5');
-        expect(formatLiveValue(null, 2, 'it')).toBe('—');
+        expect(formatLiveValue(null, 2, 'it')).toBe('–');
     });
 });
 

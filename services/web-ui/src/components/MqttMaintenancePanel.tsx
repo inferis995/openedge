@@ -1,29 +1,36 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, Eye, KeyRound, RefreshCw } from '@/components/icons';
 import { mqttMaintenanceApi } from '@/api/mqttClients';
-import { Button } from '@/components/ui/button';
-import { Eye } from 'lucide-react';
 import { organizationsApi } from '@/api/organizations';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { IconButton } from '@/components/ui/icon-button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { QueryState } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Section } from '@/components/verticals/kit';
+import { showApiError } from '@/lib/api-error-handler';
 
 /**
  * Global-admin maintenance over every organization's external MQTT logins,
  * plus the read-only reconciliation of what the broker actually knows.
- * Creation stays in the organization's own infrastructure dialog (org context);
- * this panel governs: what exists, whether it is enabled, whether the broker
- * still knows it.
+ * Creation stays with the organization (Settings, MQTT logins): this panel
+ * governs what exists, whether it is enabled, whether the broker still knows
+ * it.
  */
 export default function MqttMaintenancePanel() {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const [orgFilter, setOrgFilter] = useState<string>('all');
     const [showBroker, setShowBroker] = useState(false);
-    // Revealed secret display: cleared as soon as the admin acknowledges it.
+    // Held only while its dialog is open.
     const [revealed, setRevealed] = useState<{ username: string; password: string } | null>(null);
     const [revealing, setRevealing] = useState(false);
 
@@ -32,18 +39,24 @@ export default function MqttMaintenancePanel() {
         queryFn: () => organizationsApi.getAll(),
     });
 
-    const regKey = ['mqtt-maintenance', orgFilter];
-    const { data: registry, isLoading: regLoading } = useQuery({
-        queryKey: regKey,
+    const registry = useQuery({
+        queryKey: ['mqtt-maintenance', orgFilter],
         queryFn: () =>
             mqttMaintenanceApi.listAll(orgFilter === 'all' ? undefined : Number(orgFilter)),
     });
 
-    const { data: broker, isLoading: brokerLoading } = useQuery({
+    const broker = useQuery({
         queryKey: ['mqtt-broker-clients'],
         queryFn: () => mqttMaintenanceApi.brokerClients(),
         enabled: showBroker,
         staleTime: 30_000,
+    });
+
+    // Always the whole registry: compared with one organization's logins, everybody else's would look unknown.
+    const all = useQuery({
+        queryKey: ['mqtt-maintenance', 'all'],
+        queryFn: () => mqttMaintenanceApi.listAll(undefined),
+        enabled: showBroker,
     });
 
     const refresh = () => {
@@ -51,169 +64,139 @@ export default function MqttMaintenancePanel() {
         void qc.invalidateQueries({ queryKey: ['mqtt-broker-clients'] });
     };
 
-    const regUsernames = new Set((registry?.items ?? []).map((c) => c.username));
-    const orphaned = (broker?.items ?? []).filter((b) => !regUsernames.has(b.username));
+    const reveal = async (id: number) => {
+        setRevealing(true);
+        try {
+            const r = await mqttMaintenanceApi.revealPassword(id);
+            setRevealed({ username: r.username, password: r.password });
+        } catch (e) {
+            showApiError(e);
+        } finally {
+            setRevealing(false);
+        }
+    };
+
+    const logins = registry.data?.items ?? [];
+    const known = new Set((all.data?.items ?? []).map((c) => c.username));
+    const identities = broker.data?.items ?? [];
+    /** Whose an identity is; null when nothing here explains it (made by hand, or left by a deleted organization). */
+    const owner = (b: { username: string; roles: string[] }): string | null => {
+        if (b.roles.includes('openedge-platform')) return 'OpenEdge';
+        if (known.has(b.username)) return t('mqttMaintenance.owner_login');
+        const m = /^org-(\d+)(-ui)?$/.exec(b.username);
+        const org = m && orgs.find((o) => o.id === Number(m[1]));
+        if (!m || !org) return null;
+        return t(m[2] ? 'mqttMaintenance.owner_ui' : 'mqttMaintenance.owner_drivers', { org: org.name });
+    };
+    const orphaned = all.data && orgs.length > 0 ? identities.filter((b) => owner(b) === null) : [];
 
     return (
-        <div className="space-y-6">
-            <Card className="border-border shadow-xs bg-card">
-                <CardHeader className="pb-4 border-b border-border">
-                    <div className="flex flex-wrap items-center gap-3 justify-between">
-                        <div>
-                            <CardTitle className="text-base text-foreground">{t('mqttMaintenance.registry_title')}</CardTitle>
-                            <CardDescription className="text-xs mt-0.5">
-                                {t('mqttMaintenance.registry_desc')}
-                            </CardDescription>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Select value={orgFilter} onValueChange={setOrgFilter}>
-                                <SelectTrigger className="w-48">
-                                    <SelectValue placeholder={t('mqttMaintenance.all_orgs')} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">{t('mqttMaintenance.all_orgs')}</SelectItem>
-                                    {orgs.map((o) => (
-                                        <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <button
-                                type="button"
-                                className="text-xs underline underline-offset-2 text-muted-foreground"
-                                onClick={refresh}
-                            >
-                                {t('common.refresh')}
-                            </button>
-                        </div>
-                    </div>
-                </CardHeader>
-                {revealed && (
-                    <div className="mx-6 mt-4 rounded-md border border-status-warning/30 bg-status-warning/10 p-3 text-sm flex items-center gap-2">
-                        <code className="font-mono text-xs break-all flex-1">{revealed.username}: {revealed.password}</code>
-                        <Button size="sm" variant="outline" onClick={() => setRevealed(null)}>{t('mqttClients.saved_it')}</Button>
-                    </div>
-                )}
-                <CardContent className="pt-4">
-                    {regLoading ? (
-                        <p className="text-sm text-muted-foreground py-4 text-center">{t('common.loading')}</p>
-                    ) : !registry || registry.total === 0 ? (
-                        <EmptyState icon={KeyRound} title={t('mqttMaintenance.empty_title')} description={t('mqttMaintenance.empty_desc')} className="py-6" />
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('mqttMaintenance.org')}</TableHead>
-                                    <TableHead>{t('mqttClients.what_for')}</TableHead>
-                                    <TableHead>{t('mqttClients.username')}</TableHead>
-                                    <TableHead>{t('mqttClients.status')}</TableHead>
-                                    <TableHead className="w-12" />
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {registry.items.map((c) => (
-                                    <TableRow key={c.id}>
-                                        <TableCell className="font-medium">{c.org_name}</TableCell>
-                                        <TableCell>{c.description}</TableCell>
-                                        <TableCell className="font-mono text-xs">{c.username}</TableCell>
-                                        <TableCell>
-                                            <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${!c.on_broker ? 'bg-status-critical/10 text-status-critical' : c.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
-                                                {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
-                                            </span>
-                                        </TableCell>
-                                        <TableCell>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-8 w-8"
-                                                aria-label={t('mqttClients.show')}
-                                                title={t('mqttClients.show_title')}
-                                                disabled={revealing}
-                                                onClick={async () => {
-                                                    setRevealing(true);
-                                                    try {
-                                                        const r = await mqttMaintenanceApi.revealPassword(c.id);
-                                                        setRevealed({ username: r.username, password: r.password });
-                                                    } catch {
-                                                        /* api-error toast handled globally */
-                                                    } finally {
-                                                        setRevealing(false);
-                                                    }
-                                                }}
-                                            >
-                                                <Eye size={14} />
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                    <p className="text-xs text-muted-foreground mt-3">{t('mqttMaintenance.manage_hint')}</p>
-                </CardContent>
-            </Card>
-
-            <Card className="border-border shadow-xs bg-card">
-                <CardHeader className="pb-4 border-b border-border">
-                    <div className="flex flex-wrap items-center gap-3 justify-between">
-                        <div>
-                            <CardTitle className="text-base text-foreground">{t('mqttMaintenance.broker_title')}</CardTitle>
-                            <CardDescription className="text-xs mt-0.5">
-                                {t('mqttMaintenance.broker_desc')}
-                            </CardDescription>
-                        </div>
-                        <button
-                            type="button"
-                            className="text-xs underline underline-offset-2 text-muted-foreground"
-                            onClick={() => { setShowBroker((v) => !v); }}
-                        >
-                            {showBroker ? t('common.hide') : t('common.show')}
-                        </button>
-                    </div>
-                </CardHeader>
-                {showBroker && (
-                    <CardContent className="pt-4">
-                        {brokerLoading ? (
-                            <p className="text-sm text-muted-foreground py-4 text-center">{t('common.loading')}</p>
+        <>
+            <Section title={t('mqttMaintenance.registry_title')}
+                description={<>{t('mqttMaintenance.registry_desc')} <Link to="/settings/security/mqtt" className="font-medium text-primary hover:underline">{t('settings.item.mqtt_logins')}</Link></>}
+                actions={
+                    <>
+                        <NativeSelect value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)} aria-label={t('mqttMaintenance.org')}>
+                            <option value="all">{t('mqttMaintenance.all_orgs')}</option>
+                            {orgs.map((o) => <option key={o.id} value={String(o.id)}>{o.name}</option>)}
+                        </NativeSelect>
+                        <IconButton icon={RefreshCw} label={t('common.refresh')} variant="outline" onClick={refresh} spin={registry.isFetching} />
+                    </>
+                }>
+                <QueryState isLoading={registry.isLoading} error={registry.data ? undefined : registry.error} onRetry={() => void registry.refetch()}>
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        {logins.length === 0 ? (
+                            <EmptyState icon={KeyRound} title={t('mqttMaintenance.empty_title')} description={t('mqttMaintenance.empty_desc')} />
                         ) : (
-                            <>
-                                {orphaned.length > 0 && (
-                                    <div className="rounded-md border border-status-warning/30 bg-status-warning/10 p-3 mb-3 text-sm">
-                                        <p className="font-medium">{t('mqttMaintenance.orphans_title', { count: orphaned.length })}</p>
-                                        <p className="text-xs text-muted-foreground mt-1">{t('mqttMaintenance.orphans_desc')}</p>
-                                        <div className="mt-2 font-mono text-xs space-y-0.5">
-                                            {orphaned.map((b) => (
-                                                <div key={b.username}>{b.username} <span className="text-muted-foreground">({b.roles.join(', ')})</span></div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('mqttClients.what_for')}</TableHead>
+                                        <TableHead>{t('mqttMaintenance.org')}</TableHead>
+                                        <TableHead>{t('mqttClients.username')}</TableHead>
+                                        <TableHead>{t('mqttClients.status')}</TableHead>
+                                        <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {logins.map((c) => (
+                                        <TableRow key={c.id}>
+                                            <TableCell className="font-medium">{c.description}</TableCell>
+                                            <TableCell>{c.org_name}</TableCell>
+                                            <TableCell className="font-mono text-xs">{c.username}</TableCell>
+                                            <TableCell>
+                                                <StatusBadge tone={!c.on_broker ? 'critical' : c.enabled ? 'good' : 'neutral'}>
+                                                    {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
+                                                </StatusBadge>
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                                <Button variant="outline" size="sm" disabled={revealing} onClick={() => void reveal(c.id)}>
+                                                    <Eye className="size-4" />{t('mqttClients.show')}
+                                                </Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        )}
+                    </div>
+                </QueryState>
+            </Section>
+
+            <Section title={t('mqttMaintenance.broker_title')} description={t('mqttMaintenance.broker_desc')}
+                actions={<Button variant="outline" size="sm" aria-expanded={showBroker} onClick={() => setShowBroker((v) => !v)}>{showBroker ? t('common.hide') : t('common.show')}</Button>}>
+                {showBroker && (
+                    <QueryState isLoading={broker.isLoading || all.isLoading} error={broker.data ? undefined : broker.error} onRetry={() => void broker.refetch()}>
+                        <div className="space-y-3">
+                            {orphaned.length > 0 && (
+                                <Alert variant="warning">
+                                    <AlertTriangle aria-hidden />
+                                    <AlertTitle>{t('mqttMaintenance.orphans_title', { count: orphaned.length })}</AlertTitle>
+                                    <AlertDescription className="text-muted-foreground">{t('mqttMaintenance.orphans_desc')}</AlertDescription>
+                                </Alert>
+                            )}
+                            <div className="overflow-hidden rounded-lg border bg-card">
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>{t('mqttClients.username')}</TableHead>
                                             <TableHead>{t('mqttMaintenance.roles')}</TableHead>
+                                            <TableHead>{t('mqttMaintenance.owner')}</TableHead>
                                             <TableHead>{t('mqttClients.status')}</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {(broker?.items ?? []).map((b) => (
+                                        {[...identities].sort((a, b) => Number(orphaned.includes(b)) - Number(orphaned.includes(a))).map((b) => (
                                             <TableRow key={b.username}>
                                                 <TableCell className="font-mono text-xs">{b.username}</TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">{b.roles.join(', ') || '—'}</TableCell>
-                                                <TableCell>
-                                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${b.disabled ? 'bg-muted text-muted-foreground' : 'bg-status-good/10 text-status-good'}`}>
-                                                        {b.disabled ? t('mqttClients.disabled') : t('mqttClients.active')}
-                                                    </span>
-                                                </TableCell>
+                                                <TableCell className="font-mono text-xs">{b.roles.join(', ') || <span className="text-muted-foreground">–</span>}</TableCell>
+                                                <TableCell>{orphaned.includes(b) ? <StatusBadge tone="warning">{t('mqttMaintenance.owner_unknown')}</StatusBadge> : owner(b)}</TableCell>
+                                                <TableCell><StatusBadge tone={b.disabled ? 'neutral' : 'good'}>{b.disabled ? t('mqttClients.disabled') : t('mqttClients.active')}</StatusBadge></TableCell>
                                             </TableRow>
                                         ))}
                                     </TableBody>
                                 </Table>
-                            </>
-                        )}
-                    </CardContent>
+                            </div>
+                        </div>
+                    </QueryState>
                 )}
-            </Card>
-        </div>
+            </Section>
+
+            <Dialog open={!!revealed} onOpenChange={(open) => { if (!open) setRevealed(null); }}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t('mqttMaintenance.password_title')}</DialogTitle>
+                        <DialogDescription>{t('mqttClients.show_desc')}</DialogDescription>
+                    </DialogHeader>
+                    <DetailList>
+                        <DetailItem label={t('mqttClients.username')}><code className="select-all font-mono">{revealed?.username}</code></DetailItem>
+                        <DetailItem label={t('mqttClients.password')}><code className="select-all font-mono">{revealed?.password}</code></DetailItem>
+                    </DetailList>
+                    <DialogFooter>
+                        <Button onClick={() => setRevealed(null)}>{t('mqttClients.saved_it')}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }

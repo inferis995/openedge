@@ -14,20 +14,21 @@ export function PeriodName({ p }: { p: Pick<PeriodTotal, 'period' | 'name'> }) {
 export function PeriodValue({ p, kind, unit, compact }: { p: PeriodTotal; kind?: ForecastKind; unit?: string; compact?: boolean }) {
     const { t, i18n } = useTranslation();
     const u = totalUnit(kind, unit);
-    const n = (x: number) => formatLiveValue(x, x >= 100 ? 0 : undefined);
+    const n = (x: number) => formatLiveValue(x, x >= 100 ? 0 : undefined, i18n.language);
     const end = new Date(p.end).toLocaleString(i18n.language, p.period === 'month'
         ? { day: 'numeric', month: 'short' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const facts = [
+        p.q10 !== p.q90 && t('forecast.period_between', { low: n(p.q10), high: n(p.q90) }),
+        t('forecast.period_so_far', { value: n(p.so_far) }),
+        !compact && t('forecast.period_until', { at: end }),
+    ].filter(Boolean).join(', ');
     return (
         <div className="min-w-0">
-            <div className="font-medium tabular-nums">
-                {n(p.q50)}{u && <span className="ml-1 text-xs font-normal text-muted-foreground">{u}</span>}
+            <div className="font-semibold">
+                {n(p.q50)}{u && <span className="ml-1 font-normal text-muted-foreground">{u}</span>}
+                {p.extrapolated && <span title={t('forecast.period_extrapolated_hint')} className="ml-1.5 text-xs font-normal text-muted-foreground">({t('forecast.period_extrapolated')})</span>}
             </div>
-            <div className="text-xs tabular-nums text-muted-foreground">
-                {p.q10 !== p.q90 && <>{n(p.q10)}–{n(p.q90)} · </>}
-                {t('forecast.period_so_far', { value: n(p.so_far) })}
-                {!compact && <> · {t('forecast.period_until', { at: end })}</>}
-                {p.extrapolated && <span title={t('forecast.period_extrapolated_hint')}> · {t('forecast.period_extrapolated')}</span>}
-            </div>
+            <div className="text-xs text-muted-foreground">{facts}</div>
         </div>
     );
 }
@@ -35,7 +36,7 @@ export function PeriodValue({ p, kind, unit, compact }: { p: PeriodTotal; kind?:
 /** A tag's totals, one row per period. */
 export function PeriodTotalsList({ periods, kind, unit }: { periods: PeriodTotal[]; kind?: ForecastKind; unit?: string }) {
     return (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y rounded-lg border">
             {periods.map(p => (
                 <li key={p.period + p.start} className="flex items-start justify-between gap-4 px-3 py-2 text-sm">
                     <span className="text-muted-foreground"><PeriodName p={p} /></span>

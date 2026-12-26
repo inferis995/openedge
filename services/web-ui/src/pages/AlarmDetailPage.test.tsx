@@ -41,9 +41,20 @@ describe('alarm detail', () => {
         wrap(<AlarmDetailPage />, '/alarms/42', '/alarms/:id');
         await screen.findByText('pressione_linea');
         expect(screen.getByText('9.50 bar')).toBeTruthy();
+        const trend = new URL(screen.getByRole('link', { name: 'Open in the trend' }).getAttribute('href') ?? '', 'http://x');
+        expect(trend.searchParams.get('pens')).toBe('13~c1.t');
+        expect(Date.parse(trend.searchParams.get('from') ?? '')).toBeLessThan(Date.parse(alarm.trigger_time));
         fireEvent.change(screen.getByLabelText('Comment (optional)'), { target: { value: 'valvola chiusa a mano' } });
         fireEvent.click(screen.getByRole('button', { name: /ack/i }));
         await waitFor(() => expect(ack).toHaveBeenCalledWith(42, 'valvola chiusa a mano'));
+    });
+
+    it('gives a power peak in kW, not in the unit of the counter it was read from', async () => {
+        await i18n.changeLanguage('en');
+        vi.spyOn(favoritesApi, 'list').mockResolvedValue([]);
+        vi.spyOn(alarmsApi, 'getAlarm').mockResolvedValue({ ...alarm, alarm_type: 'energy_peak', value_at_trigger: 70, unit: 'kWh' });
+        wrap(<AlarmDetailPage />, '/alarms/42', '/alarms/:id');
+        expect(await screen.findByText('70.00 kW')).toBeTruthy();
     });
 
     it('asks for the comment when the alarm requires one, and says so when refused', async () => {
@@ -73,7 +84,7 @@ describe('alarm detail', () => {
         wrap(<AlarmDetailPage />, '/alarms/42', '/alarms/:id');
         await screen.findByText('visto');
         expect(screen.queryByLabelText('Commento (facoltativo)')).toBeNull();
-        expect(screen.getByText('Riconosciuto da')).toBeTruthy();
+        expect(screen.getByText('Confermato da')).toBeTruthy();
     });
 
     it('says when the alarm is not there', async () => {

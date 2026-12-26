@@ -4,7 +4,9 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Lock, User as UserIcon, Loader2, Mail, Eye, EyeOff, ShieldCheck, KeyRound } from 'lucide-react';
+import { Field, FormError, PasswordInput } from '@/components/ui/field';
+import { ArrowLeft, Loader2 } from '@/components/icons';
+import { AuthFrame } from '@/components/auth/AuthFrame';
 import { useTranslation } from 'react-i18next';
 import { RecoveryCodes } from '@/components/auth/RecoveryCodes';
 import { homePath } from '@/lib/homePath';
@@ -17,7 +19,6 @@ const LoginPage = () => {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-    const [showPassword, setShowPassword] = useState(false);
     const [ssoWho, setSsoWho] = useState('');
     const [showSsoInput, setShowSsoInput] = useState(false);
     // A refused single sign-on comes back as /login#sso_error=<code>.
@@ -166,20 +167,10 @@ const LoginPage = () => {
 
     if (mfaStep || enroll || pendingLogin) {
         return (
-            <div className="flex min-h-dvh items-center justify-center bg-background p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-                <div className="w-full max-w-sm space-y-6 rounded-2xl border bg-card p-6 sm:p-8 shadow-xl">
-                    <div className="text-center">
-                        <div className="flex justify-center mb-4">
-                            <div className="h-14 w-14 rounded-2xl bg-muted flex items-center justify-center">
-                                <ShieldCheck className="h-7 w-7" />
-                            </div>
-                        </div>
-                        <h2 className="text-lg font-semibold">{pendingLogin ? t('mfa.enrolled_title') : enroll ? t('mfa.enroll_title') : t('login.mfa_title')}</h2>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            {pendingLogin ? t('mfa.enrolled_desc') : enroll ? t('mfa.enroll_desc') : useRecovery ? t('mfa.recovery_login_desc') : t('login.mfa_desc')}
-                        </p>
-                    </div>
-
+            <AuthFrame
+                title={pendingLogin ? t('mfa.enrolled_title') : enroll ? t('mfa.enroll_title') : t('login.mfa_title')}
+                description={pendingLogin ? t('mfa.enrolled_desc') : enroll ? t('mfa.enroll_desc') : useRecovery ? t('mfa.recovery_login_desc') : t('login.mfa_desc')}
+            >
                     {pendingLogin ? (
                         <div className="space-y-5">
                             <RecoveryCodes codes={pendingLogin.codes} />
@@ -193,17 +184,17 @@ const LoginPage = () => {
                             <div className="space-y-3">
                                 {enroll.qr_png && (
                                     <div className="flex justify-center">
-                                        <img src={enroll.qr_png} alt={t('profilePage.mfa_qr_alt')} className="h-44 w-44 rounded-lg border bg-white p-2" />
+                                        <img src={enroll.qr_png} alt={t('profilePage.mfa_qr_alt')} className="size-44 rounded-lg border bg-white p-2" />
                                     </div>
                                 )}
                                 <div className="grid gap-1">
-                                    <Label className="text-xs text-muted-foreground">{t('profilePage.mfa_manual_key')}</Label>
+                                    <Label>{t('profilePage.mfa_manual_key')}</Label>
                                     <code className="select-all break-all rounded-md bg-muted px-3 py-2 text-xs">{enroll.secret}</code>
                                 </div>
                             </div>
                         )}
                         <div className="grid gap-2">
-                            <Label htmlFor="mfa-code" className="text-xs text-muted-foreground font-medium">{useRecovery ? t('mfa.recovery_code') : t('login.mfa_code')}</Label>
+                            <Label htmlFor="mfa-code">{useRecovery ? t('mfa.recovery_code') : t('login.mfa_code')}</Label>
                             <Input
                                 id="mfa-code"
                                 ref={mfaInputRef}
@@ -215,172 +206,95 @@ const LoginPage = () => {
                                 onChange={e => setMfaCode(useRecovery
                                     ? e.target.value.toUpperCase().replace(/[^0-9A-F-]/g, '')
                                     : e.target.value.replace(/\D/g, ''))}
-                                className="h-12 text-center text-xl tracking-[0.3em] font-mono"
+                                className="h-12 text-center text-2xl font-semibold tracking-[0.2em]"
                                 autoComplete="one-time-code"
                             />
                         </div>
                         {error && (
-                            <p className="text-sm font-medium text-destructive text-center">{error}</p>
+                            <p role="alert" className="text-sm font-medium text-status-critical">{error}</p>
                         )}
                         <Button type="submit" className="w-full min-h-11" disabled={loading || !codeOk}>
-                            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : enroll ? t('mfa.enroll_confirm') : t('login.mfa_verify')}
+                            {loading ? <Loader2 size={18} className="animate-spin" /> : enroll ? t('mfa.enroll_confirm') : t('login.mfa_verify')}
                         </Button>
                         {!enroll && (
-                            <button type="button" onClick={() => { setUseRecovery(v => !v); setMfaCode(''); setError(''); setTimeout(() => mfaInputRef.current?.focus(), 50); }}
-                                className="w-full min-h-11 text-sm text-muted-foreground hover:text-foreground text-center">
+                            <Button type="button" variant="ghost" className="min-h-11 w-full"
+                                onClick={() => { setUseRecovery(v => !v); setMfaCode(''); setError(''); setTimeout(() => mfaInputRef.current?.focus(), 50); }}>
                                 {useRecovery ? t('mfa.use_app') : t('mfa.use_recovery')}
-                            </button>
+                            </Button>
                         )}
-                        <button type="button" onClick={resetMfa}
-                            className="w-full min-h-11 text-sm text-muted-foreground hover:text-foreground text-center transition-colors">
-                            ← {t('login.back_to_login')}
-                        </button>
+                        <Button type="button" variant="ghost" className="min-h-11 w-full text-muted-foreground" onClick={resetMfa}>
+                            <ArrowLeft size={16} /> {t('login.back_to_login')}
+                        </Button>
                     </form>
                     )}
-                </div>
-            </div>
+            </AuthFrame>
         );
     }
 
     return (
-        <div className="flex min-h-dvh items-center justify-center bg-background relative overflow-hidden p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {/* HexOS Honeycomb/Geometric background hint could go here, for now solid background */}
-            <div className="w-full max-w-md space-y-6 sm:space-y-8 rounded-2xl border bg-card p-6 sm:p-8 shadow-xl relative z-10">
-                <div className="text-center">
-                    <div className="flex justify-center mb-4">
-                        <img src="/avatar.png" alt="OpenEdge" className="h-20 w-20 rounded-2xl object-cover shadow-lg" />
-                    </div>
-                    <h1 className="text-xl font-semibold tracking-tight">{t('login.banner')}</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">{t('login.banner_sub')}</p>
+        <AuthFrame title={t('login.banner')} description={t('login.banner_sub')}>
+            <form className="space-y-5" onSubmit={handleSubmit}>
+                <div className="grid gap-1.5">
+                    <Label htmlFor="username">{t('login.username')}</Label>
+                    <Input
+                        id="username"
+                        type="text"
+                        required
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        className="h-11 text-base"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                    />
                 </div>
+                <Field label={t('login.password')} htmlFor="password" action={
+                    <Link to="/forgot-password" className="text-sm text-primary underline-offset-4 hover:underline">{t('login.forgot')}</Link>
+                }>
+                    <PasswordInput
+                        id="password"
+                        required
+                        autoComplete="current-password"
+                        className="h-11 text-base"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                    />
+                </Field>
 
-                <form className="mt-6 sm:mt-8 space-y-6" onSubmit={handleSubmit}>
-                    <div className="space-y-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="username" className="text-xs text-muted-foreground font-medium">{t('login.username')}</Label>
-                            <div className="relative">
-                                <UserIcon className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden />
-                                <Input
-                                    id="username"
-                                    type="text"
-                                    required
-                                    autoComplete="username"
-                                    autoCapitalize="none"
-                                    autoCorrect="off"
-                                    spellCheck={false}
-                                    className="pl-10 h-11 text-base md:text-sm"
-                                    placeholder="admin"
-                                    value={username}
-                                    onChange={(e) => setUsername(e.target.value)}
-                                />
-                            </div>
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="password" className="text-xs text-muted-foreground font-medium">{t('login.password')}</Label>
-                            <div className="relative">
-                                <Lock className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden />
-                                <Input
-                                    id="password"
-                                    type={showPassword ? 'text' : 'password'}
-                                    required
-                                    autoComplete="current-password"
-                                    className="pl-10 pr-12 h-11 text-base md:text-sm"
-                                    placeholder="••••••••"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword(v => !v)}
-                                    className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-                                    aria-label={showPassword ? t('mobile.login.hide_password') : t('mobile.login.show_password')}
-                                    aria-pressed={showPassword}
-                                >
-                                    {showPassword
-                                        ? <EyeOff className="h-4 w-4" />
-                                        : <Eye className="h-4 w-4" />}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                <FormError className="animate-shake">{error}</FormError>
 
-                    {error && (
-                        <div className="text-xs font-medium text-destructive text-center flex items-center justify-center gap-2 animate-shake">
-                            <div className="w-1.5 h-1.5 rounded-full bg-destructive" />
-                            {error}
-                        </div>
-                    )}
+                <Button type="submit" className="min-h-11 w-full text-base" disabled={loading}>
+                    {loading ? <Loader2 size={18} className="animate-spin" aria-label={t('login.sign_in')} /> : t('login.sign_in')}
+                </Button>
 
-                    <Button
-                        type="submit"
-                        className="w-full min-h-11 flex items-center justify-center gap-2"
-                        disabled={loading}
-                    >
-                        {loading ? (
-                            <Loader2 className="h-4 w-4 animate-spin-slow text-primary-foreground" />
-                        ) : (
-                            <>
-                                <span>{t('login.sign_in')}</span>
-
-                            </>
-                        )}
-                    </Button>
-                    <div className="text-center">
-                        <Link to="/forgot-password" className="inline-flex min-h-11 items-center px-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
-                            {t('login.forgot')}
-                        </Link>
-                    </div>
-
-                    {/* SSO / Enterprise Login */}
-                    <div className="relative">
-                        <div className="absolute inset-0 flex items-center">
-                            <div className="w-full border-t border-border" />
-                        </div>
-                        <div className="relative flex justify-center text-xs">
-                            <span className="bg-card px-2 text-muted-foreground font-bold">{t('login.sso_divider')}</span>
-                        </div>
-                    </div>
-
-                    {ssoError && (
-                        <p role="alert" className="text-xs font-medium text-destructive text-center">
-                            {t(`oidc.error.${ssoError}`, { defaultValue: t('oidc.error.sso_failed') })}
-                        </p>
-                    )}
-
+                {/* Single sign-on: the organization's identity provider. */}
+                <div className="space-y-3 border-t pt-5">
+                    <FormError>{ssoError && t(`oidc.error.${ssoError}`, { defaultValue: t('oidc.error.sso_failed') })}</FormError>
                     {showSsoInput && (
-                        <div className="space-y-2">
-                            <Label htmlFor="sso-who" className="text-xs text-muted-foreground font-medium">{t('oidc.login_who')}</Label>
-                            <div className="relative">
-                                <Mail className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden />
-                                <Input
-                                    id="sso-who"
-                                    type="text"
-                                    autoComplete="email"
-                                    autoCapitalize="none"
-                                    spellCheck={false}
-                                    placeholder={t('oidc.login_who_placeholder')}
-                                    className="pl-10 h-11 text-base md:text-sm"
-                                    value={ssoWho}
-                                    onChange={(e) => setSsoWho(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSSOLogin(); } }}
-                                    autoFocus
-                                />
-                            </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="sso-who">{t('oidc.login_who')}</Label>
+                            <Input
+                                id="sso-who"
+                                type="text"
+                                autoComplete="email"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                placeholder={t('oidc.login_who_placeholder')}
+                                className="h-11 text-base"
+                                value={ssoWho}
+                                onChange={(e) => setSsoWho(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSSOLogin(); } }}
+                                autoFocus
+                            />
                         </div>
                     )}
-
-                    <Button
-                        type="button"
-                        variant="outline"
-                        className="flex w-full min-h-11 items-center justify-center gap-2 text-sm"
-                        onClick={handleSSOLogin}
-                    >
-                        <KeyRound className="h-4 w-4" aria-hidden />
+                    <Button type="button" variant="outline" className="min-h-11 w-full" onClick={handleSSOLogin}>
                         {showSsoInput ? t('oidc.login_continue') : t('oidc.login_button')}
                     </Button>
-                </form>
-            </div>
-        </div>
+                </div>
+            </form>
+        </AuthFrame>
     );
 };
 

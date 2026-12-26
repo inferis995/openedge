@@ -508,6 +508,12 @@ func (s *Store) Delete(ctx context.Context, org int, id int64) error {
 	if _, err := s.Get(ctx, org, id); err != nil {
 		return err
 	}
+	// Its queue first, on its own: a batch being sent holds those rows and
+	// then writes the destination's status. Deleting the destination while
+	// waiting for them would block the sender, and one of the two would fail.
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM siem_queue WHERE destination_id = $1`, id); err != nil {
+		return err
+	}
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM siem_destinations WHERE id = $1`, id)
 	return err
 }

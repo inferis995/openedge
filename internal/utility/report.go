@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
@@ -84,11 +86,11 @@ func renderPV(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 	if err != nil {
 		return reports.Block{}, err
 	}
-	total, err := plant.Performance(ctx, env.DB, env.From, env.To)
-	if err != nil {
-		return reports.Block{}, err
+	h := history.New(env.DB)
+	if !env.Now.IsZero() {
+		h = history.NewAt(env.DB, func() time.Time { return env.Now })
 	}
-	days, err := plant.Days(ctx, env.DB, env.From, env.To, env.Zone)
+	total, days, err := plant.ByDay(ctx, h, env.From, env.To, env.Zone)
 	if err != nil {
 		return reports.Block{}, err
 	}
@@ -96,30 +98,65 @@ func renderPV(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 	return reports.Block{Title: plant.Name, Tiles: tiles, Tables: tables}, nil
 }
 
-// PVBlock lays the figures out as the report draws them.
+// PVBlock lays the figures out as the report draws them: a dash is what is not
+// known, and a figure made of less than its period says so.
 func PVBlock(word func(it, en string) string, lang string, t *PVPerformance, days []PlantDay) ([]reports.TileValue, []reports.Table) {
-	tile := func(it, en string, v float64, dec int, unit string) reports.TileValue {
-		x := v
-		return reports.TileValue{Label: word(it, en), Value: reports.FormatNumber(v, dec, lang), Num: &x, Unit: unit, Decimals: dec}
+	tile := func(it, en string, v *float64, dec int, unit string, cover *float64) reports.TileValue {
+		c := cell(v, dec, lang)
+		x := reports.TileValue{Label: word(it, en), Value: c.Text, Num: c.Num, Unit: unit, Decimals: dec}
+		if v != nil && cover != nil && reports.Partial(*cover) {
+			x.Note = reports.PartialText(*cover, lang)
+		}
+		return x
 	}
 	tiles := []reports.TileValue{
-		tile("Energia prodotta", "Energy produced", t.EnergyKWh, 1, "kWh"),
-		tile("Irraggiamento", "Irradiation", t.IrradiationKWhM2, 2, "kWh/m²"),
-		tile("Produzione specifica", "Specific yield", t.FinalYieldKWhKWp, 2, "kWh/kWp"),
-		tile("Performance Ratio", "Performance Ratio", 100*t.PerformanceRatio, 1, "%"),
-		tile("Disponibilità", "Availability", t.AvailabilityPct, 1, "%"),
-		tile("Energia immessa", "Energy exported", t.ExportKWh, 1, "kWh"),
-	}
-	num := func(v float64, dec int) reports.Cell {
-		x := v
-		return reports.Cell{Text: reports.FormatNumber(v, dec, lang), Num: &x}
+		tile("Energia prodotta", "Energy produced", t.EnergyKWh, 1, "kWh", t.EnergyCoverage),
+		tile("Irraggiamento", "Irradiation", t.IrradiationKWhM2, 2, "kWh/m²", t.IrradiationCoverage),
+		tile("Produzione specifica", "Specific yield", t.FinalYieldKWhKWp, 2, "kWh/kWp", t.EnergyCoverage),
+		tile("Performance Ratio", "Performance Ratio", percent(t.PerformanceRatio), 1, "%", t.Coverage),
+		tile("Disponibilità", "Availability", t.AvailabilityPct, 1, "%", t.IrradiationCoverage),
+		tile("Energia immessa", "Energy exported", t.ExportKWh, 1, "kWh", t.ExportCoverage),
 	}
 	tbl := reports.Table{Caption: word("Giorno per giorno", "Day by day"),
 		Columns: []string{word("Giorno", "Day"), "kWh", "kWh/m²", "kWh/kWp", "PR %", word("Disponibilità %", "Availability %")}}
+	whole := true
 	for i := range days {
 		d := &days[i]
-		tbl.Rows = append(tbl.Rows, []reports.Cell{{Text: d.Day}, num(d.EnergyKWh, 1), num(d.IrradiationKWhM2, 2),
-			num(d.FinalYieldKWhKWp, 2), num(100*d.PerformanceRatio, 1), num(d.AvailabilityPct, 1)})
+		tbl.Rows = append(tbl.Rows, []reports.Cell{{Text: d.Day}, cell(d.EnergyKWh, 1, lang), cell(d.IrradiationKWhM2, 2, lang),
+			cell(d.FinalYieldKWhKWp, 2, lang), cell(percent(d.PerformanceRatio), 1, lang), cell(d.AvailabilityPct, 1, lang)})
+		whole = whole && (d.least() == nil || *d.least() >= 1)
+	}
+	if !whole {
+		tbl.Columns = append(tbl.Columns, word("Dati %", "Data %"))
+		for i := range days {
+			tbl.Rows[i] = append(tbl.Rows[i], cell(percent(days[i].least()), 1, lang))
+		}
+		tbl.Notes = []string{word("Dati %: la parte del giorno in cui energia e irraggiamento sono noti entrambi; il Performance Ratio è calcolato su quella.",
+			"Data %: the part of the day in which the energy and the irradiance are both known; the Performance Ratio is worked out over it.")}
 	}
 	return tiles, []reports.Table{tbl}
+}
+
+// least is the coverage of the figures of a day: that of the performance
+// ratio, or of the energy alone.
+func (p *PVPerformance) least() *float64 {
+	if p.Coverage != nil {
+		return p.Coverage
+	}
+	return p.EnergyCoverage
+}
+
+func percent(v *float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	x := 100 * *v
+	return &x
+}
+
+func cell(v *float64, dec int, lang string) reports.Cell {
+	if v == nil {
+		return reports.Cell{Text: "–"}
+	}
+	return reports.Cell{Text: reports.FormatNumber(*v, dec, lang), Num: v, Decimals: dec}
 }

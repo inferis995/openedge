@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Pencil, SlidersHorizontal } from 'lucide-react';
 import { customFieldsApi, type CustomEntity } from '@/api/customFields';
 import { Button } from '@/components/ui/button';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { bySection, canEdit, fieldLabel, lockedIn } from '@/lib/customFields';
 import { cn } from '@/lib/utils';
@@ -15,12 +15,12 @@ import { customValuesKey } from '@/hooks/useCustomFields';
 
 /**
  * The custom fields of one record on its page: the values, grouped in their
- * sections, and — for whoever may change one of them — an edit that saves
+ * sections, and, for whoever may change one of them, an edit that saves
  * them on their own (PUT /api/custom-fields/values). Nothing is drawn when
  * the organization has no fields for the entity, except to an
  * administrator, who is told where to add them.
  */
-export function CustomFieldsCard({ entity, id, title, className, onSaved, compact }: {
+export function CustomFieldsCard({ entity, id, title, className, onSaved, compact, plain }: {
     entity: CustomEntity;
     id: number;
     title?: string;
@@ -29,6 +29,8 @@ export function CustomFieldsCard({ entity, id, title, className, onSaved, compac
     onSaved?: () => void;
     /** The operator panel and the phone: one column, larger controls. */
     compact?: boolean;
+    /** Inside a sheet that already has its frame: a part of it, with no border of its own. */
+    plain?: boolean;
 }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
@@ -55,15 +57,12 @@ export function CustomFieldsCard({ entity, id, title, className, onSaved, compac
     if (!cf.has) {
         if (cf.role !== 'admin' || compact) return null;
         return (
-            <section className={cn('rounded-lg border border-dashed p-4 text-sm text-muted-foreground', className)}>
-                <span className="inline-flex items-center gap-2">
-                    <SlidersHorizontal className="size-4" aria-hidden />
-                    {t('customFields.card_none')}{' '}
-                    <Link to={`/settings/modules/custom-fields?entity=${entity}`} className="font-medium text-foreground underline underline-offset-4">
-                        {t('customFields.card_add')}
-                    </Link>
-                </span>
-            </section>
+            <p className={cn('text-sm text-muted-foreground', plain ? 'border-t pt-4' : 'rounded-lg border bg-card p-4', className)}>
+                {t('customFields.card_none')}{' '}
+                <Link to={`/settings/modules/custom-fields?entity=${entity}`} className="text-primary underline-offset-2 hover:underline">
+                    {t('customFields.card_add')}
+                </Link>
+            </p>
         );
     }
     const values = data?.custom ?? {};
@@ -81,15 +80,16 @@ export function CustomFieldsCard({ entity, id, title, className, onSaved, compac
         }
         save.mutate(p);
     };
+    const Heading = plain ? 'h3' : 'h2';
     return (
-        <section className={cn('rounded-lg border bg-card', className)} aria-labelledby={`cf-card-${entity}-${id}`} data-testid="custom-fields-card">
-            <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
-                <h2 id={`cf-card-${entity}-${id}`} className="font-semibold">{title ?? t('customFields.card_title')}</h2>
+        <section className={cn(plain ? 'border-t pt-4' : 'rounded-lg border bg-card', className)} aria-labelledby={`cf-card-${entity}-${id}`} data-testid="custom-fields-card">
+            <header className={cn('flex min-h-8 flex-wrap items-center justify-between gap-2', plain ? 'mb-2' : 'border-b px-4 py-3')}>
+                <Heading id={`cf-card-${entity}-${id}`} className={plain ? 'text-sm font-semibold' : 'text-base font-semibold leading-snug'}>{title ?? t('customFields.card_title')}</Heading>
                 {editable && !editing && (
-                    <Button variant="outline" size="sm" className="gap-1" onClick={startEdit}><Pencil className="size-3.5" aria-hidden /> {t('common.edit')}</Button>
+                    <Button variant="outline" size={compact ? 'default' : 'sm'} onClick={startEdit}>{t('common.edit')}</Button>
                 )}
             </header>
-            <div className="p-4">
+            <div className={plain ? undefined : 'p-4'}>
                 {editing ? (
                     <div className="space-y-4">
                         <CustomFieldsForm {...cf.formProps} idPrefix={`cf-${entity}-${id}`} columns={compact ? 1 : 2} disabled={save.isPending} />
@@ -101,18 +101,15 @@ export function CustomFieldsCard({ entity, id, title, className, onSaved, compac
                 ) : (
                     <div className="space-y-4">
                         {bySection(cf.defs).map(([section, list]) => (
-                            <div key={section || '_'} className="space-y-2">
-                                {section && <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{section}</h3>}
-                                <dl className={cn('grid gap-x-6 gap-y-3', !compact && 'sm:grid-cols-2 lg:grid-cols-3')}>
+                            <div key={section || '_'}>
+                                {section && <p className="border-b pb-1.5 text-sm font-medium">{section}</p>}
+                                <DetailList columns={compact ? 1 : 2}>
                                     {list.map((d) => (
-                                        <div key={d.key} className="min-w-0">
-                                            <dt className="text-xs text-muted-foreground">{fieldLabel(d, cf.lang)}</dt>
-                                            <dd className={cn('mt-0.5 min-w-0 break-words', compact ? 'text-base' : 'text-sm')}>
-                                                <CustomFieldValue def={d} value={values[d.key]} lang={cf.lang} />
-                                            </dd>
-                                        </div>
+                                        <DetailItem key={d.key} label={fieldLabel(d, cf.lang)}>
+                                            <CustomFieldValue def={d} value={values[d.key]} lang={cf.lang} />
+                                        </DetailItem>
                                     ))}
-                                </dl>
+                                </DetailList>
                             </div>
                         ))}
                     </div>

@@ -658,7 +658,7 @@ func (st *Store) writeAutomationRule(ctx context.Context, e *Equipment, r *Rule,
 	}
 	timing := Timing(ri.ForS)
 	actions, _ := json.Marshal([]calc.Action{{Type: calc.ActionFDD}})
-	name := truncate(fmt.Sprintf("FDD · %s · %s", e.Name, r.NameIt), 200)
+	name := truncate(fmt.Sprintf("FDD, %s: %s", e.Name, r.NameIt), 200)
 	tmpl := fmt.Sprintf("%s%d:%s", RuleTemplatePrefix, e.ID, r.Key)
 	desc := truncate(r.DescIt, 2000)
 	if id != nil {

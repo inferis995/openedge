@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download, Flame, History, Plus } from 'lucide-react';
-import { riskApi, type HeatCell, type Risk, type Scales } from '@/api/otIdsRisk';
+import { Download, Flame, Plus, X } from '@/components/icons';
+import { otApi } from '@/api/otAssets';
+import { riskApi, type Risk } from '@/api/otIdsRisk';
 import { Button } from '@/components/ui/button';
+import { DataTablePagination } from '@/components/ui/data-table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
+import { FilterChip, SearchInput, Segmented, Toolbar } from '@/components/ui/filters';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -14,17 +16,33 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import { OrgPicker } from '@/components/assessment/common';
+import { MatrixLegend, RiskMatrix, RiskScore, type PickedCell } from '@/components/ot/risk/RiskMatrix';
+import { ReviewsTab } from '@/components/ot/risk/ReviewsTab';
+import { ZoneLevels } from '@/components/ot/risk/ZoneLevels';
 import { RiskDialog } from '@/components/ot/RiskDialog';
+import { usePagination } from '@/hooks/useDataTable';
 import { useOtOrg } from '@/hooks/useOtOrg';
-import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { showApiError } from '@/lib/api-error-handler';
 import { download } from '@/lib/otAssets';
-import { bandTone, HEAT_CLASS, level4 } from '@/lib/otIdsRisk';
 import { cn } from '@/lib/utils';
 
+/** What the register waits for: a colour only where a person has to decide. */
+function RiskState({ r }: { r: Risk }) {
+    const { t } = useTranslation();
+    if (r.acceptance_valid) return <span>{t('otrisk.st.accepted')}</span>;
+    if (r.status === 'accepted') return <StatusBadge tone="warning">{t('otrisk.st.lapsed')}</StatusBadge>;
+    if (r.needs_decision) return <StatusBadge tone="warning">{t('otrisk.st.decide')}</StatusBadge>;
+    return <span className="text-muted-foreground">{t('otrisk.st.assessed')}</span>;
+}
+
+const inCell = (r: Risk, c: PickedCell) => (c.view === 'inherent' ? r.likelihood === c.likelihood && r.result.impact === c.impact
+    : r.result.residual_likelihood === c.likelihood && r.result.residual_impact === c.impact);
+
 /**
- * Sicurezza OT › Analisi del rischio (IEC 62443-3-2): the register of the
- * zones' and conduits' risks, the heat map with the SL-T each zone's risks
- * call for, the trend over the reviews.
+ * Sicurezza OT › Analisi del rischio (IEC 62443-3-2): the matrix of the
+ * zones' and conduits' risks before and after the countermeasures, whose
+ * cells filter the register under it; the SL-T each zone's risks call for;
+ * the reviews.
  */
 export default function OtRiskPage() {
     const { t, i18n } = useTranslation();
@@ -33,185 +51,142 @@ export default function OtRiskPage() {
     const lang = i18n.language.startsWith('en') ? 'en' : 'it';
     const [editing, setEditing] = useState<Risk | 'new' | null>(null);
     const [q, setQ] = useState('');
+    const [cell, setCell] = useState<PickedCell | null>(null);
+    const [undecided, setUndecided] = useState(false);
+    const [view, setView] = useState<PickedCell['view']>('residual');
     const list = useQuery({ queryKey: ['otrisk', 'list', org], queryFn: () => riskApi.list(org as number), enabled: !!org });
     const scales = useQuery({ queryKey: ['otrisk', 'scales', org], queryFn: () => riskApi.settings(org as number), enabled: !!org });
     const threats = useQuery({ queryKey: ['otrisk', 'threats', org], queryFn: () => riskApi.threats(org as number), enabled: !!org });
+    const heat = useQuery({ queryKey: ['otrisk', 'heat', org], queryFn: () => riskApi.heatmap(org as number), enabled: !!org });
+    const conduits = useQuery({ queryKey: ['ota', 'conduits', org], queryFn: () => otApi.conduits(org as number), enabled: !!org });
     const refresh = () => void qc.invalidateQueries({ queryKey: ['otrisk'] });
+    const all = useMemo(() => list.data?.risks ?? [], [list.data]);
+    const rows = useMemo(() => all.filter((r) => (!cell || inCell(r, cell)) && (!undecided || r.needs_decision)
+        && (!q || `${r.number} ${r.title} ${r.zone_name} ${r.conduit_name}`.toLowerCase().includes(q.toLowerCase()))), [all, cell, undecided, q]);
+    const page = usePagination(rows, 25);
     if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
     const sum = list.data?.summary;
     const sc = scales.data;
-    const rows = (list.data?.risks ?? []).filter((r) => !q || `${r.number} ${r.title} ${r.zone_name} ${r.conduit_name}`.toLowerCase().includes(q.toLowerCase()));
+    const filtered = !!q || !!cell || undecided;
+    const clear = () => { setQ(''); setCell(null); setUndecided(false); };
     const getReport = async (format: 'pdf' | 'xlsx', l: string) => {
         try { download(await riskApi.report(org, l, format), `ot-risk-${l}.${format}`); } catch (e) { showApiError(e, t('otrisk.report_failed')); }
     };
+    // A conduit often has no name of its own: the two zones it joins say which it is.
+    const where = (r: Risk) => {
+        if (!r.conduit_id) return r.zone_name;
+        const c = (conduits.data ?? []).find((x) => x.id === r.conduit_id);
+        return t('otrisk.conduit_of', { name: r.conduit_name || (c ? t('otrisk.between', { a: c.zone_a_name, b: c.zone_b_name }) : `#${r.conduit_id}`) });
+    };
+    // Without the scales there is no form to fill: say so instead of a button that does nothing.
+    const error = (list.data ? undefined : list.error) ?? (sc ? undefined : scales.error);
     return (
-        <div className="space-y-4">
-            <PageHeader title={t('otrisk.title')} icon={Flame} description={t('otrisk.help')} secondaryActions={<>
+        <div className="space-y-6">
+            <PageHeader title={t('otrisk.title')} description={t('otrisk.help')} secondaryActions={<>
                 <OrgPicker />
                 <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Download className="mr-1 size-4" aria-hidden />{t('otrisk.report')}</Button></DropdownMenuTrigger>
+                    <DropdownMenuTrigger asChild><Button variant="outline"><Download className="size-4" aria-hidden />{t('otrisk.report')}</Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => void getReport('pdf', lang)}>PDF</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void getReport('xlsx', lang)}>Excel</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void getReport('pdf', lang === 'it' ? 'en' : 'it')}>PDF ({lang === 'it' ? 'English' : 'italiano'})</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void getReport('pdf', lang)}>PDF</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void getReport('pdf', lang === 'it' ? 'en' : 'it')}>{t('otrisk.report_other')}</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void getReport('xlsx', lang)}>Excel</DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
-                {writer && <Button size="sm" onClick={() => setEditing('new')}><Plus className="mr-1 size-4" aria-hidden />{t('otrisk.new')}</Button>}
-            </>} />
-            <KpiGrid>
-                <KpiTile label={t('otrisk.kpi.risks')} value={sum?.risks ?? '—'} />
-                <KpiTile label={t('otrisk.kpi.high')} value={sum ? (sum.inherent_bands.high ?? 0) + (sum.inherent_bands.critical ?? 0) : '—'} help={t('otrisk.kpi.high_help')} />
-                <KpiTile label={t('otrisk.kpi.above')} value={sum?.above_tolerable ?? '—'} tone={sum?.above_tolerable ? 'warning' : 'good'} help={t('otrisk.kpi.above_help', { n: sc?.tolerable ?? '' })} />
-                <KpiTile label={t('otrisk.kpi.decision')} value={sum?.needs_decision ?? '—'} tone={sum?.needs_decision ? 'critical' : undefined} help={t('otrisk.kpi.decision_help')} />
-                <KpiTile label={t('otrisk.kpi.accepted')} value={sum?.accepted ?? '—'} />
-            </KpiGrid>
-            <Tabs defaultValue="register">
-                <TabsList>
-                    <TabsTrigger value="register">{t('otrisk.tab.register')}</TabsTrigger>
-                    <TabsTrigger value="heatmap">{t('otrisk.tab.heatmap')}</TabsTrigger>
-                    <TabsTrigger value="trend">{t('otrisk.tab.trend')}</TabsTrigger>
-                </TabsList>
-                <TabsContent value="register" className="space-y-3">
-                    <Input className="h-8 w-64" placeholder={t('otrisk.search')} aria-label={t('otrisk.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-                    <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
-                        {rows.length === 0 ? <EmptyState icon={Flame} title={t('otrisk.empty')} description={t('otrisk.empty_help')}
-                            action={writer ? <Button size="sm" onClick={() => setEditing('new')}>{t('otrisk.new')}</Button> : undefined} /> : (
-                            <div className="overflow-x-auto rounded-md border"><Table>
-                                <TableHeader><TableRow><TableHead>N.</TableHead><TableHead>{t('otrisk.where')}</TableHead><TableHead>{t('otrisk.title_label')}</TableHead>
-                                    <TableHead className="text-center">P × I</TableHead><TableHead>{t('otrisk.inherent')}</TableHead><TableHead>{t('otrisk.residual')}</TableHead>
-                                    <TableHead>{t('otrisk.treatment')}</TableHead><TableHead>{t('otrisk.state')}</TableHead></TableRow></TableHeader>
-                                <TableBody>{rows.map((r) => (
-                                    <TableRow key={r.id} className="cursor-pointer" onClick={() => setEditing(r)}>
-                                        <TableCell className="font-mono text-xs">{r.number}</TableCell>
-                                        <TableCell className="text-xs">{r.zone_name || r.conduit_name}{r.conduit_id && <span className="ml-1 text-muted-foreground">({t('otrisk.conduit')})</span>}</TableCell>
-                                        <TableCell className="max-w-md text-sm">{r.title}{r.threat_key && <span className="ml-1 text-xs text-muted-foreground">{r.threat_key}</span>}</TableCell>
-                                        <TableCell className="text-center tabular-nums text-xs">{r.likelihood} × {r.result.impact}</TableCell>
-                                        <TableCell><StatusBadge tone={bandTone(sc ? level4(sc, r.result.inherent) : r.result.inherent_band)}>{r.result.inherent}</StatusBadge></TableCell>
-                                        <TableCell><StatusBadge tone={bandTone(sc ? level4(sc, r.result.residual) : r.result.residual_band)}>{r.result.residual}</StatusBadge></TableCell>
-                                        <TableCell className="text-xs">{r.treatment ? t(`otrisk.tr.${r.treatment}`) : '—'}{r.actions.length > 0 && <span className="ml-1 text-muted-foreground">· {t('otrisk.n_actions', { count: r.actions.length })}</span>}</TableCell>
-                                        <TableCell>{r.acceptance_valid ? <StatusBadge tone="good">{t('otrisk.st.accepted')}</StatusBadge>
-                                            : r.status === 'accepted' ? <StatusBadge tone="warning">{t('otrisk.st.lapsed')}</StatusBadge>
-                                                : r.needs_decision ? <StatusBadge tone="critical">{t('otrisk.st.decide')}</StatusBadge>
-                                                    : <StatusBadge tone="neutral">{t('otrisk.st.assessed')}</StatusBadge>}</TableCell>
-                                    </TableRow>
-                                ))}</TableBody>
-                            </Table></div>
+            </>} actions={writer && <Button disabled={!sc} onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden />{t('otrisk.new')}</Button>} />
+            <QueryState isLoading={list.isLoading || scales.isLoading} error={error} onRetry={() => { void list.refetch(); void scales.refetch(); }}>
+                {all.length > 0 && (
+                    <KpiGrid className="md:grid-cols-5 xl:grid-cols-5 max-md:*:last:col-span-2">
+                        <KpiTile label={t('otrisk.kpi.decision')} value={sum?.needs_decision ?? '–'} tone={sum?.needs_decision ? 'warning' : undefined} help={t('otrisk.kpi.decision_help')} />
+                        <KpiTile label={t('otrisk.kpi.above')} value={sum?.above_tolerable ?? '–'} help={t('otrisk.kpi.above_help', { n: sc?.tolerable ?? '' })} />
+                        <KpiTile label={t('otrisk.kpi.high')} value={sum ? (sum.inherent_bands.high ?? 0) + (sum.inherent_bands.critical ?? 0) : '–'} help={t('otrisk.kpi.high_help')} />
+                        <KpiTile label={t('otrisk.kpi.accepted')} value={sum?.accepted ?? '–'} />
+                        <KpiTile label={t('otrisk.kpi.risks')} value={sum?.risks ?? '–'} />
+                    </KpiGrid>
+                )}
+                <Tabs defaultValue="register">
+                    <TabsList>
+                        <TabsTrigger value="register">{t('otrisk.tab.register')}</TabsTrigger>
+                        <TabsTrigger value="levels">{t('otrisk.tab.levels')}</TabsTrigger>
+                        <TabsTrigger value="trend">{t('otrisk.tab.trend')}</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="register" className="space-y-4">
+                        {all.length === 0 ? (
+                            <div className="rounded-lg border bg-card"><EmptyState icon={Flame} title={t('otrisk.empty')} description={t('otrisk.empty_help')}
+                                action={writer ? <Button variant="outline" onClick={() => setEditing('new')}>{t('otrisk.new')}</Button> : undefined} /></div>
+                        ) : (
+                            <>
+                                {sc && (
+                                    <section aria-label={t('otrisk.matrix')} className="space-y-4 rounded-lg border bg-card p-4">
+                                        <Segmented className="md:hidden" value={view} onValueChange={setView} label={t('otrisk.matrix')} options={[
+                                            { value: 'residual', label: t('otrisk.after') }, { value: 'inherent', label: t('otrisk.before') }]} />
+                                        <QueryState isLoading={heat.isLoading} error={heat.data ? undefined : heat.error} onRetry={() => void heat.refetch()}>
+                                            {heat.data && <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 md:grid-cols-2">
+                                                <RiskMatrix view="inherent" cells={heat.data.inherent} scales={sc} title={t('otrisk.inherent_title')} picked={cell} onPick={setCell} className={cn(view !== 'inherent' && 'max-md:hidden')} />
+                                                <RiskMatrix view="residual" cells={heat.data.residual} scales={sc} title={t('otrisk.residual_title')} picked={cell} onPick={setCell} className={cn(view !== 'residual' && 'max-md:hidden')} />
+                                            </div>}
+                                        </QueryState>
+                                        <MatrixLegend scales={sc} className="border-t pt-3" />
+                                    </section>
+                                )}
+                                <Toolbar>
+                                    <SearchInput value={q} onValueChange={setQ} placeholder={t('otrisk.search')} />
+                                    <FilterChip pressed={undecided} onPressedChange={setUndecided} count={all.filter((r) => r.needs_decision).length}>{t('otrisk.st.decide')}</FilterChip>
+                                    {cell && <Button variant="outline" onClick={() => setCell(null)} aria-label={t('otrisk.clear_cell')} title={t('otrisk.clear_cell')}>
+                                        {t(cell.view === 'inherent' ? 'otrisk.in_cell_before' : 'otrisk.in_cell_after', { l: cell.likelihood, i: cell.impact })}<X className="size-4" aria-hidden /></Button>}
+                                </Toolbar>
+                                {rows.length === 0 ? (
+                                    <div className="rounded-lg border bg-card"><EmptyState icon={Flame} title={t('empty.no_match')}
+                                        action={filtered ? <Button variant="outline" onClick={clear}>{t('tagsPage.clear_filters')}</Button> : undefined} /></div>
+                                ) : (
+                                    <>
+                                        <ul className="divide-y rounded-lg border bg-card sm:hidden">{page.visible.map((r) => (
+                                            <li key={r.id}>
+                                                <button type="button" className="block w-full px-4 py-3 text-left" onClick={() => setEditing(r)}>
+                                                    <span className="block font-medium">{r.title}</span>
+                                                    <span className="block text-xs text-muted-foreground">{r.number}, {where(r)}</span>
+                                                    <span className="mt-1.5 flex items-center justify-between gap-3 text-sm">
+                                                        {sc && <span className="inline-flex items-center gap-2"><span className="text-muted-foreground">{t('otrisk.residual_short')}</span><RiskScore score={r.result.residual} scales={sc} /></span>}
+                                                        <RiskState r={r} />
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        ))}</ul>
+                                        <div className="overflow-hidden rounded-lg border bg-card max-sm:hidden"><Table>
+                                            <TableHeader><TableRow>
+                                                <TableHead>{t('otrisk.number')}</TableHead><TableHead>{t('otrisk.risk')}</TableHead>
+                                                <TableHead>{t('otrisk.inherent')}</TableHead><TableHead>{t('otrisk.residual')}</TableHead>
+                                                <TableHead>{t('otrisk.treatment')}</TableHead><TableHead>{t('otrisk.owner')}</TableHead><TableHead>{t('otrisk.state')}</TableHead>
+                                            </TableRow></TableHeader>
+                                            <TableBody>{page.visible.map((r) => (
+                                                <TableRow key={r.id} className="cursor-pointer" onClick={() => setEditing(r)}>
+                                                    <TableCell className="whitespace-nowrap text-muted-foreground">{r.number}</TableCell>
+                                                    <TableCell><div>
+                                                        <button type="button" className="text-left font-medium hover:underline">{r.title}</button>
+                                                        <span className="block text-xs text-muted-foreground">{where(r)}</span>
+                                                    </div></TableCell>
+                                                    <TableCell>{sc && <RiskScore score={r.result.inherent} scales={sc} />}</TableCell>
+                                                    <TableCell>{sc && <RiskScore score={r.result.residual} scales={sc} />}</TableCell>
+                                                    <TableCell><div>{r.treatment ? t(`otrisk.tr.${r.treatment}`) : <span className="text-muted-foreground">–</span>}
+                                                        {r.actions.length > 0 && <span className="block text-xs text-muted-foreground">{t('otrisk.n_actions', { count: r.actions.length })}</span>}</div></TableCell>
+                                                    <TableCell>{r.owner_name || <span className="text-muted-foreground">–</span>}</TableCell>
+                                                    <TableCell><RiskState r={r} /></TableCell>
+                                                </TableRow>
+                                            ))}</TableBody>
+                                        </Table></div>
+                                        <DataTablePagination {...page} />
+                                    </>
+                                )}
+                            </>
                         )}
-                    </QueryState>
-                </TabsContent>
-                <TabsContent value="heatmap">{sc && <HeatMapTab org={org} scales={sc} writer={writer} lang={lang} />}</TabsContent>
-                <TabsContent value="trend"><TrendTab org={org} writer={writer} /></TabsContent>
-            </Tabs>
+                    </TabsContent>
+                    <TabsContent value="levels"><ZoneLevels org={org} writer={writer} lang={lang} /></TabsContent>
+                    <TabsContent value="trend"><ReviewsTab org={org} writer={writer} /></TabsContent>
+                </Tabs>
+            </QueryState>
             {editing && sc && (
                 <RiskDialog org={org} risk={editing === 'new' ? null : editing} scales={sc} threats={threats.data ?? []} writer={writer}
                     onClose={() => setEditing(null)} onSaved={(r) => { refresh(); setEditing(r); }} />
             )}
-        </div>
-    );
-}
-
-function Grid({ cells, scales, title }: { cells: HeatCell[][]; scales: Scales; title: string }) {
-    const { t } = useTranslation();
-    return (
-        <figure className="space-y-1">
-            <figcaption className="text-sm font-medium">{title}</figcaption>
-            <div className="flex">
-                <div className="mr-1 flex w-4 items-center justify-center text-[11px] text-muted-foreground [writing-mode:vertical-rl] rotate-180">{t('otrisk.likelihood')}</div>
-                <div role="table" aria-label={title} className="grid grid-cols-5 gap-1">
-                    {cells.flat().map((c) => (
-                        <div role="cell" key={`${c.likelihood}-${c.impact}`} title={`P${c.likelihood} × I${c.impact} = ${c.score}${c.risks.length ? ': ' + c.risks.join(', ') : ''}`}
-                            className={cn('flex size-14 flex-col items-center justify-center rounded text-xs sm:size-16', HEAT_CLASS[level4(scales, c.score)])}>
-                            <span className="text-base font-semibold tabular-nums">{c.count || ''}</span>
-                            <span className="text-[10px] opacity-70">{c.likelihood}×{c.impact}</span>
-                        </div>
-                    ))}
-                </div>
-            </div>
-            <div className="pl-5 text-center text-[11px] text-muted-foreground">{t('otrisk.impact')}</div>
-        </figure>
-    );
-}
-
-function HeatMapTab({ org, scales, writer, lang }: { org: number; scales: Scales; writer: boolean; lang: string }) {
-    const { t } = useTranslation();
-    const qc = useQueryClient();
-    const hm = useQuery({ queryKey: ['otrisk', 'heat', org], queryFn: () => riskApi.heatmap(org) });
-    const sl = useQuery({ queryKey: ['otrisk', 'sl', org, lang], queryFn: () => riskApi.sl(org, lang) });
-    const apply = useMutation({
-        mutationFn: (zone: number) => riskApi.applySL(org, zone),
-        onSuccess: () => { void qc.invalidateQueries({ queryKey: ['otrisk'] }); void qc.invalidateQueries({ queryKey: ['ota'] }); showApiSuccess(t('otrisk.sl_applied')); },
-        onError: (e) => showApiError(e, t('otrisk.save_failed')),
-    });
-    return (
-        <div className="space-y-6">
-            <QueryState isLoading={hm.isLoading} error={hm.error} onRetry={() => void hm.refetch()}>
-                {hm.data && <div className="flex flex-wrap gap-8">
-                    <Grid cells={hm.data.inherent} scales={scales} title={t('otrisk.inherent')} />
-                    <Grid cells={hm.data.residual} scales={scales} title={t('otrisk.residual')} />
-                </div>}
-            </QueryState>
-            <section className="space-y-2">
-                <h2 className="text-base font-semibold">{t('otrisk.sl_title')}</h2>
-                <p className="text-sm text-muted-foreground">{t('otrisk.sl_help')}</p>
-                <div className="overflow-x-auto rounded-md border"><Table>
-                    <TableHeader><TableRow><TableHead>{t('otrisk.zone')}</TableHead><TableHead className="text-center">{t('otrisk.sl_current')}</TableHead>
-                        <TableHead className="text-center">{t('otrisk.sl_suggested')}</TableHead><TableHead>{t('otrisk.sl_driver')}</TableHead><TableHead /></TableRow></TableHeader>
-                    <TableBody>{(sl.data ?? []).map((z) => (
-                        <TableRow key={z.zone_id}>
-                            <TableCell className="text-sm">{z.zone_name}</TableCell>
-                            <TableCell className="text-center tabular-nums">{z.current}</TableCell>
-                            <TableCell className="text-center">{z.risks ? <StatusBadge tone={z.status === 'raise' ? 'critical' : z.status === 'above' ? 'info' : 'good'}>{z.suggested}</StatusBadge> : '—'}</TableCell>
-                            <TableCell className="text-xs">{z.risks ? <>
-                                <div>{z.driver}</div>
-                                <details><summary className="cursor-pointer text-muted-foreground">{t(`otrisk.sl_status.${z.status}`)}</summary>
-                                    <ul className="list-disc pl-4">{z.explanation.map((x) => <li key={x}>{x}</li>)}</ul></details>
-                            </> : <span className="text-muted-foreground">{t('otrisk.sl_status.no_risks')}</span>}</TableCell>
-                            <TableCell>{writer && z.risks > 0 && z.suggested !== z.current &&
-                                <Button size="sm" variant="outline" onClick={() => apply.mutate(z.zone_id)} disabled={apply.isPending}>{t('otrisk.sl_apply', { sl: z.suggested })}</Button>}</TableCell>
-                        </TableRow>
-                    ))}</TableBody>
-                </Table></div>
-            </section>
-        </div>
-    );
-}
-
-function TrendTab({ org, writer }: { org: number; writer: boolean }) {
-    const { t, i18n } = useTranslation();
-    const qc = useQueryClient();
-    const [title, setTitle] = useState('');
-    const data = useQuery({ queryKey: ['otrisk', 'reviews', org], queryFn: () => riskApi.reviews(org) });
-    const create = useMutation({
-        mutationFn: () => riskApi.createReview(org, title),
-        onSuccess: () => { setTitle(''); void qc.invalidateQueries({ queryKey: ['otrisk'] }); showApiSuccess(t('otrisk.review_made')); },
-        onError: (e) => showApiError(e, t('otrisk.save_failed')),
-    });
-    const points = [...(data.data?.reviews ?? []).map((r) => ({ key: String(r.id), label: r.title, date: r.created_at, s: r.summary })),
-        ...(data.data ? [{ key: 'now', label: t('otrisk.now'), date: '', s: data.data.current }] : [])];
-    const max = Math.max(1, ...points.map((p) => p.s.inherent_total));
-    return (
-        <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">{t('otrisk.trend_help')}</p>
-            {writer && (
-                <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-                    <Input className="h-8 w-64" placeholder={t('otrisk.review_title')} aria-label={t('otrisk.review_title')} value={title} onChange={(e) => setTitle(e.target.value)} />
-                    <Button size="sm" type="submit" disabled={create.isPending}><History className="mr-1 size-4" aria-hidden />{t('otrisk.make_review')}</Button>
-                </form>
-            )}
-            <QueryState isLoading={data.isLoading} error={data.error} onRetry={() => void data.refetch()}>
-                <div className="space-y-2">{points.map((p) => (
-                    <div key={p.key} className="grid grid-cols-[10rem_1fr_auto] items-center gap-2 text-xs">
-                        <div className="truncate" title={p.label}>{p.label}{p.date && <div className="text-muted-foreground">{new Date(p.date).toLocaleDateString(i18n.language)}</div>}</div>
-                        <div className="space-y-0.5" aria-hidden>
-                            <div className="h-2 rounded bg-orange-300 dark:bg-orange-700" style={{ width: `${(100 * p.s.inherent_total) / max}%` }} />
-                            <div className="h-2 rounded bg-emerald-400 dark:bg-emerald-700" style={{ width: `${(100 * p.s.residual_total) / max}%` }} />
-                        </div>
-                        <div className="tabular-nums">{t('otrisk.trend_row', { risks: p.s.risks, inherent: p.s.inherent_total, residual: p.s.residual_total, above: p.s.above_tolerable })}</div>
-                    </div>
-                ))}</div>
-                <p className="text-xs text-muted-foreground"><span className="mr-1 inline-block size-2 rounded bg-orange-300" />{t('otrisk.inherent_total')}
-                    <span className="mx-1 ml-3 inline-block size-2 rounded bg-emerald-400" />{t('otrisk.residual_total')}</p>
-            </QueryState>
         </div>
     );
 }

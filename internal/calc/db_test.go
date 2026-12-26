@@ -49,7 +49,7 @@ func testDB(t *testing.T) *sql.DB {
 		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
 		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT)`,
 		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT)`,
-		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT, value FLOAT8)`,
+		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT, value FLOAT8, quality SMALLINT)`,
 		`CREATE TABLE calculated_tags (
 			tag_id INT PRIMARY KEY REFERENCES tags(id) ON DELETE CASCADE, org_id INT NOT NULL REFERENCES organizations(id),
 			expression TEXT NOT NULL, inputs INT[] NOT NULL DEFAULT '{}', bindings JSONB NOT NULL DEFAULT '{}',
@@ -145,8 +145,32 @@ func TestDBStoreHistory(t *testing.T) {
 	if !ok || v <= 20 || v >= 40 {
 		t.Fatalf("avg over the stored history: %v", v)
 	}
-	if s, _ := History(context.Background(), db, 1, from, to, 1); len(s) != 2 || s[1].V != 40 {
-		t.Fatalf("the limit keeps the latest: %+v", s)
+}
+
+// Of a period with more samples than asked for, the list still covers all.
+func TestHistoryOfALongPeriodIsThinnedNotCut(t *testing.T) {
+	db := testDB(t)
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO tag_history (time, tag_id, value, quality)
+		SELECT $1::timestamptz + i * interval '1 second', 1, i / 100, CASE WHEN i >= 9000 THEN 1 ELSE 0 END
+		FROM generate_series(-86400, 9999) i WHERE i = -86400 OR i >= 0`, base); err != nil {
+		t.Fatal(err)
+	}
+	from, to := base.Add(-time.Minute).UnixMilli(), base.Add(10_000*time.Second).UnixMilli()
+	s, err := History(context.Background(), db, 1, from, to, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s) > 500 || len(s) < 250 || s[0].V != -864 || s[1].Ts > base.Add(time.Minute).UnixMilli() {
+		t.Fatalf("%d samples, from %+v %+v", len(s), s[0], s[1])
+	}
+	if last := s[len(s)-1]; last.V != 99 || last.Q != Uncertain || last.Ts != base.Add(9999*time.Second).UnixMilli() {
+		t.Fatalf("the latest is %+v", last)
+	}
+	for i := 2; i < len(s); i++ {
+		if d := s[i].Ts - s[i-1].Ts; d > 80_000 {
+			t.Fatalf("a hole of %d ms at %d", d, s[i].Ts)
+		}
 	}
 }
 

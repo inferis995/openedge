@@ -16,6 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/buildingstest"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
@@ -40,9 +41,9 @@ func asUser(h gin.HandlerFunc, org, user int, role, target, id, body string) *ht
 func questionDB(t *testing.T) *ForecastHandler {
 	t.Helper()
 	conn := buildingstest.Open(t)
+	historytest.Extend(t, conn)
 	ctx := context.Background()
 	for _, q := range []string{
-		`ALTER TABLE tags ADD COLUMN historize BOOLEAN NOT NULL DEFAULT TRUE`,
 		`ALTER TABLE organizations ADD COLUMN timezone TEXT`,
 		`ALTER TABLE sites ADD COLUMN timezone TEXT`,
 		`CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, username TEXT, full_name TEXT)`,

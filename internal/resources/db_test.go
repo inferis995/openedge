@@ -17,6 +17,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/buildingstest"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 )
 
 // The store on a database: organization 1 has the tags 1 to 20 and site 1,
@@ -33,6 +34,7 @@ type fix struct {
 
 func newFix(t *testing.T) *fix {
 	f := &fix{t: t, ctx: context.Background(), conn: buildingstest.Open(t), day: time.Now().UTC().Truncate(24 * time.Hour)}
+	historytest.Extend(t, f.conn)
 	f.st = &Store{DB: f.conn}
 	s := DefaultSettings()
 	s.Timezone = "UTC"

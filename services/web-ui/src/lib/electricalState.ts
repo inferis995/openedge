@@ -2,11 +2,12 @@
 
 export type ElectricalState = 'energized' | 'deenergized' | 'unknown';
 
-/** Default colours of the three states: the usual control-room convention. */
+/** Default colours of the three states: the usual control-room convention, red
+ *  where there is voltage. On a single-line diagram red is not an alarm. */
 export const ELECTRICAL_COLORS: Record<ElectricalState, string> = {
-    energized: '#ef4444',
-    deenergized: '#22c55e',
-    unknown: '#d946ef',
+    energized: 'hsl(var(--signal-critical))',
+    deenergized: 'hsl(var(--signal-good))',
+    unknown: 'hsl(var(--chart-6))',
 };
 
 /**

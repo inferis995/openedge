@@ -19,31 +19,98 @@ on-prem che usa un certificato della CA interna di Caddy, installare prima la
 CA radice esportata (`make export-root-ca`), altrimenti il client rifiuta la
 connessione: è il comportamento corretto, non un bug da aggirare.
 
+In uno script o in CI le variabili `OPENEDGE_URL`, `OPENEDGE_TOKEN`,
+`OPENEDGE_ORG_ID` e `OPENEDGE_INSECURE` valgono più del file; le opzioni
+`--url`, `--token`, `--org` e `--insecure` valgono più di tutto.
+
 | Area | Comandi |
 |---|---|
-| Sessione | `login` · `logout` · `whoami` · `config show` · `config reset` |
-| Tag | `tags list` · `tags get` · `tags write` · `tags history` · `tags shadows` |
-| Allarmi | `alarms list` · `alarms ack` |
-| Gateway | `gateways list` · `gateways get` · `gateways test` · `gateways lorawan` |
-| Organizzazioni | `orgs list` · `orgs get` · `orgs invite` |
-| Flotta | `fleet status` · `fleet restart` · `fleet update` |
-| Analisi | `aiops summary` · `aiops anomalies` · `aiops digest` |
-| Diagnostica | `health` · `diagnostics` · `system problems` · `system schema` · `system notifications` · `system ha` |
+| Sessione | `login` · `logout` · `whoami` · `version` · `config show` · `config set` · `config reset` |
+| Tag | `tags list` · `tags get` · `tags shadows` · `tags write` · `tags release` · `tags import` · `tags history` (lo stesso di `history query`) |
+| Storico | `history query` · `history stats` · `history export` · `history range` · `history events` · `history notes` · `history storage` (sotto) |
+| Trend | `trends list` · `trends show` · `trends save` · `trends rename` · `trends delete` · `trends data` |
+| Tag calcolati e regole | `calc` · `rules` · `interlocks` · `sequences` · `automation` |
+| Allarmi | `alarms list` · `alarms console` · `alarms ack` · `alarms shelve` · `alarms kpi` · `alarms oncall` · `soe` |
+| Impianto | `orgs` · `sites` · `areas` · `gateways` · `boxes` · `equipment` · `synoptics` · `uns` · `decoders` · `engineering` · `custom-fields` |
+| Flotta e server | `fleet status` · `fleet restart` · `fleet update` · `health` · `diagnostics` · `system problems` · `system schema` · `system notifications` · `system ha` |
 | Backup | `system backups` · `system backup-now` (il ripristino resta a una persona: [BACKUP.md](../deploy/BACKUP.md)) |
-| Impostazioni | `settings retain` · `settings publish-mode` · `settings write-max-age` |
-| GIS | `gateways position` · `areas boundary` |
-| Moduli | `orgs modules` |
-| MES | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes lots` · `mes trace` · `mes erp` |
-| Edifici, manutenzione | `fdd faults` · `fdd equipment` · `cmms work-orders` · `cmms kpis` |
-| Risorse e prenotazioni | `resources list` · `resources plan` · `resources mode` · `resources save` · `resources actions` · `resources bookings` · `resources services` · `resources connectors` · `resources charges` · `resources savings` · `resources kpis` |
-| Compliance | `compliance verify` · `compliance audit` · `compliance anchor` · `compliance signatures` · `compliance retention` · `compliance haccp` · `compliance validation-pack` |
-| Sicurezza OT e NIS2 | `assessment` · `incidents` · `nis2 summary` · `nis2 deadlines` · `nis2 duties` · `nis2 suppliers-import` · `nis2 report` |
-| MCP | `mcp`: vedere sotto |
+| Impostazioni | `settings history-retention` · `settings history-max-interval` · `settings retain` · `settings publish-mode` · `settings write-max-age` · `users` · `modules` · `maintenance` · `shifts` |
+| Report e analisi | `reports` · `aiops summary` · `aiops anomalies` · `aiops digest` · `forecast` · `oee-profiles` · `oee recompute` |
+| MES e qualità | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes lots` · `mes trace` · `mes erp` · `batch` · `articles` · `labor` · `shift-log` · `nc` · `capa` · `cmms` |
+| Energia, edifici, utility | `energy` · `tenants` · `fdd` · `occupancy` · `special-systems` · `utility` · `resources` |
+| Compliance e sicurezza OT | `compliance` · `assessment` · `ot` · `incidents` · `nis2` · `siem` |
+| Collegamenti | `forwards` · `protocol-servers` |
+| Il resto | `api GET /api/…`: qualsiasi endpoint con le stesse credenziali · `mcp`: vedere sotto · `completion` |
+
+`--help` dopo un comando ne dà opzioni ed esempi.
+
+### Risposte ed errori
+
+- Senza opzioni la risposta è una tabella per chi legge: orari nell'ora
+  dell'impianto, unità, nomi degli stati, qualità in parole (`good`,
+  `uncertain`, `bad`).
+- `--json` dà la risposta delle API **così com'è**, senza campi tolti o
+  rinominati: è la forma per gli script.
+- Un errore va su stderr, una volta, con il motivo dato dal server. Codice di
+  uscita: 0 riuscito, 1 l'operazione è fallita (rifiutata, non trovata,
+  server non raggiungibile), 2 il comando è scritto male (argomento mancante,
+  opzione sconosciuta o in contraddizione con un'altra, un file che esiste già
+  senza `--force`).
+
+### Lo storico
+
+I tag si indicano per numero, per nome, per gateway e nome (`plc1/livello`) o
+per percorso intero. I periodi con `--start` ed `--end`: un'ora ISO,
+`"2026-12-24 18:00"`, `now-8h`, `today`, `yesterday`.
+
+```bash
+# le letture come sono state salvate, con il tempo dalla precedente
+openedge history query analisi_8h --start now-3d
+
+# un valore ogni quarto d'ora, pesato nel tempo
+openedge history query temperatura livello --start today --interval 15m --functions average,min,max
+
+# statistiche, tempo in ogni stato, tempo oltre una soglia, correlazioni
+openedge history stats temperatura livello --start yesterday --end today --above 70
+
+# un file: CSV, CSV per Excel in italiano, o Excel
+openedge history export temperatura --start 2026-12-01 --end 2026-12-24 -o dicembre.csv
+openedge history export temperatura livello --start yesterday --end today --lang it
+openedge history export temperatura --start now-30d --interval 1h --functions average,max --format xlsx
+
+# come viene salvato ogni tag, quante letture fa al giorno, quando è arrivata l'ultima
+openedge history storage list
+openedge history storage list --gateway 1 --search temp
+openedge history storage set temperatura livello --deadband 0.2 --min-interval 1s
+
+# note sul trend e viste salvate
+openedge history notes add "Filtro cambiato" --tag temperatura --at "2026-12-24 08:30"
+openedge history notes list --start now-7d
+openedge trends save "Forno 1" temperatura livello --range 8h
+openedge trends data "Forno 1"
+openedge trends rename "Forno 1" "Forno A"
+
+# quanto dura lo storico (giorni; 0 = per sempre)
+openedge settings history-retention
+openedge settings history-retention 730
+
+# ogni quanto salvare un valore che non cambia, per i tag che non hanno un tempo proprio
+openedge settings history-max-interval 5m
+
+# rifare le ore dell'OEE dopo aver corretto un profilo, un turno o un fermo
+openedge oee recompute --from 2026-12-01 --to 2026-12-15
+```
+
+Quando le letture sono più di quelle mostrate il comando lo dice e scrive il
+comando per averne altre. L'esportazione scrive su disco mentre riceve, non
+sovrascrive un file senza `--force`, e con `-o -` va su stdout. Che cosa
+significano modi, banda morta e funzioni: [HISTORIAN.md](../modules/HISTORIAN.md).
 
 Ogni percorso chiamato dalla CLI viene confrontato con le route che il server
 registra davvero: vedere `TestEveryCLICallHasARoute` in
 `test/config/routes_test.go`, e leggerne il commento per sapere cosa quel
-controllo dimostra e cosa no.
+controllo dimostra e cosa no. I comandi scritti in questa pagina, nelle guide
+e nelle skill sono provati contro la CLI da `services/cli/cmd/docs_test.go`.
 
 ## Le skill
 
@@ -76,13 +143,15 @@ cp -r .claude/skills/openedge-ops ~/.config/opencode/skills/
 ### `openedge`: monitoraggio e controllo
 
 La lettura, e le scritture che fa un operatore: valori correnti, allarmi,
-storico, anomalie, OEE, tag shadow e l'interfaccia standard i3X. Sa che un
-valore porta con sé una **qualità** e che un valore non aggiornato non va
-presentato come buono.
+storico (letture, medie, statistiche, file, viste del trend), anomalie, OEE,
+tag shadow e l'interfaccia standard i3X. Sa che un valore porta con sé una
+**qualità** e che un valore non aggiornato non va presentato come buono.
 
 ```
 "Leggi il valore corrente di tutti i tag del gateway PLC-1"
 "Ci sono allarmi Critical attivi nell'org 3?"
+"Quanto è stata sopra i 70 gradi la temperatura ieri, e per quanto tempo?"
+"Esporta in Excel il mese di dicembre dei tag del forno, un valore ogni ora"
 "Rileva anomalie sul tag Pressione_Rete dell'ultima settimana"
 "Genera un digest degli allarmi delle ultime 24 ore"
 "Scrivi valore 1 sul tag Pompa_On (richiede i3x_write)"

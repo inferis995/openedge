@@ -217,7 +217,7 @@ func TestDraftsOfTheOtherNotices(t *testing.T) {
 	for _, f := range append(d.Entity, d.Fields...) {
 		text += f.Key + "=" + f.Value + "\n"
 	}
-	for _, want := range []string{"csirt_referent=Mario Rossi · csirt@example.com", "TC-ACN: TT:malicious-code"} {
+	for _, want := range []string{"csirt_referent=Mario Rossi, csirt@example.com", "TC-ACN: TT:malicious-code"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("notification without %q:\n%s", want, text)
 		}
@@ -272,7 +272,7 @@ func TestUpdatesSinceTheLastReportToTheCSIRT(t *testing.T) {
 	evs := []Event{{At: h(2), Kind: "note", Text: "prima della notifica"}, {At: h(10), Kind: "note", Text: "PLC ripuliti"},
 		{At: h(12), Kind: "alert", Text: "Promemoria"}, {At: h(20), Kind: "report", Text: "Garante"}}
 	reps := []ReportRef{{Stage: StageNotification, SubmittedAt: h(5)}, {Stage: StageGDPR, SubmittedAt: h(20)}, {Stage: StageRecipients, SubmittedAt: h(21)}}
-	if got := updatesText(evs, reps, time.UTC, wb{"it"}); got != "2026-06-01 18:00 — PLC ripuliti" {
+	if got := updatesText(evs, reps, time.UTC, wb{"it"}); got != "2026-06-01 18:00  PLC ripuliti" {
 		t.Errorf("updates:\n%s", got)
 	}
 	for i := 0; i < 40; i++ {

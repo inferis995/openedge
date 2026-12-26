@@ -146,6 +146,7 @@ func runAutoMigrations(db Execer) {
 	// from System → Notifications in the UI; the dispatcher loads these
 	// settings on first use and re-reads them once a minute so admin edits
 	// take effect without restarting core-api.
+	renameSetting(context.Background(), db, "kpi_target_bad_quality_1h", "kpi_target_bad_quality")
 	notifSeed := `
 	INSERT INTO global_settings (key, value, description) VALUES
 		('notif_email_enabled', 'false', 'When true, alarm events are dispatched as plain-text email.'),
@@ -168,7 +169,7 @@ func runAutoMigrations(db Execer) {
 		('backup_age_recipient', '', 'age public key. When set, every dump is encrypted; safe to copy off-host. Leave empty for plaintext (acceptable on encrypted disks).'),
 		('kpi_target_alarms_per_day',  '5',   'Soglia massima allarmi/giorno (good_when=down). Sopra = rosso.'),
 		('kpi_target_open_critical',   '0',   'Critical attivi massimi tollerati. 0 = mai. Sopra = rosso.'),
-		('kpi_target_bad_quality_1h',  '0',   'Tag in errore massimi tollerati nell''ultima ora.'),
+		('kpi_target_bad_quality',     '0',   'Tag in errore massimi tollerati.'),
 		('kpi_target_writes_24h_min',  '0',   'Soglia minima write PLC nelle 24h (good_when=up). Sotto = warning.'),
 		('kpi_target_recipe_loads_24h_min', '0', 'Soglia minima caricamenti ricette nelle 24h.'),
 		('kpi_target_logins_24h_min',  '0',   'Soglia minima login nelle 24h.'),
@@ -472,7 +473,7 @@ func runAutoMigrations(db Execer) {
 			code TEXT NOT NULL UNIQUE,
 			loss_pillar TEXT NOT NULL CHECK (loss_pillar IN ('availability','performance','quality')),
 			display_label TEXT NOT NULL,
-			color TEXT DEFAULT '#888888'
+			color TEXT DEFAULT '#8A9598'
 		)`,
 	}
 	for _, stmt := range oeeHistoryTables {
@@ -546,12 +547,12 @@ func runAutoMigrations(db Execer) {
 	// del commit 3 ma le creiamo già ora — niente downside e schema completo.
 	lossSeed := `
 	INSERT INTO oee_loss_categories (code, loss_pillar, display_label, color) VALUES
-		('breakdown',         'availability', 'Guasti / fermi non pianificati', '#dc2626'),
-		('setup',             'availability', 'Cambio formato / setup',         '#f59e0b'),
-		('minor_stop',        'performance',  'Micro-fermi (< 5 min)',          '#fbbf24'),
-		('reduced_speed',     'performance',  'Velocità ridotta / rallentamenti', '#f97316'),
-		('startup_defect',    'quality',      'Scarti di avvio',                '#a855f7'),
-		('production_defect', 'quality',      'Scarti di produzione',           '#ec4899')
+		('breakdown',         'availability', 'Guasti / fermi non pianificati', '#0074B9'),
+		('setup',             'availability', 'Cambio formato / setup',         '#D57113'),
+		('minor_stop',        'performance',  'Micro-fermi (< 5 min)',          '#00A692'),
+		('reduced_speed',     'performance',  'Velocità ridotta / rallentamenti', '#64399D'),
+		('startup_defect',    'quality',      'Scarti di avvio',                '#835A00'),
+		('production_defect', 'quality',      'Scarti di produzione',           '#AF4687')
 	ON CONFLICT (code) DO NOTHING;`
 	if _, err := db.Exec(lossSeed); err != nil {
 		log.Printf("Warning: failed to seed loss categories: %v", err)
@@ -1390,7 +1391,7 @@ func runAutoMigrations(db Execer) {
 			org_id           INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
 			name             TEXT NOT NULL,
 			description      TEXT,
-			background_color VARCHAR(20) NOT NULL DEFAULT '#0f172a',
+			background_color VARCHAR(20) NOT NULL DEFAULT '#D9DEDD',
 			canvas_w         INT NOT NULL DEFAULT 1280 CHECK (canvas_w > 0),
 			canvas_h         INT NOT NULL DEFAULT 720 CHECK (canvas_h > 0),
 			layout           JSONB NOT NULL DEFAULT '[]',
@@ -1829,9 +1830,8 @@ func runAutoMigrations(db Execer) {
 
 	// Migration: at most one open alarm_events row per (tag_id, definition_id).
 	ensureSingleOpenAlarmEvent(db)
-	if _, err := db.ExecContext(context.Background(), tagBandsTable); err != nil {
-		log.Printf("Warning: tag_bands table: %v", err)
-	}
+	MigrateOEE(context.Background(), db)
+	MigrateCustomKPIs(context.Background(), db)
 	// The client certificate each OPC UA gateway presents to its server,
 	// kept here because drivers run without a volume (internal/opcua).
 	if _, err := db.ExecContext(context.Background(), `
@@ -1864,6 +1864,7 @@ func runAutoMigrations(db Execer) {
 	}
 
 	migrateUNS(mctx, db)
+	MigrateHistory(mctx, db)
 	migrateCalc(mctx, db)
 	MigrateReports(mctx, db)
 	MigrateMobile(mctx, db)

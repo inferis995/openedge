@@ -471,6 +471,28 @@ func (h *OrganizationsHandler) Delete(c *gin.Context) {
 	// 1. Alarms table was removed in migration 004, so skipping relevant deletion step if code wasn't updated.
 	// We proceed directly to deleting dependent entities in order.
 
+	// What refers to a row of the organization without going away with it: the
+	// cascade of the last step stops on these, in the order it happens to take.
+	for _, q := range []string{
+		`UPDATE tenant_statements SET ref_id = NULL WHERE org_id = $1 AND ref_id IS NOT NULL`,
+		`DELETE FROM tenant_statements WHERE org_id = $1`,
+		`DELETE FROM batches WHERE org_id = $1`,
+		`DELETE FROM labor_entries WHERE org_id = $1`,
+		`DELETE FROM retention_policies WHERE org_id = $1`,
+		`DELETE FROM org_update_approvals WHERE org_id = $1`,
+		`DELETE FROM user_invites WHERE org_id = $1 OR created_by IN (SELECT id FROM users WHERE org_id = $1)`,
+		`UPDATE user_invites SET accepted_by = NULL WHERE accepted_by IN (SELECT id FROM users WHERE org_id = $1)`,
+		`DELETE FROM quality_nc_defects WHERE defect_id IN (SELECT id FROM quality_defect_codes WHERE org_id = $1)`,
+		`DELETE FROM cmms_wo_parts WHERE part_id IN (SELECT id FROM cmms_parts WHERE org_id = $1)`,
+		`UPDATE edge_releases SET published_by = NULL WHERE published_by IN (SELECT id FROM users WHERE org_id = $1)`,
+	} {
+		if _, err = tx.ExecContext(c.Request.Context(), q, id); err != nil {
+			log.Printf("[ORG] deleting organization %s: %v", id, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete organization"})
+			return
+		}
+	}
+
 	// 2. Delete Tags
 	_, err = tx.Exec(`
 		DELETE FROM tags WHERE gateway_id IN (
@@ -510,6 +532,13 @@ func (h *OrganizationsHandler) Delete(c *gin.Context) {
 	_, err = tx.Exec("DELETE FROM sites WHERE org_id = $1", id)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related sites"})
+		return
+	}
+
+	// Its users go with it.
+	if _, err = tx.ExecContext(c.Request.Context(), "DELETE FROM users WHERE org_id = $1", id); err != nil {
+		log.Printf("[ORG] deleting the users of organization %s: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete organization"})
 		return
 	}
 

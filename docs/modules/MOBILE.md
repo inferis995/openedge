@@ -153,7 +153,7 @@ una che scompare viene segnalata come tale.
 | Percorso | Service worker |
 |---|---|
 | Navigazioni di pagina (`/`, `/m`, `/alarms/42`…) | `index.html` della release installata, dalla cache |
-| `/assets/*`, `/icons/*`, `/manifest.webmanifest`, `/avatar.png` | dalla cache (elencati in fase di build con un hash del contenuto) |
+| `/assets/*`, `/icons/*`, `/manifest.webmanifest` | dalla cache (elencati in fase di build con un hash del contenuto) |
 | `/api/*`, `/oauth/*`, `/.well-known/*`, `/mqtt`, `/health`, `/ready`, `/swagger`, `/metrics` | mai: solo rete |
 | altre origini (tile delle mappe, font) | mai: la cache propria del browser |
 

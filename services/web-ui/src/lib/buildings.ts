@@ -19,7 +19,7 @@ export function activeCost(faults: FddFault[]): number {
 
 /** A money amount in the interface's language. */
 export function money(v: number | null | undefined, lang: string, currency = 'EUR'): string {
-    if (v === null || v === undefined || Number.isNaN(v)) return '—';
+    if (v === null || v === undefined || Number.isNaN(v)) return '–';
     try {
         return v.toLocaleString(lang, { style: 'currency', currency, maximumFractionDigits: 2 });
     } catch {
@@ -30,8 +30,9 @@ export function money(v: number | null | undefined, lang: string, currency = 'EU
 
 /** A number with at most `dec` decimals, or a dash. */
 export function num(v: number | null | undefined, lang: string, dec = 1): string {
-    if (v === null || v === undefined || Number.isNaN(v)) return '—';
-    return v.toLocaleString(lang, { maximumFractionDigits: dec });
+    if (v === null || v === undefined || Number.isNaN(v)) return '–';
+    // Less than half of the last decimal is zero, not "-0".
+    return (Math.abs(v) < 0.5 * 10 ** -dec ? 0 : v).toLocaleString(lang, { maximumFractionDigits: dec });
 }
 
 export const PRIORITY_ORDER: WOPriority[] = ['urgent', 'high', 'medium', 'low'];
@@ -54,6 +55,12 @@ export function isActive(s: WOStatus): boolean {
 /** The checklist steps still open: completing needs none. */
 export function openSteps(checklist: { done: boolean }[] | undefined): number {
     return (checklist ?? []).filter(c => !c.done).length;
+}
+
+/** A local date-time for an <input type="datetime-local">, from an instant. */
+export function toLocalInput(d: Date): string {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 /** Parses "role=tag,role=tag" (the FDD unit form's quick entry). */

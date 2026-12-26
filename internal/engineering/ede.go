@@ -398,7 +398,8 @@ type EDEOptions struct {
 	GatewayID int `json:"gateway_id"`
 	// NameFrom: "object-name" (default) or "keyname".
 	NameFrom string `json:"name_from,omitempty"`
-	// Historize the points (default true).
+	// Historize the points; left out, the new ones are and the others stay as
+	// they are.
 	Historize *bool `json:"historize,omitempty"`
 	// Machines: one machine per device, named after the device object (or
 	// "Device {n}"); with Recognize, its equipment model and the points'
@@ -429,7 +430,6 @@ func (e *EDE) Desired(opt *EDEOptions) (*Desired, int) {
 	}
 	machineOf := map[uint32]int{}
 	skipped := 0
-	hist := opt.Historize == nil || *opt.Historize
 	for i := range e.Objects {
 		o := &e.Objects[i]
 		if len(want) > 0 && !want[o.Device] {
@@ -453,7 +453,7 @@ func (e *EDE) Desired(opt *EDEOptions) (*Desired, int) {
 				machineOf[o.Device] = mi
 			}
 		}
-		dp := e.point(o, opt, hist)
+		dp := e.point(o, opt)
 		dp.Machine = mi
 		d.Points = append(d.Points, dp)
 	}
@@ -464,15 +464,16 @@ func (e *EDE) Desired(opt *EDEOptions) (*Desired, int) {
 }
 
 // point is one object as a desired tag.
-func (e *EDE) point(o *EDEObject, opt *EDEOptions, hist bool) DPoint {
+func (e *EDE) point(o *EDEObject, opt *EDEOptions) DPoint {
 	ref := bacnet.PointRef{Device: o.Device, Object: bacnet.ObjectID{Type: o.Type, Instance: o.Instance}, Property: bacnet.PropPresentValue}
 	alias := o.Name
 	if (opt.NameFrom == "keyname" && o.Key != "") || alias == "" {
 		alias = o.Key
 	}
-	unit := e.Unit(o)
-	r := tagsheet.Row{Line: o.Line, Alias: alias, Address: ref.Code(), DataType: bacnet.DataTypeFor(o.Type),
-		Historize: &hist, Unit: &unit}
+	r := tagsheet.Row{Line: o.Line, Alias: alias, Address: ref.Code(), DataType: bacnet.DataTypeFor(o.Type), Historize: opt.Historize}
+	if unit := e.Unit(o); unit != "" {
+		r.Unit = &unit
+	}
 	dp := DPoint{Line: o.Line, Machine: -1, GatewayID: opt.GatewayID, Row: r, Writable: o.Settable,
 		States: e.Labels(o), Description: o.Description}
 	if opt.Alarms && r.DataType == "REAL" {

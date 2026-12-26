@@ -189,24 +189,31 @@ va diviso dopo, a mano.
 - [x] **Totali di periodo** per ogni contatore (energia, volumi, pezzi) e
       stato (ore attive) con una previsione affidabile: quanto avrà contato a
       fine **turno** (se ce n'è uno attivo, da `shifts`), fine **giornata** e
-      fine **mese**, nell'ora locale dell'impianto. La parte già trascorsa è
-      misurata (aumento senza azzeramenti; dalla storia oraria se la serie
-      appresa non arriva all'inizio del periodo), il resto è la previsione con
-      la sua fascia. Oltre l'orizzonte il resto segue il ritmo previsto
-      (`extrapolated: true`, al massimo 31 giorni). Colonna `periods` in
-      `tag_forecasts`.
+      fine **mese**, sull'orario dell'organizzazione. La parte già trascorsa è
+      misurata dallo storico: l'aumento del contatore, azzeramenti e tratti
+      senza collegamento compresi, e il tempo in cui lo stato è rimasto attivo
+      anche senza nuove letture. Il resto è la previsione con la sua fascia.
+      Oltre l'orizzonte segue il ritmo previsto (`extrapolated: true`, al
+      massimo 31 giorni). Colonna `periods` in `tag_forecasts`.
 - [x] **OEE a fine turno** per ogni profilo OEE attivo (fine giornata se non
-      c'è un turno): ore di marcia dal tag di marcia, pezzi e pezzi buoni dai
-      contatori, con la **stessa formula** della pagina OEE sul periodo
-      (disponibilità = ore in marcia / ore del periodo, prestazioni = pezzi /
-      (obiettivo/ora × ore), qualità = buoni / pezzi). Fascia da marcia e
-      pezzi; qualità alla mediana. Un ingresso senza previsione affidabile
-      conta 100%, come sulla pagina OEE, ed è dichiarato in `missing`; senza
-      pezzi non c'è previsione.
+      c'è un turno): ciò che la linea ha fatto finora, misurato come nella
+      [pagina OEE](OEE.md), e per il resto del turno la previsione dei suoi
+      tag. Il **tempo pianificato** è quello dell'OEE: il periodo meno le ore
+      fuori turno, la manutenzione (anche quella in programma prima della fine)
+      e i fermi pianificati (`planned_hours`). Disponibilità = marcia ÷ tempo
+      pianificato noto, prestazioni = pezzi ÷ (pezzi all'ora attesi × marcia),
+      qualità = buoni ÷ prodotti. Fascia da marcia e pezzi; qualità alla
+      mediana. Un fattore senza previsione affidabile resta fuori dal calcolo,
+      come sulla pagina OEE, ed è dichiarato in `missing`: senza le ore di
+      marcia (`run_time`) i pezzi si confrontano con tutto il tempo
+      pianificato; senza pezzi (`produced`) o senza tempo pianificato
+      (`planned_time`) non c'è previsione. Le ore di marcia si prevedono da un
+      tag acceso o spento: con una velocità o con `run_from`/`run_to` diversi
+      da «acceso» mancano.
 - [x] Dove si vedono: pagina Previsioni, scheda **Produzione**; scheda
       Previsione del tag (*Totali di periodo*); API `periods` su
       `/api/tags/{id}/forecast` e `/api/forecast/overview`,
-      `GET /api/forecast/oee`; CLI `openedge forecast production [--site]`;
+      `GET /api/forecast/oee`; CLI `openedge forecast production [--site <nome>]`;
       MCP `get_production_forecast`.
 
 ### Fase 5 — settimane e mesi avanti (fatta)
@@ -251,7 +258,9 @@ riprendono, e se cade in una finestra di manutenzione aspetta che finisca.
 
 #### Come si arriva alla risposta
 
-La storia (fino a 180 giorni, dagli aggregati orari) è tagliata in giorni. Si
+La storia (fino a 180 giorni, ora per ora, con ogni valore pesato per quanto è
+durato: vale anche per un tag salvato solo quando cambia o letto tre volte al
+giorno) è tagliata in giorni. Si
 tolgono quelli che non contano: buchi, azzeramenti, e i salti nel verso opposto
 all'obiettivo (un rabbocco, una sostituzione), dichiarati nella risposta: «la
 data vale se non ce ne sono altri». Dai giorni rimasti si compongono 400 futuri
@@ -363,7 +372,7 @@ ogni giro. Tre regole lo evitano:
 ### Configurazione
 
 Pagina Previsioni → Impostazioni: una guida passo per passo (tag con storico,
-modello, macchine, tag di marcia, turni, manutenzioni, profili OEE, orizzonte)
+modello, macchine, tag di marcia, turni, manutenzioni, linee OEE, orizzonte)
 con il collegamento per ogni passo; un avviso sulla scheda Tag finché manca
 qualcosa. Lo stesso da CLI (`openedge forecast setup`, poi `openedge shifts`,
 `maintenance`, `oee-profiles`, `forecast machines`, `forecast settings`) e da
