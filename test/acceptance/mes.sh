@@ -155,15 +155,25 @@ check "exported again: nothing left" 1 "$(curl -s "$API/erp/connectors/$ERP/expo
 
 # The genealogy: steel into A, A makes the semi-finished lot, B uses it and
 # makes the finished one.
-link() { api POST /traceability/links "{\"kind\":\"$1\",\"order_id\":$2,\"lot_code\":\"$3\",\"quantity\":$4}" > /dev/null; }
-link consumed "$OA" ACC-2026-01 120
+# $5: a lot nobody received is made only when asked.
+link() { api POST /traceability/links "{\"kind\":\"$1\",\"order_id\":$2,\"lot_code\":\"$3\",\"quantity\":$4,\"create_lot\":${5:-false}}"; }
+check "a code nobody received is not consumed by mistake" "400 lot_not_found" "$(link consumed "$OA" ACC-2026-0I 120) $(json '["code"]')"
+{
+link consumed "$OA" ACC-2026-01 120 true
 link produced "$OA" SEMI-01 38
 link consumed "$OB" SEMI-01 30
 link produced "$OB" FIN-01 30
-link consumed "$OC" ACC-2026-02 50
+link consumed "$OC" ACC-2026-02 50 true
+} > /dev/null
+check "more than the lot has left is refused" "409 lot_quantity" "$(link consumed "$OC" SEMI-01 9) $(json '["code"]')"
 lot_of() { api GET "/traceability/lots?q=$1" > /dev/null; json '[0]["id"]'; }
 L_RAW=$(lot_of ACC-2026-01)
 L_FIN=$(lot_of FIN-01)
+check "a lot made while it is consumed holds an unknown quantity" "0.0" "$(api GET "/traceability/lots?q=ACC-2026-01" > /dev/null; json '[0]["quantity"]+0.0')"
+check "a change of a lot keeps what it does not name" "200 ACC-2026-01 raw available 500.0" \
+	"$(api PUT "/traceability/lots/$L_RAW" '{"quantity":500,"seen_status":"available"}') $(json '["code"]') $(json '["kind"]') $(json '["status"]') $(json '["quantity"]+0.0')"
+check "changed on a state it no longer has: refused" "409 lot_moved" \
+	"$(api PUT "/traceability/lots/$L_RAW" '{"quantity":1,"seen_status":"quarantine"}') $(json '["code"]')"
 check "forward from the steel: the semi-finished and the finished lot, orders A and B" "ACC-2026-01 FIN-01 SEMI-01 | OP-A OP-B" \
 	"$(api GET "/traceability/lots/$L_RAW/trace?direction=forward" > /dev/null; python3 -c "
 import json; n = json.load(open('$WORK/last.json'))['nodes']
@@ -384,12 +394,27 @@ check "a machine of another organization refused in a template" 400 \
 check "CLI: openedge mes orders list" 1 "$("$WORK/cli" mes orders list 2>&1 | grep -c 'OP-B .*completed')"
 check "CLI: openedge mes downtime pareto" 1 "$("$WORK/cli" mes downtime pareto --from "$PFROM" --to "$PTO" 2>&1 | grep -c 'Guasto meccanico')"
 check "CLI: openedge mes trace (backward, by code)" 1 "$("$WORK/cli" mes trace FIN-01 --backward 2>&1 | grep -c 'lot ACC-2026-01')"
+check "CLI: openedge mes lots list" 1 "$("$WORK/cli" mes lots list -q FIN-01 2>&1 | grep -c 'FIN-01 .*30 ')"
+check "CLI: a lot nobody received is not consumed by mistake" 1 "$("$WORK/cli" mes lots consume FIN-0I --order "$OC" --qty 1 2>&1 | grep -c 'lot_not_found')"
+check "CLI: a lot corrected keeps what is not named" "available 40.0 pz" "$("$WORK/cli" mes lots set FIN-01 --qty 40 --uom pz --seen-status available 2>&1 | python3 -c "
+import json, sys; l = json.load(sys.stdin); print(l['status'], l['quantity'] + 0.0, l['uom'])")"
+check "CLI: a number names a lot by its code, not by its id" 1 "$("$WORK/cli" mes lots set "$(lot_of FIN-01)" --notes x 2>&1 | grep -c 'no lot with code')"
+check "CLI: with --id it is the id" "FIN-01" "$("$WORK/cli" mes lots set "$(lot_of FIN-01)" --id --notes x 2>&1 | python3 -c "
+import json, sys; print(json.load(sys.stdin)['code'])")"
+machine_is() { api GET /scheduling/resources > /dev/null; python3 -c "
+import json; m = [x for x in json.load(open('$WORK/last.json')) if x['id'] == $CELL][0]
+print(m['calendar'], m['efficiency_pct'] + 0.0, m['counters']['scrap_tag_id'])"; }
+WAS=$(machine_is)
+check "CLI: a machine given a counter keeps the rest, and gives it back" "${WAS% *} $T_SCR | $WAS" \
+	"$("$WORK/cli" mes schedule counters "$CELL" --scrap-tag "$T_SCR" > /dev/null 2>&1; machine_is) | $("$WORK/cli" mes schedule counters "$CELL" --scrap-tag 0 > /dev/null 2>&1; machine_is)"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_production_order\",\"arguments\":{\"order_id\":$OB}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"get_lot_trace\",\"arguments\":{\"lot\":\"ACC-2026-01\"}}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"record_lot_movement\",\"arguments\":{\"kind\":\"consumed\",\"order_id\":$OC,\"lot_code\":\"FIN-0I\"}}}" \
 	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-mes.out" 2> "$WORK/mcp-mes.log"
 check "MCP: get_production_order and get_lot_trace" "1 1" \
 	"$(grep -c 'OP-B' "$WORK/mcp-mes.out" | awk '{print ($1>0)}') $(grep '"id":3' "$WORK/mcp-mes.out" | grep -c 'FIN-01')"
+check "MCP: a refused movement says why" 1 "$(grep '"id":4' "$WORK/mcp-mes.out" | grep -c 'lot_not_found')"
 
 # Another organization: the modules off answer 403 (and the CLI and MCP say
 # so); on, nothing of ours is visible to it.

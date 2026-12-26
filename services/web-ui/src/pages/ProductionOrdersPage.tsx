@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { confirmAction } from '@/lib/confirm';
-import { Field, Figure, MachineSelect, NativeSelect, Progress, StatusBadge, TagSelect } from '@/components/mes/common';
+import { Field, Figure, MachineSelect, NativeSelect, Progress, StatusBadge, TagSelect, Unanswered } from '@/components/mes/common';
 import { fmtNum, fmtTime, fromLocalInput, pct } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
 import { OrderOperations } from '@/components/mes/OrderOperations';
@@ -25,6 +25,7 @@ import { QueryState } from '@/components/ui/page-state';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
 import { useCursorList } from '@/hooks/useCursorList';
+import { useQuantityEntry } from '@/hooks/useQuantityEntry';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
 import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
@@ -44,7 +45,7 @@ function sourceLabel(t: TFunction, source: string): string {
 
 const ProductionOrdersPage = () => {
     const { id } = useParams();
-    return id ? <OrderDetail id={Number(id)} /> : <OrdersList />;
+    return id ? <OrderDetail key={id} id={Number(id)} /> : <OrdersList />;
 };
 
 function OrdersList() {
@@ -204,11 +205,7 @@ function OrderDetail({ id }: { id: number }) {
         onSuccess: refresh,
         onError: (e) => showApiError(e, t('mes.orders.action_failed')),
     });
-    const qty = useMutation({
-        mutationFn: () => mesApi.quantity(id, Number(good) || 0, Number(scrap) || 0),
-        onSuccess: () => { setGood(''); setScrap(''); refresh(); },
-        onError: (e) => showApiError(e, t('mes.orders.quantity_failed')),
-    });
+    const pieces = useQuantityEntry(id, () => { setGood(''); setScrap(''); refresh(); });
     const del = useMutation({
         mutationFn: () => mesApi.deleteOrder(id),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['mes-orders'] }); navigate('/production-orders'); },
@@ -238,7 +235,7 @@ function OrderDetail({ id }: { id: number }) {
                 ) : undefined}
                 actions={<div className="flex flex-wrap gap-2">
                     {allowedActions(o.status).map((a) => (
-                        <Button key={a} variant={a === 'complete' || a === 'close' ? 'default' : 'outline'} disabled={act.isPending}
+                        <Button key={a} variant={a === 'complete' || a === 'close' ? 'default' : 'outline'} disabled={act.isPending || pieces.busy}
                             onClick={() => act.mutate(a)}>{t(`mes.action.${a}`)}</Button>
                     ))}
                 </div>}
@@ -280,7 +277,8 @@ function OrderDetail({ id }: { id: number }) {
                         <div className="flex flex-wrap items-end gap-2">
                             <Field label={t('mes.orders.add_good')}><Input className="w-28" type="number" value={good} onChange={(e) => setGood(e.target.value)} /></Field>
                             <Field label={t('mes.orders.add_scrap')}><Input className="w-28" type="number" value={scrap} onChange={(e) => setScrap(e.target.value)} /></Field>
-                            <Button variant="outline" disabled={qty.isPending || (!good && !scrap)} onClick={() => qty.mutate()}>{t('mes.orders.record')}</Button>
+                            <Button variant="outline" disabled={pieces.busy || (!good && !scrap)} onClick={() => pieces.enter(Number(good) || 0, Number(scrap) || 0)}>{t('mes.orders.record')}</Button>
+                            <Unanswered entry={pieces.waiting} />
                         </div>
                     )}
                 </section>

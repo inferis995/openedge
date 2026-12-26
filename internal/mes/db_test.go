@@ -329,8 +329,8 @@ func TestTraceStore(t *testing.T) {
 	st, _ := testStore(t)
 	ctx := context.Background()
 	o, _ := st.CreateOrder(ctx, 1, &OrderInput{Code: strp("OP-T"), AssetID: intp(1)}, "t", "", 0, "")
-	for _, l := range []LinkInput{{Kind: LinkConsumed, LotCode: "RAW-1", Item: "acciaio", Quantity: 10},
-		{Kind: LinkConsumed, LotCode: "RAW-2", Item: "vernice", Quantity: 1}, {Kind: LinkProduced, LotCode: "FIN-1", Quantity: 100}} {
+	for _, l := range []LinkInput{{Kind: LinkConsumed, LotCode: "RAW-1", CreateLot: true, Item: "acciaio", Quantity: 10},
+		{Kind: LinkConsumed, LotCode: "RAW-2", CreateLot: true, Item: "vernice", Quantity: 1}, {Kind: LinkProduced, LotCode: "FIN-1", Quantity: 100}} {
 		l := l
 		l.OrderID = o.ID
 		_, err := st.AddLink(ctx, 1, &l, "op")

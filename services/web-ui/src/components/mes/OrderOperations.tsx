@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { mesOperationsApi, type OperationAction, type RoutedOrder } from '@/api/mesOperations';
 import { showApiError } from '@/lib/api-error-handler';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { useWaitingEntry } from '@/hooks/useQuantityEntry';
 import { formatDuration } from '@/lib/mes';
 import { fmtNum, pct } from '@/lib/mesFormat';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -40,6 +41,8 @@ export function OrderOperations({ order }: { order: RoutedOrder }) {
         onError: (e) => showApiError(e, t('mesRouting.action_failed')),
     });
     const online = useOnlineStatus();
+    // Pieces on their way are for the operation active now.
+    const waiting = useWaitingEntry(order.id);
     // The operations' own fields: a column each, changed in a dialog.
     const { defs, lang } = useCustomFields('order_operation', routed);
     const [fieldsOf, setFieldsOf] = useState<{ id: number; name: string } | null>(null);
@@ -86,7 +89,7 @@ export function OrderOperations({ order }: { order: RoutedOrder }) {
                                         <Button variant="ghost" size="icon" className="size-9" onClick={() => setFieldsOf({ id: op.id, name: op.name })}
                                             aria-label={t('customFields.card_title') + ' — ' + op.name}><SlidersHorizontal className="size-4" /></Button>
                                     )}
-                                    {!closed && <OperationActions status={op.status} last={op.last} name={op.name} busy={!online || act.isPending}
+                                    {!closed && <OperationActions status={op.status} last={op.last} name={op.name} busy={!online || act.isPending || !!waiting}
                                         onAction={(a) => act.mutate({ op: op.id, a })} />}
                                 </TableCell>
                             </TableRow>

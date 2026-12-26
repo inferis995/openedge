@@ -186,6 +186,7 @@
       "quarantine_hint": "Si apre la sua non conformità, se l'organizzazione lo vuole e non ce n'è già una aperta.",
       "release": "Rilascia",
       "held_by_nc": "Lo rilascia la disposizione della non conformità.",
+      "quality_releases": "Lo rilascia la qualità.",
       "failed": "Stato del lotto non cambiato"
     },
     "kpi": {

@@ -45,6 +45,10 @@ Quick start:
   openedge gateways list
   openedge tags list --gateway 2
   openedge alarms list --active`,
+	// An error is said once, by Execute. How a command is called is shown
+	// when it was called wrongly, not when the API refuses it.
+	SilenceErrors:    true,
+	PersistentPreRun: func(c *cobra.Command, _ []string) { c.SilenceUsage = true },
 }
 
 // Execute runs the root command.

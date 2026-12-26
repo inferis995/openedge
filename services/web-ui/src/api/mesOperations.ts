@@ -1,6 +1,7 @@
 import api from './client';
 import type { CustomValues } from './customFields';
 import type { DowntimeEvent, ProductionOrder } from './mes';
+import type { QuantityEntry } from '@/lib/quantityEntry';
 
 // The routing of a production order executed operation by operation
 // (docs/modules/MES.md "Routing"): its operations, their actions and quantities,
@@ -65,8 +66,8 @@ export const mesOperationsApi = {
         (await api.get(`/production-orders/${orderId}/operations`)).data,
     action: async (orderId: number, opId: number, action: OperationAction, reason = ''): Promise<Operation> =>
         (await api.post(`/production-orders/${orderId}/operations/${opId}/actions`, { action, reason })).data,
-    quantity: async (orderId: number, opId: number, good: number, scrap: number, reason = ''): Promise<Operation> =>
-        (await api.post(`/production-orders/${orderId}/operations/${opId}/quantities`, { good, scrap, reason })).data,
+    quantity: async (orderId: number, opId: number, q: QuantityEntry): Promise<Operation> =>
+        (await api.post(`/production-orders/${orderId}/operations/${opId}/quantities`, q)).data,
     onMachine: async (assetId: number): Promise<MachineOperations> =>
         (await api.get('/production-orders/current-operation', { params: { asset_id: assetId } })).data,
 };
