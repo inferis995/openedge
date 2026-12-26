@@ -1,0 +1,613 @@
+{
+  "historyTools": {
+    "period": {
+      "title": "Periodo",
+      "hint": "Scegli un periodo pronto, oppure scrivi inizio e fine",
+      "last": "Fino ad ora",
+      "calendar": "Calendario",
+      "short": {
+        "5m": "5 min",
+        "15m": "15 min",
+        "30m": "30 min",
+        "1h": "1 h",
+        "4h": "4 h",
+        "8h": "8 h",
+        "12h": "12 h",
+        "24h": "24 h",
+        "3d": "3 giorni",
+        "7d": "7 giorni",
+        "30d": "30 giorni",
+        "90d": "90 giorni",
+        "365d": "1 anno"
+      },
+      "preset": {
+        "5m": "Ultimi 5 minuti",
+        "15m": "Ultimi 15 minuti",
+        "30m": "Ultimi 30 minuti",
+        "1h": "Ultima ora",
+        "4h": "Ultime 4 ore",
+        "8h": "Ultime 8 ore",
+        "12h": "Ultime 12 ore",
+        "24h": "Ultime 24 ore",
+        "3d": "Ultimi 3 giorni",
+        "7d": "Ultimi 7 giorni",
+        "30d": "Ultimi 30 giorni",
+        "90d": "Ultimi 90 giorni",
+        "365d": "Ultimo anno",
+        "today": "Oggi",
+        "yesterday": "Ieri",
+        "week": "Questa settimana",
+        "lastweek": "Settimana scorsa",
+        "month": "Questo mese",
+        "lastmonth": "Mese scorso"
+      },
+      "since": "Dalla prima lettura, {{day}}",
+      "start": "Inizio",
+      "end": "Fine",
+      "day": "data",
+      "clock": "ora",
+      "day_format": "gg/mm/aaaa",
+      "clock_format": "oo:mm",
+      "apply": "Applica periodo",
+      "length": "Durata: {{length}}",
+      "zone": "Gli orari sono quelli dell'impianto ({{zone}}), non quelli del tuo dispositivo ({{mine}}).",
+      "zone_short": "ora di {{zone}}",
+      "same_day": "il {{day}}, dalle {{from}} alle {{to}}",
+      "from_to": "dal {{from}} al {{to}}",
+      "error": {
+        "bad_day": "Data non valida: scrivi giorno/mese/anno, per esempio 24/12/2026",
+        "bad_clock": "Ora non valida: scrivi per esempio 8, 8:30 o 0830",
+        "end_before_start": "La fine deve essere dopo l'inizio",
+        "too_early": "Lo storico comincia dal 1970",
+        "starts_later": "L'inizio è nel futuro: non ci sono ancora letture"
+      }
+    },
+    "time": {
+      "ms_one": "{{n}} millisecondo",
+      "ms_other": "{{n}} millisecondi",
+      "s_one": "{{n}} secondo",
+      "s_other": "{{n}} secondi",
+      "min_one": "{{n}} minuto",
+      "min_other": "{{n}} minuti",
+      "h_one": "{{n}} ora",
+      "h_other": "{{n}} ore",
+      "d_one": "{{n}} giorno",
+      "d_other": "{{n}} giorni"
+    },
+    "interval": {
+      "1s": "1 secondo",
+      "10s": "10 secondi",
+      "1m": "1 minuto",
+      "5m": "5 minuti",
+      "15m": "15 minuti",
+      "30m": "30 minuti",
+      "1h": "1 ora",
+      "8h": "8 ore",
+      "1d": "1 giorno",
+      "1w": "1 settimana",
+      "1mo": "1 mese"
+    },
+    "function": {
+      "average": {
+        "name": "Media nel tempo",
+        "help": "Ogni valore pesa per quanto è durato"
+      },
+      "min": {
+        "name": "Minimo",
+        "help": "Il valore più basso toccato"
+      },
+      "max": {
+        "name": "Massimo",
+        "help": "Il valore più alto toccato"
+      },
+      "last": {
+        "name": "Valore alla fine",
+        "help": "Quanto valeva quando l'intervallo è finito"
+      },
+      "increase": {
+        "name": "Incremento del contatore",
+        "help": "Quanto è salito, anche se è ripartito da zero"
+      },
+      "integral": {
+        "name": "Totale nel tempo",
+        "help": "Valore per ore: da kW a kWh, da m³/h a m³"
+      },
+      "first": {
+        "name": "Valore all'inizio",
+        "help": "Quanto valeva quando l'intervallo è cominciato"
+      },
+      "delta": {
+        "name": "Variazione",
+        "help": "Differenza tra la fine e l'inizio"
+      },
+      "range": {
+        "name": "Escursione",
+        "help": "Differenza tra massimo e minimo"
+      },
+      "stddev": {
+        "name": "Deviazione standard",
+        "help": "Quanto si è mosso intorno alla media"
+      },
+      "count": {
+        "name": "Numero di letture",
+        "help": "Quante letture valide sono arrivate"
+      },
+      "percent_good": {
+        "name": "Tempo con dati",
+        "help": "Percentuale del tempo con un valore valido"
+      },
+      "sample_average": {
+        "name": "Media delle letture",
+        "help": "Somma divisa per il numero di letture, senza contare il tempo"
+      }
+    },
+    "export": {
+      "title": "Esporta storico",
+      "subtitle": "Il file lo prepara il server, intero: se qualcosa non ci sta, lo dice prima.",
+      "not_allowed": "Il tuo utente non può esportare dati. Il permesso si chiama \"Esportare dati\" e lo dà un amministratore dalla pagina Utenti.",
+      "tags_one": "{{count}} tag nel file",
+      "tags_other": "{{count}} tag nel file",
+      "remove_tag": "Togli {{name}} dal file",
+      "other_tags_one": "e un altro",
+      "other_tags_other": "e altri {{count}}",
+      "content": "Che cosa scrivere",
+      "readings": "Letture registrate",
+      "readings_help": "Ogni valore come è stato salvato, con la sua ora e la sua qualità",
+      "values": "Valori a intervalli",
+      "values_help": "Un valore calcolato ogni minuto, ora o giorno, pesando il tempo",
+      "interval": "Un valore ogni",
+      "functions": "Che cosa calcolare",
+      "more_functions": "Altri calcoli",
+      "no_function": "Scegli almeno un calcolo",
+      "file": "Come scriverlo",
+      "format": "Formato",
+      "xlsx_help": "Con riepilogo, interruzioni e grafico. Fino a 1.000.000 di righe",
+      "csv_help": "Solo testo, per altri programmi. Fino a 5.000.000 di righe",
+      "layout": "Righe e colonne",
+      "wide": "Una colonna per tag",
+      "long": "Una riga per lettura",
+      "wide_help": "Una riga per ogni istante, i tag affiancati",
+      "long_help": "Istante, tag, valore e qualità, uno sotto l'altro",
+      "csv": "Numeri e date del CSV",
+      "csv_it": "Italiani",
+      "csv_international": "Internazionali",
+      "csv_it_help": "1234,5 e colonne separate da punto e virgola: si apre bene in Excel in italiano",
+      "csv_international_help": "1234.5, colonne separate da virgola, date ISO 8601",
+      "labels": "Nomi degli stati",
+      "labels_help": "\"In marcia\" al posto di 1, dove il tag li ha",
+      "rows": "{{rows}} righe",
+      "rows_about": "Circa {{rows}} letture",
+      "counting": "Conto le letture…",
+      "preparing": "Preparo il file, può volerci qualche minuto…",
+      "stop": "Interrompi",
+      "submit_xlsx": "Esporta in Excel",
+      "submit_csv": "Esporta in CSV",
+      "done": "File scaricato",
+      "done_file": "{{name}}, {{rows}} righe",
+      "too_big": "Il file sarebbe troppo grande",
+      "too_big_xlsx": "Avrebbe circa {{rows}} righe, e in un foglio Excel ne stanno al massimo {{max}}. Puoi:",
+      "too_big_csv": "Avrebbe circa {{rows}} righe, e il massimo è {{max}}. Puoi:",
+      "use_interval": "Scrivere un valore ogni {{interval}}",
+      "use_period": "Esportare solo una parte: {{period}}",
+      "use_csv": "Usare il formato CSV, che ne tiene di più",
+      "too_many_intervals": "Gli intervalli sono troppi per questo periodo",
+      "busy": "Si stanno preparando altri file",
+      "busy_help": "Il server ne fa due alla volta. Riprova tra qualche istante.",
+      "tags_not_found": "Alcuni tag non esistono più, o non li puoi vedere",
+      "remove_missing": "Toglili dal file",
+      "failed": "Esportazione non riuscita"
+    },
+    "analysis": {
+      "view": "Che cosa guardare",
+      "views": {
+        "stats": "Statistiche",
+        "distribution": "Distribuzione",
+        "states": "Stati",
+        "limits": "Soglie",
+        "compare": "Confronto"
+      },
+      "no_tags": "Nessun tag scelto",
+      "no_tags_help": "Aggiungi un tag: qui trovi medie, massimi, tempi e confronti del periodo.",
+      "failed": "L'analisi non è stata calcolata",
+      "first_only": "L'analisi riguarda i primi {{n}} tag.",
+      "hours": "ore",
+      "tag": "Tag",
+      "unit": "Unità",
+      "time": "Tempo",
+      "percent": "Del tempo",
+      "times": "Volte",
+      "longest": "La più lunga",
+      "min_at": "Quando il minimo",
+      "max_at": "Quando il massimo",
+      "meaning": "Che cosa vogliono dire",
+      "copy": "Copia tabella",
+      "copied": "Tabella copiata: si incolla in un foglio di calcolo",
+      "not_copied": "Il browser non ha permesso di copiare",
+      "show_instant": "Mostra {{time}} sul grafico",
+      "bad_one": "{{n}} non valida",
+      "bad_other": "{{n}} non valide",
+      "stat": {
+        "average": {
+          "name": "Media",
+          "help": "Ogni valore pesa per quanto è durato: una lettura rimasta otto ore conta otto ore."
+        },
+        "min": {
+          "name": "Minimo",
+          "help": "Il valore più basso e quando è stato toccato la prima volta."
+        },
+        "max": {
+          "name": "Massimo",
+          "help": "Il valore più alto e quando è stato toccato la prima volta."
+        },
+        "stddev": {
+          "name": "Deviazione",
+          "help": "Quanto il valore si è mosso intorno alla media: circa due terzi del tempo sta entro una deviazione."
+        },
+        "delta": {
+          "name": "Variazione",
+          "help": "Il valore alla fine del periodo meno quello all'inizio."
+        },
+        "increase": {
+          "name": "Incremento",
+          "help": "Per i contatori: quanto sono saliti, anche se nel mezzo sono ripartiti da zero."
+        },
+        "integral": {
+          "name": "Totale nel tempo",
+          "help": "Il valore moltiplicato per le ore: da kW a kWh, da m³/h a m³."
+        },
+        "slope": {
+          "name": "Pendenza all'ora",
+          "help": "Di quanto sale o scende in un'ora la retta che passa meglio tra i valori."
+        },
+        "percent_good": {
+          "name": "Tempo con dati",
+          "help": "La parte del periodo in cui c'era un valore valido. Se è bassa, le altre cifre parlano solo di quella parte."
+        },
+        "silence": {
+          "name": "Silenzio più lungo",
+          "help": "Il tempo più lungo passato senza una lettura."
+        },
+        "readings": {
+          "name": "Letture",
+          "help": "Quante letture sono state salvate."
+        }
+      },
+      "distribution": {
+        "none": "Nessuna misura da distribuire",
+        "none_help": "La distribuzione si calcola per le misure: per stati e testi guarda Stati.",
+        "intro": "Per quanto tempo ogni tag è stato a ogni valore.",
+        "help": "Ogni barra è un tratto di valori; più è alta, più ore il tag ci è rimasto. Le linee tratteggiate segnano il valore sotto cui è stato per il 5%, il 50% e il 95% del tempo.",
+        "half": "Per metà del tempo è stato tra {{from}} e {{to}}.",
+        "constant": "Sempre {{value}}, per {{time}}.",
+        "point": "Passa sulle barre per leggere le ore.",
+        "bin": "Tra {{from}} e {{to}}: {{time}}, {{percent}}% del tempo",
+        "p5": "5% del tempo sotto",
+        "p50": "Metà del tempo sotto",
+        "p95": "5% del tempo sopra"
+      },
+      "states": {
+        "none": "Nessuno dei tag scelti ha stati",
+        "none_help": "Gli stati si contano per i tag sì/no, per quelli con nomi dei valori e per quelli con pochi valori.",
+        "state": "Stato",
+        "partial": "Le percentuali sono del tempo con dati: per il {{percent}} del periodo non ce n'erano."
+      },
+      "limits": {
+        "none": "Nessuna soglia",
+        "none_help": "I tag scelti non hanno allarmi con una soglia. Scrivine una qui sotto per sapere quanto tempo è stata superata.",
+        "limit": "Soglia",
+        "beyond": "Tempo oltre",
+        "above": "sopra {{value}}",
+        "below": "sotto {{value}}",
+        "is_above": "Sopra",
+        "is_below": "Sotto",
+        "typed": "scritta qui",
+        "alarm": {
+          "high_high": "allarme altissimo",
+          "high": "allarme alto",
+          "low": "allarme basso",
+          "low_low": "allarme bassissimo"
+        },
+        "remove": "Togli {{value}} da {{name}}",
+        "add": "Aggiungi soglia",
+        "of": "Tag",
+        "when": "Quando è",
+        "value": "Valore",
+        "value_in": "Valore, {{unit}}",
+        "not_number": "Scrivi un numero"
+      },
+      "compare": {
+        "none": "Non si muovono insieme",
+        "x": "In orizzontale",
+        "y": "In verticale",
+        "swap": "Scambia gli assi",
+        "very_strong": "Si muovono insieme",
+        "strong": "Si muovono quasi sempre insieme",
+        "moderate": "Si somigliano abbastanza",
+        "weak": "Si somigliano poco",
+        "same_way": "Quando {{x}} sale, sale anche {{y}}.",
+        "other_way": "Quando {{x}} sale, {{y}} scende.",
+        "number": "Correlazione {{r}} su {{points}} punti, uno ogni {{interval}}.",
+        "delay": "Si somigliano di più ({{r}}) spostati di {{time}}: prima {{first}}, poi {{then}}.",
+        "no_delay": "Nessuno dei due viene chiaramente prima dell'altro.",
+        "unknown": "Non si può dire se si muovono insieme: uno dei due non è mai cambiato, o hanno troppo poco tempo in comune.",
+        "help": "Va da −1 a 1: a 1 salgono e scendono insieme, a −1 uno sale quando l'altro scende, a 0 non c'è legame. Due tag che si somigliano non sono per forza causa l'uno dell'altro.",
+        "no_points": "I due tag non hanno valori negli stessi momenti.",
+        "chart": "{{y}} in funzione di {{x}}, {{count}} punti",
+        "need_two": "Servono due tag",
+        "need_two_help": "Aggiungi un'altra misura o uno stato per vedere se si muovono insieme."
+      }
+    },
+    "quality": {
+      "0": "Valida",
+      "1": "Incerta",
+      "2": "Non valida"
+    },
+    "readings": {
+      "what": "Che cosa vedere",
+      "stored": "Letture",
+      "values": "A intervalli",
+      "which": "Tag da vedere",
+      "all_tags": "Tutti i tag, affiancati",
+      "order": "Ordine",
+      "newest_first": "Dalla più recente",
+      "oldest_first": "Dalla più vecchia",
+      "every": "Un valore ogni {{interval}}",
+      "functions_one": "{{count}} calcolo",
+      "functions_other": "{{count}} calcoli",
+      "no_tags_help": "Aggiungi un tag: qui trovi le letture del periodo, una per una.",
+      "first_only": "Affiancati ce ne stanno {{n}}: questi sono i primi.",
+      "failed": "Le letture non sono state caricate",
+      "values_failed": "I valori non sono stati calcolati",
+      "time": "Ora",
+      "value": "Valore",
+      "quality": "Qualità",
+      "since": "Dalla precedente",
+      "begins": "Inizio intervallo",
+      "no_data": "nessun dato",
+      "gap": "fino al {{until}}",
+      "gap_open": "fino alla fine del periodo",
+      "before": "All'inizio del periodo valeva",
+      "read_at": "letto il",
+      "none": "Nessuna lettura in questo periodo",
+      "none_but": "Il valore non è cambiato, o non è arrivato niente. Ecco l'ultima lettura prima del periodo.",
+      "none_help": "Prova un periodo più lungo: di questi tag non c'è ancora nessuna lettura.",
+      "none_not_stored": "Di alcuni di questi tag lo storico è spento: si vede solo il valore attuale.",
+      "shown_one": "{{n}} riga, {{from}}",
+      "shown_other": "{{n}} righe, dal {{from}} al {{to}}",
+      "values_shown_one": "{{n}} valore di {{all}}, {{from}}",
+      "values_shown_other": "{{n}} righe di {{all}}, dal {{from}} al {{to}}",
+      "newer": "Più recenti",
+      "older": "Più vecchie",
+      "empty_cell": "Una cella vuota vuol dire che in quell'istante il tag non è stato letto: vale ancora la lettura precedente.",
+      "before_gap": "All'inizio del periodo non c'erano dati, dal"
+    },
+    "choose": {
+      "title": "Scegli i tag",
+      "subtitle": "Fino a {{max}}. Si cercano per nome, indirizzo, unità o posizione.",
+      "search": "Cerca un tag",
+      "failed": "L'elenco dei tag non è stato caricato",
+      "none_found": "Nessun tag con “{{query}}”.",
+      "no_tags": "Non ci sono ancora tag.",
+      "not_stored": "storico spento",
+      "more_one": "C'è un altro tag: scrivi qualche lettera per trovarlo.",
+      "more_other": "Ci sono altri {{count}} tag: scrivi qualche lettera per trovarli.",
+      "picked_zero": "Nessun tag scelto",
+      "picked_one": "{{count}} tag scelto",
+      "picked_other": "{{count}} tag scelti",
+      "full_one": "{{count}} tag scelto: di più non ce ne stanno",
+      "full_other": "{{count}} tag scelti: di più non ce ne stanno",
+      "all_found": "Aggiungi i {{count}} trovati",
+      "none": "Togli tutti",
+      "confirm": "Usa questi tag",
+      "open": "Scegli i tag",
+      "change": "Cambia tag",
+      "remove": "Togli {{name}}"
+    },
+    "error": {
+      "read_failed": "Il server non è riuscito a leggere lo storico. Riprova tra poco; se succede ancora, scegli un periodo più corto o meno tag.",
+      "too_much": "In questo periodo ci sono troppe letture per calcolarle in una volta. Scegli un periodo più corto.",
+      "too_many_intervals": "Gli intervalli sono troppi per questo periodo. Sceglili più lunghi, o accorcia il periodo.",
+      "tags_not_found": "Alcuni tag non esistono più, o non li puoi vedere. Toglili dall'elenco.",
+      "busy": "Il server sta già preparando altri dati. Riprova tra qualche istante."
+    }
+  },
+  "historyStorage": {
+    "words": {
+      "off": "Non viene salvato: del tag si vede solo il valore attuale.",
+      "interval": "Salva una lettura {{every}}, che il valore cambi o no.",
+      "interval_missing": "Scegli ogni quanto salvare una lettura.",
+      "all": "Salva ogni lettura che arriva.",
+      "all_at_most": "Salva ogni lettura che arriva, ma non più di una {{rate}}.",
+      "change": "Salva quando cambia",
+      "change_by": "Salva quando cambia di almeno {{amount}}",
+      "at_most": "non più di una volta {{rate}}",
+      "at_least": "e comunque {{every}}",
+      "never_repeats": "Finché resta fermo non scrive niente.",
+      "once_s": "al secondo",
+      "once_min": "al minuto",
+      "once_h": "all'ora",
+      "once_d": "al giorno",
+      "once_every": "ogni {{time}}",
+      "every_s": "ogni secondo",
+      "every_min": "ogni minuto",
+      "every_h": "ogni ora",
+      "every_d": "ogni giorno"
+    },
+    "mode": {
+      "change": {
+        "name": "Quando cambia",
+        "about": "Poche righe e nessuna variazione persa: va bene quasi sempre."
+      },
+      "all": {
+        "name": "Ogni lettura",
+        "about": "Tutto ciò che arriva, anche quando è uguale a prima."
+      },
+      "interval": {
+        "name": "A intervalli",
+        "about": "La prima lettura di ogni intervallo dell'orologio; le altre non si salvano."
+      }
+    },
+    "line": {
+      "auto": "Automatica",
+      "linear": "Continua",
+      "step": "A gradini",
+      "auto_linear": "Per questo tag: continua da una lettura all'altra.",
+      "auto_step": "Per questo tag: a gradini, il valore resta fino alla lettura successiva.",
+      "auto_about": "Continua per una misura, a gradini per uno stato.",
+      "linear_about": "Da una lettura all'altra il valore si muove in linea retta. Conta anche nelle medie.",
+      "step_about": "Il valore resta fermo fino alla lettura successiva. Conta anche nelle medie."
+    },
+    "fields": {
+      "store": "Salva lo storico",
+      "when": "Quando salvare",
+      "deadband": "Variazione minima",
+      "deadband_hint": "Banda morta. Vuoto: ogni variazione.",
+      "least": "Non più spesso di una ogni",
+      "least_hint": "Vuoto: nessun limite.",
+      "no_limit": "Nessun limite",
+      "every": "Una lettura ogni",
+      "every_hint": "Se arrivano più di rado, si salvano tutte.",
+      "most": "Almeno una ogni",
+      "most_hint": "Anche se il valore è uguale: distingue un valore fermo da un dispositivo muto.",
+      "most_never_hint": "Un valore fermo e un dispositivo muto si vedranno uguali.",
+      "most_default": "Come l'impianto: {{time}}",
+      "most_never": "Solo quando cambia",
+      "most_never_short": "solo quando cambia",
+      "most_own": "Scelto per questo tag",
+      "line": "Linea del trend",
+      "unit_of": "Unità di “{{name}}”",
+      "unit": {
+        "ms": "millisecondi",
+        "s": "secondi",
+        "min": "minuti",
+        "h": "ore",
+        "d": "giorni"
+      },
+      "to_fix": "Correggi i campi segnati per vedere che cosa verrà salvato.",
+      "at_most_a_day_one": "Al massimo {{n}} lettura al giorno.",
+      "at_most_a_day_other": "Al massimo {{n}} letture al giorno.",
+      "made_one": "Nelle ultime 24 ore: {{n}} lettura",
+      "made_other": "Nelle ultime 24 ore: {{n}} letture",
+      "space": "a questo ritmo circa {{size}} in {{days}} giorni",
+      "space_year": "a questo ritmo circa {{size}} in un anno",
+      "rare": "Di questo tag arrivano poche letture. Con queste impostazioni vengono salvate tutte, anche quelle uguali, e ciascuna vale fino alla successiva.",
+      "most_also_same": "Salvato una volta ogni"
+    },
+    "errors": {
+      "deadband": "Scrivi un numero, da 0 in su.",
+      "interval_missing": "Scrivi ogni quanto salvare una lettura.",
+      "min_too_long": "Scrivi un tempo, al massimo un giorno.",
+      "max_range": "Scrivi un tempo, al massimo un anno.",
+      "max_below_min": "Deve essere più lungo del tempo minimo tra due letture."
+    },
+    "state": {
+      "many": "Troppe",
+      "never": "Mai scritto",
+      "silent": "Fermo da un giorno"
+    },
+    "page": {
+      "title": "Storicizzazione",
+      "subtitle": "Quali tag salvano le loro letture, quando, e quanto spazio occupano.",
+      "failed": "Le impostazioni non sono state caricate",
+      "empty": "Non c'è ancora nessun tag",
+      "empty_text": "Quando ci saranno dei tag, qui si sceglie quali letture restano nello storico.",
+      "to_tags": "Vai ai tag",
+      "kpi_stored": "Tag salvati",
+      "of": "su {{n}}",
+      "kpi_readings": "Letture nelle ultime 24 ore",
+      "kpi_readings_help": "Le righe scritte nello storico da questi tag. Le letture arrivate ora con un'ora più vecchia si contano al prossimo aggiornamento dei riassunti orari.",
+      "kpi_day": "Spazio al giorno",
+      "kpi_day_help": "Stima: circa 100 byte per ogni lettura, con il suo indice, prima della compressione.",
+      "kpi_kept": "Spazio in {{days}} giorni",
+      "kpi_year": "Spazio in un anno",
+      "kpi_kept_help": "Stima per tutto il tempo in cui lo storico è conservato, al ritmo delle ultime 24 ore. Con TimescaleDB le letture più vecchie vengono compresse e occupano molto meno.",
+      "kpi_retention": "Conservazione",
+      "forever": "Per sempre",
+      "days_one": "{{n}} giorno",
+      "days_other": "{{n}} giorni",
+      "installation": "Un tag che non ha un suo tempo massimo salva almeno una lettura ogni {{time}}, anche se il valore è uguale.",
+      "installation_never": "Un tag che non ha un suo tempo massimo salva solo quando il valore cambia.",
+      "to_settings": "Cambia per tutto l'impianto",
+      "search": "Cerca un tag",
+      "where": "Dove",
+      "everywhere": "Tutti i gateway",
+      "look_off": "Non salvati",
+      "look_never": "Mai scritti",
+      "look_silent": "Fermi da 24 ore",
+      "look_many": "Troppe letture",
+      "about_off": "Di questi tag si vede solo il valore attuale: non avranno né trend né report.",
+      "about_never": "Lo storico è acceso ma non è mai arrivata una lettura: controlla il gateway e l'indirizzo del tag.",
+      "about_silent": "Hanno uno storico, ma da un giorno non si scrive niente: il dispositivo è fermo o non risponde.",
+      "about_many": "Più di una lettura al secondo per tutto il giorno. Se il processo è lento, una variazione minima o un tempo minimo tra due letture bastano a ridurle senza perdere niente di utile.",
+      "pick_all": "Scegli tutti i tag della pagina",
+      "pick": "Scegli {{name}}",
+      "picked_one": "{{count}} tag scelto",
+      "picked_other": "{{count}} tag scelti",
+      "pick_found": "Scegli tutti i {{count}} trovati",
+      "pick_none": "Togli la scelta",
+      "change": "Cambia come si salvano",
+      "none_found": "Nessun tag corrisponde alla ricerca.",
+      "not_stored": "Non salvato",
+      "col_tag": "Tag",
+      "col_mode": "Quando salva",
+      "col_deadband": "Variazione minima",
+      "col_least": "Tempo minimo",
+      "col_most": "Tempo massimo",
+      "col_line": "Linea",
+      "col_readings": "Letture in 24 ore",
+      "col_last": "Ultima lettura",
+      "one_title": "Storicizzazione di {{name}}",
+      "read_only": "Solo un amministratore può cambiare queste impostazioni.",
+      "see_trend": "Vedi il trend",
+      "save": "Salva modifiche",
+      "saving": "Salvataggio…",
+      "saved_one": "Modifiche salvate in {{count}} tag",
+      "saved_other": "Modifiche salvate in {{count}} tag",
+      "readings_one": "{{n}} lettura in 24 ore",
+      "readings_other": "{{n}} letture in 24 ore",
+      "last": "ultima {{ago}}"
+    },
+    "bulk": {
+      "title_one": "Cambia {{count}} tag",
+      "title_other": "Cambia {{count}} tag insieme",
+      "about": "Spunta solo ciò che vuoi cambiare: il resto rimane com'è in ciascun tag.",
+      "store": "Salva",
+      "do_not_store": "Non salvare",
+      "units_differ": "I tag scelti hanno unità diverse: il numero vale nell'unità di ciascuno.",
+      "preview": "Che cosa cambia",
+      "nothing": "Niente: i tag scelti sono già così.",
+      "changes_one": "Cambia {{count}} tag.",
+      "changes_other": "Cambiano {{count}} tag.",
+      "same_one": "{{count}} è già così.",
+      "same_other": "{{count}} sono già così.",
+      "others_one": "e un altro",
+      "others_other": "e altri {{count}}",
+      "before": "Oggi",
+      "after": "Dopo",
+      "line_only": "Cambia solo la linea del trend.",
+      "error_interval_missing_one": "{{names}} non ha un tempo tra due letture: spunta anche “Una lettura ogni” e scrivilo.",
+      "error_interval_missing_other": "{{count}} tag non hanno un tempo tra due letture ({{names}}…): spunta anche “Una lettura ogni” e scrivilo.",
+      "error_max_below_min_one": "In {{names}} il tempo massimo sarebbe più corto del minimo: cambia anche l'altro.",
+      "error_max_below_min_other": "In {{count}} tag ({{names}}…) il tempo massimo sarebbe più corto del minimo: cambia anche l'altro.",
+      "error_deadband": "In alcuni tag la variazione minima non è valida ({{names}}).",
+      "error_min_too_long": "In alcuni tag il tempo minimo supera un giorno ({{names}}).",
+      "error_max_range": "In alcuni tag il tempo massimo supera un anno ({{names}}).",
+      "submit_one": "Cambia {{count}} tag",
+      "submit_other": "Cambia {{count}} tag",
+      "no_effect": "Per come si salvano oggi non cambia niente."
+    },
+    "nav": "Storicizzazione",
+    "nav_hint": "Quali tag si salvano e quando",
+    "installation": {
+      "title": "Storico di tutto l'impianto",
+      "about": "Quanto si conserva lo storico, e ogni quanto si salva un valore che non cambia nei tag che non hanno un loro tempo massimo.",
+      "to_tags": "Vedi le impostazioni di ogni tag",
+      "days": "giorni, 0 per sempre",
+      "days_range": "Scrivi un numero di giorni, da 0 a {{max}}.",
+      "saved": "Impostazioni dello storico salvate",
+      "not_saved": "Le impostazioni dello storico non sono state salvate",
+      "not_taken": "Il server non ha accettato il tempo massimo tra due letture: è di una versione precedente",
+      "most": "Valore che non cambia"
+    }
+  }
+}

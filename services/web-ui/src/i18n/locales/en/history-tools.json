@@ -1,0 +1,613 @@
+{
+  "historyTools": {
+    "period": {
+      "title": "Period",
+      "hint": "Choose a ready-made period, or type a start and an end",
+      "last": "Up to now",
+      "calendar": "Calendar",
+      "short": {
+        "5m": "5 min",
+        "15m": "15 min",
+        "30m": "30 min",
+        "1h": "1 h",
+        "4h": "4 h",
+        "8h": "8 h",
+        "12h": "12 h",
+        "24h": "24 h",
+        "3d": "3 days",
+        "7d": "7 days",
+        "30d": "30 days",
+        "90d": "90 days",
+        "365d": "1 year"
+      },
+      "preset": {
+        "5m": "Last 5 minutes",
+        "15m": "Last 15 minutes",
+        "30m": "Last 30 minutes",
+        "1h": "Last hour",
+        "4h": "Last 4 hours",
+        "8h": "Last 8 hours",
+        "12h": "Last 12 hours",
+        "24h": "Last 24 hours",
+        "3d": "Last 3 days",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days",
+        "90d": "Last 90 days",
+        "365d": "Last year",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "week": "This week",
+        "lastweek": "Last week",
+        "month": "This month",
+        "lastmonth": "Last month"
+      },
+      "since": "From the first reading, {{day}}",
+      "start": "Start",
+      "end": "End",
+      "day": "date",
+      "clock": "time",
+      "day_format": "dd/mm/yyyy",
+      "clock_format": "hh:mm",
+      "apply": "Apply period",
+      "length": "Length: {{length}}",
+      "zone": "Times are the plant's ({{zone}}), not those of your device ({{mine}}).",
+      "zone_short": "{{zone}} time",
+      "same_day": "{{day}}, from {{from}} to {{to}}",
+      "from_to": "from {{from}} to {{to}}",
+      "error": {
+        "bad_day": "Not a date: type day/month/year, for example 24/12/2026",
+        "bad_clock": "Not a time: type for example 8, 8:30 or 0830",
+        "end_before_start": "The end must be after the start",
+        "too_early": "The history begins in 1970",
+        "starts_later": "The start is in the future: there are no readings yet"
+      }
+    },
+    "time": {
+      "ms_one": "{{n}} millisecond",
+      "ms_other": "{{n}} milliseconds",
+      "s_one": "{{n}} second",
+      "s_other": "{{n}} seconds",
+      "min_one": "{{n}} minute",
+      "min_other": "{{n}} minutes",
+      "h_one": "{{n}} hour",
+      "h_other": "{{n}} hours",
+      "d_one": "{{n}} day",
+      "d_other": "{{n}} days"
+    },
+    "interval": {
+      "1s": "1 second",
+      "10s": "10 seconds",
+      "1m": "1 minute",
+      "5m": "5 minutes",
+      "15m": "15 minutes",
+      "30m": "30 minutes",
+      "1h": "1 hour",
+      "8h": "8 hours",
+      "1d": "1 day",
+      "1w": "1 week",
+      "1mo": "1 month"
+    },
+    "function": {
+      "average": {
+        "name": "Average over time",
+        "help": "Each value weighs as long as it lasted"
+      },
+      "min": {
+        "name": "Minimum",
+        "help": "The lowest value reached"
+      },
+      "max": {
+        "name": "Maximum",
+        "help": "The highest value reached"
+      },
+      "last": {
+        "name": "Value at the end",
+        "help": "What it was when the interval ended"
+      },
+      "increase": {
+        "name": "Counter increase",
+        "help": "How much it went up, even if it started again from zero"
+      },
+      "integral": {
+        "name": "Total over time",
+        "help": "Value times hours: from kW to kWh, from m³/h to m³"
+      },
+      "first": {
+        "name": "Value at the start",
+        "help": "What it was when the interval began"
+      },
+      "delta": {
+        "name": "Change",
+        "help": "Difference between the end and the start"
+      },
+      "range": {
+        "name": "Range",
+        "help": "Difference between maximum and minimum"
+      },
+      "stddev": {
+        "name": "Standard deviation",
+        "help": "How much it moved around the average"
+      },
+      "count": {
+        "name": "Number of readings",
+        "help": "How many good readings arrived"
+      },
+      "percent_good": {
+        "name": "Time with data",
+        "help": "Percentage of the time with a usable value"
+      },
+      "sample_average": {
+        "name": "Average of the readings",
+        "help": "Their sum divided by how many they are, whatever the time between them"
+      }
+    },
+    "export": {
+      "title": "Export history",
+      "subtitle": "The server makes the whole file: if something does not fit, it says so first.",
+      "not_allowed": "Your user may not export data. The permission is called \"Export data\" and an administrator gives it on the Users page.",
+      "tags_one": "{{count}} tag in the file",
+      "tags_other": "{{count}} tags in the file",
+      "remove_tag": "Leave {{name}} out of the file",
+      "other_tags_one": "and one more",
+      "other_tags_other": "and {{count}} more",
+      "content": "What to write",
+      "readings": "Stored readings",
+      "readings_help": "Every value as it was stored, with its time and quality",
+      "values": "Values at an interval",
+      "values_help": "One value calculated each minute, hour or day, weighted by time",
+      "interval": "One value every",
+      "functions": "What to calculate",
+      "more_functions": "Other calculations",
+      "no_function": "Choose at least one calculation",
+      "file": "How to write it",
+      "format": "Format",
+      "xlsx_help": "With a summary, the gaps and a chart. Up to 1,000,000 rows",
+      "csv_help": "Plain text, for other programs. Up to 5,000,000 rows",
+      "layout": "Rows and columns",
+      "wide": "A column per tag",
+      "long": "A row per reading",
+      "wide_help": "A row for each instant, the tags side by side",
+      "long_help": "Time, tag, value and quality, one under the other",
+      "csv": "Numbers and dates of the CSV",
+      "csv_it": "Italian",
+      "csv_international": "International",
+      "csv_it_help": "1234,5 and columns separated by semicolons: opens well in Excel in Italian",
+      "csv_international_help": "1234.5, columns separated by commas, ISO 8601 dates",
+      "labels": "Names of the states",
+      "labels_help": "\"Running\" in place of 1, where the tag has them",
+      "rows": "{{rows}} rows",
+      "rows_about": "About {{rows}} readings",
+      "counting": "Counting the readings…",
+      "preparing": "Preparing the file, it can take a few minutes…",
+      "stop": "Stop",
+      "submit_xlsx": "Export to Excel",
+      "submit_csv": "Export to CSV",
+      "done": "File downloaded",
+      "done_file": "{{name}}, {{rows}} rows",
+      "too_big": "The file would be too big",
+      "too_big_xlsx": "It would have about {{rows}} rows, and an Excel sheet takes {{max}} at most. You can:",
+      "too_big_csv": "It would have about {{rows}} rows, and the most is {{max}}. You can:",
+      "use_interval": "Write one value every {{interval}}",
+      "use_period": "Export only a part: {{period}}",
+      "use_csv": "Use the CSV format, which takes more",
+      "too_many_intervals": "There are too many intervals in this period",
+      "busy": "Other files are being prepared",
+      "busy_help": "The server makes two at a time. Try again in a moment.",
+      "tags_not_found": "Some tags no longer exist, or you may not see them",
+      "remove_missing": "Leave them out",
+      "failed": "Export failed"
+    },
+    "analysis": {
+      "view": "What to look at",
+      "views": {
+        "stats": "Statistics",
+        "distribution": "Distribution",
+        "states": "States",
+        "limits": "Thresholds",
+        "compare": "Comparison"
+      },
+      "no_tags": "No tag chosen",
+      "no_tags_help": "Add a tag: averages, maxima, times and comparisons of the period appear here.",
+      "failed": "The analysis was not calculated",
+      "first_only": "The analysis covers the first {{n}} tags.",
+      "hours": "hours",
+      "tag": "Tag",
+      "unit": "Unit",
+      "time": "Time",
+      "percent": "Of the time",
+      "times": "Times",
+      "longest": "Longest",
+      "min_at": "When the minimum",
+      "max_at": "When the maximum",
+      "meaning": "What they mean",
+      "copy": "Copy table",
+      "copied": "Table copied: paste it in a spreadsheet",
+      "not_copied": "The browser did not allow copying",
+      "show_instant": "Show {{time}} on the chart",
+      "bad_one": "{{n}} not valid",
+      "bad_other": "{{n}} not valid",
+      "stat": {
+        "average": {
+          "name": "Average",
+          "help": "Each value weighs as long as it lasted: a reading that stayed for eight hours counts for eight hours."
+        },
+        "min": {
+          "name": "Minimum",
+          "help": "The lowest value, and when it was first reached."
+        },
+        "max": {
+          "name": "Maximum",
+          "help": "The highest value, and when it was first reached."
+        },
+        "stddev": {
+          "name": "Deviation",
+          "help": "How much the value moved around the average: about two thirds of the time are within one deviation."
+        },
+        "delta": {
+          "name": "Change",
+          "help": "The value at the end of the period minus the one at the start."
+        },
+        "increase": {
+          "name": "Increase",
+          "help": "For counters: how much they went up, even if they started again from zero on the way."
+        },
+        "integral": {
+          "name": "Total over time",
+          "help": "The value times the hours: from kW to kWh, from m³/h to m³."
+        },
+        "slope": {
+          "name": "Slope per hour",
+          "help": "How much the line that best fits the values goes up or down in an hour."
+        },
+        "percent_good": {
+          "name": "Time with data",
+          "help": "The part of the period with a usable value. When it is low, the other figures speak only of that part."
+        },
+        "silence": {
+          "name": "Longest silence",
+          "help": "The longest time without a reading."
+        },
+        "readings": {
+          "name": "Readings",
+          "help": "How many readings were stored."
+        }
+      },
+      "distribution": {
+        "none": "No measure to distribute",
+        "none_help": "The distribution is worked out for measures: for states and texts look at States.",
+        "intro": "How long each tag was at each value.",
+        "help": "Each bar is a stretch of values; the higher it is, the more hours the tag spent there. The dashed lines mark the value it was below for 5%, 50% and 95% of the time.",
+        "half": "For half of the time it was between {{from}} and {{to}}.",
+        "constant": "Always {{value}}, for {{time}}.",
+        "point": "Point at the bars to read the hours.",
+        "bin": "Between {{from}} and {{to}}: {{time}}, {{percent}}% of the time",
+        "p5": "5% of the time below",
+        "p50": "Half of the time below",
+        "p95": "5% of the time above"
+      },
+      "states": {
+        "none": "None of the chosen tags has states",
+        "none_help": "States are counted for yes/no tags, for those whose values have names and for those with few values.",
+        "state": "State",
+        "partial": "Percentages are of the time with data: there was none for {{percent}} of the period."
+      },
+      "limits": {
+        "none": "No threshold",
+        "none_help": "The chosen tags have no alarm with a threshold. Type one below to know for how long it was exceeded.",
+        "limit": "Threshold",
+        "beyond": "Time beyond",
+        "above": "above {{value}}",
+        "below": "below {{value}}",
+        "is_above": "Above",
+        "is_below": "Below",
+        "typed": "typed here",
+        "alarm": {
+          "high_high": "very high alarm",
+          "high": "high alarm",
+          "low": "low alarm",
+          "low_low": "very low alarm"
+        },
+        "remove": "Remove {{value}} from {{name}}",
+        "add": "Add threshold",
+        "of": "Tag",
+        "when": "When it is",
+        "value": "Value",
+        "value_in": "Value, {{unit}}",
+        "not_number": "Type a number"
+      },
+      "compare": {
+        "none": "They do not move together",
+        "x": "Across",
+        "y": "Up",
+        "swap": "Swap the axes",
+        "very_strong": "They move together",
+        "strong": "They almost always move together",
+        "moderate": "They are fairly alike",
+        "weak": "They are a little alike",
+        "same_way": "When {{x}} goes up, {{y}} goes up too.",
+        "other_way": "When {{x}} goes up, {{y}} goes down.",
+        "number": "Correlation {{r}} on {{points}} points, one every {{interval}}.",
+        "delay": "They are more alike ({{r}}) moved by {{time}}: first {{first}}, then {{then}}.",
+        "no_delay": "Neither clearly comes before the other.",
+        "unknown": "There is no telling whether they move together: one of them never changed, or they have too little time in common.",
+        "help": "It goes from −1 to 1: at 1 they go up and down together, at −1 one goes up when the other goes down, at 0 there is no link. Two tags that are alike are not necessarily one the cause of the other.",
+        "no_points": "The two tags have no values at the same times.",
+        "chart": "{{y}} against {{x}}, {{count}} points",
+        "need_two": "Two tags are needed",
+        "need_two_help": "Add another measure or a state to see whether they move together."
+      }
+    },
+    "quality": {
+      "0": "Valid",
+      "1": "Uncertain",
+      "2": "Not valid"
+    },
+    "readings": {
+      "what": "What to see",
+      "stored": "Readings",
+      "values": "At intervals",
+      "which": "Tags to see",
+      "all_tags": "All the tags, side by side",
+      "order": "Order",
+      "newest_first": "Newest first",
+      "oldest_first": "Oldest first",
+      "every": "A value every {{interval}}",
+      "functions_one": "{{count}} calculation",
+      "functions_other": "{{count}} calculations",
+      "no_tags_help": "Add a tag: here are the readings of the period, one by one.",
+      "first_only": "Up to {{n}} fit side by side: these are the first.",
+      "failed": "The readings were not loaded",
+      "values_failed": "The values were not calculated",
+      "time": "Time",
+      "value": "Value",
+      "quality": "Quality",
+      "since": "After the one before",
+      "begins": "Interval begins",
+      "no_data": "no data",
+      "gap": "until {{until}}",
+      "gap_open": "until the end of the period",
+      "before": "When the period began it was",
+      "read_at": "read on",
+      "none": "No readings in this period",
+      "none_but": "The value did not change, or nothing arrived. This is the last reading before the period.",
+      "none_help": "Try a longer period: these tags have no readings yet.",
+      "none_not_stored": "The history of some of these tags is off: only their present value is known.",
+      "shown_one": "{{n}} row, {{from}}",
+      "shown_other": "{{n}} rows, from {{from}} to {{to}}",
+      "values_shown_one": "{{n}} value of {{all}}, {{from}}",
+      "values_shown_other": "{{n}} rows of {{all}}, from {{from}} to {{to}}",
+      "newer": "Newer",
+      "older": "Older",
+      "empty_cell": "An empty cell means that the tag was not read at that instant: the reading before it still holds.",
+      "before_gap": "When the period began there was no data, since"
+    },
+    "choose": {
+      "title": "Choose the tags",
+      "subtitle": "Up to {{max}}. Search by name, address, unit or place.",
+      "search": "Search for a tag",
+      "failed": "The list of the tags did not load",
+      "none_found": "No tag with “{{query}}”.",
+      "no_tags": "There are no tags yet.",
+      "not_stored": "not stored",
+      "more_one": "There is one more tag: type some letters to find it.",
+      "more_other": "There are {{count}} more tags: type some letters to find them.",
+      "picked_zero": "No tag chosen",
+      "picked_one": "{{count}} tag chosen",
+      "picked_other": "{{count}} tags chosen",
+      "full_one": "{{count}} tag chosen: that is the most",
+      "full_other": "{{count}} tags chosen: that is the most",
+      "all_found": "Add the {{count}} found",
+      "none": "Clear all",
+      "confirm": "Use these tags",
+      "open": "Choose the tags",
+      "change": "Change tags",
+      "remove": "Remove {{name}}"
+    },
+    "error": {
+      "read_failed": "The server could not read the history. Try again shortly; if it happens again, choose a shorter period or fewer tags.",
+      "too_much": "There are too many readings in this period to work them out at once. Choose a shorter period.",
+      "too_many_intervals": "There are too many intervals in this period. Choose longer ones, or a shorter period.",
+      "tags_not_found": "Some tags no longer exist, or you may not see them. Remove them from the list.",
+      "busy": "The server is already preparing other data. Try again in a moment."
+    }
+  },
+  "historyStorage": {
+    "words": {
+      "off": "Not stored: only the current value of the tag can be seen.",
+      "interval": "Stores one reading {{every}}, whether the value changes or not.",
+      "interval_missing": "Choose how often to store a reading.",
+      "all": "Stores every reading that arrives.",
+      "all_at_most": "Stores every reading that arrives, but no more than one {{rate}}.",
+      "change": "Stores when it changes",
+      "change_by": "Stores when it changes by at least {{amount}}",
+      "at_most": "no more than once {{rate}}",
+      "at_least": "and in any case {{every}}",
+      "never_repeats": "While it stays still, nothing is written.",
+      "once_s": "a second",
+      "once_min": "a minute",
+      "once_h": "an hour",
+      "once_d": "a day",
+      "once_every": "every {{time}}",
+      "every_s": "every second",
+      "every_min": "every minute",
+      "every_h": "every hour",
+      "every_d": "every day"
+    },
+    "mode": {
+      "change": {
+        "name": "When it changes",
+        "about": "Few rows and no change lost: right almost always."
+      },
+      "all": {
+        "name": "Every reading",
+        "about": "All that arrives, even when it is the same as before."
+      },
+      "interval": {
+        "name": "At an interval",
+        "about": "The first reading of each interval of the clock; the others are not stored."
+      }
+    },
+    "line": {
+      "auto": "Automatic",
+      "linear": "Straight",
+      "step": "Steps",
+      "auto_linear": "For this tag: straight from one reading to the next.",
+      "auto_step": "For this tag: steps, the value holds until the next reading.",
+      "auto_about": "Straight for a measure, steps for a state.",
+      "linear_about": "The value moves in a straight line from one reading to the next. Averages count it that way too.",
+      "step_about": "The value holds until the next reading. Averages count it that way too."
+    },
+    "fields": {
+      "store": "Store the history",
+      "when": "When to store",
+      "deadband": "Smallest change",
+      "deadband_hint": "The deadband. Empty: any change.",
+      "least": "Not more often than one each",
+      "least_hint": "Empty: no limit.",
+      "no_limit": "No limit",
+      "every": "One reading each",
+      "every_hint": "When they arrive less often, all of them are stored.",
+      "most": "At least one each",
+      "most_hint": "Even when the value is the same: it tells a steady value from a silent device.",
+      "most_never_hint": "A steady value and a silent device will look the same.",
+      "most_default": "As the installation: {{time}}",
+      "most_never": "Only when it changes",
+      "most_never_short": "only when it changes",
+      "most_own": "Chosen for this tag",
+      "line": "Trend line",
+      "unit_of": "Unit of “{{name}}”",
+      "unit": {
+        "ms": "milliseconds",
+        "s": "seconds",
+        "min": "minutes",
+        "h": "hours",
+        "d": "days"
+      },
+      "to_fix": "Correct the marked fields to see what will be stored.",
+      "at_most_a_day_one": "At most {{n}} reading a day.",
+      "at_most_a_day_other": "At most {{n}} readings a day.",
+      "made_one": "In the last 24 hours: {{n}} reading",
+      "made_other": "In the last 24 hours: {{n}} readings",
+      "space": "about {{size}} in {{days}} days at this rate",
+      "space_year": "about {{size}} in a year at this rate",
+      "rare": "Few readings of this tag arrive. With these settings all of them are stored, the same or not, and each one holds until the next.",
+      "most_also_same": "Stored once every"
+    },
+    "errors": {
+      "deadband": "Write a number, 0 or more.",
+      "interval_missing": "Write how often to store a reading.",
+      "min_too_long": "Write a time, a day at most.",
+      "max_range": "Write a time, a year at most.",
+      "max_below_min": "It must be longer than the shortest time between two readings."
+    },
+    "state": {
+      "many": "Too many",
+      "never": "Never written",
+      "silent": "Silent for a day"
+    },
+    "page": {
+      "title": "History storage",
+      "subtitle": "Which tags store their readings, when, and how much space they take.",
+      "failed": "The settings were not loaded",
+      "empty": "There are no tags yet",
+      "empty_text": "When there are tags, this is where you choose which readings stay in the history.",
+      "to_tags": "Go to the tags",
+      "kpi_stored": "Tags stored",
+      "of": "of {{n}}",
+      "kpi_readings": "Readings in the last 24 hours",
+      "kpi_readings_help": "The rows these tags wrote in the history. Readings that arrived now with an older time are counted when the hourly summaries are next updated.",
+      "kpi_day": "Space a day",
+      "kpi_day_help": "An estimate: about 100 bytes a reading, with its index, before compression.",
+      "kpi_kept": "Space in {{days}} days",
+      "kpi_year": "Space in a year",
+      "kpi_kept_help": "An estimate for as long as the history is kept, at the rate of the last 24 hours. With TimescaleDB the older readings are compressed and take much less.",
+      "kpi_retention": "Kept for",
+      "forever": "For ever",
+      "days_one": "{{n}} day",
+      "days_other": "{{n}} days",
+      "installation": "A tag without a longest time of its own stores at least one reading every {{time}}, even when the value is the same.",
+      "installation_never": "A tag without a longest time of its own stores only when the value changes.",
+      "to_settings": "Change it for the whole installation",
+      "search": "Search for a tag",
+      "where": "Where",
+      "everywhere": "All gateways",
+      "look_off": "Not stored",
+      "look_never": "Never written",
+      "look_silent": "Silent for 24 hours",
+      "look_many": "Too many readings",
+      "about_off": "Only the present value of these tags is seen: they will have no trend and no report.",
+      "about_never": "The history is on but no reading ever arrived: check the gateway and the tag's address.",
+      "about_silent": "They have a history, but nothing was written for a day: the device is stopped or does not answer.",
+      "about_many": "More than one reading a second all day long. For a slow process, a smallest change or a shortest time between two readings reduces them without losing anything useful.",
+      "pick_all": "Choose all the tags of the page",
+      "pick": "Choose {{name}}",
+      "picked_one": "{{count}} tag chosen",
+      "picked_other": "{{count}} tags chosen",
+      "pick_found": "Choose all {{count}} found",
+      "pick_none": "Clear the choice",
+      "change": "Change how they are stored",
+      "none_found": "No tag matches the search.",
+      "not_stored": "Not stored",
+      "col_tag": "Tag",
+      "col_mode": "When it stores",
+      "col_deadband": "Smallest change",
+      "col_least": "Shortest time",
+      "col_most": "Longest time",
+      "col_line": "Line",
+      "col_readings": "Readings in 24 hours",
+      "col_last": "Last reading",
+      "one_title": "How {{name}} is stored",
+      "read_only": "Only an administrator can change these settings.",
+      "see_trend": "See the trend",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "saved_one": "Changes saved in {{count}} tag",
+      "saved_other": "Changes saved in {{count}} tags",
+      "readings_one": "{{n}} reading in 24 hours",
+      "readings_other": "{{n}} readings in 24 hours",
+      "last": "last one {{ago}}"
+    },
+    "bulk": {
+      "title_one": "Change {{count}} tag",
+      "title_other": "Change {{count}} tags together",
+      "about": "Tick only what you want to change: the rest stays as it is in each tag.",
+      "store": "Store",
+      "do_not_store": "Do not store",
+      "units_differ": "The chosen tags have different units: the number counts in the unit of each.",
+      "preview": "What changes",
+      "nothing": "Nothing: the chosen tags are already so.",
+      "changes_one": "{{count}} tag changes.",
+      "changes_other": "{{count}} tags change.",
+      "same_one": "{{count}} is already so.",
+      "same_other": "{{count}} are already so.",
+      "others_one": "and one more",
+      "others_other": "and {{count}} more",
+      "before": "Now",
+      "after": "After",
+      "line_only": "Only the trend line changes.",
+      "error_interval_missing_one": "{{names}} has no time between two readings: tick “One reading each” too and write it.",
+      "error_interval_missing_other": "{{count}} tags have no time between two readings ({{names}}…): tick “One reading each” too and write it.",
+      "error_max_below_min_one": "In {{names}} the longest time would be shorter than the shortest: change the other too.",
+      "error_max_below_min_other": "In {{count}} tags ({{names}}…) the longest time would be shorter than the shortest: change the other too.",
+      "error_deadband": "In some tags the smallest change is not valid ({{names}}).",
+      "error_min_too_long": "In some tags the shortest time is over a day ({{names}}).",
+      "error_max_range": "In some tags the longest time is over a year ({{names}}).",
+      "submit_one": "Change {{count}} tag",
+      "submit_other": "Change {{count}} tags",
+      "no_effect": "The way they are stored today, nothing changes."
+    },
+    "nav": "History storage",
+    "nav_hint": "Which tags are stored and when",
+    "installation": {
+      "title": "History of the whole installation",
+      "about": "How long the history is kept, and how often a value that does not change is stored for the tags without a longest time of their own.",
+      "to_tags": "See the settings of each tag",
+      "days": "days, 0 for ever",
+      "days_range": "Write a number of days, from 0 to {{max}}.",
+      "saved": "History settings saved",
+      "not_saved": "The history settings were not saved",
+      "not_taken": "The server did not take the longest time between two readings: it is of an earlier version",
+      "most": "A value that does not change"
+    }
+  }
+}

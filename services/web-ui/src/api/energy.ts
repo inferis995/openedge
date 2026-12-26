@@ -295,7 +295,8 @@ export const energyApi = {
     saveMeter: async (m: Partial<Meter>): Promise<Meter> =>
         m.id ? (await api.put(`/energy/meters/${m.id}`, m)).data : (await api.post('/energy/meters', m)).data,
     deleteMeter: async (id: number): Promise<void> => { await api.delete(`/energy/meters/${id}`); },
-    profile: async (id: number, day: string): Promise<{ points: ProfilePoint[]; timezone: string }> =>
+    /** Without a day: today, where the meter is. */
+    profile: async (id: number, day?: string): Promise<{ day: string; points: ProfilePoint[]; timezone: string }> =>
         (await api.get(`/energy/meters/${id}/profile`, { params: { day } })).data,
 
     balance: async (p: Period & { site_id?: number }): Promise<Balance> => (await api.get('/energy/balance', { params: q(p) })).data,
@@ -388,7 +389,7 @@ export function sankeyOf(roots: BalanceNode[], unmeteredLabel: string): { nodes:
             walk(c);
         }
         if (n.unmetered && n.unmetered.kwh > 0) {
-            const u = `${unmeteredLabel} · ${name(n)}`;
+            const u = `${unmeteredLabel}, ${name(n)}`;
             nodes.set(u, { name: u });
             links.push({ source: name(n), target: u, value: n.unmetered.kwh });
         }

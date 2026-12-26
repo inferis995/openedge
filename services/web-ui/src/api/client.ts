@@ -49,6 +49,11 @@ api.interceptors.request.use(
             // Log warning for endpoints that require org context
             console.warn(`[API] Warning: Organization ID not set for ${url}. This request may fail with 403.`);
         }
+        // A file takes as long as it takes to make and to download: whoever
+        // asked for it can stop it, a clock of ten seconds must not.
+        if (config.responseType === 'blob' && config.timeout === api.defaults.timeout) {
+            config.timeout = 0;
+        }
         // Add request metadata for loading states
         config.metadata = { startTime: Date.now() };
         return config;
@@ -71,6 +76,14 @@ api.interceptors.response.use(
         return response;
     },
     async (error: AxiosError) => {
+        // The refusal of a file is JSON inside a blob: read here, so that
+        // everything after sees why, a signature asked for included.
+        if (error.response?.data instanceof Blob && error.response.data.type.includes('json')) {
+            try {
+                error.response.data = JSON.parse(await error.response.data.text());
+            } catch { /* cut on the way: the status says what there is to say */ }
+        }
+
         // An action that needs an electronic signature (Compliance pack):
         // ask the person, then send the same request again, signed. A
         // signature refused for a reason they can correct asks again.

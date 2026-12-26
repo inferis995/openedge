@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from '@/components/icons';
+import { Folder, Plus, Tag as TagIcon, Zap } from '@/components/icons';
 import { useQuery } from '@tanstack/react-query';
 import { gatewaysApi } from '@/api/gateways';
 import { Badge } from '@/components/ui/badge';
@@ -62,9 +62,6 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
             code: node.node_id,
             alias: node.display_name || node.name,
             data_type: mapOpcUaDataType(node.data_type),
-            historize: false,
-            deadband_value: 0.1,
-            json_path: '',
             gateway_id: gatewayId,
         });
     };
@@ -85,7 +82,7 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
                         <div key={index} className="flex items-center">
                             {index > 0 && <span className="mx-1 text-muted-foreground">/</span>}
                             <button
-                                className={`hover:underline ${index === browsePath.length - 1 ? 'font-semibold text-[#4a5500] dark:text-[#c8e600]' : 'text-muted-foreground'}`}
+                                className={`hover:underline ${index === browsePath.length - 1 ? 'font-semibold text-primary' : 'text-muted-foreground'}`}
                                 onClick={() => handleBrowseBack(index)}
                                 disabled={isBrowsing}
                             >
@@ -97,7 +94,7 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
 
                 {/* Error message */}
                 {browseError && (
-                    <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">
+                    <div role="alert" className="p-3 bg-status-critical/8 border border-status-critical/40 rounded-md text-sm text-status-critical">
                         {browseError}
                     </div>
                 )}
@@ -106,7 +103,7 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
                 <div className="flex-1 overflow-auto border rounded-md min-h-[300px]">
                     {isBrowsing ? (
                         <div className="flex items-center justify-center h-full text-muted-foreground">
-                            <div className="animate-spin rounded-full h-9 sm:h-6 w-9 sm:w-6 border-b-2 border-indigo-600 mr-2"></div>
+                            <div className="animate-spin rounded-full h-9 sm:h-6 w-9 sm:w-6 border-b-2 border-primary mr-2"></div>
                             {tr('tagsPage.browsing')}
                         </div>
                     ) : browseNodes.length === 0 ? (
@@ -122,13 +119,8 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
                                     onClick={() => handleBrowseNavigate(node)}
                                 >
                                     <div className="flex items-center gap-3">
-                                        <div className={`w-8 h-8 rounded flex items-center justify-center text-xs font-mono ${node.node_class === 'Object'
-                                            ? 'bg-[#c8e600]/20 text-[#4a5500] dark:text-[#c8e600]'
-                                            : node.node_class === 'Variable'
-                                                ? 'bg-emerald-100 text-emerald-700'
-                                                : 'bg-muted text-muted-foreground'
-                                            }`}>
-                                            {node.node_class === 'Object' ? '📁' : node.node_class === 'Variable' ? '📊' : '⚡'}
+                                        <div className={`size-8 rounded flex items-center justify-center ${node.node_class === 'Variable' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                                            {node.node_class === 'Object' ? <Folder size={16} aria-hidden /> : node.node_class === 'Variable' ? <TagIcon size={16} aria-hidden /> : <Zap size={16} aria-hidden />}
                                         </div>
                                         <div>
                                             <p className="font-medium text-sm">{node.display_name || node.name}</p>
@@ -142,7 +134,6 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
-                                                    className="border-[#c8e600]/50 text-[#4a5500] dark:text-[#c8e600] hover:bg-[#c8e600]/10"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         handleAddNodeAsTag(node);
@@ -153,7 +144,7 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
                                             </>
                                         )}
                                         {node.node_class === 'Object' && node.children_count > 0 && (
-                                            <span className="text-xs text-muted-foreground">{tr('tagsPage.children', { count: node.children_count })} →</span>
+                                            <span className="text-xs text-muted-foreground">{tr('tagsPage.children', { count: node.children_count })}</span>
                                         )}
                                     </div>
                                 </div>

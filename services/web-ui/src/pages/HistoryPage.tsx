@@ -1,341 +1,84 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Download, Activity, Users, Calendar, Wifi, WifiOff, LogIn, LogOut } from '@/components/icons';
-import { format, startOfDay, endOfDay } from 'date-fns';
-import { it as itLocale, enUS } from 'date-fns/locale';
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useNavigationStore } from '@/stores/useNavigationStore';
-import api from '@/api/client';
-import { toast } from 'sonner';
+import { useSearchParams } from 'react-router-dom';
+import { historyApi } from '@/api/history';
+import { ConnectionsTab } from '@/components/history/ConnectionsTab';
+import { ReadingsTab } from '@/components/history/ReadingsTab';
+import { UsersTab } from '@/components/history/UsersTab';
+import { RotateCw } from '@/components/icons';
+import { PeriodPicker } from '@/components/trend/PeriodPicker';
+import { Toolbar } from '@/components/ui/filters';
+import { IconButton } from '@/components/ui/icon-button';
 import { PageHeader } from '@/components/ui/page-header';
-import { ErrorState } from '@/components/ui/page-state';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { toCsv } from '@/lib/csv';
+import { PageSkeleton } from '@/components/ui/page-state';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useKnownPlantZone } from '@/hooks/usePlantZone';
+import { browserZone, periodWords, zoneDiffers } from '@/lib/historyFormat';
+import { decodeHistory, encodeHistory, HISTORY_TABS, rememberedHistory, rememberHistory, type HistoryTab, type HistoryView } from '@/lib/historyView';
+import { followsNow, resolvePeriod } from '@/lib/trendPeriod';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { useNavigationStore } from '@/stores/useNavigationStore';
 
-interface HistoryEvent {
-    timestamp: number;
-    type: string;
-    source: string;
-    status: string;
-    message: string;
+/** What was stored, as numbers: the readings of some tags, when gateways came and went, what users did. */
+export default function HistoryPage() {
+    const { t } = useTranslation();
+    const tz = useKnownPlantZone();
+    return (
+        <div className="space-y-6">
+            <PageHeader title={t('historyPage.title')} description={t('historyPage.subtitle')} />
+            {tz ? <History tz={tz} /> : <PageSkeleton rows={8} />}
+        </div>
+    );
 }
 
-interface AuditLog {
-    id: number;
-    user_id: number | null;
-    username: string;
-    action: string;
-    ip_address: string;
-    user_agent: string;
-    details: { org_id?: number; role?: string; reason?: string } | null;
-    success: boolean;
-    created_at: string;
-}
+function History({ tz }: { tz: string }) {
+    const { t, i18n } = useTranslation();
+    const client = useQueryClient();
+    const orgId = useNavigationStore((s) => s.selectedOrgId);
+    const seesUsers = useAuthStore((s) => s.user?.role === 'admin' || s.user?.permissions?.can_view_audit === true);
+    const [address, setAddress] = useSearchParams();
+    // A table one is reading does not move under the eyes: now is when it was asked for.
+    const [now, setNow] = useState(() => Date.now());
 
-type LogType = 'plc' | 'users';
+    const view = useMemo(() => decodeHistory(address, orgId === null ? null : rememberedHistory(orgId), now), [address, orgId, now]);
+    const tabs = HISTORY_TABS.filter((x) => x !== 'users' || seesUsers);
+    const tab = tabs.includes(view.tab) ? view.tab : 'readings';
+    const span = useMemo(() => resolvePeriod(view.period, now, tz), [view.period, now, tz]);
 
-function TableSkeleton({ cols, rows = 6 }: { cols: number; rows?: number }) {
+    const change = (part: Partial<HistoryView>) => {
+        const next = { ...view, ...part };
+        if (orgId !== null) rememberHistory(orgId, next);
+        setAddress(encodeHistory(next), { replace: true });
+    };
+    const refresh = () => {
+        if (followsNow(view.period)) setNow(Date.now());
+        else void client.invalidateQueries({ queryKey: ['history'] });
+    };
+    const since = useQuery({
+        queryKey: ['history', 'range', view.tags],
+        queryFn: ({ signal }) => historyApi.range(view.tags, signal),
+        enabled: tab === 'readings' && view.tags.length > 0, staleTime: 5 * 60_000, retry: false,
+    });
+
     return (
         <>
-            {Array.from({ length: rows }).map((_, i) => (
-                <TableRow key={i}>
-                    {Array.from({ length: cols }).map((_, j) => (
-                        <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
-                    ))}
-                </TableRow>
-            ))}
+            <div className="space-y-2">
+                <Toolbar>
+                    <PeriodPicker value={view.period} tz={tz} since={since.data?.first} onChange={(period) => { setNow(Date.now()); change({ period }); }} />
+                    <IconButton icon={RotateCw} label={t('historyPage.refresh')} variant="outline" onClick={refresh} />
+                    <span className="text-sm text-muted-foreground first-letter:capitalize">{'preset' in view.period && periodWords(span, tz, i18n.language, t)}</span>
+                </Toolbar>
+                {tab !== 'readings' && zoneDiffers(tz, span.to) && <p className="text-xs text-muted-foreground">{t('historyTools.period.zone', { zone: tz, mine: browserZone() })}</p>}
+            </div>
+            <Tabs value={tab} onValueChange={(v) => change({ tab: v as HistoryTab })}>
+                <TabsList>
+                    {tabs.map((x) => <TabsTrigger key={x} value={x}>{t(`historyPage.tab_${x}`)}</TabsTrigger>)}
+                </TabsList>
+                <TabsContent value="readings"><ReadingsTab ids={view.tags} onIds={(tags) => change({ tags })} period={view.period} span={span} tz={tz} /></TabsContent>
+                <TabsContent value="connections"><ConnectionsTab span={span} now={followsNow(view.period)} tz={tz} /></TabsContent>
+                {seesUsers && <TabsContent value="users"><UsersTab span={span} tz={tz} /></TabsContent>}
+            </Tabs>
         </>
     );
 }
-
-const HistoryPage = () => {
-    const { t, i18n } = useTranslation();
-    const dfLocale = i18n.language?.startsWith('it') ? itLocale : enUS;
-    const statusLabel = (s: string) => (s === 'online' || s === 'offline' ? t(`historyPage.status_${s}`) : s);
-    const actionLabel = (a: string) => (a === 'login' || a === 'logout' ? t(`historyPage.action_${a}`) : a);
-    const { selectedOrgId } = useNavigationStore();
-    const [date, setDate] = useState<Date | undefined>(new Date());
-    const [logType, setLogType] = useState<LogType>('plc');
-    const [actionFilter, setActionFilter] = useState<string>('all');
-
-    const { data: events, isLoading: eventsLoading, error: eventsError, refetch: refetchEvents } = useQuery({
-        queryKey: ['history', 'events', selectedOrgId, date],
-        queryFn: async () => {
-            if (!selectedOrgId || !date) return [];
-            const start = startOfDay(date).toISOString();
-            const end = endOfDay(date).toISOString();
-            const response = await api.get<HistoryEvent[]>(`/history/events`, { params: { start, end } });
-            return response.data;
-        },
-        enabled: !!selectedOrgId && !!date,
-    });
-
-    const { data: auditLogs, isLoading: auditLoading, error: auditError, refetch: refetchAudit } = useQuery({
-        queryKey: ['audit', 'logs', selectedOrgId, date, actionFilter],
-        queryFn: async () => {
-            if (!selectedOrgId || !date) return [];
-            const start = startOfDay(date).toISOString();
-            const end = endOfDay(date).toISOString();
-            const params: Record<string, string> = { start, end };
-            if (actionFilter !== 'all') params.action = actionFilter;
-            const response = await api.get<AuditLog[]>(`/audit/logs`, { params });
-            return response.data;
-        },
-        enabled: !!selectedOrgId && !!date,
-    });
-
-    const filteredEvents = (() => {
-        if (!events) return [];
-        const sorted = [...events].sort((a, b) => a.timestamp - b.timestamp);
-        const result: HistoryEvent[] = [];
-        const lastStatus: Record<string, string> = {};
-        for (const event of sorted) {
-            if (event.type !== 'connection') { result.push(event); continue; }
-            const key = event.source;
-            if (lastStatus[key] !== event.status) {
-                result.push(event);
-                lastStatus[key] = event.status;
-            }
-        }
-        return result.reverse();
-    })();
-
-    const exportEventsCSV = () => {
-        const rows = filteredEvents.map(e => [
-            format(new Date(e.timestamp), 'dd/MM/yyyy HH:mm:ss'),
-            e.source,
-            e.status,
-            e.message || '',
-        ]);
-        const csv = toCsv([[t('historyPage.col_datetime'), t('historyPage.col_gateway'), t('historyPage.col_status'), t('historyPage.col_message')], ...rows]);
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `plc_events_${date ? format(date, 'yyyyMMdd') : 'export'}.csv`;
-        a.click();
-        URL.revokeObjectURL(a.href);
-        toast.success(t('historyPage.export_done'));
-    };
-
-    const exportAuditCSV = () => {
-        if (!auditLogs) return;
-        const rows = auditLogs.map(l => [
-            format(new Date(l.created_at), 'dd/MM/yyyy HH:mm:ss'),
-            l.username,
-            l.action,
-            l.ip_address,
-            l.success ? t('historyPage.result_success') : t('historyPage.result_failed'),
-        ]);
-        const csv = toCsv([[t('historyPage.col_datetime'), t('historyPage.col_user'), t('historyPage.col_action'), t('historyPage.col_ip_short'), t('historyPage.col_result')], ...rows]);
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `audit_${date ? format(date, 'yyyyMMdd') : 'export'}.csv`;
-        a.click();
-        URL.revokeObjectURL(a.href);
-        toast.success(t('historyPage.export_done'));
-    };
-
-    return (
-        <div className="space-y-6">
-            <PageHeader
-                title={t('historyPage.title')}
-                description={t('historyPage.subtitle')}
-                actions={<>
-                <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground z-10 pointer-events-none" />
-                    <input
-                        type="date"
-                        className="flex h-10 w-full pl-10 pr-3 rounded-md border border-input bg-card text-foreground text-sm focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary"
-                        value={date ? format(date, 'yyyy-MM-dd') : ''}
-                        // "yyyy-MM-dd" alone parses as UTC midnight: west of
-                        // Greenwich that is the day before. With a time it is local.
-                        onChange={e => setDate(e.target.value ? new Date(`${e.target.value}T00:00:00`) : undefined)}
-                        aria-label={t('historyPage.pick_day')}
-                    />
-                </div>
-                </>}
-            />
-
-            {/* Tab Buttons */}
-            <div className="flex gap-2">
-                <Button variant={logType === 'plc' ? 'default' : 'outline'} onClick={() => setLogType('plc')}>
-                    <Activity className="size-4" /> {t('historyPage.tab_plc')}
-                    {filteredEvents.length > 0 && logType === 'plc' && (
-                        <Badge variant="secondary" className="ml-1">{filteredEvents.length}</Badge>
-                    )}
-                </Button>
-                <Button variant={logType === 'users' ? 'default' : 'outline'} onClick={() => setLogType('users')}>
-                    <Users className="size-4" /> {t('historyPage.tab_users')}
-                    {auditLogs && auditLogs.length > 0 && logType === 'users' && (
-                        <Badge variant="secondary" className="ml-1">{auditLogs.length}</Badge>
-                    )}
-                </Button>
-            </div>
-
-            {logType === 'plc' && eventsError && (
-                <ErrorState error={eventsError} onRetry={() => void refetchEvents()} />
-            )}
-            {/* PLC Events */}
-            {logType === 'plc' && !eventsError && (
-                <Card>
-                    <CardHeader className="border-b pb-4">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <CardTitle>{t('historyPage.plc_title')}</CardTitle>
-                                <CardDescription>{t('historyPage.plc_desc')}</CardDescription>
-                            </div>
-                            <Button variant="outline" size="sm" onClick={exportEventsCSV}
-                                disabled={filteredEvents.length === 0}>
-                                <Download className="size-4" /> {t('historyPage.export_csv')}
-                            </Button>
-                        </div>
-                    </CardHeader>
-                    <CardContent className="pt-4 p-0">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('historyPage.col_datetime')}</TableHead>
-                                    <TableHead>{t('historyPage.col_gateway')}</TableHead>
-                                    <TableHead>{t('historyPage.col_status')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {eventsLoading ? (
-                                    <TableSkeleton cols={3} />
-                                ) : filteredEvents.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={3} className="text-center py-12">
-                                            <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                                                <Activity className="w-10 sm:w-8 h-10 sm:h-8 opacity-30" />
-                                                <p className="font-medium">{t('historyPage.plc_empty')}</p>
-                                                <p className="text-xs">{t('historyPage.for_selected_day')}</p>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ) : filteredEvents.map((event, i) => (
-                                    <TableRow key={i}>
-                                        <TableCell className="font-medium whitespace-nowrap">
-                                            {format(new Date(event.timestamp), 'HH:mm:ss')}
-                                            <span className="text-xs text-muted-foreground ml-2">
-                                                {format(new Date(event.timestamp), 'dd MMM', { locale: dfLocale })}
-                                            </span>
-                                        </TableCell>
-                                        <TableCell className="font-mono text-sm">{event.source}</TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center gap-2">
-                                                {event.status === 'online'
-                                                    ? <Wifi className="size-4 text-status-good" aria-hidden />
-                                                    : <WifiOff className="size-4 text-status-critical" aria-hidden />}
-                                                <StatusBadge tone={event.status === 'online' ? 'good' : event.status === 'offline' ? 'critical' : 'neutral'}>
-                                                    {statusLabel(event.status)}
-                                                </StatusBadge>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </CardContent>
-                </Card>
-            )}
-
-            {logType === 'users' && auditError && (
-                <ErrorState error={auditError} onRetry={() => void refetchAudit()} />
-            )}
-            {/* User Activity */}
-            {logType === 'users' && !auditError && (
-                <Card>
-                    <CardHeader className="border-b pb-4">
-                        <div className="flex items-center justify-between flex-wrap gap-3">
-                            <div>
-                                <CardTitle>{t('historyPage.users_title')}</CardTitle>
-                                <CardDescription>{t('historyPage.users_desc')}</CardDescription>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <Select value={actionFilter} onValueChange={setActionFilter}>
-                                    <SelectTrigger className="w-[150px]">
-                                        <SelectValue placeholder={t('historyPage.filter')} />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">{t('historyPage.all_actions')}</SelectItem>
-                                        <SelectItem value="login">{t('historyPage.action_login')}</SelectItem>
-                                        <SelectItem value="logout">{t('historyPage.action_logout')}</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <Button variant="outline" size="sm" onClick={exportAuditCSV}
-                                    disabled={!auditLogs || auditLogs.length === 0}>
-                                    <Download className="size-4" /> {t('historyPage.export_csv')}
-                                </Button>
-                            </div>
-                        </div>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('historyPage.col_datetime')}</TableHead>
-                                    <TableHead>{t('historyPage.col_user')}</TableHead>
-                                    <TableHead>{t('historyPage.col_action')}</TableHead>
-                                    <TableHead>{t('historyPage.col_ip')}</TableHead>
-                                    <TableHead>{t('historyPage.col_result')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {auditLoading ? (
-                                    <TableSkeleton cols={5} />
-                                ) : !auditLogs || auditLogs.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={5} className="text-center py-12">
-                                            <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                                                <Users className="w-10 sm:w-8 h-10 sm:h-8 opacity-30" />
-                                                <p className="font-medium">{t('historyPage.users_empty')}</p>
-                                                <p className="text-xs">{t('historyPage.for_selected_day')}</p>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ) : auditLogs.map(log => (
-                                    <TableRow key={log.id}>
-                                        <TableCell className="font-medium whitespace-nowrap">
-                                            {format(new Date(log.created_at), 'HH:mm:ss')}
-                                            <span className="text-xs text-muted-foreground ml-2">
-                                                {format(new Date(log.created_at), 'dd MMM', { locale: dfLocale })}
-                                            </span>
-                                        </TableCell>
-                                        <TableCell className="font-medium">{log.username}</TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center gap-1.5">
-                                                {log.action === 'login'
-                                                    ? <LogIn className="size-4 text-status-good" aria-hidden />
-                                                    : <LogOut className="size-4 text-muted-foreground" />}
-                                                <Badge variant={log.action === 'login' ? 'default' : 'secondary'}>
-                                                    {actionLabel(log.action)}
-                                                </Badge>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="font-mono text-sm text-muted-foreground">
-                                            {log.ip_address}
-                                        </TableCell>
-                                        <TableCell>
-                                            <StatusBadge tone={log.success ? 'good' : 'critical'}>
-                                                {log.success ? t('historyPage.result_success') : t('historyPage.result_failed')}
-                                            </StatusBadge>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </CardContent>
-                </Card>
-            )}
-        </div>
-    );
-};
-
-export default HistoryPage;

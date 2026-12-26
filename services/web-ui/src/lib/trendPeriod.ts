@@ -17,8 +17,10 @@ export type PeriodPreset = RollingPreset | CalendarPreset;
 
 export type TrendPeriod = { preset: PeriodPreset } | { from: number; to: number }; // epoch ms
 
+const isRolling = (s: string): s is RollingPreset => Object.keys(ROLLING).includes(s);
+
 export const isPreset = (s: string | null | undefined): s is PeriodPreset =>
-    !!s && (Object.hasOwn(ROLLING, s) || (CALENDAR as readonly string[]).includes(s));
+    !!s && (isRolling(s) || (CALENDAR as readonly string[]).includes(s));
 
 /** The period ends now and goes on: it can be followed live. */
 export const followsNow = (p: TrendPeriod): boolean =>
@@ -69,10 +71,10 @@ const midnight = (w: Wall, days: number, tz: string) =>
 /** From when to when, now. A period under way ends now. */
 export function resolvePeriod(p: TrendPeriod, now: number, tz: string): { from: number; to: number } {
     if (!('preset' in p)) return { from: p.from, to: p.to };
-    if (Object.hasOwn(ROLLING, p.preset)) return { from: now - ROLLING[p.preset as RollingPreset], to: now };
+    if (isRolling(p.preset)) return { from: now - ROLLING[p.preset], to: now };
     const w = toWall(now, tz);
     const monday = -((new Date(Date.UTC(w.year, w.month - 1, w.day)).getUTCDay() + 6) % 7);
-    switch (p.preset as CalendarPreset) {
+    switch (p.preset) {
         case 'today': return { from: midnight(w, 0, tz), to: now };
         case 'yesterday': return { from: midnight(w, -1, tz), to: midnight(w, 0, tz) };
         case 'week': return { from: midnight(w, monday, tz), to: now };

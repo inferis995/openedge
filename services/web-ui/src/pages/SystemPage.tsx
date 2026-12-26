@@ -29,6 +29,7 @@ import {
 } from '@/components/icons';
 import { Input } from '@/components/ui/input';
 import i18n from '@/i18n';
+import { formatNumber } from '@/lib/historyFormat';
 import { showApiError } from '@/lib/api-error-handler';
 import HistoryRetentionCard from '@/components/system/HistoryRetentionCard';
 import MqttConnectGuide from '@/components/system/MqttConnectGuide';
@@ -42,6 +43,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { UI_VERSION, UI_COMMIT, formatVersion } from '@/lib/version';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { DEFAULT_MAX_INTERVAL_S } from '@/lib/storageSettings';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
 import { OidcSettingsPanel } from '@/components/settings/OidcSettingsPanel';
@@ -300,7 +303,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                 >
                     <p className="text-xs text-muted-foreground" data-testid="system-version">
                         {t('system.version_ui')} {formatVersion(UI_VERSION, UI_COMMIT)}
-                        {' · '}
+                        {', '}
                         {t('system.version_server')} {serverVersion ? formatVersion(serverVersion.version, serverVersion.commit) : '…'}
                     </p>
                 </PageHeader>
@@ -312,7 +315,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
             {embedded && tab === 'mqtt' && (
                 <p className="text-xs text-muted-foreground" data-testid="system-version">
                     {t('system.version_ui')} {formatVersion(UI_VERSION, UI_COMMIT)}
-                    {' · '}
+                    {', '}
                     {t('system.version_server')} {serverVersion ? formatVersion(serverVersion.version, serverVersion.commit) : '…'}
                 </p>
             )}
@@ -991,7 +994,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                                             <div className="bg-muted/40 rounded-lg p-3 space-y-1">
                                                 <p className="text-xs text-muted-foreground">{t('systemPage.db_size')}</p>
-                                                <p className="text-lg font-semibold text-foreground font-mono">{(dbStats.db_size_mb ?? 0).toFixed(1)} MB</p>
+                                                <p className="text-lg font-semibold text-foreground font-mono">{formatNumber(dbStats.db_size_mb ?? 0, 1, i18n.language)} MB</p>
                                             </div>
                                             <div className="bg-muted/40 rounded-lg p-3 space-y-1">
                                                 <p className="text-xs text-muted-foreground">{t('systemPage.historian_rows')}</p>
@@ -999,7 +1002,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             </div>
                                             <div className="bg-muted/40 rounded-lg p-3 space-y-1">
                                                 <p className="text-xs text-muted-foreground">{t('systemPage.historian_size')}</p>
-                                                <p className="text-lg font-semibold text-foreground font-mono">{(dbStats.historian_size_mb ?? 0).toFixed(1)} MB</p>
+                                                <p className="text-lg font-semibold text-foreground font-mono">{formatNumber(dbStats.historian_size_mb ?? 0, 1, i18n.language)} MB</p>
                                             </div>
                                             {dbStats.oldest_ts && (
                                                 <div className="bg-muted/40 rounded-lg p-3 space-y-1">
@@ -1018,24 +1021,24 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             <div className="mt-4">
                                                 <p className="text-xs font-medium text-muted-foreground mb-2">{t('systemPage.top_tables')}</p>
                                                 <div className="border border-border rounded-lg overflow-hidden">
-                                                    <table className="w-full text-xs">
-                                                        <thead className="bg-muted/50">
-                                                            <tr>
-                                                                <th className="text-left px-3 py-2 text-muted-foreground font-medium">{t('systemPage.col_table')}</th>
-                                                                <th className="text-right px-3 py-2 text-muted-foreground font-medium">{t('systemPage.col_rows')}</th>
-                                                                <th className="text-right px-3 py-2 text-muted-foreground font-medium">{t('systemPage.col_size')}</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody className="divide-y divide-border">
-                                                            {dbStats.tables.map((t, i) => (
-                                                                <tr key={i} className="hover:bg-muted/20">
-                                                                    <td className="px-3 py-2 font-mono text-foreground">{t.table}</td>
-                                                                    <td className="px-3 py-2 text-right text-muted-foreground">{t.rows.toLocaleString(i18n.language)}</td>
-                                                                    <td className="px-3 py-2 text-right text-muted-foreground">{(t.size_mb ?? 0).toFixed(2)}</td>
-                                                                </tr>
+                                                    <Table>
+                                                        <TableHeader>
+                                                            <TableRow>
+                                                                <TableHead>{t('systemPage.col_table')}</TableHead>
+                                                                <TableHead className="text-right">{t('systemPage.col_rows')}</TableHead>
+                                                                <TableHead className="text-right">{t('systemPage.col_size')}</TableHead>
+                                                            </TableRow>
+                                                        </TableHeader>
+                                                        <TableBody>
+                                                            {dbStats.tables.map((x) => (
+                                                                <TableRow key={x.table}>
+                                                                    <TableCell className="font-mono">{x.table}</TableCell>
+                                                                    <TableCell className="text-right">{x.rows.toLocaleString(i18n.language)}</TableCell>
+                                                                    <TableCell className="text-right">{(x.size_mb ?? 0).toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                                                                </TableRow>
                                                             ))}
-                                                        </tbody>
-                                                    </table>
+                                                        </TableBody>
+                                                    </Table>
                                                 </div>
                                             </div>
                                         )}
@@ -1046,7 +1049,8 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                             </CardContent>
                         </Card>
 
-                        <HistoryRetentionCard current={settings?.historian_retention_days} onSaved={() => void loadSettings()} />
+                        <HistoryRetentionCard current={settings?.historian_retention_days}
+                            longest={settings ? settings.historian_max_interval_s ?? String(DEFAULT_MAX_INTERVAL_S) : undefined} onSaved={() => void loadSettings()} />
 
                         {/* CLI Backup Card */}
                         <Card className="border-border bg-card">
