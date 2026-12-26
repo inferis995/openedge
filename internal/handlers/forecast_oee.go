@@ -160,6 +160,10 @@ func (o *OEEForecast) project(m *oeeMeasure, next toCome, targetPPH float64) {
 		o.Missing = append(o.Missing, "good")
 	}
 	o.OEE = each(func(q func(*Band) float64) float64 { return q(a) * q(o.Performance) * quality / 1e4 })
+	// The more it runs, the more slowly it made the same pieces.
+	p := []float64{o.Performance.Q10, o.Performance.Q50, o.Performance.Q90}
+	slices.Sort(p)
+	o.Performance = &Band{p[0], p[1], p[2]}
 }
 
 // share is x in percent of the whole, between 0 and 100; of nothing it is 0.

@@ -38,6 +38,12 @@ func TestProjectOEE(t *testing.T) {
 		t.Errorf("OEE %+v", got.OEE)
 	}
 
+	// The least it may run goes with the most pieces an hour.
+	fast := project(half, toCome{planned: 240, run: &Band{2, 3, 4}, produced: &Band{330, 330, 330}})
+	if p := fast.Performance; !same(p.Q10, 100*620/700.0) || !same(p.Q50, 100) || !same(p.Q90, 100) || !same(fast.OEE.Q50, 75) {
+		t.Errorf("performance %+v OEE %+v", p, fast.OEE)
+	}
+
 	// It is not known whether it ran for one of the first four hours: that
 	// hour is neither running nor a stop.
 	away := half
