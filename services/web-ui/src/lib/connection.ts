@@ -18,3 +18,12 @@ export function connectionState(online: boolean, errors: unknown[]): ConnectionS
     if (!online) return 'offline';
     return errors.some(isNetworkError) ? 'unreachable' : 'online';
 }
+
+/** Whether a failed query is asked again: up to three times, unless the
+ *  server answered that it will not do it. "Not found" and "not allowed" stay
+ *  so, and repeating them kept a page loading for seven seconds. */
+export function askAgain(failures: number, error: unknown): boolean {
+    const status = (error as { response?: { status?: number } } | null)?.response?.status ?? 0;
+    const refused = status >= 400 && status < 500 && status !== 408 && status !== 429;
+    return !refused && failures < 3;
+}

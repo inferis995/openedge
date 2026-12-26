@@ -152,6 +152,8 @@ const ScopeSelector = ({
                 )}
             </div>
 
+            {selectedSiteIds.length > 0 && <p className="text-xs text-muted-foreground">{t('plantScope.user_hint')}</p>}
+
             {/* Area scope — visible only when at least one site is selected */}
             {selectedSiteIds.length > 0 && (
                 <div className="border-t border-border pt-3">

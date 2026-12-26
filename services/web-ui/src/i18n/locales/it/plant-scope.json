@@ -1,0 +1,8 @@
+{
+  "plantScope": {
+    "page": "Il tuo account vede solo alcuni siti o aree. Questa pagina riguarda anche il resto dell'organizzazione: quella parte non è mostrata.",
+    "whole": "Il tuo account è limitato ad alcuni siti o aree e questo riguarda tutta l'organizzazione.",
+    "outside": "Questa operazione tocca punti fuori dai siti e dalle aree del tuo account.",
+    "user_hint": "Con siti o aree scelti, l'account vede e comanda solo quelli: tag, valori dal vivo e storici, allarmi, sinottici, ricette e notifiche. Ordini, manutenzione, qualità, turni e registri restano di tutta l'organizzazione; totali, rapporti e impostazioni dell'intera organizzazione non sono disponibili."
+  }
+}

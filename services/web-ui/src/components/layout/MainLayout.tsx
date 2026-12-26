@@ -4,6 +4,7 @@ import Header from './Header';
 import UpdateNotificationBanner from './UpdateNotificationBanner';
 import QuickSearch from './QuickSearch';
 import BottomNav from './BottomNav';
+import PlantScopeNotice from './PlantScopeNotice';
 import ConfirmHost from '@/components/ConfirmHost';
 import SignatureDialog from '@/components/compliance/SignatureDialog';
 import { Toaster } from 'sonner';
@@ -44,6 +45,7 @@ const MainLayout = ({ children }: MainLayoutProps) => {
                     home indicator): the page scrolls clear of it. */}
                 <main id="main-content" tabIndex={-1} className="outline-none flex-1 overflow-auto p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5rem+env(safe-area-inset-bottom))] md:p-6 md:scroll-pb-0">
                     <div className="mx-auto max-w-7xl animate-in fade-in duration-500">
+                        <PlantScopeNotice />
                         {children}
                     </div>
                 </main>

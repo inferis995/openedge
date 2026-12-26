@@ -84,7 +84,7 @@ func Guard(db DB, userID func(*gin.Context) (int, bool)) gin.HandlerFunc {
 }
 
 func refuse(c *gin.Context, msg string) {
-	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": msg, "code": Refused})
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": msg, "code": Refused, "whole_organization": msg == msgWhole})
 }
 
 const (

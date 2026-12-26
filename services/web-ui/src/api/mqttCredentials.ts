@@ -21,8 +21,8 @@ export interface MqttUICredentials {
 }
 
 export const mqttCredentialsApi = {
-    get: async (): Promise<MqttUICredentials> => {
-        const { data } = await api.get('/mqtt/ui-credentials');
+    get: async (ofTheFrame = false): Promise<MqttUICredentials> => {
+        const { data } = await api.get('/mqtt/ui-credentials', { ofTheFrame });
         return data;
     },
 };
