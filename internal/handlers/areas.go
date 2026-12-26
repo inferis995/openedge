@@ -385,6 +385,10 @@ func (h *AreasHandler) Delete(c *gin.Context) {
 	}
 	defer tx.Rollback()
 
+	if areaID, _ := strconv.Atoi(id); keepsAccountsLimited(c, areaID, tx, plantscope.FreedWithoutArea) {
+		return
+	}
+
 	// 1. Delete Tags (cascade delete handled manually)
 	_, err = tx.Exec(`
 		DELETE FROM tags WHERE gateway_id IN (

@@ -1,0 +1,5 @@
+{
+  "errorCodes": {
+    "accounts_limited_to_it": "Questi account vedono solo questo elemento e nient'altro: {{accounts}}. Eliminandolo vedrebbero tutto. Prima cambia che cosa possono vedere, in Utenti."
+  }
+}

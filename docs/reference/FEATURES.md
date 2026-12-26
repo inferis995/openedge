@@ -49,6 +49,7 @@ dice quali un'organizzazione può attivare e disattivare.
 - **Tag shadow**: l'ultimo valore noto sempre disponibile (fonte: live/storico); l'edge può andare offline senza perdere l'ultimo stato
 - **SSO / OIDC**: single sign-on OpenID Connect standard con qualsiasi provider (Keycloak, Microsoft Entra ID, Google Workspace, Okta, Authentik, Auth0) per organizzazione; creazione automatica degli utenti, ruoli dai gruppi, accesso solo SSO ([guida](../modules/SSO.md))
 - **RBAC granulare**: permessi per utente: write_tags, ack_alarms, export_data, manage_recipes, manage_shifts, view_audit, download_installer
+- **Limiti per sito e area**: un account vede e comanda solo i siti e le aree che gli dai, in ogni pagina, app, API, CLI e agente, valori dal vivo e notifiche compresi ([guida](../getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree))
 - **Inviti self-service**: flusso di invito via e-mail con link monouso (validità 7 giorni), senza bisogno dell'amministratore dopo la configurazione
 
 ## Installazione e osservabilità

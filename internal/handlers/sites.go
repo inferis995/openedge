@@ -1,10 +1,13 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -264,6 +267,10 @@ func (h *SitesHandler) Delete(c *gin.Context) {
 	}
 	defer tx.Rollback()
 
+	if siteID, _ := strconv.Atoi(id); keepsAccountsLimited(c, siteID, tx, plantscope.FreedWithoutSite) {
+		return
+	}
+
 	// 1. Delete Alarms (via tags -> gateways -> areas)
 	_, err = tx.Exec(`
 		DELETE FROM alarms WHERE tag_id IN (
@@ -461,4 +468,25 @@ func (h *SitesHandler) getGatewayIDsForSite(siteID int) ([]int, error) {
 		return nil, err
 	}
 	return ids, nil
+}
+
+// keepsAccountsLimited refuses to delete a site or an area that some accounts
+// are limited to and to nothing else: with it their limit would go, and they
+// would see everything. It answers the request and returns true when so.
+func keepsAccountsLimited(c *gin.Context, id int, tx *sql.Tx, freed func(context.Context, plantscope.DB, int) ([]string, error)) bool {
+	names, err := freed(c.Request.Context(), tx, id)
+	if err != nil {
+		log.Printf("[plantscope] accounts limited to %s: %v", c.Request.URL.Path, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check the accounts limited to it"})
+		return true
+	}
+	if len(names) == 0 {
+		return false
+	}
+	c.JSON(http.StatusConflict, gin.H{
+		"error": "These accounts are limited to it and to nothing else, and without it they would see everything: " +
+			strings.Join(names, ", ") + ". Change what they may see first (Users)",
+		"code": "accounts_limited_to_it", "accounts": names,
+	})
+	return true
 }

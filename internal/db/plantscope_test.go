@@ -29,4 +29,7 @@ func TestPlantScopeReadsTheSchema(t *testing.T) {
 	if _, err := plantscope.Load(t.Context(), owner, 1); err != nil {
 		t.Errorf("the limits: %v", err)
 	}
+	if _, err := plantscope.FreedWithoutSite(t.Context(), owner, 1); err != nil {
+		t.Errorf("who is limited to a site: %v", err)
+	}
 }

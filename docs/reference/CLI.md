@@ -26,7 +26,7 @@ connessione: è il comportamento corretto, non un bug da aggirare.
 | Allarmi | `alarms list` · `alarms ack` |
 | Gateway | `gateways list` · `gateways get` · `gateways test` · `gateways lorawan` |
 | Organizzazioni | `orgs list` · `orgs get` · `orgs invite` |
-| Utenti | `users list` · `users create` · `users unlock` · `users reset-mfa` (azzera la verifica in due passaggi a chi ha perso il telefono) |
+| Utenti | `users list` · `users create` (`--site`, `--area`) · `users limit` (i siti e le aree che un account vede) · `users unlock` · `users reset-mfa` (azzera la verifica in due passaggi a chi ha perso il telefono) |
 | Chiavi API | `api-keys list` · `api-keys create "Calendario sale" --scope occupancy --expires 365d` · `api-keys revoke` ([API.md](API.md#chiavi-api)) |
 | Flotta | `fleet status` · `fleet restart` · `fleet update` |
 | Analisi | `aiops summary` · `aiops anomalies` · `aiops digest` |

@@ -1668,13 +1668,24 @@ PUT /api/users/{user_id}/permissions
 }
 ```
 
+### Account limitati ad alcuni siti o aree
+
+`site_ids` e `area_ids` di un utente limitano tutto ciò che fa, anche attraverso
+CLI, i3X e MCP: riceve solo i tag, i valori, gli allarmi e i sinottici della sua
+parte. Se le risposte sembrano incomplete può essere questo. Un oggetto di altre
+aree risponde 404; ciò che riguarda l'organizzazione intera (utenti, rapporti,
+regole, inventario, export) o tocca anche altre aree risponde 403 con `"code":
+"plant_scope"`: dire all'utente che il suo account non arriva lì, non che i dati
+mancano, e non cercare un'altra strada. I documenti dell'organizzazione (ordini,
+manutenzione, qualità, turni, registri) restano visibili a tutti.
+
 ---
 
 ## 19b. Moduli (core e pacchetti verticali)
 
 Il core è sempre attivo; i pacchetti verticali — Produzione (`oee`,
 `shifts`, `recipes`, `maintenance`, `kpis`), Edifici/BMS (`equipment`,
-`schedules`), Analisi avanzata (`forecast`), `schedules`), Analisi avanzata (`forecast`), Sicurezza OT e NIS2 (`assessment`, `ot_assets`, `ot_zones`, `nis2_incidents`, `nis2_registers`, `siem_export`) — si accendono per organizzazione
+`schedules`), Analisi avanzata (`forecast`), Sicurezza OT e NIS2 (`assessment`, `ot_assets`, `ot_zones`, `nis2_incidents`, `nis2_registers`, `siem_export`) — si accendono per organizzazione
 (global admin). Una chiamata, un comando o un tool di un modulo spento
 risponde 403 con `"code": "module_disabled"`: dire all'utente che il modulo è
 spento per la sua organizzazione, non che non ci sono dati.

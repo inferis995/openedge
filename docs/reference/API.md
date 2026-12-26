@@ -42,6 +42,22 @@ Authorization: Bearer <token>
 X-Organization-ID: <org_id>    # da omettere per l'amministratore globale (vede tutto)
 ```
 
+Un account limitato ad alcuni siti o aree
+([che cosa vede](../getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree))
+riceve risposte già ridotte alla sua parte. Ciò che non gli appartiene non
+esiste (`404`); ciò che riguarda tutta l'organizzazione, o tocca anche altre
+aree, è rifiutato:
+
+```json
+{"code": "plant_scope", "whole_organization": true, "error": "Forbidden: ..."}
+```
+
+```bash
+# Limitare un utente (amministratore). Le due liste sostituiscono quelle di prima;
+# vuote tolgono il limite. full_name e org_id vanno sempre ripetuti.
+PUT /api/users/:id
+{"full_name": "Mario Rossi", "org_id": 2, "site_ids": [1], "area_ids": [3]}
+```
 
 ## Chiavi API
 

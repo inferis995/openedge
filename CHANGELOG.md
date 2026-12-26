@@ -53,6 +53,17 @@ How this file is kept (docs/development/RELEASES.md):
   does if that key is lost is in
   [docs/deploy/DISASTER_RECOVERY.md](docs/deploy/DISASTER_RECOVERY.md#se-la-encryption_key-è-persa).
 
+- **An account limited to some sites or areas is limited everywhere.** The
+  sites and areas given to a user used to shorten the lists of sites and areas
+  and nothing else. Now the server applies them to every request: tags, live
+  values, history, alarms, synoptics, recipes, commands, phone notifications,
+  i3X, the CLI and agents. Orders, maintenance, quality and registers stay
+  shared by the organization; what is about the whole organization answers
+  `403` with the code `plant_scope`, and the page says so. New `openedge users
+  limit`, and `--site`/`--area` in `openedge users create`. A site or an area
+  cannot be deleted while it is all that somebody is limited to
+  ([docs/getting-started/ROLES_AND_ONBOARDING.md](docs/getting-started/ROLES_AND_ONBOARDING.md#account-limitati-ad-alcuni-siti-o-aree)).
+
 - **Two-step verification can be reset** by an administrator for who lost the
   phone and the recovery codes: Users › the shield, or `openedge users
   reset-mfa`. It ends the user's sessions and is in the audit log. New also

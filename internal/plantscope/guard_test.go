@@ -61,7 +61,7 @@ func plant(t *testing.T) *sql.DB {
 		_ = admin.Close()
 	})
 	for _, q := range []string{
-		`CREATE TABLE users (id INT PRIMARY KEY, org_id INT)`,
+		`CREATE TABLE users (id INT PRIMARY KEY, org_id INT, username TEXT GENERATED ALWAYS AS ('user ' || id::text) STORED)`,
 		`CREATE TABLE sites (id INT PRIMARY KEY, org_id INT)`,
 		`CREATE TABLE areas (id INT PRIMARY KEY, site_id INT)`,
 		`CREATE TABLE gateways (id INT PRIMARY KEY, area_id INT)`,
@@ -141,6 +141,35 @@ func TestLoad(t *testing.T) {
 		}
 		if s.Area(41) || s.Site(4) {
 			t.Errorf("user %d reaches another organization", tc.user)
+		}
+	}
+}
+
+// Deleting the only thing an account is limited to would leave it without
+// limits.
+func TestWhoWouldBeFreed(t *testing.T) {
+	db := plant(t)
+	ask := func(f func(context.Context, DB, int) ([]string, error), id int) string {
+		t.Helper()
+		names, err := f(t.Context(), db, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(names, ", ")
+	}
+	for id, want := range map[int]string{
+		1: "user 2, user 3, user 4, user 5, user 6", // 3: its one area is in there
+		2: "user 4",                                 // 6 keeps the area 11
+		3: "user 7",
+		4: "",
+	} {
+		if got := ask(FreedWithoutSite, id); got != want {
+			t.Errorf("without the site %d: %q, want %q", id, got, want)
+		}
+	}
+	for id, want := range map[int]string{11: "user 3, user 4, user 5", 12: "", 21: ""} {
+		if got := ask(FreedWithoutArea, id); got != want {
+			t.Errorf("without the area %d: %q, want %q", id, got, want)
 		}
 	}
 }

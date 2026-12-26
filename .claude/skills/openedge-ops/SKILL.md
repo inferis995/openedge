@@ -793,10 +793,19 @@ openedge users create --org 3 --username mario.rossi --password '<almeno 12 cara
 | `user` con org | solo la sua org | sola lettura; riconosce gli allarmi |
 
 Le pagine di sistema sono rifiutate dal server (`RequireGlobalAdmin`), non solo
-nascoste dal menu. L'accesso per **area/sito** di un utente (`site_ids`,
-`area_ids`) oggi filtra gli elenchi di siti e aree, **non** tag, trend e
-dashboard: non presentarlo come separazione dei dati. La separazione garantita
-è tra organizzazioni.
+nascoste dal menu.
+
+**Limitare un account ad alcuni siti o aree** (operatore di linea, manutentore
+di un edificio): `openedge users create … --area 3`, poi `openedge users limit
+<utente> --site 1 --area 3` o `--all` per togliere i limiti. Il server li applica
+a ogni richiesta: tag, valori dal vivo, storico, allarmi, sinottici, ricette,
+comandi, notifiche, i3X e agenti MCP. Restano comuni i documenti
+dell'organizzazione (ordini, manutenzione, qualità, turni, registri); ciò che
+riguarda l'organizzazione intera (utenti, rapporti, regole, inventario,
+esportazioni, MQTT del browser) risponde `403` con codice `plant_scope`: non è
+un guasto. Un sito o un'area che è l'unico limite di qualcuno non si elimina
+(`409`, dice di chi). Per clienti diversi usa organizzazioni diverse, non aree.
+Tabella completa: `docs/getting-started/ROLES_AND_ONBOARDING.md`.
 
 ### Moduli e pacchetti (solo global admin)
 

@@ -16,12 +16,16 @@ export interface ApiError {
  */
 export function formatApiError(error: unknown): ApiError {
     if (axios.isAxiosError(error)) {
-        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        const axiosError = error as AxiosError<{ message?: string; error?: string; code?: string }>;
 
         if (axiosError.response) {
             const status = axiosError.response.status;
             const data = axiosError.response.data;
-            const message = data?.message || data?.error || getDefaultErrorMessage(status);
+            // An error with a code is said in the person's language, when
+            // there are words for it (errorCodes), with what the answer names.
+            const known = data?.code ? `errorCodes.${data.code}` : '';
+            const message = (known && i18n.exists(known) && i18n.t(known, { ...data, interpolation: { escapeValue: false } }))
+                || data?.message || data?.error || getDefaultErrorMessage(status);
 
             return { message, status };
         }
