@@ -773,6 +773,7 @@ const known = `(l.quantity > 0 OR l.owed > 0 OR l.status IN ('scrapped','returne
 // moveQuantity adds to lots what changes answers (id, more): below zero, the
 // lot owes it.
 func moveQuantity(ctx context.Context, tx *sql.Tx, changes string, args ...interface{}) error {
+	//nolint:gosec // G202: changes is one of this package's queries, its values are arguments
 	_, err := tx.ExecContext(ctx, `UPDATE lots l SET quantity = GREATEST(0, l.quantity - l.owed + c.more),
 		owed = GREATEST(0, l.owed - l.quantity - c.more) FROM (`+changes+`) c WHERE c.id = l.id`, args...)
 	return err

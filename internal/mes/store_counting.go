@@ -65,6 +65,7 @@ func (s *Store) baseline(ctx context.Context, tx *sql.Tx, k counted, id int64) e
 		if v := s.currentValue(int(tag.Int64)); v != nil {
 			last = *v
 		}
+		//nolint:gosec // G202: the names of tables and columns are this file's constants
 		if _, err := tx.ExecContext(ctx, `INSERT INTO `+k.counters+` AS c (`+k.key+`, role, tag_id, last_value) VALUES ($1, $2, $3, $4)
 			ON CONFLICT (`+k.key+`, role) DO UPDATE SET tag_id = EXCLUDED.tag_id, last_value = EXCLUDED.last_value, suspect_value = NULL,
 			before_value = CASE WHEN c.tag_id = EXCLUDED.tag_id AND (EXCLUDED.last_value IS NULL
@@ -93,6 +94,7 @@ func (k counted) advance(ctx context.Context, tx *sql.Tx, id int64, role string,
 	err := tx.QueryRowContext(ctx, `SELECT last_value, suspect_value, before_value FROM `+k.counters+` WHERE `+k.key+` = $1 AND role = $2`, id, role).
 		Scan(&last, &suspect, &before)
 	if errors.Is(err, sql.ErrNoRows) {
+		//nolint:gosec // G202: the names of tables and columns are this file's constants
 		_, err = tx.ExecContext(ctx, `INSERT INTO `+k.counters+` (`+k.key+`, role, tag_id, last_value) VALUES ($1, $2, $3, $4)`,
 			id, role, tag, value)
 		return false, err
@@ -121,6 +123,7 @@ func (k counted) store(ctx context.Context, tx *sql.Tx, id int64, role string, t
 	if reset {
 		resets = 1
 	}
+	//nolint:gosec // G202: the names of tables and columns are this file's constants
 	_, err := tx.ExecContext(ctx, `UPDATE `+k.counters+` SET last_value = $3, suspect_value = $4, accumulated = accumulated + $5,
 		resets = resets + $6, tag_id = $7, before_value = $8, updated_at = NOW() WHERE `+k.key+` = $1 AND role = $2`,
 		id, role, last, c.Suspect, delta, resets, tag, c.Before)
@@ -139,6 +142,7 @@ func (s *Store) settle(ctx context.Context, tx *sql.Tx, k counted, id int64) err
 		tag  int
 		c    CounterState
 	}
+	//nolint:gosec // G202: the names of tables and columns are this file's constants
 	rows, err := tx.QueryContext(ctx, `SELECT role, tag_id, last_value, suspect_value, before_value FROM `+k.counters+`
 		WHERE `+k.key+` = $1 AND suspect_value IS NOT NULL`, id)
 	if err != nil {
@@ -174,6 +178,7 @@ func (k counted) sync(ctx context.Context, tx *sql.Tx, id int64, tags *counterTa
 	if err != nil {
 		return err
 	}
+	//nolint:gosec // G202: the names of tables and columns are this file's constants
 	_, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = $2, scrap_qty = $3, updated_at = NOW() WHERE id = $1`,
 		id, math.Max(0, good), math.Max(0, scrap))
 	return err
@@ -189,6 +194,7 @@ func (k counted) sums(ctx context.Context, tx *sql.Tx, id int64, tags *counterTa
 			acc[role] = new(float64)
 		}
 	}
+	//nolint:gosec // G202: the names of tables and columns are this file's constants
 	rows, err := tx.QueryContext(ctx, `SELECT role, accumulated FROM `+k.counters+` WHERE `+k.key+` = $1`, id)
 	if err != nil {
 		return 0, 0, err
@@ -480,6 +486,7 @@ func (s *Store) enter(ctx context.Context, org int, orderID, opID int64, in *Qua
 	if tags.totalOnly() {
 		err = k.sync(ctx, tx, id, tags)
 	} else {
+		//nolint:gosec // G202: the names of tables and columns are this file's constants
 		_, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = good_qty + $2, scrap_qty = scrap_qty + $3, updated_at = NOW()
 			WHERE id = $1`, id, good, scrap)
 	}
