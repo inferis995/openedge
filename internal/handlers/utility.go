@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -349,6 +350,44 @@ func netExpression(inputs, outputs []int) string {
 	return b.String()
 }
 
+// netTag is the tag a district's night flow alarm is filed under: with flow
+// meters a calculated tag of its own, made here or given the meters it has to
+// add up; with totalizers, whose sum is no flow, its first meter.
+func (h *UtilityHandler) netTag(ctx context.Context, org int, old *utility.District, req *DistrictRequest, by interface{}) (*int, error) {
+	if h.calc == nil || req.Measure != "flow" {
+		return &req.Inputs[0], nil
+	}
+	expression := netExpression(req.Inputs, req.Outputs)
+	if old != nil && old.NetTagID != nil && old.Measure == "flow" && !slices.Contains(old.Inputs, *old.NetTagID) {
+		if slices.Equal(old.Inputs, req.Inputs) && slices.Equal(old.Outputs, req.Outputs) {
+			return old.NetTagID, nil
+		}
+		own, err := h.calc.queryCalcs(ctx, org, " AND c.tag_id = $2", *old.NetTagID)
+		if err != nil {
+			return nil, err
+		}
+		if len(own) == 1 {
+			if _, err = h.calc.update(ctx, org, &own[0], &CalcRequest{Expression: expression}); err != nil {
+				return nil, err
+			}
+			h.calc.reload()
+			return old.NetTagID, nil
+		}
+	}
+	area := req.AreaID
+	if area == 0 {
+		_ = h.db.QueryRowContext(ctx, `SELECT g.area_id FROM tags t JOIN gateways g ON g.id = t.gateway_id WHERE t.id = $1`,
+			req.Inputs[0]).Scan(&area)
+	}
+	unit, what := "m³/h", "Water district "+req.Name+": net inflow"
+	id, err := h.calc.CreateFor(ctx, org, &CalcRequest{Alias: "net_inflow_" + strings.ToLower(strings.Join(strings.Fields(req.Name), "_")),
+		AreaID: area, Unit: &unit, Expression: expression, Description: &what}, by)
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
+
 func (h *UtilityHandler) districtID(c *gin.Context) (int, int, bool) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -418,26 +457,6 @@ func (h *UtilityHandler) CreateDistrict(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	area := req.AreaID
-	if area == 0 {
-		_ = h.db.QueryRowContext(ctx, `SELECT g.area_id FROM tags t JOIN gateways g ON g.id = t.gateway_id WHERE t.id = $1`,
-			req.Inputs[0]).Scan(&area)
-	}
-	var netTag *int
-	if h.calc != nil && req.Measure == "flow" {
-		alias := "net_inflow_" + strings.ToLower(strings.Join(strings.Fields(req.Name), "_"))
-		unit, what := "m³/h", "Water district "+req.Name+": net inflow"
-		id, err := h.calc.CreateFor(ctx, org, &CalcRequest{Alias: alias, AreaID: area, Unit: &unit,
-			Expression: netExpression(req.Inputs, req.Outputs), Description: &what}, userOf(c))
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "the district's net inflow tag: " + err.Error()})
-			return
-		}
-		netTag = &id
-	}
-	if netTag == nil {
-		netTag = &req.Inputs[0]
-	}
 	ns, ne, bm := 120, 240, 15
 	if req.NightStart != nil {
 		ns = *req.NightStart
@@ -452,8 +471,13 @@ func (h *UtilityHandler) CreateDistrict(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the night ends after it starts (minutes of the same day)"})
 		return
 	}
+	netTag, err := h.netTag(ctx, org, nil, &req, userOf(c))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "the district's net inflow tag: " + err.Error()})
+		return
+	}
 	var id int
-	err := h.db.QueryRowContext(ctx, `
+	err = h.db.QueryRowContext(ctx, `
 		INSERT INTO water_districts (org_id, name, inputs, outputs, measure, net_tag_id, night_start_min, night_end_min,
 			bucket_min, mnf_threshold_m3h, time_zone)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
@@ -522,17 +546,18 @@ func (h *UtilityHandler) UpdateDistrict(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if _, err := h.db.ExecContext(ctx, `
-		UPDATE water_districts SET name = $2, inputs = $3, outputs = $4, measure = $5, night_start_min = $6,
-			night_end_min = $7, bucket_min = $8, mnf_threshold_m3h = $9, time_zone = $10 WHERE id = $1`,
-		d.ID, req.Name, pq.Array(int64s(req.Inputs)), pq.Array(int64s(req.Outputs)), req.Measure, *req.NightStart,
-		*req.NightEnd, *req.BucketMin, req.Threshold, req.TimeZone); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the district"})
+	netTag, err := h.netTag(ctx, d.OrgID, &d, &req, userOf(c))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "the district's net inflow tag: " + err.Error()})
 		return
 	}
-	if d.NetTagID != nil {
-		_, _ = h.db.ExecContext(ctx, `UPDATE calculated_tags SET expression = $2 WHERE tag_id = $1 AND org_id = $3`,
-			*d.NetTagID, netExpression(req.Inputs, req.Outputs), d.OrgID)
+	if _, err := h.db.ExecContext(ctx, `
+		UPDATE water_districts SET name = $2, inputs = $3, outputs = $4, measure = $5, night_start_min = $6,
+			night_end_min = $7, bucket_min = $8, mnf_threshold_m3h = $9, time_zone = $10, net_tag_id = $11 WHERE id = $1`,
+		d.ID, req.Name, pq.Array(int64s(req.Inputs)), pq.Array(int64s(req.Outputs)), req.Measure, *req.NightStart,
+		*req.NightEnd, *req.BucketMin, req.Threshold, req.TimeZone, netTag); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the district"})
+		return
 	}
 	out, _ := utility.LoadDistrict(ctx, h.db, d.OrgID, d.ID)
 	c.JSON(http.StatusOK, out)
