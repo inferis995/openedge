@@ -216,7 +216,9 @@ scenario_older_timescale() {
 		INSERT INTO users (username, password_hash, role) VALUES ('old-admin', 'x', 'admin') ON CONFLICT DO NOTHING;
 		INSERT INTO sites (org_id, name) SELECT id, 's' FROM organizations LIMIT 1;
 		INSERT INTO areas (site_id, name) SELECT id, 'a' FROM sites LIMIT 1;
-		INSERT INTO gateways (area_id, name, driver_type, connection_config) SELECT id, 'g', 'S7', '{}' FROM areas LIMIT 1;
+		-- Disabled, like the current database's: a driver that cannot start is a gap drawn in the history
+		-- of gateway 1, whichever database is there when the historian hears of it.
+		INSERT INTO gateways (area_id, name, driver_type, connection_config, enabled) SELECT id, 'g', 'S7', '{}', false FROM areas LIMIT 1;
 		INSERT INTO tags (gateway_id, code, alias, data_type) SELECT id, 'c', 'a', 'REAL' FROM gateways LIMIT 1;
 		INSERT INTO tag_history (time, tag_id, value) SELECT ts, t.id, 1 FROM generate_series(now() - interval '20 days', now(), interval '1 hour') ts, tags t;
 	SQL
