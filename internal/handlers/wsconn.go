@@ -19,12 +19,16 @@ import (
 // that stopped reading was enough to have both in a write at once. Everything
 // a connection sends now goes through wsConn.run, the only place that writes.
 
-// Timings of a connection; variables only for the tests.
-var (
-	wsPingEvery    = 30 * time.Second
-	wsPongWait     = 75 * time.Second // two pings missed
-	wsWriteTimeout = 10 * time.Second
-)
+// wsTimings are the timings of a connection. They are the handler's and not
+// variables of the package: a test that shortens them must not reach the
+// connections another one left behind.
+type wsTimings struct {
+	ping  time.Duration // a ping this often
+	pong  time.Duration // without an answer for this long the client is gone
+	write time.Duration // as long as a client may keep a write waiting
+}
+
+var wsDefaults = wsTimings{ping: 30 * time.Second, pong: 75 * time.Second /* two pings missed */, write: 10 * time.Second}
 
 // wsMaxEvents is how many messages that are not values (alarm transitions)
 // may wait for one client. They cannot be summarized like values: a client
@@ -34,8 +38,9 @@ const wsMaxEvents = 1000
 // wsConn sends to one client. send never blocks: what the client has not
 // taken yet waits in the outbox.
 type wsConn struct {
-	conn *websocket.Conn
-	out  wsOutbox
+	conn    *websocket.Conn
+	out     wsOutbox
+	timings wsTimings
 }
 
 // send queues a message; false when the client is too far behind to be
@@ -52,9 +57,9 @@ func (w *wsConn) run(ctx context.Context, cancel context.CancelFunc) {
 	// The client is not expected to say anything, but reading is how a
 	// closed or vanished one is noticed: pongs, close frames, errors.
 	w.conn.SetReadLimit(4096)
-	_ = w.conn.SetReadDeadline(time.Now().Add(wsPongWait))
+	_ = w.conn.SetReadDeadline(time.Now().Add(w.timings.pong))
 	w.conn.SetPongHandler(func(string) error {
-		return w.conn.SetReadDeadline(time.Now().Add(wsPongWait))
+		return w.conn.SetReadDeadline(time.Now().Add(w.timings.pong))
 	})
 	bg.Go("websocket reader", func() {
 		defer cancel()
@@ -66,11 +71,11 @@ func (w *wsConn) run(ctx context.Context, cancel context.CancelFunc) {
 			if _, err := io.Copy(io.Discard, r); err != nil {
 				return
 			}
-			_ = w.conn.SetReadDeadline(time.Now().Add(wsPongWait))
+			_ = w.conn.SetReadDeadline(time.Now().Add(w.timings.pong))
 		}
 	})
 
-	ping := time.NewTicker(wsPingEvery)
+	ping := time.NewTicker(w.timings.ping)
 	defer ping.Stop()
 	for {
 		select {
@@ -107,7 +112,7 @@ func (w *wsConn) run(ctx context.Context, cancel context.CancelFunc) {
 }
 
 func (w *wsConn) write(kind int, msg []byte) error {
-	if err := w.conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout)); err != nil {
+	if err := w.conn.SetWriteDeadline(time.Now().Add(w.timings.write)); err != nil {
 		return err
 	}
 	return w.conn.WriteMessage(kind, msg)

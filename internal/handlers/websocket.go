@@ -19,12 +19,13 @@ import (
 type RealtimeHandler struct {
 	redisClient RedisClient
 	allowed     func(*http.Request) bool
+	timings     wsTimings
 }
 
 // NewRealtimeHandler creates a new real-time handler.
 // allowedOrigins is the same list used for HTTP CORS (from ALLOWED_ORIGINS env var).
 func NewRealtimeHandler(redisClient RedisClient, allowedOrigins []string) *RealtimeHandler {
-	return &RealtimeHandler{redisClient: redisClient, allowed: middleware.OriginAllowed(allowedOrigins)}
+	return &RealtimeHandler{redisClient: redisClient, allowed: middleware.OriginAllowed(allowedOrigins), timings: wsDefaults}
 }
 
 func (h *RealtimeHandler) newUpgrader() websocket.Upgrader {
@@ -85,7 +86,7 @@ func (h *RealtimeHandler) HandleRealtime(c *gin.Context) {
 func (h *RealtimeHandler) serve(ctx context.Context, conn *websocket.Conn, ch <-chan *redis.Message) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	client := &wsConn{conn: conn, out: newWSOutbox()}
+	client := &wsConn{conn: conn, out: newWSOutbox(), timings: h.timings}
 	bg.Go("websocket writer", func() { client.run(ctx, cancel) })
 
 	for {
