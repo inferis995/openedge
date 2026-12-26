@@ -56,8 +56,7 @@ function NewCapa({ onClose }: { onClose: (id?: number) => void }) {
                 </div>
                 <fieldset>
                     <legend className="mb-2 text-sm font-medium">{t('qnc.capa.from_ncs')} <span className="font-normal text-muted-foreground">({t('common.optional')})</span></legend>
-                    <QueryState isLoading={ncs.isLoading} error={ncs.error} onRetry={() => void ncs.refetch()} errorTitle={t('qnc.load_failed')}
-                       >
+                    <QueryState isLoading={ncs.isLoading} error={ncs.error} onRetry={() => void ncs.refetch()} errorTitle={t('qnc.load_failed')}>
                         {(ncs.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">{t('qnc.empty')}</p> : (
                             <div className="max-h-60 divide-y overflow-y-auto rounded-md border">
                                 {(ncs.data ?? []).map((n) => (

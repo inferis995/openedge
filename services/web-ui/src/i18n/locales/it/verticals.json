@@ -447,7 +447,7 @@
                 "reopen": "Riaperto",
                 "cancel": "Annullato"
             },
-            "asset_search": "Cerca codice, nome, posizione",
+            "asset_search": "Cerca codice, nome, luogo",
             "assets_failed": "I cespiti non sono stati caricati",
             "plans_failed": "I piani non sono stati caricati",
             "criticality_of": "su 5",

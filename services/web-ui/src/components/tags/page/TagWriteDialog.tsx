@@ -24,8 +24,19 @@ export interface WriteTarget {
     bacnet?: boolean;
 }
 
-/** A figure ready to be changed by hand: 71.29, not 71.28872313847988. */
-const proposed = (v: unknown, decimals?: number) => (typeof v === 'number' ? String(Number(v.toFixed(Math.max(2, decimals ?? 2)))) : String(v));
+/**
+ * The value as the PLC holds it, in as few digits as say it: confirming the
+ * dialog unchanged must write the same number. 71.28872680664062, a REAL, is
+ * 71.28873; nothing is rounded to decimals, or 0.0034 would be written as 0.
+ */
+function exact(v: unknown): string {
+    if (typeof v !== 'number' || Number.isInteger(v) || Math.fround(v) !== v) return String(v);
+    for (const digits of [6, 7, 8, 9]) {
+        const short = Number(v.toPrecision(digits));
+        if (Math.fround(short) === v) return String(short);
+    }
+    return String(v);
+}
 
 /** Writes one value to the PLC, typed by the tag's data type. */
 export function TagWriteDialog({ target, onClose }: { target: WriteTarget | null; onClose: () => void }) {
@@ -36,7 +47,7 @@ export function TagWriteDialog({ target, onClose }: { target: WriteTarget | null
     const [writeValue, setWriteValue] = useState<string>(() => target
         ? (target.dataType === 'BOOL'
             ? (target.currentValue === true ? 'false' : 'true')
-            : (target.currentValue != null ? proposed(target.currentValue, target.tag.eu_decimals) : '0'))
+            : (target.currentValue != null ? exact(target.currentValue) : '0'))
         : '');
     const [writeLoading, setWriteLoading] = useState(false);
 
@@ -102,7 +113,9 @@ export function TagWriteDialog({ target, onClose }: { target: WriteTarget | null
                     <DetailList>
                         <DetailItem label={tr('tagsPage.col_address')}><span className="font-mono text-xs">{tag.code}</span></DetailItem>
                         <DetailItem label={tr('tagsPage.write_current')}>
-                            <span className="text-lg font-semibold leading-tight">{formatTagValue(tag, { value: currentValue, timestamp: 0, quality: 0 })}</span>
+                            <span className="text-lg font-semibold leading-tight">{typeof currentValue === 'number'
+                                ? Number(exact(currentValue)).toLocaleString(i18n.language, { maximumFractionDigits: 20 })
+                                : formatTagValue(tag, { value: currentValue, timestamp: 0, quality: 0 })}</span>
                             {tag.eu_unit && currentValue != null && <span className="ml-1 font-normal text-muted-foreground">{tag.eu_unit}</span>}
                         </DetailItem>
                     </DetailList>

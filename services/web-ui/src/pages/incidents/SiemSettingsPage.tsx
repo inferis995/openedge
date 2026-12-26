@@ -62,7 +62,7 @@ export default function SiemSettingsPage() {
         onSuccess: invalidate,
         onError: (e) => showApiError(e, t('siem.save_failed')),
     });
-    if (!org && !isGlobal) return <EmptyState icon={RadioTower} title={t('nis2.pick_org')} />;
+    if (!org && !isGlobal) return <EmptyState className="rounded-lg border bg-card" icon={RadioTower} title={t('nis2.pick_org')} />;
     const rows = list.data ?? [];
     const add = <Button onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden />{t('siem.new')}</Button>;
     return (
@@ -73,7 +73,7 @@ export default function SiemSettingsPage() {
                         options={[{ value: 'org', label: t('siem.scope_org'), disabled: !org }, { value: 'platform', label: t('siem.scope_platform') }]} />
                 ) : undefined} />
             {platform && <Alert variant="info"><Info aria-hidden /><AlertDescription>{t('siem.platform_help')}</AlertDescription></Alert>}
-            {!platform && !org ? <EmptyState icon={RadioTower} title={t('nis2.pick_org')} /> : (
+            {!platform && !org ? <EmptyState className="rounded-lg border bg-card" icon={RadioTower} title={t('nis2.pick_org')} /> : (
                 <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
                     {rows.length === 0
                         ? <div className="rounded-lg border bg-card"><EmptyState icon={RadioTower} title={t('siem.empty')} description={t('siem.empty_help')} action={add} /></div>

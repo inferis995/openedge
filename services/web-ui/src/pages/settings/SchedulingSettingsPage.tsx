@@ -73,8 +73,7 @@ export default function SchedulingSettingsPage() {
     const lang = i18n.language;
     const num = (k: NumberKey, name: string, unit: string): ReactNode => s && (
         <NumberField id={`sch-${k}`} label={t(`sched.settings.${name}`)} unit={unit} min={LIMITS[k][0]} max={LIMITS[k][1]} disabled={!admin}
-            hint={inRange(s, k) ? t(`sched.settings.${name}_help`)
-                : <span role="alert" className="font-medium text-status-critical">{t('sched.settings.out_of_range', { min: LIMITS[k][0], max: LIMITS[k][1] })}</span>}
+            hint={t(`sched.settings.${name}_help`)}
             value={s[k]} onChange={(v) => setS({ ...s, [k]: v })} />
     );
     const holidays = (patch: Partial<SchedSettings['holidays']>) => s && setS({ ...s, holidays: { ...s.holidays, ...patch } });
@@ -163,7 +162,7 @@ export default function SchedulingSettingsPage() {
                                     {others.length === 0 ? <p className="text-sm text-muted-foreground">{t('sched.settings.no_users')}</p> : (
                                         <div className="grid gap-x-8 sm:grid-cols-2">
                                             {others.map((u) => (
-                                                <label key={u.id} className="flex min-h-10 cursor-pointer items-center gap-3 border-b py-2 text-sm max-sm:min-h-12">
+                                                <label key={u.id} className="flex min-h-10 cursor-pointer items-center gap-3 py-2 text-sm max-sm:min-h-12">
                                                     <Checkbox checked={s.planners.includes(u.id)} onCheckedChange={(on) => setS({ ...s, planners: on ? [...s.planners, u.id] : s.planners.filter((x) => x !== u.id) })} />
                                                     {u.full_name || u.username}
                                                 </label>

@@ -333,7 +333,7 @@ function SystemDetail({ id, isAdmin, cameras, onEdit }: { id: number; isAdmin: b
                         <Table>
                             <TableHeader><TableRow>
                                 <TableHead>{t('ss.point')}</TableHead><TableHead>{t('ss.state')}</TableHead><TableHead>{t('ss.code')}</TableHead>
-                                <TableHead>{t('ss.state_from')}</TableHead><TableHead>{t('ss.raw')}</TableHead><TableHead aria-label={t('common.actions')} />
+                                <TableHead>{t('ss.state_from')}</TableHead><TableHead>{t('ss.raw')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
                                 {points.map((p) => (
@@ -437,7 +437,7 @@ function CamerasTab({ site, setSite, isAdmin }: { site: number; setSite: (id: nu
                     <div className="overflow-hidden rounded-lg border bg-card">
                         <Table>
                             <TableHeader><TableRow>
-                                <TableHead>{t('ss.camera')}</TableHead><TableHead>{t('ss.site')}</TableHead><TableHead>{t('ss.links')}</TableHead><TableHead aria-label={t('common.actions')} />
+                                <TableHead>{t('ss.camera')}</TableHead><TableHead>{t('ss.site')}</TableHead><TableHead>{t('ss.links')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
                                 {rows.map((cam) => (

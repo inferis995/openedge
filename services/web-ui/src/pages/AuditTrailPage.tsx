@@ -8,6 +8,7 @@ import AuditRecordDialog from '@/components/compliance/AuditRecordDialog';
 import { auditChange, auditName, auditReason, auditSubject, auditValue, recordName } from '@/components/compliance/auditRecord';
 import Hash from '@/components/compliance/Hash';
 import PrintSheet from '@/components/compliance/PrintSheet';
+import { stamp } from '@/components/compliance/stamp';
 import { usePrinting } from '@/components/compliance/usePrinting';
 import { Field } from '@/components/mes/common';
 import { Alert } from '@/components/ui/alert';
@@ -94,7 +95,6 @@ const AuditTrailPage = () => {
     const last = verified ? { ok: verified.result.ok, at: verified.result.verified_at, n: verified.result.checked, head: verified.result.head_seq, seq: verified.result.broken?.seq, kind: verified.result.broken?.kind }
         : lv ? { ok: lv.ok, at: lv.verified_at, n: lv.checked, head: lv.head_seq, seq: lv.first_broken_seq, kind: lv.reason } : null;
     const since = last && status ? Math.max(0, status.head.seq - last.head) : 0;
-    const time = (iso: string) => new Date(iso).toLocaleString(i18n.language, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const num = (n: number) => n.toLocaleString(i18n.language);
     const broken = last && !last.ok ? t('compliance.audit.first_broken', { seq: last.seq ?? '?', kind: BREAKS.has(last.kind ?? '') ? t(`compliance.audit.break.${last.kind}`) : last.kind ?? '' }) : '';
     const isBroken = (r: AuditEntry) => !!last && !last.ok && last.seq === r.seq;
@@ -143,14 +143,14 @@ const AuditTrailPage = () => {
                         {!last ? <p className="text-2xl font-semibold">{t('compliance.audit.never_verified')}</p> : last.ok ? (
                             <>
                                 <p className="flex items-center gap-2.5 text-2xl font-semibold"><span aria-hidden className="size-3 rounded-full bg-signal-good" />{t('compliance.audit.state_ok')}</p>
-                                <p className="text-sm">{t('compliance.audit.checked', { n: num(last.n), at: time(last.at) })}</p>
+                                <p className="text-sm">{t('compliance.audit.checked', { n: num(last.n), at: stamp(last.at) })}</p>
                                 {since > 0 && <p className="text-sm text-muted-foreground">{t('compliance.audit.since', { count: since })}</p>}
                             </>
                         ) : (
                             <div role="alert" className="text-status-critical">
                                 <p className="flex items-center gap-2 text-2xl font-semibold"><ShieldAlert size={24} aria-hidden /> {t('compliance.audit.state_broken')}</p>
                                 <p className="text-sm font-medium">{broken}</p>
-                                <p className="text-sm text-muted-foreground">{time(last.at)}</p>
+                                <p className="text-sm text-muted-foreground">{stamp(last.at)}</p>
                             </div>
                         )}
                     </div>
@@ -160,7 +160,7 @@ const AuditTrailPage = () => {
                             <span className="block"><Hash value={status.head.hash} full /></span>
                             {!!status.head.purged_through_seq && <span className="block text-xs font-normal text-muted-foreground">{t('compliance.audit.purged', { seq: num(status.head.purged_through_seq) })}</span>}
                         </DetailItem>
-                        <DetailItem label={t('compliance.audit.last_anchor')}>{status.last_anchor && t('compliance.audit.anchor_at', { seq: num(status.last_anchor.digest.seq), at: time(status.last_anchor.digest.anchored_at) })}</DetailItem>
+                        <DetailItem label={t('compliance.audit.last_anchor')}>{status.last_anchor && t('compliance.audit.anchor_at', { seq: num(status.last_anchor.digest.seq), at: stamp(status.last_anchor.digest.anchored_at) })}</DetailItem>
                         <DetailItem label={<span className="inline-flex items-center gap-1">{t('compliance.audit.external_copy')}<InfoTip className="-my-1">{status.anchor_dir_configured ? t('compliance.audit.anchor_dir_on') : t('compliance.audit.anchor_dir_off')}</InfoTip></span>}>
                             {status.anchor_dir_configured ? t('compliance.audit.copy_auto') : t('compliance.audit.copy_manual')}
                         </DetailItem>
@@ -203,7 +203,7 @@ const AuditTrailPage = () => {
                                             <span className="min-w-0 flex-1">
                                                 <span className="flex items-center gap-2"><span className="min-w-0 truncate font-medium">{actionName(r)}</span>{!r.success && <StatusBadge tone="critical">{t('compliance.audit.failed')}</StatusBadge>}</span>
                                                 {(c.subject || c.after) && <span className="block truncate">{c.subject}{c.subject && c.after && ': '}{c.before && c.after ? t('compliance.audit.from_to', { from: c.before, to: c.after }) : c.after}</span>}
-                                                <span className="flex justify-between gap-3 text-xs text-muted-foreground"><span className="truncate">{r.username || t('auditPage.system')}</span><span className="shrink-0">{time(r.at)}</span></span>
+                                                <span className="flex justify-between gap-3 text-xs text-muted-foreground"><span className="truncate">{r.username || t('auditPage.system')}</span><span className="shrink-0">{stamp(r.at)}</span></span>
                                             </span>
                                             <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                                         </button>
@@ -231,7 +231,7 @@ const AuditTrailPage = () => {
                                             return (
                                                 <TableRow key={r.id} className={cn('cursor-pointer', isBroken(r) && 'bg-status-critical/10')} onClick={() => setOpen(r)}>
                                                     <TableCell className="text-right"><button type="button" className="hover:underline" aria-label={t('compliance.audit.record', { seq: r.seq })} onClick={() => setOpen(r)}>{num(r.seq)}</button></TableCell>
-                                                    <TableCell className="whitespace-nowrap">{time(r.at)}</TableCell>
+                                                    <TableCell className="whitespace-nowrap">{stamp(r.at)}</TableCell>
                                                     <TableCell className="max-w-36 truncate">{r.username || t('auditPage.system')}</TableCell>
                                                     <TableCell>
                                                         <span className="flex flex-wrap items-center gap-x-2"><span className="font-medium">{actionName(r)}</span>{!r.success && <StatusBadge tone="critical">{t('compliance.audit.failed')}</StatusBadge>}</span>
@@ -258,7 +258,7 @@ const AuditTrailPage = () => {
 
             {printing && status && (
                 <PrintSheet title={t('compliance.audit.title')} facts={[
-                    [t('compliance.audit.chain_state'), !last ? t('compliance.audit.never_verified') : last.ok ? `${t('compliance.audit.state_ok')}, ${t('compliance.audit.checked', { n: num(last.n), at: time(last.at) })}` : broken],
+                    [t('compliance.audit.chain_state'), !last ? t('compliance.audit.never_verified') : last.ok ? `${t('compliance.audit.state_ok')}, ${t('compliance.audit.checked', { n: num(last.n), at: stamp(last.at) })}` : broken],
                     [t('compliance.audit.head'), `${num(status.head.seq)}, ${status.head.hash}`],
                     [t('compliance.audit.printed_rows'), records.length ? t('compliance.audit.rows_from_to', { from: num(records[records.length - 1].seq), to: num(records[0].seq), n: num(records.length) }) : '0'],
                     [t('compliance.audit.key'), status.signing_key.fingerprint],
@@ -271,7 +271,7 @@ const AuditTrailPage = () => {
                                 const c = row(r);
                                 return (
                                     <TableRow key={r.id}>
-                                        <TableCell>{r.seq}</TableCell><TableCell className="whitespace-nowrap">{time(r.at)}</TableCell><TableCell>{r.username || t('auditPage.system')}</TableCell>
+                                        <TableCell>{r.seq}</TableCell><TableCell className="whitespace-nowrap">{stamp(r.at)}</TableCell><TableCell>{r.username || t('auditPage.system')}</TableCell>
                                         <TableCell>{actionName(r)}{!r.success && ` (${t('compliance.audit.failed')})`}</TableCell>
                                         <TableCell>{c.subject || '–'}</TableCell><TableCell>{c.before || '–'}</TableCell><TableCell>{c.after || '–'}</TableCell><TableCell>{c.reason || '–'}</TableCell>
                                         <TableCell className="font-mono">{r.hash.slice(0, 16)}</TableCell>

@@ -178,7 +178,7 @@ function TenantsTab({ site, setSite, isAdmin }: TabProps) {
             <Table>
                 <TableHeader><TableRow>
                     <TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.vat_number')}</TableHead><TableHead>{t('tb.contract')}</TableHead><TableHead>{t('tb.cycle')}</TableHead>
-                    <TableHead className="text-right">{t('tb.area')}</TableHead><TableHead aria-label={t('common.actions')} />
+                    <TableHead className="text-right">{t('tb.area')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
                     {(list.data ?? []).map((x) => (
@@ -228,7 +228,7 @@ function UnitsTab({ site, setSite, isAdmin }: TabProps) {
             <Table>
                 <TableHeader><TableRow>
                     <TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.floor')}</TableHead><TableHead>{t('tb.tenant')}</TableHead><TableHead className="text-right">{t('tb.area')}</TableHead>
-                    <TableHead aria-label={t('common.actions')} />
+                    <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
                     {(list.data ?? []).map((x) => (
@@ -324,7 +324,7 @@ function MetersTab({ site, setSite, isAdmin }: TabProps) {
             <Table>
                 <TableHeader><TableRow>
                     <TableHead>{t('tb.meter')}</TableHead><TableHead>{t('tb.utility_label')}</TableHead><TableHead>{t('tb.reads_from')}</TableHead><TableHead className="text-right">{t('tb.multiplier')}</TableHead>
-                    <TableHead className="text-right">{t('tb.rollover_at')}</TableHead><TableHead aria-label={t('common.actions')} />
+                    <TableHead className="text-right">{t('tb.rollover_at')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
                     {(list.data ?? []).map((m) => {
@@ -429,7 +429,7 @@ function RulesTab({ site, setSite, isAdmin }: TabProps) {
                 </EditDialog>
             )}>
             <Table>
-                <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.formula')}</TableHead><TableHead>{t('tb.method')}</TableHead><TableHead aria-label={t('common.actions')} /></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.formula')}</TableHead><TableHead>{t('tb.method')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead></TableRow></TableHeader>
                 <TableBody>
                     {(list.data ?? []).map((r) => (
                         <TableRow key={r.id}>
@@ -508,7 +508,7 @@ function TariffsTab({ isAdmin, site, setSite }: TabProps) {
             <Table>
                 <TableHeader><TableRow>
                     <TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.prices')}</TableHead><TableHead className="text-right">{t('tb.fixed_monthly')}</TableHead>
-                    <TableHead className="text-right">{t('tb.vat')}</TableHead><TableHead>{t('tb.validity')}</TableHead><TableHead aria-label={t('common.actions')} />
+                    <TableHead className="text-right">{t('tb.vat')}</TableHead><TableHead>{t('tb.validity')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
                     {rows.map((x) => (

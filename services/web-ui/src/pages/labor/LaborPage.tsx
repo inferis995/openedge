@@ -63,6 +63,13 @@ function CorrectDialog({ entry, creating, onClose }: { entry?: Entry; creating?:
         onError: (e) => showApiError(e, t('lab.correct_failed')),
     });
     const why = reason.trim().length >= 3;
+    // On the same local clock they compare as they are written; an entry
+    // already there may have lasted less than a minute.
+    const now = toLocalInput(new Date());
+    const wrong = start > now || end > now ? t('lab.in_future')
+        : !start || !end ? undefined
+            : end < start || (creating && end === start) ? t('lab.end_before_start')
+                : new Date(end).getTime() - new Date(start).getTime() > 24 * 3600_000 ? t('lab.over_a_day') : undefined;
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="max-w-lg">
@@ -79,7 +86,7 @@ function CorrectDialog({ entry, creating, onClose }: { entry?: Entry; creating?:
                         </Field>
                     )}
                     <Field label={t('lab.start')} htmlFor="c-start"><Input id="c-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
-                    <Field label={t('lab.end')} htmlFor="c-end"><Input id="c-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
+                    <Field label={t('lab.end')} htmlFor="c-end" error={wrong}><Input id="c-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
                     <Field label={t('lab.activity')} htmlFor="c-act">
                         <NativeSelect id="c-act" className="w-full" value={activity} onChange={(e) => setActivity(e.target.value)}>
                             {(acts.data ?? []).map((a) => <option key={a.id} value={a.code}>{a.name}</option>)}
@@ -101,7 +108,7 @@ function CorrectDialog({ entry, creating, onClose }: { entry?: Entry; creating?:
                 <DialogFooter>
                     {!creating && <Button variant="outline" className="text-destructive hover:text-destructive sm:mr-auto" disabled={!why || save.isPending} onClick={() => save.mutate(true)}>{t('lab.void')}</Button>}
                     <Button variant="outline" onClick={onClose}>{creating ? t('common.cancel') : t('common.back')}</Button>
-                    <Button disabled={!why || save.isPending || (creating && (!operator || !start || !end))} onClick={() => save.mutate(false)}>{t('lab.save')}</Button>
+                    <Button disabled={!why || !!wrong || save.isPending || (creating && (!operator || !start || !end))} onClick={() => save.mutate(false)}>{t('lab.save')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -161,42 +168,44 @@ function Register() {
             <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()}>
                 {rows.length === 0 ? <Empty title={t('lab.no_entries')} /> : (
                     <>
-                        <Table>
-                            <TableHeader><TableRow>
-                                <TableHead>{t('lab.operator')}</TableHead><TableHead>{t('lab.activity')}</TableHead><TableHead>{t('lab.on')}</TableHead>
-                                <TableHead>{t('lab.start')}</TableHead><TableHead>{t('lab.end')}</TableHead>
-                                <TableHead className="text-right">{t('lab.clock_h')}</TableHead><TableHead className="text-right">{t('lab.credited_h')}</TableHead>
-                                {me.data?.admin && <TableHead className="text-right">{t('lab.cost')}</TableHead>}{canCorrect && <TableHead className="w-12" />}
-                            </TableRow></TableHeader>
-                            <TableBody>
-                                {page.visible.map((e) => {
-                                    const on = [e.order_code || e.work_order, e.operation_name].filter(Boolean).join(', ');
-                                    return (
-                                        <TableRow key={e.id}>
-                                            <TableCell className="font-medium">{e.operator}</TableCell>
-                                            <TableCell>{e.activity_name}</TableCell>
-                                            <TableCell className="max-w-72">
-                                                <span>{on || e.asset || '–'}{on && e.asset && <span className="block text-muted-foreground">{e.asset}</span>}</span>
-                                            </TableCell>
-                                            <TableCell className="whitespace-nowrap">{fmtWhen(e.start_at)}</TableCell>
-                                            <TableCell>
-                                                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 max-sm:justify-end">
-                                                    {e.end_at ? <span className="whitespace-nowrap">{fmtWhen(e.end_at)}</span> : <ToneBadge tone="info">{t('lab.running_now')}</ToneBadge>}
-                                                    {e.auto_stopped && (e.stop_reason === 'max_open_hours'
-                                                        ? <ToneBadge tone="warning">{t('lab.stop_reason.max_open_hours')}</ToneBadge>
-                                                        : <span className="text-muted-foreground">{t(`lab.stop_reason.${e.stop_reason}`, { defaultValue: e.stop_reason })}</span>)}
-                                                    {e.corrected && <Badge variant="outline">{t('lab.corrected_badge')}</Badge>}
-                                                </span>
-                                            </TableCell>
-                                            <TableCell className="text-right text-muted-foreground">{fmtHours(e.elapsed_s)}</TableCell>
-                                            <TableCell className="text-right font-medium">{fmtHours(e.credited_s)}</TableCell>
-                                            {me.data?.admin && <TableCell className="whitespace-nowrap text-right">{money(e.cost ?? 0, currency, i18n.language)}</TableCell>}
-                                            {canCorrect && <TableCell className="text-right"><IconButton icon={Pencil} label={t('lab.correct_title', { who: e.operator })} onClick={() => setCorrecting(e)} /></TableCell>}
-                                        </TableRow>
-                                    );
-                                })}
-                            </TableBody>
-                        </Table>
+                        <div className="overflow-hidden rounded-lg border bg-card">
+                            <Table>
+                                <TableHeader><TableRow>
+                                    <TableHead>{t('lab.operator')}</TableHead><TableHead>{t('lab.activity')}</TableHead><TableHead>{t('lab.on')}</TableHead>
+                                    <TableHead>{t('lab.start')}</TableHead><TableHead>{t('lab.end')}</TableHead>
+                                    <TableHead className="text-right">{t('lab.clock_h')}</TableHead><TableHead className="text-right">{t('lab.credited_h')}</TableHead>
+                                    {me.data?.admin && <TableHead className="text-right">{t('lab.cost')}</TableHead>}{canCorrect && <TableHead className="w-12"><span className="sr-only">{t('common.actions')}</span></TableHead>}
+                                </TableRow></TableHeader>
+                                <TableBody>
+                                    {page.visible.map((e) => {
+                                        const on = [e.order_code || e.work_order, e.operation_name].filter(Boolean).join(', ');
+                                        return (
+                                            <TableRow key={e.id}>
+                                                <TableCell className="font-medium">{e.operator}</TableCell>
+                                                <TableCell>{e.activity_name}</TableCell>
+                                                <TableCell className="max-w-72">
+                                                    <span>{on || e.asset || '–'}{on && e.asset && <span className="block text-muted-foreground">{e.asset}</span>}</span>
+                                                </TableCell>
+                                                <TableCell className="whitespace-nowrap">{fmtWhen(e.start_at)}</TableCell>
+                                                <TableCell>
+                                                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 max-sm:justify-end">
+                                                        {e.end_at ? <span className="whitespace-nowrap">{fmtWhen(e.end_at)}</span> : <ToneBadge tone="info">{t('lab.running_now')}</ToneBadge>}
+                                                        {e.auto_stopped && (e.stop_reason === 'max_open_hours'
+                                                            ? <ToneBadge tone="warning">{t('lab.stop_reason.max_open_hours')}</ToneBadge>
+                                                            : <span className="text-muted-foreground">{t(`lab.stop_reason.${e.stop_reason}`, { defaultValue: e.stop_reason })}</span>)}
+                                                        {e.corrected && <Badge variant="outline">{t('lab.corrected_badge')}</Badge>}
+                                                    </span>
+                                                </TableCell>
+                                                <TableCell className="text-right text-muted-foreground">{fmtHours(e.elapsed_s)}</TableCell>
+                                                <TableCell className="text-right font-medium">{fmtHours(e.credited_s)}</TableCell>
+                                                {me.data?.admin && <TableCell className="whitespace-nowrap text-right">{money(e.cost ?? 0, currency, i18n.language)}</TableCell>}
+                                                {canCorrect && <TableCell className="text-right"><IconButton icon={Pencil} label={t('lab.correct_title', { who: e.operator })} onClick={() => setCorrecting(e)} /></TableCell>}
+                                            </TableRow>
+                                        );
+                                    })}
+                                </TableBody>
+                            </Table>
+                        </div>
                         <DataTablePagination {...page} more={q} />
                     </>
                 )}
@@ -238,17 +247,19 @@ function Summary() {
                             <KpiTile label={t('lab.indirect')} value={fmtNum(decHours(tot.i), 1)} unit="h" />
                             <KpiTile label={t('lab.indirect_share')} value={all > 0 ? fmtNum((tot.i / all) * 100, 0) : '–'} unit={all > 0 ? '%' : undefined} help={t('lab.indirect_share_help')} />
                         </KpiGrid>
-                        <Table>
-                            <TableHeader><TableRow><TableHead>{t(`lab.by.${group}`)}</TableHead><TableHead className="text-right">{t('lab.direct')}</TableHead>
-                                <TableHead className="text-right">{t('lab.setup')}</TableHead><TableHead className="text-right">{t('lab.indirect')}</TableHead>
-                                <TableHead className="text-right">{t('lab.total')}</TableHead>{costs && <TableHead className="text-right">{t('lab.cost')}</TableHead>}</TableRow></TableHeader>
-                            <TableBody>{rows.map((r) => (
-                                <TableRow key={r.key || '–'}><TableCell className="font-medium">{label(r.label)}</TableCell><TableCell className="text-right">{fmtHours(r.direct_s)}</TableCell>
-                                    <TableCell className="text-right">{fmtHours(r.setup_s)}</TableCell><TableCell className="text-right">{fmtHours(r.indirect_s)}</TableCell>
-                                    <TableCell className="text-right font-medium">{fmtHours(r.total_s)}</TableCell>
-                                    {costs && <TableCell className="whitespace-nowrap text-right">{money(r.cost, currency, i18n.language)}</TableCell>}</TableRow>
-                            ))}</TableBody>
-                        </Table>
+                        <div className="overflow-hidden rounded-lg border bg-card">
+                            <Table>
+                                <TableHeader><TableRow><TableHead>{t(`lab.by.${group}`)}</TableHead><TableHead className="text-right">{t('lab.direct')}</TableHead>
+                                    <TableHead className="text-right">{t('lab.setup')}</TableHead><TableHead className="text-right">{t('lab.indirect')}</TableHead>
+                                    <TableHead className="text-right">{t('lab.total')}</TableHead>{costs && <TableHead className="text-right">{t('lab.cost')}</TableHead>}</TableRow></TableHeader>
+                                <TableBody>{rows.map((r) => (
+                                    <TableRow key={r.key || '–'}><TableCell className="font-medium">{label(r.label)}</TableCell><TableCell className="text-right">{fmtHours(r.direct_s)}</TableCell>
+                                        <TableCell className="text-right">{fmtHours(r.setup_s)}</TableCell><TableCell className="text-right">{fmtHours(r.indirect_s)}</TableCell>
+                                        <TableCell className="text-right font-medium">{fmtHours(r.total_s)}</TableCell>
+                                        {costs && <TableCell className="whitespace-nowrap text-right">{money(r.cost, currency, i18n.language)}</TableCell>}</TableRow>
+                                ))}</TableBody>
+                            </Table>
+                        </div>
                     </>
                 )}
             </QueryState>
@@ -265,8 +276,9 @@ function Efficiency() {
     const rows = q.data ?? [];
     const costs = rows.some((r) => r.cost !== undefined);
     // On target it is a plain figure: only what falls short asks for attention.
-    const rate = (e: number | null) => {
-        if (e == null) return '–';
+    // With no standard time to measure against, 0 % would read as a fault.
+    const rate = (e: number | null, standard: number) => {
+        if (e == null || standard <= 0) return '–';
         const tone = efficiencyTone(e);
         const text = `${fmtNum(e, 1)} %`;
         return tone === 'warning' || tone === 'critical' ? <ToneBadge tone={tone}>{text}</ToneBadge> : text;
@@ -281,40 +293,42 @@ function Efficiency() {
             </Toolbar>
             <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()}>
                 {rows.length === 0 ? <Empty title={t('lab.no_orders')} /> : (
-                    <Table>
-                        <TableHeader><TableRow><TableHead>{t('lab.order')}</TableHead><TableHead>{t('lab.item')}</TableHead>
-                            <TableHead className="text-right">{t('lab.standard_h')}</TableHead><TableHead className="text-right">{t('lab.actual_h')}</TableHead>
-                            <TableHead className="text-right">{t('lab.efficiency')}</TableHead>{costs && <TableHead className="text-right">{t('lab.cost')}</TableHead>}</TableRow></TableHeader>
-                        <TableBody>{rows.map((o) => {
-                            const shown = open === o.order_id;
-                            const Chevron = shown ? ChevronDown : ChevronRight;
-                            return (
-                                <Fragment key={o.order_id}>
-                                    <TableRow>
-                                        <TableCell>
-                                            <button type="button" aria-expanded={shown} onClick={() => setOpen(shown ? null : o.order_id)}
-                                                className="-ml-1 inline-flex min-h-8 items-center gap-1 rounded-sm pr-1 font-medium hover:underline max-sm:min-h-11 max-sm:text-base">
-                                                <Chevron className="size-4 text-muted-foreground" aria-hidden />{o.code}
-                                            </button>
-                                        </TableCell>
-                                        <TableCell>{o.item}</TableCell>
-                                        <TableCell className="text-right">{fmtHours(o.standard_s)}</TableCell><TableCell className="text-right">{fmtHours(o.actual_s)}</TableCell>
-                                        <TableCell className="whitespace-nowrap text-right">{rate(o.efficiency)}</TableCell>
-                                        {costs && <TableCell className="whitespace-nowrap text-right">{money(o.cost, o.currency ?? 'EUR', i18n.language)}</TableCell>}
-                                    </TableRow>
-                                    {shown && o.operations.map((op, i) => (
-                                        <TableRow key={i} className="bg-muted/50">
-                                            <TableCell className="pl-9! max-sm:pl-0!">{op.seq ? `${op.seq} ` : ''}{op.name}</TableCell>
-                                            <TableCell><span>{op.machine}<span className="block text-muted-foreground">{t('lab.operators_n', { count: op.operators })}</span></span></TableCell>
-                                            <TableCell className="text-right">{fmtHours(op.standard_s)}</TableCell><TableCell className="text-right">{fmtHours(op.actual_s)}</TableCell>
-                                            <TableCell className="whitespace-nowrap text-right">{rate(op.efficiency)}</TableCell>
-                                            {costs && <TableCell className="whitespace-nowrap text-right">{money(op.cost, o.currency ?? 'EUR', i18n.language)}</TableCell>}
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        <Table>
+                            <TableHeader><TableRow><TableHead>{t('lab.order')}</TableHead><TableHead>{t('lab.item')}</TableHead>
+                                <TableHead className="text-right">{t('lab.standard_h')}</TableHead><TableHead className="text-right">{t('lab.actual_h')}</TableHead>
+                                <TableHead className="text-right">{t('lab.efficiency')}</TableHead>{costs && <TableHead className="text-right">{t('lab.cost')}</TableHead>}</TableRow></TableHeader>
+                            <TableBody>{rows.map((o) => {
+                                const shown = open === o.order_id;
+                                const Chevron = shown ? ChevronDown : ChevronRight;
+                                return (
+                                    <Fragment key={o.order_id}>
+                                        <TableRow>
+                                            <TableCell>
+                                                <button type="button" aria-expanded={shown} onClick={() => setOpen(shown ? null : o.order_id)}
+                                                    className="-ml-1 inline-flex min-h-8 items-center gap-1 rounded-sm pr-1 font-medium hover:underline max-sm:min-h-11 max-sm:text-base">
+                                                    <Chevron className="size-4 text-muted-foreground" aria-hidden />{o.code}
+                                                </button>
+                                            </TableCell>
+                                            <TableCell>{o.item}</TableCell>
+                                            <TableCell className="text-right">{fmtHours(o.standard_s)}</TableCell><TableCell className="text-right">{fmtHours(o.actual_s)}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-right">{rate(o.efficiency, o.standard_s)}</TableCell>
+                                            {costs && <TableCell className="whitespace-nowrap text-right">{money(o.cost, o.currency ?? 'EUR', i18n.language)}</TableCell>}
                                         </TableRow>
-                                    ))}
-                                </Fragment>
-                            );
-                        })}</TableBody>
-                    </Table>
+                                        {shown && o.operations.map((op, i) => (
+                                            <TableRow key={i} className="bg-muted/50">
+                                                <TableCell className="pl-9! max-sm:pl-0!">{op.seq ? `${op.seq} ` : ''}{op.name}</TableCell>
+                                                <TableCell><span>{op.machine}<span className="block text-muted-foreground">{t('lab.operators_n', { count: op.operators })}</span></span></TableCell>
+                                                <TableCell className="text-right">{fmtHours(op.standard_s)}</TableCell><TableCell className="text-right">{fmtHours(op.actual_s)}</TableCell>
+                                                <TableCell className="whitespace-nowrap text-right">{rate(op.efficiency, op.standard_s)}</TableCell>
+                                                {costs && <TableCell className="whitespace-nowrap text-right">{money(op.cost, o.currency ?? 'EUR', i18n.language)}</TableCell>}
+                                            </TableRow>
+                                        ))}
+                                    </Fragment>
+                                );
+                            })}</TableBody>
+                        </Table>
+                    </div>
                 )}
             </QueryState>
         </div>

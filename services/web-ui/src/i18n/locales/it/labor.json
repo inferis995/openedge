@@ -211,8 +211,9 @@
       "no_operators_hint": "Un utente diventa operatore con la prima timbratura.",
       "new_supervisor": "Nuovo caporeparto",
       "remove_supervisor_q": "Togliere {{name}} dai capireparto?",
-      "delete_q": "Eliminare {{name}}?",
-      "privacy": "Privacy"
+      "delete_q": "Eliminare «{{name}}»?",
+      "privacy": "Privacy",
+      "code_wrong": "Lettere minuscole senza accenti, cifre e _; comincia con una lettera."
     },
     "start_help": "Scansiona un ordine, una fase o un ordine di lavoro.",
     "export": "Esporta CSV",
@@ -222,6 +223,10 @@
     "add_help": "Per chi si è dimenticato di timbrare.",
     "reason_hint": "Obbligatorio: resta nel registro, con il prima e il dopo.",
     "unnamed": "Non indicato",
-    "eff_formula": "Previste: (attrezzaggio + tempo ciclo × pezzi fatti) × squadra. Effettive: le ore attribuite alla fase. Efficienza: previste ÷ effettive."
+    "eff_formula": "Previste: (attrezzaggio + tempo ciclo × pezzi fatti) × squadra. Effettive: le ore attribuite alla fase. Efficienza: previste ÷ effettive.",
+    "end_before_start": "La fine deve essere dopo l'inizio.",
+    "in_future": "Un orario è nel futuro.",
+    "over_a_day": "Una timbratura dura al massimo 24 ore.",
+    "scan_unknown": "Nessun badge, ordine, macchina o attività ha questo codice."
   }
 }

@@ -175,7 +175,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                                 <span className="whitespace-nowrap">{hhmm(shift.started_at, data.tz)}–{hhmm(shift.ends_at, data.tz)}</span>
                                 {shift.time_left_min > 0 && <span className="whitespace-nowrap">{t('dashboardPage.time_left', { value: formatDuration(shift.time_left_min * 60) })}</span>}
                             </div>
-                            <p className="mt-0.5 truncate text-xs text-muted-foreground max-sm:whitespace-normal" title={shift.operators.join(', ')}>
+                            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground" title={shift.operators.join(', ')}>
                                 {shift.operators.length > 0 ? shift.operators.join(', ') : t('dashboardPage.no_operators')}
                             </p>
                         </>
@@ -234,7 +234,7 @@ const KPICell = ({ k }: { k: KPIWidget }) => {
             </p>
             <div className="space-y-0.5 pt-0.5 text-xs text-muted-foreground">
                 {remark && <p>{t(`dashboardPage.kpi_${remark.key}`, { value: formatPercent(k.coverage, 0, language) })}</p>}
-                {k.target !== undefined && judged && (
+                {k.target !== undefined && judged && !(k.good_when === 'up' && k.target === 0) && (
                     <p>{t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${formatTarget(k.target, language)}${unit && ` ${unit}`}` })}</p>
                 )}
             </div>
@@ -262,8 +262,8 @@ const RecentAlarmsCard = ({ alarms }: { alarms: AlarmSummary[] }) => {
                                     <Opens to="/alarms" className="flex items-center gap-3 px-4 py-2.5">
                                         <SeverityBadge severity={a.severity} active={open} className="w-24 shrink-0" />
                                         <div className="min-w-0 flex-1">
-                                            <p className={cn('truncate', open ? 'font-medium' : 'text-muted-foreground')}>{a.message || a.tag_alias || t('dashboardPage.alarm_n', { id: a.id })}</p>
-                                            <p className="truncate text-xs text-muted-foreground">{[a.tag_alias, a.gateway_name === 'calculated' ? t('gatewaysPage.calculated_name') : a.gateway_name].filter(Boolean).join(', ')}</p>
+                                            <p className={cn('line-clamp-3 sm:line-clamp-1', open ? 'font-medium' : 'text-muted-foreground')}>{a.message || a.tag_alias || t('dashboardPage.alarm_n', { id: a.id })}</p>
+                                            <p className="truncate text-xs text-muted-foreground max-sm:whitespace-normal">{[a.tag_alias, a.gateway_name === 'calculated' ? t('gatewaysPage.calculated_name') : a.gateway_name].filter(Boolean).join(', ')}</p>
                                         </div>
                                         <div className="shrink-0 text-right text-xs text-muted-foreground">
                                             <p>{formatRelative(a.trigger_time)}</p>

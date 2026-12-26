@@ -420,7 +420,8 @@
     "reason_placeholder": "e.g. Quarterly maintenance",
     "saving": "Saving…",
     "work": "Work",
-    "empty_hint": "Create a window before a planned stop: the alarms of the work will not wake anyone up and OEE is not affected."
+    "empty_hint": "Create a window before a planned stop: the alarms of the work will not wake anyone up and OEE is not affected.",
+    "end_before_start": "The end must be after the start."
   },
   "oeeKiosk": {
     "loading": "Loading the OEE…",

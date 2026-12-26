@@ -151,7 +151,13 @@ func (e *Engine) write(ctx context.Context, path string, recipients []age.Recipi
 	// backups that restored an empty historian. A table locked by a
 	// maintenance command for ten minutes is a backup to try again later, not
 	// one that waits, with its own locks, until morning.
-	cmd := e.Conn.command(ctx, e.Conn.Database, "pg_dump", "--format=plain", "--no-owner", "--no-privileges", "--lock-wait-timeout=600000")
+	defer e.giveWay(ctx)()
+	snapshot, release, err := e.snapshot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	cmd := e.Conn.command(ctx, e.Conn.Database, "pg_dump", "--format=plain", "--no-owner", "--no-privileges", "--lock-wait-timeout=600000", "--snapshot="+snapshot)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -159,7 +165,6 @@ func (e *Engine) write(ctx context.Context, path string, recipients []age.Recipi
 	cmd.Env = append(cmd.Env, "PGAPPNAME="+dumpApp)
 	var words lastWords
 	cmd.Stderr = &words
-	defer e.giveWay(ctx)()
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("pg_dump: %w", err)
 	}

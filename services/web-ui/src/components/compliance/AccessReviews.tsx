@@ -13,9 +13,10 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
-import { fmtDay, fmtTime } from '@/lib/mesFormat';
+import { fmtDay } from '@/lib/mesFormat';
 import Hash from './Hash';
 import SignaturesList from './SignaturesList';
+import { stamp } from './stamp';
 
 const None = () => <span className="text-muted-foreground">–</span>;
 
@@ -23,7 +24,8 @@ const None = () => <span className="text-muted-foreground">–</span>;
 export default function AccessReviews() {
     const { t } = useTranslation();
     const qc = useQueryClient();
-    const { data: list = [], isLoading, error, refetch } = useQuery({ queryKey: ['esign-reviews'], queryFn: complianceApi.reviews });
+    const { data, isLoading, error, refetch } = useQuery({ queryKey: ['esign-reviews'], queryFn: complianceApi.reviews });
+    const list = data ?? [];
     const [openId, setOpenId] = useState<number | null>(null);
     const [notes, setNotes] = useState('');
     const review = useQuery({ queryKey: ['esign-review', openId], queryFn: () => complianceApi.review(openId!), enabled: openId !== null });
@@ -45,7 +47,7 @@ export default function AccessReviews() {
                 <p className="max-w-[80ch] text-sm text-muted-foreground">{t('compliance.reviews.help')}</p>
                 {list.length > 0 && open}
             </div>
-            <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()}>
+            <QueryState isLoading={isLoading} error={data ? undefined : error} onRetry={() => void refetch()}>
                 <div className="rounded-lg border bg-card">
                     {list.length === 0 ? <EmptyState icon={UserCheck} title={t('compliance.reviews.empty')} description={t('vx.reviews.empty_hint')} action={open} /> : (
                         <Table>
@@ -59,11 +61,11 @@ export default function AccessReviews() {
                                     return (
                                         <TableRow key={x.id} className="cursor-pointer" onClick={() => show(x.id)}>
                                             <TableCell className="text-right"><button type="button" className="font-medium hover:underline" aria-label={t('compliance.reviews.title', { id: x.id })} onClick={() => show(x.id)}>{x.id}</button></TableCell>
-                                            <TableCell>{fmtTime(x.created_at)}</TableCell>
+                                            <TableCell>{stamp(x.created_at)}</TableCell>
                                             <TableCell>{fmtDay(x.due_at)}</TableCell>
                                             <TableCell><StatusBadge tone={x.status === 'completed' ? 'good' : late ? 'critical' : 'info'}>{late ? t('compliance.reviews.late') : t(`compliance.reviews.${x.status}`)}</StatusBadge></TableCell>
                                             <TableCell>{x.completed_by || <None />}</TableCell>
-                                            <TableCell>{x.completed_at ? fmtTime(x.completed_at) : <None />}</TableCell>
+                                            <TableCell>{x.completed_at ? stamp(x.completed_at) : <None />}</TableCell>
                                         </TableRow>
                                     );
                                 })}
@@ -100,7 +102,7 @@ export default function AccessReviews() {
                                                 <TableCell>{role(u)}</TableCell>
                                                 <TableCell>{u.role === 'admin' ? t('compliance.reviews.all_permissions') : permissions(u) || <None />}</TableCell>
                                                 <TableCell>{u.mfa ? t('common.yes') : t('common.no')}</TableCell>
-                                                <TableCell className="whitespace-nowrap">{u.last_login_at ? fmtTime(u.last_login_at) : <None />}</TableCell>
+                                                <TableCell className="whitespace-nowrap">{u.last_login_at ? stamp(u.last_login_at) : <None />}</TableCell>
                                             </TableRow>
                                         ))}
                                     </TableBody>

@@ -126,6 +126,10 @@ const MaintenancePage = () => {
     const sorted = useMemo(() => [...windows].sort(byRelevance), [windows]);
     const activeNow = windows.filter((w) => w.active);
 
+    const noTime = !startAt || !endAt;
+    // Both on the same local clock: they compare as they are written.
+    const backwards = !noTime && endAt <= startAt;
+
     return (
         <div className="space-y-6">
             <PageHeader
@@ -213,7 +217,7 @@ const MaintenancePage = () => {
                             <Field label={t('maintenancePage.from')} htmlFor="mw-start">
                                 <Input id="mw-start" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
                             </Field>
-                            <Field label={t('maintenancePage.to')} htmlFor="mw-end">
+                            <Field label={t('maintenancePage.to')} htmlFor="mw-end" error={backwards && t('maintenancePage.end_before_start')}>
                                 <Input id="mw-end" type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} />
                             </Field>
                         </div>
@@ -224,7 +228,7 @@ const MaintenancePage = () => {
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setEditorOpen(false)}>{t('common.cancel')}</Button>
-                        <Button onClick={() => saveMutation.mutate()} disabled={!title.trim() || saveMutation.isPending}>
+                        <Button onClick={() => saveMutation.mutate()} disabled={!title.trim() || noTime || backwards || saveMutation.isPending}>
                             {saveMutation.isPending ? t('maintenancePage.saving') : (editingId !== null ? t('common.save') : t('common.create'))}
                         </Button>
                     </DialogFooter>

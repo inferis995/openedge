@@ -279,7 +279,7 @@ export default function TenantBillingPage() {
                             {preview.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground max-sm:px-1">{t('tb.no_tenants_period')}</p> : (
                                 <Table>
                                     <TableHeader className="border-t"><TableRow>
-                                        <TableHead>{t('tb.tenant')}</TableHead><TableHead className="text-right">{t('tb.net')}</TableHead><TableHead className="text-right">{t('tb.total')}</TableHead><TableHead aria-label={t('common.actions')} />
+                                        <TableHead>{t('tb.tenant')}</TableHead><TableHead className="text-right">{t('tb.net')}</TableHead><TableHead className="text-right">{t('tb.total')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                                     </TableRow></TableHeader>
                                     <TableBody>
                                         {preview.map((s) => (
@@ -309,7 +309,7 @@ export default function TenantBillingPage() {
                             <Table>
                                 <TableHeader><TableRow>
                                     <TableHead>{t('tb.tenant')}</TableHead><TableHead>{t('tb.document')}</TableHead><TableHead>{t('tb.period')}</TableHead><TableHead>{t('tb.status')}</TableHead>
-                                    <TableHead className="text-right">{t('tb.total')}</TableHead><TableHead aria-label={t('common.actions')} />
+                                    <TableHead className="text-right">{t('tb.total')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow></TableHeader>
                                 <TableBody>
                                     {rows.map((s) => (

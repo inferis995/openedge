@@ -85,6 +85,12 @@ export function detectionParams(d: Detection): Record<string, string | number> {
     };
 }
 
+/** The same impacts, whatever the order they were chosen in. */
+export function sameImpacts(a: Record<string, number>, b: Record<string, number>): boolean {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
+
 /** What the residual would be with these countermeasures, as the server computes it (for the editor's preview). */
 export function preview(likelihood: number, impacts: Record<string, number>, cms: Countermeasure[], tolerable: number) {
     const impact = Math.max(1, ...Object.values(impacts).filter((v) => v > 0));

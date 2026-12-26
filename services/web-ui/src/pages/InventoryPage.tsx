@@ -152,7 +152,7 @@ export function InventoryPage() {
                     </p>
                 </Toolbar>
 
-                <div className={cn('rounded-lg border bg-card', loading && 'opacity-60')}>
+                <div className={cn('overflow-hidden rounded-lg border bg-card', loading && 'opacity-60')}>
                     <Table>
                         <TableHeader>
                             <TableRow>

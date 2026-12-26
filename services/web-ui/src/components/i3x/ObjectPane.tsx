@@ -145,52 +145,54 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
                     {shown.length === 0 ? (
                         <p className="px-4 pb-6 text-sm text-muted-foreground">{properties.length ? t('i3xPage.no_match') : t('i3xPage.no_properties')}</p>
                     ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('common.name')}</TableHead>
-                                    <TableHead>{t('i3xPage.col_type')}</TableHead>
-                                    <TableHead className="text-right">{t('i3xPage.col_live_value')}</TableHead>
-                                    <TableHead>{t('i3xPage.col_quality')}</TableHead>
-                                    <TableHead>{t('i3xPage.col_timestamp')}</TableHead>
-                                    <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {shown.map((p) => {
-                                    const state = p.current && quality(p.current.quality);
-                                    const actions = [
-                                        ...(p.historize ? [{ id: 'history', label: t('i3xPage.history'), onSelect: () => setHistoryOf(p) }] : []),
-                                        ...(writeAllowed ? [{ id: 'write', label: t('i3xPage.write'), onSelect: () => startEdit(p) }] : []),
-                                    ];
-                                    return (
-                                        <TableRow key={p.id}>
-                                            <TableCell>
-                                                <div className="min-w-0">
-                                                    <p className="font-medium wrap-anywhere">{p.name}</p>
-                                                    <p className="font-mono text-xs text-muted-foreground">{p.id}</p>
-                                                </div>
-                                            </TableCell>
-                                            <TableCell className="text-muted-foreground">{p.dataType}</TableCell>
-                                            <TableCell className="text-right">
-                                                {editing === p.id && writeAllowed ? (
-                                                    <div className="ml-auto flex w-32 flex-wrap justify-end gap-1 max-sm:w-44">
-                                                        <Input ref={field} value={value} disabled={writing} aria-label={t('i3xPage.write_to', { name: p.name })}
-                                                            placeholder={p.dataType === 'String' ? t('i3xPage.text_placeholder') : PLACEHOLDER[p.dataType]} className="h-8 text-right"
-                                                            onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => onKey(e, p)} />
-                                                        <Button size="sm" variant="ghost" className="px-2" disabled={writing} onClick={cancelEdit}>{t('common.cancel')}</Button>
-                                                        <Button size="sm" className="px-2" disabled={writing} onClick={() => void write(p)}>{t('ask.write')}</Button>
+                        <div className="max-sm:px-4 max-sm:pb-4">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('common.name')}</TableHead>
+                                        <TableHead>{t('i3xPage.col_type')}</TableHead>
+                                        <TableHead className="text-right">{t('i3xPage.col_live_value')}</TableHead>
+                                        <TableHead>{t('i3xPage.col_quality')}</TableHead>
+                                        <TableHead>{t('i3xPage.col_timestamp')}</TableHead>
+                                        <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {shown.map((p) => {
+                                        const state = p.current && quality(p.current.quality);
+                                        const actions = [
+                                            ...(p.historize ? [{ id: 'history', label: t('i3xPage.history'), onSelect: () => setHistoryOf(p) }] : []),
+                                            ...(writeAllowed ? [{ id: 'write', label: t('i3xPage.write'), onSelect: () => startEdit(p) }] : []),
+                                        ];
+                                        return (
+                                            <TableRow key={p.id}>
+                                                <TableCell>
+                                                    <div className="min-w-0">
+                                                        <p className="font-medium wrap-anywhere">{p.name}</p>
+                                                        <p className="font-mono text-xs text-muted-foreground">{p.id}</p>
                                                     </div>
-                                                ) : <span className="font-semibold tabular-nums">{formatValue(p.current?.value)}</span>}
-                                            </TableCell>
-                                            <TableCell>{state ? <StatusBadge tone={state.tone}>{t(state.key)}</StatusBadge> : <span className="text-muted-foreground">{t('i3xPage.no_data')}</span>}</TableCell>
-                                            <TableCell className="whitespace-nowrap">{formatAt(p.current?.timestamp)}</TableCell>
-                                            <TableCell>{actions.length > 0 && <RowActions label={p.name} actions={actions} />}</TableCell>
-                                        </TableRow>
-                                    );
-                                })}
-                            </TableBody>
-                        </Table>
+                                                </TableCell>
+                                                <TableCell className="text-muted-foreground">{p.dataType}</TableCell>
+                                                <TableCell className="text-right">
+                                                    {editing === p.id && writeAllowed ? (
+                                                        <div className="ml-auto flex w-32 flex-wrap justify-end gap-1 max-sm:w-44">
+                                                            <Input ref={field} value={value} disabled={writing} aria-label={t('i3xPage.write_to', { name: p.name })}
+                                                                placeholder={p.dataType === 'String' ? t('i3xPage.text_placeholder') : PLACEHOLDER[p.dataType]} className="h-8 text-right"
+                                                                onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => onKey(e, p)} />
+                                                            <Button size="sm" variant="ghost" className="px-2" disabled={writing} onClick={cancelEdit}>{t('common.cancel')}</Button>
+                                                            <Button size="sm" className="px-2" disabled={writing} onClick={() => void write(p)}>{t('ask.write')}</Button>
+                                                        </div>
+                                                    ) : <span className="font-semibold tabular-nums">{formatValue(p.current?.value)}</span>}
+                                                </TableCell>
+                                                <TableCell>{state ? <StatusBadge tone={state.tone}>{t(state.key)}</StatusBadge> : <span className="text-muted-foreground">{t('i3xPage.no_data')}</span>}</TableCell>
+                                                <TableCell className="whitespace-nowrap">{formatAt(p.current?.timestamp)}</TableCell>
+                                                <TableCell>{actions.length > 0 && <RowActions label={p.name} actions={actions} />}</TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
+                                </TableBody>
+                            </Table>
+                        </div>
                     )}
                 </QueryState>
             </div>

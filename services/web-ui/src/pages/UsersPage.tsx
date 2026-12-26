@@ -473,7 +473,7 @@ const UsersPage = () => {
                         <span className="text-sm text-muted-foreground sm:ml-auto">{t('settingsUx.users.count', { count: filtered.length })}</span>
                     </Toolbar>
 
-                    <div className="rounded-lg border bg-card max-sm:border-0 max-sm:bg-transparent">
+                    <div className="overflow-hidden rounded-lg border bg-card">
                         {filtered.length === 0 ? (
                             filtering ? (
                                 <EmptyState icon={Search} title={t('settingsUx.users.no_match')} description={t('settingsUx.users.no_match_desc')}

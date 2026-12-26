@@ -1555,7 +1555,8 @@ func (s *Store) Dashboard(ctx context.Context, orgs []int) ([]OrgOverview, error
 			o.OpenGaps, o.HighGaps, o.ByFramework = latest.Summary.Gaps, latest.Summary.HighGaps, latest.Summary.Frameworks
 		}
 		if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE status IN ('open','in_progress')),
-			COUNT(*) FILTER (WHERE status IN ('open','in_progress') AND due_at < CURRENT_DATE) FROM remediation_actions WHERE org_id = $1`, org).
+			COUNT(*) FILTER (WHERE status IN ('open','in_progress') AND due_at < CURRENT_DATE) FROM remediation_actions
+			WHERE org_id = $1 AND source <> 'incident'`, org).
 			Scan(&o.OpenActions, &o.Overdue); err != nil {
 			return nil, err
 		}

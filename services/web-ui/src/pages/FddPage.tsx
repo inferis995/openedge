@@ -32,8 +32,8 @@ import { useOrgModules } from '@/hooks/useOrgModules';
 // costs most first, and beside the list what it is, what to do and the proof.
 
 /** The rule's condition with the tags' names in place of their ids ("t28 > 0.5"). */
-function readableCondition(f: FddFault): string[] {
-    const named = (f.evidence.condition ?? '').replace(/\bt(\d+)\b/g, (m, id) => f.evidence.tags.find((x) => x.tag_id === Number(id))?.alias ?? m);
+function readableCondition(f: FddFault, lang: string): string[] {
+    const named = (f.evidence.condition ?? '').replace(/\b\d+\.\d+\b/g, (n) => num(Number(n), lang, 6)).replace(/\bt(\d+)\b/g, (m, id) => f.evidence.tags.find((x) => x.tag_id === Number(id))?.alias ?? m);
     return /\|\||\(/.test(named) ? [named] : named.split(/\s*&&\s*/);
 }
 
@@ -97,7 +97,7 @@ function FaultPanel({ fault, cmmsOn }: { fault: FddFault; cmmsOn: boolean }) {
                 )}
                 {evidence.condition && (
                     <ul className="space-y-1">
-                        {readableCondition(fault).map((c) => <li key={c} className="break-words">{c}</li>)}
+                        {readableCondition(fault, lang).map((c) => <li key={c} className="break-words">{c}</li>)}
                     </ul>
                 )}
                 <DetailList className="border-t">

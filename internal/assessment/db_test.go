@@ -309,7 +309,12 @@ func TestAssessmentLifecycle(t *testing.T) {
 		t.Errorf("another organization's user as owner: %v", err)
 	}
 
-	// Dashboard.
+	// Dashboard: the actions of an incident are the incident's, here as in
+	// the list.
+	db.MigrateNIS2Incidents(ctx, conn)
+	if _, err = conn.ExecContext(ctx, `INSERT INTO remediation_actions (org_id, source, title) VALUES (1, 'incident', 'Cambiare le password')`); err != nil {
+		t.Fatal(err)
+	}
 	dash, err := st.Dashboard(ctx, []int{1, 2})
 	if err != nil || len(dash) != 2 || dash[0].Assessments != 2 || len(dash[0].Trend) != 2 || dash[0].OpenActions != 2 || dash[1].Assessments != 0 {
 		t.Errorf("dashboard %+v %v", dash, err)

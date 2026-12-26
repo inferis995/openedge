@@ -55,14 +55,14 @@ func TestARelayThatHangsUpAfterTakingTheMessage(t *testing.T) {
 			}
 		}
 	}()
-	c := &emailChannel{host: "127.0.0.1", from: "openedge@plant.example", to: []string{"shift@plant.example"}}
+	c := &emailChannel{host: "127.0.0.1", port: l.Addr().(*net.TCPAddr).Port, from: "openedge@plant.example", to: []string{"shift@plant.example"}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := c.sendSMTP(ctx, l.Addr().String(), nil, []byte("Subject: oven\r\n\r\nhot\r\n")); err != nil {
+	if err := c.Send(ctx, &Event{Severity: "critical", Status: "ACTIVE", TagAlias: "oven", Description: "hot"}); err != nil {
 		t.Errorf("the relay took it: %v", err)
 	}
-	if body := <-taken; !strings.Contains(body, "hot") {
-		t.Errorf("taken: %q", body)
+	if subject, body := readMail(t, <-taken); !strings.Contains(body, "hot") || subject != "[OpenEdge][CRITICAL] ACTIVE: oven" {
+		t.Errorf("taken: %q, %q", subject, body)
 	}
 }
 

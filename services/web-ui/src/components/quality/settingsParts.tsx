@@ -1,5 +1,6 @@
 // The rows and lists of the settings of quality, labor and scheduling.
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Trash2 } from '@/components/icons';
 import { Field } from '@/components/ui/field';
 import { IconButton } from '@/components/ui/icon-button';
@@ -46,13 +47,15 @@ export function SwitchRow({ id, label, hint, checked, onChange, disabled }: {
     );
 }
 
-/** A number with its unit beside it, as wide as what goes in it. */
+/** A number with its unit beside it, as wide as what goes in it; out of its bounds it says them. */
 export function NumberField({ id, label, hint, unit, value, onChange, min, max, step, disabled }: {
     id: string; label: ReactNode; hint?: ReactNode; unit?: string; value: number; onChange: (v: number) => void;
     min?: number; max?: number; step?: number; disabled?: boolean;
 }) {
+    const { t } = useTranslation();
+    const outside = !disabled && min !== undefined && max !== undefined && (value < min || value > max);
     return (
-        <Field label={label} htmlFor={id} hint={hint}>
+        <Field label={label} htmlFor={id} hint={hint} error={outside && t('sched.settings.out_of_range', { min, max })}>
             <div className="flex items-center gap-2">
                 <Input id={id} type="number" min={min} max={max} step={step} disabled={disabled} className="w-28" value={value}
                     onChange={(e) => onChange(Number(e.target.value))} />

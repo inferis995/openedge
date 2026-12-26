@@ -66,7 +66,7 @@ export default function ForecastsPage() {
         return (
             <div className="space-y-6">
                 <PageHeader title={t('forecast.page_title')} description={t('forecast.page_subtitle')} />
-                <EmptyState icon={Building2} title={t('forecast.select_org')} />
+                <EmptyState className="rounded-lg border bg-card" icon={Building2} title={t('forecast.select_org')} />
             </div>
         );
     }
@@ -154,7 +154,7 @@ function TagsSection({ tags, engines }: { tags: ForecastOverviewTag[]; engines: 
     }, [inSite, status, query]);
 
     if (tags.length === 0) {
-        return <EmptyState icon={TrendingUp} title={t('forecast.empty')} description={t('forecast.empty_desc')}
+        return <EmptyState className="rounded-lg border bg-card" icon={TrendingUp} title={t('forecast.empty')} description={t('forecast.empty_desc')}
             action={<Button variant="outline" asChild><Link to="/tags">{t('forecast.setup_open_tags')}</Link></Button>} />;
     }
 

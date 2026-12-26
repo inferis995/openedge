@@ -85,7 +85,7 @@
       "window": "Scadenza",
       "from": "dal {{day}}",
       "done": "Concluso",
-      "own": "interno",
+      "own": "Interno",
       "late": "dopo la scadenza",
       "receipts": "Ricevute",
       "happened": "Avvenuto il {{day}}",

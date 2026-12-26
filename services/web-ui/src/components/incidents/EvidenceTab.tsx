@@ -55,12 +55,12 @@ export function EvidenceTab({ org, x, manager }: { org: number; x: Incident; man
                 <input ref={picker} type="file" hidden aria-label={t('nis2.ev.upload')} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
                 <p className="text-xs text-muted-foreground sm:col-span-2">{t('nis2.ev.help')}</p>
             </div>
-            <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
+            <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
                 {rows.length === 0 ? <EmptyState icon={Paperclip} title={t('nis2.ev.empty')} description={t('nis2.ev.empty_help')} /> : (
                     <Table>
                         <TableHeader><TableRow>
                             <TableHead>{t('nis2.ev.file')}</TableHead><TableHead className="text-right">{t('nis2.ev.size')}</TableHead><TableHead>{t('nis2.ev.by')}</TableHead>
-                            <TableHead>{t('nis2.ev.at')}</TableHead><TableHead>{t('nis2.rep.fingerprint')}</TableHead><TableHead />
+                            <TableHead>{t('nis2.ev.at')}</TableHead><TableHead>{t('nis2.rep.fingerprint')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                         </TableRow></TableHeader>
                         <TableBody>{rows.map((e) => (
                             <TableRow key={e.id}>

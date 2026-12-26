@@ -33,6 +33,7 @@ function Backfill() {
     const [from, setFrom] = useState(() => addDays(localDay(), -30));
     const [to, setTo] = useState(() => localDay());
     const [busy, setBusy] = useState(false);
+    const backwards = !!from && !!to && to < from;
     const run = async () => {
         setBusy(true);
         try {
@@ -46,10 +47,11 @@ function Backfill() {
             <div className="flex flex-wrap items-end gap-3">
                 <Field label={t('energy.from')} htmlFor="bf-from" className="max-sm:w-full"><Input id="bf-from" type="date" className="sm:w-40" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
                 <Field label={t('energy.last_day')} htmlFor="bf-to" className="max-sm:w-full"><Input id="bf-to" type="date" className="sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-                <Button variant="outline" className="max-sm:w-full" disabled={busy || !from || !to} onClick={() => void run()}>
+                <Button variant="outline" className="max-sm:w-full" disabled={busy || !from || !to || backwards} onClick={() => void run()}>
                     <RefreshCw size={16} className={busy ? 'animate-spin' : ''} /> {t('energy.settings.backfill')}
                 </Button>
             </div>
+            {backwards && <p role="alert" className="text-xs font-medium text-status-critical">{t('energy.settings.need_order')}</p>}
         </SettingsCard>
     );
 }

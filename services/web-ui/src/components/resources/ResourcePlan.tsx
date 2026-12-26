@@ -63,7 +63,7 @@ export function ResourcePlan({ resource }: { resource: Resource }) {
                     <div className="relative min-w-0 flex-1 overflow-hidden pt-5" role="img" aria-label={t('res.plan.label', { code: resource.code })}>
                         {hours.map((h) => (
                             <div key={h} className={cn('absolute inset-y-0 border-l border-border', new Date(h).getHours() % 6 !== 0 && 'max-sm:hidden')} style={{ left: left(h) }}>
-                                <span className={cn('block pl-1 text-xs leading-5 text-muted-foreground', h > to - 2 * HOUR && 'hidden')}>
+                                <span className={cn('block pl-1 text-xs leading-5 text-muted-foreground', h > to - 2 * HOUR ? 'hidden' : h > to - 5 * HOUR && 'max-sm:hidden')}>
                                     {new Date(h).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}
                                 </span>
                             </div>

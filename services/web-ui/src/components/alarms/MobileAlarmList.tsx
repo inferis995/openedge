@@ -9,6 +9,7 @@ import {
 } from '@/api/alarmWorkflow';
 import { Button } from '@/components/ui/button';
 import { FilterChip, SearchInput, Toolbar } from '@/components/ui/filters';
+import { ErrorState } from '@/components/ui/page-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlarmStateBadge, AlarmStatusBadge } from '@/components/alarms/SeverityBadge';
 import { PriorityMark, type PriorityLevel } from '@/components/ui/priority-mark';
@@ -109,7 +110,7 @@ export function MobileConsoleList({ orgId, empty, onAck }: { orgId: number; empt
     const { t } = useTranslation();
     const [states, setStates] = useState<AlarmState[]>([]);
     const [query, setQuery] = useState('');
-    const { data: rows = [], isLoading } = useQuery({
+    const { data: rows = [], isLoading, error, refetch } = useQuery({
         queryKey: ['alarm-console', orgId],
         queryFn: () => alarmWorkflowApi.console({ include_hidden: true }),
         refetchInterval: 30_000,
@@ -124,6 +125,8 @@ export function MobileConsoleList({ orgId, empty, onAck }: { orgId: number; empt
     }, [rows, states, query]);
 
     if (isLoading) return <LoadingCards />;
+    // Not read is not "no alarms".
+    if (error && rows.length === 0) return <div className="p-3"><ErrorState title={t('alarmsPage.load_failed')} error={error} onRetry={() => void refetch()} /></div>;
     if (rows.length === 0) return <div className="py-10">{empty}</div>;
     const count = (s: AlarmState) => rows.filter((r) => r.state === s).length;
     return (

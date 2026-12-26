@@ -21,6 +21,7 @@ import { QueryState } from '@/components/ui/page-state';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Section } from '@/components/verticals/kit';
+import { isLaborCode } from '@/lib/labor';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { money } from '@/lib/qualityNc';
@@ -41,6 +42,10 @@ function useAreas() {
     return useQuery({ queryKey: ['areas'], queryFn: () => areasApi.getAll(), enabled: !!selectedOrgId });
 }
 
+/** What the server accepts (internal/labor/store.go). */
+const inRange = (s: LaborSettings) => s.warn_before_min >= 0 && s.warn_before_min <= 120 && s.max_open_hours >= 1 && s.max_open_hours <= 24
+    && s.default_crew > 0 && s.default_crew <= 50 && s.default_rate >= 0 && s.default_rate <= 10000;
+
 function Rules({ admin }: { admin: boolean }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
@@ -55,7 +60,7 @@ function Rules({ admin }: { admin: boolean }) {
     });
     return (
         <Section title={t('lab.settings.rules')} description={admin ? t('lab.settings.rules_help') : t('qnc.settings.read_only')}>
-            <Panel footer={admin && s ? <SaveBar dirty={!!draft} saving={save.isPending} valid={s.currency.length === 3} onSave={() => save.mutate(s)} onReset={() => setDraft(null)} /> : undefined}>
+            <Panel footer={admin && s ? <SaveBar dirty={!!draft} saving={save.isPending} valid={s.currency.length === 3 && inRange(s)} onSave={() => save.mutate(s)} onReset={() => setDraft(null)} /> : undefined}>
                 <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()} skeleton="form">
                     {s && (
                         <>
@@ -82,9 +87,9 @@ function Rules({ admin }: { admin: boolean }) {
                             </Group>
                             <Group title={t('lab.settings.costs')}>
                                 <div className="grid gap-4 sm:grid-cols-3">
-                                    <NumberField id="l-crew" label={t('lab.settings.crew')} unit={t('lab.settings.people')} min={0.1} step={0.5} disabled={!admin} value={s.default_crew} onChange={(n) => setDraft({ ...s, default_crew: n || 1 })} />
+                                    <NumberField id="l-crew" label={t('lab.settings.crew')} unit={t('lab.settings.people')} min={0.1} max={50} step={0.5} disabled={!admin} value={s.default_crew} onChange={(n) => setDraft({ ...s, default_crew: n || 1 })} />
                                     {admin && <>
-                                        <NumberField id="l-rate" label={t('lab.settings.default_rate')} unit={t('lab.settings.per_hour', { currency: s.currency })} min={0} step={0.5} value={s.default_rate} onChange={(n) => setDraft({ ...s, default_rate: n || 0 })} />
+                                        <NumberField id="l-rate" label={t('lab.settings.default_rate')} unit={t('lab.settings.per_hour', { currency: s.currency })} min={0} max={10000} step={0.5} value={s.default_rate} onChange={(n) => setDraft({ ...s, default_rate: n || 0 })} />
                                         <Field label={t('lab.settings.currency')} htmlFor="l-cur" hint={t('qnc.settings.currency_hint')}>
                                             <Input id="l-cur" className="w-28" maxLength={3} value={s.currency} onChange={(e) => setDraft({ ...s, currency: e.target.value.toUpperCase() })} />
                                         </Field>
@@ -102,6 +107,7 @@ function Rules({ admin }: { admin: boolean }) {
 function NewActivity({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
     const { t } = useTranslation();
     const [d, setD] = useState<Partial<Activity>>({ kind: 'indirect', target: 'none' });
+    const badCode = !!d.code && !isLaborCode(d.code);
     const save = useMutation({ mutationFn: laborApi.saveActivity, onSuccess: () => { onSaved(); onClose(); }, onError: (e) => showApiError(e) });
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -110,9 +116,9 @@ function NewActivity({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
                     <DialogTitle>{t('lab.settings.new_activity')}</DialogTitle>
                     <DialogDescription>{t('lab.settings.new_activity_help')}</DialogDescription>
                 </DialogHeader>
-                <form id="act-form" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (d.code && d.name) save.mutate(d); }}>
+                <form id="act-form" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (d.code && d.name && !badCode) save.mutate(d); }}>
                     <Field label={t('lab.settings.name')} htmlFor="a-name"><Input id="a-name" value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
-                    <Field label={t('lab.settings.code')} htmlFor="a-code" hint={t('lab.settings.code_hint')}><Input id="a-code" value={d.code ?? ''} onChange={(e) => setD({ ...d, code: e.target.value.toLowerCase() })} /></Field>
+                    <Field label={t('lab.settings.code')} htmlFor="a-code" hint={t('lab.settings.code_hint')} error={badCode && t('lab.settings.code_wrong')}><Input id="a-code" value={d.code ?? ''} onChange={(e) => setD({ ...d, code: e.target.value.toLowerCase() })} /></Field>
                     <Field label={t('lab.settings.kind')} htmlFor="a-kind">
                         <NativeSelect id="a-kind" className="w-full" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as ActivityKind })}>
                             {KINDS.map((k) => <option key={k} value={k}>{t(`lab.kind_name.${k}`)}</option>)}</NativeSelect>
@@ -124,7 +130,7 @@ function NewActivity({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button type="submit" form="act-form" disabled={!d.code || !d.name || save.isPending}>{t('lab.settings.add_activity')}</Button>
+                    <Button type="submit" form="act-form" disabled={!d.code || !d.name || badCode || save.isPending}>{t('lab.settings.add_activity')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -144,20 +150,22 @@ function Activities({ admin }: { admin: boolean }) {
         <Section title={t('lab.settings.activities')} description={t('lab.settings.activities_help')}
             actions={admin && <Button variant="outline" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{t('lab.settings.add_activity')}</Button>}>
             <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()}>
-                <Table>
-                    <TableHeader><TableRow><TableHead>{t('lab.settings.name')}</TableHead><TableHead>{t('lab.settings.code')}</TableHead>
-                        <TableHead>{t('lab.settings.kind')}</TableHead><TableHead>{t('lab.settings.target')}</TableHead>{admin && <TableHead className="w-12" />}</TableRow></TableHeader>
-                    <TableBody>
-                        {(q.data ?? []).map((a) => (
-                            <TableRow key={a.id}>
-                                <TableCell className={a.active ? 'font-medium' : 'text-muted-foreground'}><span>{a.name}{!a.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
-                                <TableCell><span className="font-mono text-xs">{a.code}</span></TableCell>
-                                <TableCell>{t(`lab.kind_name.${a.kind}`)}</TableCell><TableCell>{t(`lab.target.${a.target}`)}</TableCell>
-                                {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: a.name })} onClick={() => void remove(a)} /></TableCell>}
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                <div className="overflow-hidden rounded-lg border bg-card">
+                    <Table>
+                        <TableHeader><TableRow><TableHead>{t('lab.settings.name')}</TableHead><TableHead>{t('lab.settings.code')}</TableHead>
+                            <TableHead>{t('lab.settings.kind')}</TableHead><TableHead>{t('lab.settings.target')}</TableHead>{admin && <TableHead className="w-12"><span className="sr-only">{t('common.actions')}</span></TableHead>}</TableRow></TableHeader>
+                        <TableBody>
+                            {(q.data ?? []).map((a) => (
+                                <TableRow key={a.id}>
+                                    <TableCell className={a.active ? 'font-medium' : 'text-muted-foreground'}><span>{a.name}{!a.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
+                                    <TableCell><span className="font-mono text-xs">{a.code}</span></TableCell>
+                                    <TableCell>{t(`lab.kind_name.${a.kind}`)}</TableCell><TableCell>{t(`lab.target.${a.target}`)}</TableCell>
+                                    {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: a.name })} onClick={() => void remove(a)} /></TableCell>}
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </div>
             </QueryState>
             {adding && <NewActivity onClose={() => setAdding(false)} onSaved={refresh} />}
         </Section>
@@ -168,6 +176,7 @@ function NewRole({ currency, onClose }: { currency: string; onClose: () => void 
     const { t } = useTranslation();
     const qc = useQueryClient();
     const [role, setRole] = useState({ key: '', name: '', rate: '' });
+    const badKey = !!role.key && !isLaborCode(role.key);
     const save = useMutation({
         mutationFn: () => laborApi.saveRole({ key: role.key, name: role.name, hourly_rate: Number(role.rate) || 0 }),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['lab-roles'] }); onClose(); }, onError: (e) => showApiError(e),
@@ -179,9 +188,9 @@ function NewRole({ currency, onClose }: { currency: string; onClose: () => void 
                     <DialogTitle>{t('lab.settings.new_role')}</DialogTitle>
                     <DialogDescription>{t('lab.settings.new_role_help')}</DialogDescription>
                 </DialogHeader>
-                <form id="role-form" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (role.key && role.name) save.mutate(); }}>
+                <form id="role-form" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (role.key && role.name && !badKey) save.mutate(); }}>
                     <Field label={t('lab.settings.name')} htmlFor="ro-name"><Input id="ro-name" value={role.name} onChange={(e) => setRole({ ...role, name: e.target.value })} /></Field>
-                    <Field label={t('lab.settings.key')} htmlFor="ro-key" hint={t('lab.settings.code_hint')}><Input id="ro-key" value={role.key} onChange={(e) => setRole({ ...role, key: e.target.value.toLowerCase() })} /></Field>
+                    <Field label={t('lab.settings.key')} htmlFor="ro-key" hint={t('lab.settings.code_hint')} error={badKey && t('lab.settings.code_wrong')}><Input id="ro-key" value={role.key} onChange={(e) => setRole({ ...role, key: e.target.value.toLowerCase() })} /></Field>
                     <Field label={t('lab.settings.rate')} htmlFor="ro-rate" optional>
                         <div className="flex items-center gap-2"><Input id="ro-rate" type="number" min={0} step={0.5} className="w-28" value={role.rate} onChange={(e) => setRole({ ...role, rate: e.target.value })} />
                             <span className="text-sm text-muted-foreground">{t('lab.settings.per_hour', { currency })}</span></div>
@@ -189,7 +198,7 @@ function NewRole({ currency, onClose }: { currency: string; onClose: () => void 
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button type="submit" form="role-form" disabled={!role.key || !role.name || save.isPending}>{t('lab.settings.add_role')}</Button>
+                    <Button type="submit" form="role-form" disabled={!role.key || !role.name || badKey || save.isPending}>{t('lab.settings.add_role')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -255,21 +264,23 @@ function Operators({ admin }: { admin: boolean }) {
                     {(ops.data ?? []).length === 0 ? (
                         <div className="rounded-lg border bg-card"><EmptyState icon={Timer} title={t('lab.settings.no_operators')} description={t('lab.settings.no_operators_hint')} /></div>
                     ) : (
-                        <Table>
-                            <TableHeader><TableRow><TableHead>{t('lab.settings.name')}</TableHead><TableHead>{t('lab.settings.user')}</TableHead><TableHead>{t('lab.settings.badge')}</TableHead>
-                                <TableHead>{t('lab.settings.role')}</TableHead><TableHead>{t('lab.settings.area')}</TableHead>{admin && <TableHead className="text-right">{t('lab.settings.rate')}</TableHead>}{admin && <TableHead className="w-12" />}</TableRow></TableHeader>
-                            <TableBody>
-                                {(ops.data ?? []).map((o) => (
-                                    <TableRow key={o.id}>
-                                        <TableCell className={o.active ? 'font-medium' : 'text-muted-foreground'}><span>{o.name}{!o.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
-                                        <TableCell>{o.username || '–'}</TableCell><TableCell>{o.badge || '–'}</TableCell>
-                                        <TableCell>{o.role || '–'}</TableCell><TableCell>{o.area || '–'}</TableCell>
-                                        {admin && <TableCell className="whitespace-nowrap text-right">{o.rate != null ? rate(o.rate) : '–'}</TableCell>}
-                                        {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: o.name })} onClick={() => void remove(o)} /></TableCell>}
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                        <div className="overflow-hidden rounded-lg border bg-card">
+                            <Table>
+                                <TableHeader><TableRow><TableHead>{t('lab.settings.name')}</TableHead><TableHead>{t('lab.settings.user')}</TableHead><TableHead>{t('lab.settings.badge')}</TableHead>
+                                    <TableHead>{t('lab.settings.role')}</TableHead><TableHead>{t('lab.settings.area')}</TableHead>{admin && <TableHead className="text-right">{t('lab.settings.rate')}</TableHead>}{admin && <TableHead className="w-12"><span className="sr-only">{t('common.actions')}</span></TableHead>}</TableRow></TableHeader>
+                                <TableBody>
+                                    {(ops.data ?? []).map((o) => (
+                                        <TableRow key={o.id}>
+                                            <TableCell className={o.active ? 'font-medium' : 'text-muted-foreground'}><span>{o.name}{!o.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
+                                            <TableCell>{o.username || '–'}</TableCell><TableCell>{o.badge || '–'}</TableCell>
+                                            <TableCell>{o.role || '–'}</TableCell><TableCell>{o.area || '–'}</TableCell>
+                                            {admin && <TableCell className="whitespace-nowrap text-right">{o.rate != null ? rate(o.rate) : '–'}</TableCell>}
+                                            {admin && <TableCell className="text-right"><IconButton icon={Trash2} label={t('lab.settings.delete', { name: o.name })} onClick={() => void remove(o)} /></TableCell>}
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
                     )}
                 </QueryState>
             </Section>

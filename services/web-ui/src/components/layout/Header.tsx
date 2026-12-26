@@ -1,5 +1,6 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import {
     Bell, Building2, ChevronRight, Factory, Globe, LogOut, MapPin, Menu, Monitor, Moon, Search, Settings, Sun, User, X,
 } from '@/components/icons';
@@ -28,6 +29,11 @@ interface HeaderProps {
      *  is not on screen and there would otherwise be no way to navigate. */
     onMenuClick?: () => void;
 }
+
+/** The record is not there any more, or is not this person's to see. */
+const isGone = (e: unknown) => isAxiosError(e) && [403, 404].includes(e.response?.status ?? 0);
+
+const retryUnlessGone = (failures: number, e: unknown) => failures < 3 && !isGone(e);
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -62,16 +68,27 @@ const Header = ({ onMenuClick }: HeaderProps) => {
         queryFn: () => organizationsApi.get(selectedOrgId ?? -1),
         enabled: !!selectedOrgId && isOrgScoped(),
     });
-    const { data: site } = useQuery({
+    const { data: site, error: siteError } = useQuery({
         queryKey: ['site', selectedSiteId],
         queryFn: () => sitesApi.get(selectedSiteId ?? -1),
         enabled: !!selectedSiteId,
+        retry: retryUnlessGone,
     });
-    const { data: area } = useQuery({
+    const { data: area, error: areaError } = useQuery({
         queryKey: ['area', selectedAreaId],
         queryFn: () => areasApi.get(selectedAreaId ?? -1),
         enabled: !!selectedAreaId,
+        retry: retryUnlessGone,
     });
+
+    // The selection is remembered and may outlive the record: without this, the
+    // pages under it show an error that no control on them can clear.
+    const siteGone = !!selectedSiteId && isGone(siteError);
+    const areaGone = !!selectedAreaId && isGone(areaError);
+    useEffect(() => {
+        if (siteGone) setSelectedSiteId(null);
+        else if (areaGone) setSelectedAreaId(null);
+    }, [siteGone, areaGone, setSelectedSiteId, setSelectedAreaId]);
 
     useEffect(() => {
         connectMqtt();
@@ -84,7 +101,9 @@ const Header = ({ onMenuClick }: HeaderProps) => {
             ? { label: t('nav.mqtt_connecting'), hint: t('nav.mqtt_connecting'), lamp: 'bg-signal-neutral', lost: false }
             : { label: t('nav.mqtt_disconnected'), hint: t('nav.mqtt_disconnected_hint'), lamp: 'bg-signal-critical', lost: true };
 
-    const breadcrumbs = breadcrumbsFor(location.pathname, nav, settings);
+    // A section and its first page can have the same name: it is said once.
+    const breadcrumbs = breadcrumbsFor(location.pathname, nav, settings)
+        .filter((crumb, i, all) => i === 0 || t(crumb.key) !== t(all[i - 1].key));
 
     return (
         <header className="print:hidden h-14 shrink-0 border-b bg-card px-3 md:px-5 flex items-center justify-between gap-2">

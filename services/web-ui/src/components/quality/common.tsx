@@ -38,8 +38,8 @@ export function CapaStatusBadge({ status }: { status: Capa['status'] }) {
     return <ToneBadge tone={CAPA_TONE[status]}>{t(`qnc.capa.status.${status}`)}</ToneBadge>;
 }
 
-/** A due date: plain while there is time, a red box once it has passed. */
-/** inColumn: under a "Due" heading the date is enough, the sentence stays for who listens. */
+/** A due date: plain while there is time, a red box once it has passed.
+ * inColumn: under a "Due" heading the date is enough, the sentence stays for who listens. */
 export function DueDate({ at, overdue, inColumn }: { at?: string; overdue?: boolean; inColumn?: boolean }) {
     const { t, i18n } = useTranslation();
     if (!at) return <span className="text-muted-foreground">–</span>;

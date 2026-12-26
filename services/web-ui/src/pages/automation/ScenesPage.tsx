@@ -145,14 +145,15 @@ function SceneRow({ s, isAdmin, onEdit, onLog }: { s: Scene; isAdmin: boolean; o
         qc.invalidateQueries({ queryKey: ['automation-runs'] });
         showApiSuccess(msg);
     };
-    const activate = useMutation({ mutationFn: () => automationApi.activate(s.id), onSuccess: done(t('auto.scene_activated')), onError: (e) => showApiError(e) });
-    const deactivate = useMutation({ mutationFn: () => automationApi.deactivate(s.id), onSuccess: done(t('auto.scene_deactivated')), onError: (e) => showApiError(e) });
+    const refused = useRefusal();
+    const activate = useMutation({ mutationFn: () => automationApi.activate(s.id), onSuccess: done(t('auto.scene_activated')), onError: refused });
+    const deactivate = useMutation({ mutationFn: () => automationApi.deactivate(s.id), onSuccess: done(t('auto.scene_deactivated')), onError: refused });
     const del = useMutation({ mutationFn: () => automationApi.deleteScene(s.id), onSuccess: done(t('auto.deleted')), onError: (e) => showApiError(e) });
     const valueOf = (st: SceneStep) => {
         const unit = tags.find((x) => x.id === st.tag_id)?.eu_unit;
         if (typeof st.value === 'boolean') return t(st.value ? 'auto.on' : 'auto.off');
         const v = typeof st.value === 'number' ? st.value.toLocaleString(i18n.language, { maximumFractionDigits: 6 }) : st.value;
-        return unit ? `${v} ${unit}` : v;
+        return unit ? `${v}\u00a0${unit}` : v;
     };
     const actions: (RowAction | false)[] = [
         s.active && { id: 'deactivate', label: t('auto.deactivate'), primary: true, disabled: deactivate.isPending, onSelect: () => deactivate.mutate() },
@@ -205,13 +206,13 @@ export default function ScenesPage() {
                 breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: t('auto.scenes_title') }]}
                 actions={rows.length > 0 && create} />
             <QueryState isLoading={list.isLoading} error={list.data ? null : list.error} onRetry={() => void list.refetch()}>
-                <div className="rounded-lg border bg-card">
+                <div className="overflow-hidden rounded-lg border bg-card">
                     {rows.length === 0 ? <EmptyState icon={Clapperboard} title={t('auto.no_scenes')} description={t('auto.no_scenes_hint')} action={create || undefined} /> : (
                         <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t('auto.name')}</TableHead><TableHead>{t('auto.writes')}</TableHead><TableHead>{t('auto.log_status')}</TableHead>
-                                    <TableHead>{t('auto.on_deactivate')}</TableHead><TableHead aria-label={t('common.actions')} />
+                                    <TableHead>{t('auto.on_deactivate')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>{rows.map((s) => <SceneRow key={s.id} s={s} isAdmin={isAdmin} onEdit={() => setEditing(s)} onLog={() => setLogOf(s)} />)}</TableBody>

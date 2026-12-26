@@ -16,11 +16,12 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Section } from '@/components/verticals/kit';
 import { usePagination } from '@/hooks/useDataTable';
-import { fmtTime, fmtWhen } from '@/lib/mesFormat';
+import { fmtWhen } from '@/lib/mesFormat';
 import { fmtLimits, fmtReading, fmtSpan } from './haccpText';
 import PrintSheet from './PrintSheet';
 import { usePrinting } from './usePrinting';
 import VerificationDialog from './VerificationDialog';
+import { stamp } from './stamp';
 
 const None = () => <span className="text-muted-foreground">–</span>;
 
@@ -55,7 +56,7 @@ export default function HaccpRecords() {
             <TableBody>
                 {rows.map((r) => (
                     <TableRow key={r.id}>
-                        <TableCell className="whitespace-nowrap">{fmtTime(r.at)}</TableCell>
+                        <TableCell className="whitespace-nowrap">{stamp(r.at)}</TableCell>
                         <TableCell className="font-medium">{r.ccp_name}</TableCell>
                         <TableCell className="whitespace-nowrap text-right" title={String(r.value)}>{fmtReading(r.value, lang, r)} <span className="text-xs text-muted-foreground">{unitOf(r.ccp_id)}</span></TableCell>
                         <TableCell className="whitespace-nowrap text-right text-muted-foreground">{fmtLimits(r, lang, t)}</TableCell>
@@ -75,7 +76,7 @@ export default function HaccpRecords() {
                 <li key={r.id} className="space-y-1 px-4 py-3 text-sm">
                     <div className="flex items-baseline justify-between gap-3"><span className="min-w-0 font-medium">{r.ccp_name}</span><span className="shrink-0 text-base font-semibold">{fmtReading(r.value, lang, r)} <span className="text-xs font-normal text-muted-foreground">{unitOf(r.ccp_id)}</span></span></div>
                     <div className="flex items-center justify-between gap-3">{result(r)}<span className="text-muted-foreground">{t('haccp.limit')} {fmtLimits(r, lang, t)} {unitOf(r.ccp_id)}</span></div>
-                    <p className="text-xs text-muted-foreground">{[fmtTime(r.at), t(`haccp.src.${r.source}`), r.source === 'manual' && r.recorded_by].filter(Boolean).join(', ')}</p>
+                    <p className="text-xs text-muted-foreground">{[stamp(r.at), t(`haccp.src.${r.source}`), r.source === 'manual' && r.recorded_by].filter(Boolean).join(', ')}</p>
                     {r.note && <p>{r.note}</p>}
                 </li>
             ))}
@@ -128,7 +129,7 @@ export default function HaccpRecords() {
                             <TableBody>
                                 {vers.map((v) => (
                                     <TableRow key={v.id}>
-                                        <TableCell className="whitespace-nowrap">{fmtTime(v.verified_at)}</TableCell>
+                                        <TableCell className="whitespace-nowrap">{stamp(v.verified_at)}</TableCell>
                                         <TableCell className="font-medium">{v.ccp_name}</TableCell>
                                         <TableCell>{t(`haccp.ver_kind.${v.kind}`, { defaultValue: v.kind })}</TableCell>
                                         <TableCell><StatusBadge tone={v.result === 'ok' ? 'good' : 'critical'}>{t(`haccp.ver_result.${v.result}`)}</StatusBadge></TableCell>

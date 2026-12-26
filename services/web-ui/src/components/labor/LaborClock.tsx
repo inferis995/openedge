@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { clockToast } from './clockToast';
+import { clockToast, scanFailed } from './clockToast';
 import { useNow } from './useNow';
 import { laborApi, type ClockInput, type Entry, type ScanHit } from '@/api/labor';
 import { Button } from '@/components/ui/button';
@@ -76,7 +76,7 @@ export default function LaborClock({ source = 'mobile', wide }: {
             if (hit.kind === 'operator') { toast.info(t('lab.badge_on_panel')); return; }
             setTarget({ hit, label: hit.label });
         },
-        onError: (e) => showApiError(e, t('lab.scan_failed')),
+        onError: (e) => scanFailed(t, e),
     });
     if (me.isLoading) return <PageSkeleton variant="form" rows={3} />;
     if (me.error && !me.data) return <ErrorState error={me.error} onRetry={() => void me.refetch()} />;
@@ -120,10 +120,10 @@ export default function LaborClock({ source = 'mobile', wide }: {
                         <p><span className="text-muted-foreground">{t(`lab.kind.${target.hit.kind}`)}</span> <span className="text-lg font-semibold">{target.label}</span></p>
                         <div className="grid gap-2 sm:grid-cols-2">
                             {forTarget(target.hit).map((a) => (
-                                <Button key={a.id} className={BIG} disabled={busy} onClick={() => inOn(a.id, target.hit)}>{a.name}</Button>
+                                <Button key={a.id} variant="outline" className={BIG} disabled={busy} onClick={() => inOn(a.id, target.hit)}>{a.name}</Button>
                             ))}
                         </div>
-                        <Button variant="outline" className={cn(BIG, 'w-full')} onClick={() => setTarget(null)}>{t('common.cancel')}</Button>
+                        <Button variant="ghost" className={cn(BIG, 'w-full')} onClick={() => setTarget(null)}>{t('common.cancel')}</Button>
                     </div>
                 ) : indirect.length > 0 && (
                     <div className="space-y-2 border-t pt-4">

@@ -307,7 +307,7 @@ export const cmmsApi = {
     addPhoto: async (id: number, file: File) => {
         const fd = new FormData();
         fd.append('photo', file);
-        return (await api.post(`/cmms/work-orders/${id}/photos`, fd)).data;
+        return (await api.post(`/cmms/work-orders/${id}/photos`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
     },
     photoBlob: async (id: number, photo: number): Promise<Blob> =>
         (await api.get(`/cmms/work-orders/${id}/photos/${photo}`, { responseType: 'blob' })).data,

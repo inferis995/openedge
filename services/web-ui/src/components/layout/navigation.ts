@@ -426,9 +426,7 @@ export function breadcrumbsFor(pathname: string, nav: NavSection[], settings: Se
         const hit = findSettingsItem(settings, pathname);
         if (hit) {
             crumbs.push({ key: hit.section.key, path: hit.section.items[0].path });
-            if (hit.item.path !== hit.section.items[0].path || hit.section.items.length === 1) {
-                crumbs.push({ key: hit.item.key, path: hit.item.path });
-            }
+            crumbs.push({ key: hit.item.key, path: hit.item.path });
         }
         return crumbs;
     }

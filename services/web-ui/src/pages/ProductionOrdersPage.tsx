@@ -244,7 +244,7 @@ function OrderDetail({ id }: { id: number }) {
         return (
             <div className="space-y-6">
                 <PageHeader title={t('vx.orders.order')} breadcrumbs={[{ label: t('mes.orders.title'), to: '/production-orders' }, { label: `#${id}` }]} />
-                <QueryState isLoading={isLoading} error={error ?? new Error(t('vx.orders.not_found'))} onRetry={() => void refetch()} errorTitle={t('vx.orders.load_one_failed')} skeleton="cards"><span /></QueryState>
+                <QueryState isLoading={isLoading} error={error ?? (isLoading ? undefined : new Error(t('vx.orders.not_found')))} onRetry={() => void refetch()} errorTitle={t('vx.orders.load_one_failed')} skeleton="cards"><span /></QueryState>
             </div>
         );
     }

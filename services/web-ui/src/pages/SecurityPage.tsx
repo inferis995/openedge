@@ -183,7 +183,7 @@ const SecurityPage = () => {
                 {events.length === 0 ? (
                     <p className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground sm:px-5">{t('securityPage.no_events')}</p>
                 ) : (
-                    <div className="rounded-lg border bg-card max-sm:border-0 max-sm:bg-transparent">
+                    <div className="overflow-hidden rounded-lg border bg-card">
                         <Table>
                             <TableHeader>
                                 <TableRow>

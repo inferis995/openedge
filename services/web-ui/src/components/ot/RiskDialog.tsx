@@ -17,7 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { fmtDay } from '@/lib/mesFormat';
-import { preview } from '@/lib/otIdsRisk';
+import { preview, sameImpacts } from '@/lib/otIdsRisk';
 
 const LINKED: CmKind[] = ['assessment', 'vulnerability', 'ids'];
 
@@ -100,7 +100,7 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
     const counted = cms.filter((c) => c.effective && c.credit);
     const residual = r ? { l: r.residual_likelihood, i: r.residual_impact, score: r.residual } : { l: live.residualLikelihood, i: live.residualImpact, score: live.residual };
     const plain = (l: Countermeasure[]) => JSON.stringify(l.map((c) => [c.kind, c.ref, c.label, c.reduces, c.levels]));
-    const changed = !!risk && (likelihood !== risk.likelihood || JSON.stringify(impacts) !== JSON.stringify(risk.impacts) || plain(cms) !== plain(risk.countermeasures));
+    const changed = !!risk && (likelihood !== risk.likelihood || !sameImpacts(impacts, risk.impacts) || plain(cms) !== plain(risk.countermeasures));
     const missing = [!where && t('otrisk.need.where'), !title.trim() && t('otrisk.need.title'), Object.keys(impacts).length === 0 && t('otrisk.need.impact')].filter(Boolean);
     const conduitName = (c: { name: string; zone_a_name: string; zone_b_name: string }) => {
         const ends = t('otrisk.between', { a: c.zone_a_name, b: c.zone_b_name });

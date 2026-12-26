@@ -32,6 +32,7 @@ import { useOrgModules } from '@/hooks/useOrgModules';
 import { showApiError } from '@/lib/api-error-handler';
 import { discoveryFor, driverInfo, type DriverType } from '@/lib/gatewayDrivers';
 import { cleanConnection, connectionReady, defaultConnection, type ConnectionConfig } from '@/lib/wizardConnection';
+import { connectionTestText } from '@/lib/connectionTest';
 import { cn } from '@/lib/utils';
 import type { CreateGatewayDto, CreateTagDto } from '@/types';
 
@@ -372,7 +373,7 @@ export default function SetupWizardPage() {
                                         {test.success ? <CheckCircle2 aria-hidden /> : <AlertTriangle aria-hidden />}
                                         <AlertTitle>{test.success ? t('setup.test_ok') : t('setup.test_fail')}</AlertTitle>
                                         <AlertDescription>
-                                            {test.message && <p className="mt-0.5 break-words text-xs text-muted-foreground">{test.message}</p>}
+                                            {test.message && <p className="mt-0.5 break-words text-xs text-muted-foreground">{connectionTestText(test.message, t)}</p>}
                                             {!test.success && <p className="mt-1">{t('setup.test_fail_hint')}</p>}
                                         </AlertDescription>
                                     </Alert>

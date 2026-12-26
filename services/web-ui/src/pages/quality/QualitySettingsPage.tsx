@@ -24,6 +24,11 @@ import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
+/** What the server accepts (internal/qms/store.go). */
+const inRange = (s: QualitySettings) => SEVERITIES.every((x) => (s.due_days[x] ?? 0) >= 0 && (s.due_days[x] ?? 0) <= 365)
+    && s.escalate_after_days >= 0 && s.escalate_after_days <= 90 && s.effectiveness_days >= 0 && s.effectiveness_days <= 730
+    && s.attachment_max_kb >= 64 && s.attachment_max_kb <= 20480;
+
 function Rules({ admin }: { admin: boolean }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
@@ -42,7 +47,7 @@ function Rules({ admin }: { admin: boolean }) {
     );
     return (
         <Section title={t('qnc.settings.rules')} description={admin ? undefined : t('qnc.settings.read_only')}>
-            <Panel footer={admin && s ? <SaveBar className="w-full" dirty={!!draft} saving={save.isPending} valid={s.currency.length === 3} onSave={() => save.mutate(s)} onReset={() => setDraft(null)} /> : undefined}>
+            <Panel footer={admin && s ? <SaveBar className="w-full" dirty={!!draft} saving={save.isPending} valid={s.currency.length === 3 && inRange(s)} onSave={() => save.mutate(s)} onReset={() => setDraft(null)} /> : undefined}>
             <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()} skeleton="form">
                 {s && (
                     <>
@@ -147,25 +152,27 @@ function DefectCatalog({ manager }: { manager: boolean }) {
                 {rows.length === 0 ? (
                     <div className="rounded-lg border bg-card"><EmptyState icon={ClipboardX} title={t('qnc.settings.no_defects')} description={t('qnc.settings.no_defects_hint')} /></div>
                 ) : (
-                    <Table>
-                        <TableHeader><TableRow>
-                            <TableHead>{t('qnc.settings.code')}</TableHead><TableHead>{t('qnc.settings.name')}</TableHead>
-                            <TableHead>{t('qnc.settings.category')}</TableHead><TableHead>{t('qnc.severity_field')}</TableHead>{manager && <TableHead className="w-12" />}
-                        </TableRow></TableHeader>
-                        <TableBody>
-                            {rows.map((d) => (
-                                <TableRow key={d.id}>
-                                    <TableCell><span className="font-mono text-xs">{d.code}</span></TableCell>
-                                    <TableCell className={d.active ? 'font-medium' : 'text-muted-foreground'}><span>{d.name}{!d.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
-                                    <TableCell>{t(`qnc.six_m.${d.category}`)}</TableCell><TableCell>{t(`qnc.severity.${d.severity}`)}</TableCell>
-                                    {manager && <TableCell className="text-right">
-                                        <IconButton icon={Trash2} label={t('qnc.settings.delete_defect', { code: d.code })}
-                                            onClick={async () => { if (await confirmAction({ title: t('qnc.settings.delete_defect_q', { name: d.name }), description: t('qnc.settings.delete_defect_hint'), destructive: true })) del.mutate(d.id); }} />
-                                    </TableCell>}
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        <Table>
+                            <TableHeader><TableRow>
+                                <TableHead>{t('qnc.settings.name')}</TableHead><TableHead>{t('qnc.settings.code')}</TableHead>
+                                <TableHead>{t('qnc.settings.category')}</TableHead><TableHead>{t('qnc.severity_field')}</TableHead>{manager && <TableHead className="w-12"><span className="sr-only">{t('common.actions')}</span></TableHead>}
+                            </TableRow></TableHeader>
+                            <TableBody>
+                                {rows.map((d) => (
+                                    <TableRow key={d.id}>
+                                        <TableCell className={d.active ? 'font-medium' : 'text-muted-foreground'}><span>{d.name}{!d.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
+                                        <TableCell><span className="font-mono text-xs">{d.code}</span></TableCell>
+                                        <TableCell>{t(`qnc.six_m.${d.category}`)}</TableCell><TableCell>{t(`qnc.severity.${d.severity}`)}</TableCell>
+                                        {manager && <TableCell className="text-right">
+                                            <IconButton icon={Trash2} label={t('qnc.settings.delete_defect', { code: d.code })}
+                                                onClick={async () => { if (await confirmAction({ title: t('qnc.settings.delete_defect_q', { name: d.name }), description: t('qnc.settings.delete_defect_hint'), destructive: true })) del.mutate(d.id); }} />
+                                        </TableCell>}
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
                 )}
             </QueryState>
             {adding && <NewDefect onClose={() => setAdding(false)} onSaved={refresh} />}

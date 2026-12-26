@@ -74,7 +74,7 @@ export function SuppliersTab({ org, manager, meta, open, setOpen }: TabProps) {
                         </TableRow></TableHeader>
                         <TableBody>{rows.map((s) => (
                             <TableRow key={s.id} className="cursor-pointer" onClick={() => setOpen(s.id)}>
-                                <TableCell className="sm:min-w-56"><RowTitle onOpen={() => setOpen(s.id)} sub={s.services || s.vat_number || s.tax_code}>{s.name}</RowTitle></TableCell>
+                                <TableCell className="sm:min-w-56"><RowTitle onOpen={() => setOpen(s.id)} sub={[s.vat_number || s.tax_code, s.services].filter(Boolean).join(', ')}>{s.name}</RowTitle></TableCell>
                                 <TableCell>{!s.relevance ? <StatusBadge tone="warning" dot={false}>{t('nis2reg.sup.to_assess')}</StatusBadge>
                                     : <span className={isRelevant(s) ? undefined : 'text-muted-foreground'}>{tx(meta.catalog.relevance.find((x) => x.key === s.relevance)?.title)}</span>}</TableCell>
                                 <TableCell>{s.last_review ? <div><StatusBadge tone={OUTCOME_TONE[s.last_review.outcome]}>{t(`nis2reg.sup.outcome.${s.last_review.outcome}`)}</StatusBadge>
@@ -117,7 +117,7 @@ function SupplierDialog({ org, manager, meta, supplier: s, onClose }: { org: num
         if (meta.assets_on) body.asset_ids = assets;
         return nis2RegistersApi.saveSupplier(org, body, s?.id);
     }, onClose);
-    const remove = useWrite(() => nis2RegistersApi.removeSupplier(org, s?.id ?? 0), onClose);
+    const remove = useWrite(() => nis2RegistersApi.removeSupplier(org, s?.id ?? 0), onClose, 'supplier');
     const rel = meta.catalog.relevance.find((x) => x.key === f.relevance);
     return (
         <RecordDialog wide title={s ? s.name : t('nis2reg.sup.new')} description={t(s ? 'nis2reg.sup.dialog_help' : 'nis2reg.sup.new_help')} manager={manager} pending={save.isPending} onClose={onClose} onSave={() => save.mutate()} inlineForm={inlineForm}

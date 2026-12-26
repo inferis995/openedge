@@ -5,6 +5,7 @@ import { diagnosticsApi, type SelfCheckLevel, type SelfCheckStatus } from '@/api
 import { ErrorState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Section } from '@/components/verticals/kit';
+import i18n from '@/i18n';
 import { when } from '@/lib/backup';
 import type { StatusTone } from '@/lib/status';
 
@@ -14,10 +15,13 @@ const TONES: Record<SelfCheckLevel, StatusTone> = { ok: 'good', warning: 'warnin
 const WORST_FIRST: SelfCheckLevel[] = ['critical', 'warning', 'unknown', 'ok'];
 
 const bad = (c: SelfCheckStatus) => c.level === 'warning' || c.level === 'critical';
-/** "2026-01-31 03:00 UTC", as the server writes the time of the last backup, in the reader's own time. */
+/** What the server measured, in the reader's own time and decimals; "-" is its way to say nothing. */
 const local = (value: string) => {
+    if (value === '-') return '';
+    // "2026-01-31 03:00 UTC": the time of the last backup.
     const at = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC$/.exec(value);
-    return at ? when(`${at[1]}T${at[2]}:00Z`) : value;
+    if (at) return when(`${at[1]}T${at[2]}:00Z`);
+    return value.replace(/\d+\.\d+(?= GB)/, (n) => Number(n).toLocaleString(i18n.language, { minimumFractionDigits: 1 }));
 };
 
 /**
@@ -84,7 +88,7 @@ export const SelfCheckSection = () => {
                         <ul className="mt-1 space-y-1">
                             {data.recent.map((p) => (
                                 <li key={p.key + p.started_at} className="flex flex-wrap justify-between gap-x-4 text-xs">
-                                    <span>{name(p.key)}{p.value && ` (${local(p.value)})`}</span>
+                                    <span>{name(p.key)}{local(p.value) && ` (${local(p.value)})`}</span>
                                     <span className="text-muted-foreground">
                                         {p.resolved_at
                                             ? t('diagnosticsPage.selfcheck.from_to', { from: when(p.started_at), to: when(p.resolved_at) })

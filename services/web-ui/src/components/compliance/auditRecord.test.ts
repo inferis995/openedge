@@ -40,6 +40,8 @@ describe('what an audit record says', () => {
         await i18n.changeLanguage('it');
         expect(auditValue('batch.state', 'running', i18n.t)).toBe('In esecuzione');
         expect(auditValue('batch.state', 'nowhere', i18n.t)).toBe('nowhere');
+        expect(auditValue('assessment.action.update', 'cancelled', i18n.t)).toBe('Annullata');
+        expect(auditValue('incident.update', 'contained', i18n.t)).toBe('Contenuto');
         expect(auditValue('tag.write', '42', i18n.t)).toBe('42');
         expect(recordName('access_review', i18n.t)).toBe('Revisione degli accessi');
         expect(recordName('something_new', i18n.t)).toBe('something_new');

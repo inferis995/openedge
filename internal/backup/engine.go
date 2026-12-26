@@ -365,12 +365,12 @@ func (e *Engine) Restore(src Source, identity, by string) (*Job, <-chan struct{}
 		if path, err = resolve(e.Dir, src.File); err != nil {
 			return nil, nil, err
 		}
-		if _, err := os.Stat(path); err != nil {
+		if _, err = os.Stat(path); err != nil {
 			return nil, nil, ErrNoBackup
 		}
 		name = src.File
 	default:
-		if _, err := resolve(e.Dir, src.Remote); err != nil {
+		if path, err = resolve(e.Dir, src.Remote); err != nil {
 			return nil, nil, err
 		}
 		s, err := LoadSettings(e.baseCtx(), e.DB)
@@ -380,7 +380,8 @@ func (e *Engine) Restore(src Source, identity, by string) (*Job, <-chan struct{}
 		if from, err = newRemote(&s.S3); err != nil {
 			return nil, nil, err
 		}
-		name, path = src.Remote, filepath.Join(e.Dir, "."+src.Remote+".download"+extPartial)
+		name = filepath.Base(path)
+		path = filepath.Join(e.Dir, "."+name+".download"+extPartial)
 	}
 	if from == nil {
 		// What the first bytes tell is told at once: a mistyped key costs a

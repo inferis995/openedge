@@ -100,7 +100,9 @@
       "daily": "Daily production",
       "impossible": "The Performance Ratio is far above 100 %. Check the counter's unit, the peak power and the irradiance tag.",
       "measures": "Measurements",
-      "need_peak": "Give the peak power, above zero."
+      "need_peak": "Give the peak power, above zero.",
+      "need_tag": "Choose the energy counter or the instantaneous power.",
+      "need_irradiance": "Choose the irradiance tag."
     }
   },
   "telecontrol": {

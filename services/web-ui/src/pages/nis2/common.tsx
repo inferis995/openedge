@@ -119,7 +119,7 @@ export function RecordDialog({ title, description, manager, pending, onClose, on
 /** In the footer of a record, away from Save. */
 export function DeleteButton({ onClick }: { onClick: () => void }) {
     const { t } = useTranslation();
-    return <Button type="button" variant="ghost" className="text-destructive hover:text-destructive sm:mr-auto" onClick={onClick}>{t('common.delete')}</Button>;
+    return <Button type="button" variant="ghost" className="text-destructive hover:text-destructive sm:mr-auto" onClick={onClick}><Trash2 />{t('common.delete')}</Button>;
 }
 
 /** The heading of a list inside a record, with what adds to it. */

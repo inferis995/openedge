@@ -201,7 +201,6 @@ const RecipesPage = () => {
             </span>
         );
     };
-    const shown = (v: unknown) => { const n = Number(v); return v !== '' && Number.isFinite(n) ? n.toLocaleString(i18n.language, { maximumFractionDigits: 6 }) : String(v); };
     const unitOf = (id: number) => tagsById[id]?.eu_unit;
     const newButton = isAdmin() ? <Button onClick={openCreate}><Plus size={16} /> {tr('recipes.new')}</Button> : undefined;
 
@@ -339,7 +338,7 @@ const RecipesPage = () => {
                                 <li key={v.tag_id} className="px-3 py-1.5 text-sm">
                                     <div className="flex items-center gap-3">
                                         <span className="min-w-0 flex-1">{tagCell(v.tag_id, v.tag_alias, v.data_type)}</span>
-                                        <span className="text-right text-base font-semibold">{shown(v.value)}
+                                        <span className="text-right text-base font-semibold">{String(v.value)}
                                             {unitOf(v.tag_id) && <span className="ml-1 text-sm font-normal text-muted-foreground">{unitOf(v.tag_id)}</span>}</span>
                                         {loadResult && (
                                             <span className="w-28 shrink-0 text-right">

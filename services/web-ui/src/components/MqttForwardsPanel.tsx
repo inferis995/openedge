@@ -6,6 +6,7 @@ import { Plus, Share2 } from '@/components/icons';
 import { forwardTopicExample, mqttForwardsApi, type MqttForward, type MqttForwardInput } from '@/api/mqttForwards';
 import { sitesApi } from '@/api/sites';
 import { FieldGroup } from '@/components/mes/common';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -73,81 +74,84 @@ export default function MqttForwardsPanel({ orgId }: { orgId: number }) {
     const add = <Button onClick={() => setEditing({ f: empty() })}><Plus size={16} aria-hidden /> {t('mqttForwards.add')}</Button>;
 
     return (
-        <Section title={t('mqttForwards.title')} description={t('mqttForwards.intro')} actions={forwards.length > 0 ? add : undefined}>
-            <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
-                <div className="overflow-hidden rounded-lg border bg-card">
-                    {forwards.length === 0 ? (
-                        <EmptyState icon={Share2} title={t('settingsUx.empty.forwards_title')} description={t('settingsUx.empty.forwards_desc')} action={add} />
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('mqttForwards.name')}</TableHead>
-                                    <TableHead>{t('mqttForwards.status')}</TableHead>
-                                    <TableHead>{t('mqttForwards.sites_col')}</TableHead>
-                                    <TableHead className="text-right">{t('mqttForwards.sent')}</TableHead>
-                                    <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {forwards.map((f) => (
-                                    <TableRow key={f.id}>
-                                        <TableCell className="align-top">
-                                            <div className="min-w-0">
-                                                <p className="font-medium">{f.name}</p>
-                                                <p className="break-all font-mono text-xs text-muted-foreground">{f.tls ? 'mqtts' : 'mqtt'}://{f.host}:{f.port}</p>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="align-top">
-                                            <div className="min-w-0">
-                                                <StatusBadge tone={!f.enabled ? 'neutral' : f.connected ? 'good' : 'critical'}>
-                                                    {!f.enabled ? t('mqttForwards.paused') : f.connected ? t('mqttForwards.connected') : t('mqttForwards.disconnected')}
-                                                </StatusBadge>
-                                                {f.last_error && f.enabled && <p className="mt-1 max-w-72 break-words text-xs text-muted-foreground">{f.last_error}</p>}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="align-top">{f.site_ids.length ? f.site_ids.map(siteName).join(', ') : t('mqttForwards.all_sites')}</TableCell>
-                                        <TableCell className="text-right align-top">
-                                            <div>
-                                                {f.sent.toLocaleString(i18n.language)}
-                                                {f.last_sent_at && <p className="text-xs text-muted-foreground">{timeAgo(Date.parse(f.last_sent_at), i18n.language)}</p>}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="align-top">
-                                            <RowActions label={f.name} actions={[
-                                                { id: 'edit', label: t('common.edit'), onSelect: () => setEditing({ id: f.id, f: toInput(f) }) },
-                                                { id: 'test', label: t('mqttForwards.test'), onSelect: () => test.mutate({ id: f.id, f: toInput(f) }), disabled: test.isPending },
-                                                { id: 'pause', label: f.enabled ? t('mqttForwards.pause') : t('mqttForwards.resume'), onSelect: () => toggle.mutate(f), disabled: toggle.isPending },
-                                                { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => void askRemove(f) },
-                                            ]} />
-                                        </TableCell>
+        <>
+            <SettingsPageHeader actions={forwards.length > 0 ? add : undefined} />
+            <Section title={t('mqttForwards.title')} description={t('mqttForwards.intro')}>
+                <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        {forwards.length === 0 ? (
+                            <EmptyState icon={Share2} title={t('settingsUx.empty.forwards_title')} description={t('settingsUx.empty.forwards_desc')} action={add} />
+                        ) : (
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('mqttForwards.name')}</TableHead>
+                                        <TableHead>{t('mqttForwards.status')}</TableHead>
+                                        <TableHead>{t('mqttForwards.sites_col')}</TableHead>
+                                        <TableHead className="text-right">{t('mqttForwards.sent')}</TableHead>
+                                        <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
                                     </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </div>
-            </QueryState>
+                                </TableHeader>
+                                <TableBody>
+                                    {forwards.map((f) => (
+                                        <TableRow key={f.id}>
+                                            <TableCell className="align-top">
+                                                <div className="min-w-0">
+                                                    <p className="font-medium">{f.name}</p>
+                                                    <p className="break-all font-mono text-xs text-muted-foreground">{f.tls ? 'mqtts' : 'mqtt'}://{f.host}:{f.port}</p>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="align-top">
+                                                <div className="min-w-0">
+                                                    <StatusBadge tone={!f.enabled ? 'neutral' : f.connected ? 'good' : 'critical'}>
+                                                        {!f.enabled ? t('mqttForwards.paused') : f.connected ? t('mqttForwards.connected') : t('mqttForwards.disconnected')}
+                                                    </StatusBadge>
+                                                    {f.last_error && f.enabled && <p className="mt-1 max-w-72 break-words text-xs text-muted-foreground">{f.last_error}</p>}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="align-top">{f.site_ids.length ? f.site_ids.map(siteName).join(', ') : t('mqttForwards.all_sites')}</TableCell>
+                                            <TableCell className="text-right align-top">
+                                                <div>
+                                                    {f.sent.toLocaleString(i18n.language)}
+                                                    {f.last_sent_at && <p className="text-xs text-muted-foreground">{timeAgo(Date.parse(f.last_sent_at), i18n.language)}</p>}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="align-top">
+                                                <RowActions label={f.name} actions={[
+                                                    { id: 'edit', label: t('common.edit'), onSelect: () => setEditing({ id: f.id, f: toInput(f) }) },
+                                                    { id: 'test', label: t('mqttForwards.test'), onSelect: () => test.mutate({ id: f.id, f: toInput(f) }), disabled: test.isPending },
+                                                    { id: 'pause', label: f.enabled ? t('mqttForwards.pause') : t('mqttForwards.resume'), onSelect: () => toggle.mutate(f), disabled: toggle.isPending },
+                                                    { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => void askRemove(f) },
+                                                ]} />
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        )}
+                    </div>
+                </QueryState>
 
-            <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-                <DialogContent className="max-w-xl">
-                    <DialogHeader>
-                        <DialogTitle>{editing?.id ? t('mqttForwards.edit_title') : t('mqttForwards.add_title')}</DialogTitle>
-                        <DialogDescription>{t('mqttForwards.form_desc')}</DialogDescription>
-                    </DialogHeader>
-                    {editing && <ForwardForm value={editing.f} hasPassword={!!editing.id}
-                        sites={sites.map((s) => ({ id: s.id, name: s.name }))}
-                        onChange={(f) => setEditing({ ...editing, f })} />}
-                    <DialogFooter>
-                        <Button variant="outline" className="sm:mr-auto" disabled={!editing || test.isPending}
-                            onClick={() => editing && test.mutate(editing)}>{t('mqttForwards.test')}</Button>
-                        <Button variant="outline" onClick={() => setEditing(null)}>{t('common.cancel')}</Button>
-                        <Button disabled={!editing || save.isPending || !editing.f.name.trim() || !editing.f.host.trim()}
-                            onClick={() => editing && save.mutate(editing)}>{t('common.save')}</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        </Section>
+                <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+                    <DialogContent className="max-w-xl">
+                        <DialogHeader>
+                            <DialogTitle>{editing?.id ? t('mqttForwards.edit_title') : t('mqttForwards.add_title')}</DialogTitle>
+                            <DialogDescription>{t('mqttForwards.form_desc')}</DialogDescription>
+                        </DialogHeader>
+                        {editing && <ForwardForm value={editing.f} hasPassword={!!editing.id}
+                            sites={sites.map((s) => ({ id: s.id, name: s.name }))}
+                            onChange={(f) => setEditing({ ...editing, f })} />}
+                        <DialogFooter>
+                            <Button variant="outline" className="sm:mr-auto" disabled={!editing || test.isPending}
+                                onClick={() => editing && test.mutate(editing)}>{t('mqttForwards.test')}</Button>
+                            <Button variant="outline" onClick={() => setEditing(null)}>{t('common.cancel')}</Button>
+                            <Button disabled={!editing || save.isPending || !editing.f.name.trim() || !editing.f.host.trim()}
+                                onClick={() => editing && save.mutate(editing)}>{t('common.save')}</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            </Section>
+        </>
     );
 }
 

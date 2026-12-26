@@ -24,6 +24,10 @@
         "next_synoptic": "Draw a synoptic",
         "next_alarms": "Set alarms on the tags",
         "dash_title": "Let's start",
-        "dash_desc": "The plant is still empty. The guided setup takes you to the first values read from a PLC in a few minutes."
+        "dash_desc": "The plant is still empty. The guided setup takes you to the first values read from a PLC in a few minutes.",
+        "test_blocked": "This server's outbound rules do not allow calls to that address. If the device is on the plant's network, start the gateway and look at its state.",
+        "test_no_answer": "No answer from {{address}}",
+        "test_answer": "Answer from {{address}}",
+        "test_serial": "Serial port {{device}} is opened by the computer it is wired to: it cannot be tried from here. Start the gateway and look at its state."
     }
 }

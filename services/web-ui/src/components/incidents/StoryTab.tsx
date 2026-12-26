@@ -31,7 +31,7 @@ export function StoryTab({ org, x, meta }: { org: number; x: Incident; meta: Met
             <div className="min-w-0 rounded-lg border bg-card">
                 {x.description && <div className="border-b p-4 text-sm sm:px-5"><p className="max-w-[80ch] whitespace-pre-wrap">{x.description}</p></div>}
                 <AddEvent org={org} x={x} meta={meta} />
-                <QueryState isLoading={tl.isLoading} error={tl.error} onRetry={() => void tl.refetch()}>
+                <QueryState isLoading={tl.isLoading} error={tl.data ? undefined : tl.error} onRetry={() => void tl.refetch()}>
                     {days.map((g) => (
                         <section key={g.day} className="border-t">
                             <h3 className="bg-muted/70 px-4 py-1.5 text-sm font-semibold sm:px-5">{g.day}</h3>

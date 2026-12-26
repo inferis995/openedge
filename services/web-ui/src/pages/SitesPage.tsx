@@ -24,7 +24,7 @@ import i18n from '@/i18n';
 const SitesPage = () => {
     const navigate = useNavigate();
     const { t } = useTranslation();
-    const { selectedOrgId, setSelectedSiteId } = useNavigationStore();
+    const { selectedOrgId, selectedSiteId, setSelectedSiteId } = useNavigationStore();
     const { sites, isLoading, isError, error, refetch, create, remove, update } = useSites(selectedOrgId);
     const { organizations } = useOrganizations();
     const { isAdmin, isGlobalAdmin } = useAuthStore();
@@ -58,6 +58,8 @@ const SitesPage = () => {
         if (await confirmAction({ title: i18n.t('ask.delete_site', { name: site.name }), description: i18n.t('ask.delete_site_desc'), destructive: true })) {
             try {
                 await remove(site.id);
+                // Otherwise the pages under it go on asking for a site that is gone.
+                if (selectedSiteId === site.id) setSelectedSiteId(null);
             } catch (error) {
                 console.error('Failed to delete site', error);
             }
@@ -109,7 +111,7 @@ const SitesPage = () => {
                     />
                 </div>
             ) : (
-                <div className="rounded-lg border bg-card">
+                <div className="overflow-hidden rounded-lg border bg-card">
                     <Table>
                         <TableHeader>
                             <TableRow>

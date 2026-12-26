@@ -69,6 +69,7 @@ export function ActionDialog({ org, action: a, people, writer, canMove, source, 
                             <Field label={t('asm.act.owner')} htmlFor="act-owner" className="sm:col-span-2">
                                 <NativeSelect id="act-owner" value={owner} onChange={(e) => setOwner(Number(e.target.value))}>
                                     <option value={0}>{t('asm.act.nobody')}</option>
+                                    {a?.owner_id && !people.some((p) => p.id === a.owner_id) && <option value={a.owner_id}>{a.owner}</option>}
                                     {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                                 </NativeSelect>
                             </Field>

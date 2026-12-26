@@ -91,6 +91,7 @@ export const auditReason = ({ details: d = {} }: Entry): string => first(d, ['re
 const STATES: [prefix: string, keys: string][] = [
     ['batch.phase', 'batch.phase_state'], ['batch.recipe', 'batch.version_status'], ['batch.order', 'mes.status'], ['batch.', 'batch.state'],
     ['cmms.work_order', 'bld.cmms.status'], ['mes.order', 'mes.status'], ['quality.', 'qnc.status'], ['machine.', 'uns.state'],
+    ['assessment.action', 'asm.action_status'], ['incident.action', 'nis2.act.statuses'], ['incident.', 'nis2.status'], ['nis2.duty', 'nis2reg.duty.state'],
 ];
 
 /** A value as people read it: "running" of a batch is "In esecuzione". What has no name stays as written. */

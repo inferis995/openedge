@@ -13,9 +13,10 @@ import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
-import { fmtDay, fmtTime } from '@/lib/mesFormat';
+import { fmtDay } from '@/lib/mesFormat';
 import Hash from './Hash';
 import TabIntro from './TabIntro';
+import { stamp } from './stamp';
 
 /** One signed fingerprint a day of the history: whether that day still is what it was. */
 export default function IntegrityProofs({ groups }: { groups: TagGroup[] }) {
@@ -67,7 +68,7 @@ export default function IntegrityProofs({ groups }: { groups: TagGroup[] }) {
                                         <TableCell>{groupName(p)}</TableCell>
                                         <TableCell className="text-right">{p.tags}</TableCell>
                                         <TableCell className="text-right">{p.rows.toLocaleString(i18n.language)}</TableCell>
-                                        <TableCell className="sm:whitespace-nowrap">{fmtTime(p.computed_at)}</TableCell>
+                                        <TableCell className="sm:whitespace-nowrap">{stamp(p.computed_at)}</TableCell>
                                         <TableCell><Hash value={p.digest} /></TableCell>
                                         <TableCell aria-live="polite">{checks[p.id] ? answer(checks[p.id]) : <Button size="sm" variant="outline" disabled={verify.isPending} onClick={() => verify.mutate(p.id)}>{t('compliance.proofs.verify')}</Button>}</TableCell>
                                     </TableRow>

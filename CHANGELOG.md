@@ -148,7 +148,12 @@ How this file is kept (docs/development/RELEASES.md):
   so. The figures at the top of the incidents no longer follow the filter. A
   room whose sensor only says whether somebody is there shows no degree of
   use instead of 0%. A page that could not read its data keeps the message in
-  sight while it tries again.
+  sight while it tries again. Photos of a work order and attachments of a
+  non-conformity upload (they were always refused). Publishing the last values
+  again to the broker works. Deleting the site, the area or the organization
+  chosen at the top no longer leaves the pages on an error. A SIEM destination
+  can be deleted while it is sending. The open actions of the assessments leave
+  out those of the incidents, as their list does.
 
 - **PDF report tables no longer cut a name or a header when there is room,
   and no longer break a word in two.** Every column after the first had the
@@ -161,6 +166,28 @@ How this file is kept (docs/development/RELEASES.md):
   `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
   `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
   for.
+- **A disabled gateway is no longer left in error.** Where its driver had
+  never started, disabling it said nothing to the broker, which kept the last
+  status: the gateway stayed "error" for good and every restart of the
+  historian drew a gap in its tags' history. It is now "offline" within
+  seconds, also after a restore.
+
+- **The links in the emails open.** An invitation and a password reset led to
+  `https://localhost:3000` on every server without a proxy: `docker-compose.yml`
+  did not pass on `OPENEDGE_PUBLIC_URL`, and the emails did not read it. Unset,
+  they use the first address of `ALLOWED_ORIGINS`.
+
+- **Every email has a date, an id and an encoded subject.** The alarms, the
+  invitations and the password reset went without, which some relays refuse; an
+  accented tag name could arrive unreadable, and one with a line break could
+  change the message.
+
+- **Sparkplug B: large and out-of-range integers.** An unsigned 32-bit value
+  above 2,147,483,647 of another maker's device was stored as a negative one. A
+  value its type cannot hold is sent as null, no longer as another number.
+
+- **The log says which topic was published, not what**: a payload can be a
+  configuration.
 
 - **A server opened from another computer signs in and shows live values.**
   With the default settings the interface worked only on
@@ -206,6 +233,11 @@ How this file is kept (docs/development/RELEASES.md):
   one is reported and tried again. The clean-up of the history waits for a
   backup to end instead of stopping data collection. The last good backup
   cannot be deleted ([docs/deploy/BACKUP.md](docs/deploy/BACKUP.md)).
+
+- **A backup has every day of the history.** One that started while TimescaleDB
+  was compressing the history could leave out the days being compressed,
+  without an error. Restore the backups made before this version with that in
+  mind, and make a new one after the update.
 
 - **A failed restore no longer empties the database or says it succeeded.**
   From the browser and from `make restore`, the backup is loaded into a new
@@ -268,8 +300,9 @@ How this file is kept (docs/development/RELEASES.md):
   address.**
 
 - **Photos and files over 1 MB are accepted** in incidents, assessments, work
-  orders, synoptics, tag sheets and the asset inventory. The web server in
-  front refused them with error 413, whatever limit the page showed.
+  orders, synoptics, tag sheets, a sensor's batches, network logs and the asset
+  inventory. The web server in front refused them with error 413, whatever limit
+  the page showed.
 
 - **MQTT logins and permissions are checked against what the broker has** at
   every connection. A broker brought back with older files gets the current
@@ -311,9 +344,25 @@ How this file is kept (docs/development/RELEASES.md):
   server also declares the `prompts` capability, so clients see the five
   guided prompts.
 
+- **The Security Center no longer says that OpenEdge does nothing for risk,
+  incidents, suppliers and vulnerabilities.** The four entries now tell what
+  is recorded for the organization: OT risk scenarios, open incidents and
+  overdue reporting deadlines (drills left out), OT assets with the
+  advisories to check, edge boxes with a version other than the latest
+  published; or that the module is off. A link opens the page. They are still
+  *not assessed*: a full register does not prove that the measure is
+  adequate. `GET /api/security/compliance` has a new optional field `link`.
+
+- **NIS2 assessment, question `NIS2-S-02`**: it asks for the whole yearly
+  calendar of D.Lgs. 138/2024 (registration, the update of the information
+  due from 15 April to 31 May, the list of activities and services from
+  1 May to 30 June), with the paragraphs checked on the text in force.
+  Catalog version `2026.2`; assessments already started keep their copy.
+
 - **CLI: a refusal is said once.** Most commands printed the API's error
   twice, with the whole usage in between; the usage now appears only when the
   command itself was written wrongly.
+
 - **MES: pieces are counted once.** A counter read as zero for a moment (a
   link that drops) no longer counts everything it shows a second time: a drop
   counts as a reset only when the next reading advances from it. A counter
@@ -364,46 +413,6 @@ How this file is kept (docs/development/RELEASES.md):
   counts what an order consumed already, nor expired lots.
 
 ### Changed (action may be needed)
-
-- **MES: a lot is checked before it is consumed.** Consuming a lot in
-  quarantine, blocked, used up or expired, or more than it has left, is
-  refused (409, `code` `lot_not_available`, `lot_expired`, `lot_quantity`), and
-  so is a code nobody received (400, `lot_not_found`): an integration that
-  relied on the lot being made on the way sends `"create_lot": true`. Quality
-  managers and administrators can record it all the same with the reason in
-  `override`. Batches check the expiry date and what is left too.
-
-- **MES: only quality releases a lot.** Taking a lot out of quarantine, blocked,
-  scrapped or returned needs the quality manager role or an administrator
-  (403), and a lot held by an open non-conformity leaves with its disposition
-  (409). So does changing what a held lot is (its code, item, kind, quantity,
-  unit or dates) and giving an expired lot more time. A link recorded by a
-  batch can no longer be deleted, nor can its lot.
-
-- **Batches: some orders are completed by hand.** An order whose quantity is in
-  another unit than its batches, or not reached yet, no longer completes by
-  itself; a batch of a completed or closed order is refused.
-
-- **Planning: give the machines their counters** (Planning, Machines:
-  *Counters*) if the plan may move operations between machines. An operation
-  moved to a machine without counters is counted by hand. Operations moved
-  before the upgrade and not started yet get the right counters when the
-  machine is given its own, or when a plan is published again.
-
-- **The Security Center no longer says that OpenEdge does nothing for risk,
-  incidents, suppliers and vulnerabilities.** The four entries now tell what
-  is recorded for the organization: OT risk scenarios, open incidents and
-  overdue reporting deadlines (drills left out), OT assets with the
-  advisories to check, edge boxes with a version other than the latest
-  published; or that the module is off. A link opens the page. They are still
-  *not assessed*: a full register does not prove that the measure is
-  adequate. `GET /api/security/compliance` has a new optional field `link`.
-
-- **NIS2 assessment, question `NIS2-S-02`**: it asks for the whole yearly
-  calendar of D.Lgs. 138/2024 (registration, the update of the information
-  due from 15 April to 31 May, the list of activities and services from
-  1 May to 30 June), with the paragraphs checked on the text in force.
-  Catalog version `2026.2`; assessments already started keep their copy.
 
 - **One set of endpoints for the history.** `/api/history/query`,
   `/analysis`, `/export`, `/events`, `/notes` and `/storage` replace the older
@@ -476,6 +485,31 @@ How this file is kept (docs/development/RELEASES.md):
   first to keep them.
 
 - An edge update that failed must be approved again before it is retried.
+
+- **MES: a lot is checked before it is consumed.** Consuming a lot in
+  quarantine, blocked, used up or expired, or more than it has left, is
+  refused (409, `code` `lot_not_available`, `lot_expired`, `lot_quantity`), and
+  so is a code nobody received (400, `lot_not_found`): an integration that
+  relied on the lot being made on the way sends `"create_lot": true`. Quality
+  managers and administrators can record it all the same with the reason in
+  `override`. Batches check the expiry date and what is left too.
+
+- **MES: only quality releases a lot.** Taking a lot out of quarantine, blocked,
+  scrapped or returned needs the quality manager role or an administrator
+  (403), and a lot held by an open non-conformity leaves with its disposition
+  (409). So does changing what a held lot is (its code, item, kind, quantity,
+  unit or dates) and giving an expired lot more time. A link recorded by a
+  batch can no longer be deleted, nor can its lot.
+
+- **Batches: some orders are completed by hand.** An order whose quantity is in
+  another unit than its batches, or not reached yet, no longer completes by
+  itself; a batch of a completed or closed order is refused.
+
+- **Planning: give the machines their counters** (Planning, Machines:
+  *Counters*) if the plan may move operations between machines. An operation
+  moved to a machine without counters is counted by hand. Operations moved
+  before the upgrade and not started yet get the right counters when the
+  machine is given its own, or when a plan is published again.
 
 - **A reverse proxy on another machine must be listed in `TRUSTED_PROXIES`.**
   The client's address (login and API limits, audit log) is now the one that
@@ -567,6 +601,19 @@ How this file is kept (docs/development/RELEASES.md):
   and words are in [docs/development/UI.md](docs/development/UI.md), and
   `npm run lint` refuses a colour, a size or a control outside of them.
 
+- **What the server writes for people is in plain words.** The shift log names
+  the tag, the machine and the order instead of the call that was made. Alarms
+  of HACCP checks, statistical control, labour and equipment faults are written
+  in the language of the plant, and the common refusals of the server are
+  translated in the interface. An alarm is confirmed, everywhere with the same
+  word.
+
+- **Pages print as documents**: the menu stays out, and a row or a card is not
+  cut between two pages.
+
+- **A gateway can be created without starting it**: `enabled` in `POST
+  /api/gateways` is respected, and `openedge gateways create` has `--disabled`.
+
 - **The interface opens faster.** The first visit downloads 0.46 MB instead of
   1.7: each page, chart library and language is loaded when it is shown.
 
@@ -635,13 +682,6 @@ How this file is kept (docs/development/RELEASES.md):
   API (`/api/forecast/upcoming`, `/api/forecast/questions`), the CLI
   (`openedge forecast upcoming`, `ask`, `questions`) and the MCP server (six
   tools). See docs/modules/FORECASTING.md.
-
-- **MES: the lots and the machines' counters from the CLI and the MCP server.**
-  `openedge mes lots list|consume|produce|set` and `openedge mes schedule
-  machines|counters`; MCP tools `list_lots`, `record_lot_movement`,
-  `update_lot`, `list_schedule_machines` and `set_machine_counters` (317 tools
-  in all). `--client-id`, or `client_id`, names the pieces entered by hand:
-  sent again, they are recorded once.
 
 - **The server's own state from the command line and for agents.** `openedge
   system problems`, `system backups` (`--files`), `system backup-now`, `system
@@ -735,6 +775,13 @@ How this file is kept (docs/development/RELEASES.md):
   document. References not checked on an official text are marked "to be
   verified"; not legal advice, and using the registers does not make anyone
   compliant.
+
+- **MES: the lots and the machines' counters from the CLI and the MCP server.**
+  `openedge mes lots list|consume|produce|set` and `openedge mes schedule
+  machines|counters`; MCP tools `list_lots`, `record_lot_movement`,
+  `update_lot`, `list_schedule_machines` and `set_machine_counters` (332 tools
+  in all). `--client-id`, or `client_id`, names the pieces entered by hand:
+  sent again, they are recorded once.
 
 - **MCP code mode** (`openedge mcp --mode code`; docs/reference/MCP.md).
   Two tools instead of about 300: `search` finds operations in the catalog,

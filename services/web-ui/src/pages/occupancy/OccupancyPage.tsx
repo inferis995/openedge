@@ -199,7 +199,7 @@ export default function OccupancyPage() {
                             <Table>
                                 <TableHeader><TableRow>
                                     <TableHead>{t('occ.space')}</TableHead><TableHead>{t('occ.change')}</TableHead><TableHead>{t('occ.people')}</TableHead><TableHead>{t('occ.sources')}</TableHead>
-                                    <TableHead aria-label={t('common.actions')} />
+                                    <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow></TableHeader>
                                 <TableBody>
                                     {rows.map((s) => {

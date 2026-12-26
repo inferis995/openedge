@@ -85,7 +85,7 @@
       "window": "Due",
       "from": "from {{day}}",
       "done": "Done",
-      "own": "internal",
+      "own": "Internal",
       "late": "after the due date",
       "receipts": "Receipts",
       "happened": "Happened on {{day}}",

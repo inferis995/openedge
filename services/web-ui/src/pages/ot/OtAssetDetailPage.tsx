@@ -27,6 +27,8 @@ import { severityPriority } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
 const IDENTITY = ['role', 'vendor', 'model', 'product_family', 'order_number', 'firmware_version', 'hardware_version', 'serial', 'cpe', 'ip', 'mac', 'hostname'] as const;
+// Shown elsewhere on the page too: here for where they come from and to give them back to discovery.
+const ELSEWHERE = ['name', 'line'] as const;
 const MONO = new Set<string>(['cpe', 'ip', 'mac', 'hostname', 'order_number', 'serial']);
 const none = <span className="text-muted-foreground">–</span>;
 
@@ -172,7 +174,8 @@ export default function OtAssetDetailPage() {
         if (!(await confirmAction({ title: t('ota.delete_q'), description: t('ota.delete_help'), destructive: true }))) return;
         try {
             await otApi.remove(org, id);
-            refresh();
+            // Not the asset itself, still on screen for a moment: it is gone.
+            void qc.invalidateQueries({ queryKey: ['ota'], predicate: (x) => x.queryKey[1] !== 'asset' });
             navigate('/ot/assets');
         } catch (e) { showApiError(e, t('ota.save_failed')); }
     };
@@ -180,6 +183,9 @@ export default function OtAssetDetailPage() {
         if (!(await confirmAction({ title: t('ota.file_delete_q', { name: f.filename }), destructive: true }))) return;
         await otApi.removeFile(org, id, f.id).then(refresh).catch((e) => showApiError(e, t('ota.file_delete_failed')));
     };
+    // A field a person emptied stays in sight: it is locked, and can be unlocked.
+    const fields = a ? [...ELSEWHERE.filter((f) => a.field_sources[f] || a.locked.includes(f)), ...IDENTITY.filter((f) => a[f] || a.locked.includes(f))] : [];
+    const unknown = a ? IDENTITY.filter((f) => !a[f] && !a.locked.includes(f)) : [];
     const fieldLabel = (f: string) => t(`ota.field.${f}`, { defaultValue: f });
     const link = (name: string | undefined, to?: string) => name && (to ? <Link className="text-primary hover:underline" to={to}>{name}</Link> : name);
     return (
@@ -229,12 +235,12 @@ export default function OtAssetDetailPage() {
                         <div className="min-w-0 space-y-6">
                             <Panel title={t('ota.identity')} note={t('ota.identity_note')}>
                                 <DetailList className="px-4 py-1">
-                                    {IDENTITY.filter((f) => a[f]).map((f) => {
+                                    {fields.map((f) => {
                                         const src = a.field_sources[f];
                                         const locked = a.locked.includes(f);
                                         return (
                                             <DetailItem key={f} label={fieldLabel(f)}>
-                                                <span className={cn(MONO.has(f) && 'font-mono text-xs')}>{f === 'role' ? t(`ota.role.${a.role}`, { defaultValue: a.role }) : a[f]}</span>
+                                                <span className={cn(MONO.has(f) && 'font-mono text-xs')}>{(f === 'role' ? a.role && t(`ota.role.${a.role}`, { defaultValue: a.role }) : a[f]) || none}</span>
                                                 {(src || locked) && (
                                                     <span className="flex items-center justify-end gap-1 text-xs font-normal text-muted-foreground" title={src ? fmtWhen(src.at) : undefined}>
                                                         {src ? t(`ota.source.${src.source}`, { defaultValue: src.source }) : t('ota.locked')}
@@ -251,7 +257,7 @@ export default function OtAssetDetailPage() {
                                         <li key={`${p.port}/${p.transport}`}>{p.service && <span className="font-normal text-muted-foreground">{p.service} </span>}<span className="font-mono text-xs">{p.port}/{p.transport}</span></li>
                                     ))}</ul></DetailItem>}
                                 </DetailList>
-                                {IDENTITY.some((f) => !a[f]) && <p className="border-t px-4 py-3 text-xs text-muted-foreground">{t('ota.not_known', { fields: IDENTITY.filter((f) => !a[f]).map(fieldLabel).join(', ') })}</p>}
+                                {unknown.length > 0 && <p className="border-t px-4 py-3 text-xs text-muted-foreground">{t('ota.not_known', { fields: unknown.map(fieldLabel).join(', ') })}</p>}
                             </Panel>
                             <Panel title={t('ota.context')}>
                                 <DetailList className="px-4 py-1">

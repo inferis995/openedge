@@ -59,7 +59,7 @@ export default function HaccpPoints({ edit, setEdit, onNew }: { edit: Partial<CC
                         <div className="max-sm:hidden"><Table>
                             <TableHeader><TableRow>
                                 <TableHead>{t('haccp.ccp')}</TableHead><TableHead>{t('haccp.kind_label')}</TableHead><TableHead>{t('haccp.hazard')}</TableHead>
-                                <TableHead className="text-right">{t('haccp.limits')}</TableHead><TableHead>{t('haccp.source')}</TableHead><TableHead>{t('haccp.every')}</TableHead>{admin && <TableHead />}
+                                <TableHead className="text-right">{t('haccp.limits')}</TableHead><TableHead>{t('haccp.source')}</TableHead><TableHead>{t('haccp.every')}</TableHead>{admin && <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>}
                             </TableRow></TableHeader>
                             <TableBody>
                                 {list.map((c) => (

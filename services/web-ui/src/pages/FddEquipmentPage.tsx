@@ -282,7 +282,7 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                             <TableHead>{t('bld.fdd.status')}</TableHead>
                             <TableHead className="text-right">{t('vx.fdd.persistence')}</TableHead>
                             <TableHead>{t('bld.fdd.on')}</TableHead>
-                            <TableHead aria-label={t('common.actions')} />
+                            <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>

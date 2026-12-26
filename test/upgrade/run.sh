@@ -51,7 +51,8 @@
 #   UPGRADE_FROM          ref to upgrade from (default: see 1.)
 #   UPGRADE_ALLOW_SHRINK  tables allowed to lose rows on upgrade, space
 #                         separated, each with a reason in the PR that adds it
-#   UPGRADE_ALLOW_DROP    "table" or "table.column" allowed to disappear
+#   UPGRADE_ALLOW_DROP    "table" (with its columns) or "table.column" allowed
+#                         to disappear, space separated
 #   UPGRADE_BUILD_ONLY=1  build both binaries into $WORK and stop
 #   AUDIT_ROWS            audit records before the upgrade (default 120000)
 #   HOLD_SECONDS          how long the read locks are held (default 35)
@@ -419,6 +420,7 @@ DROPPED_TABLES=$(sed -n 's/^DROPPED table \([^ ]*\).*/\1/p' "$WORK/rows.check")
 DROPPED_COLUMNS=$(comm -23 "$WORK/before.columns" "$WORK/after.columns")
 unexpected=0
 for d in $DROPPED_TABLES $DROPPED_COLUMNS; do
+	# With a table go its columns.
 	case " $RETIRED ${UPGRADE_ALLOW_DROP:-} " in *" $d "* | *" ${d%%.*} "*) echo "        dropped, allowed: $d"; continue ;; esac
 	echo "        dropped: $d"
 	unexpected=$((unexpected + 1))

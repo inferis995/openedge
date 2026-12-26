@@ -65,7 +65,7 @@ export function DetailsForm({ org, x, meta, manager, onSave, saving }: {
         <form className="rounded-lg border bg-card" onSubmit={(e) => { e.preventDefault(); save(); }}>
             <fieldset disabled={ro} className="min-w-0 divide-y">
                 <FormPart title={t('nis2.incident')}>
-                    <Field label={t('nis2.f.title')} htmlFor="d-title" className={WIDE}><Input id="d-title" value={f.title} onChange={(e) => set('title', e.target.value)} /></Field>
+                    <Field label={t('nis2.f.title')} htmlFor="d-title" className={WIDE}><Input id="d-title" required value={f.title} onChange={(e) => set('title', e.target.value)} /></Field>
                     <Field label={t('nis2.f.description')} htmlFor="d-desc" className={WIDE}>
                         <Textarea id="d-desc" rows={4} value={f.description} onChange={(e) => set('description', e.target.value)} />
                     </Field>

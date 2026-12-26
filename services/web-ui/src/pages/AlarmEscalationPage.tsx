@@ -217,7 +217,7 @@ function PoliciesTab({ admin }: { admin: boolean }) {
     return (
         <QueryState isLoading={isLoading} error={policies.length ? undefined : error} onRetry={() => void refetch()}>
             {policies.length === 0
-                ? <EmptyState icon={Siren} title={t('alarmwf.esc.empty')} description={t('alarmwf.esc.empty_desc')} action={create || undefined} />
+                ? <EmptyState className="rounded-lg border bg-card" icon={Siren} title={t('alarmwf.esc.empty')} description={t('alarmwf.esc.empty_desc')} action={create || undefined} />
                 : (
                     <Section title={t('alarmwf.esc.tab_policies')} description={t('alarmwf.esc.policies_desc')} actions={create}>
                         <ul className="divide-y rounded-lg border bg-card">
@@ -416,7 +416,7 @@ function OnCallTab({ admin }: { admin: boolean }) {
     return (
         <QueryState isLoading={isLoading} error={schedules.length ? undefined : error} onRetry={() => void refetch()}>
             {schedules.length === 0
-                ? <EmptyState icon={CalendarClock} title={t('alarmwf.oncall.empty')} description={t('alarmwf.oncall.empty_desc')} action={create || undefined} />
+                ? <EmptyState className="rounded-lg border bg-card" icon={CalendarClock} title={t('alarmwf.oncall.empty')} description={t('alarmwf.oncall.empty_desc')} action={create || undefined} />
                 : (
                     <div className="space-y-8">
                         <Section title={t('alarmwf.oncall.now')}>

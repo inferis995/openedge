@@ -19,7 +19,6 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
 import { Fold } from '@/components/gateways/formParts';
 import { RowActions } from '@/components/table/RowActions';
@@ -51,7 +50,7 @@ interface Draft {
 const AreasPage = () => {
     const navigate = useNavigate();
     const { t } = useTranslation();
-    const { selectedSiteId, selectedOrgId, setSelectedSiteId, setSelectedAreaId } = useNavigationStore();
+    const { selectedSiteId, selectedAreaId, selectedOrgId, setSelectedSiteId, setSelectedAreaId } = useNavigationStore();
     const ofSite = useAreas(selectedSiteId);
     // With no site picked, every area of the organization: the page used to
     // say "no areas" to whoever came from the menu.
@@ -117,6 +116,7 @@ const AreasPage = () => {
         if (await confirmAction({ title: i18n.t('ask.delete_area', { name: area.name }), description: i18n.t('ask.delete_area_desc'), destructive: true })) {
             try {
                 await remove(area.id);
+                if (selectedAreaId === area.id) setSelectedAreaId(null);
             } catch (error) {
                 console.error('Failed to delete area', error);
             }
@@ -166,7 +166,7 @@ const AreasPage = () => {
                     />
                 </div>
             ) : (
-                <div className="rounded-lg border bg-card">
+                <div className="overflow-hidden rounded-lg border bg-card">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -188,7 +188,7 @@ const AreasPage = () => {
                                         </button>
                                     </TableCell>
                                     <TableCell>{sites.find((s) => s.id === area.site_id)?.name || area.site_id}</TableCell>
-                                    <TableCell className={cn('text-muted-foreground', !area.boundary && 'max-sm:hidden!')}>{area.boundary ? t('areas.boundary_drawn') : '–'}</TableCell>
+                                    <TableCell className="text-muted-foreground">{area.boundary ? t('areas.boundary_drawn') : '–'}</TableCell>
                                     <TableCell className="text-muted-foreground max-sm:hidden!">{new Date(area.created_at).toLocaleDateString(i18n.language)}</TableCell>
                                     <TableCell className="text-right text-muted-foreground max-sm:hidden!">{area.id}</TableCell>
                                     <TableCell className="text-right">

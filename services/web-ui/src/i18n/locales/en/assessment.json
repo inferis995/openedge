@@ -291,7 +291,7 @@
       "due": "Due",
       "status": "Status",
       "late": "overdue",
-      "manual": "added by hand",
+      "manual": "Added by hand",
       "update_failed": "The action was not updated",
       "create_failed": "The action was not created",
       "unowned": "Without an owner",

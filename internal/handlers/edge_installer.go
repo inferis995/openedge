@@ -97,8 +97,9 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		return
 	}
 	prefix := "oe_" + hex.EncodeToString(pfxBytes)
-	apiKey := prefix + "_" + hex.EncodeToString(secBytes)
-	h256 := sha256.Sum256([]byte(apiKey))
+	// 128 random bits: a fast digest is enough, there is nothing to guess.
+	text := prefix + "_" + hex.EncodeToString(secBytes)
+	h256 := sha256.Sum256([]byte(text))
 	keyHash := hex.EncodeToString(h256[:])
 	keyName := "edge-" + time.Now().UTC().Format("20060102-150405")
 
@@ -152,7 +153,7 @@ func (h *EdgeInstallerHandler) Download(c *gin.Context) {
 		OrgID:      orgID,
 		OrgName:    orgName,
 		OrgSlug:    slugify(orgName),
-		APIKey:     apiKey,
+		APIKey:     text,
 		APIBaseURL: publicBaseURL(c),
 		MQTTUser:   mqttUser,
 		MQTTPass:   mqttPass,

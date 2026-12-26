@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -46,7 +46,8 @@ export default function CmmsAssetsPage() {
     const qc = useQueryClient();
     const { selectedOrgId } = useNavigationStore();
     const isAdmin = useAuthStore().isAdmin();
-    const [tab, setTab] = useState<'assets' | 'plans'>('assets');
+    const [params, setParams] = useSearchParams();
+    const tab = params.get('tab') === 'plans' ? 'plans' : 'assets';
     const [creating, setCreating] = useState<'asset' | 'plan' | null>(null);
     const [opened, setOpened] = useState<number | null>(null);
     // The assets' own fields: columns, filters, the new asset's form, each asset's card.
@@ -114,7 +115,7 @@ export default function CmmsAssetsPage() {
     return (
         <div className="space-y-4">
             <PageHeader {...header} actions={isAdmin && newOne} />
-            <Tabs value={tab} onValueChange={(v) => setTab(v as 'assets' | 'plans')}>
+            <Tabs value={tab} onValueChange={(v) => setParams((p) => { if (v === 'plans') p.set('tab', v); else p.delete('tab'); return p; }, { replace: true })}>
                 <TabsList>
                     <TabsTrigger value="assets">{t('bld.cmms.assets')} <span className="font-normal text-muted-foreground">{assets.data?.length}</span></TabsTrigger>
                     <TabsTrigger value="plans">{t('bld.cmms.plans')} <span className="font-normal text-muted-foreground">{plans.data?.length}</span></TabsTrigger>

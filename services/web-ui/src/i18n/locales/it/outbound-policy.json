@@ -6,7 +6,7 @@
     "outbound_block_private_hint": "ERP, prenotazioni, webhook, Slack, Teams, InfluxDB. Lascia spento se l'ERP è nella rete dello stabilimento; accendi su un server condiviso tra organizzazioni.",
     "mqtt_forward_block_private": "Inoltri MQTT: rifiuta le reti private",
     "mqtt_forward_block_private_hint": "Gli inoltri delle organizzazioni verso altri broker.",
-    "saved_at_once": "Si salva appena cambia. Vale su ogni server entro un minuto.",
+    "saved_at_once": "Le modifiche si salvano subito e valgono su ogni server entro un minuto.",
     "saved": "Connessioni in uscita salvate",
     "save_failed": "Impossibile salvare le connessioni in uscita"
   }

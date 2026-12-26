@@ -41,7 +41,7 @@ export function ReportsTab({ org, x, manager, onDone }: { org: number; x: Incide
                     <Table>
                         <TableHeader><TableRow>
                             <TableHead>{t('nis2.rep.stage')}</TableHead><TableHead>{t('nis2.submitted_at')}</TableHead><TableHead>{t('nis2.protocol')}</TableHead>
-                            <TableHead>{t('nis2.channel')}</TableHead><TableHead>{t('nis2.rep.by')}</TableHead><TableHead>{t('nis2.rep.fingerprint')}</TableHead><TableHead />
+                            <TableHead>{t('nis2.channel')}</TableHead><TableHead>{t('nis2.rep.by')}</TableHead><TableHead>{t('nis2.rep.fingerprint')}</TableHead><TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                         </TableRow></TableHeader>
                         <TableBody>{reports.map((r) => (
                             <TableRow key={r.id}>
