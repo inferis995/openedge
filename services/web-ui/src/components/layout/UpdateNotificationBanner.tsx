@@ -98,7 +98,7 @@ const UpdateNotificationBanner = () => {
 
     return (
         <>
-            <div className={`flex items-center gap-3 border-b px-4 py-1.5 text-sm ${bannerClass}`} role="status">
+            <div className={`print:hidden flex items-center gap-3 border-b px-4 py-1.5 text-sm ${bannerClass}`} role="status">
                 <Icon className={`size-4 shrink-0 ${iconClass}`} aria-hidden />
                 <span className="flex-1">{message}</span>
                 {showAction && (

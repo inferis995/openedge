@@ -17,7 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PriorityMark, type PriorityLevel } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
-import type { StatusTone } from '@/lib/status';
+import { AlarmStateBadge } from '@/components/alarms/SeverityBadge';
 import { useRealtime } from '@/hooks/useRealtime';
 import { showApiError } from '@/lib/api-error-handler';
 import { timeAgo } from '@/lib/relativeTime';
@@ -30,20 +30,8 @@ import {
     type AlarmState, type ConsoleAlarm, type ItemResult,
 } from '@/api/alarmWorkflow';
 
-/** ISA-18.2 state, with the colours of ISA-101: what needs the operator is red. */
-export function AlarmStateBadge({ state, className }: { state: AlarmState; className?: string }) {
-    const { t } = useTranslation();
-    const tone: StatusTone = state === 'UNACK' ? 'critical' : state === 'RTNUN' ? 'warning' : state === 'ACKED' ? 'info'
-        : state === 'NORM' ? 'good' : 'neutral';
-    return (
-        <span title={t(`alarmwf.state_help.${state}`)}>
-            <StatusBadge tone={tone} pulse={state === 'UNACK'} className={className}>{t(`alarmwf.state.${state}`)}</StatusBadge>
-        </span>
-    );
-}
-
 /** Priority 1 (critical) to 4 (low). Switched off once the alarm is back to normal. */
-export function PriorityBadge({ priority, active = true }: { priority: number; active?: boolean }) {
+function PriorityBadge({ priority, active = true }: { priority: number; active?: boolean }) {
     const { t } = useTranslation();
     const level = Math.min(4, Math.max(1, priority)) as PriorityLevel;
     return <PriorityMark level={level} active={active} label={t(`alarmwf.priority.${priority}`)} className="size-[1.375rem]" />;

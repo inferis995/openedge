@@ -74,19 +74,17 @@ function StandardTable({ k, num }: { k: AlarmKPI; num: (v: number, d?: number) =
                         const tone = r.skip ? 'neutral' : VERDICT_TONE[verdict];
                         return (
                             <TableRow key={r.id}>
-                                <TableCell data-label={t('alarmwf.kpi.measure')}>
-                                    <div className="">
-                                        <div className="font-medium">{r.label}</div>
-                                        {r.hint && <div className="text-xs text-muted-foreground">{r.hint}</div>}
-                                    </div>
+                                <TableCell>
+                                    <div className="font-medium">{r.label}</div>
+                                    {r.hint && <div className="text-xs text-muted-foreground">{r.hint}</div>}
                                 </TableCell>
-                                <TableCell data-label={t('alarmwf.kpi.measured')} className="whitespace-nowrap text-right font-semibold"><span>{show(r, r.value)}</span></TableCell>
+                                <TableCell className="whitespace-nowrap text-right font-semibold"><span>{show(r, r.value)}</span></TableCell>
                                 <TableCell className="max-sm:hidden" aria-hidden>
                                     <RangeBar value={r.value} max={r.manageable * 1.5} target={r.acceptable} tone={tone} />
                                 </TableCell>
-                                <TableCell data-label={t('alarmwf.kpi.acceptable')} className="whitespace-nowrap text-right text-muted-foreground"><span>{show(r, r.acceptable, 0)}</span></TableCell>
-                                <TableCell data-label={t('alarmwf.kpi.manageable')} className="whitespace-nowrap text-right text-muted-foreground"><span>{show(r, r.manageable, 0)}</span></TableCell>
-                                <TableCell data-label={t('alarmwf.kpi.verdict')}>
+                                <TableCell className="whitespace-nowrap text-right text-muted-foreground"><span>{show(r, r.acceptable, 0)}</span></TableCell>
+                                <TableCell className="whitespace-nowrap text-right text-muted-foreground"><span>{show(r, r.manageable, 0)}</span></TableCell>
+                                <TableCell>
                                     {r.skip ? <span className="text-muted-foreground">–</span> : <StatusBadge tone={tone}>{t(`alarmwf.kpi.verdict_${verdict}`)}</StatusBadge>}
                                 </TableCell>
                             </TableRow>
@@ -125,7 +123,7 @@ function PointTable({ title, description, rows, extra, bars, empty }: {
                         <TableBody>
                             {rows.map((p) => (
                                 <TableRow key={p.point}>
-                                    <TableCell data-label={t('alarmwf.kpi.alarm')}>
+                                    <TableCell>
                                         <div className="min-w-0">
                                             <div className="break-words font-medium">{p.message || p.tag}</div>
                                             {p.message && <div className="break-words text-xs text-muted-foreground">{p.tag}</div>}
@@ -136,8 +134,8 @@ function PointTable({ title, description, rows, extra, bars, empty }: {
                                             <div className="mr-auto h-3 rounded-[2px] bg-signal-neutral" style={{ width: `${((p.percent ?? 0) / longest) * 100}%` }} />
                                         </TableCell>
                                     )}
-                                    <TableCell data-label={t('alarmwf.kpi.count')} className="text-right font-semibold">{p.count.toLocaleString(i18n.language)}</TableCell>
-                                    {extra && <TableCell data-label={extra.label} className="whitespace-nowrap text-right"><span>{extra.value(p)}</span></TableCell>}
+                                    <TableCell className="text-right font-semibold">{p.count.toLocaleString(i18n.language)}</TableCell>
+                                    {extra && <TableCell className="whitespace-nowrap text-right"><span>{extra.value(p)}</span></TableCell>}
                                 </TableRow>
                             ))}
                         </TableBody>

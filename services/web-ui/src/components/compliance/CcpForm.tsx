@@ -9,9 +9,9 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { CCP_PRESETS, CCP_UNITS, limitsSentence, numOrNull } from '@/lib/haccp';
+import { CCP_PRESETS, CCP_UNITS, numOrNull } from '@/lib/haccp';
 import { cn } from '@/lib/utils';
-import { fmtReading } from './haccpText';
+import { fmtLimits, fmtReading } from './haccpText';
 
 /** A number field that lets one type "-", "4," on the way to a number; empty is null. */
 function NumberInput({ value, onChange, invalid, ...rest }: { value: number | null; onChange: (v: number | null) => void; invalid?: boolean; id: string; className?: string; placeholder?: string }) {
@@ -46,7 +46,7 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
     const wrong = invalidRange || noLimit;
     const range = (c: { limit_min?: number | null; limit_max?: number | null; unit?: string }) => (c.limit_min != null && c.limit_max != null
         ? t('vx.ccp.between', { min: fmtReading(c.limit_min, i18n.language), max: fmtReading(c.limit_max, i18n.language), unit: c.unit ?? '' })
-        : limitsSentence(c, ''));
+        : [fmtLimits(c, i18n.language, t), c.unit].filter(Boolean).join(' '));
 
     if (advanced) {
         return (

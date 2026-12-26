@@ -206,6 +206,12 @@ const DETAILS: [RegExp, string, string[]][] = [
     [/^written late: (\d+) event/, 'detail_late', ['n']],
     [/^exception:(.*)$/, 'source_exception', ['name']],
     [/^timeout: driver did not respond$/, 'error_timeout', []],
+    [/^this gateway's driver does not write values \((\w+)\)$/, 'error_driver_read', ['driver']],
+    [/^this gateway's driver does not write values \((\w+)\): .* off for this gateway \(writes_enabled\)$/, 'error_writes_off', ['driver']],
+    [/^this gateway's driver does not write values \((\w+)\): a calculated tag is computed/, 'error_calculated', ['driver']],
+    [/^this gateway's driver does not write values \((\w+)\): meters are read/, 'error_meter', ['driver']],
+    [/^this gateway's driver does not write values \((\w+)\): send a downlink/, 'error_downlink', ['driver']],
+    [/^this gateway's driver does not write values \((\w+)\): (?:only a present value is commanded|.* points are not commanded)/, 'error_point_read', ['driver']],
 ];
 /** Notes that repeat what the trigger already says. */
 const PLAIN = /^(weekly|default|the value in force\b.*|the override ended\b.*|override cancelled\b.*)$/;

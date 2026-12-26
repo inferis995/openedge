@@ -32,7 +32,7 @@ export function ChargesTable({ report }: { report: ChargesReport }) {
         <TableRow key={key} className="bg-muted/40 hover:bg-muted/40"><TableCell className="pl-10">{name}{narrow(u)}</TableCell>{figures(u)}</TableRow>
     );
     return (
-        <div className="overflow-x-auto rounded-md border">
+        <div className="overflow-x-auto rounded-lg border bg-card">
             {/* design-ok: not a Table, which on a phone makes a card of each row: a customer and what is under it stay together. */}
             <table className="w-full text-sm">
                 <TableHeader>

@@ -766,3 +766,10 @@
   12%, 88% { --fade-start: 2.5rem; --fade-end: 2.5rem; }
   100% { --fade-start: 2.5rem; --fade-end: 0px; }
 }
+
+/* A printed page is the page without the menu around it (MainLayout), with the
+   bars and lamps whose colour is what they say. */
+@media print {
+  #main-content * { print-color-adjust: exact; }
+  #main-content :is(tr, li, dl > div) { break-inside: avoid; }
+}

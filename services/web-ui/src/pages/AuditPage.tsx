@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { auditApi, type AuditFilters, type AuditLog } from '@/api/audit';
 import { ChevronDown, ChevronRight, RefreshCw, ScrollText } from '@/components/icons';
-import { auditActionName } from '@/components/settings/auditActions';
+import { auditName } from '@/components/compliance/auditRecord';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { DataTablePagination } from '@/components/ui/data-table';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
@@ -75,7 +75,7 @@ export default function AuditPage() {
 
     // Two codes can read the same: then the code tells them apart.
     const options = useMemo(() => {
-        const named = actions.map((code) => ({ code, name: auditActionName(code, t) ?? code }));
+        const named = actions.map((code) => ({ code, name: auditName(code, t) }));
         const seen = new Map<string, number>();
         named.forEach((o) => seen.set(o.name, (seen.get(o.name) ?? 0) + 1));
         return named
@@ -87,7 +87,7 @@ export default function AuditPage() {
     const shown = useMemo(() => {
         const q = search.trim().toLowerCase();
         if (!q) return logs;
-        return logs.filter((l) => [l.username, l.action, auditActionName(l.action, t) ?? '', l.ip_address].some((v) => (v ?? '').toLowerCase().includes(q)));
+        return logs.filter((l) => [l.username, l.action, auditName(l.action, t), l.ip_address].some((v) => (v ?? '').toLowerCase().includes(q)));
     }, [logs, search, t]);
     const pager = usePagination(shown, 50);
     const failed = logs.filter((l) => !l.success).length;
@@ -127,7 +127,7 @@ export default function AuditPage() {
                                         <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : log.id)} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left">
                                             <span className="min-w-0 flex-1">
                                                 <span className="flex items-center gap-2 text-sm">
-                                                    <span className="min-w-0 truncate font-medium">{auditActionName(log.action, t) ?? log.action}</span>
+                                                    <span className="min-w-0 truncate font-medium">{auditName(log.action, t)}</span>
                                                     {!log.success && <StatusBadge tone="critical">{t('auditPage.fail')}</StatusBadge>}
                                                 </span>
                                                 <span className="flex justify-between gap-3 text-xs text-muted-foreground">
@@ -158,7 +158,7 @@ export default function AuditPage() {
                                     </TableHeader>
                                     <TableBody>
                                         {pager.visible.map((log) => {
-                                            const name = auditActionName(log.action, t);
+                                            const name = auditName(log.action, t);
                                             const isOpen = open === log.id;
                                             return (
                                                 <Fragment key={log.id}>
@@ -171,7 +171,7 @@ export default function AuditPage() {
                                                         <TableCell className="max-w-40 truncate font-medium" title={log.username}>
                                                             {log.username || <span className="font-normal text-muted-foreground">{t('auditPage.system')}</span>}
                                                         </TableCell>
-                                                        <TableCell title={log.action}>{name ?? <code className="break-all font-mono text-xs">{log.action}</code>}</TableCell>
+                                                        <TableCell title={log.action}>{name !== log.action ? name : <code className="break-all font-mono text-xs">{name}</code>}</TableCell>
                                                         <TableCell>
                                                             {log.success
                                                                 ? <span className="text-muted-foreground">{t('auditPage.ok')}</span>

@@ -6,7 +6,8 @@ import { toast } from 'sonner';
 import { AxiosError, isAxiosError } from 'axios';
 import { CheckCircle2, Loader2 } from '@/components/icons';
 import { alarmsApi } from '@/api/alarms';
-import { AlarmStatusBadge, SeverityBadge } from '@/components/alarms/SeverityBadge';
+import type { AlarmState } from '@/api/alarmWorkflow';
+import { AlarmStateBadge, AlarmStatusBadge, SeverityBadge } from '@/components/alarms/SeverityBadge';
 import { IncidentFromAlarmButton } from '@/components/incidents/FromAlarmButton';
 import { FavoriteStar } from '@/components/mobile/FavoriteStar';
 import { Button } from '@/components/ui/button';
@@ -60,6 +61,7 @@ export default function AlarmDetailPage() {
             setComment('');
             void qc.invalidateQueries({ queryKey: ['alarm', alarmId] });
             void qc.invalidateQueries({ queryKey: ['alarms-active-count'] });
+            void qc.invalidateQueries({ queryKey: ['alarm-console'] });
         },
         onError: (e) => {
             const data = (e as AxiosError<{ error?: string; code?: string }>).response?.data;
@@ -116,8 +118,8 @@ export default function AlarmDetailPage() {
             >
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-sm">
                     <SeverityBadge severity={alarm.severity} active={!alarm.clear_time} />
-                    <AlarmStatusBadge status={alarm.status} />
-                    {ackable && alarm.clear_time && <span className="text-muted-foreground">{t('mobile.alarm.still_to_ack')}</span>}
+                    {alarm.state && alarm.state !== 'NORM' ? <AlarmStateBadge state={alarm.state as AlarmState} /> : <AlarmStatusBadge status={alarm.status} />}
+                    {ackable && alarm.clear_time && alarm.state !== 'RTNUN' && <span className="text-muted-foreground">{t('mobile.alarm.still_to_ack')}</span>}
                 </div>
             </PageHeader>
             <ConnectionBanner errors={error ? [error] : []} lastUpdate={dataUpdatedAt || undefined} />

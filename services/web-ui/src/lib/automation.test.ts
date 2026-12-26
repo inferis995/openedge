@@ -92,4 +92,16 @@ describe('automation helpers', () => {
         expect(runNote('forced until 2026-12-24T15:50:34+01:00')).toEqual({ key: 'detail_forced', params: { until: '2026-12-24T15:50:34+01:00', reason: '' } });
         expect(runNote('something new')).toBe('something new');
     });
+
+    it('knows why a gateway refuses a write', () => {
+        const refused = (tail: string) => runNote(`this gateway's driver does not write values ${tail}`);
+        expect(refused('(BACNET_IP): commands are off for this gateway (writes_enabled)')).toEqual({ key: 'error_writes_off', params: { driver: 'BACNET_IP' } });
+        expect(refused('(SNMP): SET is off for this gateway (writes_enabled)')).toEqual({ key: 'error_writes_off', params: { driver: 'SNMP' } });
+        expect(refused('(CALCULATED): a calculated tag is computed from its expression, not written')).toEqual({ key: 'error_calculated', params: { driver: 'CALCULATED' } });
+        expect(refused('(MBUS): meters are read, not commanded')).toEqual({ key: 'error_meter', params: { driver: 'MBUS' } });
+        expect(refused('(BACNET_IP): analog-input points are not commanded (only outputs and values; never inputs or life safety)')).toEqual({ key: 'error_point_read', params: { driver: 'BACNET_IP' } });
+        expect(refused('(OPCUA)')).toEqual({ key: 'error_driver_read', params: { driver: 'OPCUA' } });
+        // One not foreseen keeps its own words, whole.
+        expect(refused('(KNX_IP): bad group address')).toBe("this gateway's driver does not write values (KNX_IP): bad group address");
+    });
 });

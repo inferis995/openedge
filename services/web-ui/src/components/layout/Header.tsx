@@ -87,7 +87,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
     const breadcrumbs = breadcrumbsFor(location.pathname, nav, settings);
 
     return (
-        <header className="h-14 shrink-0 border-b bg-card px-3 md:px-5 flex items-center justify-between gap-2">
+        <header className="print:hidden h-14 shrink-0 border-b bg-card px-3 md:px-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 md:gap-4 min-w-0">
                 <button
                     type="button"

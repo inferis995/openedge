@@ -11,7 +11,7 @@ import { ExpressionView } from './ExpressionView';
 import { formatMoment, formatPeriod } from './format';
 import { outcomeText, ruleTone } from './ruleText';
 
-const TONE: Record<Exclude<RuleStateName, 'active'>, StatusTone> = { inactive: 'neutral', pending: 'neutral', cleared: 'good' };
+const TONE: Record<Exclude<RuleStateName, 'active'>, StatusTone> = { inactive: 'neutral', pending: 'info', cleared: 'good' };
 
 /** A rule read in full, and every time it changed state with what its actions did. */
 export function RuleHistoryDialog({ rule, tagName, onClose }: { rule: Rule; tagName: (id: number) => string; onClose: () => void }) {

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDown, X } from '@/components/icons';
 
 import type { EnumOption, ProgramValue, Run, ValueType, WriteResult } from '@/api/automation';
+import { useNote } from './useNote';
 import { useOrgTags } from './useOrgTags';
 import { useValueText } from './useValueText';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { RUN_TONE, runNote } from '@/lib/automation';
+import { RUN_TONE } from '@/lib/automation';
 import { driverLabel } from '@/lib/gatewayDrivers';
 import { fmtWhen } from '@/lib/mesFormat';
 import { cn } from '@/lib/utils';
@@ -129,18 +130,6 @@ export function ValueInput({ type, value, options, onChange, className, id }: {
             onChange={(e) => onChange(e.target.value === '' ? NaN : Number(e.target.value))} />;
     }
     return <Input id={id} aria-label={label} className={className} value={typeof value === 'string' ? value : ''} maxLength={256} onChange={(e) => onChange(e.target.value)} />;
-}
-
-/** A note or an error of the engine in the reader's words, as it is when it is not a known one. */
-function useNote() {
-    const { t } = useTranslation();
-    return (text?: string) => {
-        const n = runNote(text);
-        if (n === null || typeof n === 'string') return n ?? '';
-        const { until, reason, ...rest } = n.params;
-        const key = n.key === 'detail_forced' && reason ? 'detail_forced_why' : n.key;
-        return t(`auto.${key}`, { ...rest, count: rest.n === undefined ? undefined : Number(rest.n), reason, until: until && fmtWhen(until) });
-    };
 }
 
 /** What happened to each tag of a run: the refused ones always, with their reason said once; the written ones in short. */

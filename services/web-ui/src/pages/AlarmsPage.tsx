@@ -9,8 +9,9 @@ import { IconButton } from '@/components/ui/icon-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { BarChart3, BellOff, RefreshCw, Download, History, Trash2, Siren } from '@/components/icons';
+import { BellOff, RefreshCw, Download, History, Trash2 } from '@/components/icons';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import AlarmConsole from '@/components/alarms/AlarmConsole';
 import { alarmsApi, AlarmEvent } from '@/api/alarms';
@@ -21,9 +22,10 @@ import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
 import { SeverityBadge, AlarmStatusBadge } from '@/components/alarms/SeverityBadge';
 import { formatLiveValue } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useTranslation } from 'react-i18next';
 import { startLoad } from '@/lib/startLoad';
-import { MobileAlarmList } from '@/components/alarms/MobileAlarmList';
+import { MobileAlarmList, MobileConsoleList } from '@/components/alarms/MobileAlarmList';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/page-state';
@@ -48,7 +50,10 @@ function TableSkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }) 
 
 export default function AlarmsPage() {
     const { t: tr, i18n } = useTranslation();
-    const { isAdmin } = useAuthStore();
+    const { user, isAdmin } = useAuthStore();
+    const { selectedOrgId } = useNavigationStore();
+    const orgId = user?.org_id ?? selectedOrgId ?? undefined;
+    const qc = useQueryClient();
     const navigate = useNavigate();
     const [activeAlarms, setActiveAlarms] = useState<AlarmEvent[]>([]);
     const [history, setHistory] = useState<AlarmEvent[]>([]);
@@ -132,6 +137,7 @@ export default function AlarmsPage() {
         try {
             await alarmsApi.acknowledgeAlarm(id);
             toast.success(tr('alarmsPage.ack_ok'));
+            void qc.invalidateQueries({ queryKey: ['alarm-console'] });
             loadData();
         } catch (e) {
             const data = (e as AxiosError<{ error?: string; code?: string }>).response?.data;
@@ -177,8 +183,8 @@ export default function AlarmsPage() {
                 return [
                     e.status, e.severity, tagName, e.alarm_type,
                     e.message, e.value_at_trigger?.toFixed(2),
-                    formatTime(e.trigger_time), formatTime(e.clear_time),
-                    e.bg_ack_user, formatTime(e.ack_time),
+                    formatTime(e.trigger_time, '-'), formatTime(e.clear_time, '-'),
+                    e.bg_ack_user, formatTime(e.ack_time, '-'),
                 ];
             });
             saveBlob(new Blob(['\uFEFF', toCsv([headers, ...rows])], { type: 'text/csv;charset=utf-8' }),
@@ -189,8 +195,8 @@ export default function AlarmsPage() {
         }
     };
 
-    const formatTime = (ts: string | null) => {
-        if (!ts) return '-';
+    const formatTime = (ts: string | null, missing = '–') => {
+        if (!ts) return missing;
         return new Date(ts).toLocaleString(i18n.language);
     };
 
@@ -221,10 +227,10 @@ export default function AlarmsPage() {
             </TableHeader>
             <TableBody>
                 {isLoading ? (
-                    <TableSkeletonRows cols={isAdmin() ? 10 : 9} />
+                    <TableSkeletonRows cols={isAdmin() ? 8 : 7} />
                 ) : filteredHistory.length === 0 ? (
                     <TableRow>
-                        <TableCell colSpan={10}>
+                        <TableCell colSpan={8}>
                             <EmptyState icon={History} title={tr('alarmsPage.no_history')}
                                 description={searchQuery || dateFrom || dateTo ? tr('alarmsPage.no_history_filtered') : undefined} />
                         </TableCell>
@@ -259,6 +265,8 @@ export default function AlarmsPage() {
         </Table>
     );
 
+    const noAlarms = <EmptyState icon={BellOff} title={tr('alarmsPage.no_active')} description={tr('alarmsPage.no_active_desc')} />;
+
     return (
         <div className="flex h-full flex-col gap-4 overflow-hidden">
             {/* Confirm dialogs */}
@@ -285,10 +293,10 @@ export default function AlarmsPage() {
                 description={tr('alarmsPage.subtitle')}
                 secondaryActions={<>
                     <Button variant="outline" asChild>
-                        <Link to="/alarm-kpis"><BarChart3 size={16} /> {tr('alarmwf.kpi_link')}</Link>
+                        <Link to="/alarm-kpis">{tr('alarmwf.kpi_link')}</Link>
                     </Button>
                     <Button variant="outline" asChild>
-                        <Link to="/alarm-escalation"><Siren size={16} /> {tr('alarmwf.escalation_link')}</Link>
+                        <Link to="/alarm-escalation">{tr('alarmwf.escalation_link')}</Link>
                     </Button>
                     <IconButton variant="outline" icon={RefreshCw} spin={isLoading} label={tr('alarmsPage.refresh')} onClick={loadData} disabled={isLoading} />
                 </>}
@@ -311,10 +319,11 @@ export default function AlarmsPage() {
                     <CardContent className="flex-1 overflow-auto p-0">
                         {/* Active tab */}
                         <TabsContent value="active" className="mt-0 flex flex-col h-full">
-                            {/* Phones: cards with a quick acknowledgement; from md: the console. */}
+                            {/* Phones: cards with a quick acknowledgement; from md: the console.
+                                Without an organization there is no console, only what is on now. */}
                             <div className="md:hidden">
-                                <MobileAlarmList events={activeAlarms} tagsMap={tagsMap} loading={isLoading} onAck={handleAcknowledge}
-                                    empty={<EmptyState icon={BellOff} title={tr('alarmsPage.no_active')} description={tr('alarmsPage.no_active_desc')} />} />
+                                {orgId ? <MobileConsoleList orgId={orgId} empty={noAlarms} onAck={handleAcknowledge} />
+                                    : <MobileAlarmList events={activeAlarms} tagsMap={tagsMap} loading={isLoading} onAck={handleAcknowledge} empty={noAlarms} />}
                             </div>
                             <div className="hidden md:flex md:flex-col h-full"><AlarmConsole /></div>
                         </TabsContent>

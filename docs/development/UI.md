@@ -144,6 +144,13 @@ tasto di sola icona è `IconButton` e ha sempre un nome (`label`).
   misura sempre accanto e più chiara della cifra.
 - Ogni testo sta nei file delle lingue, italiano e inglese insieme.
 
+## Stampa
+
+Una pagina stampata è la pagina senza menu e testata, nel tema chiaro anche per
+chi lavora al buio (`MainLayout`, `useThemeStore`, `@media print` in
+`index.css`). Un elenco che va stampato intero e con le sue intestazioni usa
+`PrintSheet` (`components/compliance`).
+
 ## Prima di dire finito
 
 1. `npx tsc -b --noEmit`, `npm run lint`, `npx vitest run`.

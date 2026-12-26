@@ -268,6 +268,12 @@
         "detail_late_one": "Written late: {{count}} change was due while no server was running",
         "detail_late_other": "Written late: {{count}} changes were due while no server was running",
         "more_written_one": "One more written",
-        "more_written_other": "{{count}} more written"
+        "more_written_other": "{{count}} more written",
+        "error_writes_off": "commands are off in the settings of the {{driver}} gateway",
+        "error_calculated": "a calculated tag is read, not written",
+        "error_meter": "{{driver}} meters are read, not commanded",
+        "error_downlink": "a {{driver}} device takes a downlink, not a write",
+        "error_point_read": "this {{driver}} point is read, not commanded",
+        "error_driver_read": "the {{driver}} driver reads, it writes no values"
     }
 }

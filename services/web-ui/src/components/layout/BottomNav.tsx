@@ -23,7 +23,7 @@ export default function BottomNav({ onMenuClick }: { onMenuClick: () => void }) 
     ];
     return (
         <nav aria-label={t('mobile.nav.label')}
-            className="md:hidden fixed inset-x-0 bottom-0 z-50 border-t bg-card pb-[env(safe-area-inset-bottom)]">
+            className="md:hidden print:hidden fixed inset-x-0 bottom-0 z-50 border-t bg-card pb-[env(safe-area-inset-bottom)]">
             <ul className="grid grid-cols-5">
                 {items.map(({ to, label, icon: Icon, badge }) => {
                     const on = isActivePath(to, pathname);

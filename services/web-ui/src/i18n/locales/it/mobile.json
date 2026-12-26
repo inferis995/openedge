@@ -26,11 +26,11 @@
       "cleared": "Rientrato",
       "where": "Dove",
       "address": "Indirizzo",
-      "acked_by": "Riconosciuto da",
+      "acked_by": "Confermato da",
       "comment": "Commento",
       "comment_label": "Commento (facoltativo)",
       "comment_placeholder": "Cosa hai trovato o fatto",
-      "ack_named": "Riconosci {{name}}",
+      "ack_named": "Conferma {{name}}",
       "comment_label_required": "Commento (obbligatorio)",
       "type": "Condizione",
       "still_to_ack": "Rientrato da solo, manca la conferma."

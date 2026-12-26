@@ -5,15 +5,19 @@ import { useTranslation } from 'react-i18next';
 import { CalendarCheck, ChevronLeft, ChevronRight, Plus } from '@/components/icons';
 
 import { resourcesApi, type Booking } from '@/api/resources';
-import { NativeSelect } from '@/components/ui/native-select';
+import { PickOrg } from '@/components/buildings/common';
 import { BookingDialog } from '@/components/resources/BookingDialog';
 import { BookingBadge } from '@/components/resources/common';
 import { ConnectorsSection } from '@/components/resources/ConnectorsSection';
 import { useReread, useResources } from '@/components/resources/useResources';
 import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Segmented, Toolbar } from '@/components/ui/filters';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -70,7 +74,7 @@ export default function ResourceBookingsPage() {
         onSuccess: () => { reread(); showApiSuccess(t('res.deleted')); },
         onError: (e) => showApiError(e),
     });
-    if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('bld.pick_org')}</p>;
+    if (!selectedOrgId) return <PickOrg title={t('res.bk.title')} />;
 
     const lang = i18n.language;
     const step = view === 'week' ? 7 : 1;
@@ -88,34 +92,31 @@ export default function ResourceBookingsPage() {
     };
     // A new one starts at the next hour of today, at 9 of another day.
     const start = isSameDay(day, now) ? addHours(startOfHour(now), 1) : setHours(day, 9);
-    const add = <Button size="sm" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('res.bk.new')}</Button>;
+    const add = <Button onClick={() => setEditing('new')}><Plus size={16} aria-hidden />{t('res.bk.new')}</Button>;
     return (
-        <div className="space-y-4">
-            <PageHeader title={t('res.bk.title')} icon={CalendarCheck} description={t('res.bk.help')} actions={add} />
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-6">
+            <PageHeader title={t('res.bk.title')} description={t('res.bk.help')} actions={add} />
+            <Toolbar>
                 <div className="flex items-center gap-1">
-                    <Button size="icon" variant="outline" className="size-9" aria-label={t('res.bk.prev')} onClick={() => setDay(addDays(day, -step))}><ChevronLeft className="size-4" aria-hidden /></Button>
-                    <Button size="sm" variant="outline" onClick={() => setPicked(null)}>{t('res.bk.today')}</Button>
-                    <Button size="icon" variant="outline" className="size-9" aria-label={t('res.bk.next')} onClick={() => setDay(addDays(day, step))}><ChevronRight className="size-4" aria-hidden /></Button>
+                    <IconButton icon={ChevronLeft} variant="outline" label={t('res.bk.prev')} onClick={() => setDay(addDays(day, -step))} />
+                    <Button variant="outline" onClick={() => setPicked(null)}>{t('res.bk.today')}</Button>
+                    <IconButton icon={ChevronRight} variant="outline" label={t('res.bk.next')} onClick={() => setDay(addDays(day, step))} />
                 </div>
-                <Input type="date" className="h-9 w-40" aria-label={t('res.bk.pick_day')} value={format(day, DATE)}
+                <Input type="date" className="w-40 max-sm:min-w-0 max-sm:flex-1" aria-label={t('res.bk.pick_day')} value={format(day, DATE)}
                     onChange={(e) => { if (e.target.value) setDay(parse(e.target.value, DATE, new Date())); }} />
-                <div role="group" aria-label={t('res.bk.view')} className="flex items-center gap-1">
-                    {(['day', 'week'] as const).map((v) => (
-                        <Button key={v} size="sm" variant={view === v ? 'secondary' : 'ghost'} aria-pressed={view === v} onClick={() => setView(v)}>{t(`res.bk.${v}`)}</Button>
-                    ))}
-                </div>
+                <Segmented className="max-sm:w-full" label={t('res.bk.view')} value={view} onValueChange={setView}
+                    options={(['day', 'week'] as const).map((v) => ({ value: v, label: t(`res.bk.${v}`) }))} />
                 <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-                    <NativeSelect className="h-9 min-w-0 flex-1 py-1 sm:w-44 sm:flex-none" aria-label={t('res.bk.resource')} value={resource} onChange={(e) => setResource(e.target.value)}>
+                    <NativeSelect className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label={t('res.bk.resource')} value={resource} onChange={(e) => setResource(e.target.value)}>
                         <option value="">{t('res.bk.all_resources')}</option>
                         {codes.map((c) => <option key={c} value={c}>{c}</option>)}
                     </NativeSelect>
-                    <NativeSelect className="h-9 min-w-0 flex-1 py-1 sm:w-44 sm:flex-none" aria-label={t('res.bk.customer')} value={customer} onChange={(e) => setCustomer(e.target.value)}>
+                    <NativeSelect className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label={t('res.bk.customer')} value={customer} onChange={(e) => setCustomer(e.target.value)}>
                         <option value="">{t('res.bk.all_customers')}</option>
                         {customers.map((c) => <option key={c} value={c}>{c}</option>)}
                     </NativeSelect>
                 </div>
-            </div>
+            </Toolbar>
             <div className="flex flex-wrap items-baseline gap-x-3" aria-live="polite">
                 <h2 className="text-base font-semibold first-letter:uppercase">
                     {view === 'day' ? day.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -125,19 +126,19 @@ export default function ResourceBookingsPage() {
             </div>
             {all.length >= MAX && <p role="status" className="text-sm text-status-warning">{t('res.bk.limit', { max: MAX })}</p>}
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} errorTitle={t('res.bk.load_failed')}>
-                {all.length === 0 ? <EmptyState icon={CalendarCheck} title={t('res.bk.none')} description={t('res.bk.none_help')} action={add} />
-                    : shown.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{t('res.bk.none_filter')}</p>}
+                {all.length === 0 ? <Card><EmptyState icon={CalendarCheck} title={t('res.bk.none')} description={t('res.bk.none_help')} action={add} /></Card>
+                    : shown.length === 0 && <Card className="px-4 py-8 text-center text-sm text-muted-foreground">{t('res.bk.none_filter')}</Card>}
                 <div className="space-y-4">
                     {byDay(shown, period.from).map((g) => (
                         <section key={g.day.getTime()} className="space-y-2">
                             {view === 'week' && <h3 className="text-sm font-medium first-letter:uppercase">{g.day.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>}
-                            <ul className="divide-y rounded-md border bg-card">
+                            <ul className="divide-y rounded-lg border bg-card">
                                 {g.bookings.map((b) => {
                                     const from = sourceName(b, t('res.bk.api_name'));
                                     const details = [b.customer, b.people !== undefined && t('res.bk.people_n', { count: b.people })].filter(Boolean).join(', ');
                                     return (
-                                        <li key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 p-3 md:grid-cols-[11rem_9rem_minmax(0,1fr)_11rem_auto]">
-                                            <span className="text-sm tabular-nums">{spanText(b.from, b.to, lang, g.day)}</span>
+                                        <li key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 md:grid-cols-[11rem_9rem_minmax(0,1fr)_11rem_auto]">
+                                            <span className="text-sm">{spanText(b.from, b.to, lang, g.day)}</span>
                                             <span className="col-start-1 min-w-0 break-words text-sm font-medium md:col-start-auto">
                                                 {b.resource}{' '}
                                                 {unknown(b) && <StatusBadge tone="warning" dot={false} className="whitespace-normal">{t('res.bk.unknown_mark')}</StatusBadge>}

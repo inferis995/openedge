@@ -170,7 +170,7 @@ const CalculatedTagsPage = () => {
         onError: (e) => showApiError(e, t('calcPage.delete_failed')),
     });
 
-    const { data: deps } = useQuery({
+    const { data: deps, error: depsError, refetch: refetchDeps } = useQuery({
         queryKey: ['calc-deps', depsFor?.tag_id],
         queryFn: () => calcApi.dependencies(depsFor?.tag_id),
         enabled: depsFor !== null,
@@ -275,7 +275,10 @@ const CalculatedTagsPage = () => {
                                     {pager.visible.map((c) => (
                                         <li key={c.tag_id} className="space-y-1.5 px-4 py-3">
                                             <div className="flex items-baseline justify-between gap-3">
-                                                <span className="min-w-0 font-medium">{c.alias}</span>
+                                                <span className="min-w-0">
+                                                    <span className="font-medium">{c.alias}</span>{' '}
+                                                    <span className="font-mono text-xs text-muted-foreground">t{c.tag_id}</span>
+                                                </span>
                                                 <CalcValue calc={c} className="shrink-0 text-base" />
                                             </div>
                                             <ExpressionView expression={c.expression} inputs={c.inputs} className="line-clamp-3" />
@@ -284,6 +287,7 @@ const CalculatedTagsPage = () => {
                                                 <div className="min-w-0 text-xs text-muted-foreground">
                                                     <p>{place(c)}</p>
                                                     {c.enabled ? <p>{pace(c)}</p> : stateOf(c)}
+                                                    {c.status.last_eval_at && <p>{t('calcPage.last_eval')}: {formatMoment(c.status.last_eval_at)}</p>}
                                                 </div>
                                                 <RowActions label={c.alias} actions={rowActions(c)} className="shrink-0" />
                                             </div>
@@ -405,7 +409,8 @@ const CalculatedTagsPage = () => {
                         <DialogDescription>{t('calcPage.dependencies_desc')}</DialogDescription>
                     </DialogHeader>
                     {depsFor && <ExpressionView expression={depsFor.expression} inputs={depsFor.inputs} className="block rounded-md bg-muted px-3 py-2" />}
-                    {depsFor && !deps && <div className="space-y-2" aria-busy="true"><Skeleton className="h-6 w-full" /><Skeleton className="h-6 w-2/3" /></div>}
+                    {depsFor && !deps && depsError && <ErrorState className="py-6" error={depsError} onRetry={() => void refetchDeps()} />}
+                    {depsFor && !deps && !depsError && <div className="space-y-2" aria-busy="true"><Skeleton className="h-6 w-full" /><Skeleton className="h-6 w-2/3" /></div>}
                     {deps && depsFor && (
                         <div className="space-y-4">
                             <DependencyList title={t('calcPage.reads')} deps={deps} empty={t('calcPage.reads_none')}
