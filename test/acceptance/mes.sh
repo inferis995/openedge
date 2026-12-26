@@ -416,6 +416,37 @@ check "MCP: get_production_order and get_lot_trace" "1 1" \
 	"$(grep -c 'OP-B' "$WORK/mcp-mes.out" | awk '{print ($1>0)}') $(grep '"id":3' "$WORK/mcp-mes.out" | grep -c 'FIN-01')"
 check "MCP: a refused movement says why" 1 "$(grep '"id":4' "$WORK/mcp-mes.out" | grep -c 'lot_not_found')"
 
+# The daily work: an order changed and called off, scrap with its reason in
+# the production report, a stop corrected, split and voided, what a member
+# without a role may not do.
+api POST /production-orders '{"code":"OP-DAY","item":"ART-9","quantity":10}' > /dev/null
+OD=$(json '["id"]')
+check "an order is changed" "200 12.0" "$(api PUT "/production-orders/$OD" '{"quantity":12}') $(json '["quantity"] + 0.0')"
+check "an order called off says why" "400 200 cancelled" \
+	"$(api POST "/production-orders/$OD/actions" '{"action":"cancel"}') $(api POST "/production-orders/$OD/actions" '{"action":"cancel","reason":"withdrawn"}') $(json '["status"]')"
+check "and is taken back" "200 planned" "$(api POST "/production-orders/$OD/actions" '{"action":"reopen"}') $(json '["status"]')"
+api POST /production-orders/scrap-reasons '{"code":"DAY","name":"Daily burr"}' > /dev/null
+BURR=$(json '["id"]')
+api POST "/production-orders/$OD/actions" '{"action":"start"}' > /dev/null
+check "scrap with its reason, and rework" 200 \
+	"$(api POST "/production-orders/$OD/quantities" "{\"good\":9,\"scrap\":3,\"rework\":2,\"defect_id\":$BURR}")"
+check "the report by order: quality and first pass" "9.0 3.0 75.0 58.3" "$(api GET "/production-orders/report?group_by=order&order_id=$OD" > /dev/null
+	python3 -c "import json; r = json.load(open('$WORK/last.json'))['rows'][0]; print(r['good'] + 0.0, r['scrap'] + 0.0, r['quality'] + 0.0, round(r['first_pass'], 1))")"
+check "CLI: openedge mes report --by reason" 1 "$("$WORK/cli" mes report --by reason --order "$OD" 2>&1 | grep -c 'Daily burr .*3 ')"
+daily_at() { python3 -c "import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(days=3, minutes=$1)).strftime('%Y-%m-%dT%H:%M:%SZ'))"; }
+D0=$(daily_at 60) D1=$(daily_at 50) D2=$(daily_at 40) D3=$(daily_at 30)
+check "a stop entered by hand" 201 "$(api POST /downtime/events "{\"asset_id\":$CELL,\"start_at\":\"$D0\",\"end_at\":\"$D3\"}")"
+DAY=$(json '["id"]')
+check "two stops of a machine do not overlap" 409 "$(api POST /downtime/events "{\"asset_id\":$CELL,\"start_at\":\"$D1\",\"end_at\":\"$D2\"}")"
+check "corrected with its reason, 1800 s to 1200 s" "400 200 1200.0" \
+	"$(api PUT "/downtime/events/$DAY" "{\"end_at\":\"$D2\"}") $(api PUT "/downtime/events/$DAY" "{\"end_at\":\"$D2\",\"reason\":\"ran before\"}") $(json '["seconds"] + 0.0')"
+check "split in two" "200 600.0 600.0" \
+	"$(api POST "/downtime/events/$DAY/split" "{\"at\":\"$D1\"}") $(json '[0]["seconds"] + 0.0') $(json '[1]["seconds"] + 0.0')"
+check "voided, its story kept" "204 404 void,split,correct" \
+	"$(api POST "/downtime/events/$DAY/void" '{"reason":"never was"}') $(api GET "/downtime/events/$DAY") $(api GET "/downtime/changes?event_id=$DAY" > /dev/null
+	python3 -c "import json; print(','.join(c['action'] for c in json.load(open('$WORK/last.json'))))")"
+check "CLI: openedge mes downtime changes" 1 "$("$WORK/cli" mes downtime changes --machine "$CELL" 2>&1 | grep -c 'never was')"
+
 # Another organization: the modules off answer 403 (and the CLI and MCP say
 # so); on, nothing of ours is visible to it.
 check "the global admin switches the MES off for the rival" 200 \

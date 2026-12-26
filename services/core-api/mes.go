@@ -79,7 +79,7 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		orders.PUT("/scrap-reasons/:id", h.OrgRole(mesroles.Manage), h.SaveScrapReason)
 		orders.DELETE("/scrap-reasons/:id", h.OrgRole(mesroles.Manage), h.DeleteScrapReason)
 		// The operator's actions: any member of the organization but the
-		// read-only ones; cancelling, reopening and closing have their roles.
+		// read-only ones; calling off, reopening and closing have their roles.
 		orders.POST("/:id/actions", h.OrderAction)
 		orders.POST("/:id/quantities", h.OrderRole(mesroles.Operate), h.OrderQuantity)
 		orders.GET("/:id/events", h.OrderEvents)

@@ -24,6 +24,7 @@ import (
 const (
 	SectionOEE             = "mes_oee"
 	SectionOrders          = "mes_orders"
+	SectionProduction      = "mes_production"
 	SectionDowntime        = "mes_downtime"
 	SectionSPC             = "mes_spc"
 	SectionInterconnection = "mes_interconnection"
@@ -41,6 +42,7 @@ func init() {
 	}{
 		{SectionOEE, "OEE del periodo e per profilo", "OEE of the period and per profile", modules.OEE},
 		{SectionOrders, "Ordini di produzione", "Production orders", modules.ProductionOrders},
+		{SectionProduction, "Produzione per turno e scarti per causale", "Production by shift and scrap by reason", modules.ProductionOrders},
 		{SectionDowntime, "Fermi: Pareto, MTBF/MTTR", "Downtime: Pareto, MTBF/MTTR", modules.Downtime},
 		{SectionSPC, "SPC: fuori controllo e capacità", "SPC: out of control and capability", modules.Quality},
 		{SectionInterconnection, "Interconnessione delle macchine (4.0)", "Machine interconnection (4.0)", ""},
@@ -59,6 +61,7 @@ func init() {
 		Header: reports.Header{ShowOrganization: true, ShowLogo: true},
 		Sections: []reports.Section{
 			{Type: SectionOEE, Title: "OEE"},
+			{Type: SectionProduction, Title: "Pezzi per turno"},
 			{Type: SectionOrders, Title: "Ordini di produzione"},
 			{Type: SectionDowntime, Title: "Fermi: Pareto delle causali", Top: 10},
 			{Type: SectionSPC, Title: "Controllo statistico di processo"},
@@ -221,6 +224,8 @@ func renderSection(ctx context.Context, env *reports.SectionEnv, s *reports.Sect
 		err = oeeBlock(ctx, db, orgID, doc, &b)
 	case SectionOrders:
 		err = ordersBlock(ctx, st, orgID, &p, doc, &b)
+	case SectionProduction:
+		err = productionBlock(ctx, st, orgID, s, &p, doc, &b)
 	case SectionDowntime:
 		err = downtimeBlock(ctx, st, orgID, s, &p, doc, &b)
 	case SectionSPC:

@@ -218,7 +218,9 @@ cosa viene dopo. La **pianificazione** — calcolo, spostamenti, blocchi delle
 fasi, pubblicazione, i termini degli ordini, i calendari delle macchine, la
 matrice, i blocchi di indisponibilità — spetta agli amministratori e ai
 **pianificatori** che gli amministratori indicano nelle impostazioni
-(`planners`: utenti dell'organizzazione). Le impostazioni spettano agli
+(`planners`: utenti dell'organizzazione) o a cui hanno dato il ruolo di
+pianificatore o di responsabile di produzione su tutta l'organizzazione
+([MES.md](MES.md#ruoli)). Le impostazioni spettano agli
 amministratori. Ogni scrittura è registrata nell'audit
 (`scheduling.plan.publish`, `scheduling.plan.move`, …). Ogni tabella porta
 `org_id`, ogni query filtra su di esso: piani, ordini, macchine e code di

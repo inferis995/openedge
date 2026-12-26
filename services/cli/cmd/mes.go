@@ -156,6 +156,12 @@ func mesActionCmd(action, short string) *cobra.Command {
 // quantityBody is an entry of pieces, for an order or an operation.
 func quantityBody() map[string]interface{} {
 	body := map[string]interface{}{"good": mesGood, "scrap": mesScrap, "reason": mesReason}
+	if mesRework != 0 {
+		body["rework"] = mesRework
+	}
+	if mesDefect > 0 {
+		body["defect_id"] = mesDefect
+	}
 	if mesClientID != "" {
 		body["client_id"] = mesClientID
 	}
@@ -523,7 +529,7 @@ var mesERPExportCmd = &cobra.Command{
 }
 
 func init() {
-	mesOrdersListCmd.Flags().StringVar(&mesStatus, "status", "", "states, comma-separated (planned,released,running,paused,completed,closed)")
+	mesOrdersListCmd.Flags().StringVar(&mesStatus, "status", "", "states, comma-separated (planned,released,running,paused,completed,closed,cancelled)")
 	mesOrdersListCmd.Flags().IntVar(&mesMachine, "machine", 0, "only this machine (asset id)")
 	mesOrdersListCmd.Flags().StringArrayVar(&cfFilters, "filter", nil, "a custom field: key=value (key.min=, key.max=), repeatable")
 	mesOrdersListCmd.Flags().StringVar(&cfSort, "sort", "", "order by a custom field (-key descending)")
@@ -544,7 +550,7 @@ func init() {
 	mesOrdersCmd.AddCommand(mesOrdersListCmd, mesOrdersGetCmd, mesOrdersCreateCmd, mesOrdersQtyCmd)
 	for _, a := range []struct{ action, short string }{{"release", "Release a planned order"}, {"start", "Start an order on its machine"},
 		{"pause", "Pause a running order"}, {"resume", "Resume a paused order"}, {"complete", "Complete an order"},
-		{"close", "Close a completed order: its quantities are final"}, {"reopen", "Reopen a completed order"}} {
+		{"close", "Close a completed order: its quantities are final"}, {"reopen", "Take back a completed or cancelled order"}} {
 		c := mesActionCmd(a.action, a.short)
 		c.Flags().StringVar(&mesReason, "reason", "", "a note on the change")
 		mesOrdersCmd.AddCommand(c)
@@ -582,7 +588,7 @@ func mesTools() []mcpTool {
 	}
 	return append([]mcpTool{
 		{Name: "list_production_orders", Description: "The organization's production orders (module production_orders): code, item, machine, " +
-			"state (planned, released, running, paused, completed, closed), quantity ordered, good and scrap pieces, progress, source (manual or ERP), " +
+			"state (planned, released, running, paused, completed, closed, cancelled), quantity ordered, good, scrap and reworked pieces, progress, source (manual or ERP), " +
 			"custom values. filters narrow by custom fields ({\"colore\": \"rosso\", \"peso.min\": \"10\"}), sort orders by one (\"-peso\").",
 			InputSchema: jsonSchema(map[string]interface{}{"status": propStr("States, comma-separated"), "asset_id": propInt("Only this machine"),
 				"q": propStr("A text in the code, the item, the text custom fields"), "filters": propAny("Custom-field filters, key → value"),
@@ -597,14 +603,16 @@ func mesTools() []mcpTool {
 				"good_tag_id": propInt("Good pieces counter tag"), "scrap_tag_id": propInt("Scrap counter tag"),
 				"ideal_cycle_s": propAny("Ideal cycle time, seconds per piece (for performance)"),
 				"custom":        propAny("Custom values, key → value (list_custom_fields production_order says which)")}, []string{"code"})},
-		{Name: "set_production_order_status", Description: "Move an order through its life: release, start, pause, resume, complete, close, reopen. " +
-			"One order is active (running or paused) per machine.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "action": propStr("release, start, pause, resume, complete, close or reopen"),
-				"reason": propStr("A note")}, []string{"order_id", "action"})},
+		{Name: "set_production_order_status", Description: "Move an order through its life: release, start, pause, resume, complete, close, " +
+			"cancel (with its reason: frees the machine, leaves the plan), reopen (a completed or cancelled one). One order is active (running or paused) per machine.",
+			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "action": propStr("release, start, pause, resume, complete, close, cancel or reopen"),
+				"reason": propStr("A note; why, for cancel")}, []string{"order_id", "action"})},
 		{Name: "add_order_quantity", Description: "Record good and scrap pieces of an order by hand (negative values correct a mistake). " +
 			"Give client_id: if no answer comes, call again with the same one and the pieces are recorded once.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "good": propAny("Good pieces"),
-				"scrap": propAny("Scrap pieces"), "reason": propStr("Why"), "client_id": propStr("A unique name for this entry")}, []string{"order_id"})},
+				"scrap": propAny("Scrap pieces"), "rework": propAny("Of the good pieces already counted, those worked again"),
+				"defect_id": propInt("Why the scrap was scrapped (list_scrap_reasons)"), "reason": propStr("Why"),
+				"client_id": propStr("A unique name for this entry")}, []string{"order_id"})},
 		{Name: "list_downtime", Description: "Machine stops (module downtime), detected from the machine state or a run tag: machine, start, " +
 			"duration, reason (empty when nobody justified it), order and shift.",
 			InputSchema: jsonSchema(period(map[string]interface{}{"asset_id": propInt("Only this machine"), "unjustified": propBool("Only the stops to justify")}))},
@@ -632,12 +640,12 @@ func mesTools() []mcpTool {
 			"backward, what a lot is made of. Each order comes with its machine's process values over its run.",
 			InputSchema: jsonSchema(map[string]interface{}{"lot": propStr("The lot's code"), "lot_id": propInt("Or its id"),
 				"direction": propStr("forward (default) or backward")})},
-	}, append(mesOperationTools(), mesLotTools()...)...)
+	}, append(append(mesOperationTools(), mesLotTools()...), mesDailyTools()...)...)
 }
 
 func (s *mcpServer) mesTool(name string, args map[string]interface{}) (string, bool, error) {
 	for _, tool := range []func(string, map[string]interface{}) (string, bool, error){
-		s.mesOrderTool, s.mesOperationTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool, s.mesLotTool,
+		s.mesOrderTool, s.mesOperationTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool, s.mesLotTool, s.mesDailyTool,
 	} {
 		if out, ok, err := tool(name, args); ok {
 			return out, true, err
@@ -695,7 +703,7 @@ func (s *mcpServer) mesOrderTool(name string, args map[string]interface{}) (stri
 		case "set_production_order_status":
 			out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/actions", id), pick(args, "action", "reason"))
 		default:
-			out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/quantities", id), pick(args, "good", "scrap", "reason", "client_id"))
+			out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/quantities", id), pick(args, "good", "scrap", "rework", "defect_id", "reason", "client_id"))
 		}
 		return out, true, err
 	}

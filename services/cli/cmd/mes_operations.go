@@ -10,7 +10,7 @@ import (
 )
 
 // The routing of an order executed step by step (docs/modules/MES.md "Routing"):
-// openedge mes ops list|start|pause|resume|complete|qty.
+// openedge mes ops list|start|pause|resume|complete|reopen|qty.
 
 var mesOpsCmd = &cobra.Command{Use: "ops", Short: "The operations of an order's routing, executed step by step"}
 
@@ -116,13 +116,15 @@ func mesOperationTools() []mcpTool {
 			"good and scrap pieces, and each one's OEE and stops over the time it ran.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order")}, []string{"order_id"})},
 		{Name: "set_operation_status", Description: "Move an operation of an order's routing: start (a ready one; the first starts the order), " +
-			"pause, resume, complete (the next stage becomes ready; the last operation completes the order). One operation is active per machine.",
+			"pause, resume, complete (the next stage becomes ready; the last operation completes the order), reopen (a completed one, production managers). One operation is active per machine.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "operation_id": propInt("The operation"),
-				"action": propStr("start, pause, resume or complete"), "reason": propStr("A note")}, []string{"order_id", "operation_id", "action"})},
+				"action": propStr("start, pause, resume, complete or reopen"), "reason": propStr("A note")}, []string{"order_id", "operation_id", "action"})},
 		{Name: "add_operation_quantity", Description: "Record good and scrap pieces of an operation by hand (negative values correct a mistake); " +
 			"the order's quantities follow its operations. Give client_id: if no answer comes, call again with the same one and the pieces are recorded once.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "operation_id": propInt("The operation"),
-				"good": propAny("Good pieces"), "scrap": propAny("Scrap pieces"), "reason": propStr("Why"), "client_id": propStr("A unique name for this entry")},
+				"good": propAny("Good pieces"), "scrap": propAny("Scrap pieces"),
+				"rework": propAny("Of the good pieces already counted, those worked again"), "defect_id": propInt("Why the scrap was scrapped (list_scrap_reasons)"),
+				"reason": propStr("Why"), "client_id": propStr("A unique name for this entry")},
 				[]string{"order_id", "operation_id"})},
 	}
 }
@@ -149,7 +151,7 @@ func (s *mcpServer) mesOperationTool(name string, args map[string]interface{}) (
 	if name == "set_operation_status" {
 		out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/operations/%d/actions", id, op), pick(args, "action", "reason"))
 	} else {
-		out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/operations/%d/quantities", id, op), pick(args, "good", "scrap", "reason", "client_id"))
+		out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/operations/%d/quantities", id, op), pick(args, "good", "scrap", "rework", "defect_id", "reason", "client_id"))
 	}
 	return out, true, err
 }

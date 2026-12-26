@@ -123,6 +123,7 @@
       "energy_yoy": "Energia: anno precedente",
       "energy_peaks": "Energia: picchi",
       "mes_oee": "OEE",
+      "mes_production": "Produzione per turno",
       "mes_orders": "Ordini di produzione",
       "mes_downtime": "Pareto fermi",
       "mes_spc": "Carte di controllo SPC",

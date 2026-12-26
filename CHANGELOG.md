@@ -715,6 +715,38 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **Production orders changed, cancelled and taken back.** An order can be
+  edited from its page (once started: quantity, dates, ideal cycle, notes),
+  cancelled with its reason (it frees the machine and leaves the plan, the
+  pieces made stay) and reopened; a pause can say why; an operation completed
+  by mistake can be taken back. An order without counters of its own counts
+  with its machine's, the ones imported from an ERP included
+  ([docs/modules/MES.md](docs/modules/MES.md)).
+
+- **Scrap with its reason, reworked pieces, a keypad on the operator panel.**
+  The operator enters any quantity on large keys, picks why the scrap was
+  scrapped, reports a stop nobody detected and starts an order by reading its
+  code.
+
+- **A production report**: good, scrap, reworked, quality and first-pass
+  yield by shift, hour, day, order, item, machine, operator or scrap reason,
+  with a CSV download and a section (`mes_production`) for the scheduled
+  reports.
+
+- **Stops corrected.** A production manager corrects when a stop began or
+  ended, splits it in two or voids it, with the reason and the whole history
+  of the changes; the OEE loss tree follows. Micro-stops are counted by
+  machine.
+
+- **Production roles by area**: production manager, planner and read-only,
+  given in *Settings › Modules › Production*. Whoever has none is an operator,
+  as before; administrators may do everything.
+
+- All of it from the command line (`openedge mes orders update|cancel`,
+  `mes report`, `mes scrap-reasons`, `mes roles`, `mes downtime
+  record|correct|split|void|changes|micro-stops`) and for agents, with ten
+  new MCP tools.
+
 - **A new trend page.** Up to 30 tags of any site, in lanes or overlaid, live
   or on any period in the plant's time. Two cursors with the difference and
   the slope between them; minimum, average and maximum of every pen, the time

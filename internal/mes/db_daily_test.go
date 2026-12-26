@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 func isConflict(err error) bool {
@@ -115,7 +116,7 @@ func TestOperationTakenBack(t *testing.T) {
 // An order that knows no tag counts with its machine's.
 func TestOrderTakesTheMachineCounters(t *testing.T) {
 	st, conn := testStore(t)
-	_, err := conn.Exec(`INSERT INTO machine_counters (org_id, asset_id, good_tag_id, scrap_tag_id, counter_max) VALUES (1, 1, 1, 2, 65535)`)
+	_, err := conn.ExecContext(context.Background(), `INSERT INTO machine_counters (org_id, asset_id, good_tag_id, scrap_tag_id, counter_max) VALUES (1, 1, 1, 2, 65535)`)
 	must(t, err)
 	o := startedOrder(t, st, &OrderInput{Code: strp("ERP-1"), AssetID: intp(1)})
 	if o.GoodTagID == nil || *o.GoodTagID != 1 || o.ScrapTagID == nil || *o.ScrapTagID != 2 || o.CounterMax != 65535 {
@@ -129,15 +130,15 @@ func TestOrderTakesTheMachineCounters(t *testing.T) {
 
 // The report adds up counters and entries by shift, order, item, machine,
 // operator and reason; a routing's good pieces are its last stage's.
-func TestProductionReport(t *testing.T) {
+func TestProductionReport(t *testing.T) { //nolint:gocyclo // one story, told in order
 	st, conn := testStore(t)
 	ctx := context.Background()
 	at := time.Now().UTC().Truncate(time.Hour).Add(-3 * time.Hour)
 	st.Now = func() time.Time { return at }
 	var burr int
-	must(t, conn.QueryRow(`INSERT INTO quality_defect_codes (org_id, code, name) VALUES (1, 'BAVA', 'Bava') RETURNING id`).Scan(&burr))
+	must(t, conn.QueryRowContext(context.Background(), `INSERT INTO quality_defect_codes (org_id, code, name) VALUES (1, 'BAVA', 'Bava') RETURNING id`).Scan(&burr))
 	var foreign int
-	must(t, conn.QueryRow(`INSERT INTO quality_defect_codes (org_id, code, name) VALUES (2, 'X', 'X') RETURNING id`).Scan(&foreign))
+	must(t, conn.QueryRowContext(context.Background(), `INSERT INTO quality_defect_codes (org_id, code, name) VALUES (2, 'X', 'X') RETURNING id`).Scan(&foreign))
 	o := startedOrder(t, st, &OrderInput{Code: strp("A"), Item: strp("ART"), AssetID: intp(1), Quantity: floatp(100), GoodTagID: intp(1), ScrapTagID: intp(2)})
 	for _, r := range []struct {
 		tag  int
@@ -164,8 +165,8 @@ func TestProductionReport(t *testing.T) {
 	}
 	rep := func(by string) map[string]ProductionRow {
 		t.Helper()
-		p, err := st.Production(ctx, 1, &ProductionQuery{GroupBy: by, From: at.Add(-5 * time.Hour), To: at.Add(time.Hour)})
-		must(t, err)
+		p, perr := st.Production(ctx, 1, &ProductionQuery{GroupBy: by, From: at.Add(-5 * time.Hour), To: at.Add(time.Hour)})
+		must(t, perr)
 		if p.Total.Good != 54 || p.Total.Scrap != 7 || p.Total.Rework != 4 {
 			t.Fatalf("%s: total %+v", by, p.Total)
 		}
@@ -197,7 +198,14 @@ func TestProductionReport(t *testing.T) {
 	if len(rep("order")) != 2 {
 		t.Fatal("orders")
 	}
-	if _, err = st.Production(ctx, 1, &ProductionQuery{GroupBy: "colour"}); !IsValidation(err) {
+	// The same in a scheduled report: the shifts, then the reasons.
+	b, err := renderSection(ctx, &reports.SectionEnv{DB: conn, OrgID: 1, From: at.Add(-5 * time.Hour), To: at.Add(time.Hour), Language: "it"},
+		&reports.Section{Type: SectionProduction}, SectionProduction, "")
+	must(t, err)
+	if len(b.Tables) != 2 || len(b.Tiles) != 5 || *b.Tiles[0].Num != 54 || len(b.Tables[1].Rows) != 2 {
+		t.Fatalf("section %+v", b)
+	}
+	if _, err = st.Production(ctx, 1, &ProductionQuery{GroupBy: "size"}); !IsValidation(err) {
 		t.Fatalf("group_by: %v", err)
 	}
 	other, err := st.Production(ctx, 2, &ProductionQuery{GroupBy: "order", From: at.Add(-5 * time.Hour), To: at.Add(time.Hour)})
@@ -218,7 +226,7 @@ func TestProductionReport(t *testing.T) {
 
 // A stop corrected, split, voided: no minute twice, all of it written down,
 // the losses following.
-func TestDowntimeCorrected(t *testing.T) {
+func TestDowntimeCorrected(t *testing.T) { //nolint:gocyclo // one story, told in order
 	st, conn := testStore(t)
 	ctx := context.Background()
 	base := time.Now().UTC().Truncate(time.Second).Add(-100 * time.Hour)
@@ -245,7 +253,7 @@ func TestDowntimeCorrected(t *testing.T) {
 	}
 	loss := func(id int64) (n int, minutes float64) {
 		t.Helper()
-		must(t, conn.QueryRow(`SELECT COUNT(*), COALESCE(SUM(duration_min), 0) FROM oee_loss_events WHERE source = 'downtime' AND source_ref = $1`, id).Scan(&n, &minutes))
+		must(t, conn.QueryRowContext(context.Background(), `SELECT COUNT(*), COALESCE(SUM(duration_min), 0) FROM oee_loss_events WHERE source = 'downtime' AND source_ref = $1`, id).Scan(&n, &minutes))
 		return n, minutes
 	}
 	e, err = st.EditDowntime(ctx, 1, e.ID, &DowntimeEdit{StartAt: tp(h(0.5)), EndAt: tp(h(2.5)), Reason: "orologio"}, "capo")

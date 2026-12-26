@@ -176,16 +176,16 @@ func (s *Store) EditDowntime(ctx context.Context, org int, id int64, in *Downtim
 			}
 			end = in.EndAt
 		}
-		if err := s.checkSpan(start, end); err != nil {
-			return nil, err
+		if serr := s.checkSpan(start, end); serr != nil {
+			return nil, serr
 		}
-		if err := stopSpanFree(ctx, tx, was.AssetID, id, start, end); err != nil {
-			return nil, err
+		if serr := stopSpanFree(ctx, tx, was.AssetID, id, start, end); serr != nil {
+			return nil, serr
 		}
 		shift, planned := s.shiftAt(ctx, org, start)
-		_, err := tx.ExecContext(ctx, `UPDATE downtime_events SET start_at = $2, end_at = $3, shift_id = $4, planned_time = $5 WHERE id = $1`,
+		_, uerr := tx.ExecContext(ctx, `UPDATE downtime_events SET start_at = $2, end_at = $3, shift_id = $4, planned_time = $5 WHERE id = $1`,
 			id, start, end, nullInt(&shift), planned)
-		return []int64{id}, err
+		return []int64{id}, uerr
 	})
 	if err != nil {
 		return nil, err
@@ -208,14 +208,14 @@ func (s *Store) SplitDowntime(ctx context.Context, org int, id int64, at time.Ti
 		if !at.After(was.StartAt) || !at.Before(end) {
 			return nil, invalid("at must be inside the stop")
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE downtime_events SET end_at = $2 WHERE id = $1`, id, at); err != nil {
-			return nil, err
+		if _, uerr := tx.ExecContext(ctx, `UPDATE downtime_events SET end_at = $2 WHERE id = $1`, id, at); uerr != nil {
+			return nil, uerr
 		}
 		shift, planned := s.shiftAt(ctx, org, at)
-		err := tx.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, operation_id, shift_id, start_at, end_at, state, source, planned_time, custom)
+		ierr := tx.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, operation_id, shift_id, start_at, end_at, state, source, planned_time, custom)
 			SELECT org_id, asset_id, order_id, operation_id, $2, $3, $4, state, source, $5, custom FROM downtime_events WHERE id = $1 RETURNING id`,
 			id, nullInt(&shift), at, was.EndAt, planned).Scan(&other)
-		return []int64{id, other}, err
+		return []int64{id, other}, ierr
 	})
 	if err != nil {
 		return nil, nil, err
@@ -258,7 +258,7 @@ func (s *Store) DowntimeChanges(ctx context.Context, org int, f *ChangeFilter) (
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.event_id, c.asset_id, a.name, c.action, c.before, c.after, c.reason, c.by_user, c.at
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.event_id, c.asset_id, a.name, c.action, c.before, c.after, c.reason, c.by_user, c.at //nolint:gosec // G202: the area filter is made of numbers
 		FROM downtime_changes c JOIN assets a ON a.id = c.asset_id
 		WHERE c.org_id = $1 AND ($2::bigint = 0 OR c.event_id = $2) AND ($3 = 0 OR c.asset_id = $3)
 		AND ($4::timestamptz IS NULL OR c.at >= $4) AND ($5::timestamptz IS NULL OR c.at < $5)
@@ -316,7 +316,7 @@ func (s *Store) RecordMicroStop(ctx context.Context, org, asset int, start, end 
 
 // ListMicroStops adds up the micro-stops of a period by machine, most first.
 func (s *Store) ListMicroStops(ctx context.Context, org, asset int, from, to time.Time, plant *plantscope.Scope) ([]MicroStops, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.asset_id, a.name, SUM(m.stops), SUM(m.seconds) FROM downtime_micro_stops m JOIN assets a ON a.id = m.asset_id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.asset_id, a.name, SUM(m.stops), SUM(m.seconds) FROM downtime_micro_stops m JOIN assets a ON a.id = m.asset_id //nolint:gosec // G202: the area filter is made of numbers
 		WHERE m.org_id = $1 AND ($2 = 0 OR m.asset_id = $2) AND m.hour >= date_trunc('hour', $3::timestamptz) AND m.hour < $4
 		AND `+plant.Areas("a.area_id")+` GROUP BY m.asset_id, a.name ORDER BY 3 DESC, a.name`, org, asset, from, to)
 	if err != nil {

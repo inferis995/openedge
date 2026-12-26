@@ -59,7 +59,7 @@ func TestProductionRoles(t *testing.T) {
 	plan := h.OrderRole(mesroles.Plan)
 	code, _ = f.call(guarded(plan, h.UpdateOrder), bob, id, map[string]any{"asset_id": paint})
 	want("a manager moves an order out of the area", code, http.StatusForbidden)
-	code, out = f.call(h.OrderAction, carla, id, map[string]any{"action": "start"})
+	code, _ = f.call(h.OrderAction, carla, id, map[string]any{"action": "start"})
 	want("an operator starts", code, http.StatusOK)
 	code, out = f.call(h.OrderAction, carla, id, map[string]any{"action": "cancel", "reason": "x"})
 	want("an operator cancels", code, http.StatusForbidden)
