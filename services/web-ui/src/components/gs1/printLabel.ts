@@ -22,6 +22,7 @@ export function printLabel(label: Gs1Label, title: string, lines: string[]): voi
     doc.open();
     doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
         @page { size: 100mm 60mm; margin: 3mm; }
+        /* design-ok: ink on paper */
         body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #000; }
         .label { display: flex; gap: 4mm; align-items: flex-start; }
         .qr { width: 32mm; height: 32mm; image-rendering: pixelated; }

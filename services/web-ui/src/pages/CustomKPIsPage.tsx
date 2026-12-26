@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type ReactNode } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Target, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Target, Trash2 } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -10,11 +10,16 @@ import {
 import { tagsApi } from '@/api/tags';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 
+import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -22,13 +27,23 @@ import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
 import { confirmAction } from '@/lib/confirm';
+import { cn } from '@/lib/utils';
 import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
+import { NativeSelect } from '@/components/ui/native-select';
+
+/** A part of the form: its title and a line above, no box. */
+const Part = ({ title, children }: { title: string; children: ReactNode }) => (
+    <section className="space-y-3 border-t pt-4 first:border-t-0 first:pt-0">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {children}
+    </section>
+);
 
 const CustomKPIsPage = () => {
     const { t: tr } = useTranslation();
     const qc = useQueryClient();
-    const { data: kpis = [], isLoading } = useQuery({
+    const { data: kpis = [], isLoading, error, refetch } = useQuery({
         queryKey: ['custom-kpis'],
         queryFn: customKPIsApi.list,
     });
@@ -44,7 +59,7 @@ const CustomKPIsPage = () => {
         return m;
     }, [tags]);
 
-    // Editor state.
+    // The form, for a new KPI and for a change.
     const [editorOpen, setEditorOpen] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [name, setName] = useState('');
@@ -109,168 +124,152 @@ const CustomKPIsPage = () => {
         onError: (e) => showApiError(e, tr('customKpis.delete_failed')),
     });
 
+    const windowName = (minutes: number) => {
+        const preset = WINDOW_PRESETS.find((p) => p.value === minutes);
+        if (preset) return tr(`customKpis.window_${minutes}`, { defaultValue: preset.label });
+        return minutes >= 60
+            ? `${(minutes / 60).toLocaleString(i18n.language, { maximumFractionDigits: 1 })} h`
+            : `${minutes} min`;
+    };
+    // A period set through the API may be none of the presets: it stays in the list, or the first one would show in its place.
+    const windowChoices = [...new Set([...WINDOW_PRESETS.map((p) => p.value as number), windowMinutes])].sort((x, y) => x - y);
+    const aggregationName = (a: AggregationType) => tr(`customKpis.agg_${a}`, { defaultValue: AGGREGATION_LABELS[a] });
+
     return (
         <div className="space-y-6">
             <PageHeader
                 title={tr('customKpis.title')}
-                icon={Target}
                 description={tr('customKpis.subtitle')}
-                actions={<>
-                <Button onClick={openCreate} className="gap-2">
-                    <Plus size={16} /> {tr('customKpis.new')}
-                </Button>
-                </>}
+                actions={<Button onClick={openCreate}><Plus size={16} /> {tr('customKpis.new')}</Button>}
             />
 
-            <div className="rounded-md border bg-card">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>{tr('common.name')}</TableHead>
-                            <TableHead>{tr('customKpis.col_tag')}</TableHead>
-                            <TableHead>{tr('customKpis.aggregation')}</TableHead>
-                            <TableHead>{tr('customKpis.window')}</TableHead>
-                            <TableHead>{tr('customKpis.target')}</TableHead>
-                            <TableHead>{tr('customKpis.status')}</TableHead>
-                            <TableHead className="text-right">{tr('common.actions')}</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {isLoading ? (
-                            <TableRow><TableCell colSpan={7} className="h-20 text-center">{tr('common.loading')}</TableCell></TableRow>
-                        ) : kpis.length === 0 ? (
-                            <TableRow><TableCell colSpan={7} className="h-20 text-center text-muted-foreground">
-                                {tr('customKpis.empty')}
-                            </TableCell></TableRow>
-                        ) : kpis.map((k) => {
-                            const tag = tagById[k.tag_id];
-                            return (
-                                <TableRow key={k.id}>
-                                    <TableCell className="font-semibold">{k.name}</TableCell>
-                                    <TableCell className="font-mono text-xs">{tag?.alias ?? tag?.code ?? `#${k.tag_id}`}</TableCell>
-                                    <TableCell className="text-xs">{tr(`customKpis.agg_${k.aggregation}`, { defaultValue: AGGREGATION_LABELS[k.aggregation] })}</TableCell>
-                                    <TableCell className="text-xs">
-                                        {k.window_minutes >= 60
-                                            ? `${(k.window_minutes / 60).toFixed(k.window_minutes % 60 ? 1 : 0)}h`
-                                            : `${k.window_minutes}m`}
-                                    </TableCell>
-                                    <TableCell className="text-xs font-mono">
-                                        {k.target_value != null
-                                            ? `${k.good_when === 'down' ? '≤' : '≥'} ${k.target_value}${k.unit ?? ''}`
-                                            : '—'}
-                                    </TableCell>
-                                    <TableCell>
-                                        {k.active
-                                            ? <Badge className="bg-emerald-500/10 text-emerald-500 border-none">{tr('customKpis.active')}</Badge>
-                                            : <Badge className="bg-slate-500/10 text-slate-400 border-none">{tr('customKpis.inactive')}</Badge>}
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        <div className="flex items-center justify-end gap-2">
-                                            <Button variant="ghost" size="icon" title={tr('common.edit')}
-                                                className="h-10 sm:h-8 w-10 sm:w-8 text-blue-500"
-                                                onClick={() => openEdit(k)}>
-                                                <Pencil size={16} />
-                                            </Button>
-                                            <Button variant="ghost" size="icon" title={tr('common.delete')}
-                                                className="h-10 sm:h-8 w-10 sm:w-8 text-red-500"
-                                                onClick={async () => { if (await confirmAction({ title: i18n.t('ask.delete_named', { name: k.name }), destructive: true })) deleteMutation.mutate(k.id); }}>
-                                                <Trash2 size={16} />
-                                            </Button>
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            );
-                        })}
-                    </TableBody>
-                </Table>
-            </div>
+            {isLoading ? <PageSkeleton variant="table" rows={4} />
+                : error ? <ErrorState error={error} onRetry={() => void refetch()} />
+                    : kpis.length === 0 ? (
+                        <Card>
+                            <EmptyState icon={Target} title={tr('customKpis.empty')} description={tr('customKpis.empty_hint')}
+                                action={<Button variant="outline" onClick={openCreate}><Plus size={16} /> {tr('customKpis.new')}</Button>} />
+                        </Card>
+                    ) : (
+                        <Card className="overflow-hidden">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>KPI</TableHead>
+                                        <TableHead>{tr('customKpis.col_tag')}</TableHead>
+                                        <TableHead>{tr('customKpis.calculation')}</TableHead>
+                                        <TableHead>{tr('customKpis.window')}</TableHead>
+                                        <TableHead className="text-right">{tr('customKpis.target')}</TableHead>
+                                        <TableHead>{tr('customKpis.status')}</TableHead>
+                                        <TableHead><span className="sr-only">{tr('common.actions')}</span></TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {kpis.map((k) => {
+                                        const tag = tagById[k.tag_id];
+                                        return (
+                                            <TableRow key={k.id} className={cn(!k.active && 'text-muted-foreground')}>
+                                                <TableCell className="font-medium">{k.name}</TableCell>
+                                                <TableCell>{tag?.alias || <span className="font-mono">{tag?.code ?? `#${k.tag_id}`}</span>}</TableCell>
+                                                <TableCell>{aggregationName(k.aggregation)}</TableCell>
+                                                <TableCell>{windowName(k.window_minutes)}</TableCell>
+                                                <TableCell className="whitespace-nowrap text-right">
+                                                    {k.target_value != null
+                                                        ? <span>
+                                                            <span className="text-muted-foreground">{tr(k.good_when === 'down' ? 'customKpis.at_most' : 'customKpis.at_least')}</span>
+                                                            {' '}{k.target_value.toLocaleString(i18n.language, { maximumFractionDigits: 3 })}
+                                                            {k.unit && <span className="text-muted-foreground"> {k.unit}</span>}
+                                                        </span>
+                                                        : <span className="text-muted-foreground">–</span>}
+                                                </TableCell>
+                                                <TableCell><StatusBadge tone={k.active ? 'good' : 'neutral'}>{tr(k.active ? 'customKpis.active' : 'customKpis.inactive')}</StatusBadge></TableCell>
+                                                <TableCell>
+                                                    <RowActions label={k.name} actions={[
+                                                        { id: 'edit', label: tr('common.edit'), icon: Pencil, onSelect: () => openEdit(k) },
+                                                        {
+                                                            id: 'delete', label: tr('common.delete'), icon: Trash2, destructive: true, separatorBefore: true,
+                                                            onSelect: () => void confirmAction({ title: i18n.t('ask.delete_named', { name: k.name }), destructive: true }).then((ok) => { if (ok) deleteMutation.mutate(k.id); }),
+                                                        },
+                                                    ]} />
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
+                                </TableBody>
+                            </Table>
+                        </Card>
+                    )}
 
             <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
-                <DialogContent>
+                <DialogContent className="max-w-xl">
                     <DialogHeader>
                         <DialogTitle>{editingId !== null ? tr('customKpis.edit_title') : tr('customKpis.new_title')}</DialogTitle>
-                        <DialogDescription>
-                            {tr('customKpis.dialog_desc')}
-                        </DialogDescription>
+                        <DialogDescription>{tr('customKpis.dialog_desc')}</DialogDescription>
                     </DialogHeader>
-                    <div className="grid gap-3 py-2">
-                        <div className="grid gap-1">
-                            <Label htmlFor="ck-name">{tr('customKpis.name')}</Label>
-                            <Input id="ck-name" value={name} onChange={(e) => setName(e.target.value)}
-                                placeholder={tr('customKpis.name_placeholder')} />
-                        </div>
-                        <div className="grid gap-1">
-                            <Label htmlFor="ck-tag">{tr('customKpis.source_tag')}</Label>
-                            <select id="ck-tag" value={tagID} onChange={(e) => setTagID(e.target.value === '' ? '' : Number(e.target.value))}
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
-                                <option value="">{tr('customKpis.select_placeholder')}</option>
-                                {tags.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                        {t.alias ?? t.code} ({t.gateway_name ?? 'gw?'})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="grid gap-1">
-                                <Label htmlFor="ck-agg">{tr('customKpis.aggregation')}</Label>
-                                <select id="ck-agg" value={aggregation} onChange={(e) => setAggregation(e.target.value as AggregationType)}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
-                                    {Object.entries(AGGREGATION_LABELS).map(([k, v]) => (
-                                        <option key={k} value={k}>{tr(`customKpis.agg_${k}`, { defaultValue: v })}</option>
-                                    ))}
-                                </select>
+                    <div className="space-y-5">
+                        <Part title={tr('customKpis.part_calc')}>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label={tr('common.name')} htmlFor="ck-name" className="sm:col-span-2">
+                                    <Input id="ck-name" value={name} onChange={(e) => setName(e.target.value)}
+                                        placeholder={tr('customKpis.name_placeholder')} />
+                                </Field>
+                                <Field label={tr('customKpis.source_tag')} htmlFor="ck-tag" className="sm:col-span-2">
+                                    <NativeSelect id="ck-tag" value={tagID} onChange={(e) => setTagID(e.target.value === '' ? '' : Number(e.target.value))}
+                                        className="w-full">
+                                        <option value="">{tr('customKpis.select_placeholder')}</option>
+                                        {tags.map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.alias || t.code}{t.gateway_name ? ` (${t.gateway_name})` : ''}
+                                            </option>
+                                        ))}
+                                    </NativeSelect>
+                                </Field>
+                                <Field label={tr('customKpis.calculation')} htmlFor="ck-agg">
+                                    <NativeSelect id="ck-agg" value={aggregation} onChange={(e) => setAggregation(e.target.value as AggregationType)} className="w-full">
+                                        {(Object.keys(AGGREGATION_LABELS) as AggregationType[]).map((k) => (
+                                            <option key={k} value={k}>{aggregationName(k)}</option>
+                                        ))}
+                                    </NativeSelect>
+                                </Field>
+                                <Field label={tr('customKpis.window')} htmlFor="ck-win">
+                                    <NativeSelect id="ck-win" value={windowMinutes} onChange={(e) => setWindowMinutes(Number(e.target.value))} className="w-full">
+                                        {windowChoices.map((m) => <option key={m} value={m}>{windowName(m)}</option>)}
+                                    </NativeSelect>
+                                </Field>
+                                <Field label={tr('customKpis.multiplier')} htmlFor="ck-mult" hint={tr('customKpis.multiplier_hint')}>
+                                    <Input id="ck-mult" type="number" step="0.001" value={multiplier} className="w-32 text-right max-sm:w-full"
+                                        onChange={(e) => setMultiplier(e.target.value)} placeholder="1" />
+                                </Field>
+                                <Field label={tr('customKpis.unit')} htmlFor="ck-unit" optional>
+                                    <Input id="ck-unit" value={unit} onChange={(e) => setUnit(e.target.value)} className="w-32 max-sm:w-full"
+                                        placeholder={tr('customKpis.unit_placeholder')} />
+                                </Field>
                             </div>
-                            <div className="grid gap-1">
-                                <Label htmlFor="ck-win">{tr('customKpis.window')}</Label>
-                                <select id="ck-win" value={windowMinutes} onChange={(e) => setWindowMinutes(Number(e.target.value))}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
-                                    {WINDOW_PRESETS.map((p) => (
-                                        <option key={p.value} value={p.value}>{tr(`customKpis.window_${p.value}`, { defaultValue: p.label })}</option>
-                                    ))}
-                                </select>
+                        </Part>
+                        <Part title={tr('customKpis.target')}>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label={tr('customKpis.good_when')} htmlFor="ck-good">
+                                    <NativeSelect id="ck-good" value={goodWhen} onChange={(e) => setGoodWhen(e.target.value as 'up' | 'down')} className="w-full">
+                                        <option value="up">{tr('customKpis.good_up')}</option>
+                                        <option value="down">{tr('customKpis.good_down')}</option>
+                                    </NativeSelect>
+                                </Field>
+                                <Field label={tr(goodWhen === 'down' ? 'customKpis.target_max' : 'customKpis.target_min')} htmlFor="ck-target" optional>
+                                    <div className="flex items-center gap-2">
+                                        <Input id="ck-target" type="number" step="0.01" value={target} className="w-32 text-right max-sm:w-full"
+                                            onChange={(e) => setTarget(e.target.value)} placeholder={tr('customKpis.target_placeholder')} />
+                                        {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
+                                    </div>
+                                </Field>
                             </div>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            <div className="grid gap-1">
-                                <Label htmlFor="ck-unit">{tr('customKpis.unit')}</Label>
-                                <Input id="ck-unit" value={unit} onChange={(e) => setUnit(e.target.value)}
-                                    placeholder={tr('customKpis.unit_placeholder')} />
-                            </div>
-                            <div className="grid gap-1">
-                                <Label htmlFor="ck-mult">{tr('customKpis.multiplier')}</Label>
-                                <Input id="ck-mult" type="number" step="0.001" value={multiplier}
-                                    onChange={(e) => setMultiplier(e.target.value)}
-                                    placeholder="1" />
-                            </div>
-                            <div className="grid gap-1">
-                                <Label htmlFor="ck-good">{tr('customKpis.good_when')}</Label>
-                                <select id="ck-good" value={goodWhen} onChange={(e) => setGoodWhen(e.target.value as 'up' | 'down')}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
-                                    <option value="up">↑ {tr('customKpis.good_up')}</option>
-                                    <option value="down">↓ {tr('customKpis.good_down')}</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div className="grid gap-1">
-                            <Label htmlFor="ck-target">{tr('customKpis.target_optional')}</Label>
-                            <div className="flex items-center gap-2">
-                                <span className="text-sm text-muted-foreground font-mono w-5 text-right">
-                                    {goodWhen === 'down' ? '≤' : '≥'}
-                                </span>
-                                <Input id="ck-target" type="number" step="0.01" value={target}
-                                    onChange={(e) => setTarget(e.target.value)}
-                                    placeholder={tr('customKpis.target_placeholder')} />
-                                {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
-                            </div>
-                            <p className="text-xs text-muted-foreground">{tr('customKpis.target_hint')}</p>
-                        </div>
-                        <div className="flex items-center gap-3 pt-1">
-                            <Switch checked={active} onCheckedChange={setActive} />
-                            <Label>{tr('customKpis.active_label')}</Label>
+                        </Part>
+                        <div className="flex items-center gap-2.5 border-t pt-4">
+                            <Switch id="ck-active" checked={active} onCheckedChange={setActive} />
+                            <Label htmlFor="ck-active" className="cursor-pointer">{tr('customKpis.active_label')}</Label>
                         </div>
                     </div>
                     <DialogFooter>
+                        <Button variant="outline" onClick={() => setEditorOpen(false)}>{tr('common.cancel')}</Button>
                         <Button onClick={() => saveMutation.mutate()}
                             disabled={!name.trim() || tagID === '' || saveMutation.isPending}>
                             {saveMutation.isPending ? tr('customKpis.saving') : (editingId !== null ? tr('common.save') : tr('common.create'))}

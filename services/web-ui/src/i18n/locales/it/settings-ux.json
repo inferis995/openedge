@@ -21,7 +21,7 @@
       "invalid": "Non è un fuso orario IANA (es. Europe/Rome).",
       "server": "il fuso del server",
       "org_zone": "il fuso dell'organizzazione ({{zone}})",
-      "org_help": "In che fuso cadono giorni, turni e mesi di report, energia e produzione quando non ne hanno uno proprio. Vuoto: il fuso del server, come finora."
+      "org_help": "In che fuso cadono giorni, turni e mesi di report, energia e produzione quando non ne hanno uno proprio."
     },
     "org": {
       "name_help": "Come l'organizzazione appare ai suoi utenti e nei topic MQTT.",
@@ -29,7 +29,7 @@
       "err_color": "Un colore è #rrggbb, per esempio #2f81f7."
     },
     "users": {
-      "search": "Cerca per nome, utente o organizzazione",
+      "search": "Nome, utente o organizzazione",
       "all_roles": "Tutti i ruoli",
       "all_states": "Tutti gli stati",
       "col_user": "Utente",
@@ -46,7 +46,6 @@
       "never": "Mai",
       "invite": "Invita",
       "edit": "Modifica {{name}}",
-      "delete": "Elimina {{name}}",
       "unlock": "Sblocca",
       "unlock_title": "Sbloccare {{name}}?",
       "unlock_desc": "L'account è stato bloccato dopo troppi tentativi di accesso sbagliati. Sbloccalo solo se sai chi stava provando ad accedere.",
@@ -59,12 +58,13 @@
       "no_match_desc": "Cambia la ricerca o togli i filtri per vedere tutti gli utenti.",
       "empty_title": "Ancora nessun utente",
       "empty_desc": "Crea un account per ogni persona che usa OpenEdge, oppure mandale un invito: sceglierà lei la password.",
-      "create_desc": "La persona entra con nome utente e password; al primo accesso può attivare la verifica in due passaggi.",
+      "create_desc": "Accede con nome utente e password. Se preferisci che la password la scelga da sé, manda un invito.",
       "err_username": "Il nome utente è obbligatorio.",
       "err_password": "La password deve avere almeno 12 caratteri.",
       "password_help": "Almeno 12 caratteri. Comunicala alla persona per un canale sicuro.",
-      "write_help": "vale per i comandi dalle API e dall'esploratore i3X.",
-      "perms_desc": "Un utente vede i dati dei siti che gli sono assegnati; questi permessi gli aprono le azioni. Un amministratore li ha tutti."
+      "write_help": "Manda comandi all'impianto dalle API e dall'esploratore i3X. Spento: solo lettura.",
+      "perms_desc": "Un utente vede i dati dei siti che gli sono assegnati; questi permessi gli aprono le azioni. Un amministratore li ha tutti.",
+      "search_org": "Nome o utente"
     },
     "perm_group": {
       "plant": "Impianto",
@@ -112,18 +112,20 @@
     },
     "notif": {
       "channels_title": "Canali",
-      "channels_desc": "Attiva i canali che usi: ognuno riceve gli allarmi che passano le regole qui sopra.",
+      "channels_desc": "Accendi quelli che usi: ognuno riceve gli allarmi che passano le regole qui sotto.",
       "err_rate": "Un numero intero da 1 a 1000.",
       "test_title": "Prova",
       "test_desc": "Manda un messaggio di prova a tutti i canali attivi.",
-      "test_save_first": "Salva le modifiche prima di provare: la prova usa le impostazioni salvate."
+      "test_save_first": "Salva le modifiche prima di provare: la prova usa le impostazioni salvate.",
+      "rules_desc": "Valgono per tutti i canali.",
+      "test_no_channel": "Accendi e salva almeno un canale per provare."
     },
     "kpi": {
-      "help_max": "Il KPI è in regola finché resta sotto questo valore. Vuoto: nessun obiettivo.",
-      "help_min": "Il KPI è in regola da questo valore in su. Vuoto: nessun obiettivo.",
       "no_tariffs": "Nessuna tariffa",
       "no_tariffs_desc": "Senza tariffa i costi dell'energia non si calcolano. Aggiungine una per vettore (ed eventualmente per sito), con i prezzi di ogni fascia.",
-      "err_number": "Un numero da 0 in su."
+      "err_number": "Un numero da 0 in su.",
+      "group_max": "Non più di",
+      "group_min": "Almeno, nelle ultime 24 ore"
     },
     "backup": {
       "cron_help": "Espressione cron a cinque campi: minuto ora giorno mese giorno-della-settimana."
@@ -136,7 +138,7 @@
       "org_help": "L'organizzazione InfluxDB che possiede il bucket.",
       "bucket_help": "Dove finiscono i valori.",
       "batch_help": "Quanti valori per invio.",
-      "flush_help": "Ogni quanti secondi si invia anche un lotto incompleto.",
+      "flush_help": "Ogni quanti secondi si invia anche un blocco incompleto.",
       "err_url": "Un indirizzo che inizia con http:// o https://.",
       "err_required": "Obbligatorio quando l'esportazione è attiva.",
       "err_positive": "Un numero intero da 1 in su.",
@@ -146,13 +148,13 @@
     "energy": {
       "general_title": "Calcolo",
       "general_desc": "Calendario delle fasce, gradi giorno e criteri dei modelli di consumo.",
-      "calendar_help": "Le fasce orarie usate dalle tariffe che non ne indicano una.",
-      "hdd_help": "Temperatura sotto la quale si conta un grado giorno di riscaldamento (°C).",
-      "cdd_help": "Temperatura sopra la quale si conta un grado giorno di raffrescamento (°C).",
-      "r2_help": "Un modello di consumo vale come riferimento solo da questo R² in su (da 0 a 1).",
-      "cv_help": "Errore massimo ammesso del modello (CV-RMSE).",
-      "peak_help": "Avvisa quando la media prevista del quarto d'ora in corso supera la soglia di potenza del contatore.",
-      "peak_elapsed_help": "I primi secondi del quarto d'ora non bastano a una previsione affidabile: si avvisa solo dopo questi.",
+      "calendar_help": "Le fasce dei vettori che non hanno una tariffa.",
+      "hdd_help": "Sotto questa temperatura si contano i gradi giorno.",
+      "cdd_help": "Sopra questa temperatura si contano i gradi giorno.",
+      "r2_help": "Un modello è accettato da questo valore in su (da 0 a 1).",
+      "cv_help": "Errore massimo di un modello: 0,2 vuol dire 20 %.",
+      "peak_help": "Avvisa quando la previsione del quarto d'ora supera la soglia di potenza del contatore.",
+      "peak_elapsed_help": "I primi secondi del quarto d'ora non bastano a una previsione affidabile.",
       "saved": "Impostazioni dell'energia salvate",
       "err_r2": "Un valore da 0 a 1.",
       "err_positive": "Un numero maggiore di 0.",
@@ -161,19 +163,17 @@
     },
     "i3x": {
       "config_desc": "L'API i3X (CESMII) espone macchine, proprietà e allarmi dell'organizzazione ai sistemi esterni.",
-      "explorer_desc": "Esploratore dell'API i3X: sfoglia l'albero delle macchine, leggi lo storico, scrivi un valore, conferma un allarme.",
+      "explorer_desc": "Sfoglia l'albero degli oggetti come lo vede un sistema esterno, con i valori, lo storico, gli allarmi e la risposta dell'API.",
       "access_title": "Accesso",
-      "access_desc": "Quello che serve a un sistema esterno per usare l'API.",
-      "status": "Stato",
-      "status_help": "Fa parte del nucleo di OpenEdge: è sempre attiva per ogni organizzazione.",
+      "access_desc": "Quello che serve a un sistema esterno per usare l'API, sempre attiva per ogni organizzazione.",
       "enabled": "Attiva",
       "base_url": "Indirizzo",
       "base_url_help": "Il prefisso di ogni chiamata.",
       "credentials": "Credenziali",
-      "credentials_help": "Un token di accesso o una chiave API dell'organizzazione, e l'organizzazione nell'intestazione.",
+      "credentials_help": "Un token di accesso o una chiave API, e l'organizzazione nell'intestazione.",
       "manage_keys": "Gestisci le chiavi API",
       "write": "Scrittura",
-      "write_help": "Leggere è concesso a ogni ruolo; scrivere solo agli amministratori e agli utenti con il permesso di scrittura.",
+      "write_help": "Ogni ruolo può leggere. Scrivono solo gli amministratori e gli utenti con il permesso di scrittura.",
       "manage_users": "Gestisci i permessi degli utenti",
       "ask_admin": "Chiedi a un amministratore.",
       "docs": "Documentazione",
@@ -188,9 +188,10 @@
       "keys_title": "Nessuna chiave API",
       "keys_desc": "Una chiave permette a una scatola edge o a un sistema esterno di usare l'API dell'organizzazione. Creane una per ogni sistema, così potrai revocarla da sola.",
       "webhooks_title": "Nessun webhook",
-      "webhooks_desc": "Un webhook chiama un tuo indirizzo HTTP quando succede qualcosa (un allarme, una scatola edge che va offline). Aggiungine uno qui sopra.",
+      "webhooks_desc": "Un webhook chiama un tuo indirizzo HTTP quando succede qualcosa: un allarme, una scatola edge che si scollega.",
       "forwards_title": "Nessun inoltro",
       "forwards_desc": "Un inoltro manda i valori dei tag dell'organizzazione a un broker MQTT esterno, per esempio un MES o una piattaforma energetica."
-    }
+    },
+    "copy_by_hand": "Il browser non permette di copiare da qui: il testo è selezionato, premi Ctrl+C."
   }
 }

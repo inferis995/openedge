@@ -69,6 +69,18 @@ afterEach(() => {
 });
 
 describe('interview mode', () => {
+    it('shows one notes field, the one of the question on screen', async () => {
+        const data = interview();
+        data.answers = [{ framework: 'quickcheck', question_id: 'QC-08', zone_id: 0, value: 'yes', notes: 'seen on site' } as Interview['answers'][number]];
+        vi.spyOn(assessmentApi, 'interview').mockResolvedValue(data);
+        renderPage();
+        expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: /notes/i })).value).toBe('seen on site');
+        fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+        expect(await screen.findByRole('heading', { name: 'Question QC-09?' })).toBeTruthy();
+        expect(screen.getAllByRole('textbox', { name: /notes/i })).toHaveLength(1);
+        expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /notes/i }).value).toBe('');
+    });
+
     it('answers from the keyboard, advances, shows the progress and autosaves', async () => {
         vi.spyOn(assessmentApi, 'interview').mockResolvedValue(interview());
         const save = vi.spyOn(assessmentApi, 'saveAnswers').mockResolvedValue(saved);
@@ -108,7 +120,7 @@ describe('interview mode', () => {
         await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 5000 });
         setOnline(false);
         fireEvent.click(screen.getByRole('radio', { name: /^No/ }));
-        await waitFor(() => expect(screen.getByTestId('sync-state').textContent).toMatch(/Offline · 1 waiting/), { timeout: 3000 });
+        await waitFor(() => expect(screen.getByTestId('sync-state').textContent).toMatch(/Offline, 1 waiting/), { timeout: 3000 });
         expect(save).not.toHaveBeenCalled();
         expect(JSON.parse(localStorage.getItem('oe.asm.queue.2.7') ?? '[]')).toEqual([expect.objectContaining({ question_id: 'QC-08', value: 'no' })]);
         setOnline(true);

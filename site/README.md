@@ -1,22 +1,22 @@
 # Landing page
 
-La pagina pubblica di OpenEdge: HTML e CSS semplici, un piccolo strato di
-animazioni in JavaScript puro, nessuna fase di build, nessuna richiesta
-esterna, nessun tracciamento.
+La pagina pubblica di OpenEdge: HTML e CSS semplici, un piccolo file
+JavaScript, nessuna fase di build, nessuna richiesta esterna, nessun
+tracciamento. L'aspetto è quello del programma
+([docs/development/UI.md](../docs/development/UI.md)).
 
 ```
 site/
   index.html        italiano (principale)
   en/index.html     inglese
   assets/
-    style.css       design token (chiaro/scuro), layout, cornici 3D, animazioni
-    site.js         gira nel <head>: tema prima del rendering, classe `js` su <html>
-    motion.js       differito: comparse, contatori, 3D legato allo scroll,
-                    racconto a scorrimento del MES, schede dei moduli,
-                    diagramma UNS, ancore
-    vendor/         Lenis 1.1.20 (MIT, licenza accanto): scorrimento fluido
-                    della rotella, caricato da motion.js solo con mouse/trackpad
-  img/              screenshot (WebP, 1600 px più varianti -800), logo, immagine Open Graph
+    style.css       colori (chiaro e scuro), caratteri, impaginazione
+    site.js         gira nel <head>: tema prima del disegno, classe `js` su <html>
+    page.js         differito: la linea simulata della prima schermata,
+                    le schede delle immagini, il menu del telefono
+    fonts/          Sofia Sans e Iosevka (OFL, licenze accanto)
+  img/              screenshot in italiano (WebP, 1600 px più varianti -800), `en/` in inglese,
+                    immagine Open Graph (la disegna services/web-ui/scripts/brand-icons.mjs)
   favicon.svg, robots.txt, sitemap.xml
   vercel.json       hosting statico: URL puliti, header di sicurezza, cache
 ```
@@ -28,29 +28,30 @@ npx http-server site -p 8080      # oppure: python3 -m http.server -d site 8080
 ```
 
 Gli screenshot provengono dall'impianto dimostrativo
-([scripts/demo](../scripts/demo/README.md)); sono copie di
-`docs/img/screenshots/` ridimensionate a 1600 px, con una variante da 800 px
-(`-800.webp`) per `srcset`, così la pagina si può pubblicare da sola:
+([scripts/demo](../scripts/demo/README.md)). Un solo comando li rifà tutti,
+quelli della documentazione e quelli della pagina nelle due lingue e nelle due
+misure:
 
 ```bash
-ffmpeg -i docs/img/screenshots/NN-nome.webp -vf scale=1600:-2 -c:v libwebp -quality 78 site/img/NN-nome.webp
-ffmpeg -i site/img/NN-nome.webp -vf scale=800:-2 -c:v libwebp -quality 74 site/img/NN-nome-800.webp
+node scripts/demo/screenshots.mjs --url http://localhost:3000
+node services/web-ui/scripts/brand-icons.mjs    # poi l'immagine Open Graph, che usa la dashboard
 ```
 
-## Animazioni
+## La linea simulata
 
-- Ogni animazione muove solo `transform` o `opacity`; gli effetti legati allo
-  scroll leggono `scrollY` una volta per frame e scrivono proprietà CSS
-  personalizzate (`--tilt`, `--p`).
-- Con `prefers-reduced-motion: reduce` si spengono scorrimento fluido,
-  parallasse, rotazione automatica, la fascia scorrevole e i pacchetti del
-  diagramma; il contenuto resta.
+La prima schermata è una linea di pastorizzazione che gira nel browser: si
+chiude l'acqua calda, la temperatura scende sotto 72 °C, la valvola manda il
+latte in ricircolo e lo si vede nel namespace, negli allarmi, nello storico,
+nell'ordine e nell'OEE.
+
+- Il disegno è SVG inline in due versioni, una larga e una alta per il
+  telefono; `page.js` scrive negli elementi con `data-v`, `data-level` e
+  `data-valve` di entrambe. I testi che cambiano sono negli attributi
+  `data-t-…` di `#line-demo`, uno per lingua.
+- Si ferma quando non è in vista. Con `prefers-reduced-motion: reduce` i valori
+  cambiano ma nulla si muove.
 - La CSP è `script-src 'self'; style-src 'self'`: niente script inline e
-  niente attributi `style="…"`. I valori per elemento (indici di sfalsamento)
-  sono impostati da `motion.js` tramite il CSSOM, che la CSP consente.
-- Il diagramma UNS è SVG inline (una versione larga e una alta, una per
-  breakpoint); le sue etichette sono in entrambe le pagine e vanno tenute
-  allineate.
+  niente attributi `style="…"`.
 
 ## Pubblicazione su Vercel
 
@@ -76,12 +77,9 @@ gli URL canonical, `hreflang` e Open Graph in entrambe le pagine, in
 
 - Tenere allineate le due lingue: ogni sezione di `index.html` ha la sua
   controparte in `en/index.html`.
-- Contatto: i pulsanti "Scrivici / Write to us" aprono un'e-mail a
+- Contatto: i pulsanti "Scrivi a / Write to" aprono un'e-mail a
   `giovanniaddeo95@gmail.com` (`mailto:`), in entrambe le lingue (commenti
   `Contatto` / `Contact`).
-- Comparsa allo scroll: aggiungere `data-reveal` a un elemento; `data-stagger`
-  su un genitore sfalsa i figli che compaiono. Contatori: `data-count="N"` su
-  un elemento il cui testo è già `N` (il valore finale è nell'HTML).
 - Nessun logo di terze parti: i nomi di protocolli e standard sono testo
   semplice.
 
@@ -95,5 +93,4 @@ settimana. Per questo i link a CSS e JS portano un'impronta del contenuto
 scripts/site/version-assets.sh
 ```
 
-così chi ha la versione precedente in cache scarica subito quella nuova. Le
-icone SVG hanno anche `width`/`height` di riserva, che il CSS sovrascrive.
+così chi ha la versione precedente in cache scarica subito quella nuova.

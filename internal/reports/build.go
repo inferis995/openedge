@@ -175,7 +175,7 @@ func AggregateLabel(agg, lang string) string {
 // separators: 1.234,56 in Italian, 1,234.56 in English.
 func FormatNumber(v float64, decimals int, lang string) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return "—"
+		return "–"
 	}
 	s := strconv.FormatFloat(math.Abs(v), 'f', decimals, 64)
 	intPart, frac := s, ""
@@ -393,7 +393,7 @@ func (b *builder) tagDecimals(id int, sec *int) int {
 func (b *builder) value(id int, agg string, iv []Interval, band string, dec int) Cell {
 	v, ok := b.series[id].Agg(agg, iv, band)
 	if !ok {
-		return Cell{Text: "—"}
+		return Cell{Text: "–"}
 	}
 	if agg == AggCount {
 		dec = 0
@@ -495,7 +495,7 @@ func (b *builder) tiles(s *Section) []TileValue {
 		}
 		label := tl.Label
 		if label == "" {
-			label = b.tagName(tl.TagID) + " · " + AggregateLabel(tl.Aggregate, b.doc.Language)
+			label = b.tagName(tl.TagID) + ", " + AggregateLabel(tl.Aggregate, b.doc.Language)
 		}
 		out = append(out, TileValue{Label: label, Value: c.Text, Num: c.Num, Unit: unit, Band: tl.Band, Decimals: c.Decimals})
 	}
@@ -527,11 +527,11 @@ func alarmTables(doc *Document, ad *AlarmData, loc *time.Location) []Table {
 		l := Table{Caption: doc.word("Elenco", "List"), Text: true, Columns: []string{
 			doc.word("Inizio", "Start"), doc.word("Fine", "End"), doc.word("Gravità", "Severity"), "Tag", doc.word("Messaggio", "Message"), doc.word("Valore", "Value")}}
 		for _, a := range ad.List {
-			end := "—"
+			end := "–"
 			if a.Cleared != nil {
 				end = a.Cleared.In(loc).Format("02/01 15:04:05")
 			}
-			val := Cell{Text: "—"}
+			val := Cell{Text: "–"}
 			if a.Value != nil {
 				v := *a.Value
 				val = Cell{Text: FormatNumber(v, 2, doc.Language), Num: &v, Decimals: 2}
@@ -582,7 +582,7 @@ func alarmKPIBlock(doc *Document, k *alarms.KPIReport) ([]TileValue, []Table) {
 	}
 	opt := func(it, en string, v *float64, unit string) TileValue {
 		if v == nil {
-			return TileValue{Label: doc.word(it, en), Value: "—", Unit: unit}
+			return TileValue{Label: doc.word(it, en), Value: "–", Unit: unit}
 		}
 		return tile(it, en, *v/60, 1, unit)
 	}

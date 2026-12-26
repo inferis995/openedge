@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PenLine, ShieldCheck } from 'lucide-react';
+import { Info } from '@/components/icons';
 
 import { useSignatureStore } from '@/lib/signature';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
+import { Field, FormError, PasswordInput } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { NativeSelect } from '@/components/ui/native-select';
+import { recordName } from './auditRecord';
+import Hash from './Hash';
 
 /**
  * The electronic signature dialog (21 CFR Part 11 §11.50, §11.200): the
@@ -45,51 +50,37 @@ function SignatureForm() {
         <Dialog open onOpenChange={(open) => { if (!open) settle(null); }}>
             <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2"><PenLine size={18} /> {t('compliance.sign.title')}</DialogTitle>
+                    <DialogTitle>{t('compliance.sign.title')}</DialogTitle>
                     <DialogDescription>{t('compliance.sign.subtitle', { action: actionName })}</DialogDescription>
                 </DialogHeader>
-                <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-                    <div className="rounded-md border bg-muted/40 p-3 text-sm">
-                        <div><span className="text-muted-foreground">{t('compliance.sign.signer')}:</span> <strong>{printed}</strong> ({user?.username})</div>
-                        {request.record_type && (
-                            <div><span className="text-muted-foreground">{t('compliance.sign.record')}:</span> {request.record_type} #{request.record_id}</div>
-                        )}
-                        {request.record_hash && (
-                            <div className="truncate font-mono text-xs text-muted-foreground" title={request.record_hash}>sha256 {request.record_hash}</div>
-                        )}
-                        {request.two_person && <div className="mt-1 text-xs text-status-warning">{t('compliance.sign.two_person')}</div>}
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="sig-meaning">{t('compliance.sign.meaning')}</Label>
-                        <select id="sig-meaning" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={meaning}
-                            onChange={(e) => setMeaning(e.target.value)}>
+                <DetailList>
+                    <DetailItem label={t('compliance.sign.signer')}><strong className="font-semibold">{printed}</strong> <span className="text-muted-foreground">({user?.username})</span></DetailItem>
+                    {request.record_type && <DetailItem label={t('compliance.sign.record')}>{recordName(request.record_type, t)} {request.record_id !== 'current' && request.record_id}</DetailItem>}
+                    {request.record_hash && <DetailItem label={t('compliance.sign.hash')}><Hash value={request.record_hash} full /></DetailItem>}
+                </DetailList>
+                {request.two_person && <Alert variant="info"><Info /><p>{t('compliance.sign.two_person')}</p></Alert>}
+                <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+                    <Field label={t('compliance.sign.meaning')} htmlFor="sig-meaning">
+                        <NativeSelect id="sig-meaning" className="w-full" value={meaning} onChange={(e) => setMeaning(e.target.value)}>
                             {request.meanings.map((m) => <option key={m} value={m}>{t(`compliance.meaning.${m}`)}</option>)}
-                        </select>
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="sig-password">{t('compliance.sign.password')}</Label>
-                        <Input id="sig-password" type="password" autoComplete="current-password" autoFocus value={password}
-                            onChange={(e) => setPassword(e.target.value)} />
-                    </div>
+                        </NativeSelect>
+                    </Field>
+                    <Field label={t('compliance.sign.password')} htmlFor="sig-password">
+                        <PasswordInput id="sig-password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+                    </Field>
                     {request.mfa && (
-                        <div className="space-y-1">
-                            <Label htmlFor="sig-totp">{t('compliance.sign.totp')}</Label>
-                            <Input id="sig-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totp}
-                                onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))} />
-                        </div>
+                        <Field label={t('compliance.sign.totp')} htmlFor="sig-totp" hint={t('compliance.sign.totp_hint')}>
+                            <Input id="sig-totp" className="w-40" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totp} onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))} />
+                        </Field>
                     )}
-                    <div className="space-y-1">
-                        <Label htmlFor="sig-reason">{t('compliance.sign.reason')}</Label>
+                    <Field label={t('compliance.sign.reason')} htmlFor="sig-reason" optional>
                         <Textarea id="sig-reason" rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
-                    </div>
-                    {request.error && <p className="text-sm text-status-critical" role="alert">{request.error}</p>}
-                    <p className="flex gap-2 text-xs text-muted-foreground">
-                        <ShieldCheck size={14} className="mt-0.5 shrink-0" />
-                        {t('compliance.sign.statement', { name: printed, meaning: meaning ? t(`compliance.meaning.${meaning}`) : '' })}
-                    </p>
+                    </Field>
+                    <FormError>{request.error}</FormError>
+                    <p className="text-sm text-muted-foreground">{t('compliance.sign.statement', { name: printed, meaning: meaning ? t(`compliance.meaning.${meaning}`) : '' })}</p>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => settle(null)}>{t('common.cancel')}</Button>
-                        <Button type="submit" disabled={!ready} className="gap-2"><PenLine size={14} /> {t('compliance.sign.submit')}</Button>
+                        <Button type="submit" disabled={!ready}>{t('compliance.sign.submit')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

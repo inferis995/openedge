@@ -62,7 +62,7 @@ func runGatewaysPositions(cmd *cobra.Command, args []string) {
 			problems = append(problems, fmt.Sprintf("row %d: %q — %s", e.line, e.ref, why))
 			continue
 		}
-		cur := "—"
+		cur := "–"
 		if gw.Latitude != nil && gw.Longitude != nil {
 			cur = fmt.Sprintf("%.6f, %.6f", *gw.Latitude, *gw.Longitude)
 		}

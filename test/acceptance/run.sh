@@ -1568,7 +1568,7 @@ for _ in $(seq 40); do [ "$(pushlog "sum(1 for r in L if r['name'] in ('op-phone
 sleep 1
 check "the alarm reaches the operator's phone: VAPID verified, payload decrypted" "ok /alarms/$PUSH_AID high" \
 	"$(pushlog "' '.join(str(x) for r in L if r['name'] == 'op-phone' for x in (r['status'], r.get('payload', {}).get('url'), r['urgency']))")"
-check "what the lock screen shows" "CRITICAL · ua_flow|Portata alta (push) (77.5 / 50)" \
+check "what the lock screen shows" "CRITICAL: ua_flow|Portata alta (push) (77.5 / 50)" \
 	"$(pushlog "[r['payload']['title'] + '|' + r['payload']['body'] for r in L if r['name'] == 'op-phone'][0]")"
 check "org B's user gets nothing of org A's alarm" 0 "$(pushlog "sum(1 for r in L if r['name'] == 'rival')")"
 check "an expired subscription (410) is removed" "1 0" \
@@ -1619,7 +1619,7 @@ n = 0
 for p in sorted(glob.glob('$WORK/mail/*.eml')):
     m = email.message_from_binary_file(open(p, 'rb'))
     s = str(email.header.make_header(email.header.decode_header(m['Subject'] or '')))
-    if 'Escalation level $1 ' in s and 'mb_real' in s and '$2' in (m['X-Envelope-To'] or ''):
+    if 'Escalation level $1,' in s and 'mb_real' in s and '$2' in (m['X-Envelope-To'] or ''):
         n += 1
 print(n)"
 }

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Lock } from 'lucide-react';
+import { Lock } from '@/components/icons';
 import type { CustomFieldDef, CustomRole, CustomValues, FieldError } from '@/api/customFields';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
@@ -35,7 +35,7 @@ export function CustomFieldsForm({ defs, values, onChange, errors, state, role, 
         <div className="space-y-5" data-testid="custom-fields-form">
             {groups.map(([section, list]) => (
                 <fieldset key={section || '_'} className="space-y-3">
-                    {section && <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{section}</legend>}
+                    {section && <legend className="mb-1 text-sm font-semibold">{section}</legend>}
                     <div className={cn('grid gap-4', columns === 2 && 'sm:grid-cols-2')}>
                         {list.map((d) => {
                             const id = `${idPrefix}-${d.key}`;
@@ -48,14 +48,14 @@ export function CustomFieldsForm({ defs, values, onChange, errors, state, role, 
                                 <div key={d.key} className={cn('grid content-start gap-1.5', wide && columns === 2 && 'sm:col-span-2')}>
                                     <Label htmlFor={id} className="flex items-center gap-1.5">
                                         {fieldLabel(d, lang)}
-                                        {d.required && <span className="text-status-critical" aria-label={t('customFields.required')}>*</span>}
+                                        {d.required && <span className="text-muted-foreground" aria-label={t('customFields.required')}>*</span>}
                                         {(locked || !editable) && <Lock className="size-3 text-muted-foreground" aria-hidden />}
                                     </Label>
                                     {editable && !locked ? (
                                         <CustomFieldInput def={d} value={values[d.key]} onChange={(v) => onChange(d.key, v)} id={id} lang={lang}
                                             invalid={!!err} disabled={disabled} describedBy={help || err ? `${id}-desc` : undefined} />
                                     ) : (
-                                        <div className="flex min-h-10 items-center rounded-md border border-dashed bg-muted/30 px-3 py-2 text-sm">
+                                        <div className="flex min-h-9 items-center rounded-md border bg-muted/50 px-3 py-1.5 text-sm">
                                             <CustomFieldValue def={d} value={values[d.key]} lang={lang} />
                                         </div>
                                     )}

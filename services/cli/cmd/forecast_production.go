@@ -143,7 +143,7 @@ func runForecastProduction(_ *cobra.Command, _ []string) {
 		if r.Kind == "state" {
 			unit = "h"
 		}
-		cells := map[string]string{"shift": "—", "day": "—", "month": "—"}
+		cells := map[string]string{"shift": "–", "day": "–", "month": "–"}
 		for k := range r.Periods {
 			cells[r.Periods[k].Period] = fmtTotal(&r.Periods[k], unit)
 		}

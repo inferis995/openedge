@@ -1,38 +1,38 @@
-// Pieces the NIS2 incident pages share: the clock that makes the
-// countdowns tick, the deadline badge, the status and severity badges, the
-// strip of the reporting stages, the editor of a list of rows.
+// Pieces the NIS2 incident pages share: the time left to a deadline, the
+// status, the severity and the significance in words, a field with its
+// explanation, the editor of a list of rows.
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from '@/components/icons';
 import type { Deadline, IncidentStatus, Severity } from '@/api/incidents';
+import { SEVERITY_LEVEL } from '@/components/incidents/shared';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
+import { PriorityLabel } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { InfoTip } from '@/components/verticals/kit';
-import { byStage, deadlineTone, formatCountdown, liveState, remainingSeconds } from '@/lib/incidents';
+import { deadlineTone, formatCountdown, liveState, remainingSeconds } from '@/lib/incidents';
 import type { StatusTone } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
-/** A deadline as a badge: the stage, the time left (or past), its tone. */
-export function DeadlineBadge({ d, now, withStage = true, className }: { d: Deadline; now: number; withStage?: boolean; className?: string }) {
+/** The time left to a deadline, or how it went. Boxed only when it is close or past: a deadline a month away is just a figure. */
+export function DeadlineTime({ d, now, className }: { d: Deadline; now: number; className?: string }) {
     const { t, i18n } = useTranslation();
     const state = liveState(d, now);
     const tone = deadlineTone({ ...d, state }, now);
     const rem = remainingSeconds(d.due_at, now);
-    let label: string;
-    if (state === 'met' || state === 'late') label = t(`nis2.state.${state}`);
-    else if (rem !== null && (state === 'pending' || state === 'overdue' || state === 'condition')) {
+    let label = t(`nis2.state.${state}`);
+    if (rem !== null && (state === 'pending' || state === 'overdue' || state === 'condition')) {
         label = rem < 0 ? t('nis2.overdue_by', { time: formatCountdown(-rem, i18n.language) }) : formatCountdown(rem, i18n.language);
-    } else label = t(`nis2.state.${state}`);
-    return (
-        <StatusBadge tone={tone} pulse={state === 'overdue'} className={className}>
-            <Clock className="size-3" aria-hidden />
-            {withStage && <span>{t(`nis2.stage_short.${d.stage}`)}</span>}
-            <span className="tabular-nums">{label}</span>
-        </StatusBadge>
-    );
+    }
+    if (tone === 'info') return <span className={cn('whitespace-nowrap text-sm font-medium', className)}>{label}</span>;
+    if (tone === 'neutral') return <span className={cn('whitespace-nowrap text-sm text-muted-foreground', className)}>{label}</span>;
+    return <StatusBadge tone={tone} dot={tone === 'good'} className={className}>{label}</StatusBadge>;
 }
 
 const STATUS_TONE: Record<IncidentStatus, StatusTone> = {
-    open: 'critical', investigating: 'warning', contained: 'info', recovered: 'good', closed: 'neutral', dismissed: 'neutral',
+    open: 'warning', investigating: 'info', contained: 'info', recovered: 'good', closed: 'neutral', dismissed: 'neutral',
 };
 
 export function IncidentStatusBadge({ status }: { status: IncidentStatus }) {
@@ -40,72 +40,60 @@ export function IncidentStatusBadge({ status }: { status: IncidentStatus }) {
     return <StatusBadge tone={STATUS_TONE[status]}>{t(`nis2.status.${status}`)}</StatusBadge>;
 }
 
-const SEV_TONE: Record<Severity, StatusTone> = { low: 'info', medium: 'warning', high: 'critical', critical: 'critical' };
-
-export function SeverityBadge({ severity }: { severity: Severity }) {
+export function IncidentSeverity({ severity, active = true }: { severity: Severity; active?: boolean }) {
     const { t } = useTranslation();
-    return <StatusBadge tone={SEV_TONE[severity]} dot={severity !== 'low'}>{t(`nis2.severity.${severity}`)}</StatusBadge>;
+    return <PriorityLabel level={SEVERITY_LEVEL[severity]} active={active}>{t(`nis2.severity.${severity}`)}</PriorityLabel>;
 }
 
-export function SignificanceBadge({ significant }: { significant: boolean | null }) {
+/** Undecided is the one that waits for a person; the other two are facts. */
+export function Significance({ significant }: { significant: boolean | null }) {
     const { t } = useTranslation();
-    if (significant === null) return <StatusBadge tone="warning">{t('nis2.sig.undecided')}</StatusBadge>;
-    return significant ? <StatusBadge tone="critical">{t('nis2.sig.significant')}</StatusBadge>
-        : <StatusBadge tone="neutral">{t('nis2.sig.not_significant')}</StatusBadge>;
+    if (significant === null) return <StatusBadge tone="warning" dot={false}>{t('nis2.sig.undecided')}</StatusBadge>;
+    return <span className={cn('text-sm', significant ? 'font-medium' : 'text-muted-foreground')}>{t(significant ? 'nis2.sig.significant' : 'nis2.sig.not_significant')}</span>;
 }
 
-/**
- * The reporting stages in a row: each with its date and state. The progress
- * report comes back every month: one card, on the date to act on, with how
- * many were sent and missed.
- */
-export function DeadlineStrip({ deadlines, now, tz, active, onPick }: {
-    deadlines: Deadline[]; now: number; tz?: string; active?: string | null; onPick?: (stage: Deadline['stage']) => void;
+/** A field whose meaning takes more than a line: the explanation is behind the "i". */
+export function InfoField({ id, label, help, hint, children, className }: {
+    id: string; label: string; help?: string; hint?: ReactNode; children: ReactNode; className?: string;
 }) {
-    const { t, i18n } = useTranslation();
-    if (deadlines.length === 0) return <p className="text-sm text-muted-foreground">{t('nis2.no_deadlines')}</p>;
-    const fmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short', timeZone: tz || undefined });
+    const { t } = useTranslation();
     return (
-        <ol className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2" aria-label={t('nis2.deadlines')}>
-            {byStage(deadlines, now).map(({ d, dates, sent, missed }) => {
-                const state = liveState(d, now);
-                return (
-                    <li key={d.stage}>
-                        <button type="button" disabled={!onPick} onClick={() => onPick?.(d.stage)}
-                            className={cn('flex h-full w-full flex-col items-start rounded-md border p-3 text-left text-sm transition-colors enabled:hover:bg-muted/60',
-                                active === d.stage && 'border-primary ring-1 ring-primary')}>
-                            <div className="font-medium">{t(`nis2.stage.${d.stage}`)}</div>
-                            {!d.required && <div className="text-xs text-muted-foreground">{t(`nis2.if.${d.stage}`)}</div>}
-                            <div className="mt-1 text-xs text-muted-foreground">
-                                {d.due_at ? `${fmt.format(new Date(d.due_at))}${d.provisional ? ` (${t('nis2.estimate')})` : ''}` : t(`nis2.basis_waiting.${d.stage}`, { defaultValue: '—' })}
-                            </div>
-                            <div className="mt-2"><DeadlineBadge d={{ ...d, state }} now={now} withStage={false} /></div>
-                            {d.submitted_at && <div className="mt-1 text-xs text-muted-foreground">{t('nis2.sent_at', { time: fmt.format(new Date(d.submitted_at)) })}</div>}
-                            {dates > 1 && <div className="mt-1 text-xs text-muted-foreground">{t('nis2.months_tally', { sent, missed })}</div>}
-                        </button>
-                    </li>
-                );
-            })}
-        </ol>
+        <Field label={label} htmlFor={id} hint={hint} className={className} action={help ? <InfoTip label={t('nis2.about', { name: label })} className="-my-1.5 self-center">{help}</InfoTip> : undefined}>
+            {children}
+        </Field>
+    );
+}
+
+/** One part of a long form: what it is about on the left, its fields on the right. */
+export function FormPart({ title, description, children, className }: { title: string; description?: ReactNode; children: ReactNode; className?: string }) {
+    return (
+        <section className="grid gap-x-8 gap-y-4 p-4 sm:p-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
+            <div className="space-y-1">
+                <h3 className="text-base font-semibold">{title}</h3>
+                {description && <p className="text-sm text-muted-foreground">{description}</p>}
+            </div>
+            <div className={cn('grid content-start gap-4 sm:grid-cols-2', className)}>{children}</div>
+        </section>
     );
 }
 
 /** A list of rows to edit in a form: add, change, delete. */
-export function RowsEditor<T>({ label, help, rows, onChange, blank, render, ro }: {
-    label: string; help?: string; rows: T[]; onChange: (rows: T[]) => void; blank: T; ro: boolean; render: (row: T, upd: (r: T) => void) => React.ReactNode;
+export function RowsEditor<T>({ label, help, rows, onChange, blank, render, ro, addLabel, className }: {
+    label: string; help?: string; rows: T[]; onChange: (rows: T[]) => void; blank: T; ro: boolean; render: (row: T, upd: (r: T) => void) => ReactNode;
+    addLabel?: string; className?: string;
 }) {
     const { t } = useTranslation();
     return (
-        <div className="space-y-2">
-            <div className="flex items-center gap-1 text-sm font-medium">{label}{help && <InfoTip>{help}</InfoTip>}</div>
-            {rows.length === 0 && <p className="text-sm text-muted-foreground">—</p>}
+        <div role="group" aria-label={label} className={cn('space-y-2', className)}>
+            <div className="flex items-center gap-1 text-sm font-medium">{label}{help && <InfoTip label={t('nis2.about', { name: label })} className="-my-1.5">{help}</InfoTip>}</div>
+            {ro && rows.length === 0 && <p className="text-sm text-muted-foreground">–</p>}
             {rows.map((r, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2">
-                    {render(r, (nr) => onChange(rows.map((x, j) => (j === i ? nr : x))))}
-                    {!ro && <Button type="button" variant="ghost" size="sm" aria-label={t('common.delete')} onClick={() => onChange(rows.filter((_, j) => j !== i))}><Trash2 className="size-4" aria-hidden /></Button>}
+                <div key={i} className="flex items-start gap-1 border-b pb-2 last-of-type:border-b-0 sm:border-b-0 sm:pb-0">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{render(r, (nr) => onChange(rows.map((x, j) => (j === i ? nr : x))))}</div>
+                    {!ro && <IconButton icon={Trash2} label={t('common.delete')} onClick={() => onChange(rows.filter((_, j) => j !== i))} />}
                 </div>
             ))}
-            {!ro && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { ...blank }])}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>}
+            {!ro && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { ...blank }])}><Plus className="size-4" aria-hidden />{addLabel ?? t('common.add')}</Button>}
         </div>
     );
 }

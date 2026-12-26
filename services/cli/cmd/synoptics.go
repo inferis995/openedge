@@ -95,7 +95,7 @@ func synopticsImportHTMLRun(cmd *cobra.Command, args []string) error {
 	body := map[string]interface{}{
 		"name":             synHTMLName,
 		"description":      synHTMLDescription,
-		"background_color": "#0f172a",
+		"background_color": "#D9DEDD",
 		"canvas_w":         synHTMLWidth,
 		"canvas_h":         synHTMLHeight,
 		"layout":           layout,

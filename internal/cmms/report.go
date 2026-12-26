@@ -48,7 +48,7 @@ func renderMonthly(ctx context.Context, env *reports.SectionEnv, s *reports.Sect
 	}
 	num := func(p *float64, dec int) reports.Cell {
 		if p == nil {
-			return reports.Cell{Text: "—"}
+			return reports.Cell{Text: "–"}
 		}
 		x := *p
 		return reports.Cell{Text: reports.FormatNumber(x, dec, lang), Num: &x, Decimals: dec}

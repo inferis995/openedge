@@ -1,30 +1,32 @@
 {
     "alarmTypes": {
         "bool_true": {
-            "label": "Quando diventa VERO (ON)",
-            "helper": "Scatta sul fronte di salita 0 → 1."
+            "label": "Quando diventa vero (On)",
+            "helper": "Scatta quando il segnale passa da 0 a 1.",
+            "badge": "Segnale a 1"
         },
         "bool_false": {
-            "label": "Quando diventa FALSO (OFF)",
-            "helper": "Scatta sul fronte di discesa 1 → 0."
+            "label": "Quando diventa falso (Off)",
+            "helper": "Scatta quando il segnale passa da 1 a 0.",
+            "badge": "Segnale a 0"
         },
         "high": {
             "label": "Valore troppo alto",
             "threshold": "Soglia massima",
-            "helper": "Scatta quando valore > soglia massima."
+            "helper": "Scatta quando il valore supera la soglia."
         },
         "low": {
             "label": "Valore troppo basso",
             "threshold": "Soglia minima",
-            "helper": "Scatta quando valore < soglia minima."
+            "helper": "Scatta quando il valore scende sotto la soglia."
         },
         "high_high": {
-            "label": "Valore CRITICO alto",
+            "label": "Valore critico alto",
             "threshold": "Soglia critica alta",
             "helper": "Soglia oltre il «troppo alto»: per gli allarmi urgenti."
         },
         "low_low": {
-            "label": "Valore CRITICO basso",
+            "label": "Valore critico basso",
             "threshold": "Soglia critica bassa",
             "helper": "Soglia oltre il «troppo basso»: per gli allarmi urgenti."
         },
@@ -37,6 +39,51 @@
             "label": "Valore bloccato (sensore o PLC fermo)",
             "helper": "Le letture arrivano ma il valore non si muove per il tempo indicato. Utile su un contatore watchdog.",
             "badge": "Valore bloccato"
+        },
+        "rule": {
+            "badge": "Regola"
+        },
+        "fdd": {
+            "badge": "Diagnosi guasti"
+        },
+        "ot_ids": {
+            "badge": "Sicurezza della rete OT"
+        },
+        "spc": {
+            "badge": "Carta di controllo"
+        },
+        "energy_peak": {
+            "badge": "Picco di energia"
+        },
+        "interlock": {
+            "badge": "Interblocco"
+        },
+        "mnf_leak": {
+            "badge": "Perdita notturna di acqua"
+        },
+        "haccp_ccp": {
+            "badge": "Punto critico HACCP"
+        },
+        "snmp_trap": {
+            "badge": "Trap SNMP"
+        },
+        "special_fire": {
+            "badge": "Antincendio"
+        },
+        "special_intrusion": {
+            "badge": "Antintrusione"
+        },
+        "special_access": {
+            "badge": "Controllo accessi"
+        },
+        "special_cctv": {
+            "badge": "Videosorveglianza"
+        },
+        "special_elevator": {
+            "badge": "Ascensori"
+        },
+        "special_emergency_lighting": {
+            "badge": "Luci di emergenza"
         }
     }
 }

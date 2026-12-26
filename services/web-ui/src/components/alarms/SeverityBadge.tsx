@@ -1,30 +1,42 @@
 import { useTranslation } from 'react-i18next';
+import { PriorityLabel } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { severityTone } from '@/lib/status';
-import { cn } from '@/lib/utils';
+import { severityPriority, type StatusTone } from '@/lib/status';
+import type { AlarmState } from '@/api/alarmWorkflow';
 
 /**
- * An alarm's severity, the same everywhere (alarms, dashboard, trend):
- * ISA-101 priorities — critical solid red, high red, medium amber, low blue,
- * info grey — in the status tokens (--status-*). One word, capitalised, in the user's language.
+ * An alarm's severity, the same everywhere (alarms, dashboard, trend): the
+ * priority mark and its word, in the user's language. `active={false}` for an
+ * alarm that is over: the mark stays, its colour goes.
  */
-export function SeverityBadge({ severity, className }: { severity?: string | null; className?: string }) {
+export function SeverityBadge({ severity, active = true, className }: { severity?: string | null; active?: boolean; className?: string }) {
     const { t } = useTranslation();
     const s = (severity || '').toLowerCase();
-    const label = t(`alarmsPage.severity_${s}`, { defaultValue: severity || '—' });
+    const label = t(`alarmsPage.severity_${s}`, { defaultValue: severity || '–' });
     const text = label.charAt(0).toUpperCase() + label.slice(1);
-    if (s === 'critical') {
-        // The one solid badge: a critical alarm reads from across the room.
-        return <span className={cn('inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-status-critical px-2 py-0.5 text-xs font-semibold text-white', className)}>{text}</span>;
-    }
-    return <StatusBadge tone={severityTone(s)} dot={false} className={className}>{text}</StatusBadge>;
+    return <PriorityLabel level={severityPriority(s)} active={active} className={className}>{text}</PriorityLabel>;
 }
 
-/** An alarm event's state: active (needs someone), acknowledged, cleared. */
+/** ISA-18.2 state, with the colours of ISA-101: what needs the operator is red. */
+export function AlarmStateBadge({ state, className }: { state: AlarmState; className?: string }) {
+    const { t } = useTranslation();
+    const tone: StatusTone = state === 'UNACK' ? 'critical' : state === 'RTNUN' ? 'warning' : state === 'ACKED' ? 'info'
+        : state === 'NORM' ? 'good' : 'neutral';
+    return (
+        <span title={t(`alarmwf.state_help.${state}`)}>
+            <StatusBadge tone={tone} pulse={state === 'UNACK'} className={className}>{t(`alarmwf.state.${state}`)}</StatusBadge>
+        </span>
+    );
+}
+
+/**
+ * An alarm event's status, where the workflow state is not known (history,
+ * namespace): the same words and colours as the console for the same thing.
+ */
 export function AlarmStatusBadge({ status, className }: { status: string; className?: string }) {
     const { t } = useTranslation();
-    if (status === 'ACTIVE') return <StatusBadge tone="critical" pulse className={className}>{t('alarmsPage.status_active')}</StatusBadge>;
-    if (status === 'ACKNOWLEDGED') return <StatusBadge tone="warning" className={className}>{t('alarmsPage.status_acknowledged')}</StatusBadge>;
+    if (status === 'ACTIVE') return <StatusBadge tone="critical" pulse className={className}>{t('alarmwf.state.UNACK')}</StatusBadge>;
+    if (status === 'ACKNOWLEDGED') return <StatusBadge tone="info" className={className}>{t('alarmwf.state.ACKED')}</StatusBadge>;
     if (status === 'CLEARED') return <StatusBadge tone="good" className={className}>{t('alarmsPage.status_cleared')}</StatusBadge>;
     return <StatusBadge tone="neutral" className={className}>{status}</StatusBadge>;
 }

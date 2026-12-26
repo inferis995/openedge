@@ -1,15 +1,21 @@
 {
   "areas": {
-    "subtitle": "Departments and lines inside a site (e.g. Line 1, Warehouse). Click an area to see its gateways.",
+    "subtitle": "The departments and lines of each site: every gateway belongs to an area.",
     "add": "New area",
     "create_title": "New area",
     "name": "Area name",
     "name_placeholder": "e.g. Assembly line 1",
     "edit_title": "Edit area",
-    "edit_desc": "Change the area's name.",
-    "boundary": "Boundary (GeoJSON)",
+    "boundary": "Outline on the map",
     "boundary_placeholder": "{\"type\": \"Polygon\", \"coordinates\": [[[16.51, 39.30], [16.55, 39.30], [16.55, 39.33], [16.51, 39.33], [16.51, 39.30]]]}",
     "boundary_invalid": "The text is not valid GeoJSON (geometry or Feature).",
-    "boundary_hint": "Paste a GeoJSON geometry or Feature; the polygon shows on the Map. Empty = no boundary."
+    "boundary_hint": "Paste a GeoJSON geometry or Feature: the polygon shows on the map.",
+    "create_desc": "A department or a line of the site. The gateways of its PLCs go inside it.",
+    "save_create": "Create area",
+    "open_gateways": "Open gateways",
+    "all_sites": "All sites",
+    "boundary_short": "Outline",
+    "boundary_drawn": "Drawn",
+    "boundary_none": "No outline"
   }
 }

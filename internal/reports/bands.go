@@ -71,9 +71,9 @@ var Presets = map[string]PresetCalendar{
 		Name: "Fasce orarie ARERA F1/F2/F3 (Italia)",
 		Calendar: Calendar{
 			Bands: []Band{
-				{Key: "F1", Name: "F1 – punta", Color: "#dc2626"},
-				{Key: "F2", Name: "F2 – intermedia", Color: "#f59e0b"},
-				{Key: "F3", Name: "F3 – fuori punta", Color: "#16a34a"},
+				{Key: "F1", Name: "F1 – punta", Color: "#0B5189"},
+				{Key: "F2", Name: "F2 – intermedia", Color: "#4C98C9"},
+				{Key: "F3", Name: "F3 – fuori punta", Color: "#A9CCE3"},
 			},
 			Rules: []BandRule{
 				{Days: []int{1, 2, 3, 4, 5}, From: "08:00", To: "19:00", Band: "F1"},

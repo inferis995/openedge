@@ -35,8 +35,9 @@ How this file is kept (docs/development/RELEASES.md):
 - **The web pages have a Content Security Policy** and the usual protective
   headers: scripts only from OpenEdge itself. Imported HTML widgets keep
   working, in a frame of their own without access to the session. The
-  interface's font is now part of the application: browsers no longer ask
-  Google Fonts for it, which also makes it right on a plant without internet.
+  interface's fonts are now part of the application: browsers no longer ask
+  Google Fonts for them, which also makes them right on a plant without
+  internet.
 
 - **Exports are text to a spreadsheet.** In every CSV, what a spreadsheet would
   read as a formula gets an apostrophe in front, also where a program with
@@ -66,6 +67,34 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **Seen while the pages were made again.** A site can be deleted. An alarm
+  raised by a rule carries the tag's value, and a rule keeps its template when
+  it is saved. The service no longer stops when a live update and a keep-alive
+  leave at the same moment. A step of a sequence that failed or timed out is
+  logged once. A calculated tag no longer counts as a connection without
+  encryption, and LoRaWAN gateways show their server's address. Evidence files
+  of an incident ask before they are deleted, and a download that fails says
+  so. The figures at the top of the incidents no longer follow the filter. A
+  room whose sensor only says whether somebody is there shows no degree of
+  use instead of 0%. A page that could not read its data keeps the message in
+  sight while it tries again. Photos of a work order and attachments of a
+  non-conformity upload (they were always refused). Publishing the last values
+  again to the broker works. Deleting the site, the area or the organization
+  chosen at the top no longer leaves the pages on an error. A SIEM destination
+  can be deleted while it is sending. The open actions of the assessments leave
+  out those of the incidents, as their list does.
+
+- **PDF report tables no longer cut a name or a header when there is room.**
+  Every column after the first had the same width; when something would be
+  cut, each column now takes what its words need.
+- **Uploads over 1 MB pass the web server.** The page's nginx kept its default
+  limit and answered 413 to files the API takes (inventories, sheets, evidence,
+  a sensor's batches); it now lets 65 MB through, Zeek logs and archives up to
+  1 GB, and the API's own limits hold.
+- **MCP: every tool that acts on the plant says so.** `activate_scene`,
+  `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
+  `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
+  for.
 - **A disabled gateway is no longer left in error.** Where its driver had
   never started, disabling it said nothing to the broker, which kept the last
   status: the gateway stayed "error" for good and every restart of the
@@ -224,14 +253,6 @@ How this file is kept (docs/development/RELEASES.md):
   poll. A database read cut short is an error instead of an incomplete list,
   for alarms, settings, permissions and exports. Gateways show as unknown,
   not offline, while Redis is away.
-
-- **PDF report tables no longer cut a name or a header when there is room.**
-  Every column after the first had the same width; when something would be
-  cut, each column now takes what its words need.
-- **MCP: every tool that acts on the plant says so.** `activate_scene`,
-  `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
-  `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
-  for.
 
 - **History is no longer cut to 90 days by mistake.** Two settings drove the
   same clean-up of `tag_history`. The **System** page sent the older one
@@ -459,6 +480,36 @@ How this file is kept (docs/development/RELEASES.md):
   checked in CI; `/swagger` serves it as before.
 
 ### Changed
+
+- **A new look, on the web and on the phone.** Every page, dialog, wall screen,
+  document and mail was drawn again with one set of colours, icons, buttons and
+  words. Panels are neutral, as on a control room screen (ISA-101): colour is
+  left for what asks for somebody (IEC 60073), and a state always has a word or
+  a shape beside its colour. The fonts (Sofia Sans, Iosevka) come with the
+  application. On a phone tables become cards, the actions of a row are in one
+  menu and nothing scrolls sideways. Light and dark follow the device or the
+  choice of the user. The logo is new too.
+
+- **Synoptics: redrawn symbols and a new editor**, with the palette, the page
+  and the properties side by side. Drawings that exist keep their layout and
+  the colours chosen in them; what had no colour of its own takes the new ones.
+
+- **The rules of the interface are written and checked**: tokens, components
+  and words are in [docs/development/UI.md](docs/development/UI.md), and
+  `npm run lint` refuses a colour, a size or a control outside of them.
+
+- **What the server writes for people is in plain words.** The shift log names
+  the tag, the machine and the order instead of the call that was made. Alarms
+  of HACCP checks, statistical control, labour and equipment faults are written
+  in the language of the plant, and the common refusals of the server are
+  translated in the interface. An alarm is confirmed, everywhere with the same
+  word.
+
+- **Pages print as documents**: the menu stays out, and a row or a card is not
+  cut between two pages.
+
+- **A gateway can be created without starting it**: `enabled` in `POST
+  /api/gateways` is respected, and `openedge gateways create` has `--disabled`.
 
 - **The interface opens faster.** The first visit downloads 0.46 MB instead of
   1.7: each page, chart library and language is loaded when it is shown.

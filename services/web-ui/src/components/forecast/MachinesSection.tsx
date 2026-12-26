@@ -2,23 +2,31 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Cog, Factory, Pencil, Plus, Search, Trash2, Wand2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Factory, Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { SearchInput } from '@/components/ui/filters';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { QueryState } from '@/components/ui/page-state';
+import { RangeBar } from '@/components/ui/range-bar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { assetsApi, type Asset, type AssetInput, type ForecastOverviewTag } from '@/api/forecast';
+import { assetsApi, type Asset, type AssetInput, type AssetIssue, type ForecastOverviewTag } from '@/api/forecast';
 import { areasApi } from '@/api/areas';
 import { sitesApi } from '@/api/sites';
 import { equipmentApi } from '@/api/equipment';
 import { ForecastRiskList } from '@/components/forecast/ForecastRisks';
-import { FORECAST_STATUS_VARIANT, HEALTH_TONE } from '@/lib/forecastUi';
+import { InfoTip, Section } from '@/components/verticals/kit';
+import { HEALTH_TONE, gatewayText } from '@/lib/forecastUi';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
@@ -38,7 +46,7 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
     const qc = useQueryClient();
     const { isAdmin } = useAuthStore();
     const { selectedOrgId } = useNavigationStore();
-    const { data: assets, isLoading } = useQuery({
+    const { data: assets, isLoading, error, refetch } = useQuery({
         queryKey: ['forecast-assets', selectedOrgId],
         queryFn: () => assetsApi.list(),
         refetchInterval: 60_000,
@@ -60,53 +68,43 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
             await refresh();
         } catch (e) { showApiError(e, t('forecast.failed')); } finally { setBusy(false); }
     };
+    const actions = isAdmin() && (
+        <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => void fromGateways()}>{t('forecast.machines_from_gateways')}</Button>
+            <Button onClick={() => setEditing('new')}><Plus className="size-4" /> {t('forecast.machines_new')}</Button>
+        </div>
+    );
 
     return (
-        <div className="space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <p className="max-w-2xl text-sm text-muted-foreground">{t('forecast.machines_intro')}</p>
-                {isAdmin() && (
-                    <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-                        <Button variant="outline" className="gap-1.5" disabled={busy} onClick={() => void fromGateways()}>
-                            <Wand2 className="size-4" /> {t('forecast.machines_from_gateways')}
-                        </Button>
-                        <Button className="gap-1.5" onClick={() => setEditing('new')}>
-                            <Plus className="size-4" /> {t('forecast.machines_new')}
-                        </Button>
-                    </div>
-                )}
-            </div>
-
-            {isLoading && <p className="text-sm text-muted-foreground">{t('forecast.loading')}</p>}
-            {!isLoading && sorted.length === 0 && (
-                <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-                    <Factory className="mx-auto mb-3 size-8 opacity-40" />
-                    {t('forecast.machines_empty')}
-                </div>
-            )}
-
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {sorted.map(a => <MachineCard key={a.id} asset={a} onOpen={() => setOpen(a)} />)}
-            </div>
+        <>
+            <QueryState isLoading={isLoading} error={assets ? undefined : error} onRetry={() => void refetch()}>
+                {sorted.length === 0
+                    ? <EmptyState className="rounded-lg border bg-card" icon={Factory} title={t('forecast.machines_empty')} description={t('forecast.machines_empty_desc')} action={actions || undefined} />
+                    : (
+                        <Section title={t('forecast.tab_machines')} description={t('forecast.machines_intro')} actions={actions}>
+                            <MachineTable rows={sorted} onOpen={setOpen} />
+                        </Section>
+                    )}
+            </QueryState>
 
             <Dialog open={!!open} onOpenChange={o => { if (!o) setOpen(null); }}>
                 {open && (
                     <DialogContent className="max-w-3xl">
                         <DialogHeader>
                             <DialogTitle>{open.name}</DialogTitle>
-                            <DialogDescription>{open.description || t('forecast.machine_members', { count: open.members.length })}</DialogDescription>
+                            {open.description
+                                ? <DialogDescription>{open.description}</DialogDescription>
+                                : <DialogDescription className="sr-only">{t('forecast.machine_members', { count: open.members.length })}</DialogDescription>}
                         </DialogHeader>
                         <MachineDetail asset={open} />
                         <CustomFieldsCard entity="machine" id={open.id} onSaved={() => void refresh()} />
                         {isAdmin() && (
-                            <DialogFooter>
-                                <Button variant="ghost" className="gap-1.5 text-destructive" onClick={async () => {
-                                    if (!(await confirmAction({ title: t('forecast.machine_delete_q', { name: open.name }), destructive: true }))) return;
+                            <DialogFooter className="sm:justify-between">
+                                <Button variant="ghost" className="text-destructive" onClick={async () => {
+                                    if (!(await confirmAction({ title: t('forecast.machine_delete_q', { name: open.name }), description: t('forecast.machine_delete_desc'), confirmLabel: t('forecast.machine_delete'), destructive: true }))) return;
                                     try { await assetsApi.remove(open.id); setOpen(null); await refresh(); } catch (e) { showApiError(e, t('forecast.failed')); }
-                                }}><Trash2 className="size-4" /> {t('forecast.machine_delete')}</Button>
-                                <Button className="gap-1.5" onClick={() => { setEditing(open); setOpen(null); }}>
-                                    <Pencil className="size-4" /> {t('forecast.machine_edit')}
-                                </Button>
+                                }}>{t('forecast.machine_delete')}</Button>
+                                <Button onClick={() => { setEditing(open); setOpen(null); }}>{t('forecast.machine_edit')}</Button>
                             </DialogFooter>
                         )}
                     </DialogContent>
@@ -115,65 +113,94 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
 
             <Dialog open={!!editing} onOpenChange={o => { if (!o) setEditing(null); }}>
                 {editing && (
-                    <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+                    <DialogContent className="max-w-2xl">
                         <MachineForm key={editing === 'new' ? 'new' : editing.id} asset={editing === 'new' ? null : editing} tags={tags}
                             lines={[...new Set((assets ?? []).map(a => a.line ?? '').filter(Boolean))].sort()}
+                            onCancel={() => setEditing(null)}
                             onDone={async () => { setEditing(null); await refresh(); }} />
                     </DialogContent>
                 )}
             </Dialog>
-        </div>
+        </>
     );
 }
 
-function HealthBar({ score, level }: { score: number | null; level: Asset['health']['level'] }) {
-    const tone = HEALTH_TONE[level];
-    return (
-        <div className="space-y-1">
-            <div className="h-2 overflow-hidden rounded-full bg-muted">
-                <div className={`h-full ${tone.bar}`} style={{ width: `${score ?? 0}%` }} />
-            </div>
-        </div>
-    );
-}
+const LEVEL_TEXT: Record<Asset['health']['level'], string> = {
+    good: '', watch: 'text-status-warning', critical: 'text-status-critical', unknown: 'text-muted-foreground',
+};
 
-function MachineCard({ asset, onOpen }: { asset: Asset; onOpen: () => void }) {
+function IssueText({ issue }: { issue: AssetIssue }) {
     const { t } = useTranslation();
-    const h = asset.health;
-    const tone = HEALTH_TONE[h.level];
     return (
-        <button type="button" onClick={onOpen}
-            className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted/40">
-            <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <div className="truncate font-medium">{asset.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                        {t('forecast.machine_members', { count: h.members })} · {t('forecast.machine_known', { known: h.known })}
-                    </div>
-                </div>
-                <div className="text-right">
-                    <div className={`text-2xl font-semibold tabular-nums ${tone.text}`}>{h.score ?? '—'}</div>
-                    <div className={`text-xs ${tone.text}`}>{t(`forecast.health_${h.level}`)}</div>
-                </div>
-            </div>
-            <HealthBar score={h.score} level={h.level} />
-            {h.issues.length > 0 ? (
-                <ul className="space-y-1 text-xs">
-                    {h.issues.slice(0, 2).map((i, k) => (
-                        <li key={k} className="truncate">
-                            <span className="font-medium">{i.alias}</span>{' — '}
-                            {i.kind === 'risk' && i.risk
-                                ? `${t(`forecast.limit_${i.risk.type}`)} · ${t(`forecast.risk_${i.risk.likelihood}`).toLowerCase()}`
-                                : t('forecast.issue_anomaly', { outside: i.outside, checked: i.checked })}
-                        </li>
-                    ))}
-                    {h.issues.length > 2 && <li className="text-muted-foreground">{t('forecast.issues_more', { count: h.issues.length - 2 })}</li>}
-                </ul>
-            ) : <p className="text-xs text-muted-foreground">{h.known > 0 ? t('forecast.machine_no_issues') : t('forecast.machine_unknown')}</p>}
-            {asset.state_alias && (
-                <Badge variant="muted" className="w-fit gap-1"><Cog className="size-3" />{t('forecast.machine_state', { alias: asset.state_alias })}</Badge>
-            )}
-        </button>
+        <>
+            <span className="font-medium">{issue.alias}</span>{': '}
+            {issue.kind === 'risk' && issue.risk
+                ? `${t(`forecast.limit_${issue.risk.type}`).toLowerCase()}, ${t(`forecast.risk_${issue.risk.likelihood}`).toLowerCase()}`
+                : t('forecast.issue_anomaly', { outside: issue.outside, checked: issue.checked })}
+        </>
+    );
+}
+
+function Problems({ asset }: { asset: Asset }) {
+    const { t } = useTranslation();
+    const { issues, known } = asset.health;
+    if (issues.length === 0) return <span className="text-muted-foreground">{known > 0 ? t('forecast.machine_no_issues') : t('forecast.machine_unknown')}</span>;
+    return (
+        <>
+            <IssueText issue={issues[0]} />
+            {issues.length > 1 && <span className="block text-xs text-muted-foreground">{t('forecast.issues_more', { count: issues.length - 1 })}</span>}
+        </>
+    );
+}
+
+function MachineTable({ rows, onOpen }: { rows: Asset[]; onOpen: (a: Asset) => void }) {
+    const { t } = useTranslation();
+    const facts = (a: Asset) => `${t('forecast.machine_members', { count: a.health.members })}, ${t('forecast.machine_known', { known: a.health.known })}`;
+    return (
+        <>
+            <ul className="divide-y rounded-lg border bg-card sm:hidden">
+                {rows.map(a => (
+                    <li key={a.id}>
+                        <button type="button" onClick={() => onOpen(a)} className="grid w-full gap-2 px-4 py-3 text-left text-sm active:bg-muted/60">
+                            <span className="flex items-baseline justify-between gap-3">
+                                <span className="min-w-0 break-words text-base font-medium">{a.name}</span>
+                                <span className={cn('text-xl font-semibold', LEVEL_TEXT[a.health.level])}>{a.health.score ?? '–'}</span>
+                            </span>
+                            <RangeBar value={a.health.score} tone={HEALTH_TONE[a.health.level]} />
+                            <span><Problems asset={a} /></span>
+                            <span className="text-xs text-muted-foreground">{facts(a)}</span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            <Card className="overflow-hidden max-sm:hidden">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>{t('forecast.col_machine')}</TableHead>
+                            <TableHead className="text-right"><span className="inline-flex items-center gap-1">{t('forecast.col_health')}<InfoTip className="-my-2">{t('forecast.health_hint')}</InfoTip></span></TableHead>
+                            <TableHead className="w-[18%]" aria-hidden />
+                            <TableHead>{t('forecast.col_problem')}</TableHead>
+                            <TableHead>{t('forecast.machine_state_field')}</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {rows.map(a => (
+                            <TableRow key={a.id} className="cursor-pointer" onClick={() => onOpen(a)}>
+                                <TableCell>
+                                    <button type="button" className="text-left font-medium hover:underline" onClick={e => { e.stopPropagation(); onOpen(a); }}>{a.name}</button>
+                                    <div className="text-xs text-muted-foreground">{facts(a)}</div>
+                                </TableCell>
+                                <TableCell className={cn('text-right text-lg font-semibold', LEVEL_TEXT[a.health.level])}>{a.health.score ?? '–'}</TableCell>
+                                <TableCell><RangeBar value={a.health.score} tone={HEALTH_TONE[a.health.level]} /></TableCell>
+                                <TableCell><Problems asset={a} /></TableCell>
+                                <TableCell className="text-muted-foreground">{a.state_alias || '–'}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </Card>
+        </>
     );
 }
 
@@ -181,45 +208,42 @@ function MachineDetail({ asset }: { asset: Asset }) {
     const { t } = useTranslation();
     const h = asset.health;
     return (
-        <div className="space-y-4">
-            <div className="flex items-center gap-4 rounded-lg border bg-card p-4">
-                <div className={`text-4xl font-semibold tabular-nums ${HEALTH_TONE[h.level].text}`}>{h.score ?? '—'}</div>
-                <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className={`text-sm font-medium ${HEALTH_TONE[h.level].text}`}>{t(`forecast.health_${h.level}`)}</div>
-                    <HealthBar score={h.score} level={h.level} />
-                    <p className="text-xs text-muted-foreground">{t('forecast.health_hint')}</p>
+        <div className="space-y-6">
+            <div className="grid items-center gap-x-6 gap-y-2 rounded-lg border px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+                <div>
+                    <div className="flex items-center gap-1 text-sm text-muted-foreground">{t('forecast.col_health')}<InfoTip className="-my-2">{t('forecast.health_hint')}</InfoTip></div>
+                    <div className={cn('flex items-baseline gap-2 text-3xl font-semibold', LEVEL_TEXT[h.level])}>
+                        {h.score ?? '–'}<span className="text-sm font-medium">{t(`forecast.health_${h.level}`)}</span>
+                    </div>
                 </div>
+                <RangeBar value={h.score} tone={HEALTH_TONE[h.level]} className="h-3" />
             </div>
-            {asset.state_alias && <p className="text-sm text-muted-foreground">{t('forecast.machine_state_hint', { alias: asset.state_alias })}</p>}
-            <div className="rounded-lg border bg-card">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>{t('forecast.col_tag')}</TableHead>
-                            <TableHead>{t('forecast.col_status')}</TableHead>
-                            <TableHead>{t('forecast.col_risk')}</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {asset.members.map(m => (
-                            <TableRow key={m.tag_id}>
-                                <TableCell>
-                                    <div className="font-medium">{m.alias}</div>
-                                    <div className="text-xs text-muted-foreground">{m.gateway_name}</div>
-                                </TableCell>
-                                <TableCell><Badge variant={FORECAST_STATUS_VARIANT[m.status]}>{t(`forecast.status_${m.status}`)}</Badge></TableCell>
-                                <TableCell>
-                                    {(m.risks ?? []).length > 0
-                                        ? <ForecastRiskList risks={m.risks ?? []} unit={m.unit} compact />
-                                        : (m.anomaly?.outside ?? 0) > 0
-                                            ? <Badge variant="warning">{t('forecast.anomaly_badge')}</Badge>
-                                            : <span className="text-muted-foreground">—</span>}
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-            </div>
+            <DetailList columns={2}>
+                <DetailItem label={t('forecast.machine_line')}>{asset.line}</DetailItem>
+                <DetailItem label={t('forecast.machine_state_field')}>
+                    {asset.state_alias && <span className="inline-flex items-center gap-1">{asset.state_alias}<InfoTip className="-my-2">{t('forecast.machine_state_hint', { alias: asset.state_alias })}</InfoTip></span>}
+                </DetailItem>
+            </DetailList>
+            <section className="space-y-2">
+                <h3 className="text-sm font-semibold">{t('forecast.machine_parts')}</h3>
+                <ul className="divide-y rounded-lg border">
+                    {asset.members.map(m => (
+                        <li key={m.tag_id} className="grid gap-x-6 gap-y-1 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] sm:items-center">
+                            <div className="min-w-0">
+                                <div className="break-words font-medium">{m.alias}</div>
+                                <div className="text-xs text-muted-foreground">{gatewayText(m.gateway_name)}</div>
+                            </div>
+                            <div className="min-w-0">
+                                {(m.risks ?? []).length > 0
+                                    ? <ForecastRiskList risks={m.risks ?? []} unit={m.unit} compact />
+                                    : (m.anomaly?.outside ?? 0) > 0
+                                        ? <StatusBadge tone="warning">{t('forecast.anomaly_badge')}</StatusBadge>
+                                        : <span className="text-muted-foreground">{m.status === 'ok' ? t('forecast.machine_no_issues') : t(`forecast.no_forecast_${m.status}`)}</span>}
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            </section>
         </div>
     );
 }
@@ -228,8 +252,8 @@ function MachineDetail({ asset }: { asset: Asset }) {
 // (the Edifici/BMS pack off): the usual words. Any other can be typed.
 const COMMON_TYPES = ['press', 'robot', 'cnc', 'conveyor', 'pump', 'compressor', 'oven', 'packaging', 'ahu', 'boiler', 'chiller', 'meter'];
 
-function MachineForm({ asset, tags, lines, onDone }: {
-    asset: Asset | null; tags: ForecastOverviewTag[]; lines: string[]; onDone: () => Promise<void>;
+function MachineForm({ asset, tags, lines, onDone, onCancel }: {
+    asset: Asset | null; tags: ForecastOverviewTag[]; lines: string[]; onDone: () => Promise<void>; onCancel: () => void;
 }) {
     const { t, i18n } = useTranslation();
     // Where the machine is in the plant: an area of the organization, or
@@ -249,8 +273,8 @@ function MachineForm({ asset, tags, lines, onDone }: {
     const typeOptions = useMemo(() => {
         const fromTemplates = (templates ?? []).map(tp => ({ value: tp.id, label: i18n.language.startsWith('it') ? tp.name : tp.name_en }));
         const seen = new Set(fromTemplates.map(o => o.value));
-        return [...fromTemplates, ...COMMON_TYPES.filter(v => !seen.has(v)).map(v => ({ value: v, label: v }))];
-    }, [templates, i18n.language]);
+        return [...fromTemplates, ...COMMON_TYPES.filter(v => !seen.has(v)).map(v => ({ value: v, label: t(`forecast.type_${v}`) }))];
+    }, [templates, i18n.language, t]);
     const [name, setName] = useState(asset?.name ?? '');
     const [description, setDescription] = useState(asset?.description ?? '');
     const [line, setLine] = useState(asset?.line ?? '');
@@ -295,84 +319,79 @@ function MachineForm({ asset, tags, lines, onDone }: {
                 <DialogTitle>{asset ? t('forecast.machine_edit_title') : t('forecast.machines_new')}</DialogTitle>
                 <DialogDescription>{t('forecast.machine_form_hint')}</DialogDescription>
             </DialogHeader>
-            <div className="space-y-4">
+            <div className="space-y-6">
                 <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="m-name">{t('common.name')}</Label>
+                    <Field label={t('common.name')} htmlFor="m-name">
                         <Input id="m-name" value={name} onChange={e => setName(e.target.value)} maxLength={120} />
-                    </div>
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="m-state">{t('forecast.machine_state_field')}</Label>
-                        <Select value={stateTag} onValueChange={setStateTag}>
-                            <SelectTrigger id="m-state"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value={NONE}>{t('forecast.machine_state_none')}</SelectItem>
-                                {bools.map(tg => <SelectItem key={tg.tag_id} value={String(tg.tag_id)}>{tg.alias} · {tg.gateway_name}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-                    </div>
+                    </Field>
+                    <Field label={t('forecast.machine_description')} htmlFor="m-desc" optional>
+                        <Input id="m-desc" value={description} onChange={e => setDescription(e.target.value)} />
+                    </Field>
                 </div>
-                <div className="grid gap-1.5">
-                    <Label htmlFor="m-desc">{t('forecast.machine_description')}</Label>
-                    <Input id="m-desc" value={description} onChange={e => setDescription(e.target.value)} />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-3">
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="m-area">{t('forecast.machine_area')}</Label>
-                        <Select value={areaId} onValueChange={setAreaId}>
-                            <SelectTrigger id="m-area"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                {!asset?.area_id && <SelectItem value={NONE}>{t('forecast.machine_area_auto')}</SelectItem>}
-                                {(areas ?? []).map(a => (
-                                    <SelectItem key={a.id} value={String(a.id)}>
-                                        {siteName(a.site_id) ? `${siteName(a.site_id)} / ${a.name}` : a.name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+
+                <section className="space-y-3">
+                    <h3 className="flex items-center gap-1 text-sm font-semibold">{t('forecast.machine_place')}<InfoTip className="-my-2">{t('forecast.machine_place_hint')}</InfoTip></h3>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                        <Field label={t('forecast.machine_area')} htmlFor="m-area">
+                            <Select value={areaId} onValueChange={setAreaId}>
+                                <SelectTrigger id="m-area"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    {!asset?.area_id && <SelectItem value={NONE}>{t('forecast.machine_area_auto')}</SelectItem>}
+                                    {(areas ?? []).map(a => (
+                                        <SelectItem key={a.id} value={String(a.id)}>
+                                            {siteName(a.site_id) ? `${siteName(a.site_id)} / ${a.name}` : a.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </Field>
+                        <Field label={t('forecast.machine_line')} htmlFor="m-line" optional>
+                            <Input id="m-line" list="m-line-options" value={line} onChange={e => setLine(e.target.value)} maxLength={120} />
+                            <datalist id="m-line-options">
+                                {lines.map(l => <option key={l} value={l} />)}
+                            </datalist>
+                        </Field>
+                        <Field label={t('forecast.machine_type')} htmlFor="m-type" optional>
+                            <Input id="m-type" list="m-type-options" value={equipmentType} onChange={e => setEquipmentType(e.target.value)} maxLength={120} placeholder={t('forecast.machine_type_hint')} />
+                            <datalist id="m-type-options">
+                                {typeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </datalist>
+                        </Field>
                     </div>
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="m-line">{t('forecast.machine_line')}</Label>
-                        <Input id="m-line" list="m-line-options" value={line} onChange={e => setLine(e.target.value)} maxLength={120} placeholder={t('forecast.machine_line_hint')} />
-                        <datalist id="m-line-options">
-                            {lines.map(l => <option key={l} value={l} />)}
-                        </datalist>
-                    </div>
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="m-type">{t('forecast.machine_type')}</Label>
-                        <Input id="m-type" list="m-type-options" value={equipmentType} onChange={e => setEquipmentType(e.target.value)} maxLength={120} placeholder={t('forecast.machine_type_hint')} />
-                        <datalist id="m-type-options">
-                            {typeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                        </datalist>
-                    </div>
-                </div>
-                <p className="text-xs text-muted-foreground">{t('forecast.machine_place_hint')}</p>
-                <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                        <Label>{t('forecast.machine_tags', { count: members.size })}</Label>
-                    </div>
-                    <div className="relative">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                        <Input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('forecast.search')} className="pl-9" />
-                    </div>
-                    <ul className="max-h-64 space-y-1 overflow-y-auto rounded-md border p-2">
+                </section>
+
+                <section className="space-y-3">
+                    <h3 className="text-sm font-semibold">{t('forecast.machine_tags', { count: members.size })}</h3>
+                    <SearchInput value={query} onValueChange={setQuery} placeholder={t('forecast.search')} aria-label={t('forecast.search')} className="sm:w-full" />
+                    <ul className="max-h-64 divide-y overflow-y-auto rounded-md border">
+                        {shown.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{t('forecast.empty_filtered')}</li>}
                         {shown.map(tg => (
                             <li key={tg.tag_id}>
-                                <label className="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 text-sm hover:bg-muted/50">
+                                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted/50">
                                     <Checkbox checked={members.has(tg.tag_id)} onCheckedChange={v => toggle(tg.tag_id, v === true)} />
                                     <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
                                         <span className="block truncate sm:flex-1">{tg.alias}</span>
-                                        <span className="block truncate text-xs text-muted-foreground sm:max-w-[45%]">{tg.gateway_name}</span>
+                                        <span className="block truncate text-xs text-muted-foreground sm:max-w-[45%]">{gatewayText(tg.gateway_name)}</span>
                                     </span>
                                 </label>
                             </li>
                         ))}
                     </ul>
-                </div>
+                    <Field label={t('forecast.machine_state_field')} htmlFor="m-state" hint={t('forecast.machine_state_help')} className="sm:max-w-sm">
+                        <Select value={stateTag} onValueChange={setStateTag}>
+                            <SelectTrigger id="m-state"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={NONE}>{t('forecast.machine_state_none')}</SelectItem>
+                                {bools.map(tg => <SelectItem key={tg.tag_id} value={String(tg.tag_id)}>{tg.alias} ({gatewayText(tg.gateway_name)})</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                </section>
                 {cf.has && <div className="border-t pt-4"><CustomFieldsForm {...cf.formProps} idPrefix="machine-cf" /></div>}
             </div>
             <DialogFooter>
-                <Button onClick={() => void save()} disabled={busy || !name.trim()}>{t('forecast.save')}</Button>
+                <Button variant="outline" onClick={onCancel}>{t('common.cancel')}</Button>
+                <Button onClick={() => void save()} disabled={busy || !name.trim()}>{t('forecast.machine_save')}</Button>
             </DialogFooter>
         </>
     );

@@ -7,7 +7,10 @@ import { operationActions, type OperationAction, type OperationStatus } from '@/
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { BIG } from '@/components/mes/WorkPanel';
+import { MAIN_ACTION } from '@/lib/mesFormat';
 import type { StatusTone } from '@/lib/status';
+import { cn } from '@/lib/utils';
 
 const TONES: Record<OperationStatus, StatusTone> = {
     pending: 'neutral',
@@ -19,7 +22,7 @@ const TONES: Record<OperationStatus, StatusTone> = {
 
 export function OperationStatusBadge({ status }: { status: OperationStatus }) {
     const { t } = useTranslation();
-    return <StatusBadge tone={TONES[status]} pulse={status === 'running'}>{t(`mesRouting.status.${status}`)}</StatusBadge>;
+    return <StatusBadge tone={TONES[status]}>{t(`mesRouting.status.${status}`)}</StatusBadge>;
 }
 
 /** The buttons of an operation's next actions. Completing asks first: the
@@ -29,16 +32,17 @@ export function OperationActions({ status, last, name, busy, size = 'sm', onActi
     last: boolean;
     name: string;
     busy?: boolean;
+    /** 'lg' at the machine, 'sm' in a table row. */
     size?: 'sm' | 'lg';
     onAction: (a: OperationAction) => void;
 }) {
     const { t } = useTranslation();
     const [confirming, setConfirming] = useState(false);
-    const big = size === 'lg' ? 'h-14 min-w-32 text-lg' : '';
+    const lg = size === 'lg';
     return (
-        <div className="flex flex-wrap gap-2">
+        <div className={cn('flex gap-2', lg ? 'gap-3 max-sm:grid max-sm:w-full max-sm:auto-cols-fr max-sm:grid-flow-col' : 'justify-end')}>
             {operationActions(status).map((a) => (
-                <Button key={a} size={size} className={big} variant={a === 'complete' || a === 'start' ? 'default' : 'outline'} disabled={busy}
+                <Button key={a} size={size} className={lg ? BIG : undefined} variant={lg && a === MAIN_ACTION[status as 'ready'] ? 'default' : 'outline'} disabled={busy}
                     onClick={() => (a === 'complete' ? setConfirming(true) : onAction(a))}>
                     {t(`mesRouting.action.${a}`)}
                 </Button>

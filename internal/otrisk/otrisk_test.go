@@ -98,6 +98,12 @@ func TestHeatMapAndSuggest(t *testing.T) {
 	if s[0].Suggested != 3 || s[0].Status != "raise" || s[0].Driver != "R-001 R-001" || len(s[0].Explanation) != 2 {
 		t.Errorf("zone 1: %+v", s[0])
 	}
+	if got := s[0].Explanation[0]; got != "R-001 R-001: rischio iniziale 4 × 5 = 20 (critico), attaccante SL 2, quindi SL-T 3" {
+		t.Errorf("why, in Italian: %q", got)
+	}
+	if got := Suggest(&sc, zones, rs, "en")[0].Explanation[0]; got != "R-001 R-001: inherent risk 4 × 5 = 20 (critical), attacker SL 2, so SL-T 3" {
+		t.Errorf("why, in English: %q", got)
+	}
 	if s[1].Suggested != 1 || s[1].Status != "above" || s[2].Status != "no_risks" {
 		t.Errorf("zones 2-3: %+v %+v", s[1], s[2])
 	}

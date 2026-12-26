@@ -37,6 +37,19 @@ var RuleNames = map[int]string{
 	8: "eight points in a row beyond 1 sigma on either side",
 }
 
+// RuleNamesIt are the same names in Italian, the language of the messages
+// the server writes itself (alarms, nonconformities).
+var RuleNamesIt = map[int]string{
+	1: "un punto oltre i limiti di controllo",
+	2: "troppi punti di fila dalla stessa parte della media",
+	3: "sei punti di fila sempre in salita o in discesa",
+	4: "quattordici punti di fila che salgono e scendono alternati",
+	5: "due punti su tre lontani dalla media, dalla stessa parte",
+	6: "quattro punti su cinque spostati dalla stessa parte",
+	7: "quindici punti di fila troppo vicini alla media",
+	8: "otto punti di fila lontani dalla media, da una parte o dall'altra",
+}
+
 // AllRules are the eight Nelson rules.
 var AllRules = []int{1, 2, 3, 4, 5, 6, 7, 8}
 

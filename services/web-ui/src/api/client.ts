@@ -2,6 +2,7 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { requestSignature, withSignature, RETRY_CODES, type SignatureRequirement } from '@/lib/signature';
+import { markNotSigned, refusalMessage } from '@/lib/api-error-handler';
 
 // Extend InternalAxiosRequestConfig to include metadata
 interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
@@ -83,13 +84,17 @@ api.interceptors.response.use(
             if (input) {
                 return api.request({ ...original, data: withSignature(original.data, input) });
             }
+            markNotSigned(error);
+            return Promise.reject(error);
         } else if (original?.signatureRequirement && data?.code && RETRY_CODES.has(data.code) && (original.signatureTries ?? 0) < 5) {
             original.signatureTries = (original.signatureTries ?? 0) + 1;
             const req = { ...original.signatureRequirement, mfa: original.signatureRequirement.mfa || data.code === 'signature_mfa_required' };
-            const input = await requestSignature(req, data.error);
+            const input = await requestSignature(req, refusalMessage(data, error.response?.status ?? 0));
             if (input) {
                 return api.request({ ...original, data: withSignature(original.data, input) });
             }
+            markNotSigned(error);
+            return Promise.reject(error);
         }
 
         // Enhanced error logging with context

@@ -3,7 +3,7 @@
  * language, short. A time that is not a finite number reads as an em dash.
  */
 export function timeAgo(ms: number | null | undefined, lang: string, now = Date.now()): string {
-    if (ms == null || !Number.isFinite(ms)) return '—';
+    if (ms == null || !Number.isFinite(ms)) return '–';
     const s = (ms - now) / 1000;
     const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' });
     const a = Math.abs(s);

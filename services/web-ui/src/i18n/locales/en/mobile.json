@@ -18,10 +18,10 @@
       "hide_password": "Hide password"
     },
     "alarm": {
-      "back": "Alarms",
+      "back": "Go to the alarms",
       "not_found": "Alarm not found",
       "not_found_desc": "It may have been deleted, or it belongs to another organization.",
-      "value": "Value",
+      "value": "Value when it came up",
       "raised": "Raised",
       "cleared": "Cleared",
       "where": "Where",
@@ -31,7 +31,9 @@
       "comment_label": "Comment (optional)",
       "comment_placeholder": "What you found or did",
       "ack_named": "Acknowledge {{name}}",
-      "comment_label_required": "Comment (required)"
+      "comment_label_required": "Comment (required)",
+      "type": "Condition",
+      "still_to_ack": "It cleared by itself and still needs acknowledging."
     },
     "home": {
       "title": "Plant at a glance",
@@ -54,27 +56,31 @@
       "machine_alarms_other": "{{count}} alarms",
       "gateways": "Gateways",
       "gateways_ok": "All online",
-      "gateways_offline_one": "{{count}} offline",
-      "gateways_offline_other": "{{count}} offline",
+      "gateways_offline_one": "{{count}} not responding",
+      "gateways_offline_other": "{{count}} not responding",
       "gw_online": "Online",
-      "gw_offline": "Offline",
+      "gw_offline": "Not responding",
       "gw_disabled": "Disabled",
-      "no_gateways": "No gateway in this organization."
+      "no_gateways": "No gateway in this organization.",
+      "alarms_failed": "The alarms could not be loaded."
     },
     "favorites": {
       "title": "Favorites",
-      "subtitle": "The tags and machines on your mobile home, in this order.",
+      "subtitle": "The tags and machines you see first on your phone, in this order.",
       "add_tag": "Add a tag",
       "search_placeholder": "Search a tag by name or address",
       "no_match": "No tag found.",
-      "machines_hint": "Machines: open the plant explorer and tap the star",
       "add": "Add to favorites",
       "remove": "Remove from favorites",
       "remove_named": "Remove {{name}} from favorites",
       "move_up": "Move {{name}} up",
       "move_down": "Move {{name}} down",
       "added": "Added to favorites",
-      "save_failed": "Could not update the favorites"
+      "save_failed": "Could not update the favorites",
+      "machines_text": "To add a machine, tap its star",
+      "machines_link": "in the plant explorer",
+      "empty_desc": "Search a tag above, or star a machine in the plant explorer.",
+      "load_failed": "Your favorites were not loaded"
     },
     "push": {
       "title": "Push notifications",
@@ -116,10 +122,9 @@
       "devices": "My devices",
       "no_devices": "No device receives notifications.",
       "unnamed": "Device",
-      "this_one": "this one",
-      "last_ok": "last delivered {{ago}}",
-      "last_error": "error: {{error}}",
-      "never": "nothing delivered yet",
+      "last_ok": "Last delivered {{ago}}",
+      "last_error": "Error: {{error}}",
+      "never": "Nothing delivered yet",
       "remove_named": "Remove {{name}}"
     }
   }

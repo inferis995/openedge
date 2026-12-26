@@ -65,7 +65,7 @@ func (p *pdfWriter) diagram(d *Diagram) {
 		b.H *= scale
 		pos[b.ID] = b
 	}
-	red := [3]uint8{220, 38, 38}
+	red := [3]uint8{182, 30, 22}
 	for _, id := range orderBoxes(d.Boxes) {
 		b := pos[id]
 		p.pdf.SetLineWidth(1)
@@ -77,7 +77,7 @@ func (p *pdfWriter) diagram(d *Diagram) {
 		if b.Fill != nil {
 			p.pdf.SetFillColor(b.Fill[0], b.Fill[1], b.Fill[2])
 		} else {
-			p.pdf.SetFillColor(250, 250, 250)
+			p.pdf.SetFillColor(band[0], band[1], band[2])
 		}
 		p.pdf.RectFromUpperLeftWithStyle(b.X, b.Y, b.W, b.H, "FD")
 		p.font(true, 9)
@@ -113,7 +113,7 @@ func (p *pdfWriter) diagram(d *Diagram) {
 		// From border to border: the boxes are drawn first, the lines over them.
 		x1, y1 := edge(&a, b.X+b.W/2, b.Y+b.H/2)
 		x2, y2 := edge(&b, a.X+a.W/2, a.Y+a.H/2)
-		col := [3]uint8{82, 82, 91}
+		col := muted
 		if l.Alert {
 			col = red
 		}

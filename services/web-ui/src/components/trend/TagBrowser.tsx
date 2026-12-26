@@ -12,7 +12,7 @@ import {
     Tag as TagIcon,
     Loader2,
     AlertTriangle,
-} from 'lucide-react';
+} from '@/components/icons';
 import { OrganizationNode } from './TagTreeNode';
 import { useTrendStore } from '@/stores/useTrendStore';
 import { tagsApi } from '@/api/tags';
@@ -196,7 +196,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
             {/* Current Values Panel */}
             <div className="p-3 border-b">
                 <h2 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-2">
-                    <Clock className="w-3.5 h-3.5" />
+                    <Clock className="size-4" />
                     {tr('trend.current_values')}
                 </h2>
                 {selectedTagsInfo.length === 0 ? (
@@ -242,7 +242,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                                     </div>
                                     <div className="text-right shrink-0">
                                         {isBool && rv !== undefined ? (
-                                            <span className={`text-xs font-bold font-mono px-2 py-0.5 rounded ${
+                                            <span className={`text-xs font-semibold font-mono px-2 py-0.5 rounded ${
                                                 rv.value >= 0.5
                                                     ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
                                                     : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
@@ -250,11 +250,11 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                                                 {displayValue}
                                             </span>
                                         ) : (
-                                            <div className={`text-sm font-bold font-mono ${statusClasses.text}`}>
+                                            <div className={`text-sm font-semibold font-mono ${statusClasses.text}`}>
                                                 {displayValue}
                                             </div>
                                         )}
-                                        <div className={`text-[10px] mt-0.5 ${
+                                        <div className={`text-xs mt-0.5 ${
                                             deviceOnline === false ? 'text-destructive font-medium' : 'text-muted-foreground'
                                         }`}>
                                             {rv ? (
@@ -280,7 +280,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                         {tr('trend.tag_browser')}
                     </h2>
                     <div className="relative">
-                        <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                        <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
                         <Input
                             placeholder={tr('trend.search_tags')}
                             value={searchQuery}
@@ -296,7 +296,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                         <TabsTrigger value="favorites" className="text-xs">
                             {tr('trend.tab_favorites')}
                             {favoriteTagIds.length > 0 && (
-                                <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">
+                                <Badge variant="secondary" className="ml-1 h-4 px-1 text-xs">
                                     {favoriteTagIds.length}
                                 </Badge>
                             )}
@@ -307,7 +307,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                         <ScrollArea className="h-full">
                             {isLoading ? (
                                 <div className="flex items-center justify-center py-8">
-                                    <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                                    <Loader2 className="size-5 animate-spin text-muted-foreground" />
                                 </div>
                             ) : hierarchy ? (
                                 <div className="p-2">
@@ -337,7 +337,7 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                                 <div className="text-center py-8 text-muted-foreground text-xs">
                                     <Star className="w-9 sm:w-6 h-9 sm:h-6 mx-auto mb-2 text-muted" />
                                     <p>{tr('trend.no_favorites')}</p>
-                                    <p className="text-[10px] mt-1">{tr('trend.no_favorites_hint')}</p>
+                                    <p className="text-xs mt-1">{tr('trend.no_favorites_hint')}</p>
                                 </div>
                             ) : (
                                 <div className="p-2 space-y-0.5">
@@ -351,14 +351,14 @@ export const TagBrowser: React.FC<TagBrowserProps> = ({
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <TagIcon className="w-3 h-3 text-muted-foreground" />
                                                 <span className="text-xs text-foreground break-words">{tag.alias || tag.code}</span>
-                                                <Badge variant="secondary" className="text-[10px] h-4">
+                                                <Badge variant="secondary" className="text-xs h-4">
                                                     {tag.data_type}
                                                 </Badge>
                                             </div>
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-5 w-5"
+                                                className="size-5"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     toggleFavoriteTag(tag.id);

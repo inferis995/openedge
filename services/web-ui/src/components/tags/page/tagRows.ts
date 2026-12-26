@@ -20,11 +20,11 @@ export type TagSortField = 'alias' | 'code' | 'data_type' | 'sort_order';
 
 /**
  * The value as the plant shows it: the tag's decimals when it is scaled,
- * whole numbers for integers, booleans as words.
+ * whole numbers for integers, booleans as On and Off.
  */
 export function formatTagValue(t: Tag, cv?: CurrentValue): string {
-    if (!cv || cv.value === null || cv.value === undefined) return '—';
-    if (typeof cv.value === 'boolean') return cv.value ? 'TRUE' : 'FALSE';
+    if (!cv || cv.value === null || cv.value === undefined) return '–';
+    if (typeof cv.value === 'boolean') return cv.value ? 'On' : 'Off';
     if (typeof cv.value !== 'number') return String(cv.value);
     if (t.data_type === 'DINT' || t.data_type === 'INT') return Math.round(cv.value).toLocaleString(i18n.language);
     // The tag's decimals, always all of them: 2,20 under 2,15, not 2,2.

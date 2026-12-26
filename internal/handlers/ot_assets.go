@@ -439,7 +439,7 @@ func (h *OTAssetsHandler) Options(c *gin.Context) {
 		"sites":       read(`SELECT id, name, 0, '' FROM sites WHERE org_id = $1 ORDER BY name`),
 		"areas":       read(`SELECT a.id, a.name, a.site_id, '' FROM areas a JOIN sites s ON s.id = a.site_id WHERE s.org_id = $1 ORDER BY a.name`),
 		"gateways":    read(`SELECT g.id, g.name, a.id, g.driver_type FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id WHERE s.org_id = $1 ORDER BY g.name`),
-		"cmms_assets": read(`SELECT id, code || ' · ' || name, 0, kind FROM cmms_assets WHERE org_id = $1 ORDER BY code`),
+		"cmms_assets": read(`SELECT id, code || ', ' || name, 0, kind FROM cmms_assets WHERE org_id = $1 ORDER BY code`),
 		"machines":    read(`SELECT id, name, 0, '' FROM assets WHERE org_id = $1 ORDER BY name`),
 		"zones":       read(`SELECT id, name, sl_target, '' FROM ot_zones WHERE org_id = $1 ORDER BY name`),
 		"people":      people,

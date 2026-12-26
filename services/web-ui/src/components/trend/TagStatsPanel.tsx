@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { TagStats } from '@/api/history';
 import { TrendDataPoint } from '@/types/trend';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 interface TagStatsPanelProps {
@@ -85,7 +85,7 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
     if (isLoading) {
         return (
             <div className="bg-card rounded-lg border border-border h-[160px] flex items-center justify-center">
-                <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
+                <Loader2 className="size-4 text-muted-foreground animate-spin" />
             </div>
         );
     }
@@ -108,7 +108,7 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
         : 50;
 
     return (
-        <div className="bg-card rounded-lg border border-border overflow-hidden shadow-xs hover:border-primary/40 transition-colors">
+        <div className="bg-card rounded-lg border border-border overflow-hidden hover:border-primary/40 transition-colors">
             {/* Header */}
             <div className="flex items-center gap-2 px-2.5 pt-2 pb-0.5">
                 <div
@@ -119,11 +119,11 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
                     {tagName}
                 </span>
                 {isBool && (
-                    <span className="text-[11px] font-medium text-blue-400 bg-blue-500/10 px-1 rounded">
+                    <span className="text-xs font-medium text-blue-400 bg-blue-500/10 px-1 rounded">
                         BOOL
                     </span>
                 )}
-                <span className="text-[10px] text-muted-foreground tabular-nums">
+                <span className="text-xs text-muted-foreground tabular-nums">
                     {t('trend.samples', { count: stats.sample_count, value: stats.sample_count >= 1000
                         ? `${(stats.sample_count / 1000).toFixed(1)}k`
                         : stats.sample_count })}
@@ -141,7 +141,7 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
                 </div>
             ) : (
                 <div style={{ height: 58 }} className="flex items-center justify-center">
-                    <span className="text-[10px] text-muted-foreground italic">{t('trend.no_chart_data')}</span>
+                    <span className="text-xs text-muted-foreground italic">{t('trend.no_chart_data')}</span>
                 </div>
             )}
 
@@ -157,12 +157,12 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
                             ] as const).map(({ label, value, color }) => (
                                 <div key={label} className="text-center">
                                     <div
-                                        className="text-[11px] font-semibold leading-tight"
+                                        className="text-xs font-semibold leading-tight"
                                         style={{ color }}
                                     >
                                         {label}
                                     </div>
-                                    <div className="text-xs font-bold font-mono text-foreground leading-tight">
+                                    <div className="text-xs font-semibold font-mono text-foreground leading-tight">
                                         {fmt(value)}
                                     </div>
                                 </div>
@@ -183,7 +183,7 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
 
                         {stats.std_dev !== null && stats.std_dev !== undefined && (
                             <div className="mt-1 text-center">
-                                <span className="text-[9px] text-muted-foreground tabular-nums">
+                                <span className="text-xs text-muted-foreground tabular-nums">
                                     σ {fmt(stats.std_dev)}
                                 </span>
                             </div>
@@ -197,7 +197,7 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
                                 <div className="flex rounded overflow-hidden h-4 mb-1">
                                     {boolStats.onPct > 0 && (
                                         <div
-                                            className="flex items-center justify-center text-[9px] font-bold text-white"
+                                            className="flex items-center justify-center text-xs font-semibold text-white"
                                             style={{ width: `${boolStats.onPct}%`, background: '#22c55e' }}
                                         >
                                             {boolStats.onPct >= 18 ? `${boolStats.onPct.toFixed(0)}%` : ''}
@@ -205,7 +205,7 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
                                     )}
                                     {boolStats.offPct > 0 && (
                                         <div
-                                            className="flex items-center justify-center text-[9px] font-bold text-white"
+                                            className="flex items-center justify-center text-xs font-semibold text-white"
                                             style={{ width: `${boolStats.offPct}%`, background: '#ef4444' }}
                                         >
                                             {boolStats.offPct >= 18 ? `${boolStats.offPct.toFixed(0)}%` : ''}
@@ -213,17 +213,17 @@ export const TagStatsPanel: React.FC<TagStatsPanelProps> = ({
                                     )}
                                 </div>
                                 <div className="flex justify-between">
-                                    <span className="text-[10px] font-medium text-green-500 tabular-nums">
+                                    <span className="text-xs font-medium text-green-500 tabular-nums">
                                         ON {boolStats.onPct.toFixed(1)}%
                                     </span>
-                                    <span className="text-[10px] font-medium text-red-500 tabular-nums">
+                                    <span className="text-xs font-medium text-red-500 tabular-nums">
                                         OFF {boolStats.offPct.toFixed(1)}%
                                     </span>
                                 </div>
                             </>
                         ) : (
                             <div className="flex justify-between">
-                                <span className="text-[10px] text-muted-foreground">
+                                <span className="text-xs text-muted-foreground">
                                     {fmt(stats.last_value, true)}
                                 </span>
                             </div>

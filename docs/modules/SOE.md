@@ -23,7 +23,7 @@ organizzazione salvo che un amministratore globale lo spenga.
 
 - **I tag marcati `soe`**: un flag per tag (`tags.soe`), pensato per i punti
   binari e a stati (interruttori, sezionatori, scatti, protezioni, stati di
-  marcia). Lo impostano gli amministratori: **Punti SOE** nella pagina,
+  marcia). Lo impostano gli amministratori: **Punti registrati** nella pagina,
   `PUT /api/soe/tags/:id {"soe": true}`, `openedge soe flag 12`. Un tag
   analogico si può marcare, ma ogni variazione del valore diventa un evento.
 - **Gli allarmi** dell'organizzazione: comparsa, rientro e riconoscimento

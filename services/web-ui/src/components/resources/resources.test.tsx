@@ -315,7 +315,7 @@ describe('the pages', () => {
         expect(await screen.findByText('I comandi inviati non sono stati caricati')).toBeTruthy();
         expect(await screen.findByText('Le impostazioni non sono state caricate')).toBeTruthy();
         // Not 0: how many failed is not known.
-        expect(screen.getByText('Comandi non riusciti').closest('[class*="border"]')?.textContent).toContain('—');
+        expect(screen.getByText('Comandi non riusciti').closest('[class*="border"]')?.textContent).toContain('–');
     });
 
     it('let who may write tags override, and give back also what is suspended', async () => {

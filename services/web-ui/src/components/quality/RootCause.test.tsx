@@ -22,7 +22,7 @@ describe('root cause tools', () => {
         const onChange = vi.fn();
         render(<Ishikawa value={{ machine: ['Stampo usurato'] }} onChange={onChange} problem="Bave su 20 pezzi" />);
         expect(screen.getByText('Bave su 20 pezzi')).toBeTruthy();
-        expect(screen.getByText('• Stampo usurato')).toBeTruthy();
+        expect(screen.getByText('Stampo usurato')).toBeTruthy();
         const input = screen.getByLabelText('Aggiungi una causa a Metodo');
         fireEvent.change(input, { target: { value: 'Nessun piano di manutenzione' } });
         fireEvent.submit(input.closest('form') as HTMLFormElement);

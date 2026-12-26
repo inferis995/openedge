@@ -286,20 +286,7 @@ func (h *SitesHandler) Delete(c *gin.Context) {
 	}
 	defer tx.Rollback()
 
-	// 1. Delete Alarms (via tags -> gateways -> areas)
-	_, err = tx.Exec(`
-		DELETE FROM alarms WHERE tag_id IN (
-			SELECT t.id FROM tags t
-			JOIN gateways g ON t.gateway_id = g.id
-			JOIN areas a ON g.area_id = a.id
-			WHERE a.site_id = $1
-		)`, id)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related alarms"})
-		return
-	}
-
-	// 2. Delete Tags
+	// 1. Delete Tags (their alarms, rules and readings go with them)
 	_, err = tx.Exec(`
 		DELETE FROM tags WHERE gateway_id IN (
 			SELECT g.id FROM gateways g
@@ -311,7 +298,7 @@ func (h *SitesHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	// 3. Delete Gateways
+	// 2. Delete Gateways
 	_, err = tx.Exec(`
 		DELETE FROM gateways WHERE area_id IN (
 			SELECT id FROM areas WHERE site_id = $1
@@ -321,14 +308,14 @@ func (h *SitesHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	// 4. Delete Areas
+	// 3. Delete Areas
 	_, err = tx.Exec("DELETE FROM areas WHERE site_id = $1", id)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related areas"})
 		return
 	}
 
-	// 5. Delete Site
+	// 4. Delete Site
 	_, err = tx.Exec("DELETE FROM sites WHERE id = $1", id)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete site"})

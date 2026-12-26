@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { periodOf, previousPeriod, sharesTotal, statementTone } from './tenantBilling';
+import { periodOf, previousPeriod, sharesTotal, statementNote, statementTone } from './tenantBilling';
 
 describe('tenant billing helpers', () => {
     it('cuts the billing periods like the server', () => {
@@ -21,5 +21,10 @@ describe('tenant billing helpers', () => {
     it('tones a statement', () => {
         expect(statementTone({ status: 'draft', kind: 'statement', estimated: true })).toBe('warning');
         expect(statementTone({ status: 'issued', kind: 'credit_note', estimated: false })).toBe('info');
+    });
+    it('recognizes the notes of the server', () => {
+        expect(statementNote('tariff "Uffici" ends on 2026-03-31, before the period: its prices are used for the whole period')).toEqual({ key: 'tb.note_tariff_ended', a: 'Uffici', b: '31/03/2026' });
+        expect(statementNote('rule "Comuni" (water) uses meter "Generale" of electricity')).toEqual({ key: 'tb.note_other_utility', a: 'Comuni', b: 'Generale' });
+        expect(statementNote('something new')).toBeNull();
     });
 });

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ClipboardX } from 'lucide-react';
 import { qualityApi } from '@/api/qualityNc';
 import { mesOperationsApi } from '@/api/mesOperations';
 import { mesApi } from '@/api/mes';
@@ -22,16 +21,17 @@ export default function PanelNcCard({ asset }: { asset: number }) {
     const order = useQuery({ queryKey: ['mes-panel', 'order', asset], queryFn: () => mesApi.current(asset) });
     const list = ncs.data ?? [];
     return (
-        <section className="space-y-3 rounded-xl border-2 bg-card p-4" aria-labelledby="panel-nc">
+        <section className="space-y-4 rounded-lg border bg-card p-4" aria-labelledby="panel-nc">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id="panel-nc" className="flex items-center gap-2 text-lg font-semibold"><ClipboardX className="h-5 w-5" aria-hidden />{t('qnc.panel.title', { count: list.length })}</h2>
-                <Button size="lg" variant="outline" className="h-14 border-status-warning/60 text-lg" disabled={!online} onClick={() => setOpen(true)}>{t('qnc.panel.report')}</Button>
+                <h2 id="panel-nc" className="text-lg font-semibold">{t('qnc.panel.title', { count: list.length })}</h2>
+                <Button variant="outline" className="h-14 px-6 text-lg max-sm:w-full" disabled={!online} onClick={() => setOpen(true)}>{t('qnc.panel.report')}</Button>
             </div>
             {list.length > 0 && (
-                <ul className="space-y-1">
+                <ul className="divide-y border-y">
                     {list.slice(0, 5).map((n) => (
-                        <li key={n.id} className="flex items-center justify-between gap-2 text-sm">
-                            <Link className="min-w-0 truncate underline" to={`/quality/nc?nc=${n.id}`}>{n.number} · {n.title}</Link><NcStatusBadge status={n.status} />
+                        <li key={n.id} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                            <Link className="min-w-0 flex-1 basis-48 font-medium underline-offset-2 hover:underline" to={`/quality/nc?nc=${n.id}`}>{n.title}<span className="block text-sm font-normal text-muted-foreground">{n.number}</span></Link>
+                            <NcStatusBadge status={n.status} />
                         </li>
                     ))}
                 </ul>

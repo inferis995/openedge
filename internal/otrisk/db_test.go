@@ -117,10 +117,11 @@ func TestRiskLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The answer and the backups count; no sensor sees the zone.
-	if c := cm(r, otrisk.CMAssessment); !c.Effective || c.Credit != 1 || !strings.Contains(c.Reason, "A-2026-001") {
+	if c := cm(r, otrisk.CMAssessment); !c.Effective || c.Credit != 1 || !strings.Contains(c.Reason, "A-2026-001") ||
+		c.ReasonCode != "answer" || c.ReasonArgs["value"] != "yes" || c.ReasonArgs["assessment"] != "A-2026-001" {
 		t.Errorf("assessment: %+v", c)
 	}
-	if c := cm(r, otrisk.CMIDS); c.Effective {
+	if c := cm(r, otrisk.CMIDS); c.Effective || c.ReasonCode == "" {
 		t.Errorf("ids: %+v", c)
 	}
 	if r.Result.ResidualLikelihood != 2 || r.Result.ResidualImpact != 3 || r.Result.Residual != 6 || !r.Result.Tolerable || r.NeedsDecision {

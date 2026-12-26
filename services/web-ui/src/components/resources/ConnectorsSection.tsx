@@ -5,12 +5,16 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, Plus } from '@/components/icons';
 
 import { resourcesApi, type Connector, type ImportResult } from '@/api/resources';
+import { RowActions } from '@/components/table/RowActions';
 import { Section } from '@/components/verticals/kit';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { IconButton } from '@/components/ui/icon-button';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
@@ -49,15 +53,15 @@ export function ConnectorsSection() {
     return (
         <>
             <Section title={t('res.conn.title')} description={t('res.conn.help')}
-                actions={<Button size="sm" variant="outline" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('res.conn.new')}</Button>}>
+                actions={<Button size="sm" variant="outline" onClick={() => setEditing('new')}><Plus size={16} aria-hidden />{t('res.conn.new')}</Button>}>
                 <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} errorTitle={t('res.conn.load_failed')}>
-                    {list.data?.length === 0 ? <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t('res.conn.empty')}</p> : (
-                        <ul className="divide-y rounded-md border bg-card">
+                    {list.data?.length === 0 ? <Card className="p-4 text-sm text-muted-foreground">{t('res.conn.empty')}</Card> : (
+                        <ul className="divide-y rounded-lg border bg-card">
                             {(list.data ?? []).map((c) => {
                                 const run = lastRun(c.last_status);
                                 const pulls = c.kind === 'rest' && !!c.config.url;
                                 return (
-                                    <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
+                                    <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                                         <div className="min-w-0 basis-full sm:basis-52">
                                             <p className="break-words text-sm font-medium">{c.name}</p>
                                             <p className="text-xs text-muted-foreground">
@@ -77,8 +81,10 @@ export function ConnectorsSection() {
                                             {pulls && <Button size="sm" variant="outline" disabled={read.isPending} aria-label={t('res.conn.run_name', { name: c.name })} onClick={() => read.mutate({ c })}>{t('res.conn.run')}</Button>}
                                             <Button size="sm" variant="outline" disabled={read.isPending} aria-label={t('res.conn.import_name', { name: c.name })}
                                                 onClick={() => { setImporting(c); file.current?.click(); }}>{t('res.conn.import')}</Button>
-                                            <Button size="icon" variant="ghost" aria-label={`${t('common.edit')} ${c.name}`} onClick={() => setEditing(c)}><Pencil className="size-4" aria-hidden /></Button>
-                                            <Button size="icon" variant="ghost" aria-label={`${t('common.delete')} ${c.name}`} onClick={() => void askRemove(c)}><Trash2 className="size-4" aria-hidden /></Button>
+                                            <RowActions label={c.name} actions={[
+                                                { id: 'edit', label: t('common.edit'), onSelect: () => setEditing(c) },
+                                                { id: 'delete', label: t('common.delete'), onSelect: () => void askRemove(c), destructive: true, separatorBefore: true },
+                                            ]} />
                                         </div>
                                     </li>
                                 );
@@ -112,9 +118,9 @@ function ResultDialog({ result, onClose }: { result: ImportResult; onClose: () =
                     <DialogDescription>{t('res.conn.counts', { records, created, updated, unchanged, errors })}</DialogDescription>
                 </DialogHeader>
                 {unknown.length > 0 && (
-                    <p role="status" className="break-words rounded-md border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm">
-                        {t('res.conn.unknown', { codes: unknown.join(', ') })}
-                    </p>
+                    <Alert variant="warning"><AlertTriangle aria-hidden />
+                        <AlertDescription className="break-words">{t('res.conn.unknown', { codes: unknown.join(', ') })}</AlertDescription>
+                    </Alert>
                 )}
                 {notes.length > 0 && (
                     <div>
@@ -143,12 +149,12 @@ function PushSection({ connectors }: { connectors: Connector[] }) {
     return (
         <Section title={t('res.push.title')} description={t('res.push.help')}
             actions={<Button asChild size="sm" variant="outline"><Link to="/settings/security/api-keys">{t('res.push.keys')}</Link></Button>}>
-            <div className="space-y-3 rounded-md border bg-card p-3 text-sm">
+            <div className="space-y-4 rounded-lg border bg-card p-4 text-sm">
                 <div>
                     <p className="text-xs text-muted-foreground">{t('res.push.address')}</p>
                     <div className="flex items-center gap-2">
                         <code className="min-w-0 flex-1 break-all text-xs">POST {base}/bookings</code>
-                        <Button size="icon" variant="ghost" aria-label={t('res.push.copy')} onClick={copy}><Copy className="size-4" aria-hidden /></Button>
+                        <IconButton size="sm" icon={Copy} label={t('res.push.copy')} onClick={copy} />
                     </div>
                 </div>
                 {connectors.length > 0 && (

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Cookie } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -42,14 +41,12 @@ export function CookieBanner() {
 
     return (
         // On a phone it sits above the bottom navigation, which stays usable.
-        <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-50 border-t border-border bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/80 shadow-lg">
-            <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-start sm:items-center gap-4 px-4 py-4">
-                <Cookie className="h-5 w-5 shrink-0 text-muted-foreground mt-0.5" />
-                <p className="text-sm text-muted-foreground flex-1">
+        <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-50 border-t border-input bg-card">
+            <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-start sm:items-center gap-x-6 gap-y-3 px-4 py-3">
+                <p className="flex-1 text-sm">
                     {t('cookies.text')}{' '}
-                    <Link to="/privacy" className="underline hover:text-foreground">{t('cookies.privacy')}</Link>
-                    {' '}·{' '}
-                    <Link to="/terms" className="underline hover:text-foreground">{t('cookies.terms')}</Link>
+                    <Link to="/privacy" className="text-primary underline underline-offset-4">{t('cookies.privacy')}</Link>{', '}
+                    <Link to="/terms" className="text-primary underline underline-offset-4">{t('cookies.terms')}</Link>
                 </p>
                 <div className="flex gap-2 shrink-0">
                     <Button size="sm" variant="outline" className="min-h-11 md:min-h-0" onClick={decline}>{t('cookies.decline')}</Button>

@@ -3,20 +3,21 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { toast } from 'sonner';
-import { Archive, ArchiveRestore, BellOff, CheckCircle2, Clock, Info, Search, TriangleAlert } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Archive, ArchiveRestore, BellOff, CheckCircle2, Info } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { FilterChip, SearchInput, Toolbar } from '@/components/ui/filters';
+import { IconButton } from '@/components/ui/icon-button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PriorityMark, type PriorityLevel } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
-import type { StatusTone } from '@/lib/status';
+import { AlarmStateBadge } from '@/components/alarms/SeverityBadge';
 import { useRealtime } from '@/hooks/useRealtime';
 import { showApiError } from '@/lib/api-error-handler';
 import { timeAgo } from '@/lib/relativeTime';
@@ -29,27 +30,11 @@ import {
     type AlarmState, type ConsoleAlarm, type ItemResult,
 } from '@/api/alarmWorkflow';
 
-/** ISA-18.2 state, with the colours of ISA-101: what needs the operator is red. */
-export function AlarmStateBadge({ state, className }: { state: AlarmState; className?: string }) {
+/** Priority 1 (critical) to 4 (low). Switched off once the alarm is back to normal. */
+function PriorityBadge({ priority, active = true }: { priority: number; active?: boolean }) {
     const { t } = useTranslation();
-    const tone: StatusTone = state === 'UNACK' ? 'critical' : state === 'RTNUN' ? 'warning' : state === 'ACKED' ? 'info'
-        : state === 'NORM' ? 'good' : 'neutral';
-    return (
-        <span title={t(`alarmwf.state_help.${state}`)}>
-            <StatusBadge tone={tone} pulse={state === 'UNACK'} className={className}>{t(`alarmwf.state.${state}`)}</StatusBadge>
-        </span>
-    );
-}
-
-/** Priority 1 (critical) to 4 (low). */
-export function PriorityBadge({ priority }: { priority: number }) {
-    const { t } = useTranslation();
-    const title = t(`alarmwf.priority.${priority}`);
-    if (priority === 1) {
-        return <span title={title} className="inline-flex items-center rounded-full border border-transparent bg-status-critical px-2 py-0.5 text-xs font-semibold tabular-nums text-white">P1</span>;
-    }
-    const tone: StatusTone = priority === 2 ? 'critical' : priority === 3 ? 'warning' : 'info';
-    return <span title={title}><StatusBadge tone={tone} dot={false} className="tabular-nums">P{priority}</StatusBadge></span>;
+    const level = Math.min(4, Math.max(1, priority)) as PriorityLevel;
+    return <PriorityMark level={level} active={active} label={t(`alarmwf.priority.${priority}`)} className="size-[1.375rem]" />;
 }
 
 function reportResults(results: ItemResult[], okKey: string) {
@@ -143,79 +128,74 @@ export default function AlarmConsole() {
 
     return (
         <div className="flex flex-col h-full">
-            <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b bg-muted/30">
-                {ALARM_STATES.map(s => (
-                    <Button key={s} size="sm" variant={states.has(s) ? 'default' : 'outline'} className="h-8 gap-1.5"
-                        onClick={() => toggle(states, s, setStates)} title={t(`alarmwf.state_help.${s}`)}>
-                        {t(`alarmwf.state.${s}`)}
-                        <span className="tabular-nums text-xs opacity-70">{counts[s] ?? 0}</span>
-                    </Button>
-                ))}
-                <span className="mx-1 h-5 w-px bg-border" />
-                {[1, 2, 3, 4].map(p => (
-                    <Button key={p} size="sm" variant={priorities.has(p) ? 'default' : 'outline'} className="h-8 w-10"
-                        onClick={() => toggle(priorities, p, setPriorities)} title={t(`alarmwf.priority.${p}`)}>P{p}</Button>
-                ))}
-                <Select value={area} onValueChange={setArea}>
-                    <SelectTrigger className="h-8 w-40"><SelectValue placeholder={t('alarmwf.area')} /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">{t('alarmwf.all_areas')}</SelectItem>
-                        {areas.map(([id, name]) => <SelectItem key={id} value={String(id)}>{name}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <Select value={machine} onValueChange={setMachine}>
-                    <SelectTrigger className="h-8 w-40"><SelectValue placeholder={t('alarmwf.machine')} /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">{t('alarmwf.all_machines')}</SelectItem>
-                        {machines.map(([id, name]) => <SelectItem key={id} value={String(id)}>{name}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('alarmwf.search')} className="h-8 w-48 pl-8" />
-                </div>
-                <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Switch checked={showHidden} onCheckedChange={setShowHidden} disabled={states.size > 0} />
-                    {t('alarmwf.show_hidden')}
-                </label>
-                <span className={cn('ml-auto text-xs', connected ? 'text-status-good' : 'text-muted-foreground')}>
-                    {connected ? t('alarmwf.live') : t('alarmwf.not_live')}
-                </span>
+            <div className="space-y-2 border-b px-4 py-3">
+                <Toolbar>
+                    {ALARM_STATES.map(s => (
+                        <FilterChip key={s} pressed={states.has(s)} onPressedChange={() => toggle(states, s, setStates)}
+                            count={counts[s] ?? 0} title={t(`alarmwf.state_help.${s}`)}>{t(`alarmwf.state.${s}`)}</FilterChip>
+                    ))}
+                    <StatusBadge tone={connected ? 'good' : 'warning'} className="ml-auto">{connected ? t('alarmwf.live') : t('alarmwf.not_live')}</StatusBadge>
+                </Toolbar>
+                <Toolbar>
+                    <SearchInput value={query} onValueChange={setQuery} placeholder={t('alarmwf.search')} className="sm:w-56" />
+                    {([1, 2, 3, 4] as const).map(p => (
+                        <FilterChip key={p} pressed={priorities.has(p)} onPressedChange={() => toggle(priorities, p, setPriorities)}
+                            title={t(`alarmwf.priority.${p}`)} aria-label={t(`alarmwf.priority.${p}`)} className="px-2"><PriorityMark level={p} /></FilterChip>
+                    ))}
+                    <Select value={area} onValueChange={setArea}>
+                        <SelectTrigger className="w-40" aria-label={t('alarmwf.area')}><SelectValue placeholder={t('alarmwf.area')} /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{t('alarmwf.all_areas')}</SelectItem>
+                            {areas.map(([id, name]) => <SelectItem key={id} value={String(id)}>{name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                    <Select value={machine} onValueChange={setMachine}>
+                        <SelectTrigger className="w-44" aria-label={t('alarmwf.machine')}><SelectValue placeholder={t('alarmwf.machine')} /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{t('alarmwf.all_machines')}</SelectItem>
+                            {machines.map(([id, name]) => <SelectItem key={id} value={String(id)}>{name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                    <label className="flex items-center gap-2 text-sm">
+                        <Switch checked={showHidden} onCheckedChange={setShowHidden} disabled={states.size > 0} />
+                        {t('alarmwf.show_hidden')}
+                    </label>
+                </Toolbar>
             </div>
 
             {selected.size > 0 && (
-                <div className="flex flex-wrap items-center gap-2 px-4 py-2 bg-primary/5 border-b">
+                <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b bg-primary/8">
                     <span className="text-sm font-medium">{t('alarmwf.selected', { count: selected.size })}</span>
-                    <Button size="sm" className="h-8 gap-1.5" onClick={() => setAckFor([...selected])}>
-                        <CheckCircle2 size={14} /> {t('alarmwf.ack')}
+                    <Button size="sm" onClick={() => setAckFor([...selected])}>
+                        <CheckCircle2 size={16} /> {t('alarmwf.ack')}
                     </Button>
-                    <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => setShelveFor([...selected])}>
-                        <Archive size={14} /> {t('alarmwf.shelve')}
+                    <Button size="sm" variant="outline" onClick={() => setShelveFor([...selected])}>
+                        <Archive size={16} /> {t('alarmwf.shelve')}
                     </Button>
                     {selectedRows.some(r => r.state === 'SHLVD') && (
-                        <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => unshelve(selectedRows.filter(r => r.state === 'SHLVD').map(r => r.id))}>
-                            <ArchiveRestore size={14} /> {t('alarmwf.unshelve')}
+                        <Button size="sm" variant="outline" onClick={() => unshelve(selectedRows.filter(r => r.state === 'SHLVD').map(r => r.id))}>
+                            <ArchiveRestore size={16} /> {t('alarmwf.unshelve')}
                         </Button>
                     )}
-                    <Button size="sm" variant="ghost" className="h-8" onClick={() => setSelected(new Set())}>{t('alarmwf.deselect')}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t('alarmwf.deselect')}</Button>
                 </div>
             )}
 
             <div className="flex-1 overflow-auto">
-                <Table className="min-w-[900px]">
+                <Table className="min-w-[960px] table-fixed">
                     <TableHeader>
                         <TableRow>
-                            <TableHead className="w-8">
-                                <Checkbox checked={allSelected} disabled={visible.length === 0}
+                            <TableHead className="w-12">
+                                <Checkbox aria-label={t('alarmwf.select_all')} checked={allSelected} disabled={visible.length === 0}
                                     onCheckedChange={v => setSelected(v ? new Set(visible.map(r => r.id)) : new Set())} />
                             </TableHead>
-                            <TableHead className="w-14">{t('alarmwf.col_priority')}</TableHead>
-                            <TableHead className="w-32">{t('alarmwf.col_state')}</TableHead>
+                            <TableHead className="w-16">{t('alarmwf.col_priority')}</TableHead>
+                            <TableHead className="w-48">{t('alarmwf.col_state')}</TableHead>
                             <TableHead>{t('alarmwf.col_alarm')}</TableHead>
-                            <TableHead className="w-24 text-right">{t('alarmwf.col_value')}</TableHead>
-                            <TableHead className="w-32">{t('alarmwf.col_raised')}</TableHead>
-                            <TableHead className="w-40">{t('alarmwf.col_response')}</TableHead>
-                            <TableHead className="w-44 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                            <TableHead className="w-20 text-right">{t('alarmwf.col_value')}</TableHead>
+                            <TableHead className="w-28">{t('alarmwf.col_raised')}</TableHead>
+                            <TableHead className="w-28">{t('alarmwf.col_response')}</TableHead>
+                            <TableHead className="w-52 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -226,39 +206,39 @@ export default function AlarmConsole() {
                         )}
                         {visible.map(r => (
                             <TableRow key={r.id} className={cn(selected.has(r.id) && 'bg-muted/40', r.state === 'UNACK' && r.priority === 1 && 'bg-status-critical/5')}>
-                                <TableCell><Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggle(selected, r.id, setSelected)} /></TableCell>
-                                <TableCell><PriorityBadge priority={r.priority} /></TableCell>
+                                <TableCell><Checkbox aria-label={t('alarmwf.select_one', { name: r.message || r.tag })} checked={selected.has(r.id)} onCheckedChange={() => toggle(selected, r.id, setSelected)} /></TableCell>
+                                <TableCell><PriorityBadge priority={r.priority} active={r.state === 'UNACK' || r.state === 'ACKED'} /></TableCell>
                                 <TableCell>
                                     <AlarmStateBadge state={r.state} />
-                                    {r.shelf?.until && <div className="text-[11px] text-muted-foreground mt-0.5">{t('alarmwf.until', { time: new Date(r.shelf.until).toLocaleTimeString(i18n.language) })}</div>}
-                                    {r.state === 'DSUPR' && r.suppressed_reason && <div className="text-[11px] text-muted-foreground mt-0.5 truncate">{r.suppressed_reason}</div>}
+                                    {r.shelf?.until && <div className="text-xs text-muted-foreground mt-0.5">{t('alarmwf.until', { time: new Date(r.shelf.until).toLocaleTimeString(i18n.language) })}</div>}
+                                    {r.state === 'DSUPR' && r.suppressed_reason && <div className="text-xs text-muted-foreground mt-0.5 truncate">{r.suppressed_reason}</div>}
                                 </TableCell>
-                                <TableCell className="max-w-0">
-                                    <div className="truncate font-medium">{r.tag}<span className="text-muted-foreground font-normal"> · {r.message}</span></div>
+                                <TableCell>
+                                    <div className="line-clamp-2 font-medium" title={r.message || r.tag}>{r.message || r.tag}</div>
                                     <div className="truncate text-xs text-muted-foreground">
-                                        {[r.site, r.area, r.machine].filter(Boolean).join(' / ')}
-                                        {r.escalation && r.escalation.level > 0 && !r.escalation.stopped_at && <> · {t('alarmwf.escalated_level', { level: r.escalation.level })}</>}
+                                        {[r.message ? r.tag : '', r.site, r.area, r.machine].filter(Boolean).join(', ')}
+                                        {r.escalation && r.escalation.level > 0 && !r.escalation.stopped_at && <span className="ml-2 font-medium text-status-warning">{t('alarmwf.escalated_level', { level: r.escalation.level })}</span>}
                                     </div>
                                 </TableCell>
-                                <TableCell className="text-right tabular-nums">{r.value != null ? formatLiveValue(r.value, 2) : '—'}</TableCell>
+                                <TableCell className="text-right tabular-nums">{r.value != null ? formatLiveValue(r.value, 2) : '–'}</TableCell>
                                 <TableCell className="text-sm" title={new Date(r.raised_at).toLocaleString(i18n.language)}>{timeAgo(Date.parse(r.raised_at), i18n.language)}</TableCell>
                                 <TableCell className="text-xs">
                                     {r.acked_at ? <span className="text-muted-foreground">{t('alarmwf.acked_by', { user: r.acked_by })}</span>
-                                        : r.overdue ? <Badge variant="alarm" className="gap-1"><TriangleAlert size={12} />{t('alarmwf.overdue')}</Badge>
-                                            : <span className="text-muted-foreground flex items-center gap-1"><Clock size={12} />{t('alarmwf.target', { time: formatSeconds(r.response_target_s) })}</span>}
+                                        : r.overdue ? <StatusBadge tone="critical">{t('alarmwf.overdue')}</StatusBadge>
+                                            : <span className="text-muted-foreground">{t('alarmwf.target', { time: formatSeconds(r.response_target_s) })}</span>}
                                 </TableCell>
                                 <TableCell className="text-right whitespace-nowrap">
                                     {!r.acked_at && r.state !== 'OOSRV' && (
-                                        <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => setAckFor([r.id])}>
-                                            <CheckCircle2 size={14} /> {t('alarmwf.ack')}
+                                        <Button size="sm" variant="outline" onClick={() => setAckFor([r.id])}>
+                                            <CheckCircle2 size={16} /> {t('alarmwf.ack')}
                                         </Button>
                                     )}
                                     {r.state === 'SHLVD' ? (
-                                        <Button size="icon" variant="ghost" className="size-8" title={t('alarmwf.unshelve')} onClick={() => unshelve([r.id])}><ArchiveRestore size={14} /></Button>
+                                        <IconButton size="sm" icon={ArchiveRestore} label={t('alarmwf.unshelve')} onClick={() => unshelve([r.id])} />
                                     ) : r.state !== 'OOSRV' && (
-                                        <Button size="icon" variant="ghost" className="size-8" title={t('alarmwf.shelve')} onClick={() => setShelveFor([r.id])}><Archive size={14} /></Button>
+                                        <IconButton size="sm" icon={Archive} label={t('alarmwf.shelve')} onClick={() => setShelveFor([r.id])} />
                                     )}
-                                    <Button size="icon" variant="ghost" className="size-8" title={t('alarmwf.details')} onClick={() => setDetailId(r.id)}><Info size={14} /></Button>
+                                    <IconButton size="sm" icon={Info} label={t('alarmwf.details')} onClick={() => setDetailId(r.id)} />
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -338,9 +318,9 @@ function ShelveDialog({ rows, ids, onClose, onDone }: { rows: ConsoleAlarm[]; id
                 </DialogHeader>
                 <div className="space-y-3">
                     <div className="space-y-1">
-                        <Label>{t('alarmwf.shelve_for')}</Label>
+                        <Label htmlFor="shelve-for">{t('alarmwf.shelve_for')}</Label>
                         <Select value={minutes} onValueChange={setMinutes}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectTrigger id="shelve-for"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 {SHELVE_CHOICES.map(m => (
                                     <SelectItem key={m} value={String(m)} disabled={max !== undefined && m > max}>{formatSeconds(m * 60)}</SelectItem>
@@ -349,8 +329,8 @@ function ShelveDialog({ rows, ids, onClose, onDone }: { rows: ConsoleAlarm[]; id
                         </Select>
                     </div>
                     <div className="space-y-1">
-                        <Label>{t('alarmwf.reason')}</Label>
-                        <Textarea value={reason} onChange={e => setReason(e.target.value)} placeholder={t('alarmwf.reason_placeholder')} rows={2} />
+                        <Label htmlFor="shelve-reason">{t('alarmwf.reason')}</Label>
+                        <Textarea id="shelve-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder={t('alarmwf.reason_placeholder')} rows={2} />
                     </div>
                 </div>
                 <DialogFooter>
@@ -367,7 +347,11 @@ function AlarmDetailDialog({ id, onClose, onChanged, isAdmin }: { id: number | n
     const qc = useQueryClient();
     const [note, setNote] = useState('');
     const { data: d } = useQuery({ queryKey: ['alarm-detail', id], queryFn: () => alarmWorkflowApi.get(id ?? 0), enabled: id !== null });
-    const fmt = (s?: string) => (s ? new Date(s).toLocaleString(i18n.language) : '—');
+    const fmt = (s?: string) => (s ? new Date(s).toLocaleString(i18n.language) : '–');
+    const stateText = (s: string) => t(`alarmwf.state.${s}`, { defaultValue: s });
+    // What the server itself writes, not a person.
+    const commentText = (c: string) => (c === 'by hand' ? t('alarmwf.system_comment.by_hand') : c === 'expired' ? t('alarmwf.system_comment.expired') : c);
+    const stopText = (why: string) => t(`alarmwf.stop_reason.${why.toLowerCase().replace(/ /g, '_')}`, { defaultValue: why });
     const act = async (f: () => Promise<void>, ok: string) => {
         try {
             await f();
@@ -382,18 +366,18 @@ function AlarmDetailDialog({ id, onClose, onChanged, isAdmin }: { id: number | n
             <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
                 {d && <>
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2"><PriorityBadge priority={d.priority} /> {d.tag} · {d.message}</DialogTitle>
-                        <DialogDescription className="flex items-center gap-2"><AlarmStateBadge state={d.state} /> {[d.site, d.area, d.machine].filter(Boolean).join(' / ')}</DialogDescription>
+                        <DialogTitle className="flex items-center gap-2"><PriorityBadge priority={d.priority} /> {d.message || d.tag}</DialogTitle>
+                        <DialogDescription className="flex items-center gap-2"><AlarmStateBadge state={d.state} /> {[d.message ? d.tag : '', d.site, d.area, d.machine].filter(Boolean).join(', ')}</DialogDescription>
                     </DialogHeader>
                     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                         <dt className="text-muted-foreground">{t('alarmwf.col_raised')}</dt><dd>{fmt(d.raised_at)}</dd>
                         <dt className="text-muted-foreground">{t('alarmwf.cleared')}</dt><dd>{fmt(d.cleared_at)}</dd>
-                        <dt className="text-muted-foreground">{t('alarmwf.acked')}</dt><dd>{d.acked_at ? `${fmt(d.acked_at)} · ${d.acked_by}${d.ack_comment ? ` — ${d.ack_comment}` : ''}` : '—'}</dd>
+                        <dt className="text-muted-foreground">{t('alarmwf.acked')}</dt><dd>{d.acked_at ? `${fmt(d.acked_at)}, ${d.acked_by}${d.ack_comment ? `: ${d.ack_comment}` : ''}` : '–'}</dd>
                         <dt className="text-muted-foreground">{t('alarmwf.col_response')}</dt><dd>{formatSeconds(d.response_target_s)}</dd>
                         {d.shelf && <><dt className="text-muted-foreground">{t(`alarmwf.state.${d.shelf.kind === 'shelved' ? 'SHLVD' : 'OOSRV'}`)}</dt>
-                            <dd>{d.shelf.by} · {d.shelf.reason}{d.shelf.until ? ` · ${t('alarmwf.until', { time: fmt(d.shelf.until) })}` : ''}</dd></>}
+                            <dd>{d.shelf.by}, {d.shelf.reason}{d.shelf.until ? `, ${t('alarmwf.until', { time: fmt(d.shelf.until) })}` : ''}</dd></>}
                         {d.escalation && <><dt className="text-muted-foreground">{t('alarmwf.escalation')}</dt>
-                            <dd>{d.escalation.policy} · {t('alarmwf.escalated_level', { level: d.escalation.level })}{d.escalation.stop_reason ? ` · ${t('alarmwf.stopped', { why: d.escalation.stop_reason })}` : d.escalation.next_at ? ` · ${t('alarmwf.next_at', { time: fmt(d.escalation.next_at) })}` : ''}</dd></>}
+                            <dd>{d.escalation.policy}, {t('alarmwf.escalated_level', { level: d.escalation.level })}{d.escalation.stop_reason ? `, ${t('alarmwf.stopped', { why: stopText(d.escalation.stop_reason) })}` : d.escalation.next_at ? `, ${t('alarmwf.next_at', { time: fmt(d.escalation.next_at) })}` : ''}</dd></>}
                     </dl>
                     {(d.cause || d.consequence || d.corrective_action) && (
                         <div className="rounded-md border p-3 text-sm space-y-1 bg-muted/30">
@@ -409,9 +393,9 @@ function AlarmDetailDialog({ id, onClose, onChanged, isAdmin }: { id: number | n
                                 <li key={tr.id}>
                                     <span className="tabular-nums text-muted-foreground">{fmt(tr.at)}</span>{' '}
                                     <span className="font-medium">{t(`alarmwf.action.${tr.action}`, { defaultValue: tr.action })}</span>
-                                    {tr.to && tr.from !== tr.to && <span className="text-muted-foreground"> {tr.from} → {tr.to}</span>}
-                                    {tr.by && <span className="text-muted-foreground"> · {tr.by}</span>}
-                                    {tr.comment && <div className="text-muted-foreground italic">“{tr.comment}”</div>}
+                                    {tr.to && tr.from !== tr.to && <span className="text-muted-foreground"> {t('alarmwf.from_to', { from: stateText(tr.from), to: stateText(tr.to) })}</span>}
+                                    {tr.by && <span className="text-muted-foreground">, {tr.by === 'process' ? t('alarmwf.by_process') : tr.by === 'system' ? t('alarmwf.by_system') : tr.by}</span>}
+                                    {tr.comment && <div className="text-muted-foreground">“{commentText(tr.comment)}”</div>}
                                 </li>
                             ))}
                         </ol>

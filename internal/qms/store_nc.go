@@ -769,7 +769,7 @@ func (s *Store) afterOpen(ctx context.Context, org int, n *NC, st *Settings, by 
 
 func dueText(t *time.Time) string {
 	if t == nil {
-		return "—"
+		return "–"
 	}
 	return t.Format("2006-01-02")
 }
@@ -1259,7 +1259,7 @@ func (s *Store) OnSample(ctx context.Context, org int, in *SampleInfo) ([]*NC, e
 
 func limit(p *float64) string {
 	if p == nil {
-		return "—"
+		return "–"
 	}
 	return strconv.FormatFloat(*p, 'g', -1, 64)
 }

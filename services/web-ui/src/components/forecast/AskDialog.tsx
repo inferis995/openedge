@@ -2,13 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { CalendarClock, Loader2, Sigma } from 'lucide-react';
+import { CalendarClock, Loader2, Sigma } from '@/components/icons';
 import { energyApi } from '@/api/energy';
 import { outlookApi, type AskAbout, type Question, type QuestionInput, type Suggestion } from '@/api/outlook';
 import { TagPicker } from '@/components/automation/common';
 import { OutlookAnswer } from '@/components/forecast/OutlookAnswer';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Segmented } from '@/components/ui/filters';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -110,20 +111,13 @@ export function AskDialog({ start, edit, onClose }: { start?: Partial<Draft>; ed
 
                 <Step label={t('outlook.step_about')}>
                     {measured.length > 0 && (
-                        <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1 text-sm" role="group" aria-label={t('outlook.step_about')}>
-                            {(['tag', 'meter'] as const).map(a => (
-                                <button key={a} type="button" aria-pressed={draft.about === a}
-                                    onClick={() => set({ about: a, kind: a === 'meter' ? 'total' : undefined, target: '', direction: undefined })}
-                                    className={cn('rounded px-3 py-1.5 transition-colors', draft.about === a ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
-                                    {t(`outlook.about_${a}`)}
-                                </button>
-                            ))}
-                        </div>
+                        <Segmented label={t('outlook.step_about')} value={draft.about} options={(['tag', 'meter'] as const).map(a => ({ value: a, label: t(`outlook.about_${a}`) }))}
+                            onValueChange={a => { if (a !== draft.about) set({ about: a, kind: a === 'meter' ? 'total' : undefined, target: '', direction: undefined }); }} />
                     )}
                     {draft.about === 'tag'
                         ? <TagPicker value={draft.tagId} onChange={id => set({ tagId: id, target: '', direction: undefined, keepJumps: false })} placeholder={t('outlook.choose_tag')} />
                         : (
-                            <Select value={draft.meterId ? String(draft.meterId) : ''} 
+                            <Select value={draft.meterId ? String(draft.meterId) : ''}
                                 // A limit of electricity is not one of gas.
                                 onValueChange={v => set({ meterId: Number(v), kind: 'total', ...(carrier(draft.meterId) !== carrier(Number(v)) && { target: '' }) })}>
                                 <SelectTrigger aria-label={t('outlook.about_meter')}><SelectValue placeholder={t('outlook.choose_meter')} /></SelectTrigger>
@@ -272,7 +266,7 @@ function Mistake({ what }: { what: ReturnType<typeof mistake> }) {
 function Choice({ icon: Icon, title, hint, active, onClick }: { icon: typeof Sigma; title: string; hint: string; active: boolean; onClick: () => void }) {
     return (
         <button type="button" onClick={onClick} aria-pressed={active}
-            className={cn('flex items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50', active && 'border-foreground/40 ring-1 ring-foreground/20')}>
+            className={cn('flex items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50', active && 'border-primary ring-1 ring-primary')}>
             <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span><span className="block text-sm font-medium">{title}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
         </button>
@@ -289,5 +283,5 @@ function AboutNote({ about }: { about: AskAbout }) {
         about.current !== undefined && t('outlook.now_at', { value: amount(about.current, about.unit, i18n.language) }),
         t('outlook.history', { count: about.history_days }),
     ].filter(Boolean);
-    return <p className="text-xs text-muted-foreground">{parts.join(' · ')}</p>;
+    return <p className="text-xs text-muted-foreground">{parts.join(', ')}</p>;
 }

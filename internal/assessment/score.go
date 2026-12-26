@@ -614,7 +614,8 @@ func Views(fws []*Framework, zones []Zone, answers map[string]*Answer) map[strin
 //
 //nolint:gocyclo // one pass per figure compared
 func Compare(prev, cur *Result, prevViews, curViews map[string]AnswerView) *Delta {
-	d := &Delta{Before: prev.Overall.Compliance, After: cur.Overall.Compliance, GapsBefore: len(prev.Gaps), GapsAfter: len(cur.Gaps)}
+	d := &Delta{Before: prev.Overall.Compliance, After: cur.Overall.Compliance, GapsBefore: len(prev.Gaps), GapsAfter: len(cur.Gaps),
+		Domains: []DomainDelta{}, Improved: []AnswerDelta{}, Worsened: []AnswerDelta{}}
 	d.Change = diff(d.Before, d.After)
 	before := map[string]*DomainScore{}
 	for i := range prev.Frameworks {

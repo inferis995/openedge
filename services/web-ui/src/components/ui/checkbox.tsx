@@ -16,10 +16,8 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
                 type="checkbox"
                 ref={ref}
                 onChange={handleChange}
-                className={cn(
-                    'h-4 w-4 rounded border border-input accent-primary cursor-pointer',
-                    className
-                )}
+                // Drawn in index.css, like every checkbox of the app.
+                className={cn(className)}
                 {...props}
             />
         );

@@ -19,9 +19,9 @@ import { CurrentOperationCard } from './CurrentOperationCard';
 import { EditLotDialog } from './EditLotDialog';
 import { RecordMovementDialog } from './RecordMovementDialog';
 
-function wrap(ui: React.ReactNode) {
+function wrap(ui: React.ReactNode, at = '/') {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(<MemoryRouter><QueryClientProvider client={qc}>{ui}</QueryClientProvider></MemoryRouter>);
+    return render(<MemoryRouter initialEntries={[at]}><QueryClientProvider client={qc}>{ui}</QueryClientProvider></MemoryRouter>);
 }
 
 const refusal = (status: number, code: string) => ({ isAxiosError: true, response: { status, data: { error: code, code } } });
@@ -258,8 +258,8 @@ describe('a lot that moves while its page is open', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Salva date' }));
         };
         await give('Data di scadenza', '2027-01-31');
-        expect(await screen.findByText('2027-01-31')).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+        expect(await screen.findByText(/^31 gen 2027$/)).toBeTruthy();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Chiudi' })[0]);
         await give('Data di produzione', '2026-12-01');
         await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
         expect(save.mock.calls[1][0]).toEqual({ id: 4, production_date: '2026-12-01' });
@@ -401,5 +401,28 @@ describe('pieces counted by hand', () => {
         fireEvent.click(plus);
         await waitFor(() => expect((plus as HTMLButtonElement).disabled).toBe(false));
         expect(send).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('a lot named by the address', () => {
+    const lot = { id: 9, code: 'L-9', item: 'ART', kind: 'raw', quantity: 5, uom: 'kg', supplier: '', status: 'available', notes: '' } as unknown as Lot;
+    beforeEach(() => {
+        login('user');
+        vi.spyOn(qualityApi, 'list').mockResolvedValue([]);
+        vi.spyOn(mesApi, 'lotsPage').mockResolvedValue({ rows: [], next: undefined } as never);
+        vi.spyOn(mesApi, 'trace').mockResolvedValue({ nodes: [], links: [] } as never);
+    });
+
+    it('is open, even if the list does not have it', async () => {
+        const read = vi.spyOn(mesApi, 'lot').mockResolvedValue({ lot, links: [] });
+        wrap(<TraceabilityPage />, '/traceability?lot=9');
+        expect(await screen.findByRole('heading', { name: 'L-9' })).toBeTruthy();
+        expect(read).toHaveBeenCalledWith(9);
+    });
+
+    it('that is not there says so', async () => {
+        vi.spyOn(mesApi, 'lot').mockRejectedValue(refusal(404, 'not_found'));
+        wrap(<TraceabilityPage />, '/traceability?lot=9');
+        expect((await screen.findByRole('alert')).textContent).toContain('Il lotto non è stato caricato');
     });
 });

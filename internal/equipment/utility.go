@@ -47,7 +47,7 @@ func well() Template {
 		Description: "Pompa sommersa, portata, livello dinamico, pressione, volume, guasto",
 		CanvasW:     960, CanvasH: 460,
 		Static: []Static{
-			{Widget: "label", Label: "Pozzo", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Pozzo", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "pipe", X: 230, Y: 120, W: 500, H: 14},
 		},
 		Roles: []Role{
@@ -71,7 +71,7 @@ func well() Template {
 				"value", 720, 160, 130, 56, map[string]interface{}{"decimals": 1}),
 			w(&Role{ID: "fault", Label: "Guasto", LabelEN: "Fault", Kinds: []Kind{Binary},
 				Patterns: []string{`(alm|alarm|allarm|fault|guast|trip|blocc)`}},
-				"indicator", 720, 280, 80, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 720, 280, 80, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }
@@ -82,7 +82,7 @@ func tank() Template {
 		Description: "Livello, portate in ingresso e uscita, valvola di carico, allarmi di livello",
 		CanvasW:     960, CanvasH: 460,
 		Static: []Static{
-			{Widget: "label", Label: "Serbatoio", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Serbatoio", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "pipe", X: 40, Y: 150, W: 300, H: 14},
 			{Widget: "pipe", X: 520, Y: 360, W: 300, H: 14},
 		},
@@ -101,10 +101,10 @@ func tank() Template {
 				"valve", 230, 120, 70, 70, nil),
 			w(&Role{ID: "high", Label: "Livello alto", LabelEN: "High level", Kinds: []Kind{Binary},
 				Patterns: []string{`(high|alto|max|hh|troppo|overflow|sfior)`}},
-				"indicator", 720, 90, 80, 70, map[string]interface{}{"colorOn": "#f59e0b", "colorOff": "#334155"}),
+				"indicator", 720, 90, 80, 70, map[string]interface{}{"colorOn": warningColor}),
 			w(&Role{ID: "low", Label: "Livello basso", LabelEN: "Low level", Kinds: []Kind{Binary},
 				Patterns: []string{`(low|basso|min|ll|secco|dry)`}},
-				"indicator", 720, 180, 80, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#334155"}),
+				"indicator", 720, 180, 80, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }
@@ -115,7 +115,7 @@ func pumpingStation() Template {
 		Description: "Due pompe, pressioni di aspirazione e mandata, portata, potenza, guasto",
 		CanvasW:     960, CanvasH: 460,
 		Static: []Static{
-			{Widget: "label", Label: "Stazione di pompaggio", X: 40, Y: 24, W: 600, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Stazione di pompaggio", X: 40, Y: 24, W: 600, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "pipe", X: 40, Y: 223, W: 840, H: 14},
 		},
 		Roles: []Role{
@@ -139,7 +139,7 @@ func pumpingStation() Template {
 				"value", 760, 300, 130, 56, map[string]interface{}{"decimals": 1}),
 			w(&Role{ID: "fault", Label: "Guasto", LabelEN: "Fault", Kinds: []Kind{Binary},
 				Patterns: []string{`(alm|alarm|allarm|fault|guast|trip|blocc)`}},
-				"indicator", 600, 300, 80, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 600, 300, 80, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }
@@ -150,7 +150,7 @@ func treatmentPlant() Template {
 		Description: "Portate in ingresso e uscita, torbidità, cloro residuo, pH, guasto",
 		CanvasW:     960, CanvasH: 420,
 		Static: []Static{
-			{Widget: "label", Label: "Potabilizzatore", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Potabilizzatore", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "pipe", X: 40, Y: 203, W: 860, H: 14},
 		},
 		Roles: []Role{
@@ -171,7 +171,7 @@ func treatmentPlant() Template {
 				"value", 580, 280, 110, 56, map[string]interface{}{"decimals": 2}),
 			w(&Role{ID: "fault", Label: "Guasto", LabelEN: "Fault", Kinds: []Kind{Binary},
 				Patterns: []string{`(alm|alarm|allarm|fault|guast|trip|blocc)`}},
-				"indicator", 760, 280, 80, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 760, 280, 80, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }
@@ -182,7 +182,7 @@ func meteoStation() Template {
 		Description: "Irraggiamento sul piano dei moduli e orizzontale, temperature ambiente e moduli, vento",
 		CanvasW:     960, CanvasH: 360,
 		Static: []Static{
-			{Widget: "label", Label: "Stazione meteo", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Stazione meteo", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "poa", Label: "Irraggiamento sul piano dei moduli", LabelEN: "Plane-of-array irradiance", Kinds: []Kind{Analog}, Required: true,

@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/img/logo.webp" alt="OpenEdge" width="320"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-dark.png">
+  <img src="docs/img/logo.png" alt="OpenEdge" width="320"/>
+</picture>
 
 **La piattaforma industriale aperta per impianti ed edifici: SCADA, historian, MES, energia, BMS e sicurezza OT su un unico Unified Namespace.**
 

@@ -1,11 +1,14 @@
 {
     "sites": {
-        "subtitle": "Gli stabilimenti e le sedi dell'organizzazione. Clicca un sito per vederne le aree.",
+        "subtitle": "Gli stabilimenti e le sedi dell'organizzazione.",
         "add": "Nuovo sito",
         "create_title": "Nuovo sito",
         "name": "Nome del sito",
         "name_placeholder": "es. Stabilimento di Milano",
         "edit_title": "Modifica sito",
-        "edit_desc": "Cambia il nome del sito."
+        "create_desc": "Uno stabilimento o una sede. Dentro ci andranno le aree e i loro gateway.",
+        "save_create": "Crea il sito",
+        "open_areas": "Apri le aree",
+        "server_zone": "Come il server"
     }
 }

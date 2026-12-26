@@ -43,12 +43,14 @@ export const NO_THRESHOLD_TYPES = new Set(['bool_true', 'bool_false', 'comm_loss
 // non un anti-rimbalzo, e va spiegato diversamente all'operatore.
 export const HEALTH_TYPES = new Set(['comm_loss', 'frozen']);
 
-// Etichetta breve per le tabelle. Solo le condizioni di salute vengono
-// tradotte: gli altri tipi sono in tabella da sempre e gli operatori li
-// riconoscono così come sono. L'export CSV resta sul valore grezzo, che è
-// quello che serve a chi lo rilegge da un programma.
-const BADGE_TYPES = new Set(['comm_loss', 'frozen']);
-
+// Short name for lists and details: every condition the server writes has one,
+// the kinds a tag's alarms can have and those raised by rules, diagnostics,
+// plant systems and drivers. The CSV export keeps the raw value, which is what
+// a program reads back. A kind nobody listed is shown as words, not as a code.
 export function alarmTypeBadgeLabel(alarmType: string): string {
-    return BADGE_TYPES.has(alarmType) ? i18n.t(`alarmTypes.${alarmType}.badge`) : alarmType;
+    const type = alarmType.toLowerCase();
+    const known = i18n.t(`alarmTypes.${type}.badge`, { defaultValue: '' }) || i18n.t(`alarmTypes.${type}.label`, { defaultValue: '' });
+    if (known) return known;
+    const words = type.replace(/_/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
 }

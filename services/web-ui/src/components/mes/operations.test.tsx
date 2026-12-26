@@ -58,7 +58,7 @@ describe('routing', () => {
         vi.spyOn(mesOperationsApi, 'onMachine').mockResolvedValue({ operation: null, order: null, ready: [op(3, 30, 'Collaudo', 'ready', true)] });
         wrap(<CurrentOperationCard asset={1} />);
         await screen.findByText('1 operation ready to start here');
-        expect(screen.getByText('OP-7 · Collaudo').closest('button')?.disabled).toBe(true);
+        expect(screen.getByText('Collaudo').closest('button')?.disabled).toBe(true);
         online.mockRestore();
     });
 
@@ -68,7 +68,7 @@ describe('routing', () => {
         const action = vi.spyOn(mesOperationsApi, 'action').mockResolvedValue(op(3, 30, 'Collaudo', 'running', true));
         wrap(<CurrentOperationCard asset={1} />);
         await screen.findByText('1 operation ready to start here');
-        fireEvent.click(screen.getByText('OP-7 · Collaudo'));
+        fireEvent.click(screen.getByText('Collaudo'));
         await waitFor(() => expect(action).toHaveBeenCalledWith(7, 3, 'start'));
     });
 });

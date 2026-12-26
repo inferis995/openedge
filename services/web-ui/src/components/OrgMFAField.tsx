@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { organizationsApi } from '@/api/organizations';
 import { showApiError } from '@/lib/api-error-handler';
@@ -30,12 +31,12 @@ export function OrgMFAField({ orgId, initial }: { orgId: number; initial: boolea
         }
     };
     return (
-        <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-                <p className="text-sm font-medium">{t('organizationsPage.mfa_required')}</p>
-                <p className="text-sm text-muted-foreground">{t('organizationsPage.mfa_required_hint')}</p>
+        <div className="flex items-start justify-between gap-6">
+            <div className="min-w-0 space-y-0.5">
+                <Label htmlFor="org-mfa">{t('organizationsPage.mfa_required')}</Label>
+                <p className="max-w-[72ch] text-sm text-muted-foreground">{t('organizationsPage.mfa_required_hint')}</p>
             </div>
-            <Switch checked={on} disabled={busy} onCheckedChange={(v) => void change(v)} aria-label={t('organizationsPage.mfa_required')} className="mt-0.5 shrink-0" />
+            <Switch id="org-mfa" checked={on} disabled={busy} onCheckedChange={(v) => void change(v)} className="mt-0.5 shrink-0" />
         </div>
     );
 }

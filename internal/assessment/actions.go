@@ -175,8 +175,15 @@ func (s *Store) ActionsFromGaps(ctx context.Context, org int, id int64, in *GapA
 			return nil, err
 		}
 	}
+	known := map[string]bool{}
+	for gi := range res.Gaps {
+		known[AnswerKey(res.Gaps[gi].Framework, res.Gaps[gi].QuestionID, res.Gaps[gi].ZoneID)] = true
+	}
 	want := map[string]bool{}
 	for _, k := range in.Keys {
+		if !known[k] {
+			return nil, invalid("%s is not a gap of this assessment", k)
+		}
 		want[k] = true
 	}
 	now := time.Now()
@@ -187,7 +194,6 @@ func (s *Store) ActionsFromGaps(ctx context.Context, org int, id int64, in *GapA
 		if len(want) > 0 && !want[k] || len(want) == 0 && g.Risk < in.MinRisk {
 			continue
 		}
-		delete(want, k)
 		title := "[" + g.QuestionID + "] " + g.Remediation.In(cur.Language)
 		if g.Zone != "" {
 			title += " (" + g.Zone + ")"
@@ -219,11 +225,6 @@ func (s *Store) ActionsFromGaps(ctx context.Context, org int, id int64, in *GapA
 			return nil, err
 		}
 		out = append(out, *x)
-	}
-	if len(want) > 0 {
-		for k := range want {
-			return nil, invalid("%s is not a gap of this assessment", k)
-		}
 	}
 	return out, nil
 }

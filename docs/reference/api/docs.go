@@ -3003,6 +3003,10 @@ const docTemplate = `{
                     "description": "EdgeAgentID gives the new gateway to one of the organization's boxes; 0\nor absent leaves it to the server. It was accepted only on update, so a\ngateway created with a box chosen in the form went to the server.",
                     "type": "integer"
                 },
+                "enabled": {
+                    "description": "Optional, default true: false stores it switched off",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },

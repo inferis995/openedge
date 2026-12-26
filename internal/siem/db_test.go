@@ -306,8 +306,25 @@ func TestQueueAndDelivery(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Errorf("enqueue: %d %v", n, err)
 	}
-	// Deleting a destination takes its queue.
-	if err := st.Delete(ctx, 0, plat.ID); err != nil {
+	// Deleting a destination takes its queue, also while a batch of it is
+	// being sent: the sender holds the rows, then writes the status.
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.ExecContext(ctx, `SELECT 1 FROM siem_queue WHERE destination_id = $1 FOR UPDATE`, plat.ID); err != nil {
+		t.Fatal(err)
+	}
+	deleted := make(chan error, 1)
+	go func() { deleted <- st.Delete(ctx, 0, plat.ID) }()
+	time.Sleep(200 * time.Millisecond)
+	if _, err = tx.ExecContext(ctx, `UPDATE siem_destinations SET last_attempt_at = NOW() WHERE id = $1`, plat.ID); err != nil {
+		t.Errorf("the sender cannot write the status: %v", err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Error(err)
+	}
+	if err = <-deleted; err != nil {
 		t.Fatal(err)
 	}
 	var left int

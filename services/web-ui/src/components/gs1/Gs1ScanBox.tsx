@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ScanLine } from 'lucide-react';
+import { ScanLine } from '@/components/icons';
 import { gs1Api, type Gs1Scan } from '@/api/gs1';
 import type { Lot } from '@/api/mes';
 import { formatApiError } from '@/lib/api-error-handler';
@@ -27,22 +27,19 @@ export default function Gs1ScanBox({ onLot }: { onLot: (lot: Lot) => void }) {
     });
     const scan = result?.scan;
     return (
-        <div className="space-y-1">
+        <div className="space-y-2">
             <div className="relative">
-                <ScanLine className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden />
-                <Input className="pl-9" value={code} placeholder={t('gs1.scan_placeholder')} aria-label={t('gs1.scan_label')}
+                <ScanLine size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                <Input className="pl-8" value={code} placeholder={t('gs1.scan_placeholder')} aria-label={t('gs1.scan_label')}
                     onChange={(e) => setCode(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && code.trim()) { e.preventDefault(); read.mutate(code); } }} />
             </div>
-            {result?.error && <p role="alert" className="text-xs text-status-critical">{result.error}</p>}
+            {result?.error && <p role="alert" className="text-sm text-status-critical">{result.error}</p>}
             {scan && (
-                <div role="status" className="rounded-md border bg-muted/30 px-3 py-2 text-xs">
-                    <div className="font-mono">{scan.hri}</div>
-                    <div className="text-muted-foreground">
-                        {scan.article ? t('gs1.scan_article', { code: scan.article.code, name: scan.article.name }) : t('gs1.scan_no_article')}
-                        {' · '}
-                        {scan.lot ? t('gs1.scan_lot', { code: scan.lot.code }) : scan.elements.some((e) => e.ai === '10') ? t('gs1.scan_no_lot') : ''}
-                    </div>
+                <div role="status" className="rounded-lg border bg-card px-4 py-2.5 text-sm">
+                    <div className="break-all font-mono text-xs text-muted-foreground">{scan.hri}</div>
+                    <div>{scan.article ? t('gs1.scan_article', { code: scan.article.code, name: scan.article.name }) : t('gs1.scan_no_article')}</div>
+                    {scan.lot ? <div>{t('gs1.scan_lot', { code: scan.lot.code })}</div> : scan.elements.some((e) => e.ai === '10') && <div>{t('gs1.scan_no_lot')}</div>}
                 </div>
             )}
         </div>

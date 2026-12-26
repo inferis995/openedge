@@ -106,7 +106,7 @@ func num(x float64, dec int) reports.Cell {
 
 func when(t *time.Time, loc *time.Location) string {
 	if t == nil {
-		return "—"
+		return "–"
 	}
 	return t.In(loc).Format("2006-01-02 15:04:05")
 }
@@ -176,11 +176,11 @@ func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 	}
 	sort.Strings(units)
 	add(w.w("Unità", "Units"), strings.Join(units, ", "))
-	add(w.w("Creato", "Created"), b.CreatedAt.In(loc).Format("2006-01-02 15:04:05")+" — "+b.CreatedBy)
-	add(w.w("Avviato", "Started"), when(b.StartedAt, loc)+" — "+b.StartedBy)
+	add(w.w("Creato", "Created"), b.CreatedAt.In(loc).Format("2006-01-02 15:04:05")+", "+b.CreatedBy)
+	add(w.w("Avviato", "Started"), when(b.StartedAt, loc)+", "+b.StartedBy)
 	add(w.w("Fine", "Ended"), when(b.EndedAt, loc))
-	add(w.w("Rilasciato", "Released"), when(b.ReleasedAt, loc)+" — "+b.ReleasedBy)
-	add(w.w("Catena degli eventi", "Event chain"), fmt.Sprintf("%d %s, head %s — %s", ver.Events, w.w("eventi", "events"), ver.Head, chain))
+	add(w.w("Rilasciato", "Released"), when(b.ReleasedAt, loc)+", "+b.ReleasedBy)
+	add(w.w("Catena degli eventi", "Event chain"), fmt.Sprintf("%d %s, head %s, %s", ver.Events, w.w("eventi", "events"), ver.Head, chain))
 	blk.Tables = append(blk.Tables, ident)
 
 	par := reports.Table{Caption: w.w("Formula", "Formula"), Columns: []string{w.w("Parametro", "Parameter"), w.w("Valore", "Value"),

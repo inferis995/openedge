@@ -2,35 +2,37 @@
     "enip": {
         "code_help": "Nome del tag Logix: Motor_Speed, Program:Main.Contatore, membri e indici Ricetta.Passi[3].Temp, bit Stato.5; :SINT/:UINT/:LREAL/:STRING quando il tipo del tag non basta. Attributo CIP di qualsiasi dispositivo: @classe/istanza/attributo, es. @1/1/7:SHORT_STRING.",
         "config": {
-            "title": "Controllore EtherNet/IP (Rockwell Logix e dispositivi CIP)",
-            "hint_path": "Messaggistica esplicita connessa (Forward Open); più tag in un solo pacchetto (Multiple Service Packet).",
-            "hint_code": "Codice tag = nome simbolico o attributo CIP, es.",
-            "hint_upload": "La lista dei tag del controllore, con i membri delle strutture, si carica e si importa dal pannello Tag.",
+            "hint_path": "OpenEdge apre una connessione con il controllore e legge più tag in un solo messaggio.",
+            "hint_upload": "L'elenco dei tag del controllore, strutture comprese, si carica e si importa dal pannello Tag.",
             "host": "Indirizzo del controllore",
             "port": "Porta",
             "path": "Percorso",
-            "path_hint": "1,0 = backplane, slot 0 (ControlLogix). Vuoto per un dispositivo fuori dal rack (porta integrata della CompactLogix 5380, Micro800, inverter).",
-            "timeout_ms": "Attesa risposta (ms)",
-            "writes": "Scritture",
-            "writes_hint": "Spente di default: con le scritture accese i tag si comandano (Write Tag, bit con Read-Modify-Write, attributi con Set_Attribute_Single)."
+            "path_hint": "Il percorso 1,0 è lo slot 0 del rack (ControlLogix). Lascialo vuoto per un controllore fuori dal rack: CompactLogix 5380, Micro800, inverter.",
+            "timeout_ms": "Attesa risposta",
+            "writes": "Comandi",
+            "writes_hint": "Permette di scrivere i tag del controllore dalla piattaforma."
         },
         "panel": {
             "button": "Tag",
-            "title": "EtherNet/IP — {{name}}",
-            "never_uploaded": "Lista dei tag mai caricata.",
-            "uploading": "Caricamento in corso…",
-            "upload_done": "{{tags}} tag caricati.",
-            "upload_error": "Caricamento fallito: {{error}}",
-            "upload": "Carica i tag",
+            "title": "Tag del controllore",
+            "never_uploaded": "La lista dei tag non è ancora stata letta",
+            "uploading": "Lettura della lista in corso",
+            "upload_error": "La lettura non è riuscita",
+            "upload": "Leggi la lista dei tag",
             "upload_hint": "Legge l'identità del dispositivo e, da un Logix, la lista dei tag (controllore e programmi) con i membri delle strutture.",
             "filter": "Cerca per nome o tipo",
-            "no_tags": "Nessun tag: carica la lista dal controllore.",
-            "leaves": "{{n}} valori, {{tags}} già tag",
+            "no_tags": "Il controllore non ha dato nessun tag",
             "import_members": "Importa i membri",
-            "make_tag": "Crea tag",
-            "is_tag": "tag",
-            "no_leaves": "Nessun valore che il driver legge (struttura senza membri noti).",
-            "imported": "{{created}} tag creati, {{skipped}} già presenti."
+            "no_leaves": "Struttura con membri sconosciuti: il driver non può leggerla.",
+            "tags_one": "{{count}} tag nel controllore",
+            "tags_other": "{{count}} tag nel controllore",
+            "product": "Prodotto",
+            "vendor": "Costruttore",
+            "revision": "Revisione",
+            "serial": "Numero di serie",
+            "col_member": "Variabile",
+            "col_type": "Tipo nel controllore",
+            "col_tag_type": "Tipo del tag"
         }
     }
 }

@@ -79,9 +79,9 @@ describe('new-plant wizard', () => {
         next();
 
         // Synoptic from the template, named after the area.
-        expect(await screen.findByDisplayValue('Presse - panoramica')).toBeTruthy();
+        expect(await screen.findByDisplayValue('Panoramica Presse')).toBeTruthy();
         next();
-        await waitFor(() => expect(syn).toHaveBeenCalledWith(expect.objectContaining({ name: 'Presse - panoramica', site_id: 11, area_id: 21 })));
+        await waitFor(() => expect(syn).toHaveBeenCalledWith(expect.objectContaining({ name: 'Panoramica Presse', site_id: 11, area_id: 21 })));
 
         // Done: where to go next.
         expect(await screen.findByText('Impianto pronto')).toBeTruthy();

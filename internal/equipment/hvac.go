@@ -26,7 +26,7 @@ func fanCoil() Template {
 		Description: "Ventilatore, valvole caldo e freddo, temperatura e setpoint ambiente, occupazione",
 		CanvasW:     960, CanvasH: 420,
 		Static: []Static{
-			{Widget: "label", Label: "Ventilconvettore", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Ventilconvettore", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "duct", Label: "Mandata", X: 40, Y: 180, W: 760, H: 44, Config: map[string]interface{}{"ductType": "supply"}},
 		},
 		Roles: []Role{
@@ -40,7 +40,7 @@ func fanCoil() Template {
 				"coil", 300, 156, 60, 92, map[string]interface{}{"coilType": "cooling", "showPosition": true}),
 			w(&zoneTempRole, "value", 760, 60, 130, 56, val),
 			w(&zoneSetpointRole, "setpoint", 760, 260, 130, 72, map[string]interface{}{"confirmWrite": true, "decimals": 1}),
-			w(&occupancyRole, "indicator", 40, 300, 80, 70, map[string]interface{}{"colorOn": "#22c55e", "colorOff": "#64748b"}),
+			w(&occupancyRole, "indicator", 40, 300, 80, 70, nil),
 		},
 	}
 }
@@ -52,7 +52,7 @@ func vavBox() Template {
 		Description: "Serranda (comando e ritorno), portata e setpoint, temperatura e setpoint ambiente",
 		CanvasW:     960, CanvasH: 420,
 		Static: []Static{
-			{Widget: "label", Label: "VAV", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "VAV", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "duct", Label: "Mandata", X: 40, Y: 180, W: 760, H: 44, Config: map[string]interface{}{"ductType": "supply"}},
 		},
 		Roles: []Role{
@@ -70,7 +70,7 @@ func vavBox() Template {
 				"value", 400, 300, 130, 56, map[string]interface{}{"decimals": 0}),
 			w(&zoneTempRole, "value", 760, 60, 130, 56, val),
 			w(&zoneSetpointRole, "setpoint", 760, 260, 130, 72, map[string]interface{}{"confirmWrite": true, "decimals": 1}),
-			w(&occupancyRole, "indicator", 40, 300, 80, 70, map[string]interface{}{"colorOn": "#22c55e", "colorOff": "#64748b"}),
+			w(&occupancyRole, "indicator", 40, 300, 80, 70, nil),
 		},
 	}
 }
@@ -82,9 +82,9 @@ func boiler() Template {
 		Description: "Marcia, temperature di mandata e ritorno, setpoint, allarme",
 		CanvasW:     1100, CanvasH: 460,
 		Static: []Static{
-			{Widget: "label", Label: "Caldaia", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
-			{Widget: "pipe", X: 300, Y: 180, W: 420, H: 14, Config: map[string]interface{}{"color": "#ef4444"}},
-			{Widget: "pipe", X: 300, Y: 300, W: 420, H: 14, Config: map[string]interface{}{"color": "#3b82f6"}},
+			{Widget: "label", Label: "Caldaia", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
+			{Widget: "pipe", X: 300, Y: 180, W: 420, H: 14, Config: map[string]interface{}{"color": hotColor}},
+			{Widget: "pipe", X: 300, Y: 300, W: 420, H: 14, Config: map[string]interface{}{"color": coldColor}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "run", Label: "Marcia", LabelEN: "Running", Kinds: []Kind{Binary, MultiState}, Required: true,
@@ -104,7 +104,7 @@ func boiler() Template {
 				"value", 40, 90, 120, 56, val),
 			w(&Role{ID: "fault", Label: "Blocco", LabelEN: "Lockout", Kinds: []Kind{Binary},
 				Patterns: []string{`(alm|alarm|allarm|fault|guast|trip|blocc)`}},
-				"indicator", 930, 300, 80, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 930, 300, 80, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }
@@ -135,7 +135,7 @@ func servicedBay() Template {
 		Description: "Climatizzazione, aria e corrente di una postazione: marcia e potenza di ciascuna, comando del clima, disponibilità",
 		CanvasW:     1100, CanvasH: 460,
 		Static: []Static{
-			{Widget: "label", Label: "Postazione", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Postazione", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "duct", Label: "Aria", X: 40, Y: 200, W: 620, H: 44, Config: map[string]interface{}{"ductType": "supply"}},
 		},
 		Roles: []Role{
@@ -156,13 +156,13 @@ func servicedBay() Template {
 				"value", 380, 90, 120, 56, val),
 			w(&Role{ID: "elec_run", Label: "Alimentazione elettrica attiva", LabelEN: "Power supply on", Kinds: []Kind{Binary, MultiState},
 				Patterns: []string{supplyName + `.{0,8}` + runWord}},
-				"indicator", 750, 180, 60, 60, map[string]interface{}{"colorOn": "#22c55e", "colorOff": "#64748b"}),
+				"indicator", 750, 180, 60, 60, nil),
 			w(&Role{ID: "elec_power", Label: "Potenza alimentazione elettrica", LabelEN: "Power supply load", Kinds: []Kind{Analog},
 				Patterns: []string{supplyName + `.{0,8}` + powerWord}, Units: []string{"kW", "W"}},
 				"value", 720, 90, 120, 56, val),
 			w(&Role{ID: "available", Label: "Postazione disponibile", LabelEN: "Bay available", Kinds: []Kind{Binary},
 				Patterns: []string{`(avail|dispon|ready|pront[oa])`}},
-				"indicator", 940, 300, 80, 70, map[string]interface{}{"colorOn": "#22c55e", "colorOff": "#ef4444"}),
+				"indicator", 940, 300, 80, 70, map[string]interface{}{"colorOff": faultColor}),
 		},
 	}
 }
@@ -175,7 +175,7 @@ func lightingCircuit() Template {
 		Description: "Stato del circuito, livello di luminosità, lampade guaste: in sola lettura",
 		CanvasW:     960, CanvasH: 360,
 		Static: []Static{
-			{Widget: "label", Label: "Illuminazione", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Illuminazione", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "state", Label: "Stato circuito", LabelEN: "Circuit state", Kinds: []Kind{MultiState, Binary, Analog}, Required: true,
@@ -199,7 +199,7 @@ func conveyorLine() Template {
 		Description: "Stato della linea, pezzi all'ora, inceppamenti: in sola lettura",
 		CanvasW:     960, CanvasH: 360,
 		Static: []Static{
-			{Widget: "label", Label: "Linea di trasporto", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Linea di trasporto", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "state", Label: "Stato linea", LabelEN: "Line state", Kinds: []Kind{MultiState, Binary, Analog}, Required: true,
@@ -210,7 +210,7 @@ func conveyorLine() Template {
 				"value", 460, 140, 140, 56, map[string]interface{}{"decimals": 0}),
 			w(&Role{ID: "jam", Label: "Inceppamento", LabelEN: "Jam", Kinds: []Kind{Binary},
 				Patterns: []string{`(jam|incepp|block|blocc)`}},
-				"indicator", 660, 140, 70, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 660, 140, 70, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }

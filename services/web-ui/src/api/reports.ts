@@ -19,7 +19,7 @@ export const BUILDINGS_SECTIONS: { type: BuildingsSectionType; module: string }[
 ];
 /** The list of an entity's records with their custom fields as columns (docs/modules/CUSTOM_FIELDS.md). */
 export type CustomSectionType = 'custom_records';
-export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType | CustomSectionType;
+export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'alarm_kpi' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType | CustomSectionType;
 export type Aggregate = 'avg' | 'min' | 'max' | 'last' | 'sum' | 'count' | 'delta' | 'integral';
 export type PeriodKind = 'day' | 'week' | 'month' | 'custom';
 export type ReportFormat = 'pdf' | 'xlsx';

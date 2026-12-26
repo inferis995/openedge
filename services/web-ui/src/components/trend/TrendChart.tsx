@@ -5,7 +5,7 @@ import { ChartConfig, ChartSeries, YAxisConfig, LineType, ChartType } from '@/ty
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { X, Settings2, Eye, EyeOff, Minus, Check } from 'lucide-react';
+import { X, Settings2, Eye, EyeOff, Minus, Check } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { escapeHtml } from '@/lib/escape-html';
@@ -127,7 +127,7 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
                                 <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
                                 <span className="text-xs font-semibold break-words">{s.tagName}</span>
                                 {s.isBool && (
-                                    <span className="text-[9px] bg-muted px-1 rounded font-bold text-muted-foreground">BOOL</span>
+                                    <span className="text-xs bg-muted px-1 rounded font-semibold text-muted-foreground">BOOL</span>
                                 )}
                             </div>
                             <div className="flex items-center gap-1">
@@ -156,12 +156,12 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
                             <>
                                 {/* Color palette */}
                                 <div>
-                                    <p className="text-[10px] text-muted-foreground mb-1">{t('trend.color')}</p>
+                                    <p className="text-xs text-muted-foreground mb-1">{t('trend.color')}</p>
                                     <div className="flex flex-wrap gap-1">
                                         {TAG_COLORS_PALETTE.map((c) => (
                                             <button
                                                 key={c}
-                                                className="w-5 h-5 rounded-full border-2 transition-transform hover:scale-110"
+                                                className="size-5 rounded-full border-2 transition-transform hover:scale-110"
                                                 style={{
                                                     backgroundColor: c,
                                                     borderColor: s.color === c ? '#111' : 'transparent',
@@ -174,13 +174,13 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
 
                                 {/* Chart type */}
                                 <div>
-                                    <p className="text-[10px] text-muted-foreground mb-1">{t('trend.chart_type')}</p>
+                                    <p className="text-xs text-muted-foreground mb-1">{t('trend.chart_type')}</p>
                                     <div className="flex gap-1">
                                         {CHART_TYPE_OPTIONS.map((opt) => (
                                             <button
                                                 key={opt.value}
                                                 onClick={() => onUpdate(s.tagId, { chartType: opt.value })}
-                                                className={`px-2 py-1 text-[10px] rounded border transition-colors ${s.chartType === opt.value
+                                                className={`px-2 py-1 text-xs rounded border transition-colors ${s.chartType === opt.value
                                                     ? 'bg-primary text-primary-foreground border-primary'
                                                     : 'border-border hover:border-primary/50'
                                                     }`}
@@ -194,14 +194,14 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
                                 {/* Line style */}
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                     <div>
-                                        <p className="text-[10px] text-muted-foreground mb-1">{t('trend.line_style')}</p>
+                                        <p className="text-xs text-muted-foreground mb-1">{t('trend.line_style')}</p>
                                         <div className="flex gap-1">
                                             {LINE_TYPE_OPTIONS.map((opt) => (
                                                 <button
                                                     key={opt.value}
                                                     title={t(opt.labelKey)}
                                                     onClick={() => onUpdate(s.tagId, { lineType: opt.value })}
-                                                    className={`px-2 py-1 text-[10px] font-mono rounded border transition-colors ${(s.lineType ?? 'solid') === opt.value
+                                                    className={`px-2 py-1 text-xs font-mono rounded border transition-colors ${(s.lineType ?? 'solid') === opt.value
                                                         ? 'bg-primary text-primary-foreground border-primary'
                                                         : 'border-border hover:border-primary/50'
                                                         }`}
@@ -212,13 +212,13 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
                                         </div>
                                     </div>
                                     <div>
-                                        <p className="text-[10px] text-muted-foreground mb-1">{t('trend.line_width')}</p>
+                                        <p className="text-xs text-muted-foreground mb-1">{t('trend.line_width')}</p>
                                         <div className="flex gap-1">
                                             {[1, 2, 3, 4].map((w) => (
                                                 <button
                                                     key={w}
                                                     onClick={() => onUpdate(s.tagId, { lineWidth: w })}
-                                                    className={`w-7 h-7 rounded border text-[10px] font-mono transition-colors ${(s.lineWidth ?? 2) === w
+                                                    className={`w-7 h-7 rounded border text-xs font-mono transition-colors ${(s.lineWidth ?? 2) === w
                                                         ? 'bg-primary text-primary-foreground border-primary'
                                                         : 'border-border hover:border-primary/50'
                                                         }`}
@@ -239,15 +239,15 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
                                             checked={s.showMarkers ?? false}
                                             onChange={(e) => onUpdate(s.tagId, { showMarkers: e.target.checked })}
                                         />
-                                        <span className="text-[10px] text-muted-foreground">{t('trend.markers')}</span>
+                                        <span className="text-xs text-muted-foreground">{t('trend.markers')}</span>
                                     </label>
                                     <div className="flex items-center gap-1">
-                                        <span className="text-[10px] text-muted-foreground">{t('trend.y_axis')}</span>
+                                        <span className="text-xs text-muted-foreground">{t('trend.y_axis')}</span>
                                         {(['left', 'right'] as const).map((pos) => (
                                             <button
                                                 key={pos}
                                                 onClick={() => onUpdate(s.tagId, { position: pos })}
-                                                className={`px-2 py-0.5 text-[10px] rounded border capitalize ${(s.yPosition ?? 'left') === pos
+                                                className={`px-2 py-0.5 text-xs rounded border capitalize ${(s.yPosition ?? 'left') === pos
                                                     ? 'bg-primary text-primary-foreground border-primary'
                                                     : 'border-border hover:border-primary/50'
                                                     }`}
@@ -261,10 +261,10 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
                                 {/* Scale */}
                                 <div>
                                     <div className="flex items-center justify-between mb-1">
-                                        <p className="text-[10px] text-muted-foreground">{t('trend.y_scale')}</p>
+                                        <p className="text-xs text-muted-foreground">{t('trend.y_scale')}</p>
                                         <button
                                             onClick={() => onUpdate(s.tagId, { autoScale: true, min: undefined, max: undefined })}
-                                            className={`text-[10px] px-1.5 py-0.5 rounded border ${(s.autoScale ?? true) ? 'bg-primary/10 text-primary border-primary/30' : 'border-border hover:border-primary/50'}`}
+                                            className={`text-xs px-1.5 py-0.5 rounded border ${(s.autoScale ?? true) ? 'bg-primary/10 text-primary border-primary/30' : 'border-border hover:border-primary/50'}`}
                                         >
                                             {t('trend.auto')}
                                         </button>
@@ -273,7 +273,7 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
                                         <Input
                                             type="number"
                                             placeholder={t('trend.stat_min')}
-                                            className="h-9 sm:h-6 text-[10px] w-16"
+                                            className="h-9 sm:h-6 text-xs w-16"
                                             value={si.min}
                                             onChange={(e) =>
                                                 setScaleInputs((prev) => ({
@@ -286,7 +286,7 @@ const SeriesSettingsPanel: React.FC<SeriesSettingsPanelProps> = ({
                                         <Input
                                             type="number"
                                             placeholder={t('trend.stat_max')}
-                                            className="h-9 sm:h-6 text-[10px] w-16"
+                                            className="h-9 sm:h-6 text-xs w-16"
                                             value={si.max}
                                             onChange={(e) =>
                                                 setScaleInputs((prev) => ({
@@ -758,11 +758,11 @@ const ChartHeader: React.FC<ChartHeaderProps> = ({
                 {seriesData.map((s) => (
                     <div
                         key={s.tagId}
-                        className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-opacity ${s.visible === false ? 'opacity-40' : ''}`}
+                        className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium transition-opacity ${s.visible === false ? 'opacity-40' : ''}`}
                         style={{ backgroundColor: `${s.color}22`, borderLeft: `2px solid ${s.color}` }}
                     >
                         <span className="truncate max-w-[90px]">{s.tagName}</span>
-                        {s.isBool && <span className="text-[8px] font-bold text-muted-foreground">BOOL</span>}
+                        {s.isBool && <span className="text-[8px] font-semibold text-muted-foreground">BOOL</span>}
                     </div>
                 ))}
             </div>
@@ -774,7 +774,7 @@ const ChartHeader: React.FC<ChartHeaderProps> = ({
                         <Button
                             variant="ghost"
                             size="icon"
-                            className="h-5 w-5 shrink-0 text-muted-foreground hover:text-foreground"
+                            className="size-5 shrink-0 text-muted-foreground hover:text-foreground"
                             title={tr('trend.series_settings')}
                             onClick={(e) => e.stopPropagation()}
                         >
@@ -788,7 +788,7 @@ const ChartHeader: React.FC<ChartHeaderProps> = ({
                     >
                         <div className="mb-3">
                             <p className="text-sm font-semibold">{tr('trend.series_settings')}</p>
-                            <p className="text-[10px] text-muted-foreground">{tr('trend.series_settings_desc')}</p>
+                            <p className="text-xs text-muted-foreground">{tr('trend.series_settings_desc')}</p>
                         </div>
                         <SeriesSettingsPanel
                             seriesData={seriesData}
@@ -805,7 +805,7 @@ const ChartHeader: React.FC<ChartHeaderProps> = ({
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="h-5 w-5 shrink-0 text-muted-foreground hover:text-destructive"
+                    className="size-5 shrink-0 text-muted-foreground hover:text-destructive"
                     title={tr('trend.remove_chart')}
                     onClick={(e) => { e.stopPropagation(); onRemove(); }}
                 >

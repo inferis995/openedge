@@ -414,7 +414,7 @@ func (s *Service) message(ctx context.Context, j sendJob) EscalationMessage {
 	if e.DefinitionID != nil {
 		m.DefinitionID = *e.DefinitionID
 	}
-	m.Subject = fmt.Sprintf("[OpenEdge][%s] Escalation level %d — %s: %s", fmtPriority(e.Priority), j.step.Level, e.Alias, e.Message)
+	m.Subject = fmt.Sprintf("[OpenEdge][%s] Escalation level %d, %s: %s", fmtPriority(e.Priority), j.step.Level, e.Alias, e.Message)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Alarm not acknowledged: escalation level %d of %q", j.step.Level, j.policy.Name)
 	if j.step.Cycle > 0 {

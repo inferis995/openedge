@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectionParams, hoursText, level4, preview } from './otIdsRisk';
+import { bandOf, detectionParams, hoursText, level4, preview, protocolLabel, sameImpacts } from './otIdsRisk';
 import type { Detection } from '@/api/otIdsRisk';
 
 describe('otIdsRisk', () => {
@@ -16,6 +16,22 @@ describe('otIdsRisk', () => {
         expect(level4({ bands: [{ key: 'medium', max: 25, name: { it: '', en: '' } }] }, 9)).toBe('medium');
     });
 
+    it('finds the band of a score, the last one above the scale', () => {
+        const two = { bands: [{ key: 'low', max: 6, name: { it: '', en: '' } }, { key: 'high', max: 20, name: { it: '', en: '' } }] };
+        expect(bandOf(two, 6)?.key).toBe('low');
+        expect(bandOf(two, 7)?.key).toBe('high');
+        expect(bandOf(two, 25)?.key).toBe('high');
+        expect(bandOf({ bands: [] }, 3)).toBeUndefined();
+    });
+
+    it('writes a protocol by its usual name', () => {
+        expect(protocolLabel('s7comm')).toBe('S7');
+        expect(protocolLabel('modbus')).toBe('Modbus/TCP');
+        expect(protocolLabel('smb')).toBe('SMB');
+        expect(protocolLabel('unknown')).toBe('');
+        expect(protocolLabel('')).toBe('');
+    });
+
     it('previews the residual like the server', () => {
         const p = preview(4, { production: 5, safety: 2 }, [
             { kind: 'manual', label: 'MFA', reduces: 'likelihood', levels: 1 },
@@ -24,6 +40,13 @@ describe('otIdsRisk', () => {
         ], 6);
         expect(p).toEqual({ impact: 5, inherent: 20, residualLikelihood: 3, residualImpact: 3, residual: 9, tolerable: false });
         expect(preview(1, { safety: 1 }, [{ kind: 'manual', label: 'x', reduces: 'likelihood', levels: 2 }], 6).residual).toBe(1);
+    });
+
+    it('compares impacts whatever the order of the keys', () => {
+        expect(sameImpacts({ safety: 2, production: 4 }, { production: 4, safety: 2 })).toBe(true);
+        expect(sameImpacts({ safety: 2 }, { safety: 3 })).toBe(false);
+        expect(sameImpacts({ safety: 2 }, { safety: 2, production: 4 })).toBe(false);
+        expect(sameImpacts({ safety: 2 }, { production: 2 })).toBe(false);
     });
 
     it('names a detection with its assets', () => {

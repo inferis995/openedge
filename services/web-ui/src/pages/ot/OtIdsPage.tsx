@@ -2,285 +2,304 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, CircleSlash, Eye, Radar, ShieldCheck, Siren, Trash2, X } from 'lucide-react';
-import { idsApi, type Detection, type DetectionAction } from '@/api/otIdsRisk';
+import { Eye, Radar, ShieldCheck } from '@/components/icons';
+import { idsApi, type Detection, type DetectionAction, type IdsSummary } from '@/api/otIdsRisk';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DataTablePagination } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
+import { SearchInput, Segmented, Toolbar } from '@/components/ui/filters';
+import { NativeSelect } from '@/components/ui/native-select';
 import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/page-state';
+import { PageSkeleton, QueryState } from '@/components/ui/page-state';
+import { PriorityMark } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
-import { KpiGrid, KpiTile } from '@/components/verticals/kit';
+import { ListDetail } from '@/components/buildings/common';
+import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
 import { OrgPicker } from '@/components/assessment/common';
+import { BaselineTab } from '@/components/ot/ids/BaselineTab';
+import { DetectionDetail, DetectionStatusLabel } from '@/components/ot/ids/DetectionDetail';
+import { HostCell } from '@/components/ot/ids/HostCell';
+import { usePagination } from '@/hooks/useDataTable';
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
-import { BASELINE_KINDS, DETECTION_KINDS, detectionParams, healthTone, hostLabel, hoursText, severityTone } from '@/lib/otIdsRisk';
+import { fmtWhen } from '@/lib/mesFormat';
+import { DETECTION_KINDS, healthTone, protocolLabel } from '@/lib/otIdsRisk';
+import { severityPriority } from '@/lib/status';
+import { cn } from '@/lib/utils';
 
-const sel = 'h-8 rounded-md border border-input bg-background px-2 text-sm';
+const STATUSES = ['active', 'open', 'acknowledged', 'whitelisted', 'closed', 'all'];
+const none = <span className="text-muted-foreground">–</span>;
+
+/** Nothing was ever registered nor seen: the page is only how to begin. */
+const neverUsed = (s: IdsSummary) => s.sensors.length === 0 && s.open === 0 && s.hosts === 0 && Object.values(s.baseline ?? {}).every((n) => !n);
 
 /**
  * Sicurezza OT › Rilevamenti di rete: what the passive sensors saw depart
  * from the expected behaviour — new devices, new conversations and
  * protocols, commands that change a device from an unexpected source,
- * flows between zones the conduits do not allow, scans — with the expected
- * behaviour itself and which zones a sensor sees.
+ * flows between zones the conduits do not allow, scans — each to be judged;
+ * apart, the expected behaviour itself, the sensors and the zones they see.
  */
 export default function OtIdsPage() {
-    const { t, i18n } = useTranslation();
+    const { t } = useTranslation();
     const qc = useQueryClient();
     const { org, writer } = useOtOrg();
+    const summary = useQuery({ queryKey: ['otids', 'summary', org], queryFn: () => idsApi.summary(org as number), enabled: !!org, refetchInterval: 30_000 });
+    const refresh = () => void qc.invalidateQueries({ queryKey: ['otids'] });
+    const endLearning = useMutation({
+        mutationFn: () => idsApi.learn(org as number, { days: 0 }),
+        onSuccess: refresh, onError: (e) => showApiError(e, t('otids.act_failed')),
+    });
+    if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
+    const s = summary.data?.summary;
+    const on = (s?.sensors ?? []).filter((x) => x.enabled);
+    const online = on.filter((x) => x.health === 'online').length;
+    const critical = (s?.by_severity.critical ?? 0) + (s?.by_severity.high ?? 0);
+    const askEndLearning = async () => {
+        if (await confirmAction({ title: t('otids.end_learning_q'), description: t('otids.end_learning_help'), confirmLabel: t('otids.end_learning') })) endLearning.mutate();
+    };
+    return (
+        <div className="space-y-6">
+            <PageHeader title={t('otids.title')} description={t('otids.help')} secondaryActions={<>
+                <OrgPicker />
+                <Button variant="outline" asChild><Link to="/settings/modules/ot-ids">{t('otids.sensors')}</Link></Button>
+            </>} />
+            {summary.isLoading ? <PageSkeleton /> : s && neverUsed(s) ? (
+                <div className="rounded-lg border bg-card">
+                    <EmptyState icon={Radar} title={t('otids.no_sensor')} description={t('otids.no_sensor_help')}
+                        action={writer ? <Button asChild><Link to="/settings/modules/ot-ids">{t('otids.add_sensor')}</Link></Button> : undefined} />
+                </div>
+            ) : (
+                <>
+                    {s?.settings.learning && (
+                        <Alert variant="info">
+                            <Eye aria-hidden />
+                            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                                <div className="min-w-0 max-w-[80ch] flex-1 basis-80">
+                                    <p className="font-semibold">{t('otids.learning_until', { date: fmtWhen(s.settings.learning_until) })}</p>
+                                    <p className="text-muted-foreground">{t('otids.learning_help')}</p>
+                                </div>
+                                {writer && <Button variant="outline" disabled={endLearning.isPending} onClick={() => void askEndLearning()}>{t('otids.end_learning')}</Button>}
+                            </div>
+                        </Alert>
+                    )}
+                    <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
+                        <KpiTile label={t('otids.kpi.open')} value={s?.open ?? '–'} />
+                        <KpiTile label={t('otids.kpi.critical')} value={s ? critical : '–'} tone={critical ? 'critical' : undefined} />
+                        <KpiTile label={t('otids.kpi.sensors')} value={s ? online : '–'} unit={s ? t('otids.kpi.of', { n: on.length }) : undefined} tone={on.length > online ? 'warning' : undefined} />
+                        <KpiTile label={t('otids.kpi.hosts')} value={s?.hosts ?? '–'} help={t('otids.kpi.hosts_help')} />
+                    </KpiGrid>
+                    <Tabs defaultValue="detections">
+                        <TabsList>
+                            <TabsTrigger value="detections">{t('otids.tab.detections')}</TabsTrigger>
+                            <TabsTrigger value="baseline">{t('otids.tab.baseline')}</TabsTrigger>
+                            <TabsTrigger value="coverage">{t('otids.tab.coverage')}</TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="detections"><DetectionsTab key={org} org={org} writer={writer} incidents={!!s?.settings.incidents_available} onChanged={refresh} /></TabsContent>
+                        <TabsContent value="baseline"><BaselineTab org={org} writer={writer} /></TabsContent>
+                        <TabsContent value="coverage" className="space-y-6">
+                            <QueryState isLoading={false} error={s ? undefined : summary.error} onRetry={() => void summary.refetch()}>{s && <SensorsTab s={s} writer={writer} />}</QueryState>
+                        </TabsContent>
+                    </Tabs>
+                </>
+            )}
+        </div>
+    );
+}
+
+const isActive = (d: Detection) => d.status === 'open' || d.status === 'acknowledged';
+
+/** The one fact that tells two findings of the same kind apart. */
+function useFact() {
+    const { t } = useTranslation();
+    return (d: Detection): string => {
+        const ev = d.evidence ?? {};
+        const proto = protocolLabel(d.protocol);
+        const flow = [proto, d.port ? t('otids.port', { port: d.port, transport: d.transport.toUpperCase() }) : ''].filter(Boolean).join(', ');
+        switch (d.kind) {
+            case 'dangerous_op': return [String(ev.function ?? d.code ?? ''), proto].filter(Boolean).join(', ');
+            case 'off_hours': return t('otids.fact.hour', { hour: Number(ev.hour ?? 0) });
+            case 'scan': return Number(ev.unanswered ?? 0) > 0 ? t('otids.fact.unanswered', { count: Number(ev.unanswered) }) : t('otids.fact.hosts', { count: Number(ev.new_hosts_on_port ?? 0) });
+            case 'ip_conflict': return t('otids.fact.macs', { count: Array.isArray(ev.macs) ? ev.macs.length : 2 });
+            case 'new_device': return [ev.hostname, ev.mac].filter(Boolean).map(String).join(', ');
+            case 'sensor_offline': return '';
+        }
+        return flow;
+    };
+}
+
+function DetectionsTab({ org, writer, incidents, onChanged }: { org: number; writer: boolean; incidents: boolean; onChanged: () => void }) {
+    const { t } = useTranslation();
+    const fact = useFact();
     const [status, setStatus] = useState('active');
     const [severity, setSeverity] = useState('');
     const [kind, setKind] = useState('');
     const [q, setQ] = useState('');
     const [picked, setPicked] = useState<number[]>([]);
-    const [open, setOpen] = useState<Detection | null>(null);
-    const summary = useQuery({ queryKey: ['otids', 'summary', org], queryFn: () => idsApi.summary(org as number), enabled: !!org, refetchInterval: 30_000 });
-    const list = useQuery({ queryKey: ['otids', 'det', org, status, severity, kind, q], enabled: !!org, refetchInterval: 30_000,
-        queryFn: () => idsApi.detections(org as number, { status: status === 'all' ? '' : status, severity, kind, q, limit: 500 }) });
-    const refresh = () => void qc.invalidateQueries({ queryKey: ['otids'] });
+    const [open, setOpen] = useState<number | null>(null);
+    const list = useQuery({ queryKey: ['otids', 'det', org, status, severity, kind, q], refetchInterval: 30_000,
+        queryFn: () => idsApi.detections(org, { status: status === 'all' ? '' : status, severity, kind, q, limit: 500 }), placeholderData: (prev) => prev });
+    const rows = useMemo(() => list.data?.detections ?? [], [list.data]);
+    const page = usePagination(rows, 25);
     const bulk = useMutation({
-        mutationFn: ({ action, ids }: { action: DetectionAction; ids: number[] }) => idsApi.bulk(org as number, ids, action),
-        onSuccess: (r) => { setPicked([]); refresh(); showApiSuccess(t('otids.done', { count: r.done })); },
+        mutationFn: ({ action, ids }: { action: DetectionAction; ids: number[] }) => idsApi.bulk(org, ids, action),
+        onSuccess: (r) => { setPicked([]); onChanged(); showApiSuccess(t('otids.done', { count: r.done })); },
         onError: (e) => showApiError(e, t('otids.act_failed')),
     });
-    const endLearning = useMutation({
-        mutationFn: () => idsApi.learn(org as number, { days: 0 }),
-        onSuccess: refresh, onError: (e) => showApiError(e, t('otids.act_failed')),
-    });
-    const lang = i18n.language;
-    const fmt = (s: string | null | undefined) => (s ? new Date(s).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) : '—');
-    const rows = list.data?.detections ?? [];
-    const allPicked = rows.length > 0 && rows.every((d) => picked.includes(d.id));
-    if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
-    const s = summary.data?.summary;
-    const online = (s?.sensors ?? []).filter((x) => x.health === 'online').length;
-    const critical = (s?.by_severity.critical ?? 0) + (s?.by_severity.high ?? 0);
+    // What a filter hid is not acted on.
+    const chosen = rows.filter((d) => picked.includes(d.id)).map((d) => d.id);
+    const allPicked = page.visible.length > 0 && page.visible.every((d) => chosen.includes(d.id));
+    const found = rows.find((d) => d.id === open);
+    const shown = found ?? page.visible[0];
+    const filtered = status !== 'active' || !!severity || !!kind || !!q;
+    const pickStatus = (v: string) => { setStatus(v); setPicked([]); };
+    const toggle = (id: number, on: boolean) => setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)));
+    const clear = () => { setStatus('active'); setSeverity(''); setKind(''); setQ(''); };
     return (
         <div className="space-y-4">
-            <PageHeader title={t('otids.title')} icon={Radar} description={t('otids.help')} secondaryActions={<>
-                <OrgPicker />
-                <Button variant="outline" size="sm" asChild><Link to="/settings/modules/ot-ids">{t('otids.sensors')}</Link></Button>
-            </>} />
-            {s?.settings.learning && (
-                <div className="flex flex-wrap items-center gap-2 rounded-md border border-status-info/30 bg-status-info/10 p-3 text-sm" role="status">
-                    <Eye className="size-4" aria-hidden />
-                    <span className="flex-1">{t('otids.learning_until', { date: fmt(s.settings.learning_until) })}</span>
-                    {writer && <Button size="sm" variant="outline" onClick={() => void (async () => {
-                        if (await confirmAction({ title: t('otids.end_learning_q'), description: t('otids.end_learning_help') })) endLearning.mutate();
-                    })()}>{t('otids.end_learning')}</Button>}
-                </div>
-            )}
-            {s && s.sensors.length === 0 && (
-                <EmptyState icon={Radar} title={t('otids.no_sensor')} description={t('otids.no_sensor_help')}
-                    action={writer ? <Button asChild size="sm"><Link to="/settings/modules/ot-ids">{t('otids.add_sensor')}</Link></Button> : undefined} />
-            )}
-            <KpiGrid>
-                <KpiTile label={t('otids.kpi.open')} value={s?.open ?? '—'} tone={s?.open ? 'warning' : undefined} icon={Siren} />
-                <KpiTile label={t('otids.kpi.critical')} value={s ? critical : '—'} tone={critical ? 'critical' : undefined} />
-                <KpiTile label={t('otids.kpi.sensors')} value={s ? `${online}/${s.sensors.length}` : '—'} tone={s && s.sensors.length > online ? 'warning' : 'good'} />
-                <KpiTile label={t('otids.kpi.hosts')} value={s?.hosts ?? '—'} help={t('otids.kpi.hosts_help')} />
-            </KpiGrid>
-            <Tabs defaultValue="detections">
-                <TabsList>
-                    <TabsTrigger value="detections">{t('otids.tab.detections')}</TabsTrigger>
-                    <TabsTrigger value="baseline">{t('otids.tab.baseline')}</TabsTrigger>
-                    <TabsTrigger value="coverage">{t('otids.tab.coverage')}</TabsTrigger>
-                </TabsList>
-                <TabsContent value="detections" className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <select aria-label={t('otids.f.status')} className={sel} value={status} onChange={(e) => { setStatus(e.target.value); setPicked([]); }}>
-                            {['active', 'open', 'acknowledged', 'whitelisted', 'closed', 'all'].map((x) => <option key={x} value={x}>{t(`otids.status.${x}`)}</option>)}
-                        </select>
-                        <select aria-label={t('otids.f.severity')} className={sel} value={severity} onChange={(e) => setSeverity(e.target.value)}>
-                            <option value="">{t('otids.f.any_severity')}</option>
-                            {['warning', 'high', 'critical'].map((x) => <option key={x} value={x}>{t('otids.f.at_least', { s: t(`otids.sev.${x}`) })}</option>)}
-                        </select>
-                        <select aria-label={t('otids.f.kind')} className={sel} value={kind} onChange={(e) => setKind(e.target.value)}>
-                            <option value="">{t('otids.f.any_kind')}</option>
-                            {DETECTION_KINDS.map((x) => <option key={x} value={x}>{t(`otids.kind.${x}`)}</option>)}
-                        </select>
-                        <Input className="h-8 w-56" placeholder={t('otids.f.search')} aria-label={t('otids.f.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-                        {writer && picked.length > 0 && (
-                            <div className="ml-auto flex flex-wrap gap-2">
-                                <span className="self-center text-sm text-muted-foreground">{t('otids.picked', { count: picked.length })}</span>
-                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'acknowledge', ids: picked })}><Check className="mr-1 size-4" aria-hidden />{t('otids.act.acknowledge')}</Button>
-                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'whitelist', ids: picked })}><ShieldCheck className="mr-1 size-4" aria-hidden />{t('otids.act.whitelist')}</Button>
-                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'close', ids: picked })}><X className="mr-1 size-4" aria-hidden />{t('otids.act.close')}</Button>
-                            </div>
-                        )}
+            <Toolbar className={cn(found && 'max-xl:hidden')}>
+                <SearchInput value={q} onValueChange={setQ} placeholder={t('otids.f.search')} />
+                <Segmented className="max-sm:hidden" value={status} onValueChange={pickStatus} label={t('otids.f.status')}
+                    options={STATUSES.map((x) => ({ value: x, label: t(`otids.many.${x}`) }))} />
+                <NativeSelect className="sm:hidden" aria-label={t('otids.f.status')} value={status} onChange={(e) => pickStatus(e.target.value)}>
+                    {STATUSES.map((x) => <option key={x} value={x}>{t(`otids.many.${x}`)}</option>)}
+                </NativeSelect>
+                <NativeSelect aria-label={t('otids.f.severity')} value={severity} onChange={(e) => setSeverity(e.target.value)}>
+                    <option value="">{t('otids.f.any_severity')}</option>
+                    <option value="warning">{t('otids.f.from_warning')}</option><option value="high">{t('otids.f.from_high')}</option><option value="critical">{t('otids.f.from_critical')}</option>
+                </NativeSelect>
+                <NativeSelect aria-label={t('otids.f.kind')} value={kind} onChange={(e) => setKind(e.target.value)}>
+                    <option value="">{t('otids.f.any_kind')}</option>
+                    {DETECTION_KINDS.map((x) => <option key={x} value={x}>{t(`otids.kind.${x}`)}</option>)}
+                </NativeSelect>
+            </Toolbar>
+            <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
+                {!shown ? (
+                    <div className="rounded-lg border bg-card">
+                        <EmptyState icon={ShieldCheck} title={t(filtered ? 'empty.no_match' : 'otids.none')} description={filtered ? undefined : t('otids.none_help')}
+                            action={filtered ? <Button variant="outline" onClick={clear}>{t('tagsPage.clear_filters')}</Button> : undefined} />
                     </div>
-                    <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
-                        {rows.length === 0 ? <EmptyState icon={ShieldCheck} title={t('otids.none')} description={t('otids.none_help')} /> : (
-                            <div className="overflow-x-auto rounded-md border"><Table>
+                ) : (
+                    <ListDetail className="xl:grid-cols-[minmax(0,1fr)_25rem]" picked={found ? found.id : null} onBack={() => setOpen(null)} backLabel={t('otids.all')} list={(
+                        <div className="space-y-2">
+                            {writer && chosen.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/8 px-4 py-2 text-sm" role="group" aria-label={t('otids.picked', { count: chosen.length })}>
+                                    <span className="mr-auto font-medium">{t('otids.picked', { count: chosen.length })}</span>
+                                    <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: 'acknowledge', ids: chosen })}>{t('otids.act.acknowledge')}</Button>
+                                    <Button size="sm" variant="outline" disabled={bulk.isPending} title={t('otids.act.whitelist_help')} onClick={() => bulk.mutate({ action: 'whitelist', ids: chosen })}>{t('otids.act.whitelist')}</Button>
+                                    <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: 'close', ids: chosen })}>{t('otids.act.close')}</Button>
+                                </div>
+                            )}
+                            <ul className="divide-y rounded-lg border bg-card sm:hidden">{page.visible.map((d) => {
+                                const name = (ip: string, asset: string) => asset || ip;
+                                return (
+                                    <li key={d.id} className={cn('flex items-start pr-3', chosen.includes(d.id) && 'bg-primary/8')}>
+                                        {writer ? <label className="grid size-12 shrink-0 place-items-center"><Checkbox className="size-5" checked={chosen.includes(d.id)} onCheckedChange={(v) => toggle(d.id, !!v)}
+                                            aria-label={t('otids.pick_one', { name: t(`otids.kind.${d.kind}`) })} /></label> : <span className="w-3" />}
+                                        <button type="button" className="min-w-0 flex-1 py-3 text-left" onClick={() => setOpen(d.id)}>
+                                            <span className="flex items-center gap-2">
+                                                <PriorityMark level={severityPriority(d.severity)} active={isActive(d)} label={t(`otids.sev.${d.severity}`)} className="size-[1.125rem]" />
+                                                <span className="min-w-0 flex-1 font-medium">{t(`otids.kind.${d.kind}`)}</span>
+                                                <span className="text-xs text-muted-foreground">{fmtWhen(d.last_seen)}</span>
+                                            </span>
+                                            <span className="mt-1 block text-sm">{d.kind === 'sensor_offline' ? d.sensor_name
+                                                : d.dst_ip ? t('otids.from_to', { from: name(d.src_ip, d.src_asset_name), to: name(d.dst_ip, d.dst_asset_name) }) : name(d.src_ip, d.src_asset_name)}</span>
+                                            <span className="mt-0.5 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span className="min-w-0 break-words">{fact(d)}</span><DetectionStatusLabel status={d.status} /></span>
+                                        </button>
+                                    </li>
+                                );
+                            })}</ul>
+                            <div className="overflow-hidden rounded-lg border bg-card max-sm:hidden"><Table>
                                 <TableHeader><TableRow>
                                     {writer && <TableHead className="w-8"><Checkbox aria-label={t('otids.pick_all')} checked={allPicked}
-                                        onCheckedChange={(v) => setPicked(v ? rows.map((d) => d.id) : [])} /></TableHead>}
-                                    <TableHead>{t('otids.col.severity')}</TableHead><TableHead>{t('otids.col.what')}</TableHead><TableHead>{t('otids.col.zones')}</TableHead>
-                                    <TableHead>{t('otids.col.last')}</TableHead><TableHead className="text-right">{t('otids.col.count')}</TableHead><TableHead>{t('otids.col.status')}</TableHead>
+                                        onCheckedChange={(v) => setPicked((p) => { const here = page.visible.map((d) => d.id); return v ? [...new Set([...p, ...here])] : p.filter((x) => !here.includes(x)); })} /></TableHead>}
+                                    <TableHead>{t('otids.col.finding')}</TableHead><TableHead>{t('otids.col.from')}</TableHead><TableHead>{t('otids.col.to')}</TableHead>
+                                    <TableHead>{t('otids.last_time')}</TableHead><TableHead>{t('otids.col.status')}</TableHead>
                                 </TableRow></TableHeader>
-                                <TableBody>{rows.map((d) => (
-                                    <TableRow key={d.id} className="cursor-pointer" onClick={() => setOpen(d)}>
-                                        {writer && <TableCell onClick={(e) => e.stopPropagation()}><Checkbox aria-label={String(d.id)} checked={picked.includes(d.id)}
-                                            onCheckedChange={(v) => setPicked((p) => (v ? [...p, d.id] : p.filter((x) => x !== d.id)))} /></TableCell>}
-                                        <TableCell><StatusBadge tone={severityTone(d.severity)}>{t(`otids.sev.${d.severity}`)}</StatusBadge></TableCell>
-                                        <TableCell className="max-w-xl text-sm">
-                                            <div className="font-medium">{t(`otids.kind.${d.kind}`)}</div>
-                                            <div className="text-muted-foreground">{t(`otids.det.${d.kind}`, detectionParams(d))}</div>
-                                        </TableCell>
-                                        <TableCell className="text-xs">{[d.src_zone_name, d.dst_zone_name].filter(Boolean).join(' → ') || '—'}</TableCell>
-                                        <TableCell className="whitespace-nowrap text-xs">{fmt(d.last_seen)}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{d.occurrences}</TableCell>
-                                        <TableCell><StatusBadge tone={d.status === 'open' ? 'warning' : d.status === 'acknowledged' ? 'info' : 'neutral'}>{t(`otids.status.${d.status}`)}</StatusBadge></TableCell>
-                                    </TableRow>
-                                ))}</TableBody>
+                                <TableBody>{page.visible.map((d) => {
+                                    const extra = fact(d);
+                                    return (
+                                        <TableRow key={d.id} className={cn('cursor-pointer', d.id === shown.id && 'xl:bg-primary/8 xl:hover:bg-primary/8')} onClick={() => setOpen(d.id)}>
+                                            {writer && <TableCell onClick={(e) => e.stopPropagation()}><Checkbox aria-label={t('otids.pick_one', { name: t(`otids.kind.${d.kind}`) })} checked={chosen.includes(d.id)}
+                                                onCheckedChange={(v) => toggle(d.id, !!v)} /></TableCell>}
+                                            <TableCell>
+                                                <div className="flex min-w-0 items-start gap-2.5 text-left">
+                                                    <PriorityMark level={severityPriority(d.severity)} active={isActive(d)} label={t(`otids.sev.${d.severity}`)} className="mt-0.5 size-[1.125rem]" />
+                                                    <div className="min-w-0">
+                                                        <button type="button" className="text-left font-medium hover:underline">{t(`otids.kind.${d.kind}`)}</button>
+                                                        {extra && <span className="block text-xs text-muted-foreground">{extra}</span>}
+                                                    </div>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>{d.kind === 'sensor_offline' ? d.sensor_name : <HostCell ip={d.src_ip} name={d.src_asset_name} />}</TableCell>
+                                            <TableCell><HostCell ip={d.dst_ip} name={d.dst_asset_name} /></TableCell>
+                                            <TableCell className="whitespace-nowrap"><div>{fmtWhen(d.last_seen)}{d.occurrences > 1 && <span className="block text-xs text-muted-foreground">{t('otids.times', { count: d.occurrences })}</span>}</div></TableCell>
+                                            <TableCell><DetectionStatusLabel status={d.status} /></TableCell>
+                                        </TableRow>
+                                    );
+                                })}</TableBody>
                             </Table></div>
-                        )}
-                        {(list.data?.total ?? 0) > rows.length && <p className="text-xs text-muted-foreground">{t('otids.more', { shown: rows.length, total: list.data?.total })}</p>}
-                    </QueryState>
-                </TabsContent>
-                <TabsContent value="baseline"><BaselineTab org={org} writer={writer} /></TabsContent>
-                <TabsContent value="coverage">
-                    <p className="mb-2 text-sm text-muted-foreground">{t('otids.coverage_help')}</p>
-                    <div className="overflow-x-auto rounded-md border"><Table>
+                            <DataTablePagination {...page} />
+                            {(list.data?.total ?? 0) > rows.length && <p className="text-xs text-muted-foreground">{t('otids.more', { shown: rows.length, total: list.data?.total })}</p>}
+                        </div>
+                    )}>
+                        <div className="rounded-lg border bg-card"><DetectionDetail key={shown.id} org={org} d={shown} writer={writer} incidents={incidents} onDone={onChanged} /></div>
+                    </ListDetail>
+                )}
+            </QueryState>
+        </div>
+    );
+}
+
+function SensorsTab({ s, writer }: { s: IdsSummary; writer: boolean }) {
+    const { t } = useTranslation();
+    const learned = s.settings.learning ? t('otids.learning_until', { date: fmtWhen(s.settings.learning_until) })
+        : s.settings.learning_until ? t('otids.set.learned_until', { date: fmtWhen(s.settings.learning_until) }) : t('otids.set.not_learning');
+    return (
+        <>
+            <Section title={t('otids.set.sensors')} description={learned}>
+                {s.sensors.length === 0 ? (
+                    <div className="rounded-lg border bg-card"><EmptyState icon={Radar} title={t('otids.no_sensor')} description={t('otids.no_sensor_help')}
+                        action={writer ? <Button variant="outline" asChild><Link to="/settings/modules/ot-ids">{t('otids.add_sensor')}</Link></Button> : undefined} /></div>
+                ) : (
+                    <div className="overflow-hidden rounded-lg border bg-card"><Table>
+                        <TableHeader><TableRow><TableHead>{t('otids.set.name')}</TableHead><TableHead>{t('otids.set.zone')}</TableHead><TableHead>{t('otids.set.last')}</TableHead><TableHead>{t('otids.set.health')}</TableHead></TableRow></TableHeader>
+                        <TableBody>{s.sensors.map((x) => (
+                            <TableRow key={x.id}>
+                                <TableCell className="font-medium">{x.name}</TableCell>
+                                <TableCell>{x.zone_name || none}</TableCell>
+                                <TableCell>{x.last_seen_at ? fmtWhen(x.last_seen_at) : none}</TableCell>
+                                <TableCell><StatusBadge tone={healthTone(x.health)}>{t(`otids.health.${x.health}`)}</StatusBadge></TableCell>
+                            </TableRow>
+                        ))}</TableBody>
+                    </Table></div>
+                )}
+            </Section>
+            <Section title={t('otids.coverage')} description={t('otids.coverage_help')}>
+                {s.coverage.length === 0 ? (
+                    <div className="rounded-lg border bg-card"><EmptyState icon={Radar} title={t('otids.no_zones')} description={t('otids.no_zones_help')}
+                        action={<Button variant="outline" asChild><Link to="/ot/zones">{t('otids.to_zones')}</Link></Button>} /></div>
+                ) : (
+                    <div className="overflow-hidden rounded-lg border bg-card"><Table>
                         <TableHeader><TableRow><TableHead>{t('otids.col.zone')}</TableHead><TableHead className="text-right">{t('otids.col.assets')}</TableHead>
-                            <TableHead className="text-right">{t('otids.col.seen')}</TableHead><TableHead>{t('otids.col.last')}</TableHead><TableHead>{t('otids.col.covered')}</TableHead></TableRow></TableHeader>
-                        <TableBody>{(s?.coverage ?? []).map((c) => (
+                            <TableHead className="text-right">{t('otids.col.seen')}</TableHead><TableHead>{t('otids.col.last_traffic')}</TableHead><TableHead>{t('otids.col.covered')}</TableHead></TableRow></TableHeader>
+                        <TableBody>{s.coverage.map((c) => (
                             <TableRow key={c.zone_id}>
-                                <TableCell className="text-sm">{c.zone_name}</TableCell><TableCell className="text-right tabular-nums">{c.assets}</TableCell>
-                                <TableCell className="text-right tabular-nums">{c.seen}</TableCell><TableCell className="text-xs">{fmt(c.last_seen)}</TableCell>
+                                <TableCell className="font-medium">{c.zone_name}</TableCell>
+                                <TableCell className="text-right">{c.assets}</TableCell>
+                                <TableCell className="text-right">{c.seen}</TableCell>
+                                <TableCell>{c.last_seen ? fmtWhen(c.last_seen) : none}</TableCell>
                                 <TableCell><StatusBadge tone={c.covered ? 'good' : 'neutral'}>{t(c.covered ? 'otids.covered' : 'otids.not_covered')}</StatusBadge></TableCell>
                             </TableRow>
                         ))}</TableBody>
                     </Table></div>
-                    <div className="mt-4 flex flex-wrap gap-2">{(s?.sensors ?? []).map((x) => (
-                        <StatusBadge key={x.id} tone={healthTone(x.health)}>{x.name}: {t(`otids.health.${x.health}`)}</StatusBadge>
-                    ))}</div>
-                </TabsContent>
-            </Tabs>
-            {open && <DetectionDialog org={org} d={open} writer={writer} incidents={!!s?.settings.incidents_available} onClose={() => setOpen(null)} onDone={refresh} />}
-        </div>
-    );
-}
-
-function DetectionDialog({ org, d, writer, incidents, onClose, onDone }: {
-    org: number; d: Detection; writer: boolean; incidents: boolean; onClose: () => void; onDone: () => void;
-}) {
-    const { t, i18n } = useTranslation();
-    const [note, setNote] = useState(d.note);
-    const act = useMutation({
-        mutationFn: (a: DetectionAction) => idsApi.act(org, d.id, a, note),
-        onSuccess: () => { onDone(); onClose(); }, onError: (e) => showApiError(e, t('otids.act_failed')),
-    });
-    const incident = useMutation({
-        mutationFn: () => idsApi.incident(org, d.id),
-        onSuccess: () => { onDone(); showApiSuccess(t('otids.incident_opened')); }, onError: (e) => showApiError(e, t('otids.act_failed')),
-    });
-    const ev = d.evidence ?? {};
-    const lang = i18n.language;
-    const fmt = (s: string | null) => (s ? new Date(s).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'medium' }) : '—');
-    const active = d.status === 'open' || d.status === 'acknowledged';
-    const ops = Array.isArray(ev.ops) ? (ev.ops as { code: string; name: string; category: string; count: number }[]) : [];
-    return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-2xl">
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2"><StatusBadge tone={severityTone(d.severity)}>{t(`otids.sev.${d.severity}`)}</StatusBadge>{t(`otids.kind.${d.kind}`)}</DialogTitle>
-                    <DialogDescription>{t(`otids.det.${d.kind}`, detectionParams(d))}</DialogDescription>
-                </DialogHeader>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                    <dt className="text-muted-foreground">{t('otids.col.from')}</dt>
-                    <dd>{d.src_asset_id ? <Link className="underline" to={`/ot/assets/${d.src_asset_id}`}>{hostLabel(d.src_ip, d.src_asset_name)}</Link> : hostLabel(d.src_ip, d.src_asset_name)}
-                        {d.src_zone_name && <span className="text-muted-foreground"> · {d.src_zone_name}</span>}</dd>
-                    {d.dst_ip && <><dt className="text-muted-foreground">{t('otids.col.to')}</dt>
-                        <dd>{d.dst_asset_id ? <Link className="underline" to={`/ot/assets/${d.dst_asset_id}`}>{hostLabel(d.dst_ip, d.dst_asset_name)}</Link> : hostLabel(d.dst_ip, d.dst_asset_name)}
-                            {d.dst_zone_name && <span className="text-muted-foreground"> · {d.dst_zone_name}</span>}</dd></>}
-                    {d.protocol && <><dt className="text-muted-foreground">{t('otids.col.protocol')}</dt><dd>{d.protocol} {d.port ? `${d.port}/${d.transport}` : ''}</dd></>}
-                    <dt className="text-muted-foreground">{t('otids.col.when')}</dt><dd>{fmt(d.first_seen)} → {fmt(d.last_seen)} · {t('otids.times', { count: d.occurrences })}</dd>
-                    <dt className="text-muted-foreground">{t('otids.col.sensor')}</dt><dd>{d.sensor_name || '—'}</dd>
-                    {d.alarm_event_id && <><dt className="text-muted-foreground">{t('otids.col.alarm')}</dt><dd><Link className="underline" to="/alarms">#{d.alarm_event_id}</Link></dd></>}
-                    {d.incident_id && <><dt className="text-muted-foreground">{t('otids.col.incident')}</dt><dd>#{d.incident_id}</dd></>}
-                    {d.acknowledged_by && <><dt className="text-muted-foreground">{t('otids.status.acknowledged')}</dt><dd>{d.acknowledged_by}, {fmt(d.acknowledged_at)}</dd></>}
-                    {d.resolved_by && <><dt className="text-muted-foreground">{t(`otids.status.${d.status}`)}</dt><dd>{d.resolved_by}, {fmt(d.resolved_at)}</dd></>}
-                </dl>
-                {ops.length > 0 && (
-                    <div className="rounded-md border p-2 text-xs">
-                        <div className="mb-1 font-medium">{t('otids.functions')}</div>
-                        {ops.map((o) => <div key={o.code}>{o.name} <span className="text-muted-foreground">({o.code}, {t(`otids.cat.${o.category}`, { defaultValue: o.category })}) × {o.count}</span></div>)}
-                    </div>
                 )}
-                {d.kind === 'cross_zone' && <p className="rounded-md bg-muted p-2 text-sm">{t('otids.cross_zone_hint')} <Link className="underline" to="/ot/zones">{t('otids.to_zones')}</Link></p>}
-                <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">{t('otids.evidence')}</summary>
-                    <pre className="mt-1 max-h-56 overflow-auto rounded bg-muted p-2">{JSON.stringify(ev, null, 2)}</pre></details>
-                {writer && <Textarea placeholder={t('otids.note')} aria-label={t('otids.note')} value={note} onChange={(e) => setNote(e.target.value)} rows={2} />}
-                <DialogFooter className="flex-wrap gap-2">
-                    {writer && incidents && !d.incident_id && <Button variant="outline" onClick={() => incident.mutate()} disabled={incident.isPending}><Siren className="mr-1 size-4" aria-hidden />{t('otids.open_incident')}</Button>}
-                    {writer && d.status === 'open' && <Button variant="outline" onClick={() => act.mutate('acknowledge')}><Check className="mr-1 size-4" aria-hidden />{t('otids.act.acknowledge')}</Button>}
-                    {writer && active && d.kind !== 'sensor_offline' && <Button variant="outline" title={t('otids.act.whitelist_help')} onClick={() => act.mutate('whitelist')}><ShieldCheck className="mr-1 size-4" aria-hidden />{t('otids.act.whitelist')}</Button>}
-                    {writer && active && <Button variant="outline" onClick={() => act.mutate('close')}><CircleSlash className="mr-1 size-4" aria-hidden />{t('otids.act.close')}</Button>}
-                    {writer && !active && <Button variant="outline" onClick={() => act.mutate('reopen')}>{t('otids.act.reopen')}</Button>}
-                    <Button onClick={onClose}>{t('common.close')}</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function BaselineTab({ org, writer }: { org: number; writer: boolean }) {
-    const { t, i18n } = useTranslation();
-    const qc = useQueryClient();
-    const [kind, setKind] = useState('');
-    const [origin, setOrigin] = useState('');
-    const [q, setQ] = useState('');
-    const list = useQuery({ queryKey: ['otids', 'baseline', org, kind, origin, q], queryFn: () => idsApi.baseline(org, { kind, origin, q, limit: 1000 }) });
-    const rows = useMemo(() => list.data?.entries ?? [], [list.data]);
-    const lang = i18n.language;
-    return (
-        <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">{t('otids.baseline_help')}</p>
-            <div className="flex flex-wrap gap-2">
-                <select aria-label={t('otids.f.kind')} className={sel} value={kind} onChange={(e) => setKind(e.target.value)}>
-                    <option value="">{t('otids.f.any_kind')}</option>
-                    {BASELINE_KINDS.map((x) => <option key={x} value={x}>{t(`otids.bkind.${x}`)}</option>)}
-                </select>
-                <select aria-label={t('otids.f.origin')} className={sel} value={origin} onChange={(e) => setOrigin(e.target.value)}>
-                    <option value="">{t('otids.f.any_origin')}</option>
-                    <option value="learned">{t('otids.origin.learned')}</option><option value="accepted">{t('otids.origin.accepted')}</option>
-                </select>
-                <Input className="h-8 w-56" placeholder={t('otids.f.search')} aria-label={t('otids.f.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-            </div>
-            <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
-                <div className="overflow-x-auto rounded-md border"><Table>
-                    <TableHeader><TableRow><TableHead>{t('otids.f.kind')}</TableHead><TableHead>{t('otids.col.from')}</TableHead><TableHead>{t('otids.col.to')}</TableHead>
-                        <TableHead>{t('otids.col.what')}</TableHead><TableHead>{t('otids.col.hours')}</TableHead><TableHead className="text-right">{t('otids.col.count')}</TableHead>
-                        <TableHead>{t('otids.f.origin')}</TableHead><TableHead>{t('otids.col.last')}</TableHead><TableHead /></TableRow></TableHeader>
-                    <TableBody>{rows.map((e) => (
-                        <TableRow key={e.id}>
-                            <TableCell className="text-xs">{t(`otids.bkind.${e.kind}`)}</TableCell>
-                            <TableCell className="text-xs">{e.kind === 'device' ? e.key.replace(/^(mac|ip):/, '') : hostLabel(e.src_ip, e.src_name)}</TableCell>
-                            <TableCell className="text-xs">{e.dst_ip === '*' ? t('otids.broadcast') : hostLabel(e.dst_ip, e.dst_name)}</TableCell>
-                            <TableCell className="text-xs">{[e.protocol, e.port ? `${e.port}/${e.transport}` : '', e.name || e.code].filter(Boolean).join(' · ') || '—'}
-                                {e.category && <span className="ml-1 text-muted-foreground">({t(`otids.cat.${e.category}`, { defaultValue: e.category })})</span>}</TableCell>
-                            <TableCell className="text-xs">{hoursText(e.hours) || '—'}</TableCell>
-                            <TableCell className="text-right tabular-nums text-xs">{e.count}</TableCell>
-                            <TableCell><StatusBadge tone={e.origin === 'accepted' ? 'info' : 'neutral'} dot={false}>{t(`otids.origin.${e.origin}`)}</StatusBadge>
-                                {e.note && <div className="text-xs text-muted-foreground">{e.note}</div>}</TableCell>
-                            <TableCell className="whitespace-nowrap text-xs">{new Date(e.last_seen).toLocaleDateString(lang)}</TableCell>
-                            <TableCell>{writer && <Button size="icon" variant="ghost" aria-label={t('common.delete')} onClick={() => void (async () => {
-                                if (!(await confirmAction({ title: t('otids.baseline_delete_q'), description: t('otids.baseline_delete_help'), destructive: true }))) return;
-                                try { await idsApi.removeBaseline(org, e.id); void qc.invalidateQueries({ queryKey: ['otids'] }); } catch (err) { showApiError(err, t('otids.act_failed')); }
-                            })()}><Trash2 className="size-4" /></Button>}</TableCell>
-                        </TableRow>
-                    ))}</TableBody>
-                </Table></div>
-                {(list.data?.total ?? 0) > rows.length && <p className="text-xs text-muted-foreground">{t('otids.more', { shown: rows.length, total: list.data?.total })}</p>}
-            </QueryState>
-        </div>
+            </Section>
+        </>
     );
 }

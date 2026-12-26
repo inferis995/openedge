@@ -11,6 +11,18 @@
 // made.
 package equipment
 
+// A synoptic colors what runs, what stands still and its readings by itself
+// (services/web-ui/src/components/synoptics/plantColors.ts). A template says a
+// color only where the lamp or the pipe means something of its own.
+const (
+	faultColor    = "#D82018" // a lamp that lights up for a fault or an alarm
+	severeColor   = "#D57113"
+	warningColor  = "#F09800"
+	excludedColor = "#54626A"
+	hotColor      = "#B5574A"
+	coldColor     = "#3E7CB1"
+)
+
 // Kind is what kind of value a role takes.
 type Kind string
 
@@ -101,7 +113,7 @@ func ahu() Template {
 		Description: "Mandata e ripresa, serrande, filtro, recuperatore, batterie, umidificatore, ventilatori",
 		CanvasW:     1280, CanvasH: 640,
 		Static: []Static{
-			{Widget: "label", Label: "UTA", X: 40, Y: 24, W: 600, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "UTA", X: 40, Y: 24, W: 600, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "duct", Label: "Mandata", X: 40, Y: 200, W: 1000, H: 44, Config: map[string]interface{}{"ductType": "supply"}},
 			{Widget: "duct", Label: "Ripresa", X: 40, Y: 440, W: 1000, H: 44, Config: map[string]interface{}{"ductType": "extract", "flowDirection": "left"}},
 		},
@@ -153,7 +165,7 @@ func ahu() Template {
 				"value", 1080, 100, 150, 56, nil),
 			w(&Role{ID: "fault", Label: "Allarme cumulativo", LabelEN: "Common alarm", Kinds: []Kind{Binary},
 				Patterns: []string{`(alm|alarm|allarm|fault|guast|trip)`}},
-				"indicator", 1100, 300, 80, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 1100, 300, 80, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }
@@ -165,9 +177,9 @@ func chiller() Template {
 		Description: "Marcia, temperature acqua refrigerata, carico, setpoint, allarme",
 		CanvasW:     1280, CanvasH: 520,
 		Static: []Static{
-			{Widget: "label", Label: "Gruppo frigo", X: 40, Y: 24, W: 600, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
-			{Widget: "pipe", X: 380, Y: 200, W: 420, H: 14, Config: map[string]interface{}{"color": "#3b82f6"}},
-			{Widget: "pipe", X: 380, Y: 320, W: 420, H: 14, Config: map[string]interface{}{"color": "#ef4444"}},
+			{Widget: "label", Label: "Gruppo frigo", X: 40, Y: 24, W: 600, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
+			{Widget: "pipe", X: 380, Y: 200, W: 420, H: 14, Config: map[string]interface{}{"color": coldColor}},
+			{Widget: "pipe", X: 380, Y: 320, W: 420, H: 14, Config: map[string]interface{}{"color": hotColor}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "run", Label: "Marcia", LabelEN: "Running", Kinds: []Kind{Binary, MultiState}, Required: true,
@@ -187,7 +199,7 @@ func chiller() Template {
 				"bargraph", 200, 360, 160, 30, map[string]interface{}{"min": 0, "max": 100, "showBarValue": true}),
 			w(&Role{ID: "fault", Label: "Allarme", LabelEN: "Alarm", Kinds: []Kind{Binary},
 				Patterns: []string{`(alm|alarm|allarm|fault|guast|trip|blocc)`}},
-				"indicator", 1000, 300, 80, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 1000, 300, 80, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }
@@ -198,7 +210,7 @@ func pump() Template {
 		Description: "Marcia, comando, velocità, pressione differenziale, guasto",
 		CanvasW:     960, CanvasH: 420,
 		Static: []Static{
-			{Widget: "label", Label: "Pompa", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Pompa", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 			{Widget: "pipe", X: 40, Y: 203, W: 640, H: 14},
 		},
 		Roles: []Role{
@@ -216,7 +228,7 @@ func pump() Template {
 				"value", 720, 200, 130, 56, map[string]interface{}{"decimals": 2}),
 			w(&Role{ID: "fault", Label: "Guasto", LabelEN: "Fault", Kinds: []Kind{Binary},
 				Patterns: []string{`(alm|alarm|allarm|fault|guast|trip|blocc)`}},
-				"indicator", 720, 290, 80, 70, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 720, 290, 80, 70, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }
@@ -228,7 +240,7 @@ func panel() Template {
 		Description: "Tensioni, correnti, potenze, energia, fattore di potenza, frequenza",
 		CanvasW:     1100, CanvasH: 460,
 		Static: []Static{
-			{Widget: "label", Label: "Quadro elettrico", X: 40, Y: 24, W: 600, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Quadro elettrico", X: 40, Y: 24, W: 600, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "voltage", Label: "Tensione", LabelEN: "Voltage", Kinds: []Kind{Analog}, Required: true,
@@ -260,28 +272,28 @@ func panel() Template {
 // is commandable, and the widgets are indicators.
 func fireZone() Template {
 	ind := func(on string) map[string]interface{} {
-		return map[string]interface{}{"colorOn": on, "colorOff": "#334155"}
+		return map[string]interface{}{"colorOn": on}
 	}
 	return Template{
 		ID: "fire_zone", Name: "Zona antincendio (sola lettura)", NameEN: "Fire zone (read only)",
 		Description: "Allarme, preallarme, guasto, esclusione: solo visualizzazione",
 		CanvasW:     900, CanvasH: 360,
 		Static: []Static{
-			{Widget: "label", Label: "Zona antincendio — sola lettura", X: 40, Y: 24, W: 700, H: 40, Config: map[string]interface{}{"fontSize": 22, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Zona antincendio, sola lettura", X: 40, Y: 24, W: 700, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "alarm", Label: "Allarme incendio", LabelEN: "Fire alarm", Kinds: []Kind{Binary, MultiState}, Required: true,
 				Patterns: []string{`(fire|incend|alarm|allarm)` + end, `fire.?alarm`}},
-				"indicator", 60, 120, 120, 110, ind("#ef4444")),
+				"indicator", 60, 120, 120, 110, ind(faultColor)),
 			w(&Role{ID: "prealarm", Label: "Preallarme", LabelEN: "Pre-alarm", Kinds: []Kind{Binary},
 				Patterns: []string{`(pre.?al|preallarm)`}},
-				"indicator", 240, 120, 120, 110, ind("#f97316")),
+				"indicator", 240, 120, 120, 110, ind(severeColor)),
 			w(&Role{ID: "fault", Label: "Guasto", LabelEN: "Fault", Kinds: []Kind{Binary},
 				Patterns: []string{`(fault|guast|trouble)`}},
-				"indicator", 420, 120, 120, 110, ind("#eab308")),
+				"indicator", 420, 120, 120, 110, ind(warningColor)),
 			w(&Role{ID: "disabled", Label: "Esclusa", LabelEN: "Disabled", Kinds: []Kind{Binary},
 				Patterns: []string{`(disab|esclu|isolat|off.?line|inhib)`}},
-				"indicator", 600, 120, 120, 110, ind("#94a3b8")),
+				"indicator", 600, 120, 120, 110, ind(excludedColor)),
 		},
 	}
 }
@@ -292,7 +304,7 @@ func genset() Template {
 		Description: "Marcia, rete presente, carburante, batteria, by-pass, allarme",
 		CanvasW:     1000, CanvasH: 420,
 		Static: []Static{
-			{Widget: "label", Label: "Gruppo elettrogeno / UPS", X: 40, Y: 24, W: 700, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
+			{Widget: "label", Label: "Gruppo elettrogeno / UPS", X: 40, Y: 24, W: 700, H: 40, Config: map[string]interface{}{"fontSize": 26, "bold": true, "textAlign": "left"}},
 		},
 		Roles: []Role{
 			w(&Role{ID: "run", Label: "In marcia", LabelEN: "Running", Kinds: []Kind{Binary, MultiState}, Required: true,
@@ -309,10 +321,10 @@ func genset() Template {
 				"bargraph", 540, 140, 160, 30, map[string]interface{}{"min": 0, "max": 100, "showBarValue": true}),
 			w(&Role{ID: "bypass", Label: "By-pass", LabelEN: "Bypass", Kinds: []Kind{Binary},
 				Patterns: []string{`(bypass|by.?pass)`}},
-				"indicator", 760, 120, 100, 80, map[string]interface{}{"colorOn": "#f97316"}),
+				"indicator", 760, 120, 100, 80, map[string]interface{}{"colorOn": severeColor}),
 			w(&Role{ID: "fault", Label: "Allarme", LabelEN: "Alarm", Kinds: []Kind{Binary},
 				Patterns: []string{`(alm|alarm|allarm|fault|guast|trip)`}},
-				"indicator", 760, 240, 100, 80, map[string]interface{}{"colorOn": "#ef4444", "colorOff": "#22c55e"}),
+				"indicator", 760, 240, 100, 80, map[string]interface{}{"colorOn": faultColor}),
 		},
 	}
 }

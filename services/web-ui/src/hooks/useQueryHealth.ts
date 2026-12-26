@@ -26,7 +26,9 @@ export function useQueryHealth(prefix: QueryKey): QueryHealth {
             setHealth((h) => (h.lastUpdate === lastUpdate && h.errors.length === errors.length && h.errors.every((e, i) => e === errors[i]) ? h : { errors, lastUpdate }));
         };
         read();
-        return cache.subscribe(read);
+        // Only what this reads: a query joining the cache does it while a
+        // component renders, when no state can be set.
+        return cache.subscribe((e) => { if (e.type === 'updated' || e.type === 'removed') read(); });
     }, [qc, key]);
     return health;
 }

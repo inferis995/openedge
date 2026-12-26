@@ -78,6 +78,12 @@ if (typeof window !== 'undefined' && window.matchMedia) {
     });
 }
 
+// Paper is white: a page printed from the dark theme is printed in the light one.
+if (typeof window !== 'undefined') {
+    window.addEventListener('beforeprint', () => updateDocumentClass('light'));
+    window.addEventListener('afterprint', () => updateDocumentClass(useThemeStore.getState().theme));
+}
+
 function updateDocumentClass(theme: Theme) {
     const root = document.documentElement;
     if (theme === 'dark') {

@@ -224,7 +224,7 @@ func TestSplit(t *testing.T) {
 
 func TestReminderText(t *testing.T) {
 	r := &Reminder{Name: "Acme", Language: "it", Items: []Due{{Threshold: 7, Deadline: Deadline{Kind: KindDuty, Title: Text{It: "Registrazione", En: "Registration"}, Detail: "2027", Due: "2027-02-28", DaysLeft: 5}}}}
-	if s := r.Subject(); s != "NIS2: Adempimento: Registrazione (2027) — entro il 2027-02-28" || r.Urgent() {
+	if s := r.Subject(); s != "NIS2: Adempimento: Registrazione (2027), entro il 2027-02-28" || r.Urgent() {
 		t.Error(s)
 	}
 	r.Items = append(r.Items, Due{Threshold: 0, Deadline: Deadline{Kind: KindDocument, Title: Text{It: "Politiche"}, Due: "2027-01-01"}})

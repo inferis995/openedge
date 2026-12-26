@@ -152,7 +152,10 @@ func (h *HealthHandler) DBStats(c *gin.Context) {
 	var histRows int64
 	var histSizeMB float64
 	_ = h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tag_history`).Scan(&histRows)
-	_ = h.db.QueryRowContext(ctx, `SELECT pg_total_relation_size('tag_history') / 1048576.0`).Scan(&histSizeMB)
+	// In a hypertable the rows are in its chunks: the parent alone is empty.
+	if err := h.db.QueryRowContext(ctx, `SELECT hypertable_size('tag_history') / 1048576.0`).Scan(&histSizeMB); err != nil {
+		_ = h.db.QueryRowContext(ctx, `SELECT pg_total_relation_size('tag_history') / 1048576.0`).Scan(&histSizeMB)
+	}
 
 	var oldestTs, newestTs sql.NullTime
 	_ = h.db.QueryRowContext(ctx, `SELECT MIN(time), MAX(time) FROM tag_history`).Scan(&oldestTs, &newestTs)

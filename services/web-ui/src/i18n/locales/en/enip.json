@@ -2,35 +2,37 @@
     "enip": {
         "code_help": "A Logix tag name: Motor_Speed, Program:Main.Counter, members and indexes Recipe.Steps[3].Temp, a bit Status.5; :SINT/:UINT/:LREAL/:STRING when the tag's type does not say it. A CIP attribute of any device: @class/instance/attribute, e.g. @1/1/7:SHORT_STRING.",
         "config": {
-            "title": "EtherNet/IP controller (Rockwell Logix and CIP devices)",
-            "hint_path": "Connected explicit messaging (Forward Open); many tags in one packet (Multiple Service Packet).",
-            "hint_code": "Tag code = a symbolic name or a CIP attribute, e.g.",
-            "hint_upload": "The controller's tag list, with the structures' members, is uploaded and imported from the Tags panel.",
+            "hint_path": "OpenEdge opens one connection to the controller and reads several tags in one message.",
+            "hint_upload": "The controller's tag list, structures included, is loaded and imported from the Tags panel.",
             "host": "Controller address",
             "port": "Port",
             "path": "Path",
-            "path_hint": "1,0 = backplane, slot 0 (ControlLogix). Empty for a device that is not in a chassis (CompactLogix 5380 integrated port, Micro800, drive).",
-            "timeout_ms": "Answer timeout (ms)",
-            "writes": "Writes",
-            "writes_hint": "Off by default: with writes on tags can be commanded (Write Tag, a bit by Read-Modify-Write, attributes by Set_Attribute_Single)."
+            "path_hint": "Path 1,0 is slot 0 of the rack (ControlLogix). Leave it empty for a controller outside a rack: CompactLogix 5380, Micro800, drives.",
+            "timeout_ms": "Reply timeout",
+            "writes": "Commands",
+            "writes_hint": "Lets the platform write the controller's tags."
         },
         "panel": {
             "button": "Tags",
-            "title": "EtherNet/IP — {{name}}",
-            "never_uploaded": "The tag list was never uploaded.",
-            "uploading": "Uploading…",
-            "upload_done": "{{tags}} tags uploaded.",
-            "upload_error": "The upload failed: {{error}}",
-            "upload": "Upload the tags",
+            "title": "Controller tags",
+            "never_uploaded": "The tag list has not been read yet",
+            "uploading": "Reading the list",
+            "upload_error": "The reading failed",
+            "upload": "Read the tag list",
             "upload_hint": "Reads the device's identity and, from a Logix, its tag list (controller and programs) with the structures' members.",
             "filter": "Search by name or type",
-            "no_tags": "No tags: upload the list from the controller.",
-            "leaves": "{{n}} values, {{tags}} already tags",
+            "no_tags": "The controller gave no tag",
             "import_members": "Import the members",
-            "make_tag": "Make a tag",
-            "is_tag": "tag",
-            "no_leaves": "Nothing the driver reads (a structure with no known members).",
-            "imported": "{{created}} tags created, {{skipped}} already there."
+            "no_leaves": "A structure with unknown members: the driver cannot read it.",
+            "tags_one": "{{count}} tag in the controller",
+            "tags_other": "{{count}} tags in the controller",
+            "product": "Product",
+            "vendor": "Vendor",
+            "revision": "Revision",
+            "serial": "Serial number",
+            "col_member": "Variable",
+            "col_type": "Type in the controller",
+            "col_tag_type": "Tag type"
         }
     }
 }

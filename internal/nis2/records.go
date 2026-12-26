@@ -466,7 +466,7 @@ func (s *Store) FromAlarm(ctx context.Context, org int, alarmID int64, in *Input
 		in.Title = &t
 	}
 	if in.Description == nil {
-		d := fmt.Sprintf("Aperto dall'allarme %d (%s, %s) su %s — %s › %s › %s, scattato il %s.", al.AlarmEventID, al.Type, al.Severity,
+		d := fmt.Sprintf("Aperto dall'allarme %d (%s, %s) su %s (%s › %s › %s), scattato il %s.", al.AlarmEventID, al.Type, al.Severity,
 			al.Tag, al.Site, al.Area, al.Gateway, al.TriggerTime.UTC().Format("2006-01-02 15:04:05 UTC"))
 		if al.Value != nil {
 			d += fmt.Sprintf(" Valore: %g.", *al.Value)

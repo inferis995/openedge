@@ -115,7 +115,7 @@ func TestMQTTOverTLSIsDistinguishable(t *testing.T) {
 }
 
 func TestAnUnknownDriverDoesNotInventSomething(t *testing.T) {
-	if got := inventory.Endpoint("SOMETHING_NEW", map[string]interface{}{"ip": "1.2.3.4"}); got != "—" {
+	if got := inventory.Endpoint("SOMETHING_NEW", map[string]interface{}{"ip": "1.2.3.4"}); got != "–" {
 		t.Errorf("got %q", got)
 	}
 }

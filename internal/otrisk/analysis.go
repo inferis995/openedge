@@ -101,6 +101,9 @@ func (s *Store) SLSuggestions(ctx context.Context, org int, lang string) ([]Zone
 	return Suggest(sc, zones, rs, lang), nil
 }
 
+// levelIT is a risk level (Level4) in Italian.
+var levelIT = map[string]string{"low": "basso", "medium": "medio", "high": "alto", "critical": "critico"}
+
 // Suggest computes the zones' SL-T suggestions.
 func Suggest(sc *Scales, zones []otassets.Zone, rs []Risk, lang string) []ZoneSL {
 	word := func(it, en string) string {
@@ -125,9 +128,10 @@ func Suggest(sc *Scales, zones []otassets.Zone, rs []Risk, lang string) []ZoneSL
 			x.Risks++
 			band := sc.Level4(r.Result.Inherent)
 			sl := SLFromRisk(band, r.AttackerSL)
-			x.Explanation = append(x.Explanation, fmt.Sprintf("%s %s: %s %d×%d=%d (%s), %s SL %d → SL-T %d", r.Number, r.Title,
-				word("rischio iniziale", "inherent risk"), r.Likelihood, r.Result.Impact, r.Result.Inherent, band,
-				word("attaccante", "attacker"), r.AttackerSL, sl))
+			x.Explanation = append(x.Explanation, fmt.Sprintf(word(
+				"%s %s: rischio iniziale %d × %d = %d (%s), attaccante SL %d, quindi SL-T %d",
+				"%s %s: inherent risk %d × %d = %d (%s), attacker SL %d, so SL-T %d"),
+				r.Number, r.Title, r.Likelihood, r.Result.Impact, r.Result.Inherent, word(levelIT[band], band), r.AttackerSL, sl))
 			if x.Driver == "" || sl > x.Suggested {
 				x.Suggested, x.Driver = sl, r.Number+" "+r.Title
 			}

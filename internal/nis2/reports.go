@@ -233,7 +233,7 @@ func (s *Store) Submit(ctx context.Context, org int, id int64, in *SubmitInput, 
 	}
 	text := d.StageName + " inviata"
 	if in.Protocol != "" {
-		text += " — protocollo " + in.Protocol
+		text += ", protocollo " + in.Protocol
 	}
 	if err := s.addTimeline(ctx, tx, org, id, at, "report", text, map[string]interface{}{"report_id": rid, "stage": in.Stage, "sha256": hash}, a); err != nil {
 		return nil, err

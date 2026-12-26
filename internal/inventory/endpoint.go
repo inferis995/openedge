@@ -36,7 +36,7 @@ func Endpoint(driverType string, config map[string]interface{}) string {
 	case "LORAWAN":
 		return lorawanEndpoint(config)
 	}
-	return "—"
+	return "–"
 }
 
 func modbusEndpoint(c map[string]interface{}) string {

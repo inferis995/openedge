@@ -6,7 +6,7 @@ import '@/i18n';
 import i18n from '@/i18n';
 import type { CCP } from '@/api/compliance';
 import CcpForm from './CcpForm';
-import { limitsSentence, numOrNull } from '@/lib/haccp';
+import { numOrNull } from '@/lib/haccp';
 
 function Harness({ initial, onValue }: { initial: Partial<CCP>; onValue: (c: Partial<CCP>) => void }) {
     const [v, setV] = useState(initial);
@@ -18,13 +18,11 @@ function Harness({ initial, onValue }: { initial: Partial<CCP>; onValue: (c: Par
 }
 
 describe('CCP limits form', () => {
-    it('reads limits as numbers and as a sentence', () => {
+    it('reads limits as numbers', () => {
         expect(numOrNull('-18')).toBe(-18);
         expect(numOrNull('3,5')).toBe(3.5);
         expect(numOrNull('')).toBeNull();
         expect(numOrNull('-')).toBeNull();
-        expect(limitsSentence({ limit_min: 0, limit_max: 4, unit: '°C' }, 'e')).toBe('0 e 4 °C');
-        expect(limitsSentence({ limit_max: 4, unit: '°C' }, 'e')).toBe('≤ 4 °C');
     });
 
     it('a new point takes the usual limits of its kind, and a negative limit can be typed', async () => {

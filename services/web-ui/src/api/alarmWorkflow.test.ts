@@ -11,7 +11,7 @@ function keys(t: Tree, prefix = ''): string[] {
 
 describe('alarm workflow helpers', () => {
     it('formats durations', () => {
-        expect(formatSeconds(null)).toBe('—');
+        expect(formatSeconds(null)).toBe('–');
         expect(formatSeconds(12)).toBe('12 s');
         expect(formatSeconds(120)).toBe('2 min');
         expect(formatSeconds(125)).toBe('2 min 05 s');

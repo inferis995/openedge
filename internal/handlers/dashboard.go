@@ -463,7 +463,7 @@ func (h *DashboardHandler) activity(sc dashScope) []ActivityEvent {
 				events = append(events, ActivityEvent{
 					Type: "recipe", Timestamp: t,
 					Title:   "Ricetta " + name,
-					Details: who + " — " + status,
+					Details: who + ", " + status,
 				})
 			}
 		}
@@ -575,7 +575,7 @@ func (h *DashboardHandler) kpis(sc dashScope) []KPIWidget {
 
 // alarmAvgPerDay calcola la media giornaliera nelle ultime `windowDays`
 // giorni, traslata indietro di `offsetDays` (per il confronto periodo
-// precedente). Restituisce 0 se non ci sono dati — l'UI mostra "—".
+// precedente). Restituisce 0 se non ci sono dati — l'UI mostra "–".
 func (h *DashboardHandler) alarmAvgPerDay(sc dashScope, windowDays, offsetDays int) float64 {
 	var n int
 	q := `SELECT COUNT(*) FROM alarm_events

@@ -61,9 +61,9 @@ func (r *Reminder) Subject() string {
 	if len(r.Items) == 1 {
 		d := &r.Items[0]
 		if d.Threshold == 0 {
-			return fmt.Sprintf(r.w("NIS2: %s — SCADUTO il %s", "NIS2: %s — OVERDUE since %s"), r.line(d), d.Due)
+			return fmt.Sprintf(r.w("NIS2: %s, SCADUTO il %s", "NIS2: %s, OVERDUE since %s"), r.line(d), d.Due)
 		}
-		return fmt.Sprintf(r.w("NIS2: %s — entro il %s", "NIS2: %s — due by %s"), r.line(d), d.Due)
+		return fmt.Sprintf(r.w("NIS2: %s, entro il %s", "NIS2: %s, due by %s"), r.line(d), d.Due)
 	}
 	late := 0
 	for i := range r.Items {

@@ -1,28 +1,26 @@
-import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Home, MoveLeft } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Logo } from '@/components/Logo';
+import { Button } from '@/components/ui/button';
 
 export default function NotFoundPage() {
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const { t } = useTranslation();
     return (
-        <div className="flex h-screen w-full flex-col items-center justify-center gap-6 text-center">
-            <div className="space-y-2">
-                <p className="text-8xl font-bold text-primary/20">404</p>
-                <h1 className="text-2xl font-semibold tracking-tight">{t('notFound.title')}</h1>
-                <p className="text-muted-foreground text-sm max-w-xs">
-                    {t('notFound.desc')}
-                </p>
+        <main className="flex min-h-dvh flex-col bg-background px-5 py-6 sm:px-10">
+            <Logo className="text-xl" markClassName="size-7 text-primary" />
+            <div className="m-auto w-full max-w-md space-y-6">
+                <div className="space-y-2">
+                    <h1 className="text-2xl font-semibold">{t('notFound.title')}</h1>
+                    <p className="text-sm text-muted-foreground">{t('notFound.desc')}</p>
+                    <p className="break-all font-mono text-sm">{pathname}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <Button onClick={() => navigate('/')}>{t('notFound.home')}</Button>
+                    <Button variant="outline" onClick={() => navigate(-1)}>{t('common.back')}</Button>
+                </div>
             </div>
-            <div className="flex gap-3">
-                <Button variant="outline" onClick={() => navigate(-1)} className="gap-2">
-                    <MoveLeft className="w-4 h-4" /> {t('common.back')}
-                </Button>
-                <Button onClick={() => navigate('/')} className="gap-2">
-                    <Home className="w-4 h-4" /> {t('nav.dashboard')}
-                </Button>
-            </div>
-        </div>
+        </main>
     );
 }

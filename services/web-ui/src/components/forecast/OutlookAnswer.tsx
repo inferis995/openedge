@@ -1,16 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import type { AskKind, Outlook, OutlookTrust } from '@/api/outlook';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { OutlookChart } from '@/components/forecast/OutlookChart';
-import { TRUST_VARIANT, dayText, tell, trustText } from '@/lib/outlookUi';
+import { TRUST_TONE, dayText, tell, trustText } from '@/lib/outlookUi';
 import { cn } from '@/lib/utils';
 
 export function TrustBadge({ trust }: { trust?: OutlookTrust }) {
     const { t } = useTranslation();
     if (!trust) return null;
-    const Icon = trust === 'low' ? AlertTriangle : trust === 'medium' ? ShieldQuestion : ShieldCheck;
-    return <Badge variant={TRUST_VARIANT[trust]} title={t(`outlook.trust_${trust}_hint`)}><Icon />{t(`outlook.trust_${trust}`)}</Badge>;
+    return <span title={t(`outlook.trust_${trust}_hint`)}><StatusBadge tone={TRUST_TONE[trust]}>{t(`outlook.trust_${trust}`)}</StatusBadge></span>;
 }
 
 /** An answer: what, when or how much in large, the sentence under it, the drawing, and how far to trust it. */
@@ -37,7 +35,7 @@ export function OutlookAnswer({ kind, answer, unit, now, compact }: {
             {!!answer.skipped && (
                 <p className="text-xs text-muted-foreground">
                     {t(answer.direction === 'up' ? 'outlook.skipped_drops' : 'outlook.skipped_rises', {
-                        count: answer.skipped, when: answer.last_skipped ? dayText(answer.last_skipped, lang, now) : '—',
+                        count: answer.skipped, when: answer.last_skipped ? dayText(answer.last_skipped, lang, now) : '–',
                     })}
                 </p>
             )}
