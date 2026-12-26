@@ -158,7 +158,7 @@ func (f *fixture) metersWithin(t *testing.T, source string, w Window) *Meter {
 	tag.Line = Linear
 	budget := int64(calculationRows)
 	if source == "rollups" {
-		budget = 10
+		budget, f.minutes = 10, 10
 	}
 	from, to := w.From.UnixMilli(), w.To.UnixMilli()
 	m, err := f.meter(context.Background(), &tag, []int64{from, to}, 0, budget)

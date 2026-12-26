@@ -39,7 +39,6 @@ func newOEE(t *testing.T) *oeeFixture {
 		`CREATE TABLE maintenance_windows (id SERIAL PRIMARY KEY, title TEXT, start_at TIMESTAMPTZ, end_at TIMESTAMPTZ, org_id INT)`,
 		`CREATE TABLE downtime_reasons (id SERIAL PRIMARY KEY, category TEXT)`,
 		`CREATE TABLE downtime_events (id SERIAL PRIMARY KEY, org_id INT, asset_id INT, start_at TIMESTAMPTZ, end_at TIMESTAMPTZ, reason_id INT)`,
-		`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`,
 		`CREATE TABLE alarm_events (id SERIAL PRIMARY KEY, tag_id INT, severity TEXT, message TEXT, trigger_time TIMESTAMPTZ, clear_time TIMESTAMPTZ)`,
 		`INSERT INTO downtime_reasons (category) VALUES ('planned'), ('unplanned')`,
 		`INSERT INTO asset_tags VALUES (1, 3), (1, 4)`,

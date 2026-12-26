@@ -88,8 +88,7 @@ func TestCalcRequestNormalize(t *testing.T) {
 // A change of a calculated tag is of the fields given and of nothing else.
 func TestACalculatedTagKeepsWhatIsNotGiven(t *testing.T) {
 	a := newHistoryAPI(t)
-	a.Exec(`ALTER TABLE gateways ADD connection_config JSONB, ADD scan_rate_ms INT, ADD enabled BOOL`)
-	a.Exec(`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`)
+	a.Exec(`ALTER TABLE gateways ADD connection_config JSONB, ADD enabled BOOL`)
 	a.Exec(`CREATE TABLE calculated_tags (tag_id INT PRIMARY KEY, org_id INT, expression TEXT, inputs INT[], bindings JSONB, trigger TEXT,
 		period_ms INT, enabled BOOL, description TEXT, created_by INT, updated_at TIMESTAMPTZ DEFAULT now())`)
 	a.Exec(`CREATE TABLE calc_status (tag_id INT, last_value FLOAT8, last_quality INT, last_eval_at TIMESTAMPTZ, last_error TEXT, evaluations BIGINT)`)
