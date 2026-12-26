@@ -120,7 +120,10 @@ hold_snapshot() {
         WHERE c.relkind IN ('r', 'p') AND c.relpersistence <> 't'
         AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'"
     for ((try = 0; try < 20; try++)); do
-        : > "$HELD"
+        # A file for each attempt: the session of the one before may still be ending,
+        # and what it writes last is not an answer to this one.
+        rm -f "$HELD"
+        HELD=$(mktemp)
         exec 8> >({
             docker exec -i -e PGAPPNAME=openedge-backup-dump "$PG" \
                 psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$PGUSER" -d "$PGDB" || true
