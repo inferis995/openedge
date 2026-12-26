@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -171,12 +170,26 @@ func collectTagMap(v any, r *refs) {
 	}
 }
 
-// i3xID is the form of an identifier on the i3X interface.
-var i3xID = regexp.MustCompile(`^(tag|gw|area|site)-(\d+)$`)
+// tagKeyed recognizes the fields whose keys are tags: the values a scene
+// found before it was activated ({"saved_values": {"12": 21.5}}).
+func tagKeyed(key string) bool { return fold(key) == "saved_values" }
 
+// An identifier on the i3X interface is a kind and a number: "tag-12".
 var i3xKinds = map[string]Kind{"tag": Tag, "gw": Gateway, "area": Area, "site": Site}
 
-// number reads an id, as a JSON number or as text.
+func splitI3X(s string) (prefix, rest string) {
+	for _, p := range []string{"tag", "gw", "area", "site", "org", "alarm"} {
+		if rest, ok := strings.CutPrefix(s, p+"-"); ok {
+			return p, rest
+		}
+	}
+	return "", s
+}
+
+// number reads an id, as a JSON number or as text, in a body or in an answer.
+// It takes every way of writing it that some handler or PostgreSQL would take
+// ("0x15", "2_1", "+21"): to name too much is an error message, to name too
+// little is a way around the limits.
 func number(v any) (int, bool) {
 	var s string
 	switch v := v.(type) {
@@ -189,6 +202,13 @@ func number(v any) (int, bool) {
 	}
 	if n, err := strconv.Atoi(s); err == nil {
 		return n, true
+	}
+	s = strings.ReplaceAll(s, "_", "")
+	if n, err := strconv.Atoi(s); err == nil {
+		return n, true
+	}
+	if n, err := strconv.ParseInt(s, 0, 64); err == nil {
+		return int(n), true
 	}
 	// 12.0 and 1.2e1 are the integer 12 to nobody but a careful reader: Go
 	// refuses them for an int field, a handler reading a float64 does not.
@@ -226,6 +246,13 @@ func (w walker) collect(v any, rows string, r *refs) {
 			if tagMap(key) {
 				collectTagMap(val, r)
 			}
+			if m, ok := val.(map[string]any); ok && tagKeyed(key) {
+				for tag := range m {
+					if id, isNum := number(tag); isNum {
+						r.add(Tag, id)
+					}
+				}
+			}
 			if w.i3x {
 				eachScalar(val, func(e any) {
 					if k, id, ok := parseI3X(e); ok {
@@ -253,12 +280,13 @@ func parseI3X(v any) (Kind, int, bool) {
 	if !ok {
 		return 0, 0, false
 	}
-	m := i3xID.FindStringSubmatch(s)
-	if m == nil {
+	prefix, rest := splitI3X(s)
+	k, ok := i3xKinds[prefix]
+	if !ok {
 		return 0, 0, false
 	}
-	id, err := strconv.Atoi(m[2])
-	return i3xKinds[m[1]], id, err == nil
+	id, ok := number(rest)
+	return k, id, ok
 }
 
 // prune takes out of v what names something in out: the row of a list, the
@@ -324,6 +352,13 @@ func (w walker) pruneField(key string, val any, out *refs) (any, bool) {
 		val = kept
 	} else if outside(val) {
 		return nil, false
+	}
+	if m, ok := val.(map[string]any); ok && tagKeyed(key) {
+		for tag := range m {
+			if id, isNum := number(tag); isNum && out.has(Tag, id) {
+				delete(m, tag)
+			}
+		}
 	}
 	cut, ok := w.prune(val, rowsUnder(key), out)
 	if !ok {

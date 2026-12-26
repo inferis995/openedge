@@ -45,10 +45,12 @@ func TestStoredSecretsAreSealed(t *testing.T) {
 	}
 
 	t.Setenv("ENCRYPTION_KEY", "")
+	digest := "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" // SHA-256 of "abc"
 	before := all()
 	run()
-	if all() != before {
-		t.Fatal("changed without a key to encrypt with")
+	// A digest needs no key; the rest stays as it is.
+	if got := all(); got != strings.TrimSuffix(before, "abc")+digest {
+		t.Fatalf("without a key to encrypt with: %s", got)
 	}
 
 	t.Setenv("ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef")
@@ -66,8 +68,7 @@ func TestStoredSecretsAreSealed(t *testing.T) {
 	if got := strings.Join(plain, ","); got != "mqtt-1,ui-1,mqtt-2,TOTPSECRET,hook" {
 		t.Errorf("read back: %s", got)
 	}
-	// SHA-256 of "abc".
-	if values[5] != "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
+	if values[5] != digest {
 		t.Errorf("the invitation's token: %s", values[5])
 	}
 	run()

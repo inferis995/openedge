@@ -23,9 +23,10 @@ import (
 // reference. Exported for the test that runs each on the whole schema
 // (internal/db).
 var Documents = map[string]string{
-	"alarm_events":  `SELECT id, jsonb_build_object('tag_id', tag_id) FROM alarm_events WHERE id = ANY($1)`,
-	"alarm_shelves": `SELECT id, jsonb_build_object('tag_id', tag_id) FROM alarm_shelves WHERE id = ANY($1)`,
-	"assets":        `SELECT id, jsonb_build_object('area_id', area_id, 'state_tag_id', state_tag_id) FROM assets WHERE id = ANY($1)`,
+	"alarm_definitions": `SELECT id, jsonb_build_object('tag_id', tag_id) FROM alarm_definitions WHERE id = ANY($1)`,
+	"alarm_events":      `SELECT id, jsonb_build_object('tag_id', tag_id) FROM alarm_events WHERE id = ANY($1)`,
+	"alarm_shelves":     `SELECT id, jsonb_build_object('tag_id', tag_id) FROM alarm_shelves WHERE id = ANY($1)`,
+	"assets":            `SELECT id, jsonb_build_object('area_id', area_id, 'state_tag_id', state_tag_id) FROM assets WHERE id = ANY($1)`,
 	"cmms_assets": `SELECT x.id, to_jsonb(x) || jsonb_build_object('area_id', a.area_id, 'state_tag_id', a.state_tag_id)
 		FROM cmms_assets x LEFT JOIN assets a ON a.id = x.machine_id WHERE x.id = ANY($1)`,
 	"oee_profiles":    `SELECT id, to_jsonb(x) FROM oee_profiles x WHERE id = ANY($1)`,
@@ -54,8 +55,15 @@ var Documents = map[string]string{
 		ARRAY(SELECT tag_id FROM special_points p WHERE p.system_id = x.id AND p.tag_id IS NOT NULL)) FROM special_systems x WHERE x.id = ANY($1)`,
 	"quality_characteristic": `SELECT x.id, to_jsonb(x) || jsonb_build_object('area_id', a.area_id)
 		FROM quality_characteristics x LEFT JOIN assets a ON a.id = x.asset_id WHERE x.id = ANY($1)`,
-	"haccp_ccps":       `SELECT id, to_jsonb(x) FROM haccp_ccps x WHERE id = ANY($1)`,
-	"haccp_deviations": `SELECT d.id, to_jsonb(x) FROM haccp_deviations d JOIN haccp_ccps x ON x.id = d.ccp_id WHERE d.id = ANY($1)`,
+	"production_orders": `SELECT id, to_jsonb(x) - 'custom' FROM production_orders x WHERE id = ANY($1)`,
+	"shift_log_entries": `SELECT id, jsonb_build_object('site_id', site_id) FROM shift_log_entries WHERE id = ANY($1)`,
+	"labor_entries":     `SELECT id, jsonb_build_object('area_id', area_id) FROM labor_entries WHERE id = ANY($1)`,
+	"labor_operators":   `SELECT id, jsonb_build_object('area_id', area_id) FROM labor_operators WHERE id = ANY($1)`,
+	"ot_assets":         `SELECT id, jsonb_build_object('site_id', site_id, 'area_id', area_id, 'gateway_id', gateway_id) FROM ot_assets WHERE id = ANY($1)`,
+	"ot_zones":          `SELECT id, jsonb_build_object('site_id', site_id, 'area_id', area_id) FROM ot_zones WHERE id = ANY($1)`,
+	"ot_ids_sensors":    `SELECT id, jsonb_build_object('area_id', area_id, 'alarm_tag_id', alarm_tag_id) FROM ot_ids_sensors WHERE id = ANY($1)`,
+	"haccp_ccps":        `SELECT id, to_jsonb(x) FROM haccp_ccps x WHERE id = ANY($1)`,
+	"haccp_deviations":  `SELECT d.id, to_jsonb(x) FROM haccp_deviations d JOIN haccp_ccps x ON x.id = d.ccp_id WHERE d.id = ANY($1)`,
 }
 
 // plantTables are the tables whose rows are things of the plant.

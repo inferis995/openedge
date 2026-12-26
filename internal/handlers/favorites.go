@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
@@ -131,7 +133,7 @@ func (h *FavoritesHandler) List(c *gin.Context) {
 	}
 	// Where the tags and machines are in the namespace now.
 	if len(out) > 0 {
-		tags, err := uns.ResolveOrg(ctx, h.db, orgID)
+		tags, err := h.namespace(c, orgID)
 		if err != nil {
 			log.Printf("[favorites] resolve: %v", err)
 		}
@@ -169,6 +171,17 @@ func (h *FavoritesHandler) List(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+// namespace is where the organization's tags are, of the areas the caller may
+// see: a machine is looked for by its path, which says nothing to who checks
+// ids.
+func (h *FavoritesHandler) namespace(c *gin.Context, orgID int) ([]uns.Tag, error) {
+	tags, err := uns.ResolveOrg(c.Request.Context(), h.db, orgID)
+	if plant := plantscope.From(c); plant.Limited() {
+		tags = slices.DeleteFunc(tags, func(t uns.Tag) bool { return !plant.Area(t.AreaID) })
+	}
+	return tags, err
 }
 
 // machinePath is a machine's place under uns/{org}/, as the explorer's
@@ -230,7 +243,7 @@ func (h *FavoritesHandler) Add(c *gin.Context) {
 			RETURNING id`, userID, orgID, req.TagID, n).Scan(&id)
 	case "machine":
 		path := strings.Trim(strings.TrimSpace(req.Path), "/")
-		tags, rerr := uns.ResolveOrg(ctx, h.db, orgID)
+		tags, rerr := h.namespace(c, orgID)
 		if rerr != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the namespace"})
 			return

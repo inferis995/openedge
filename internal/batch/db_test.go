@@ -15,6 +15,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -194,6 +195,64 @@ func approvedRecipe(t *testing.T, p *plant) (*EquipmentClass, *Recipe) {
 	_, err = p.st.VersionAction(ctx, 1, r.ID, 1, ActApprove, "ok", qa, nil)
 	must(t, err)
 	return cl, r
+}
+
+// Who is limited to an area makes batches on its units only: the one next door
+// is neither chosen nor taken when asked for.
+func TestBatchUnitsOfALimitedAccount(t *testing.T) {
+	p := newPlant(t)
+	ctx := t.Context()
+	cl, r := approvedRecipe(t, p)
+	for _, q := range []string{
+		`CREATE TABLE users (id INT PRIMARY KEY, org_id INT)`,
+		`CREATE TABLE user_sites (user_id INT, site_id INT)`,
+		`CREATE TABLE user_areas (user_id INT, area_id INT)`,
+		`INSERT INTO areas (id, site_id, name) VALUES (50, 1, 'Line 2')`,
+		`INSERT INTO gateways (id, area_id, name, driver_type) VALUES (50, 50, 'PLC 2', 'MODBUS_TCP')`,
+		`UPDATE tags SET gateway_id = 50 WHERE alias LIKE 'r2_%'`,
+		`ALTER TABLE assets ADD COLUMN IF NOT EXISTS area_id INT, ADD COLUMN IF NOT EXISTS state_tag_id INT`,
+		`UPDATE assets SET area_id = CASE id WHEN 1 THEN 1 WHEN 2 THEN 50 END WHERE org_id = 1`,
+		`INSERT INTO users VALUES (1, 1), (2, 1)`,
+		`INSERT INTO user_areas VALUES (1, 1), (2, 50)`,
+	} {
+		if _, err := p.db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	one, err := plantscope.Load(ctx, p.db, 1)
+	must(t, err)
+	two, err := plantscope.Load(ctx, p.db, 2)
+	must(t, err)
+	refused := func(in *BatchInput, code string) {
+		t.Helper()
+		var inv *InvalidError
+		if _, cerr := p.st.CreateBatch(ctx, 1, in, operator); !errors.As(cerr, &inv) || inv.Code != code {
+			t.Errorf("%+v: %v, want %s", in, cerr, code)
+		}
+	}
+	// The class has the reactor of line 1 only: chosen for everybody but who
+	// is on line 2.
+	refused(&BatchInput{RecipeID: r.ID, Plant: two}, "unit_required")
+	refused(&BatchInput{RecipeID: r.ID, Plant: two, Units: map[string]int{"up1": 1}}, "unit_not_in_class")
+	_, err = p.st.SaveClass(ctx, 1, cl.ID, &ClassInput{Name: "Reattore", TagKeys: []string{"sp", "cmd", "done", "pv"}, Units: []Unit{
+		{AssetID: 1, Tags: map[string]int{"sp": 1, "cmd": 2, "done": 3, "pv": 4}},
+		{AssetID: 2, Tags: map[string]int{"sp": 5, "cmd": 6, "done": 7, "pv": 8}},
+	}})
+	must(t, err)
+	refused(&BatchInput{RecipeID: r.ID}, "unit_required") // two of them, for who sees both
+	refused(&BatchInput{RecipeID: r.ID, Plant: one, Units: map[string]int{"up1": 2}}, "unit_not_in_class")
+	for want, plant := range map[int]*plantscope.Scope{1: one, 2: two} {
+		b, cerr := p.st.CreateBatch(ctx, 1, &BatchInput{RecipeID: r.ID, Plant: plant}, operator)
+		must(t, cerr)
+		if b.Units["up1"] != want {
+			t.Errorf("chosen %v, want %d", b.Units, want)
+		}
+	}
+	// A unit whose machine is here and one of whose tags is there is not.
+	if _, err = p.db.ExecContext(ctx, `UPDATE tags SET gateway_id = 50 WHERE alias = 'r1_pv'`); err != nil {
+		t.Fatal(err)
+	}
+	refused(&BatchInput{RecipeID: r.ID, Plant: one, Units: map[string]int{"up1": 1}}, "unit_not_in_class")
 }
 
 // Recipes: drafts saved incomplete but not submitted, the workflow, one

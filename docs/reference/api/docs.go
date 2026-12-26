@@ -366,6 +366,15 @@ const docTemplate = `{
                             "$ref": "#/definitions/internal_handlers.Area"
                         }
                     },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
@@ -508,6 +517,15 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "Area deleted"
+                    },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     },
                     "403": {
                         "description": "Forbidden",
@@ -846,6 +864,15 @@ const docTemplate = `{
                             "$ref": "#/definitions/internal_handlers.GatewayWithHealth"
                         }
                     },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
@@ -988,6 +1015,15 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "Gateway deleted"
+                    },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     },
                     "403": {
                         "description": "Forbidden",
@@ -1806,6 +1842,15 @@ const docTemplate = `{
                             "$ref": "#/definitions/internal_handlers.Site"
                         }
                     },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
@@ -1948,6 +1993,15 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "Site deleted"
+                    },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     },
                     "403": {
                         "description": "Forbidden",

@@ -24,6 +24,13 @@ var SealedColumns = []struct{ Table, Key, Column string }{
 // of the schema: one that fails is logged and tried at the next start, and the
 // value is read as it is until then.
 func sealSecrets(ctx context.Context, conn *sql.Conn) {
+	// An invitation's link opens an account: only its digest is kept, like the
+	// password reset's. The link sent before goes on working. A digest needs no
+	// key.
+	if _, err := conn.ExecContext(ctx, `UPDATE user_invites
+		SET token = 'sha256:' || encode(sha256(convert_to(token, 'UTF8')), 'hex') WHERE token NOT LIKE 'sha256:%'`); err != nil {
+		log.Printf("Warning: hashing the invitations' tokens: %v", err)
+	}
 	if !crypto.KeyConfigured() {
 		return
 	}
@@ -35,12 +42,6 @@ func sealSecrets(ctx context.Context, conn *sql.Conn) {
 		if n > 0 {
 			log.Printf("[DB] %s.%s: %d values encrypted", c.Table, c.Column, n)
 		}
-	}
-	// An invitation's link opens an account: only its digest is kept, like the
-	// password reset's. The link sent before goes on working.
-	if _, err := conn.ExecContext(ctx, `UPDATE user_invites
-		SET token = 'sha256:' || encode(sha256(convert_to(token, 'UTF8')), 'hex') WHERE token NOT LIKE 'sha256:%'`); err != nil {
-		log.Printf("Warning: hashing the invitations' tokens: %v", err)
 	}
 }
 

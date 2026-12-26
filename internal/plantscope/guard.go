@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -83,6 +84,10 @@ func Guard(db DB, userID func(*gin.Context) (int, bool)) gin.HandlerFunc {
 	}
 }
 
+// RefuseWhole answers what the Guard answers to a limited account that asks
+// about the whole organization, for a handler that finds it out by itself.
+func RefuseWhole(c *gin.Context) { refuse(c, msgWhole) }
+
 func refuse(c *gin.Context, msg string) {
 	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": msg, "code": Refused, "whole_organization": msg == msgWhole})
 }
@@ -127,7 +132,7 @@ func (s *Scope) guard(c *gin.Context) {
 	case errors.Is(err, errTooLarge):
 		c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request too large"})
 		return
-	case errors.Is(err, errRepeated):
+	case errors.Is(err, errRepeated), errors.Is(err, errUnreadable), errors.Is(err, errNotAnID):
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	case err != nil:
@@ -151,8 +156,8 @@ func (s *Scope) narrowed(c *gin.Context, rule *Route) bool {
 		return true
 	}
 	for _, p := range strings.Split(rule.Needs, "|") {
-		id, ok := number(c.Query(p))
-		if !ok || id <= 0 {
+		id, err := addressID(c.Query(p))
+		if err != nil || id <= 0 {
 			continue
 		}
 		if k, isRef := refKey(p); isRef && k == Site && !s.full[id] {
@@ -169,7 +174,9 @@ func (s *Scope) readRequest(c *gin.Context, rule *Route, named, inBody *refs) er
 	ctx := c.Request.Context()
 	for _, p := range c.Params {
 		if k, ok := refKey(p.Key); ok {
-			addList(named, k, p.Value)
+			if err := addList(named, k, p.Value); err != nil {
+				return err
+			}
 		}
 		if table := rule.Params[p.Key]; table != "" {
 			of := newRefs()
@@ -191,7 +198,9 @@ func (s *Scope) readRequest(c *gin.Context, rule *Route, named, inBody *refs) er
 	for key, values := range c.Request.URL.Query() {
 		for _, v := range values {
 			if k, ok := refKey(key); ok {
-				addList(named, k, v)
+				if err := addList(named, k, v); err != nil {
+					return err
+				}
 			}
 			if table := rule.Query[key]; table != "" {
 				if err := s.addNamed(ctx, rule, table, v, named); err != nil {
@@ -204,84 +213,144 @@ func (s *Scope) readRequest(c *gin.Context, rule *Route, named, inBody *refs) er
 	if err != nil {
 		return err
 	}
+	w := walker{i3x: rule.I3X}
 	for key, values := range form {
-		if k, ok := refKey(key); ok {
-			for _, v := range values {
-				addList(inBody, k, v)
+		for _, v := range values {
+			if repeatsKey([]byte(v)) {
+				return errRepeated
+			}
+			field := map[string]any{key: formValue(v)}
+			w.collect(field, "", inBody)
+			if err := s.addBodyObjects(ctx, rule, field, inBody); err != nil {
+				return err
 			}
 		}
 	}
-	walker{i3x: rule.I3X}.collect(doc, "", inBody)
+	w.collect(doc, "", inBody)
 	return s.addBodyObjects(ctx, rule, doc, inBody)
 }
 
+// addBodyObjects adds the objects the fields of rule.Body name, at any depth:
+// {"scope": {"event_id": 5}} acts on the alarm 5 as {"event_id": 5} does.
 func (s *Scope) addBodyObjects(ctx context.Context, rule *Route, doc any, r *refs) error {
-	m, ok := doc.(map[string]any)
-	if !ok || len(rule.Body) == 0 {
+	if len(rule.Body) == 0 {
 		return nil
 	}
-	for key, val := range m {
-		table := rule.Body[fold(key)]
-		if table == "" {
-			continue
+	var err error
+	add := func(table string, v any) {
+		if err != nil {
+			return
 		}
-		var err error
-		eachScalar(val, func(e any) {
-			if err != nil {
+		if text, ok := v.(string); ok && rule.I3X {
+			if k, id, isRef := parseI3X(text); isRef {
+				r.add(k, id)
 				return
 			}
-			switch e := e.(type) {
-			case json.Number:
-				err = s.addNamed(ctx, rule, table, e.String(), r)
-			case string:
-				err = s.addNamed(ctx, rule, table, e, r)
-			}
-		})
-		if err != nil {
-			return err
+			_, v = splitI3X(text)
+		}
+		if id, ok := number(v); ok && id == int(int32(id)) {
+			err = s.addObject(ctx, table, id, r)
 		}
 	}
-	return nil
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, e := range v {
+				walk(e)
+			}
+		case map[string]any:
+			for key, val := range v {
+				if table := rule.Body[fold(key)]; table != "" {
+					eachScalar(val, func(e any) { add(table, e) })
+					if m, ok := val.(map[string]any); ok { // {"units": {"filler": 12}}
+						for _, e := range m {
+							add(table, e)
+						}
+					}
+				}
+				walk(val)
+			}
+		}
+	}
+	walk(doc)
+	return err
 }
 
-// addNamed adds the object of a table with the id in v. On the i3X interface
-// the id says what it is of: "area-3" on a route that also takes "gw-7".
+// addNamed adds the object of a table with the id in v, from the address. On
+// the i3X interface the id says what it is of: "area-3" on a route that also
+// takes "gw-7".
 func (s *Scope) addNamed(ctx context.Context, rule *Route, table, v string, r *refs) error {
 	if rule.I3X {
-		if k, id, ok := parseI3X(v); ok {
-			r.add(k, id)
-			return nil
+		prefix, rest := splitI3X(v)
+		if k, ok := i3xKinds[prefix]; ok {
+			return addList(r, k, rest)
 		}
-		for _, p := range []string{"tag-", "gw-", "alarm-"} {
-			if rest, ok := strings.CutPrefix(v, p); ok {
-				v = rest
-				break
-			}
+		v = rest
+		if prefix == "org" {
+			return nil // the answer is cut
 		}
 	}
-	id, ok := number(v)
-	if !ok || id != int(int32(id)) {
-		return nil // the handler refuses it
+	id, err := addressID(v)
+	if err != nil || id == 0 || id != int(int32(id)) {
+		return err // or the handler refuses it
 	}
 	return s.addObject(ctx, table, id, r)
 }
 
-func addList(r *refs, k Kind, v string) {
-	for _, part := range strings.Split(v, ",") {
-		if id, ok := number(part); ok {
-			r.add(k, id)
+// formValue reads a field of a form: a list ("3,4"), or a document.
+func formValue(v string) any {
+	if doc, err := decode(v); err == nil {
+		switch doc.(type) {
+		case map[string]any, []any:
+			return doc
 		}
 	}
+	var l []any
+	for _, part := range strings.Split(v, ",") {
+		l = append(l, part)
+	}
+	return l
+}
+
+func addList(r *refs, k Kind, v string) error {
+	for _, part := range strings.Split(v, ",") {
+		id, err := addressID(part)
+		if err != nil {
+			return err
+		}
+		r.add(k, id)
+	}
+	return nil
+}
+
+// addressID reads an id of the address: 0 when there is none. It takes only
+// the one way of writing a number that everybody reads alike. A handler hands
+// some of them to PostgreSQL as they are, and "2_1", "0x15" and "+21" are all
+// the area 21 to it, and something else or nothing to others.
+func addressID(v string) (int, error) {
+	v = strings.TrimSpace(v)
+	if !strings.ContainsAny(v, "0123456789") {
+		return 0, nil // "", "all": nobody's
+	}
+	id, err := strconv.Atoi(v)
+	if err != nil || strconv.Itoa(id) != v {
+		return 0, errNotAnID
+	}
+	return id, nil
 }
 
 var (
-	errTooLarge = errors.New("request too large")
-	errRepeated = errors.New("the same field appears twice in an object of the request")
+	errTooLarge   = errors.New("request too large")
+	errRepeated   = errors.New("the same field appears twice in an object of the request")
+	errUnreadable = errors.New("the body of the request cannot be read")
+	errNotAnID    = errors.New("an id is a number: digits only")
 )
 
 // readBody reads the body the way a handler will, whatever Content-Type the
 // caller wrote on it, and puts it back. A body that is not JSON names nothing
-// a handler could read as JSON.
+// a handler could read as JSON. What the Guard could not read to its end, a
+// handler must not read either: it is refused.
 func readBody(c *gin.Context) (doc any, form url.Values, err error) {
 	if c.Request.Body == nil || c.Request.Body == http.NoBody {
 		return nil, nil, nil
@@ -289,8 +358,12 @@ func readBody(c *gin.Context) (doc any, form url.Values, err error) {
 	ct, _, _ := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if strings.HasPrefix(ct, "multipart/") {
 		if perr := c.Request.ParseMultipartForm(maxBody); perr != nil {
-			return nil, nil, nil //nolint:nilerr // the handler parses it again and answers for it
+			return nil, nil, errUnreadable
 		}
+		// The form is on the request. What follows its closing boundary is not
+		// part of it, and nobody has looked at it.
+		_ = c.Request.Body.Close()
+		c.Request.Body = http.NoBody
 		return nil, c.Request.PostForm, nil
 	}
 	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, maxBody+1))
@@ -309,6 +382,14 @@ func readBody(c *gin.Context) (doc any, form url.Values, err error) {
 	d.UseNumber()
 	if derr := d.Decode(&doc); derr != nil {
 		return nil, form, nil //nolint:nilerr // not JSON: the handler says so, if it wanted JSON
+	}
+	switch doc.(type) {
+	case map[string]any, []any:
+		// A second document after the first: one handler would read it, the
+		// Guard and the others would not.
+		if _, terr := d.Token(); !errors.Is(terr, io.EOF) {
+			return nil, nil, errUnreadable
+		}
 	}
 	if repeatsKey(raw) {
 		return nil, nil, errRepeated

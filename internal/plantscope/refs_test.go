@@ -46,6 +46,9 @@ func TestWhatARequestNames(t *testing.T) {
 		{`{"tags": [1, 2]}`, "tag 1 2"},
 		{`{"tags": {"temperature": 4, "unit": {"level": 5}}}`, "tag 4 5"},
 		{`{"tags": [{"id": 9, "area_id": 1}], "areas": [{"id": 2}], "gateway": {"id": 3}}`, "tag 9, gateway 3, area 1 2"},
+		// Written as nobody writes them, and as PostgreSQL reads them.
+		{`{"tag_ids": ["0x10", "0b11", "0o7", "1_1", " +5 ", "007"]}`, "tag 3 5 7 11 16"},
+		{`{"saved_values": {"12": 21.5, "x": 1}}`, "tag 12"},
 		// Things that are not of the plant.
 		{`{"id": 5, "order_id": 6, "stage_id": 8, "values": [1, 2], "tag_ids": ["x"]}`, ""},
 		{`[{"tag_id": null}, {"tag_id": 0}]`, ""},

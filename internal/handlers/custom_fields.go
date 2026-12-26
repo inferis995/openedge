@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
 // CustomFieldsHandler serves /api/custom-fields.
@@ -99,6 +100,40 @@ func (h *CustomFieldsHandler) audit(c *gin.Context, action string, details map[s
 }
 
 func (h *CustomFieldsHandler) org(c *gin.Context) (int, bool) { return mesOrg(c) }
+
+// plantEntities are the entity types whose records are things of the plant,
+// with the table that says where each is: an account limited to some areas has
+// only those of its own. The others (orders, lots, work orders, …) are
+// documents of the organization.
+var plantEntities = map[string]string{customfields.Machine: "assets", customfields.CMMSAsset: "cmms_assets"}
+
+// within reports whether the caller may see a record, and answers when not.
+func (h *CustomFieldsHandler) within(c *gin.Context, entity string, id int64) bool {
+	table, plant := plantEntities[entity]
+	if !plant {
+		return true
+	}
+	mine, err := plantscope.From(c).MaySee(c.Request.Context(), table, int(id))
+	if err != nil {
+		log.Printf("[CUSTOM FIELDS] %s %d: %v", entity, id, err)
+		cfFail(c, err)
+		return false
+	}
+	if !mine {
+		cfFail(c, customfields.ErrNotFound)
+	}
+	return mine
+}
+
+// wholeEntity refuses a limited account a file of all the records of a type
+// that is of the plant: its rows do not say where each is.
+func wholeEntity(c *gin.Context, entity string) bool {
+	if _, plant := plantEntities[entity]; plant && plantscope.From(c).Limited() {
+		plantscope.RefuseWhole(c)
+		return false
+	}
+	return true
+}
 
 // entityInfo is an entity type as the settings page lists it.
 type entityInfo struct {
@@ -381,7 +416,11 @@ func (h *CustomFieldsHandler) Lookup(c *gin.Context) {
 			ids = append(ids, n)
 		}
 	}
-	list, err := h.CF.LinkLookup(c.Request.Context(), org, c.Query("entity"), c.Query("q"), ids)
+	within := "TRUE"
+	if c.Query("entity") == customfields.Machine {
+		within = plantscope.From(c).Row("area_id", "", "state_tag_id")
+	}
+	list, err := h.CF.LinkLookup(c.Request.Context(), org, c.Query("entity"), c.Query("q"), ids, within)
 	if err != nil {
 		cfFail(c, err)
 		return
@@ -398,6 +437,9 @@ func (h *CustomFieldsHandler) GetValues(c *gin.Context) {
 	}
 	id, ok := idParam(c, "id")
 	if !ok {
+		return
+	}
+	if !h.within(c, c.Param("entity"), id) {
 		return
 	}
 	vals, state, err := h.CF.Values(c.Request.Context(), org, c.Param("entity"), cfRole(c), id)
@@ -429,6 +471,9 @@ func (h *CustomFieldsHandler) SetValues(c *gin.Context) {
 		return
 	}
 	entity := c.Param("entity")
+	if !h.within(c, entity, id) {
+		return
+	}
 	vals, err := h.CF.Set(c.Request.Context(), org, entity, cfActor(c), id, in.Custom)
 	if err != nil {
 		cfFail(c, err)
@@ -453,6 +498,9 @@ func (h *CustomFieldsHandler) Export(c *gin.Context) {
 		return
 	}
 	entity := c.Param("entity")
+	if !wholeEntity(c, entity) {
+		return
+	}
 	lang := c.DefaultQuery("lang", "it")
 	// Streamed as it is read (up to the export's cap of records), not
 	// built whole in memory first: tens of thousands of orders are MBs.
@@ -484,6 +532,9 @@ func (h *CustomFieldsHandler) Import(c *gin.Context) {
 		return
 	}
 	entity := c.Param("entity")
+	if !wholeEntity(c, entity) {
+		return
+	}
 	body, err := csvBody(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

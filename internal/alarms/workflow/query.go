@@ -556,7 +556,8 @@ func (s *Service) KPI(ctx context.Context, org int, from, to time.Time, f KPIFil
 	r := alarms.ComputeKPI(occ, open, from, to, s.now(), &st)
 	// What is off the screen now.
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE kind = 'shelved'), COUNT(*) FILTER (WHERE kind = 'out_of_service')
-		FROM alarm_shelves WHERE org_id = $1 AND ended_at IS NULL`, org).Scan(&r.ShelvedCount, &r.OutOfServiceCount)
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_suppressions WHERE org_id = $1`, org).Scan(&r.SuppressedCount)
+		FROM alarm_shelves WHERE org_id = $1 AND ended_at IS NULL AND `+f.Plant.Tags("tag_id"), org).Scan(&r.ShelvedCount, &r.OutOfServiceCount)
+	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_suppressions s JOIN alarm_definitions d ON d.id = s.definition_id
+		WHERE s.org_id = $1 AND `+f.Plant.Tags("d.tag_id"), org).Scan(&r.SuppressedCount)
 	return &r, nil
 }

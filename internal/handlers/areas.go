@@ -278,6 +278,7 @@ func (h *AreasHandler) List(c *gin.Context) {
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Area ID"
 // @Success 200 {object} Area
+// @Failure 400 {object} map[string]string "Invalid id"
 // @Failure 403 {object} map[string]string "Forbidden"
 // @Failure 404 {object} map[string]string "Area not found"
 // @Failure 500 {object} map[string]string "Server error"
@@ -290,7 +291,10 @@ func (h *AreasHandler) Get(c *gin.Context) {
 		return
 	}
 
-	id := c.Param("id")
+	id, ok := numericParam(c, "id")
+	if !ok {
+		return
+	}
 
 	var area models.Area
 	var boundary sql.NullString
@@ -341,6 +345,7 @@ func (h *AreasHandler) Get(c *gin.Context) {
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Area ID"
 // @Success 204 "Area deleted"
+// @Failure 400 {object} map[string]string "Invalid id"
 // @Failure 403 {object} map[string]string "Forbidden"
 // @Failure 404 {object} map[string]string "Area not found"
 // @Failure 500 {object} map[string]string "Server error"
@@ -353,7 +358,10 @@ func (h *AreasHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	id := c.Param("id")
+	id, ok := numericParam(c, "id")
+	if !ok {
+		return
+	}
 
 	// Check if area exists and check ownership
 	var areaOrgID int

@@ -189,6 +189,28 @@ func (s *Scope) Outside(ctx context.Context, tagIDs ...int) ([]int, error) {
 	return ids, nil
 }
 
+// MaySee reports whether everything a stored object names is the account's:
+// the row id of one of the Documents, or of the tags, gateways, areas and
+// sites. For a handler that learns only by itself what a request is about. An
+// object that does not exist is not refused: the handler answers for it.
+func (s *Scope) MaySee(ctx context.Context, table string, id int) (bool, error) {
+	if s == nil {
+		return true, nil
+	}
+	r := newRefs()
+	if err := s.addObject(ctx, table, id, r); err != nil {
+		return false, err
+	}
+	out, err := s.outside(ctx, r, false)
+	if err != nil {
+		return false, err
+	}
+	return out.empty(), nil
+}
+
+// WholeSite reports whether the account may see every area of a site.
+func (s *Scope) WholeSite(id int) bool { return s == nil || s.full[id] }
+
 // TagIDs lists the tags the account may see; nil when there is no limit.
 func (s *Scope) TagIDs(ctx context.Context) (map[int]bool, error) {
 	if s == nil {

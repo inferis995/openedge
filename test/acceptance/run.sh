@@ -47,6 +47,8 @@
 # alarm, its deadlines and the e-mail warning at the threshold, the drafts and
 # their PDF, a submission frozen into the audit chain (never from MCP), the
 # assessor's limits, a syslog TCP listener and an HTTP sink that comes back.
+# And an account limited to an area (plant_scope.sh): what it sees and writes,
+# and every way of naming the area next door without saying so, refused.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -2310,6 +2312,7 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy","tenant_billing"]}'
 . "$ROOT/test/acceptance/ot_assets.sh"
 . "$ROOT/test/acceptance/nis2.sh"
 . "$ROOT/test/acceptance/ot_ids_risk.sh"
+. "$ROOT/test/acceptance/plant_scope.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

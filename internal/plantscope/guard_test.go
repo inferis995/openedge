@@ -72,6 +72,9 @@ func plant(t *testing.T) *sql.DB {
 		`CREATE TABLE recipe_values (recipe_id INT, tag_id INT, value FLOAT)`,
 		`CREATE TABLE sequences (id INT PRIMARY KEY, definition JSONB)`,
 		`CREATE TABLE synoptics (id INT PRIMARY KEY, site_id INT, layout JSONB)`,
+		`CREATE TABLE assets (id INT PRIMARY KEY, area_id INT, state_tag_id INT)`,
+		`CREATE TABLE batch_recipe_versions (recipe_id INT, procedure JSONB)`,
+		`INSERT INTO assets VALUES (1, 11, NULL), (2, 21, NULL), (3, NULL, 2101)`,
 		`CREATE TABLE oee_profiles (id INT PRIMARY KEY, area_id INT, produced_tag_id INT)`,
 		`INSERT INTO users VALUES (1, 1), (2, 1), (3, 1), (4, 1), (5, NULL), (6, 1), (7, 1)`,
 		`INSERT INTO sites VALUES (1, 1), (2, 1), (3, 1), (4, 2)`,
@@ -215,6 +218,20 @@ func TestConditions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for id, want := range map[int]bool{1: true, 2: false, 3: false, 4: true} {
+		if mine, err := s.MaySee(t.Context(), "assets", id); err != nil || mine != want {
+			t.Errorf("the machine %d: %v %v", id, mine, err)
+		}
+	}
+	if mine, err := s.MaySee(t.Context(), "nothing", 1); err == nil || mine {
+		t.Errorf("a table nobody knows how to read: %v %v", mine, err)
+	}
+	if mine, err := (*Scope)(nil).MaySee(t.Context(), "nothing", 1); err != nil || !mine {
+		t.Errorf("no limits: %v %v", mine, err)
+	}
+	if s.WholeSite(1) || !(*Scope)(nil).WholeSite(1) {
+		t.Error("the area 11 is not the whole site 1")
+	}
 	if out, err := s.Outside(t.Context(), 1101, 1201, 2101, 4101, 9991, 77777); err != nil || fmt.Sprint(out) != "[1201 2101 4101 9991]" {
 		t.Errorf("outside: %v %v", out, err)
 	}
@@ -284,6 +301,7 @@ func TestRequests(t *testing.T) {
 	r.GET("/api/tags", reached)
 	r.POST("/api/tags", reached)
 	r.POST("/api/sites", reached)
+	r.POST("/api/batches", reached)
 	r.POST("/api/alarms/acknowledge", reached)
 	r.POST("/api/automation/run", reached)
 	r.GET("/api/energy/balance", reached)
@@ -353,7 +371,37 @@ func TestRequests(t *testing.T) {
 		{name: "a form in parts", method: "POST", path: "/api/tags", body: otherForm, contentType: otherType, status: 403},
 		{name: "a form in parts, own", method: "POST", path: "/api/tags", body: ownForm, contentType: ownType, status: 200},
 		{name: "not JSON", method: "POST", path: "/api/tags", body: `{"gateway_id": `, status: 200, want: "reached"},
-		{name: "after the first document", method: "POST", path: "/api/tags", body: `{"gateway_id": 110} {"gateway_id": 210}`, status: 200},
+		{name: "after the first document", method: "POST", path: "/api/tags", body: `{"gateway_id": 110} {"gateway_id": 210}`, status: 400},
+		{name: "rubbish after the document", method: "POST", path: "/api/tags", body: `{"gateway_id": 110} x`, status: 400},
+		// Handlers read JSON whatever the type says; the Guard must not read less than them.
+		{name: "JSON called a form in parts", method: "POST", path: "/api/tags", body: `{"gateway_id": 210}`, contentType: "multipart/form-data", status: 400, not: "reached"},
+		{name: "JSON called parts of something", method: "POST", path: "/api/tags", body: `{"gateway_id": 210}`, contentType: "multipart/mixed; boundary=x", status: 400, not: "reached"},
+		{name: "JSON called a form with parts", method: "POST", path: "/api/tags", body: `{"gateway_id": 210}`, contentType: "multipart/form-data; boundary=x", status: 400, not: "reached"},
+		{name: "JSON after the form", method: "POST", path: "/api/tags", body: ownForm + `{"gateway_id": 210}`, contentType: ownType, status: 200, want: `{"reached":""}`},
+		{name: "a document in a form", method: "POST", path: "/api/tags", body: `mapping=%7B%22gateway_id%22%3A+210%7D`, contentType: "application/x-www-form-urlencoded", status: 403},
+		{name: "a document in a form, with a field twice", method: "POST", path: "/api/tags", body: `mapping=%7B%22a%22%3A1%2C%22a%22%3A2%7D`, contentType: "application/x-www-form-urlencoded", status: 400},
+		{name: "a list in a form", method: "POST", path: "/api/alarms/acknowledge", body: `ids=1,2`, contentType: "application/x-www-form-urlencoded", status: 403},
+
+		// Some handlers give the id to PostgreSQL as it is written, and these
+		// are all the area 21, or the tag 2101, to it.
+		{name: "an area in base 16", method: "GET", path: "/api/areas/0x15", status: 400, not: "reached"},
+		{name: "an area with an underscore", method: "GET", path: "/api/areas/2_1", status: 400},
+		{name: "an area with a sign", method: "GET", path: "/api/areas/+21", status: 400},
+		{name: "an area with a zero", method: "GET", path: "/api/areas/021", status: 400},
+		{name: "an area with a space", method: "GET", path: "/api/areas/%2021", status: 404},
+		{name: "an area with a fraction", method: "GET", path: "/api/areas/21.0", status: 400},
+		{name: "a filter in base 2", method: "GET", path: "/api/tags?area_id=0b10101", status: 400},
+		{name: "one of a list in base 8", method: "GET", path: "/api/tags?tag_ids=1101,0o4065", status: 400},
+		{name: "a filter that is none", method: "GET", path: "/api/tags?area_id=&site_id=all", status: 200},
+		{name: "a total of a site, in base 16", user: 2, method: "GET", path: "/api/energy/balance?site_id=0x1", status: 403},
+		{name: "in base 16 in the body", method: "POST", path: "/api/tags", body: `{"gateway_id": "0xD2"}`, status: 403},
+		{name: "with an underscore in the body", method: "POST", path: "/api/tags", body: `{"gateway_id": "2_10"}`, status: 403},
+		{name: "with a sign in the body", method: "POST", path: "/api/tags", body: `{"gateway_id": " +210 "}`, status: 403},
+
+		{name: "alarms by target", method: "POST", path: "/api/alarms/acknowledge", body: `{"targets": [{"event_id": 1}, {"event_id": 2}]}`, status: 403, want: Refused},
+		{name: "alarms by target, own", method: "POST", path: "/api/alarms/acknowledge", body: `{"targets": [{"event_id": 1}, {"event_id": 3}]}`, status: 200},
+		{name: "a batch on a machine elsewhere", method: "POST", path: "/api/batches", body: `{"recipe_id": 9, "units": {"mixer": 1, "filler": 2}}`, status: 403, want: Refused},
+		{name: "a batch on own machines", method: "POST", path: "/api/batches", body: `{"recipe_id": 9, "units": {"mixer": 1}}`, status: 200},
 
 		{name: "a total of the organization", method: "GET", path: "/api/reports/monthly", status: 403, want: Refused},
 		{name: "a total of the organization, no limits", user: 1, method: "GET", path: "/api/reports/monthly", status: 200},
@@ -371,6 +419,11 @@ func TestRequests(t *testing.T) {
 		{name: "i3X as a number", method: "POST", path: "/api/i3x/v1/properties/values", body: `{"ids": [2101]}`, status: 403},
 		{name: "i3X address", method: "GET", path: "/api/i3x/v1/equipment/gw-110/properties/tag-2101", status: 403},
 		{name: "i3X address, own", method: "GET", path: "/api/i3x/v1/equipment/gw-110/properties/1101", status: 200},
+		{name: "i3X with a sign", method: "POST", path: "/api/i3x/v1/properties/values", body: `{"ids": ["tag-+2101"]}`, status: 403},
+		{name: "i3X without the prefix, with a sign", method: "POST", path: "/api/i3x/v1/properties/values", body: `{"ids": ["+2101"]}`, status: 403},
+		{name: "i3X address with a sign", method: "GET", path: "/api/i3x/v1/equipment/gw-110/properties/tag-+2101", status: 400},
+		{name: "i3X address of an area with a zero", method: "GET", path: "/api/i3x/v1/equipment/area-021/properties/1101", status: 400},
+		{name: "i3X address of the organization", method: "GET", path: "/api/i3x/v1/equipment/org-1/properties/1101", status: 200},
 		{name: "i3X address, elsewhere", method: "GET", path: "/api/i3x/v1/equipment/210/properties/2101", status: 404},
 	} {
 		tc.check(t, r)
@@ -424,6 +477,9 @@ func TestAnswers(t *testing.T) {
 	r.GET("/api/sequence-runs", func(c *gin.Context) {
 		c.JSON(http.StatusOK, []gin.H{{"id": 3, "sequence_id": 1}, {"id": 1, "sequence_id": 3, "name": "other"}})
 	})
+	r.GET("/api/automation/scenes", func(c *gin.Context) {
+		c.JSON(http.StatusOK, []gin.H{{"name": "night", "steps": []gin.H{{"tag_id": 1101}, {"tag_id": 2101}}, "saved_values": gin.H{"1101": 5, "2101": 7}}})
+	})
 	r.GET("/api/oee", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"id": 2, "profiles": []gin.H{{"profile_id": 1}, {"profile_id": 2, "name": "other"}}, "best": gin.H{"profile_id": 2, "name": "other"}})
 	})
@@ -444,6 +500,8 @@ func TestAnswers(t *testing.T) {
 			want: `{"items":[{"id":1,"layout":[{"id":3,"tagId":1101}],"site_id":1},{"id":4,"name":"empty","site_id":1}],"total":3}`},
 		{name: "rows that point at one", method: "GET", path: "/api/sequence-runs", status: 200, want: `[{"id":3,"sequence_id":1}]`},
 		{name: "a field that points at one", method: "GET", path: "/api/oee", status: 200, want: `{"id":2,"profiles":[{"profile_id":1}]}`},
+		{name: "values by tag", method: "GET", path: "/api/automation/scenes", status: 200,
+			want: `[{"name":"night","saved_values":{"1101":5},"steps":[{"tag_id":1101}]}]`},
 		{name: "a file nobody declared", method: "GET", path: "/api/alarms", status: 403, want: Refused, not: "other"},
 		{name: "JSON by another name", method: "GET", path: "/api/alarms/active", status: 200, want: `[]`, not: "2101"},
 		{name: "a declared file", method: "GET", path: "/api/batches", status: 200, want: "a;1"},

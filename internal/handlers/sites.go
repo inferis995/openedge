@@ -176,6 +176,7 @@ func (h *SitesHandler) List(c *gin.Context) {
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Site ID"
 // @Success 200 {object} Site
+// @Failure 400 {object} map[string]string "Invalid id"
 // @Failure 403 {object} map[string]string "Forbidden"
 // @Failure 404 {object} map[string]string "Site not found"
 // @Failure 500 {object} map[string]string "Server error"
@@ -188,7 +189,10 @@ func (h *SitesHandler) Get(c *gin.Context) {
 		return
 	}
 
-	id := c.Param("id")
+	id, ok := numericParam(c, "id")
+	if !ok {
+		return
+	}
 
 	var site models.Site
 	err := h.db.QueryRow(
@@ -228,6 +232,7 @@ func (h *SitesHandler) Get(c *gin.Context) {
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Site ID"
 // @Success 204 "Site deleted"
+// @Failure 400 {object} map[string]string "Invalid id"
 // @Failure 403 {object} map[string]string "Forbidden"
 // @Failure 404 {object} map[string]string "Site not found"
 // @Failure 500 {object} map[string]string "Server error"
@@ -240,7 +245,10 @@ func (h *SitesHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	id := c.Param("id")
+	id, ok := numericParam(c, "id")
+	if !ok {
+		return
+	}
 
 	// Check if site exists and belongs to org
 	var siteOrgID int
