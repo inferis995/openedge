@@ -333,6 +333,8 @@ func orderEnded(code, status string) error {
 		return conflict("order_closed", "order %s is completed: reopen it to make more of it", code)
 	case mes.StatusClosed:
 		return conflict("order_closed", "order %s is closed", code)
+	case mes.StatusCancelled:
+		return conflict("order_closed", "order %s is cancelled: reopen it to make it", code)
 	}
 	return nil
 }

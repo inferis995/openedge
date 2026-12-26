@@ -8,7 +8,7 @@ import type { QuantityEntry } from '@/lib/quantityEntry';
 // and what a machine's operator panel shows.
 
 export type OperationStatus = 'pending' | 'ready' | 'running' | 'paused' | 'completed';
-export type OperationAction = 'start' | 'pause' | 'resume' | 'complete';
+export type OperationAction = 'start' | 'pause' | 'resume' | 'complete' | 'reopen';
 
 export interface Operation {
     id: number;
@@ -27,6 +27,7 @@ export interface Operation {
     status: OperationStatus;
     good_qty: number;
     scrap_qty: number;
+    rework_qty?: number;
     external_ref?: string;
     started_at?: string;
     completed_at?: string;

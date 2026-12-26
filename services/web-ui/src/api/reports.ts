@@ -9,8 +9,8 @@ export type EnergySectionType = 'energy_cost' | 'energy_balance' | 'energy_co2' 
 export const ENERGY_SECTION_TYPES: EnergySectionType[] = ['energy_cost', 'energy_balance', 'energy_co2', 'enpi', 'energy_yoy', 'energy_peaks'];
 /** Sections of the MES (docs/modules/MES.md): they read the orders, stops, SPC and machines themselves;
  * params {machines, characteristics} narrow them, mes_energy_savings takes the Energia params. */
-export type MesSectionType = 'mes_oee' | 'mes_orders' | 'mes_downtime' | 'mes_spc' | 'mes_interconnection' | 'mes_energy_savings';
-export const MES_SECTIONS: MesSectionType[] = ['mes_oee', 'mes_orders', 'mes_downtime', 'mes_spc', 'mes_interconnection', 'mes_energy_savings'];
+export type MesSectionType = 'mes_oee' | 'mes_production' | 'mes_orders' | 'mes_downtime' | 'mes_spc' | 'mes_interconnection' | 'mes_energy_savings';
+export const MES_SECTIONS: MesSectionType[] = ['mes_oee', 'mes_production', 'mes_orders', 'mes_downtime', 'mes_spc', 'mes_interconnection', 'mes_energy_savings'];
 /** Sections of the advanced buildings (docs/modules/BUILDINGS.md, RESOURCES.md, CMMS.md), each of its module. */
 export type BuildingsSectionType = 'fdd_faults' | 'resource_kpis' | 'resource_charges' | 'resource_savings' | 'cmms_summary';
 export const BUILDINGS_SECTIONS: { type: BuildingsSectionType; module: string }[] = [
@@ -202,6 +202,7 @@ export function newSection(type: SectionType): Section {
         case 'mes_interconnection':
         case 'mes_energy_savings':
             return { type, title: '' };
+        case 'mes_production':
         case 'mes_downtime':
             return { type, title: '', top: 10 };
         case 'custom_records':

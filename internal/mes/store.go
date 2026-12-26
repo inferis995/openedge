@@ -10,6 +10,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -30,6 +31,10 @@ func (e *ValidationError) Error() string { return e.Msg }
 
 func invalid(format string, a ...interface{}) error {
 	return &ValidationError{Msg: fmt.Sprintf(format, a...)}
+}
+
+func codedInvalid(code, format string, a ...interface{}) error {
+	return &ValidationError{Msg: fmt.Sprintf(format, a...), Code: code}
 }
 
 // ErrorCode is the code of a refusal of the store, "" when it has none.
@@ -175,7 +180,7 @@ func (s *Store) PlannedSeconds(ctx context.Context, org int, from, to time.Time)
 // zone is the clock of the organization's shifts: its own time zone, else the
 // server's (TZ), as before the organization had one.
 func (s *Store) zone(ctx context.Context, org int) *time.Location {
-	return orgzone.Load(ctx, s.DB, org).Location(0, time.Local)
+	return orgzone.Load(ctx, s.DB, org).Location(0, reports.ServerZone())
 }
 
 func nullInt(p *int) interface{} {

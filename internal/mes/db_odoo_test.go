@@ -67,7 +67,7 @@ func TestOdooFlowAgainstPostgres(t *testing.T) {
 		t.Fatalf("writes %v", m.writes)
 	}
 	var ext string
-	must(t, conn.QueryRowContext(ctx, `SELECT external_id FROM erp_confirmations WHERE connector_id = $1 AND order_id = $2`, c.ID, plain.ID).Scan(&ext))
+	must(t, conn.QueryRowContext(ctx, `SELECT external_id FROM erp_messages WHERE connector_id = $1 AND order_id = $2`, c.ID, plain.ID).Scan(&ext))
 	if ext != "mrp.production/12" {
 		t.Fatalf("the order's confirmation id %q", ext)
 	}

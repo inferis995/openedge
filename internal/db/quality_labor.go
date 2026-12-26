@@ -27,6 +27,8 @@ func MigrateQualityLabor(ctx context.Context, db Execer) {
 			log.Printf("Warning: quality NC migration: %v", err)
 		}
 	}
+	widenCheck(ctx, db, "mes_user_roles", "mes_user_roles_role_check", "'production_manager'",
+		`CHECK (role IN ('quality_manager','labor_supervisor','production_manager','planner','production_viewer'))`)
 	for _, q := range laborTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: labor migration: %v", err)
@@ -100,7 +102,7 @@ var qualityTables = []string{
 		id       SERIAL PRIMARY KEY,
 		org_id   INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
 		user_id  INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-		role     TEXT NOT NULL CHECK (role IN ('quality_manager','labor_supervisor')),
+		role     TEXT NOT NULL CHECK (role IN ('quality_manager','labor_supervisor','production_manager','planner','production_viewer')),
 		area_id  INT REFERENCES areas(id) ON DELETE CASCADE,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	)`,
@@ -110,20 +112,7 @@ var qualityTables = []string{
 		settings   JSONB NOT NULL DEFAULT '{}',
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	)`,
-	// The defect catalog: a code, a name and the 6M category it belongs to
-	// (what the Ishikawa diagram and the Pareto group by).
-	`CREATE TABLE IF NOT EXISTS quality_defect_codes (
-		id          SERIAL PRIMARY KEY,
-		org_id      INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-		code        TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 40),
-		name        TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
-		category    TEXT NOT NULL DEFAULT 'method'
-			CHECK (category IN ('man','machine','method','material','measurement','environment')),
-		severity    TEXT NOT NULL DEFAULT 'major' CHECK (severity IN ('minor','major','critical')),
-		active      BOOLEAN NOT NULL DEFAULT TRUE,
-		created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		UNIQUE (org_id, code)
-	)`,
+	defectCodes,
 	`CREATE TABLE IF NOT EXISTS quality_nc (
 		id               BIGSERIAL PRIMARY KEY,
 		org_id           INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,

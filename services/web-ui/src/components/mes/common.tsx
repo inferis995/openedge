@@ -53,6 +53,7 @@ const statusTone: Record<OrderStatus, StatusTone> = {
     paused: 'warning',
     completed: 'neutral',
     closed: 'neutral',
+    cancelled: 'neutral',
 };
 
 export function StatusBadge({ status }: { status: OrderStatus }) {

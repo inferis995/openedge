@@ -123,6 +123,7 @@
       "energy_yoy": "Energy: year over year",
       "energy_peaks": "Energy: peaks",
       "mes_oee": "OEE",
+      "mes_production": "Production by shift",
       "mes_orders": "Production orders",
       "mes_downtime": "Downtime Pareto",
       "mes_spc": "SPC control charts",

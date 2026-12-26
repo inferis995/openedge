@@ -348,7 +348,7 @@ func (rt *qualityLabor) laborClosed(ctx context.Context, org int, e *labor.Entry
 // and once completed or closed, the labor entries still open on it stopped.
 func orderChanged(org int, o *mes.Order, action, previous string) {
 	publishOrder(org, o, action, previous)
-	if action == mes.ActionComplete || action == mes.ActionClose {
+	if action == mes.ActionComplete || action == mes.ActionClose || action == mes.ActionCancel {
 		laborWorkEnded(org, o.ID, 0)
 	}
 }

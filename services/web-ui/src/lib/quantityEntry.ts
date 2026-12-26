@@ -3,15 +3,18 @@
 import { newClientId } from '@/lib/assessmentQueue';
 import { isNetworkError } from '@/lib/connection';
 
-export interface QuantityEntry {
+/** What else is said of the pieces: of the good ones how many worked again, why the scrap was scrapped. */
+export interface EntryDetails { rework?: number; defect_id?: number }
+
+export interface QuantityEntry extends EntryDetails {
     good: number;
     scrap: number;
     reason?: string;
     client_id: string;
 }
 
-export function quantityEntry(good: number, scrap: number, reason = ''): QuantityEntry {
-    return { good, scrap, reason, client_id: newClientId() };
+export function quantityEntry(good: number, scrap: number, reason = '', details: EntryDetails = {}): QuantityEntry {
+    return { ...details, good, scrap, reason, client_id: newClientId() };
 }
 
 /** No answer about the entry: nobody replied, or the proxy did because the server is not there. */

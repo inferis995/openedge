@@ -275,6 +275,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
                 { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
                 ...schedulingNavItems,
+                { key: 'prod.nav.report', path: '/production-report', icon: BarChart3, hint: 'prod.nav.report_hint' },
                 { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
                 ...laborNavItems,
                 shiftLogNavItem,

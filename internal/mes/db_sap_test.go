@@ -100,13 +100,13 @@ func TestSAPFlowAgainstPostgres(t *testing.T) {
 		t.Fatalf("the plain order's confirmation %v", p)
 	}
 	var n, withID int
-	must(t, conn.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE external_id <> '') FROM erp_operation_confirmations
-		WHERE connector_id = $1`, c.ID).Scan(&n, &withID))
+	must(t, conn.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE external_id <> '') FROM erp_messages
+		WHERE connector_id = $1 AND operation_id IS NOT NULL`, c.ID).Scan(&n, &withID))
 	if n != 3 || withID != 3 {
 		t.Fatalf("operation confirmations %d, with SAP's id %d", n, withID)
 	}
 	var ext string
-	must(t, conn.QueryRowContext(ctx, `SELECT external_id FROM erp_confirmations WHERE connector_id = $1 AND order_id = $2`, c.ID, plain.ID).Scan(&ext))
+	must(t, conn.QueryRowContext(ctx, `SELECT external_id FROM erp_messages WHERE connector_id = $1 AND order_id = $2`, c.ID, plain.ID).Scan(&ext))
 	if ext != "00001004/1" {
 		t.Fatalf("the order's confirmation id %q", ext)
 	}

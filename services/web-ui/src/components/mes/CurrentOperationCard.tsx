@@ -9,6 +9,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useQuantityEntry } from '@/hooks/useQuantityEntry';
 import { fmtNum } from '@/lib/mesFormat';
+import type { EntryDetails } from '@/lib/quantityEntry';
 import type { StatusTone } from '@/lib/status';
 import { Unanswered } from '@/components/mes/common';
 import { OperationActions } from '@/components/mes/OperationParts';
@@ -26,7 +27,7 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
         refetchInterval: 3_000,
     });
     const act = useMutation({
-        mutationFn: ({ order, op, a }: { order: number; op: number; a: OperationAction }) => mesOperationsApi.action(order, op, a),
+        mutationFn: ({ order, op, a, reason }: { order: number; op: number; a: OperationAction; reason?: string }) => mesOperationsApi.action(order, op, a, reason),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['mes-panel'] }),
         onError: (e) => showApiError(e, t('mesRouting.action_failed')),
     });
@@ -46,19 +47,19 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
                 }))} />
         );
     }
-    const count = (good: number, scrap: number) => pieces.enter(good, scrap, t('mes.panel.title'), op.id);
+    const count = (good: number, scrap: number, details?: EntryDetails) => pieces.enter(good, scrap, t('mes.panel.title'), op.id, details);
     return (
         <WorkPanel id="panel-operation" tone={TONES[op.status]} state={t(`mesRouting.status.${op.status}`)}
             title={op.name} subtitle={[op.order_code, `${t('mesRouting.seq').toLowerCase()} ${op.external_ref || op.seq}`, op.work_center].filter(Boolean).join(', ')}
             actions={<OperationActions status={op.status} last={op.last} name={op.name} busy={busy} size="lg"
-                onAction={(a) => act.mutate({ order: op.order_id, op: op.id, a })} />}>
+                onAction={(a, reason) => act.mutate({ order: op.order_id, op: op.id, a, reason })} />}>
             <PieceCount good={op.good_qty} quantity={op.quantity} progress={op.progress}>
                 <PanelFigure label={t('mesRouting.scrap')} value={fmtNum(op.scrap_qty)} />
             </PieceCount>
             {(op.status === 'running' || pieces.waiting) && (
                 <div className="space-y-3 px-4 py-4 sm:px-5">
                     <Unanswered entry={pieces.waiting} />
-                    {op.status === 'running' && <CountButtons good={[1]} scrap={[1]} disabled={busy} onCount={count} />}
+                    {op.status === 'running' && <CountButtons good={[1]} scrap={[1]} disabled={busy} title={`${op.order_code}, ${op.name}`} onCount={count} />}
                 </div>
             )}
         </WorkPanel>

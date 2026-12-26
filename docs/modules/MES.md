@@ -15,7 +15,7 @@ impostazione predefinita; le non conformità e le CAPA
 
 | Pacchetto | Modulo | Richiede | API | Pagine |
 |---|---|---|---|---|
-| Produzione | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/settings/integrations/erp` |
+| Produzione | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/production-report`, `/operator-panel`, `/settings/integrations/erp`, `/settings/modules/production` |
 | Produzione | `downtime` | `oee` (e quindi `shifts`) | `/api/downtime` | `/downtime` |
 | Qualità | `quality` | | `/api/quality` | `/spc` |
 | Qualità | `traceability` | `production_orders` | `/api/traceability` | `/traceability` |
@@ -78,12 +78,16 @@ Ogni tabella porta `org_id`; ogni query filtra su di esso. Create da
 | `downtime_reasons` | l'albero delle causali dell'organizzazione: codice, nome, padre, categoria (`planned`/`unplanned`), categoria di perdita OEE |
 | `downtime_detectors` | per macchina: dal suo stato (`…/_state`) o da un tag di marcia, durata minima |
 | `downtime_events` | il fermo di una macchina: inizio, fine, ordine, fase e turno al suo inizio, causale, commento, chi l'ha giustificato, `planned_time` (false fuori da ogni turno) |
+| `production_counts` | i pezzi contati, in intervalli di 15 minuti per ordine, fase e macchina: ciò che legge il report di produzione |
+| `downtime_changes` | ogni modifica di un fermo, com'era prima e dopo, chi, quando e perché; non si cancella con il fermo |
+| `downtime_micro_stops` | i fermi più brevi della durata minima: quanti e quanti secondi, per macchina e ora |
+| `mes_user_roles` | i ruoli di produzione, qualità e ore, per area o su tutta l'organizzazione |
 | `quality_characteristics` | carta, dimensione del sottogruppo, campionamento (manuale/automatico), tag di misura (e tag della dimensione per p/np), intervallo, LSL/USL/obiettivo, finestra di riferimento e suoi limiti, regole, gravità dell'allarme, allarme aperto |
 | `quality_samples` | sottogruppi: valori o dimensione e difetti, ordine, lotto, regole violate; lo `slot` di campionamento di uno automatico (unico per caratteristica) |
 | `lots`, `lot_links` | lotti (materia prima, semilavorato, finito; date di produzione e di scadenza per l'etichetta GS1, [GS1.md](GS1.md)) e gli archi lotto → ordine (`consumed`) e ordine → lotto (`produced`) |
 | `articles` | l'anagrafica articoli: codice, nome, descrizione, unità, GTIN ([GS1.md](GS1.md)), attivo ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
 | `custom` (colonna) | su ordini, fasi, lotti, fermi e campioni: i campi personalizzati dell'organizzazione (JSONB) |
-| `erp_connectors`, `erp_imports`, `erp_confirmations`, `erp_operation_confirmations`, `erp_runs` | connettori (`rest`, `csv`, `sap`: configurazione, mappatura dei campi, segreto cifrato), ciò che ciascuno ha importato (riferimento + hash del contenuto), ciò che ciascuno ha consuntivato (una volta per ordine, una volta per fase, con l'id assegnato dall'ERP), il registro delle esecuzioni |
+| `erp_connectors`, `erp_imports`, `erp_messages`, `erp_import_errors`, `erp_runs` | connettori (`rest`, `csv`, `sap`: configurazione, mappatura dei campi, segreto cifrato), ciò che ciascuno ha importato (riferimento + hash del contenuto), ogni messaggio mandato (ordine o fase, tipo, quantità, esito, errore, id assegnato dall'ERP), gli ordini dell'ERP non presi con il motivo, il registro delle esecuzioni |
 
 `oee_loss_events.source` acquisisce `downtime`; `oee_loss_categories`
 acquisisce `unjustified_stop`.
@@ -100,13 +104,26 @@ planned ──release──▶ released ──start──▶ running ◀──re
                               completed ──reopen─────────┘
                                   │
                                 close ──▶ closed
+
+planned, released, running, paused ──cancel──▶ cancelled ──reopen──▶ planned o paused
 ```
 
 Su una macchina è attivo al massimo un ordine (in corso o in pausa):
 avviarne un secondo risponde 409. Avvio, pausa, ripresa e completamento
-spettano all'operatore (qualsiasi membro dell'organizzazione, registrati
-nell'audit); creare, modificare e cancellare ordini spetta agli
-amministratori.
+spettano all'operatore, il resto dipende dal [ruolo](#ruoli); tutto è
+registrato nell'audit.
+
+**Modificare** un ordine (dalla sua pagina, dall'API, da CLI e MCP): finché
+non è partito si cambia tutto; dopo, solo quantità, date pianificate, ciclo
+ideale e note. **Annullare** un ordine chiede il motivo, libera la macchina,
+annulla le fasi non finite e lo toglie dal piano; i pezzi fatti restano nella
+sua storia. Un ordine annullato si riapre: torna in pausa se era partito,
+pianificato se no. Si annulla fino al completamento: uno completato si chiude
+o si riapre. La pausa può dire il suo motivo.
+
+Un ordine senza contatori propri conta con quelli della sua macchina
+(**Pianificazione**, o `set_machine_counters`): vale anche per gli ordini
+importati da un ERP.
 
 Le **quantità** provengono dai tag dei contatori della macchina mentre
 l'ordine è in corso, e da ciò che viene inserito a mano (una correzione può
@@ -129,6 +146,13 @@ finisce, un calo ancora in attesa viene deciso subito: è un giro solo se il
 contatore era vicino al fondo del campo, altrimenti un azzeramento. Se alla
 ripresa il contatore torna al valore che aveva prima del calo, quel calo era
 una lettura sbagliata e non si riconta nulla.
+
+**Scarti e rilavorati.** Uno scarto inserito a mano può dire la sua causale
+(`defect_id`), dal catalogo che la produzione condivide con la qualità
+(**Impostazioni › Moduli › Produzione**). I **rilavorati** (`rework`) sono
+pezzi buoni che lo sono diventati solo dopo un'altra lavorazione: sono già
+contati tra i buoni, e servono a calcolare i buoni al primo colpo. Una causale
+già usata non si elimina, si toglie solo dall'uso.
 
 Sulle **quantità inserite a mano**:
 
@@ -239,6 +263,48 @@ Il dettaglio dell'ordine elenca le sue fasi con le loro azioni; il pannello
 operatore mostra la fase attiva alla macchina con pulsanti grandi, o le fasi
 pronte per essere avviate lì.
 
+Una fase completata per errore si **riapre** (`reopen`, responsabili di
+produzione): torna in pausa, le fasi pronte dopo di lei tornano in attesa.
+Se una fase successiva è già partita, risponde 409.
+
+## Report di produzione
+
+**Produzione › Report di produzione** (`GET /api/production-orders/report`):
+i pezzi buoni, gli scarti e i rilavorati di un periodo, con la qualità
+(buoni / tutti) e i buoni al primo colpo ((buoni − rilavorati) / tutti),
+raggruppati per turno, ora, giorno, ordine, articolo, macchina, operatore o
+causale di scarto. Per ordine e per articolo anche i pezzi pianificati e
+quelli fatti in tutto. Si scarica in CSV; la stessa cosa per turno è la
+sezione `mes_production` dei report programmati.
+
+- I pezzi sono sommati in intervalli di 15 minuti nel momento in cui vengono
+  contati (`production_counts`): un turno che comincia a metà di un quarto
+  d'ora si divide lì solo al quarto d'ora.
+- Di un ordine con un ciclo i buoni sono quelli dell'ultimo stadio, gli scarti
+  quelli di ogni fase; per macchina, ogni macchina ha i suoi.
+- Per operatore e per causale contano solo i pezzi inseriti a mano: un
+  contatore non dice né chi né perché. Gli scarti contati dalla macchina
+  stanno in "Senza causale".
+
+## Ruoli
+
+Gli amministratori possono tutto; gli altri utenti sono **operatori**. Un
+ruolo di produzione (**Impostazioni › Moduli › Produzione**), su un'area o su
+tutta l'organizzazione, cambia ciò che si può fare:
+
+| Ruolo | Può |
+|---|---|
+| operatore (senza ruolo) | avviare, mettere in pausa, riprendere, completare; registrare pezzi; segnalare e giustificare fermi |
+| `production_manager` | anche creare, modificare, annullare, riaprire, chiudere ed eliminare ordini, riaprire fasi, correggere, dividere e annullare fermi; su tutta l'organizzazione anche le causali e il piano |
+| `planner` | anche creare, modificare, annullare, riaprire ed eliminare ordini; su tutta l'organizzazione anche il piano |
+| `production_viewer` | solo vedere |
+
+Un ruolo su un'area vale per gli ordini e i fermi delle macchine di quell'area
+(un ordine senza macchina chiede il ruolo su tutta l'organizzazione). Quello
+che non è permesso risponde `403` con `code` `production_role`. I ruoli li
+assegnano gli amministratori; non danno accesso ad aree che l'account non
+vede.
+
 ## Fermi
 
 I fermi di una macchina sono rilevati dal suo rilevatore:
@@ -272,6 +338,19 @@ cumulata, e i fermi ancora da giustificare. **MTBF/MTTR**
 (`/api/downtime/reliability`): i guasti sono i fermi non pianificati e non
 giustificati; MTTR la loro durata media; MTBF il tempo pianificato (i turni,
 o tutto il tempo senza turni) meno ogni fermo, sui guasti.
+
+**Correggere un fermo.** Un fermo che nessuno ha rilevato si registra a mano,
+con inizio, fine e causale. Un responsabile di produzione ne corregge gli
+orari, lo **divide** in due (la prima parte tiene la causale, la seconda è da
+giustificare) o lo **annulla**. Correggere e annullare chiedono il motivo.
+Due fermi della stessa macchina non si sovrappongono (409). Ogni modifica,
+giustificazioni comprese, resta in `downtime_changes` con chi, quando, perché
+e com'era prima (`GET /api/downtime/changes`, "Storico modifiche" nella
+pagina). L'albero delle perdite OEE si aggiorna da sé.
+
+I **micro-fermi** (più brevi di `min_seconds`) non si giustificano: se ne
+tengono il numero e i secondi per macchina e ora
+(`GET /api/downtime/micro-stops`, in fondo all'analisi dei fermi).
 
 **Con il motore OEE**: ogni cinque minuti il runtime scrive i fermi chiusi
 degli ultimi due giorni nell'albero delle perdite di ogni profilo OEE che
@@ -430,7 +509,9 @@ responsive dell'app e funziona installato come PWA): la macchina viene
 scelta una volta e ricordata sul dispositivo; l'ordine corrente con grandi
 pulsanti di avvio, pausa, ripresa e completamento, i suoi pezzi e l'OEE,
 rapidi +1/+10 buoni e +1/+5 scarti; gli ordini rilasciati da avviare quando
-nessuno è in corso; per un ciclo, la fase attiva alla macchina con i propri
+nessuno è in corso, toccandoli o leggendone il codice con un lettore; un
+tastierino per una quantità qualsiasi, la causale dello scarto e i
+rilavorati; un fermo da segnalare; per un ciclo, la fase attiva alla macchina con i propri
 pulsanti, o le fasi pronte da avviare lì; i fermi da giustificare; i
 campioni dovuti. Ogni parte viene mostrata solo quando il suo modulo è
 attivo.
@@ -535,33 +616,74 @@ formula sono racchiuse tra virgolette.
 **Idempotente**: un record già importato con lo stesso contenuto viene
 saltato; uno modificato aggiorna il suo ordine (e il suo ciclo) finché
 l'ordine non è stato avviato, e dopo viene segnalato; un codice ordine che
-esiste da un'altra fonte non viene toccato. Un consuntivo viene inviato o
-esportato una volta per ordine (`erp_confirmations`), quando l'ordine viene
-chiuso (o completato, `confirm_on`), e una volta per fase quando questa si
-completa (`erp_operation_confirmations`; l'ordine di un ciclo non viene
-allora consuntivato di nuovo nel suo insieme).
+esiste da un'altra fonte non viene toccato. Un record che non si può usare
+(quantità illeggibile, macchina sconosciuta) resta tra gli **ordini non
+presi** (`erp_import_errors`) con il motivo, finché non arriva corretto.
 
-**Al massimo una volta**: ogni consuntivo viene **preso in carico** nel
-database prima di essere inviato (una riga con chiave connettore e ordine o
-fase, `status` `sending`): di due esecuzioni o due core-api che si
-incontrano, una presa in carico vince e l'altra lo salta. Poi, a seconda di
-come è andato l'invio:
+### Scambio con l'ERP
+
+Un consuntivo parte quando l'ordine viene chiuso (o completato,
+`confirm_on`), e per ogni fase quando questa si completa
+(`confirm_operations`; l'ordine di un ciclo non viene allora consuntivato di
+nuovo nel suo insieme). Ogni messaggio è una riga di `erp_messages` con le
+sue quantità: ciò che manca da dire all'ERP è ciò che è stato fatto meno ciò
+che i messaggi arrivati hanno già detto.
+
+| Tipo (`kind`) | Quando |
+|---|---|
+| `partial` | con `partial_confirmations`, a ogni esecuzione mentre il lavoro è in corso, se ci sono pezzi nuovi |
+| `final` | il lavoro è finito: il resto, anche zero |
+| `correction` | le quantità sono cambiate dopo: la differenza, anche negativa |
+| `reversal` | lo storno di un messaggio precedente, quando le quantità sono scese e l'ERP sa stornare |
+
+- **Quantità** (`confirm_quantities`): `difference` (predefinito), i pezzi
+  fatti dall'ultimo messaggio; `total`, tutti quelli fatti finora. SAP vuole
+  le differenze; Odoo i totali con il metodo `write`, le differenze con
+  `create`. Le ore di manodopera vanno una volta sola, con il finale. Il
+  campo `kind` si manda solo se la mappatura lo nomina.
+- **Storni**: con SAP la function import `cancel_function` (predefinita
+  `CancelProdnOrdConf` su v2; `-` per nessuna) con la chiave della conferma;
+  con un ERP REST `reversal_url` (`{confirmation}` è l'id dato dall'ERP), un
+  `POST` con `code`, `external_ref`, `operation` e `confirmation`. I messaggi
+  arrivati si stornano dall'ultimo al primo finché serve, poi parte un nuovo
+  consuntivo. Senza storno parte la differenza negativa; SAP non ne accetta,
+  e il messaggio resta da sistemare a mano.
+- **Correzioni**: un ordine o una fase si può riaprire anche dopo il
+  consuntivo; la correzione parte quando torna finito. Non si può finché un
+  suo messaggio è senza risposta.
+
+**Al massimo una volta**: ogni messaggio viene **preso in carico** nel
+database prima di essere inviato: di due esecuzioni o due core-api che si
+incontrano, una vince e l'altra lo salta. Poi, a seconda di come è andato
+l'invio:
 
 | Esito | `status` | Reinviato? |
 |---|---|---|
 | l'ERP lo ha accettato (2xx) | `sent`, con l'id dell'ERP | mai |
-| l'ERP lo ha rifiutato (un'altra risposta), o la richiesta non è mai partita (nessuna connessione, policy in uscita) | riga cancellata | sì, alla prossima esecuzione |
-| la richiesta è stata scritta e non è arrivata risposta (timeout, connessione interrotta, `502`/`504` di un gateway) | `unknown` | **no**: verificare l'ERP, poi `POST /api/erp/connectors/:id/requeue` |
-| core-api si è fermato durante l'invio | resta `sending` | no; il requeue lo considera abbandonato dopo 15 minuti |
+| l'ERP lo ha rifiutato (un'altra risposta), o la richiesta non è mai partita (nessuna connessione, policy in uscita) | `refused`, con l'errore | sì, alla prossima esecuzione, con le quantità di quel momento |
+| la richiesta è stata scritta e non è arrivata risposta (timeout, connessione interrotta, `502`/`504` di un gateway) | `unknown` | **no**, e nemmeno altro su quell'ordine: verificare l'ERP, poi rimandarlo o segnarlo come sistemato |
+| core-api si è fermato durante l'invio | `sending`, dopo 15 minuti `unknown` | no |
+| rimesso in coda da una persona | `queued` | sì, uguale a prima |
+| registrato nell'ERP a mano | `handled` | mai: le sue quantità contano come comunicate |
 
-Lo stesso consuntivo porta sempre la stessa chiave — `Idempotency-Key:
-openedge-{org}-{connector}-{order}` (`…-op-{operation}`) su REST, un UUID
-fisso in `ExternalSystemConfirmation` su SAP (sotto) — così uno rimesso in
-coda può essere riconosciuto da un ERP che deduplica, o cercato a mano in
-uno che non lo fa. Il client HTTP di Go non ripete mai un consuntivo di sua
-iniziativa. Un file CSV o un download viene preso in carico allo stesso
-modo: vengono scritti solo i consuntivi presi in carico, un file che non può
-essere scritto restituisce le sue prese in carico.
+In **Impostazioni › Integrazioni › Connettori ERP**, la scheda **Da
+sistemare** elenca i consuntivi non arrivati e gli ordini non presi, ciascuno
+con il suo motivo; un amministratore rimanda un singolo messaggio (parte
+subito) o lo segna come sistemato, con il numero che ha nell'ERP. **Messaggi
+inviati** è lo storico. **Prova il collegamento**, dal menu di un connettore,
+prova l'accesso e legge la prima pagina di ordini come li interpreta la
+mappatura, senza importare né registrare nulla; l'invio si prova solo con SAP
+(il servizio risponde e dà il token CSRF), perché altrove una prova
+registrerebbe un consuntivo vero.
+
+Lo stesso messaggio porta sempre la stessa chiave: `Idempotency-Key:
+openedge-{org}-{connector}-{order}` (`…-op-{operation}`; dal secondo
+messaggio in poi con il suo numero in coda) su REST, un UUID fisso in
+`ExternalSystemConfirmation` su SAP (sotto), così uno rimandato può essere
+riconosciuto da un ERP che deduplica, o cercato a mano in uno che non lo fa.
+Il client HTTP di Go non ripete mai un messaggio di sua iniziativa. Un file
+CSV o un download prende in carico allo stesso modo; se il file non può
+essere scritto i suoi messaggi risultano rifiutati e vanno nel prossimo.
 
 Con `interval_s` (≥ 60) il connettore gira da solo; ogni esecuzione viene
 presa in carico nel database, così con più core-api la esegue uno solo. Le
@@ -587,7 +709,7 @@ cliente (il suo `$metadata`).
    "confirmation_entity_set": "ProdnOrdConf2",
    "confirmation_id_fields": ["ConfirmationGroup", "ConfirmationCount"],
    "client": "100", "auth": "basic", "username": "RFC_OPENEDGE",
-   "default_operation": "0010", "final_value": "1"}}}
+   "default_operation": "0010", "cancel_function": "CancelProdnOrdConf"}}}
 ```
 
 - **Autenticazione**: `basic` (`username`, il segreto è la password) o
@@ -609,12 +731,17 @@ cliente (il suo `$metadata`).
   cookie accompagnano ogni `POST` dell'esecuzione. Un `403` (token scaduto,
   o `x-csrf-token: Required`) ottiene un nuovo token e invia ancora una
   volta; un altro 4xx è SAP che rifiuta il consuntivo (il suo messaggio è nel
-  registro dell'esecuzione, il consuntivo resta in sospeso). Gli id
+  registro dell'esecuzione e sul messaggio, che resta rifiutato). Gli id
   assegnati da SAP (`confirmation_id_fields`, uniti da `/`) vengono
   conservati: un consuntivo viene inviato al massimo una volta (vedi **Al
   massimo una volta** sopra). Su v2 ogni consuntivo porta un UUID fisso per
   consuntivo in `ExternalSystemConfirmation` (`external_key_field`, `-` per
   nessuno): cercarlo in SAP prima di rimettere in coda uno `unknown`.
+- **Storni**: `POST {confirmation_service_url}/{cancel_function}` con i
+  `confirmation_id_fields` come parametri
+  (`?ConfirmationGroup='…'&ConfirmationCount='…'`) e il token CSRF. Il nome
+  della function import non è stato verificato su un sistema vero: va
+  controllato nel `$metadata` del cliente.
 - **Valori**: in OData v2 le quantità sono stringhe e le date `/Date(ms)/`,
   in v4 numeri semplici e date ISO; `final` viene scritto come
   `final_value` ("X" per impostazione predefinita) o "" per un consuntivo
@@ -916,6 +1043,7 @@ Excel come qualsiasi altro:
 | Tipo | Cosa |
 |---|---|
 | `mes_oee` | l'OEE dell'organizzazione nel periodo (istantanee orarie) e quello di ciascun profilo |
+| `mes_production` | i pezzi di ogni turno (buoni, scarti, rilavorati, qualità, buoni al primo colpo) e gli scarti per causale (`top`) |
 | `mes_orders` | gli ordini attivi nel periodo: quantità, stato, origine, OEE; `params` `custom_columns` e `custom_filters` aggiungono campi personalizzati come colonne e filtri ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
 | `mes_downtime` | fermi, minuti, da giustificare, MTBF/MTTR, Pareto per causale (tabella e grafico; `top`) |
 | `mes_spc` | ogni caratteristica: sottogruppi, fuori controllo, media, Cp, Cpk, Pp, Ppk |
@@ -928,7 +1056,7 @@ impostazioni viaggiano in `params`: `{"machines": [3, 4],
 "characteristics": [7]}` restringono una sezione (nessuno: tutte), e
 macchine e caratteristiche vengono verificate rispetto all'organizzazione al
 salvataggio del modello. Modelli forniti (`RegisterTemplate`):
-`mes-shift-production` (OEE, ordini, Pareto dei fermi, SPC, allarmi) e
+`mes-shift-production` (OEE, pezzi per turno, ordini, Pareto dei fermi, SPC, allarmi) e
 `tax-credit-interconnection`, le evidenze per il credito d'imposta Industria
 4.0 / Transizione 5.0: l'interconnessione delle macchine con il sistema
 informativo di fabbrica — acquisizione automatica dei dati, ordini ricevuti
@@ -966,20 +1094,27 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | Metodo | Percorso | Chi |
 |---|---|---|
 | GET | `/api/uns/machines` | membri (nucleo): le macchine con il loro stato |
-| GET, POST | `/api/production-orders` | membri, admin |
+| GET, POST | `/api/production-orders` | membri, pianificatori |
+| GET | `/api/production-orders/report?group_by=&asset_id=&order_id=&from=&to=` | membri |
+| GET | `/api/production-orders/access`, `/api/downtime/access` | membri: che cosa può fare chi chiama |
+| GET, POST, DELETE | `/api/production-orders/roles[/:id]` `{"user_id","role","area_id"}` | membri, admin |
+| GET, POST, PUT, DELETE | `/api/production-orders/scrap-reasons[/:id]` (`?all=1`), POST `/scrap-reasons/seed` | membri, responsabili di tutta l'organizzazione |
 | GET | `/api/production-orders/current?asset_id=` | membri |
-| GET, PUT, DELETE | `/api/production-orders/:id` | membri, admin, admin |
-| POST | `/api/production-orders/:id/actions` `{"action","reason"}` | membri |
-| POST | `/api/production-orders/:id/quantities` `{"good","scrap","reason","client_id"}` | membri |
+| GET, PUT, DELETE | `/api/production-orders/:id` | membri, pianificatori |
+| POST | `/api/production-orders/:id/actions` `{"action","reason"}` | operatori; `cancel` e `reopen` pianificatori; `close` responsabili |
+| POST | `/api/production-orders/:id/quantities` `{"good","scrap","rework","defect_id","reason","client_id"}` | operatori |
 | GET | `/api/production-orders/:id/events` | membri |
 | GET | `/api/production-orders/:id/operations` | membri |
-| POST | `/api/production-orders/:id/operations/:op/actions` `{"action","reason"}` | membri |
-| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","reason","client_id"}` | membri |
+| POST | `/api/production-orders/:id/operations/:op/actions` `{"action","reason"}` | operatori; `reopen` responsabili |
+| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","rework","defect_id","reason","client_id"}` | operatori |
 | GET | `/api/production-orders/current-operation?asset_id=` | membri: la fase attiva della macchina e quelle pronte |
-| GET, POST | `/api/downtime/events` | membri |
+| GET, POST | `/api/downtime/events` | membri, operatori |
 | GET | `/api/downtime/events/:id` | membri |
-| PUT | `/api/downtime/events/:id/justify` `{"reason_id","comment"}` | membri |
-| GET, POST, PUT, DELETE | `/api/downtime/reasons[/:id]`, POST `/reasons/seed` | membri, admin |
+| PUT | `/api/downtime/events/:id/justify` `{"reason_id","comment"}` | operatori |
+| PUT | `/api/downtime/events/:id` `{"start_at","end_at","reason"}` | responsabili |
+| POST | `/api/downtime/events/:id/split` `{"at","reason"}`, `/api/downtime/events/:id/void` `{"reason"}` | responsabili |
+| GET | `/api/downtime/changes?event_id=&asset_id=&from=&to=`, `/api/downtime/micro-stops?asset_id=&from=&to=` | membri |
+| GET, POST, PUT, DELETE | `/api/downtime/reasons[/:id]`, POST `/reasons/seed` | membri, responsabili di tutta l'organizzazione |
 | GET, PUT, DELETE | `/api/downtime/detectors[/:id]` | membri, admin |
 | GET | `/api/downtime/pareto?group_by=&asset_id=&shift_id=&from=&to=` | membri |
 | GET | `/api/downtime/reliability?asset_id=&from=&to=` | membri |
@@ -993,7 +1128,10 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | POST, DELETE | `/api/traceability/links[/:id]` `{"kind","order_id","lot_code"\|"lot_id","quantity","uom","create_lot","lot_quantity","override"}` | membri (cancellazione: admin; `override`: qualità) |
 | GET | `/api/erp/fields`, `/api/erp/presets`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
 | POST, PUT, DELETE | `/api/erp/connectors[/:id]` | admin |
-| POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import` | admin |
+| POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import`, `/api/erp/connectors/:id/test`, `/api/erp/connectors/:id/requeue` | admin |
+| GET | `/api/erp/messages?status=&connector_id=&order_id=&q=&before=&limit=`, `/api/erp/import-errors?connector_id=` | membri |
+| POST | `/api/erp/messages/:id/resend`, `/api/erp/messages/:id/settle` | admin |
+| DELETE | `/api/erp/import-errors/:id` | admin |
 | GET | `/api/erp/connectors/:id/export.csv?mark=true&kind=operations` | admin |
 
 Ogni scrittura è registrata nell'audit (`mes.order.start`,
@@ -1004,13 +1142,21 @@ Ogni scrittura è registrata nell'audit (`mes.order.start`,
 ```bash
 openedge mes orders list [--status running,paused] [--machine 3]
 openedge mes orders create --code OP-1 --item ART-42 --qty 1200 --machine 3 --total-tag 41 --scrap-tag 42 --cycle 2.5
-openedge mes orders start|pause|resume|complete|close|release|reopen <id> [--reason …]
-openedge mes orders qty <id> --good 10 --scrap 2 [--client-id turno-A-1]   # rimandato con lo stesso nome conta una volta sola
+openedge mes orders update <id> [--qty 1500] [--planned-end 2026-12-18T14:00:00+01:00] …
+openedge mes orders start|pause|resume|complete|close|release|reopen|cancel <id> [--reason …]
+openedge mes orders qty <id> --good 10 --scrap 2 [--defect <causale>] [--rework 1] [--client-id turno-A-1]   # rimandato con lo stesso nome conta una volta sola
 openedge mes ops list <order-id>
-openedge mes ops start|pause|resume|complete <order-id> <operation-id>
+openedge mes report [--by shift|hour|day|order|item|machine|operator|reason] [--machine 3] [--from … --to …]
+openedge mes scrap-reasons list | add --code BAV --name Bava | delete <id>
+openedge mes roles list | add --user 7 --role production_manager [--area 2] | remove <id>
+openedge mes ops start|pause|resume|complete|reopen <order-id> <operation-id>
 openedge mes ops qty <order-id> <operation-id> --good 10 --scrap 1
 openedge mes downtime list [--machine 3] [--unjustified]
 openedge mes downtime justify <event-id> --reason <reason-id> [--comment …]
+openedge mes downtime record --machine 3 --start … --end … [--reason <reason-id>]
+openedge mes downtime correct <event-id> [--start …] [--end …] --reason "…"
+openedge mes downtime split <event-id> --at … | void <event-id> --reason "…"
+openedge mes downtime changes | micro-stops [--machine 3] [--from … --to …]
 openedge mes downtime pareto [--by reason|machine|shift|category|loss] [--from … --to …]
 openedge mes downtime reasons
 openedge mes spc list | chart <id> | sample <id> --values 10.02,9.98,10.01
@@ -1021,6 +1167,9 @@ openedge mes lots set <lot-code> [--qty 500] [--status quarantine] [--expiry 202
 openedge mes trace <lot-code> [--backward]        # con --id, il lotto è indicato dal suo id
 openedge mes erp list | presets | run <id> | import <id> orders.csv | export <id> [--mark]
 openedge mes erp create -f connettore.json   # anche con "config": {"preset": …} e "preset_params"
+openedge mes erp test <id>                    # accesso e primi ordini, senza importare né registrare
+openedge mes erp messages [--status all] [--order <id>] | import-errors
+openedge mes erp resend <messaggio> | settle <messaggio> --erp-id 00001004/1 --note "…" | dismiss <errore>
 ```
 
 Strumenti MCP: `list_production_orders`, `get_production_order`,
@@ -1031,7 +1180,13 @@ Strumenti MCP: `list_production_orders`, `get_production_order`,
 `list_quality_characteristics`, `get_spc_chart`, `add_quality_sample`,
 `get_lot_trace`, `list_lots`, `record_lot_movement`, `update_lot` (il lotto si
 indica con il suo codice, `lot`, anche se è fatto di sole cifre, o con
-`lot_id`).
+`lot_id`), `update_production_order`, `get_production_report`,
+`list_scrap_reasons`, `record_downtime`, `correct_downtime`, `split_downtime`,
+`void_downtime`, `list_downtime_changes`, `list_micro_stops`,
+`list_production_roles`, `list_erp_connectors`, `test_erp_connector`,
+`run_erp_connector`, `list_erp_messages`, `send_erp_message`,
+`settle_erp_message`, `list_erp_import_errors`. I ruoli e le causali li cambia una persona, dalla
+pagina o dalla CLI.
 
 ## Test
 
@@ -1104,6 +1259,14 @@ indica con il suo codice, `lot`, anche se è fatto di sole cifre, o con
 
 ## Limiti
 
+- Il pannello operatore riconosce chi ha fatto l'accesso, non un badge o un
+  PIN: su un tablet condiviso i pezzi risultano dell'account del tablet. Il
+  badge vale per le ore ([LABOR.md](LABOR.md)).
+- Un tratto senza dati (la comunicazione caduta) non è distinto da una
+  macchina ferma o in marcia: il fermo aperto prima del buco resta aperto
+  finché torna un valore.
+- La perdita di velocità è dentro la prestazione dell'OEE: non è divisa tra
+  micro-fermi e ciclo rallentato.
 - Un solo ordine attivo (o fase di un ciclo) per macchina.
 - Un ordine eseguito da un batch non può essere completato o chiuso a mano
   finché il suo batch non è terminato (409). Quando i batch hanno prodotto la
@@ -1126,11 +1289,11 @@ indica con il suo codice, `lot`, anche se è fatto di sole cifre, o con
 - I campioni SPC automatici sono presi dai valori che core-api riceve: i
   valori scartati da una coda piena sotto carico non entrano in un
   sottogruppo.
-- Un consuntivo viene inviato al massimo una volta: uno il cui esito è
-  sconosciuto (o che core-api ha smesso di inviare) attende che qualcuno
-  verifichi l'ERP e lo rimetta in coda
-  (`POST /api/erp/connectors/:id/requeue`); non esiste ancora una schermata
-  per farlo.
+- Un messaggio all'ERP viene inviato al massimo una volta: uno senza risposta
+  aspetta che una persona verifichi l'ERP e lo rimandi o lo segni come
+  sistemato. Finché aspetta, su quell'ordine non parte altro.
+- I consuntivi parziali seguono l'intervallo del connettore, non i singoli
+  pezzi. Lo storno SAP è provato solo contro un simulatore.
 - I predefiniti SAP sono gli esempi dei servizi PP: nomi dei campi, valore
   del flag finale e navigazione verso le fasi vanno verificati sul sistema
   del cliente. I consuntivi riportano quantità, non attività o tempi.

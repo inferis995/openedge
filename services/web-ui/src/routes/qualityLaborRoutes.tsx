@@ -11,6 +11,7 @@ const QualityDashboardPage = lazyPage(() => import('@/pages/quality/QualityDashb
 const QualitySettingsPage = lazyPage(() => import('@/pages/quality/QualitySettingsPage'));
 const LaborPage = lazyPage(() => import('@/pages/labor/LaborPage'));
 const MobileLaborPage = lazyPage(() => import('@/pages/labor/MobileLaborPage'));
+const ProductionSettingsPage = lazyPage(() => import('@/pages/ProductionSettingsPage'));
 const LaborSettingsPage = lazyPage(() => import('@/pages/labor/LaborSettingsPage'));
 
 /** The operational pages, inside the main layout. */
@@ -31,6 +32,7 @@ export function qualityLaborSettingsRoutes() {
     return (
         <>
             <Route path="modules/quality" element={<QualitySettingsPage />} />
+            <Route path="modules/production" element={<ProductionSettingsPage />} />
             <Route path="modules/labor" element={<LaborSettingsPage />} />
         </>
     );

@@ -445,20 +445,18 @@ func (s *Store) Justify(ctx context.Context, org int, id int64, reasonID int, co
 			return nil, invalid("reason %d is not active", reasonID)
 		}
 	}
-	var res sql.Result
-	var err error
-	if reasonID > 0 {
-		res, err = s.DB.ExecContext(ctx, `UPDATE downtime_events SET reason_id = $3, comment = $4, justified_by = $5, justified_at = NOW()
-			WHERE id = $1 AND org_id = $2`, id, org, reasonID, comment, by)
-	} else {
-		res, err = s.DB.ExecContext(ctx, `UPDATE downtime_events SET reason_id = NULL, comment = $3, justified_by = '', justified_at = NULL
-			WHERE id = $1 AND org_id = $2`, id, org, comment)
-	}
+	err := s.changeStop(ctx, org, id, StopJustified, "", by, func(tx *sql.Tx, _ *DowntimeEvent) ([]int64, error) {
+		if reasonID == 0 {
+			_, err := tx.ExecContext(ctx, `UPDATE downtime_events SET reason_id = NULL, comment = $2, justified_by = '', justified_at = NULL
+				WHERE id = $1`, id, comment)
+			return []int64{id}, err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE downtime_events SET reason_id = $2, comment = $3, justified_by = $4, justified_at = NOW()
+			WHERE id = $1`, id, reasonID, comment, by)
+		return []int64{id}, err
+	})
 	if err != nil {
 		return nil, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, ErrNotFound
 	}
 	return s.GetDowntime(ctx, org, id)
 }
@@ -469,17 +467,28 @@ func (s *Store) RecordDowntime(ctx context.Context, org, asset int, start, end t
 	if err := s.assetOf(ctx, org, asset); err != nil {
 		return nil, err
 	}
-	if !end.After(start) {
-		return nil, invalid("end must be after start")
-	}
-	if end.After(s.now().Add(time.Minute)) {
-		return nil, invalid("a stop cannot end in the future")
+	if err := s.checkSpan(start, &end); err != nil {
+		return nil, err
 	}
 	shift, planned := s.shiftAt(ctx, org, start)
 	orderID, opID := s.stopOwner(ctx, org, asset)
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err = lockMachine(ctx, tx, asset); err != nil {
+		return nil, err
+	}
+	if err = stopSpanFree(ctx, tx, asset, 0, start, &end); err != nil {
+		return nil, err
+	}
 	var id int64
-	if err := s.DB.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, operation_id, shift_id, start_at, end_at, source, planned_time)
+	if err = tx.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, operation_id, shift_id, start_at, end_at, source, planned_time)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,'manual',$8) RETURNING id`, org, asset, orderID, opID, nullInt(&shift), start, end, planned).Scan(&id); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	if reasonID > 0 || comment != "" {

@@ -33,6 +33,15 @@ func IsLaborField(k string) bool {
 	return false
 }
 
+// extraKeys are the fields written only when the mapping names them: the
+// message's kind and the labor.
+func extraKeys(sec map[string]string) []string {
+	if _, ok := sec[ConfKind]; ok {
+		return append([]string{ConfKind}, laborKeys(sec)...)
+	}
+	return laborKeys(sec)
+}
+
 // laborKeys are the labor fields a mapping section names, in order.
 func laborKeys(sec map[string]string) []string {
 	var out []string

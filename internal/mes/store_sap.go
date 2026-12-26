@@ -68,6 +68,10 @@ type SAPConfig struct {
 	// on v2; "-" sends none). It lets a confirmation whose outcome is unknown
 	// be found in SAP before it is requeued.
 	ExternalKeyField string `json:"external_key_field,omitempty"`
+	// CancelFunction is the confirmation service's function import that
+	// reverses a confirmation, called with its key (confirmation_id_fields):
+	// CancelProdnOrdConf by default on v2; "-" (and on v4) none.
+	CancelFunction string `json:"cancel_function,omitempty"`
 	// MaxPages bounds the pages of orders followed (__next, @odata.nextLink).
 	MaxPages int `json:"max_pages,omitempty"`
 }
@@ -135,6 +139,9 @@ func checkSAP(c *Connector) error {
 	if sc.ExternalKeyField == "" && sc.ODataVersion == "v2" {
 		sc.ExternalKeyField = "ExternalSystemConfirmation"
 	}
+	if sc.CancelFunction == "" && sc.ODataVersion == "v2" {
+		sc.CancelFunction = "CancelProdnOrdConf"
+	}
 	if strings.ContainsAny(sc.ExternalKeyField, "/?#& .") || len(sc.ExternalKeyField) > 120 {
 		return invalid("sap.external_key_field: a field name, or - for none")
 	}
@@ -162,7 +169,7 @@ func checkSAP(c *Connector) error {
 			return err
 		}
 	}
-	for _, f := range []string{sc.OrdersEntitySet, sc.ConfirmationEntitySet} {
+	for _, f := range []string{sc.OrdersEntitySet, sc.ConfirmationEntitySet, sc.CancelFunction} {
 		if strings.ContainsAny(f, "/?#& ") || len(f) > 120 {
 			return invalid("sap: an entity set is a name")
 		}
@@ -353,7 +360,12 @@ var errSAPRejected = errors.New("SAP refused the confirmation")
 // token and tries once more. It answers the id SAP gave it.
 func (ss *sapSession) confirm(ctx context.Context, doc map[string]interface{}) (string, error) {
 	body, _ := json.Marshal(doc)
-	target := strings.TrimRight(ss.sc.ConfirmationServiceURL, "/") + "/" + ss.sc.ConfirmationEntitySet
+	return ss.post(ctx, ss.sc.ConfirmationEntitySet, body)
+}
+
+// post POSTs to the confirmation service with its CSRF token.
+func (ss *sapSession) post(ctx context.Context, path string, body []byte) (string, error) {
+	target := strings.TrimRight(ss.sc.ConfirmationServiceURL, "/") + "/" + path
 	for attempt := 0; attempt < 2; attempt++ {
 		if ss.csrf == "" {
 			if err := ss.fetchCSRF(ctx); err != nil {
@@ -364,7 +376,9 @@ func (ss *sapSession) confirm(ctx context.Context, doc map[string]interface{}) (
 		if err != nil {
 			return "", err
 		}
-		req.Header.Set("Content-Type", "application/json")
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("x-csrf-token", ss.csrf)
 		if err = ss.authorize(ctx, req); err != nil {
@@ -450,7 +464,7 @@ func (s *Store) runSAP(ctx context.Context, org int, c *Connector, by string) ([
 		}
 	}
 	if c.Config.SAP.ConfirmationServiceURL != "" {
-		res, err := s.pushSAP(ctx, org, c, ss)
+		res, err := s.pushSAP(ctx, org, c, ss, nil)
 		s.logRun(ctx, c, res, err)
 		out = append(out, res)
 		if err != nil {
@@ -460,60 +474,69 @@ func (s *Store) runSAP(ctx context.Context, org int, c *Connector, by string) ([
 	return out, nil
 }
 
-func (s *Store) pushSAP(ctx context.Context, org int, c *Connector, ss *sapSession) (*RunResult, error) {
-	res := &RunResult{Direction: "export"}
+func (s *Store) pushSAP(ctx context.Context, org int, c *Connector, ss *sapSession, only *erpTarget) (*RunResult, error) {
 	st := ss.style()
-	send := func(byOperation bool, id int64, label string, conf *erp.OperationConfirmation) error {
-		doc := conf.JSON(&c.Mapping, st)
-		if f := c.Config.SAP.ExternalKeyField; f != "" && f != "-" {
-			kind := "order"
-			if byOperation {
-				kind = "op"
+	return s.push(ctx, org, c, &erpSender{
+		build: func(m *outgoing) map[string]interface{} {
+			if m.Kind == MsgReversal {
+				return ss.cancelKey(m.reversesID)
 			}
-			doc[f] = confirmationUUID(fmt.Sprintf("openedge-%d-%d-%s-%d", org, c.ID, kind, id))
-		}
-		if !s.claimConfirmation(ctx, org, c, byOperation, id, doc) {
-			return nil // another run is sending it
-		}
-		extID, err := ss.confirm(ctx, doc)
-		s.settleConfirmation(ctx, c, byOperation, id, extID, err)
-		if err != nil {
-			res.Errors++
-			res.note("%s: %v", label, err)
-			if errors.Is(err, errSAPRejected) {
-				return nil
+			kind := "op-"
+			var conf *erp.OperationConfirmation
+			if m.Op != nil {
+				conf = m.operationConfirmation()
+			} else {
+				kind = "order-"
+				o := m.Order
+				conf = &erp.OperationConfirmation{Code: o.Code, ExternalRef: o.ExternalRef, Operation: c.Config.SAP.DefaultOperation,
+					Machine: o.AssetName, Good: m.good, Scrap: m.scrap, UOM: o.UOM, StartedAt: o.StartedAt, CompletedAt: o.CompletedAt,
+					Final: m.Final, Kind: m.Kind, Labor: m.labor}
 			}
-			return err
-		}
-		res.Created++
-		res.Orders = append(res.Orders, label)
-		return nil
+			doc := conf.JSON(&c.Mapping, st)
+			if f := c.Config.SAP.ExternalKeyField; f != "" && f != "-" {
+				doc[f] = confirmationUUID(m.key(kind))
+			}
+			return doc
+		},
+		send: func(ctx context.Context, m *outgoing, doc map[string]interface{}) (string, error) {
+			if m.Kind == MsgReversal {
+				return ss.cancel(ctx, doc)
+			}
+			if m.good < 0 || m.scrap < 0 {
+				return "", fmt.Errorf("%w: it takes no negative quantities, and the confirmations sent before cannot be reversed from here: correct them in SAP", errSAPRejected)
+			}
+			return ss.confirm(ctx, doc)
+		},
+		goesOn: func(err error) bool { return errors.Is(err, errSAPRejected) },
+		orders: true, operations: true,
+	}, only)
+}
+
+// cancelKey is a confirmation's key as SAP gave it (confirmation_id_fields,
+// joined by "/"): what the reversal names.
+func (ss *sapSession) cancelKey(id string) map[string]interface{} {
+	parts := strings.Split(id, "/")
+	doc := map[string]interface{}{}
+	if len(parts) != len(ss.sc.ConfirmationIDFields) {
+		return doc
 	}
-	ops, err := s.PendingOperationConfirmations(ctx, org, c)
-	if err != nil {
-		return res, err
+	for i, f := range ss.sc.ConfirmationIDFields {
+		doc[f] = parts[i]
 	}
-	for i := range ops {
-		conf := operationConfirmationOf(&ops[i].Order, &ops[i].Operation)
-		conf.Labor = s.laborOf(ctx, org, ops[i].Order.ID, ops[i].Operation.ID)
-		if serr := send(true, ops[i].Operation.ID, ops[i].Order.Code+"/"+conf.Operation, &conf); serr != nil {
-			return res, serr
-		}
+	return doc
+}
+
+// cancel takes a confirmation back: a POST of the service's function import
+// (cancel_function) with the confirmation's key as parameters.
+func (ss *sapSession) cancel(ctx context.Context, key map[string]interface{}) (string, error) {
+	if len(key) == 0 {
+		return "", fmt.Errorf("%w: the confirmation to reverse has no SAP key", errSAPRejected)
 	}
-	orders, err := s.PendingConfirmations(ctx, org, c)
-	if err != nil {
-		return res, err
+	q := make([]string, 0, len(key))
+	for _, f := range ss.sc.ConfirmationIDFields {
+		q = append(q, f+"="+url.QueryEscape("'"+strings.ReplaceAll(fmt.Sprint(key[f]), "'", "''")+"'"))
 	}
-	for i := range orders {
-		o := &orders[i]
-		conf := erp.OperationConfirmation{Code: o.Code, ExternalRef: o.ExternalRef, Operation: c.Config.SAP.DefaultOperation,
-			Machine: o.AssetName, Good: o.Good, Scrap: o.Scrap, UOM: o.UOM, StartedAt: o.StartedAt, CompletedAt: o.CompletedAt, Final: true,
-			Labor: s.laborOf(ctx, org, o.ID, 0)}
-		if serr := send(false, o.ID, o.Code, &conf); serr != nil {
-			return res, serr
-		}
-	}
-	return res, nil
+	return ss.post(ctx, ss.sc.CancelFunction+"?"+strings.Join(q, "&"), nil)
 }
 
 // nextLink reads an OData page's link to the next one: d.__next (v2) or

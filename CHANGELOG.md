@@ -122,6 +122,11 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **Command line options that did not start from their default.**
+  `openedge compliance export` asked for `md` instead of `csv`, `openedge fdd
+  replay` for 0 hours instead of 24, `openedge assessment create` for no
+  language instead of `it`.
+
 - **A write is done when the device has the value.** A command used to be
   "done" when it left the server. Now the driver reads the value back, and the
   answer says which of three things happened: the device has it, it was sent
@@ -688,6 +693,11 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Changed
 
+- An operation the ERP already has confirmed can be taken back: its new
+  quantities are sent as a correction once it is completed again. The tables
+  `erp_confirmations` and `erp_operation_confirmations` became
+  `erp_messages`; what they held is carried over.
+
 - **The history takes less space.** Fewer rows for tags that do not change, and
   the 1-minute summary is compressed after a week, about 50 bytes a row
   instead of 200. Late readings still reach it for 30 days.
@@ -758,6 +768,49 @@ How this file is kept (docs/development/RELEASES.md):
 - Gateway events are written when the status changes, not at every heartbeat.
 
 ### Added
+
+- **The exchange with the ERP, in the open** ([MES.md](docs/modules/MES.md)).
+  Settings › Integrations › ERP connectors now lists what is to sort out:
+  every confirmation the ERP refused or did not answer to, with its words,
+  and every order that could not be taken, with the reason. One message can
+  be sent again by itself, or marked as settled in the ERP by hand. Partial
+  confirmations while an order runs (`partial_confirmations`), corrections
+  when quantities change after the confirmation, reversals where the ERP takes
+  them (SAP, or a REST `reversal_url`). A connection test that imports and
+  books nothing. The same in `openedge mes erp test|messages|resend|settle|
+  import-errors|dismiss` and in seven MCP tools.
+
+- **Production orders changed, cancelled and taken back.** An order can be
+  edited from its page (once started: quantity, dates, ideal cycle, notes),
+  cancelled with its reason (it frees the machine and leaves the plan, the
+  pieces made stay) and reopened; a pause can say why; an operation completed
+  by mistake can be taken back. An order without counters of its own counts
+  with its machine's, the ones imported from an ERP included
+  ([docs/modules/MES.md](docs/modules/MES.md)).
+
+- **Scrap with its reason, reworked pieces, a keypad on the operator panel.**
+  The operator enters any quantity on large keys, picks why the scrap was
+  scrapped, reports a stop nobody detected and starts an order by reading its
+  code.
+
+- **A production report**: good, scrap, reworked, quality and first-pass
+  yield by shift, hour, day, order, item, machine, operator or scrap reason,
+  with a CSV download and a section (`mes_production`) for the scheduled
+  reports.
+
+- **Stops corrected.** A production manager corrects when a stop began or
+  ended, splits it in two or voids it, with the reason and the whole history
+  of the changes; the OEE loss tree follows. Micro-stops are counted by
+  machine.
+
+- **Production roles by area**: production manager, planner and read-only,
+  given in *Settings › Modules › Production*. Whoever has none is an operator,
+  as before; administrators may do everything.
+
+- All of it from the command line (`openedge mes orders update|cancel`,
+  `mes report`, `mes scrap-reasons`, `mes roles`, `mes downtime
+  record|correct|split|void|changes|micro-stops`) and for agents, with ten
+  new MCP tools.
 
 - **Every driver has the same abilities.** All fourteen share one foundation:
   a reading rate for each tag, dead band and filter, a limit to silence, values

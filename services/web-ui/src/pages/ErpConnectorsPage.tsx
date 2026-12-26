@@ -3,13 +3,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeftRight, Plus } from '@/components/icons';
 import { mesApi, type Connector } from '@/api/mes';
+import { ConnectionTestDialog } from '@/components/erp/ConnectionTestDialog';
 import { ConnectorDialog } from '@/components/erp/ConnectorDialog';
+import { ExchangePanel } from '@/components/erp/ExchangePanel';
 import { KIND_LABELS } from '@/components/erp/kinds';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Segmented } from '@/components/ui/filters';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -31,6 +34,9 @@ const ErpConnectorsPage = () => {
     const list = data ?? [];
     const [edit, setEdit] = useState<Partial<Connector> | null>(null);
     const [runsOf, setRunsOf] = useState<Connector | null>(null);
+    const [testOf, setTestOf] = useState<Connector | null>(null);
+    const [view, setView] = useState<'connectors' | 'open' | 'all'>('connectors');
+    const problems = list.reduce((n, c) => n + (c.problems ?? 0), 0);
     const fileRef = useRef<HTMLInputElement>(null);
     const [importTo, setImportTo] = useState<number | null>(null);
     const refresh = () => void qc.invalidateQueries({ queryKey: ['mes-erp'] });
@@ -73,13 +79,21 @@ const ErpConnectorsPage = () => {
 
     return (
         <div className="space-y-6">
-            <SettingsPageHeader title={t('mes.erp.title')} description={t('mes.erp.subtitle')} actions={list.length > 0 ? add : undefined} />
+            <SettingsPageHeader title={t('mes.erp.title')} description={t('mes.erp.subtitle')} actions={list.length > 0 && view === 'connectors' ? add : undefined} />
+            {list.length > 0 && (
+                <Segmented className="max-w-full sm:w-fit" label={t('erpx.view')} value={view} onValueChange={setView} options={[
+                    { value: 'connectors', label: t('erpx.connectors') },
+                    { value: 'open', label: problems ? t('erpx.open_count', { count: problems }) : t('erpx.open') },
+                    { value: 'all', label: t('erpx.all') },
+                ]} />
+            )}
             <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f && importTo !== null) importCSV.mutate({ id: importTo, file: f });
                 e.target.value = '';
             }} />
-            <QueryState isLoading={isLoading} error={data ? undefined : error} onRetry={() => void refetch()}>
+            {view !== 'connectors' && <ExchangePanel key={view} open={view === 'open'} connectors={list} admin={admin} />}
+            {view === 'connectors' && <QueryState isLoading={isLoading} error={data ? undefined : error} onRetry={() => void refetch()}>
                 <div className="overflow-hidden rounded-lg border bg-card">
                     {list.length === 0 ? (
                         <EmptyState icon={ArrowLeftRight} title={t('mes.erp.empty')} description={t('mes.erp.empty_hint')} action={add} />
@@ -108,12 +122,14 @@ const ErpConnectorsPage = () => {
                                                         {fmtWhen(c.last_run_at)}
                                                     </div>
                                                 ) : <span className="text-muted-foreground">{t('mes.erp.never_run')}</span>}
+                                                {!!c.problems && <Button variant="link" className="h-auto p-0 text-xs" onClick={() => setView('open')}>{t('erpx.problems', { count: c.problems })}</Button>}
                                                 {c.last_error && <p className="mt-1 max-w-96 break-words text-xs text-muted-foreground">{c.last_error}</p>}
                                             </div>
                                         </TableCell>
                                         <TableCell className="align-top">
                                             <RowActions label={c.name} actions={[
-                                                ...(admin ? [{ id: 'run', label: t('mes.erp.run_now'), onSelect: () => run.mutate(c.id), disabled: run.isPending }] : []),
+                                                ...(admin ? [{ id: 'run', label: t('mes.erp.run_now'), onSelect: () => run.mutate(c.id), disabled: run.isPending },
+                                                    { id: 'test', label: t('erpx.test.action'), onSelect: () => setTestOf(c) }] : []),
                                                 { id: 'runs', label: t('mes.erp.runs'), onSelect: () => setRunsOf(c) },
                                                 ...(admin ? [
                                                     { id: 'import', label: t('mes.erp.import_csv'), onSelect: () => { setImportTo(c.id); fileRef.current?.click(); }, separatorBefore: true },
@@ -129,7 +145,8 @@ const ErpConnectorsPage = () => {
                         </Table>
                     )}
                 </div>
-            </QueryState>
+            </QueryState>}
+            {testOf && <ConnectionTestDialog connector={testOf} onClose={() => setTestOf(null)} />}
             {runsOf && <RunsDialog connector={runsOf} onClose={() => setRunsOf(null)} />}
             {edit && <ConnectorDialog initial={edit} onClose={() => setEdit(null)} />}
         </div>

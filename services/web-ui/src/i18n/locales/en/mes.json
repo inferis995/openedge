@@ -19,7 +19,8 @@
       "running": "Running",
       "paused": "Paused",
       "completed": "Completed",
-      "closed": "Closed"
+      "closed": "Closed",
+      "cancelled": "Cancelled"
     },
     "action": {
       "release": "Release",
@@ -28,7 +29,8 @@
       "resume": "Resume",
       "complete": "Complete",
       "close": "Close",
-      "reopen": "Reopen"
+      "reopen": "Reopen",
+      "cancel": "Cancel"
     },
     "category": {
       "planned": "Planned",
@@ -55,7 +57,8 @@
         "planned": "To start",
         "running": "In progress",
         "completed": "Completed",
-        "closed": "Closed"
+        "closed": "Closed",
+        "cancelled": "Cancelled"
       },
       "code": "Order",
       "item": "Item",

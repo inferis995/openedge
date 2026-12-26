@@ -12,7 +12,7 @@ import (
 // A confirmation goes out at most once: the ERP takes the POST and the
 // connection drops before it answers — the outcome is unknown, so the next
 // runs do not send it again; once requeued by hand it goes out with the
-// same Idempotency-Key. A refusal (4xx) gives the claim back: sent again.
+// same Idempotency-Key. A refusal (4xx) is kept with its error and sent again.
 func TestConfirmationAtMostOnceAgainstPostgres(t *testing.T) {
 	st, conn := testStore(t)
 	sapTestEnv(t)
@@ -58,7 +58,7 @@ func TestConfirmationAtMostOnceAgainstPostgres(t *testing.T) {
 	}
 	status := func() string {
 		var s string
-		if qerr := conn.QueryRowContext(ctx, `SELECT status FROM erp_confirmations WHERE connector_id = $1 AND order_id = $2`, c.ID, o.ID).Scan(&s); qerr != nil {
+		if qerr := conn.QueryRowContext(ctx, `SELECT status FROM erp_messages WHERE connector_id = $1 AND order_id = $2`, c.ID, o.ID).Scan(&s); qerr != nil {
 			return "none"
 		}
 		return s
@@ -72,7 +72,7 @@ func TestConfirmationAtMostOnceAgainstPostgres(t *testing.T) {
 	if sent() != 1 || status() != "unknown" {
 		t.Fatalf("after a dropped answer: %d posts, status %s", sent(), status())
 	}
-	// Requeued by hand: sent again with the same key, and refused: given back.
+	// Requeued by hand: sent again with the same key, and refused.
 	mu.Lock()
 	mode = "refuse"
 	mu.Unlock()
@@ -82,7 +82,7 @@ func TestConfirmationAtMostOnceAgainstPostgres(t *testing.T) {
 		t.Fatalf("requeued %d", n)
 	}
 	_, _ = st.Run(ctx, 1, c, "test")
-	if sent() != 2 || status() != "none" {
+	if sent() != 2 || status() != "refused" {
 		t.Fatalf("after a refusal: %d posts, status %s", sent(), status())
 	}
 	// Accepted: sent, once.

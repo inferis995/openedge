@@ -43,7 +43,7 @@ func (h *MESHandler) ListOperations(c *gin.Context) {
 
 // OperationAction POST /api/production-orders/:id/operations/:op/actions
 // {"action": "start", "reason": ""} — start (a ready operation), pause,
-// resume, complete. The operator's, like the order's actions; completing
+// resume, complete, reopen (a completed one). The operator's, like the order's actions; completing
 // the last operation completes the order, so it asks for the order's
 // electronic signature when the Compliance pack wants one.
 func (h *MESHandler) OperationAction(c *gin.Context) {
@@ -68,6 +68,9 @@ func (h *MESHandler) OperationAction(c *gin.Context) {
 		return
 	}
 	action := strings.ToLower(strings.TrimSpace(req.Action))
+	if !h.mayAct(c, org, id, action, true) {
+		return
+	}
 	op, err := h.Store.GetOperation(c.Request.Context(), org, id, opID)
 	if err != nil {
 		mesError(c, err)
@@ -123,7 +126,7 @@ func (h *MESHandler) OperationQuantity(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
-	mesAudit(c, h, "mes.operation.quantity", map[string]interface{}{"order_id": id, "operation_id": opID, "good": req.Good, "scrap": req.Scrap})
+	mesAudit(c, h, "mes.operation.quantity", map[string]interface{}{"order_id": id, "operation_id": opID, "good": req.Good, "scrap": req.Scrap, "rework": req.Rework, "defect_id": req.DefectID})
 	out.Custom = h.cfVisible(c, org, customfields.OrderOperation, out.Custom)
 	c.JSON(http.StatusOK, out)
 }

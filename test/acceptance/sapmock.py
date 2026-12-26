@@ -10,13 +10,16 @@ It serves, as OData v2 JSON, the two services the SAP connector talks to:
       GET …/ (x-csrf-token: Fetch) and sent back with the session cookie it
       was issued to; without them it answers 403 with
       x-csrf-token: Required. Each confirmation gets a ConfirmationGroup.
+      CancelProdnOrdConf?ConfirmationGroup='…'&ConfirmationCount='…' takes
+      one back.
 
 Every service call needs basic authentication (RFC_USER and the password
 given on the command line); sap-client must be 100.
 
 Control (no authentication): GET /state (token fetches, refused POSTs, the
 confirmations received), POST /orders (the orders to serve, a JSON list in
-the service's field names), POST /expire (every CSRF token stops working).
+the service's field names), POST /expire (every CSRF token stops working), POST /close-period and
+/open-period (every booking is refused in between).
 
     python3 -I sapmock.py <port> <password>
 """
@@ -32,10 +35,11 @@ from urllib.parse import parse_qs, urlparse
 ORDERS_PATH = "/sap/opu/odata/sap/API_PRODUCTION_ORDER_2_SRV/A_ProductionOrder_2"
 CONF_ROOT = "/sap/opu/odata/sap/API_PROD_ORDER_CONFIRMATION_2_SRV/"
 CONF_PATH = CONF_ROOT + "ProdnOrdConf2"
+CANCEL_PATH = CONF_ROOT + "CancelProdnOrdConf"
 COOKIE = "SAP_SESSIONID_ACC_100"
 
 lock = threading.Lock()
-state = {"fetches": 0, "refused": 0, "confirmations": [], "unauthorized": 0}
+state = {"fetches": 0, "refused": 0, "confirmations": [], "cancelled": [], "period_closed": False, "unauthorized": 0}
 orders = []
 tokens = {}  # session cookie -> CSRF token
 password = ""
@@ -136,7 +140,12 @@ class Handler(BaseHTTPRequestHandler):
                 tokens.clear()
             self.reply(204)
             return
-        if url.path == CONF_PATH:
+        if url.path in ("/close-period", "/open-period"):
+            with lock:
+                state["period_closed"] = url.path == "/close-period"
+            self.reply(204)
+            return
+        if url.path in (CONF_PATH, CANCEL_PATH):
             if not self.service(url):
                 return
             sess, tok = self.session(), self.headers.get("x-csrf-token", "")
@@ -146,6 +155,21 @@ class Handler(BaseHTTPRequestHandler):
                     state["refused"] += 1
             if not valid:
                 self.reply(403, {"error": {"message": {"value": "CSRF token validation failed"}}}, {"x-csrf-token": "Required"})
+                return
+            if state["period_closed"]:
+                self.reply(400, {"error": {"message": {"value": "Posting only possible in periods 2026/11 and 2026/12"}}})
+                return
+            if url.path == CANCEL_PATH:
+                q = parse_qs(url.query)
+                group, count = (q.get(k, [""])[0].strip("'") for k in ("ConfirmationGroup", "ConfirmationCount"))
+                with lock:
+                    known = any(c["ConfirmationGroup"] == group and c["ConfirmationCount"] == count for c in state["confirmations"])
+                    if known:
+                        state["cancelled"].append(f"{group}/{count}")
+                if not known:
+                    self.reply(404, {"error": {"message": {"value": "no such confirmation"}}})
+                    return
+                self.reply(200, {"d": {"ConfirmationGroup": group, "ConfirmationCount": "2"}})
                 return
             try:
                 doc = json.loads(self.body())

@@ -138,6 +138,7 @@ export function ConnectorDialog({ initial, onClose }: { initial: Partial<Connect
                             <>
                                 {text(t('mes.erp.pull_url'), cfg.pull_url, (v) => setCfg({ pull_url: v }), 'https://erp.example.com/api/orders', 'sm:col-span-2')}
                                 {text(t('mes.erp.push_url'), cfg.push_url, (v) => setCfg({ push_url: v }), 'https://erp.example.com/api/confirmations', 'sm:col-span-2')}
+                                {text(t('erpx.form.reversal_url'), cfg.reversal_url, (v) => setCfg({ reversal_url: v }), 'https://erp.example.com/api/confirmations/{confirmation}/cancel', 'sm:col-span-2')}
                                 {text(t('mes.erp.items_path'), cfg.items_path, (v) => setCfg({ items_path: v }), 'd.results')}
                                 <Field label={t('mes.erp.paging')}>
                                     <NativeSelect className="w-full" value={cfg.paging?.mode ?? 'none'} onChange={(e) => setCfg({ paging: e.target.value === 'none' ? undefined : { ...(cfg.paging ?? {}), mode: e.target.value as 'next_link' | 'offset' | 'page' } })}>
@@ -251,6 +252,15 @@ export function ConnectorDialog({ initial, onClose }: { initial: Partial<Connect
                         <Field label={t('mes.erp.date_layout')} hint={t('mes.erp.date_layout_hint')}>
                             <Input value={cfg.date_layout ?? ''} onChange={(e) => setCfg({ date_layout: e.target.value })} placeholder="2006-01-02 15:04" />
                         </Field>
+                        {edit.kind !== 'odoo' && edit.kind !== 'sap' && (
+                            <Field label={t('erpx.form.quantities')} hint={t('erpx.form.quantities_hint')}>
+                                <NativeSelect className="w-full" value={cfg.confirm_quantities || 'difference'} onChange={(e) => setCfg({ confirm_quantities: e.target.value as 'difference' | 'total' })}>
+                                    <option value="difference">{t('erpx.form.difference')}</option>
+                                    <option value="total">{t('erpx.form.total')}</option>
+                                </NativeSelect>
+                            </Field>
+                        )}
+                        {toggle(t('erpx.form.partial'), !!cfg.partial_confirmations, (v) => setCfg({ partial_confirmations: v }))}
                         {toggle(t('mes.erp.release_on_import'), !!cfg.release_on_import, (v) => setCfg({ release_on_import: v }))}
                     </FieldGroup>
 

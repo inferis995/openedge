@@ -42,7 +42,7 @@ describe('routing', () => {
         expect(action).not.toHaveBeenCalled();
         const buttons = screen.getAllByRole('button', { name: 'Complete' });
         fireEvent.click(buttons[buttons.length - 1]);
-        await waitFor(() => expect(action).toHaveBeenCalledWith(7, 2, 'complete'));
+        await waitFor(() => expect(action).toHaveBeenCalledWith(7, 2, 'complete', undefined));
     });
 
     it('shows nothing for an order without a routing', () => {
@@ -69,6 +69,6 @@ describe('routing', () => {
         wrap(<CurrentOperationCard asset={1} />);
         await screen.findByText('1 operation ready to start here');
         fireEvent.click(screen.getByText('Collaudo'));
-        await waitFor(() => expect(action).toHaveBeenCalledWith(7, 3, 'start'));
+        await waitFor(() => expect(action).toHaveBeenCalledWith(7, 3, 'start', undefined));
     });
 });

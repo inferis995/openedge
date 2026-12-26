@@ -19,6 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
+	"github.com/ralph/industrial-edge-middleware/internal/mesroles"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -62,19 +63,31 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 	{
 		orders.GET("", h.ListOrders)
 		orders.GET("/current", h.CurrentOrder)
-		orders.POST("", admin, h.CreateOrder)
+		orders.POST("", h.CreateOrder)
 		orders.GET("/:id", h.GetOrder)
-		orders.PUT("/:id", admin, h.UpdateOrder)
-		orders.DELETE("/:id", admin, h.DeleteOrder)
-		// The operator's actions: any member of the organization.
+		orders.PUT("/:id", h.OrderRole(mesroles.Plan), h.UpdateOrder)
+		orders.DELETE("/:id", h.OrderRole(mesroles.Plan), h.DeleteOrder)
+		// Who may do what, the report, the scrap reasons.
+		orders.GET("/access", h.Access)
+		orders.GET("/roles", h.ListRoles)
+		orders.POST("/roles", admin, h.AddRole)
+		orders.DELETE("/roles/:id", admin, h.DeleteRole)
+		orders.GET("/report", h.ProductionReport)
+		orders.GET("/scrap-reasons", h.ListScrapReasons)
+		orders.POST("/scrap-reasons", h.OrgRole(mesroles.Manage), h.SaveScrapReason)
+		orders.POST("/scrap-reasons/seed", h.OrgRole(mesroles.Manage), h.SeedScrapReasons)
+		orders.PUT("/scrap-reasons/:id", h.OrgRole(mesroles.Manage), h.SaveScrapReason)
+		orders.DELETE("/scrap-reasons/:id", h.OrgRole(mesroles.Manage), h.DeleteScrapReason)
+		// The operator's actions: any member of the organization but the
+		// read-only ones; calling off, reopening and closing have their roles.
 		orders.POST("/:id/actions", h.OrderAction)
-		orders.POST("/:id/quantities", h.OrderQuantity)
+		orders.POST("/:id/quantities", h.OrderRole(mesroles.Operate), h.OrderQuantity)
 		orders.GET("/:id/events", h.OrderEvents)
 		// The routing executed step by step: operations and their actions.
 		orders.GET("/current-operation", h.CurrentOperation)
 		orders.GET("/:id/operations", h.ListOperations)
 		orders.POST("/:id/operations/:op/actions", h.OperationAction)
-		orders.POST("/:id/operations/:op/quantities", h.OperationQuantity)
+		orders.POST("/:id/operations/:op/quantities", h.OrderRole(mesroles.Operate), h.OperationQuantity)
 	}
 	erpGrp := router.Group("/api/erp", middleware.GlobalRateLimit())
 	erpGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
@@ -91,6 +104,13 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		erpGrp.POST("/connectors/:id/import", admin, h.ImportCSV)
 		erpGrp.GET("/connectors/:id/export.csv", admin, h.ExportCSV)
 		erpGrp.GET("/connectors/:id/runs", h.ConnectorRuns)
+		erpGrp.POST("/connectors/:id/test", admin, h.TestERPConnector)
+		// What was exchanged: the messages sent and the records not taken.
+		erpGrp.GET("/messages", h.ERPMessages)
+		erpGrp.POST("/messages/:id/resend", admin, h.ResendERPMessage)
+		erpGrp.POST("/messages/:id/settle", admin, h.SettleERPMessage)
+		erpGrp.GET("/import-errors", h.ERPImportErrors)
+		erpGrp.DELETE("/import-errors/:id", admin, h.DismissERPImportError)
 	}
 	downtime := router.Group("/api/downtime", middleware.GlobalRateLimit())
 	downtime.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Downtime))
@@ -98,12 +118,18 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		downtime.GET("/events", h.ListDowntime)
 		downtime.POST("/events", h.RecordDowntime)
 		downtime.GET("/events/:id", h.GetDowntime)
-		downtime.PUT("/events/:id/justify", h.JustifyDowntime)
+		downtime.PUT("/events/:id/justify", h.StopRole(mesroles.Operate), h.JustifyDowntime)
+		downtime.PUT("/events/:id", h.StopRole(mesroles.Manage), h.EditDowntime)
+		downtime.POST("/events/:id/split", h.StopRole(mesroles.Manage), h.SplitDowntime)
+		downtime.POST("/events/:id/void", h.StopRole(mesroles.Manage), h.VoidDowntime)
+		downtime.GET("/access", h.Access)
+		downtime.GET("/changes", h.DowntimeChanges)
+		downtime.GET("/micro-stops", h.MicroStops)
 		downtime.GET("/reasons", h.ListReasons)
-		downtime.POST("/reasons", admin, h.SaveReason)
-		downtime.POST("/reasons/seed", admin, h.SeedReasons)
-		downtime.PUT("/reasons/:id", admin, h.SaveReason)
-		downtime.DELETE("/reasons/:id", admin, h.DeleteReason)
+		downtime.POST("/reasons", h.OrgRole(mesroles.Manage), h.SaveReason)
+		downtime.POST("/reasons/seed", h.OrgRole(mesroles.Manage), h.SeedReasons)
+		downtime.PUT("/reasons/:id", h.OrgRole(mesroles.Manage), h.SaveReason)
+		downtime.DELETE("/reasons/:id", h.OrgRole(mesroles.Manage), h.DeleteReason)
 		downtime.GET("/detectors", h.ListDetectors)
 		downtime.PUT("/detectors", admin, h.SaveDetector)
 		downtime.DELETE("/detectors/:id", admin, h.DeleteDetector)
@@ -119,7 +145,7 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		quality.PUT("/characteristics/:id", admin, h.SaveCharacteristic)
 		quality.DELETE("/characteristics/:id", admin, h.DeleteCharacteristic)
 		quality.GET("/characteristics/:id/chart", h.Chart)
-		quality.POST("/characteristics/:id/samples", h.AddSample)
+		quality.POST("/characteristics/:id/samples", h.OrgRole(mesroles.Operate), h.AddSample)
 		quality.POST("/characteristics/:id/baseline", admin, h.SetBaseline)
 		quality.GET("/due", h.DueSamples)
 	}
@@ -127,12 +153,12 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 	trace.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Traceability))
 	{
 		trace.GET("/lots", h.ListLots)
-		trace.POST("/lots", h.SaveLot)
+		trace.POST("/lots", h.OrgRole(mesroles.Operate), h.SaveLot)
 		trace.GET("/lots/:id", h.GetLot)
-		trace.PUT("/lots/:id", h.SaveLot)
+		trace.PUT("/lots/:id", h.OrgRole(mesroles.Operate), h.SaveLot)
 		trace.DELETE("/lots/:id", admin, h.DeleteLot)
 		trace.GET("/lots/:id/trace", h.TraceLot)
-		trace.POST("/links", h.AddLink)
+		trace.POST("/links", h.OrgRole(mesroles.Operate), h.AddLink)
 		trace.DELETE("/links/:id", admin, h.DeleteLink)
 	}
 
@@ -390,6 +416,8 @@ func publishOperation(org int, o *mes.Order, op *mes.Operation, event, previous 
 		if m, node := mesMachineNode(org, *op.AssetID); node != nil {
 			var cur *OrderPayload
 			switch {
+			case event == mes.ActionCancel:
+				cur = &OrderPayload{Status: "none", Ts: now}
 			case mes.OpActive(op.Status):
 				p := orderPayload(o, now)
 				p.Operation = operationPayload(org, op)
@@ -456,7 +484,9 @@ func publishOrder(org int, o *mes.Order, event, previous string) {
 	if !mes.Active(o.Status) {
 		cur = OrderPayload{Status: "none", Ts: now}
 	}
-	if doc, err := json.Marshal(cur); err == nil {
+	// An order that neither had the machine nor takes it (released, cancelled
+	// before it started) leaves there the one that has it.
+	if doc, err := json.Marshal(cur); err == nil && (mes.Active(o.Status) || mes.Active(previous)) {
 		if err := uns.PublishRetained(m.pub, node.Order(), doc); err != nil {
 			log.Printf("[MES] %s: %v", node.Order(), err)
 		}

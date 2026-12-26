@@ -83,7 +83,7 @@ func TestRESTOperationConfirmationsAgainstPostgres(t *testing.T) {
 		t.Fatalf("keys %v", keys)
 	}
 	var ids []string
-	rows, err := conn.QueryContext(ctx, `SELECT external_id FROM erp_operation_confirmations WHERE connector_id = $1 ORDER BY operation_id`, c.ID)
+	rows, err := conn.QueryContext(ctx, `SELECT external_id FROM erp_messages WHERE connector_id = $1 ORDER BY operation_id`, c.ID)
 	must(t, err)
 	for rows.Next() {
 		var s string

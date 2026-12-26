@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/intervals"
@@ -561,6 +563,10 @@ func (r *Runtime) applyDetector(ctx context.Context, actions []detAction) {
 			if err := r.Store.CloseStop(ctx, a.asset, a.act.At); err != nil {
 				log.Printf("[MES] machine %d restart: %v", a.asset, err)
 			}
+		case a.act.MicroStop:
+			if err := r.Store.RecordMicroStop(ctx, a.org, a.asset, a.act.Since, a.act.At); err != nil {
+				log.Printf("[MES] machine %d micro-stop: %v", a.asset, err)
+			}
 		}
 	}
 }
@@ -686,6 +692,17 @@ func (n nullableInt) ptr() *int {
 // justification given later updates the record. Organizations without the
 // downtime or OEE module are left out.
 func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error {
+	return s.populateLosses(ctx, now, nil)
+}
+
+// populateLosses writes the losses of the recent stops, or only of some:
+// those just changed, however old, whose losses are written anew.
+func (s *Store) populateLosses(ctx context.Context, now time.Time, only []int64) error {
+	if len(only) > 0 {
+		if _, err := s.DB.ExecContext(ctx, `DELETE FROM oee_loss_events WHERE source = 'downtime' AND source_ref = ANY($1)`, pq.Array(only)); err != nil {
+			return err
+		}
+	}
 	offDown := modules.OrgsWithout(ctx, s.DB, DowntimeModule)
 	offOEE := modules.OrgsWithout(ctx, s.DB, modules.OEE)
 	rows, err := s.DB.QueryContext(ctx, `
@@ -697,7 +714,8 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 		JOIN asset_tags at ON at.asset_id = e.asset_id
 		JOIN oee_profiles p ON p.org_id = e.org_id AND p.enabled
 			AND at.tag_id IN (p.run_time_tag_id, p.produced_tag_id, p.good_tag_id)
-		WHERE e.end_at IS NOT NULL AND e.end_at > $1 AND e.planned_time`, now.Add(-48*time.Hour))
+		WHERE e.end_at IS NOT NULL AND e.planned_time AND CASE WHEN $2 THEN e.id = ANY($3::bigint[]) ELSE e.end_at > $1 END`,
+		now.Add(-48*time.Hour), len(only) > 0, pq.Array(only))
 	if err != nil {
 		return err
 	}
@@ -745,7 +763,7 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 		}
 		if _, err := s.DB.ExecContext(ctx, `INSERT INTO oee_loss_events (profile_id, category_id, start_at, end_at, duration_min, source, source_ref, notes)
 			VALUES ($1, $2, $3, $4, $5, 'downtime', $6, $7)
-			ON CONFLICT (profile_id, source, source_ref) DO UPDATE SET category_id = EXCLUDED.category_id, end_at = EXCLUDED.end_at,
+			ON CONFLICT (profile_id, source, source_ref) DO UPDATE SET category_id = EXCLUDED.category_id, start_at = EXCLUDED.start_at, end_at = EXCLUDED.end_at,
 				duration_min = EXCLUDED.duration_min, notes = EXCLUDED.notes`,
 			x.profile, cat, x.start, x.end, minutes, x.ev, x.reason); err != nil {
 			return err

@@ -272,6 +272,13 @@ func (h *MESHandler) CreateOrder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
+	asset := 0
+	if in.AssetID != nil {
+		asset = *in.AssetID
+	}
+	if !h.mayPlanOn(c, org, asset) {
+		return
+	}
 	in.Actor = cfActor(c)
 	o, err := h.Store.CreateOrder(c.Request.Context(), org, &in, mesUser(c), "manual", 0, "")
 	if err != nil {
@@ -296,6 +303,9 @@ func (h *MESHandler) UpdateOrder(c *gin.Context) {
 	var in mes.OrderInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		return
+	}
+	if in.AssetID != nil && *in.AssetID > 0 && !h.mayPlanOn(c, org, *in.AssetID) {
 		return
 	}
 	in.Actor = cfActor(c)
@@ -331,7 +341,7 @@ func (h *MESHandler) DeleteOrder(c *gin.Context) {
 }
 
 // OrderAction POST /api/production-orders/:id/actions {"action": "start", "reason": ""}
-// — release, start, pause, resume, complete, close, reopen.
+// — release, start, pause, resume, complete, close, cancel, reopen.
 func (h *MESHandler) OrderAction(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -350,6 +360,9 @@ func (h *MESHandler) OrderAction(c *gin.Context) {
 		return
 	}
 	action := strings.ToLower(strings.TrimSpace(req.Action))
+	if !h.mayAct(c, org, id, action, false) {
+		return
+	}
 	// Completing or closing an order (a batch) may need an electronic
 	// signature (Compliance pack), linked to the order's quantities.
 	var sigID interface{}
@@ -376,7 +389,7 @@ func (h *MESHandler) OrderAction(c *gin.Context) {
 }
 
 // OrderQuantity POST /api/production-orders/:id/quantities
-// {"good": 10, "scrap": 2, "reason": "", "client_id": ""}: sent again with
+// {"good": 10, "scrap": 2, "rework": 1, "defect_id": 3, "reason": "", "client_id": ""}: sent again with
 // the same client_id, an entry is recorded once.
 func (h *MESHandler) OrderQuantity(c *gin.Context) {
 	org, ok := mesOrg(c)
@@ -397,7 +410,7 @@ func (h *MESHandler) OrderQuantity(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
-	mesAudit(c, h, "mes.order.quantity", map[string]interface{}{"order_id": id, "good": req.Good, "scrap": req.Scrap})
+	mesAudit(c, h, "mes.order.quantity", map[string]interface{}{"order_id": id, "good": req.Good, "scrap": req.Scrap, "rework": req.Rework, "defect_id": req.DefectID})
 	h.redactOrder(c, org, o)
 	c.JSON(http.StatusOK, o)
 }
@@ -495,6 +508,10 @@ func (h *MESHandler) RecordDowntime(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	areas, err := mesroles.MachineAreas(ctx, h.Store.DB, org, req.AssetID)
+	if !h.may(c, org, mesroles.Operate, areas, err) {
+		return
+	}
 	cf := h.Store.Fields()
 	// The values are checked before the stop is recorded.
 	custom, err := cf.Prepare(ctx, org, customfields.DowntimeEvent, cfActor(c), 0, "", req.Custom)

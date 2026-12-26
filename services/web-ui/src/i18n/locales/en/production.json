@@ -1,0 +1,157 @@
+{
+  "prod": {
+    "why": "Why",
+    "back": "Back",
+    "nav": {
+      "report": "Production report",
+      "report_hint": "Pieces made by shift, order, machine and operator, scrap by reason",
+      "settings": "Production",
+      "settings_hint": "Scrap reasons, and who may plan, manage or only read"
+    },
+    "order": {
+      "edit": "Edit order {{code}}",
+      "edit_action": "Edit order",
+      "saved": "Order {{code}} saved",
+      "save_failed": "Order not saved",
+      "started_hint": "The order has started: only the quantity, the dates, the ideal cycle and the notes can change.",
+      "description": "Description",
+      "planned_end": "Planned end",
+      "notes": "Notes",
+      "counters_hint": "Two counters among total, good and scrap are enough: the third is worked out. Pick none and the order counts with its machine's.",
+      "pause": "Pause",
+      "cancel": "Cancel order",
+      "cancel_title": "Cancel order {{code}}?",
+      "cancel_hint": "The order frees its machine and leaves the plan. The pieces made stay in its story, and it can be reopened.",
+      "reopen_operation": "Reopen {{name}}?",
+      "reopen_operation_hint": "It goes back to paused, and the operations ready after it wait again."
+    },
+    "pieces": {
+      "title": "Record pieces",
+      "kind": "What pieces",
+      "good": "Good",
+      "scrap": "Scrap",
+      "rework": "Reworked",
+      "rework_help": "Pieces already counted as good, which became so only after being worked again.",
+      "keypad": "Keypad",
+      "erase": "Erase the last digit",
+      "why_scrap": "Scrap reason",
+      "other": "Other quantity, reason or rework",
+      "record_good": "Record {{quantity}} good",
+      "record_scrap": "Record {{quantity}} scrap",
+      "record_rework": "Record {{quantity}} reworked"
+    },
+    "panel": {
+      "pick_or_read": "Press an order to start it, or read its code.",
+      "read": "Order code",
+      "not_here": "Order {{code}} is not among those to start on this machine"
+    },
+    "stop": {
+      "record": "Report a stop",
+      "record_help": "A stop nobody detected: when it began, when it ended and why.",
+      "recorded": "Stop recorded",
+      "record_failed": "Stop not recorded",
+      "end": "End",
+      "change_reason": "Change reason",
+      "correct": "Correct times",
+      "corrected": "Times corrected",
+      "correct_failed": "Times not corrected",
+      "still_open": "The stop is still open: it ends when the machine runs again.",
+      "split": "Split in two",
+      "split_done": "Stop split in two",
+      "split_failed": "Stop not split",
+      "split_at": "Where to split it",
+      "split_hint": "First part {{first}}, with its reason. Second part {{second}}, to justify.",
+      "split_outside": "Pick a moment inside the stop.",
+      "void": "Void stop",
+      "void_title": "Void this stop?",
+      "void_hint": "It leaves the analyses and the OEE. A copy stays in the change history.",
+      "voided": "Stop voided",
+      "void_failed": "Stop not voided",
+      "history": "Change history",
+      "no_changes": "Nobody has changed this stop.",
+      "before": "Before:",
+      "after": "After:",
+      "change": {
+        "justify": "Reason",
+        "correct": "Times corrected",
+        "split": "Split in two",
+        "void": "Voided"
+      }
+    },
+    "micro": {
+      "title": "Micro-stops",
+      "help": "Stops shorter than the machine's minimum: nobody has to justify them, but they take speed away."
+    },
+    "report": {
+      "title": "Production report",
+      "help": "The pieces made in the period, counted by the machines or entered by hand.",
+      "file": "production",
+      "csv": "Download CSV",
+      "load_failed": "The report was not loaded",
+      "empty": "No pieces in the period",
+      "empty_hint": "Pieces show up here while an order runs, from the counters or the operator panel.",
+      "truncated": "The first 2000 rows are shown: pick a shorter period or a machine.",
+      "rework": "Reworked",
+      "rework_help": "Pieces good only after being worked again: they are among the good ones.",
+      "quality_help": "Quality = good / (good + scrap).",
+      "first_pass": "First-pass yield",
+      "first_pass_help": "First-pass yield = (good − reworked) / (good + scrap).",
+      "planned": "Planned",
+      "made": "Made in all",
+      "planned_made": "Made of planned",
+      "no_reason": "Without a reason",
+      "no_item": "Without an item",
+      "operator_hint": "Only the pieces entered by hand: a counter does not say who was at the machine.",
+      "reason_hint": "The scrap the counters saw has no reason: it is under “Without a reason” until somebody enters it.",
+      "by": {
+        "shift": "Shift",
+        "hour": "Hour",
+        "day": "Day",
+        "order": "Order",
+        "item": "Item",
+        "machine": "Machine",
+        "operator": "Operator",
+        "reason": "Scrap reason"
+      }
+    },
+    "settings": {
+      "title": "Production",
+      "help": "Why a piece is scrapped, and who may do what on orders and stops.",
+      "reasons": "Scrap reasons",
+      "reasons_help": "What the operator picks from when recording scrap. They are the quality module's defect catalog.",
+      "no_reasons": "No scrap reasons",
+      "no_reasons_hint": "Without reasons, scrap is recorded as a quantity only.",
+      "cause": "Cause",
+      "off": "not in use",
+      "delete_reason": "Delete the reason {{name}}?",
+      "delete_reason_hint": "One already used is only taken out of use: past scrap keeps it.",
+      "causes": {
+        "man": "People",
+        "machine": "Machine",
+        "method": "Method",
+        "material": "Material",
+        "measurement": "Measurement",
+        "environment": "Environment"
+      },
+      "roles": "Roles",
+      "roles_help": "Administrators may do everything. The others are operators, unless they have a role here, over an area or the whole plant.",
+      "no_roles": "No role given: only administrators plan and correct.",
+      "everywhere": "the whole organization",
+      "person": "Person",
+      "role_label": "Role",
+      "remove_role": "Remove the role of {{name}}?",
+      "role": {
+        "operator": "Operator",
+        "production_manager": "Production manager",
+        "planner": "Planner",
+        "production_viewer": "Read only"
+      },
+      "role_does": {
+        "operator": "Starts, pauses and completes, records pieces, reports and justifies stops.",
+        "production_manager": "Also creates, edits, cancels and closes orders, reopens operations, corrects stops. Over the whole organization, keeps the reasons too.",
+        "planner": "Also creates, edits, cancels and reopens orders. Over the whole organization, uses the plan too.",
+        "production_viewer": "Sees orders, stops and reports, without touching them."
+      }
+    }
+  }
+}
