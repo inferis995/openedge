@@ -3,27 +3,31 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ClipboardList, Plus, Search, Trash2 } from '@/components/icons';
+import { ClipboardList, Pencil, Plus, Search, Trash2, XCircle } from '@/components/icons';
 import { Link } from 'react-router-dom';
 
-import { mesApi, type OrderAction, type OrderEvent, type OrderInput, type ProductionOrder } from '@/api/mes';
+import { mesApi, type OrderAction, type OrderEvent, type ProductionOrder } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
-import { allowedActions, formatDuration } from '@/lib/mes';
+import { showApiError } from '@/lib/api-error-handler';
+import { allowedActions, cancellable, formatDuration } from '@/lib/mes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { NativeSelect } from '@/components/ui/native-select';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { confirmAction } from '@/lib/confirm';
-import { Field, FieldGroup, MachineSelect, Progress, StatusBadge, TagSelect, Unanswered } from '@/components/mes/common';
+import { Field, MachineSelect, Progress, StatusBadge, Unanswered } from '@/components/mes/common';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { Segmented } from '@/components/ui/filters';
 import { MoreActions } from '@/components/ui/more-actions';
 import { InfoTip } from '@/components/verticals/kit';
-import { fmtNum, fmtWhen, fromLocalInput, MAIN_ACTION, pct } from '@/lib/mesFormat';
+import { fmtNum, fmtWhen, MAIN_ACTION, pct } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
+import { OrderFormDialog } from '@/components/mes/OrderFormDialog';
+import { useScrapReasons } from '@/components/mes/PiecesDialog';
+import { ReasonDialog, type ReasonAsk } from '@/components/mes/ReasonDialog';
+import { useProductionAccess } from '@/hooks/useProductionAccess';
 import { OrderOperations } from '@/components/mes/OrderOperations';
 import { ProcessValues } from '@/components/mes/ProcessValues';
 import { QueryState } from '@/components/ui/page-state';
@@ -32,15 +36,13 @@ import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
 import { useCursorList } from '@/hooks/useCursorList';
 import { useQuantityEntry } from '@/hooks/useQuantityEntry';
 import { useOrgModules } from '@/hooks/useOrgModules';
-import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
 import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
 import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
 import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/components/custom-fields/CustomListTools';
 import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
-import { useCustomForm } from '@/components/custom-fields/useCustomForm';
 import { useCustomList } from '@/components/custom-fields/useCustomList';
 
-const STATUSES = ['', 'planned,released', 'running,paused', 'completed', 'closed'];
+const STATUSES = ['', 'planned,released', 'running,paused', 'completed', 'closed', 'cancelled'];
 
 /** Where an order came from: by hand, or the ERP connector by its name ("erp:Gestionale"). */
 function sourceLabel(t: TFunction, source: string): string {
@@ -56,8 +58,8 @@ const ProductionOrdersPage = () => {
 function OrdersList() {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const qc = useQueryClient();
     const { isAdmin } = useAuthStore();
+    const { plan } = useProductionAccess();
     const [status, setStatus] = useState('');
     const [machine, setMachine] = useState<number | ''>('');
     const [text, setText] = useState('');
@@ -79,20 +81,7 @@ function OrdersList() {
     const show = cols.isVisible;
     const page = usePagination(orders, 25);
     const [open, setOpen] = useState(false);
-    const [form, setForm] = useState<OrderInput & { planned_start_local?: string }>({});
-    const cf = useCustomForm('production_order', { state: 'planned' });
-    const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
-    const create = useMutation({
-        mutationFn: () => mesApi.createOrder({ ...form, planned_start: fromLocalInput(form.planned_start_local ?? ''), custom: cf.payload() }),
-        onSuccess: (o) => {
-            qc.invalidateQueries({ queryKey: ['mes-orders'] });
-            showApiSuccess(t('mes.orders.created', { code: o.code }));
-            setOpen(false);
-        },
-        onError: (e) => { if (!cf.serverErrors(e)) showApiError(e, t('mes.orders.create_failed')); },
-    });
-
-    const openNew = () => { setForm({ uom: 'pz' }); cf.reset(); setOpen(true); };
+    const openNew = () => setOpen(true);
     // Nothing yet: the page's buttons are in the empty state.
     const nothing = !isLoading && !error && orders.length === 0 && !(status || machine || text || custom.active);
     return (
@@ -101,7 +90,7 @@ function OrdersList() {
                 title={t('mes.orders.title')}
                 description={t('mes.orders.subtitle')}
                 secondaryActions={!nothing && isAdmin() && (!modules || modules.has('production_orders')) ? <Button asChild variant="outline"><Link to="/settings/integrations/erp">{t('vx.orders.import_erp')}</Link></Button> : undefined}
-                actions={!nothing && isAdmin() ? <Button onClick={openNew}><Plus size={16} /> {t('mes.orders.new')}</Button> : undefined}
+                actions={!nothing && plan ? <Button onClick={openNew}><Plus size={16} /> {t('mes.orders.new')}</Button> : undefined}
             />
             <div className="space-y-3">
                 <Segmented className={SEG} label={t('mes.orders.filter_status')} value={status} onValueChange={setStatus}
@@ -123,9 +112,9 @@ function OrdersList() {
                                 <EmptyState icon={Search} title={t('vx.orders.no_match')} description={t('vx.orders.no_match_hint')} />
                             ) : (
                                 <EmptyState icon={ClipboardList} title={t('vx.orders.empty')} description={t('vx.orders.empty_hint')}
-                                    action={isAdmin() ? <div className="flex flex-wrap justify-center gap-2">
+                                    action={plan ? <div className="flex flex-wrap justify-center gap-2">
                                         <Button onClick={openNew}><Plus size={16} /> {t('mes.orders.new')}</Button>
-                                        <Button asChild variant="outline"><Link to="/settings/integrations/erp">{t('vx.orders.import_erp')}</Link></Button>
+                                        {isAdmin() && <Button asChild variant="outline"><Link to="/settings/integrations/erp">{t('vx.orders.import_erp')}</Link></Button>}
                                     </div> : undefined} />
                             )}
                         </div>
@@ -168,37 +157,7 @@ function OrdersList() {
                     )}
                 </QueryState>
             </div>
-            <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader><DialogTitle>{t('mes.orders.new')}</DialogTitle></DialogHeader>
-                    <div className="space-y-5">
-                        <FieldGroup title={t('vx.orders.group_what')}>
-                            <Field label={t('mes.orders.code')}><Input value={form.code ?? ''} onChange={(e) => set({ code: e.target.value })} /></Field>
-                            <Field label={t('mes.orders.item')}><Input value={form.item ?? ''} onChange={(e) => set({ item: e.target.value })} /></Field>
-                            <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
-                                <Field label={t('mes.orders.quantity')}><Input type="number" min={0} value={form.quantity ?? ''} onChange={(e) => set({ quantity: Number(e.target.value) })} /></Field>
-                                <Field label={t('mes.orders.uom')}><Input value={form.uom ?? ''} onChange={(e) => set({ uom: e.target.value })} /></Field>
-                            </div>
-                        </FieldGroup>
-                        <FieldGroup title={t('vx.orders.group_where')}>
-                            <Field label={t('mes.machine')}><MachineSelect value={form.asset_id ?? ''} onChange={(v) => set({ asset_id: v || undefined })} /></Field>
-                            <Field label={t('mes.orders.planned_start')}><Input type="datetime-local" value={form.planned_start_local ?? ''} onChange={(e) => set({ planned_start_local: e.target.value })} /></Field>
-                        </FieldGroup>
-                        <FieldGroup title={t('vx.orders.group_count')} hint={t('mes.orders.counters_hint')}>
-                            <Field label={t('mes.orders.total_tag')}><TagSelect value={form.total_tag_id ?? ''} onChange={(v) => set({ total_tag_id: v || undefined })} /></Field>
-                            <Field label={t('mes.orders.scrap_tag')}><TagSelect value={form.scrap_tag_id ?? ''} onChange={(v) => set({ scrap_tag_id: v || undefined })} /></Field>
-                            <Field label={t('mes.orders.good_tag')}><TagSelect value={form.good_tag_id ?? ''} onChange={(v) => set({ good_tag_id: v || undefined })} /></Field>
-                            <Field label={t('mes.orders.counter_max')}><Input type="number" min={0} value={form.counter_max ?? ''} onChange={(e) => set({ counter_max: Number(e.target.value) })} /></Field>
-                            <Field label={t('mes.orders.ideal_cycle')}><Input type="number" min={0} step="0.1" value={form.ideal_cycle_s ?? ''} onChange={(e) => set({ ideal_cycle_s: Number(e.target.value) })} /></Field>
-                        </FieldGroup>
-                        {cf.has && <div className="border-t pt-4"><CustomFieldsForm {...cf.formProps} idPrefix="order-cf" /></div>}
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-                        <Button disabled={!form.code || create.isPending} onClick={() => { if (cf.validate()) create.mutate(); }}>{t('vx.orders.create')}</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <OrderFormDialog open={open} onClose={() => setOpen(false)} />
         </div>
     );
 }
@@ -213,7 +172,8 @@ function eventText(t: TFunction, e: OrderEvent): string {
     if (e.kind === 'status') return t(`mes.status.${e.to_status}`);
     // The steps of a routed order: the server writes them too, the API type does not name them.
     if ((e.kind as string) === 'operation') return `${t('mesRouting.operation')}: ${t(`mesRouting.status.${e.to_status}`).toLowerCase()}`;
-    return [e.good_delta && `+${fmtNum(e.good_delta, 2)} ${t('mes.orders.good').toLowerCase()}`, e.scrap_delta && `+${fmtNum(e.scrap_delta, 2)} ${t('mes.orders.scrap').toLowerCase()}`]
+    return [e.good_delta && `+${fmtNum(e.good_delta, 2)} ${t('mes.orders.good').toLowerCase()}`, e.scrap_delta && `+${fmtNum(e.scrap_delta, 2)} ${t('mes.orders.scrap').toLowerCase()}${e.defect ? ` (${e.defect})` : ''}`,
+        e.rework_delta && `${fmtNum(e.rework_delta, 2)} ${t('prod.pieces.rework').toLowerCase()}`]
         .filter(Boolean).join(', ') || (e.kind === 'note' ? e.reason ?? '' : '');
 }
 
@@ -221,20 +181,25 @@ function OrderDetail({ id }: { id: number }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const qc = useQueryClient();
-    const { isAdmin } = useAuthStore();
+    const { manage, plan, operate } = useProductionAccess();
+    const { data: reasons = [] } = useScrapReasons();
+    const [editing, setEditing] = useState(false);
+    const [ask, setAsk] = useState<ReasonAsk | null>(null);
     const { data, isLoading, error, refetch } = useQuery({ queryKey: ['mes-order', id], queryFn: () => mesApi.order(id), refetchInterval: 5_000 });
     const [good, setGood] = useState('');
     const [scrap, setScrap] = useState('');
+    const [rework, setRework] = useState('');
+    const [defect, setDefect] = useState('');
     const refresh = () => {
         qc.invalidateQueries({ queryKey: ['mes-order', id] });
         qc.invalidateQueries({ queryKey: ['mes-orders'] });
     };
     const act = useMutation({
-        mutationFn: (a: OrderAction) => mesApi.action(id, a),
+        mutationFn: ({ a, reason }: { a: OrderAction; reason?: string }) => mesApi.action(id, a, reason),
         onSuccess: refresh,
         onError: (e) => showApiError(e, t('mes.orders.action_failed')),
     });
-    const pieces = useQuantityEntry(id, () => { setGood(''); setScrap(''); refresh(); });
+    const pieces = useQuantityEntry(id, () => { setGood(''); setScrap(''); setRework(''); setDefect(''); refresh(); });
     const del = useMutation({
         mutationFn: () => mesApi.deleteOrder(id),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['mes-orders'] }); navigate('/production-orders'); },
@@ -251,7 +216,12 @@ function OrderDetail({ id }: { id: number }) {
     const o: ProductionOrder = data.order;
     const oee = data.oee;
     const made = o.good_qty + o.scrap_qty;
-    const byHand = o.status === 'running' || o.status === 'paused' || o.status === 'completed';
+    const byHand = operate && (o.status === 'running' || o.status === 'paused' || o.status === 'completed');
+    const mayDo = (a: OrderAction) => (a === 'close' ? manage : a === 'reopen' ? plan : operate);
+    const press = (a: OrderAction) => {
+        if (a === 'pause') setAsk({ title: t('prod.order.pause'), confirm: t('mes.action.pause'), onConfirm: (reason) => act.mutate({ a, reason }) });
+        else act.mutate({ a });
+    };
     return (
         <div className="space-y-6">
             <PageHeader
@@ -259,17 +229,25 @@ function OrderDetail({ id }: { id: number }) {
                 breadcrumbs={[{ label: t('mes.orders.title'), to: '/production-orders' }, { label: o.code }]}
                 description={[o.item, o.item_description].filter(Boolean).join(', ')}
                 actions={<>
-                    {allowedActions(o.status).map((a) => (
+                    {allowedActions(o.status).filter(mayDo).map((a) => (
                         <Button key={a} variant={a === MAIN_ACTION[o.status] ? 'default' : 'outline'} disabled={act.isPending || pieces.busy}
-                            onClick={() => act.mutate(a)}>{t(`mes.action.${a}`)}</Button>
+                            onClick={() => press(a)}>{t(`mes.action.${a}`)}</Button>
                     ))}
-                    <MoreActions actions={[isAdmin() && (o.status === 'planned' || o.status === 'released') && {
+                    <MoreActions actions={[plan && o.status !== 'closed' && o.status !== 'cancelled' && {
+                        id: 'edit', label: t('prod.order.edit_action'), icon: Pencil, onSelect: () => setEditing(true),
+                    }, plan && cancellable(o.status) && {
+                        id: 'cancel', label: t('prod.order.cancel'), icon: XCircle, separatorBefore: true,
+                        onSelect: () => setAsk({ title: t('prod.order.cancel_title', { code: o.code }), description: t('prod.order.cancel_hint'), confirm: t('prod.order.cancel'),
+                            required: true, destructive: true, onConfirm: (reason) => act.mutate({ a: 'cancel', reason }) }),
+                    }, plan && (o.status === 'planned' || o.status === 'released') && {
                         id: 'delete', label: t('vx.orders.delete'), icon: Trash2, destructive: true, onSelect: async () => {
                             if (await confirmAction({ title: t('mes.orders.delete_confirm', { code: o.code }), destructive: true })) del.mutate();
                         },
                     }]} />
                 </>}
             />
+            <OrderFormDialog open={editing} order={o} onClose={() => setEditing(false)} />
+            <ReasonDialog ask={ask} onClose={() => setAsk(null)} />
             {/* The pieces first, then how well the machine made them. */}
             <section className="rounded-lg border bg-card lg:grid lg:grid-cols-2 lg:divide-x max-lg:divide-y">
                 <div className="flex flex-col gap-4 p-4">
@@ -285,14 +263,18 @@ function OrderDetail({ id }: { id: number }) {
                     <dl className="flex flex-wrap gap-x-10 gap-y-2 text-sm">
                         <div className="flex gap-2"><dt className="text-muted-foreground">{t('mes.orders.scrap')}</dt>
                             <dd className="font-medium">{fmtNum(o.scrap_qty)} {o.uom}{made > 0 && <span className="font-normal text-muted-foreground"> ({pct((o.scrap_qty / made) * 100)} %)</span>}</dd></div>
+                        {!!o.rework_qty && <div className="flex gap-2"><dt className="text-muted-foreground">{t('prod.pieces.rework')}</dt><dd className="font-medium">{fmtNum(o.rework_qty)} {o.uom}</dd></div>}
                         <div className="flex gap-2"><dt className="text-muted-foreground">{t('mes.orders.run_time')}</dt><dd className="font-medium">{formatDuration(data.active_seconds)}</dd></div>
                     </dl>
                     {byHand && (
-                        <form className="mt-auto border-t pt-4" onSubmit={(e) => { e.preventDefault(); if (good || scrap) pieces.enter(Number(good) || 0, Number(scrap) || 0); }}>
+                        <form className="mt-auto border-t pt-4" onSubmit={(e) => { e.preventDefault(); if (good || scrap || rework) pieces.enter(Number(good) || 0, Number(scrap) || 0, '', undefined, { rework: Number(rework) || undefined, defect_id: Number(scrap) ? Number(defect) || undefined : undefined }); }}>
                             <div className="flex flex-wrap items-end gap-3">
                                 <Field label={t('mes.orders.add_good')}><Input className="w-28" type="number" value={good} onChange={(e) => setGood(e.target.value)} /></Field>
                                 <Field label={t('mes.orders.add_scrap')}><Input className="w-28" type="number" value={scrap} onChange={(e) => setScrap(e.target.value)} /></Field>
-                                <Button type="submit" variant="outline" className="max-sm:h-11" disabled={pieces.busy || (!good && !scrap)}>{t('mes.orders.record')}</Button>
+                                {reasons.length > 0 && Number(scrap) !== 0 && scrap !== '' && <Field label={t('prod.pieces.why_scrap')}><NativeSelect className="w-44" value={defect} onChange={(e) => setDefect(e.target.value)}>
+                                    <option value="">{t('prod.report.no_reason')}</option>{reasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</NativeSelect></Field>}
+                                <Field label={t('prod.pieces.rework')}><Input className="w-28" type="number" value={rework} onChange={(e) => setRework(e.target.value)} /></Field>
+                                <Button type="submit" variant="outline" className="max-sm:h-11" disabled={pieces.busy || (!good && !scrap && !rework)}>{t('mes.orders.record')}</Button>
                             </div>
                             <div className="mt-3 empty:hidden"><Unanswered entry={pieces.waiting} /></div>
                         </form>

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { mesApi } from '@/api/mes';
 import { mesOperationsApi } from '@/api/mesOperations';
 import { showApiError } from '@/lib/api-error-handler';
-import { quantityEntry, untilAnswered, type QuantityEntry } from '@/lib/quantityEntry';
+import { quantityEntry, untilAnswered, type EntryDetails, type QuantityEntry } from '@/lib/quantityEntry';
 
 interface Sent { order: number; op?: number; entry: QuantityEntry }
 
@@ -38,8 +38,8 @@ export function useQuantityEntry(order: number | undefined, onRecorded: () => vo
     return {
         waiting,
         busy: send.isPending || waiting !== undefined,
-        enter: (good: number, scrap: number, reason?: string, op?: number) => {
-            if (order) send.mutate({ order, op, entry: quantityEntry(good, scrap, reason) });
+        enter: (good: number, scrap: number, reason?: string, op?: number, details?: EntryDetails) => {
+            if (order) send.mutate({ order, op, entry: quantityEntry(good, scrap, reason, details) });
         },
     };
 }

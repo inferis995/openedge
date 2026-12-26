@@ -1,12 +1,14 @@
 // The work at the machine as the operator panel shows it, for an order and
 // for an operation alike: the state in letters that read from two metres,
 // what is being made, the pieces, and buttons for a gloved hand.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PiecesDialog, useScrapReasons, type PiecesAsk } from '@/components/mes/PiecesDialog';
 import { Button } from '@/components/ui/button';
 import { RangeBar } from '@/components/ui/range-bar';
 import { fmtNum, pct } from '@/lib/mesFormat';
+import type { EntryDetails } from '@/lib/quantityEntry';
 import type { StatusTone } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
@@ -84,13 +86,20 @@ export function PanelFigure({ label, value, unit }: { label: ReactNode; value: R
     );
 }
 
-/** One press, one, five or ten pieces: the good ones on the left, the scrap apart on the right. */
-export function CountButtons({ good, scrap, disabled, onCount }: {
-    good: number[]; scrap: number[]; disabled: boolean; onCount: (good: number, scrap: number) => void;
+/** One press, one, five or ten pieces: the good ones on the left, the scrap apart on the right, any other quantity on
+ * a keypad. The scrap asks why, where the plant has its reasons. */
+export function CountButtons({ good, scrap, disabled, title, uom, onCount }: {
+    good: number[]; scrap: number[]; disabled: boolean;
+    /** Whose pieces, and their unit: the keypad says them. */
+    title: string; uom?: string;
+    onCount: (good: number, scrap: number, details?: EntryDetails) => void;
 }) {
     const { t } = useTranslation();
+    const [ask, setAsk] = useState<PiecesAsk | null>(null);
+    const { data: reasons = [] } = useScrapReasons();
     const row = 'grid flex-1 grid-flow-col auto-cols-fr gap-3';
     return (
+        <div className="space-y-3">
         <div className="flex gap-3 max-sm:flex-col sm:gap-8">
             <div className={row}>
                 {good.map((n) => (
@@ -99,9 +108,12 @@ export function CountButtons({ good, scrap, disabled, onCount }: {
             </div>
             <div className={row}>
                 {scrap.map((n) => (
-                    <Button key={n} variant="outline" className={BIG} disabled={disabled} onClick={() => onCount(0, n)}>+{n} {t('mes.orders.scrap').toLowerCase()}</Button>
+                    <Button key={n} variant="outline" className={BIG} disabled={disabled} onClick={() => (reasons.length > 0 ? setAsk({ kind: 'scrap', quantity: n }) : onCount(0, n))}>+{n} {t('mes.orders.scrap').toLowerCase()}</Button>
                 ))}
             </div>
+        </div>
+        <Button variant="outline" className={cn(BIG, 'w-full')} disabled={disabled} onClick={() => setAsk({ kind: 'good' })}>{t('prod.pieces.other')}</Button>
+        <PiecesDialog ask={ask} title={title} uom={uom} busy={disabled} onClose={() => setAsk(null)} onEnter={onCount} />
         </div>
     );
 }

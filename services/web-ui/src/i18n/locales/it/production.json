@@ -1,0 +1,157 @@
+{
+  "prod": {
+    "why": "Perché",
+    "back": "Indietro",
+    "nav": {
+      "report": "Report di produzione",
+      "report_hint": "Pezzi fatti per turno, ordine, macchina e operatore, scarti per causale",
+      "settings": "Produzione",
+      "settings_hint": "Causali di scarto e chi può pianificare, gestire o solo leggere"
+    },
+    "order": {
+      "edit": "Modifica ordine {{code}}",
+      "edit_action": "Modifica ordine",
+      "saved": "Ordine {{code}} salvato",
+      "save_failed": "Ordine non salvato",
+      "started_hint": "L'ordine è già partito: si possono cambiare solo quantità, date, ciclo ideale e note.",
+      "description": "Descrizione",
+      "planned_end": "Fine pianificata",
+      "notes": "Note",
+      "counters_hint": "Bastano due contatori tra totale, buoni e scarti: il terzo si calcola. Se non ne scegli nessuno, l'ordine conta con quelli della macchina.",
+      "pause": "Metti in pausa",
+      "cancel": "Annulla ordine",
+      "cancel_title": "Annullare l'ordine {{code}}?",
+      "cancel_hint": "L'ordine libera la macchina e lascia il piano. I pezzi già fatti restano nella sua storia, e si può riaprire.",
+      "reopen_operation": "Riaprire {{name}}?",
+      "reopen_operation_hint": "Torna in pausa e le fasi pronte dopo di lei tornano in attesa."
+    },
+    "pieces": {
+      "title": "Registra pezzi",
+      "kind": "Che pezzi sono",
+      "good": "Buoni",
+      "scrap": "Scarti",
+      "rework": "Rilavorati",
+      "rework_help": "Pezzi già contati tra i buoni, che lo sono diventati solo dopo una rilavorazione.",
+      "keypad": "Tastierino",
+      "erase": "Cancella l'ultima cifra",
+      "why_scrap": "Causale di scarto",
+      "other": "Altra quantità, causale o rilavorati",
+      "record_good": "Registra {{quantity}} buoni",
+      "record_scrap": "Registra {{quantity}} scarti",
+      "record_rework": "Registra {{quantity}} rilavorati"
+    },
+    "panel": {
+      "pick_or_read": "Tocca un ordine per avviarlo, o leggine il codice.",
+      "read": "Codice dell'ordine",
+      "not_here": "L'ordine {{code}} non è tra quelli da avviare su questa macchina"
+    },
+    "stop": {
+      "record": "Segnala un fermo",
+      "record_help": "Un fermo che nessuno ha rilevato: quando è iniziato, quando è finito e perché.",
+      "recorded": "Fermo registrato",
+      "record_failed": "Fermo non registrato",
+      "end": "Fine",
+      "change_reason": "Cambia causale",
+      "correct": "Correggi orari",
+      "corrected": "Orari corretti",
+      "correct_failed": "Orari non corretti",
+      "still_open": "Il fermo è ancora in corso: finisce quando la macchina riparte.",
+      "split": "Dividi in due",
+      "split_done": "Fermo diviso in due",
+      "split_failed": "Fermo non diviso",
+      "split_at": "Dove dividerlo",
+      "split_hint": "Prima parte {{first}}, con la sua causale. Seconda parte {{second}}, da giustificare.",
+      "split_outside": "Scegli un momento dentro il fermo.",
+      "void": "Annulla fermo",
+      "void_title": "Annullare questo fermo?",
+      "void_hint": "Sparisce dalle analisi e dall'OEE. Una copia resta nello storico delle modifiche.",
+      "voided": "Fermo annullato",
+      "void_failed": "Fermo non annullato",
+      "history": "Storico modifiche",
+      "no_changes": "Nessuno ha modificato questo fermo.",
+      "before": "Prima:",
+      "after": "Dopo:",
+      "change": {
+        "justify": "Causale",
+        "correct": "Orari corretti",
+        "split": "Diviso in due",
+        "void": "Annullato"
+      }
+    },
+    "micro": {
+      "title": "Micro-fermi",
+      "help": "Fermi più brevi della durata minima della macchina: non sono fermi da giustificare, ma tolgono velocità."
+    },
+    "report": {
+      "title": "Report di produzione",
+      "help": "I pezzi fatti nel periodo, contati dalle macchine o registrati a mano.",
+      "file": "produzione",
+      "csv": "Scarica CSV",
+      "load_failed": "Il report non è stato caricato",
+      "empty": "Nessun pezzo nel periodo",
+      "empty_hint": "I pezzi compaiono qui quando un ordine è in lavorazione, dai contatori o dal pannello operatore.",
+      "truncated": "Sono mostrate le prime 2000 righe: scegli un periodo più breve o una macchina.",
+      "rework": "Rilavorati",
+      "rework_help": "Pezzi buoni solo dopo una rilavorazione: sono compresi tra i buoni.",
+      "quality_help": "Qualità = buoni / (buoni + scarti).",
+      "first_pass": "Buoni al primo colpo",
+      "first_pass_help": "Buoni al primo colpo = (buoni − rilavorati) / (buoni + scarti).",
+      "planned": "Pianificati",
+      "made": "Fatti in tutto",
+      "planned_made": "Fatti sul pianificato",
+      "no_reason": "Senza causale",
+      "no_item": "Senza articolo",
+      "operator_hint": "Solo i pezzi registrati a mano: un contatore non dice chi era alla macchina.",
+      "reason_hint": "Gli scarti visti dai contatori non hanno una causale: stanno in «Senza causale» finché qualcuno non la registra.",
+      "by": {
+        "shift": "Turno",
+        "hour": "Ora",
+        "day": "Giorno",
+        "order": "Ordine",
+        "item": "Articolo",
+        "machine": "Macchina",
+        "operator": "Operatore",
+        "reason": "Causale di scarto"
+      }
+    },
+    "settings": {
+      "title": "Produzione",
+      "help": "Perché si scarta un pezzo, e chi può fare cosa su ordini e fermi.",
+      "reasons": "Causali di scarto",
+      "reasons_help": "Le voci tra cui sceglie l'operatore quando registra uno scarto. Sono le stesse del catalogo difetti della qualità.",
+      "no_reasons": "Nessuna causale di scarto",
+      "no_reasons_hint": "Senza causali gli scarti si registrano solo come quantità.",
+      "cause": "Origine",
+      "off": "non in uso",
+      "delete_reason": "Eliminare la causale {{name}}?",
+      "delete_reason_hint": "Se è già stata usata viene solo tolta dall'uso: gli scarti passati la conservano.",
+      "causes": {
+        "man": "Persone",
+        "machine": "Macchina",
+        "method": "Metodo",
+        "material": "Materiale",
+        "measurement": "Misura",
+        "environment": "Ambiente"
+      },
+      "roles": "Ruoli",
+      "roles_help": "Gli amministratori possono tutto. Gli altri sono operatori, salvo un ruolo qui, su un'area o su tutto lo stabilimento.",
+      "no_roles": "Nessun ruolo assegnato: pianificano e correggono solo gli amministratori.",
+      "everywhere": "tutta l'organizzazione",
+      "person": "Persona",
+      "role_label": "Ruolo",
+      "remove_role": "Togliere il ruolo a {{name}}?",
+      "role": {
+        "operator": "Operatore",
+        "production_manager": "Responsabile produzione",
+        "planner": "Pianificatore",
+        "production_viewer": "Sola lettura"
+      },
+      "role_does": {
+        "operator": "Avvia, mette in pausa e completa, registra i pezzi, segnala e giustifica i fermi.",
+        "production_manager": "In più crea, modifica, annulla e chiude gli ordini, riapre le fasi, corregge i fermi. Su tutta l'organizzazione cura anche le causali.",
+        "planner": "In più crea, modifica, annulla e riapre gli ordini. Su tutta l'organizzazione usa anche il piano.",
+        "production_viewer": "Vede ordini, fermi e report, senza toccarli."
+      }
+    }
+  }
+}

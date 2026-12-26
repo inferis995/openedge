@@ -19,7 +19,8 @@
       "running": "In lavorazione",
       "paused": "In pausa",
       "completed": "Completato",
-      "closed": "Chiuso"
+      "closed": "Chiuso",
+      "cancelled": "Annullato"
     },
     "action": {
       "release": "Rilascia",
@@ -28,7 +29,8 @@
       "resume": "Riprendi",
       "complete": "Completa",
       "close": "Chiudi",
-      "reopen": "Riapri"
+      "reopen": "Riapri",
+      "cancel": "Annulla"
     },
     "category": {
       "planned": "Pianificato",
@@ -55,7 +57,8 @@
         "planned": "Da avviare",
         "running": "In lavorazione",
         "completed": "Completati",
-        "closed": "Chiusi"
+        "closed": "Chiusi",
+        "cancelled": "Annullati"
       },
       "code": "Ordine",
       "item": "Articolo",

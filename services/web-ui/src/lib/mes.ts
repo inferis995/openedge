@@ -11,9 +11,13 @@ export function allowedActions(status: OrderStatus): OrderAction[] {
         case 'running': return ['pause', 'complete'];
         case 'paused': return ['resume', 'complete'];
         case 'completed': return ['close', 'reopen'];
+        case 'cancelled': return ['reopen'];
         default: return [];
     }
 }
+
+/** Whether an order may still be called off. */
+export const cancellable = (s: OrderStatus) => ['planned', 'released', 'running', 'paused'].includes(s);
 
 /** A duration in seconds as "1 h 05 min", "4 min 30 s", "12 s". */
 export function formatDuration(seconds: number): string {

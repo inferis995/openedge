@@ -7,8 +7,8 @@ import type { QuantityEntry } from '@/lib/quantityEntry';
 // traceability and the ERP connectors. Each part is a module the
 // organization may switch off; its calls then answer 403 module_disabled.
 
-export type OrderStatus = 'planned' | 'released' | 'running' | 'paused' | 'completed' | 'closed';
-export type OrderAction = 'release' | 'start' | 'pause' | 'resume' | 'complete' | 'close' | 'reopen';
+export type OrderStatus = 'planned' | 'released' | 'running' | 'paused' | 'completed' | 'closed' | 'cancelled';
+export type OrderAction = 'release' | 'start' | 'pause' | 'resume' | 'complete' | 'close' | 'reopen' | 'cancel';
 
 export interface Machine {
     id: number;
@@ -35,6 +35,8 @@ export interface ProductionOrder {
     status: OrderStatus;
     good_qty: number;
     scrap_qty: number;
+    /** Of the good ones, those worked again. */
+    rework_qty?: number;
     good_tag_id?: number;
     total_tag_id?: number;
     scrap_tag_id?: number;
@@ -80,6 +82,10 @@ export interface OrderEvent {
     to_status?: string;
     good_delta?: number;
     scrap_delta?: number;
+    rework_delta?: number;
+    defect_id?: number;
+    /** Why the pieces were scrapped. */
+    defect?: string;
     source: string;
     reason?: string;
     by?: string;
@@ -145,6 +151,52 @@ export interface DowntimeEvent {
     justified: boolean;
     custom?: CustomValues;
 }
+
+export interface DowntimeChange {
+    id: number;
+    event_id: number;
+    asset_id: number;
+    asset_name: string;
+    action: 'justify' | 'correct' | 'split' | 'void';
+    before: DowntimeEvent;
+    /** Absent: the stop was taken away. */
+    after?: DowntimeEvent;
+    reason?: string;
+    by_user: string;
+    at: string;
+}
+
+export interface MicroStops { asset_id: number; asset_name: string; stops: number; seconds: number }
+
+/** Why pieces are scrapped: the quality module's defect catalog. */
+export interface ScrapReason {
+    id: number;
+    code: string;
+    name: string;
+    category: 'man' | 'machine' | 'method' | 'material' | 'measurement' | 'environment';
+    severity: 'minor' | 'major' | 'critical';
+    active: boolean;
+}
+
+export const PRODUCTION_ROLES = ['production_manager', 'planner', 'production_viewer'] as const;
+export type ProductionRole = (typeof PRODUCTION_ROLES)[number];
+export interface ProductionRoleOf { id: number; user_id: number; username: string; name: string; role: ProductionRole; area_id?: number; area?: string }
+
+export type ReportGroup = 'shift' | 'hour' | 'day' | 'order' | 'item' | 'machine' | 'operator' | 'reason';
+export interface ProductionRow {
+    key: string;
+    label: string;
+    day?: string;
+    asset_id?: number;
+    good: number;
+    scrap: number;
+    rework: number;
+    quality?: number;
+    first_pass?: number;
+    planned?: number;
+    made?: number;
+}
+export interface ProductionReport { group_by: ReportGroup; from: string; to: string; rows: ProductionRow[]; total: ProductionRow; truncated?: boolean }
 
 export interface OrderSummary {
     order: ProductionOrder;
@@ -502,6 +554,26 @@ export const mesApi = {
         (await api.post('/downtime/events', d)).data,
     justify: async (id: number, reasonId: number, comment = '', custom?: CustomValues): Promise<DowntimeEvent> =>
         (await api.put(`/downtime/events/${id}/justify`, { reason_id: reasonId, comment, custom })).data,
+    editDowntime: async (id: number, d: { start_at?: string; end_at?: string; reason: string }): Promise<DowntimeEvent> =>
+        (await api.put(`/downtime/events/${id}`, d)).data,
+    splitDowntime: async (id: number, at: string, reason = ''): Promise<DowntimeEvent[]> =>
+        (await api.post(`/downtime/events/${id}/split`, { at, reason })).data,
+    voidDowntime: async (id: number, reason: string) => { await api.post(`/downtime/events/${id}/void`, { reason }); },
+    downtimeChanges: async (f: { event_id?: number; asset_id?: number; from?: string; limit?: number }): Promise<DowntimeChange[]> =>
+        (await api.get('/downtime/changes', { params: q(f) })).data ?? [],
+    microStops: async (f: { asset_id?: number; from?: string; to?: string }): Promise<MicroStops[]> =>
+        (await api.get('/downtime/micro-stops', { params: q(f) })).data ?? [],
+    productionReport: async (f: { group_by: ReportGroup; asset_id?: number; order_id?: number; from?: string; to?: string }): Promise<ProductionReport> =>
+        (await api.get('/production-orders/report', { params: q(f) })).data,
+    scrapReasons: async (all = false): Promise<ScrapReason[]> => (await api.get('/production-orders/scrap-reasons', { params: all ? { all: '1' } : {} })).data ?? [],
+    saveScrapReason: async (r: Partial<ScrapReason>): Promise<ScrapReason> =>
+        r.id ? (await api.put(`/production-orders/scrap-reasons/${r.id}`, r)).data : (await api.post('/production-orders/scrap-reasons', r)).data,
+    deleteScrapReason: async (id: number) => { await api.delete(`/production-orders/scrap-reasons/${id}`); },
+    seedScrapReasons: async () => (await api.post('/production-orders/scrap-reasons/seed')).data,
+    productionRoles: async (): Promise<ProductionRoleOf[]> => (await api.get('/production-orders/roles')).data ?? [],
+    addProductionRole: async (userId: number, role: ProductionRole, areaId?: number) =>
+        (await api.post('/production-orders/roles', { user_id: userId, role, area_id: areaId ?? null })).data,
+    removeProductionRole: async (id: number) => { await api.delete(`/production-orders/roles/${id}`); },
     reasons: async (): Promise<{ reasons: Reason[]; oee_losses: string[] }> => (await api.get('/downtime/reasons')).data,
     saveReason: async (r: Partial<Reason>): Promise<Reason> =>
         r.id ? (await api.put(`/downtime/reasons/${r.id}`, r)).data : (await api.post('/downtime/reasons', r)).data,

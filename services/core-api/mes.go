@@ -115,6 +115,7 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		downtime.PUT("/events/:id", h.StopRole(mesroles.Manage), h.EditDowntime)
 		downtime.POST("/events/:id/split", h.StopRole(mesroles.Manage), h.SplitDowntime)
 		downtime.POST("/events/:id/void", h.StopRole(mesroles.Manage), h.VoidDowntime)
+		downtime.GET("/access", h.Access)
 		downtime.GET("/changes", h.DowntimeChanges)
 		downtime.GET("/micro-stops", h.MicroStops)
 		downtime.GET("/reasons", h.ListReasons)

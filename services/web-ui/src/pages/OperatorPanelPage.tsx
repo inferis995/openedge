@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { ChevronRight, ClipboardList, Factory } from '@/components/icons';
 
 import { mesApi, type DowntimeEvent, type OrderAction, type OrderStatus } from '@/api/mes';
@@ -12,7 +13,6 @@ import { useQueryHealth } from '@/hooks/useQueryHealth';
 import { showApiError } from '@/lib/api-error-handler';
 import { allowedActions, formatDuration } from '@/lib/mes';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
@@ -21,6 +21,10 @@ import { MachineSelect, Progress, StatusBadge, Unanswered } from '@/components/m
 import { fmtNum, fmtWhen, MAIN_ACTION, pct, useMachines } from '@/lib/mesFormat';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { SampleForm } from '@/components/mes/SampleForm';
+import { ReasonDialog, type ReasonAsk } from '@/components/mes/ReasonDialog';
+import { RecordStopDialog } from '@/components/mes/StopDialogs';
+import { ScanInput } from '@/components/scan/ScanInput';
+import { useProductionAccess } from '@/hooks/useProductionAccess';
 import { StartList } from '@/components/mes/StartList';
 import { BIG, CountButtons, PanelFigure, PieceCount, WorkPanel } from '@/components/mes/WorkPanel';
 import { Tolerance } from '@/components/mes/Tolerance';
@@ -140,15 +144,16 @@ function OrderCard({ asset }: { asset: number }) {
         queryFn: () => mesApi.orders({ status: 'released,planned', asset_id: asset }),
         enabled: !cur && !isLoading,
     });
-    const [custom, setCustom] = useState('');
+    const [ask, setAsk] = useState<ReasonAsk | null>(null);
+    const { operate } = useProductionAccess();
     const refresh = () => qc.invalidateQueries({ queryKey: ['mes-panel'] });
     const act = useMutation({
-        mutationFn: ({ id, a }: { id: number; a: OrderAction }) => mesApi.action(id, a),
+        mutationFn: ({ id, a, reason }: { id: number; a: OrderAction; reason?: string }) => mesApi.action(id, a, reason),
         onSuccess: refresh,
         onError: (e) => showApiError(e, t('mes.orders.action_failed')),
     });
-    const pieces = useQuantityEntry(cur?.order.id, () => { setCustom(''); void refresh(); });
-    const busy = !online || act.isPending || pieces.busy;
+    const pieces = useQuantityEntry(cur?.order.id, () => void refresh());
+    const busy = !online || !operate || act.isPending || pieces.busy;
     if (isLoading) return <PageSkeleton variant="cards" rows={1} />;
     if (error && !cur) return <ErrorState title={t('vx.panel.order_failed')} error={error} onRetry={() => void refetch()} />;
     if (!cur) {
@@ -160,7 +165,14 @@ function OrderCard({ asset }: { asset: number }) {
                 }))}>
                 {next.length === 0
                     ? <EmptyState icon={ClipboardList} title={t('mes.panel.nothing_to_start')} description={t('vx.panel.nothing_hint')} className="border-t" />
-                    : <p className="-mt-2 px-4 pb-4 text-base text-muted-foreground sm:px-5">{t('vx.panel.pick_order')}</p>}
+                    : <div className="-mt-2 space-y-3 px-4 pb-4 sm:px-5">
+                        <p className="text-base text-muted-foreground">{t('prod.panel.pick_or_read')}</p>
+                        <ScanInput autoFocus={false} disabled={busy} placeholder={t('prod.panel.read')} onCode={(code) => {
+                            const o = next.find((x) => x.code.toLowerCase() === code.toLowerCase());
+                            if (o) act.mutate({ id: o.id, a: 'start' });
+                            else toast.error(t('prod.panel.not_here', { code }));
+                        }} />
+                    </div>}
             </StartList>
         );
     }
@@ -194,9 +206,11 @@ function OrderCard({ asset }: { asset: number }) {
             <WorkPanel id="panel-order" tone={ORDER_TONE[o.status] ?? 'neutral'} state={t(`mes.status.${o.status}`)}
                 title={o.item || o.code} subtitle={[o.item && o.code, o.item_description].filter(Boolean).join(', ')}
                 actions={<div className="flex gap-3 max-sm:grid max-sm:w-full max-sm:auto-cols-fr max-sm:grid-flow-col">
-                    {allowedActions(o.status).filter((a) => a !== 'close' && a !== 'reopen').map((a) => (
+                    {allowedActions(o.status).filter((a) => a !== 'close' && a !== 'reopen' && a !== 'release').map((a) => (
                         <Button key={a} className={BIG} variant={a === MAIN_ACTION[o.status] ? 'default' : 'outline'}
-                            disabled={busy} onClick={() => act.mutate({ id: o.id, a })}>{t(`mes.action.${a}`)}</Button>
+                            disabled={busy} onClick={() => (a === 'pause'
+                                ? setAsk({ title: t('prod.order.pause'), confirm: t('mes.action.pause'), onConfirm: (reason) => act.mutate({ id: o.id, a, reason }) })
+                                : act.mutate({ id: o.id, a }))}>{t(`mes.action.${a}`)}</Button>
                     ))}
                 </div>}>
                 <PieceCount good={o.good_qty} quantity={o.quantity} uom={o.uom} progress={o.progress}>
@@ -207,14 +221,11 @@ function OrderCard({ asset }: { asset: number }) {
                 <div className="space-y-3 px-4 py-4 sm:px-5">
                     <h3 className="text-base font-semibold">{t('vx.panel.count_title')}</h3>
                     <Unanswered entry={pieces.waiting} />
-                    <CountButtons good={[1, 10]} scrap={[1, 5]} disabled={busy} onCount={(good, scrap) => pieces.enter(good, scrap, t('mes.panel.title'))} />
-                    <form className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 sm:flex sm:justify-end" onSubmit={(e) => { e.preventDefault(); if (Number(custom) > 0) pieces.enter(0, Number(custom), t('mes.panel.title')); }}>
-                        <Label htmlFor="panel-scrap" className="text-base max-sm:col-span-2 sm:self-center">{t('vx.panel.scrap_qty')}</Label>
-                        <Input id="panel-scrap" className="h-14 w-32 text-xl max-sm:h-14 max-sm:w-full max-sm:text-xl" inputMode="numeric" value={custom} onChange={(e) => setCustom(e.target.value)} />
-                        <Button type="submit" variant="outline" className="h-14 px-5 text-lg" disabled={busy || !(Number(custom) > 0)}>{t('vx.panel.record_scrap')}</Button>
-                    </form>
+                    <CountButtons good={[1, 10]} scrap={[1, 5]} disabled={busy} title={[o.code, o.item].filter(Boolean).join(', ')} uom={o.uom}
+                        onCount={(good, scrap, details) => pieces.enter(good, scrap, t('mes.panel.title'), undefined, details)} />
                 </div>
             </WorkPanel>
+            <ReasonDialog ask={ask} large onClose={() => setAsk(null)} />
             {fields}
         </>
     );
@@ -233,20 +244,26 @@ function StopsCard({ asset }: { asset: number }) {
     });
     const [justifying, setJustifying] = useState<DowntimeEvent | null>(null);
     const [all, setAll] = useState(false);
+    const [reporting, setReporting] = useState(false);
+    const { operate } = useProductionAccess('downtime');
     if (isLoading) return null;
-    if (stops.length === 0) return <ToneBadge tone="good" className="text-sm">{t('vx.panel.no_stops')}</ToneBadge>;
+    const report = operate && <Button variant="outline" size="lg" className="px-3" disabled={!online} onClick={() => setReporting(true)}>{t('prod.stop.record')}</Button>;
+    const dialog = <RecordStopDialog open={reporting} machine={asset} onClose={() => setReporting(false)} />;
+    if (stops.length === 0) {
+        return <div className="flex flex-wrap items-center justify-between gap-3"><ToneBadge tone="good" className="text-sm">{t('vx.panel.no_stops')}</ToneBadge>{report}{dialog}</div>;
+    }
     return (
         <section className="overflow-hidden rounded-lg border border-l-8 border-l-signal-warning bg-card" aria-labelledby="panel-stops">
             <div className="flex min-h-14 items-center justify-between gap-2 py-2 pl-4 pr-2">
                 <h2 id="panel-stops" className="text-xl font-semibold">{t('mes.panel.stops_to_justify', { count: stops.length })}</h2>
-                {stops.length > STOPS_SHOWN && (
+                <div className="flex flex-wrap justify-end gap-2">{report}{stops.length > STOPS_SHOWN && (
                     <Button variant="ghost" size="lg" className="px-3" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t('vx.panel.fewer_stops') : t('vx.panel.all_stops')}</Button>
-                )}
+                )}</div>
             </div>
             <ul className="divide-y border-t">
                 {(all ? stops : stops.slice(0, STOPS_SHOWN)).map((s) => (
                     <li key={s.id}>
-                        <button type="button" disabled={!online} onClick={() => setJustifying(s)}
+                        <button type="button" disabled={!online || !operate} onClick={() => setJustifying(s)}
                             className="flex min-h-14 w-full flex-wrap items-center gap-x-6 px-4 py-2 text-left text-lg hover:bg-accent focus-visible:-outline-offset-2 disabled:opacity-50">
                             <span className="font-medium">{fmtWhen(s.start_at)}</span>
                             <span className="text-muted-foreground">{formatDuration(s.seconds)}</span>
@@ -257,6 +274,7 @@ function StopsCard({ asset }: { asset: number }) {
                 ))}
             </ul>
             <JustifyDialog event={justifying} onClose={() => setJustifying(null)} />
+            {dialog}
         </section>
     );
 }

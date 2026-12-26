@@ -353,7 +353,7 @@ var Catalog = []Module{
 		Name: Name{It: "Ordini di produzione", En: "Production orders"},
 		Description: Name{It: "Ordini ISA-95 con stati, quantità buone e scarti dai contatori, pannello operatore, anagrafica articoli con GTIN ed etichette GS1, connettori ERP (REST, CSV, SAP).",
 			En: "ISA-95 orders with states, good and scrap quantities from the counters, operator panel, item master with GTIN and GS1 labels, ERP connectors (REST, CSV, SAP)."},
-		NavPaths:    []string{"/production-orders", "/operator-panel", "/articles", "/settings/integrations/erp"},
+		NavPaths:    []string{"/production-orders", "/production-report", "/operator-panel", "/articles", "/settings/integrations/erp", "/settings/modules/production"},
 		APIPrefixes: []string{"/api/production-orders", "/api/erp", "/api/articles", "/api/gs1"}},
 	{Key: Downtime, Pack: PackProduction, Requires: []string{OEE},
 		Name: Name{It: "Fermi macchina", En: "Downtime"},

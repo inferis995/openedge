@@ -26,7 +26,6 @@ import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
 import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/components/custom-fields/CustomListTools';
 import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
 import { useCustomList } from '@/components/custom-fields/useCustomList';
-import { cn } from '@/lib/utils';
 import { confirmAction } from '@/lib/confirm';
 import { Field, FieldGroup, Figure, MachineSelect, TagSelect } from '@/components/mes/common';
 import { Pareto } from '@/components/mes/Pareto';
@@ -35,6 +34,10 @@ import { tagsApi } from '@/api/tags';
 import { NativeSelect } from '@/components/ui/native-select';
 import ReasonTreeEditor from '@/components/mes/ReasonTreeEditor';
 import { fmtNum, fmtWhen } from '@/lib/mesFormat';
+import { ReasonDialog, type ReasonAsk } from '@/components/mes/ReasonDialog';
+import { RecordStopDialog, StopEditDialog, type StopEditMode } from '@/components/mes/StopDialogs';
+import { RowActions, type RowAction } from '@/components/table/RowActions';
+import { useProductionAccess } from '@/hooks/useProductionAccess';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { PageHeader } from '@/components/ui/page-header';
 import { daysAgoIso } from '@/lib/verticals';
@@ -74,7 +77,29 @@ function EventsTab() {
     const [onlyOpen, setOnlyOpen] = useState(false);
     const [search, setSearch] = useState('');
     const [justifying, setJustifying] = useState<DowntimeEvent | null>(null);
+    const [recording, setRecording] = useState(false);
+    const [editing, setEditing] = useState<{ stop: DowntimeEvent; mode: StopEditMode } | null>(null);
+    const [ask, setAsk] = useState<ReasonAsk | null>(null);
     const { isAdmin } = useAuthStore();
+    const { manage, operate } = useProductionAccess('downtime');
+    const qc = useQueryClient();
+    const takeAway = useMutation({
+        mutationFn: ({ id, reason }: { id: number; reason: string }) => mesApi.voidDowntime(id, reason),
+        onSuccess: () => { ['mes-downtime', 'mes-pareto', 'mes-reliability', 'mes-stop-changes'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] })); showApiSuccess(t('prod.stop.voided')); },
+        onError: (e) => showApiError(e, t('prod.stop.void_failed')),
+    });
+    const rowActions = (e: DowntimeEvent): RowAction[] => [
+        ...(operate ? [{ id: 'justify', label: t(e.reason_name ? 'prod.stop.change_reason' : 'mes.downtime.justify'), primary: !e.reason_name, onSelect: () => setJustifying(e) }] : []),
+        ...(manage ? [
+            { id: 'correct', label: t('prod.stop.correct'), onSelect: () => setEditing({ stop: e, mode: 'correct' as const }) },
+            { id: 'split', label: t('prod.stop.split'), onSelect: () => setEditing({ stop: e, mode: 'split' as const }) },
+        ] : []),
+        { id: 'history', label: t('prod.stop.history'), onSelect: () => setEditing({ stop: e, mode: 'history' as const }) },
+        ...(manage && e.end_at ? [{ id: 'void', label: t('prod.stop.void'), destructive: true, separatorBefore: true, onSelect: () => setAsk({
+            title: t('prod.stop.void_title'), description: t('prod.stop.void_hint'), confirm: t('prod.stop.void'), required: true, destructive: true,
+            onConfirm: (reason) => takeAway.mutate({ id: e.id, reason }),
+        }) }] : []),
+    ];
     // The stops' own fields: columns, filters and sort on the server.
     const custom = useCustomList('downtime_event');
     const list = useCursorList(['mes-downtime', machine, onlyOpen, custom.query],
@@ -103,6 +128,7 @@ function EventsTab() {
                 actions={<>
                     <CustomCsvButtons entity="downtime_event" query={custom.query} canImport={isAdmin()} onImported={() => void refetch()} />
                     <ColumnVisibilityMenu {...cols} />
+                    {operate && <Button onClick={() => setRecording(true)}><Plus size={16} /> {t('prod.stop.record')}</Button>}
                 </>} />
             <ActiveCustomFilters list={custom} />
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.downtime.load_failed')}>
@@ -135,7 +161,7 @@ function EventsTab() {
                                             {show('order') && <TableCell>{e.order_code || <None />}</TableCell>}
                                             {show('shift') && <TableCell>{e.shift_name || <None />}</TableCell>}
                                             {customShown.map((d) => <TableCell key={d.key}><CustomFieldValue def={d} value={e.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
-                                            <TableCell className="text-right"><Button size="sm" variant={e.reason_name ? 'ghost' : 'outline'} className={cn(e.reason_name && 'text-primary')} onClick={() => setJustifying(e)}>{e.reason_name ? t('common.edit') : t('mes.downtime.justify')}</Button></TableCell>
+                                            <TableCell><RowActions label={`${e.asset_name}, ${fmtWhen(e.start_at)}`} actions={rowActions(e)} /></TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
@@ -145,6 +171,9 @@ function EventsTab() {
                     </div>
                 )}
             </QueryState>
+            <RecordStopDialog open={recording} machine={machine} onClose={() => setRecording(false)} />
+            <StopEditDialog edit={editing} onClose={() => setEditing(null)} />
+            <ReasonDialog ask={ask} onClose={() => setAsk(null)} />
             <JustifyDialog event={justifying} onClose={() => setJustifying(null)} />
         </div>
     );
@@ -163,6 +192,10 @@ function ParetoTab() {
     const { data: rel } = useQuery({
         queryKey: ['mes-reliability', machine, days],
         queryFn: () => mesApi.reliability({ asset_id: machine || undefined, from }),
+    });
+    const { data: micro = [] } = useQuery({
+        queryKey: ['mes-micro-stops', machine, days],
+        queryFn: () => mesApi.microStops({ asset_id: machine || undefined, from }),
     });
     const label = (b: { key: string; label: string }) =>
         b.key === 'unjustified' || b.key === 'unjustified_stop' ? t('mes.downtime.to_justify')
@@ -195,6 +228,19 @@ function ParetoTab() {
                     {data && data.bars.length > 0 ? <div className={PANEL}><Pareto bars={data.bars} label={label} by={t(`mes.downtime.by.${groupBy}`)} /></div>
                         : <EmptyState className={EMPTY} icon={PauseCircle} title={t('vx.downtime.no_stops_period')} description={t('vx.downtime.empty_hint')} />}
                 </section>
+                {micro.length > 0 && (
+                    <section className="mt-6 space-y-3">
+                        <h2 className="flex items-center text-base font-semibold">{t('prod.micro.title')}<InfoTip className="-my-1">{t('prod.micro.help')}</InfoTip></h2>
+                        <div className={PANEL}>
+                            <Table>
+                                <TableHeader><TableRow><TableHead>{t('mes.machine')}</TableHead><TableHead className="text-right">{t('mes.downtime.stops')}</TableHead><TableHead className="text-right">{t('mes.downtime.duration')}</TableHead></TableRow></TableHeader>
+                                <TableBody>{micro.map((m) => (
+                                    <TableRow key={m.asset_id}><TableCell className="font-medium">{m.asset_name}</TableCell><TableCell className="text-right">{fmtNum(m.stops)}</TableCell><TableCell className="text-right">{formatDuration(m.seconds)}</TableCell></TableRow>
+                                ))}</TableBody>
+                            </Table>
+                        </div>
+                    </section>
+                )}
             </QueryState>
         </div>
     );
@@ -203,7 +249,7 @@ function ParetoTab() {
 function ReasonsTab() {
     const { t } = useTranslation();
     const qc = useQueryClient();
-    const { isAdmin } = useAuthStore();
+    const { manageAll: edits } = useProductionAccess('downtime');
     const { data, isLoading, error, refetch } = useQuery({ queryKey: ['mes-reasons'], queryFn: mesApi.reasons });
     const reasons = useMemo(() => data?.reasons ?? [], [data]);
     const rows = useMemo(() => flattenTree(reasonTree(reasons)), [reasons]);
@@ -234,18 +280,18 @@ function ReasonsTab() {
     return (
         <div className="space-y-3 pt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="flex items-center text-sm text-muted-foreground">{t('vx.reasons.help')}{isAdmin() && rows.length > 0 && <InfoTip className="-my-1">{t('vx.reasons.help_move')}</InfoTip>}</p>
-                {isAdmin() && rows.length > 0 && <Button onClick={() => setEdit({ category: 'unplanned', active: true, sort_order: nextSort() })}><Plus size={16} /> {t('mes.downtime.new_reason')}</Button>}
+                <p className="flex items-center text-sm text-muted-foreground">{t('vx.reasons.help')}{edits && rows.length > 0 && <InfoTip className="-my-1">{t('vx.reasons.help_move')}</InfoTip>}</p>
+                {edits && rows.length > 0 && <Button onClick={() => setEdit({ category: 'unplanned', active: true, sort_order: nextSort() })}><Plus size={16} /> {t('mes.downtime.new_reason')}</Button>}
             </div>
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.reasons.load_failed')}>
                 {rows.length === 0 ? (
                     <EmptyState className={EMPTY} icon={ListTree} title={t('vx.reasons.empty')} description={t('vx.reasons.empty_hint')}
-                        action={isAdmin() ? <div className="flex flex-wrap justify-center gap-2">
+                        action={edits ? <div className="flex flex-wrap justify-center gap-2">
                             <Button onClick={() => seed.mutate()} disabled={seed.isPending}>{t('mes.downtime.seed')}</Button>
                             <Button variant="outline" onClick={() => setEdit({ category: 'unplanned', active: true, sort_order: nextSort() })}><Plus size={16} /> {t('mes.downtime.new_reason')}</Button>
                         </div> : undefined} />
                 ) : (
-                    <ReasonTreeEditor reasons={reasons} canEdit={isAdmin()} busy={move.isPending}
+                    <ReasonTreeEditor reasons={reasons} canEdit={edits} busy={move.isPending}
                         onMove={(c) => move.mutate(c)}
                         onEdit={(r) => setEdit(r)}
                         onAddChild={(p) => setEdit({ parent_id: p.id, category: p.category, oee_loss: p.oee_loss, active: true, sort_order: nextSort(p.id), code: `${p.code}.` })}

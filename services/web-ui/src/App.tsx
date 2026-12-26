@@ -82,6 +82,7 @@ const CmmsPage = lazyPage(() => import('@/pages/CmmsPage'));
 const CmmsAssetsPage = lazyPage(() => import('@/pages/CmmsAssetsPage'));
 const CmmsPartsPage = lazyPage(() => import('@/pages/CmmsPartsPage'));
 const MobileWorkOrdersPage = lazyPage(() => import('@/pages/MobileWorkOrdersPage'));
+const ProductionReportPage = lazyPage(() => import('@/pages/ProductionReportPage'));
 const DowntimePage = lazyPage(() => import('@/pages/DowntimePage'));
 const SPCPage = lazyPage(() => import('@/pages/SPCPage'));
 const TraceabilityPage = lazyPage(() => import('@/pages/TraceabilityPage'));
@@ -308,6 +309,7 @@ function App() {
                     <Route path="/articles" element={<ArticlesPage />} />
                     <Route path="/scheduling" element={<SchedulingPage />} />
                     <Route path="/operator-panel" element={<OperatorPanelPage />} />
+                    <Route path="/production-report" element={<ProductionReportPage />} />
                     <Route path="/downtime" element={<DowntimePage />} />
                     <Route path="/spc" element={<SPCPage />} />
                     <Route path="/traceability" element={<TraceabilityPage />} />
