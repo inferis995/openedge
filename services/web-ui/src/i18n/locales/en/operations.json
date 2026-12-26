@@ -398,7 +398,7 @@
     "severity_info": "info",
     "no_active": "No active alarms",
     "no_active_desc": "The plant is running normally",
-    "ack": "Acknowledge",
+    "ack": "Ack",
     "no_history": "No events in the history",
     "no_history_filtered": "Try changing the search filters",
     "delete_title": "Delete this event?",

@@ -1451,6 +1451,7 @@ openedge orgs create "Cliente Srl"                        # solo global admin
 openedge sites create "Stabilimento" --org 1
 openedge areas create <site-id> "Reparto A"
 openedge gateways create --area 3 --name PLC1 --driver MODBUS_TCP --config '{"ip":"192.168.1.10","port":502}'
+#   --disabled lo crea spento: il driver parte solo quando lo si attiva
 openedge tags import <gateway-id> foglio.csv [--apply]
 # Edifici grandi: N apparecchiature da un modello di punti (docs/modules/ENGINEERING.md)
 openedge engineering preview --template uta-px --sheet istanze.xlsx      # anteprima

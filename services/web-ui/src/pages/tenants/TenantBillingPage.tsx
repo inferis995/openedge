@@ -169,18 +169,21 @@ export default function TenantBillingPage() {
     const [from, setFrom] = useState(first.from);
     const [to, setTo] = useState(first.to);
     const [status, setStatus] = useState<'all' | 'draft' | 'issued'>('all');
-    const [preview, setPreview] = useState<Statement[] | null>(null);
+    const [previewed, setPreviewed] = useState<{ of: string; rows: Statement[] } | null>(null);
     const [viewing, setViewing] = useState<Statement | null>(null);
     const list = useQuery({ queryKey: ['tb-statements', selectedOrgId, site, status], enabled: !!selectedOrgId,
         queryFn: () => tenantBillingApi.statements({ site_id: site || undefined, status: status === 'all' ? undefined : status }) });
     const refresh = () => qc.invalidateQueries({ queryKey: ['tb-statements'] });
     const period = { site_id: site, from, to, lang };
-    const doPreview = useMutation({ mutationFn: () => tenantBillingApi.preview(period), onSuccess: setPreview, onError: (e) => showApiError(e) });
+    // The figures belong to the site and the period they were asked for.
+    const asked = `${site} ${from} ${to}`;
+    const preview = previewed?.of === asked ? previewed.rows : null;
+    const doPreview = useMutation({ mutationFn: async () => ({ of: asked, rows: await tenantBillingApi.preview(period) }), onSuccess: setPreviewed, onError: (e) => showApiError(e) });
     const generate = useMutation({
         mutationFn: () => tenantBillingApi.generate(period),
         onSuccess: (r) => {
             refresh();
-            setPreview(null);
+            setPreviewed(null);
             showApiSuccess(t('tb.generated', { n: r.statements.length }) + (r.skipped_issued.length ? ` ${t('tb.skipped', { names: r.skipped_issued.join(', ') })}` : ''));
         },
         onError: (e) => showApiError(e),
@@ -236,6 +239,8 @@ export default function TenantBillingPage() {
     };
     if (!selectedOrgId) return <PickOrg title={t('tb.title')} />;
     const rows = list.data ?? [];
+    // Under a filter the statement that a note corrects may not be in the list.
+    const numberOf = (id: number) => [...rows, ...qc.getQueryData<Statement[]>(['tb-statements', selectedOrgId, site, 'all']) ?? []].find((r) => r.id === id)?.number;
     const ready = !!site && !!from && !!to;
     return (
         <div className="space-y-6">
@@ -270,7 +275,7 @@ export default function TenantBillingPage() {
                         <div className="max-sm:p-3">
                             <div className="flex items-center justify-between gap-4 px-4 py-2.5 max-sm:px-1">
                                 <h3 className="text-sm font-semibold">{t('tb.preview_title')}</h3>
-                                <Button size="sm" variant="ghost" onClick={() => setPreview(null)}>{t('common.close')}</Button>
+                                <Button size="sm" variant="ghost" onClick={() => setPreviewed(null)}>{t('common.close')}</Button>
                             </div>
                             {preview.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground max-sm:px-1">{t('tb.no_tenants_period')}</p> : (
                                 <Table>
@@ -319,7 +324,7 @@ export default function TenantBillingPage() {
                                             <TableCell>
                                                 <div>
                                                     {t(`tb.kind_${s.kind}`)} {s.number}
-                                                    {s.ref_id ? <span className="block text-xs text-muted-foreground">{t('tb.corrects', { ref: rows.find((r) => r.id === s.ref_id)?.number || s.ref_id })}</span> : null}
+                                                    {s.ref_id && numberOf(s.ref_id) ? <span className="block text-xs text-muted-foreground">{t('tb.corrects', { ref: numberOf(s.ref_id) })}</span> : null}
                                                 </div>
                                             </TableCell>
                                             <TableCell>{periodText(s)}</TableCell>

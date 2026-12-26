@@ -154,11 +154,11 @@ export default function SoePage() {
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
-                                                    <TableHead>{t('soe.burst')}</TableHead>
                                                     <TableHead>{t('soe.time')}</TableHead>
                                                     <TableHead className="text-right">{t('soe.delay')}</TableHead>
                                                     <TableHead>{t('soe.tag')}</TableHead>
                                                     <TableHead>{t('soe.event')}</TableHead>
+                                                    <TableHead>{t('soe.burst')}</TableHead>
                                                     <TableHead>{t('soe.time_source')}</TableHead>
                                                 </TableRow>
                                             </TableHeader>
@@ -168,9 +168,6 @@ export default function SoePage() {
                                                     return (
                                                         <TableRow key={`${e.kind}-${e.id}-${e.transition ?? ''}`}
                                                             className={cn(e.first_out && 'bg-muted/60', e.first_out && i > 0 && 'sm:border-t-2 sm:border-t-input')}>
-                                                            <TableCell className={cn('whitespace-nowrap', !e.first_out && 'text-muted-foreground')}>
-                                                                <span className="inline-flex items-center gap-2">{e.burst}{e.first_out && <Badge>{t('soe.first_out')}</Badge>}</span>
-                                                            </TableCell>
                                                             <TableCell className="whitespace-nowrap"><span><span className="text-muted-foreground">{day}</span> {time}</span></TableCell>
                                                             <TableCell className="whitespace-nowrap text-right">{e.first_out ? <span className="text-muted-foreground">–</span> : formatDelta(e.delta_us)}</TableCell>
                                                             <TableCell>
@@ -180,6 +177,9 @@ export default function SoePage() {
                                                                 </div>
                                                             </TableCell>
                                                             <TableCell className={e.first_out ? 'font-semibold' : undefined}><span><EventText e={e} /></span></TableCell>
+                                                            <TableCell className={cn('whitespace-nowrap', !e.first_out && 'text-muted-foreground')}>
+                                                                <span className="inline-flex items-center gap-2">{e.burst}{e.first_out && <Badge>{t('soe.first_out')}</Badge>}</span>
+                                                            </TableCell>
                                                             <TableCell>
                                                                 <span>{t(e.ts_source ? 'soe.device' : 'soe.received')}{e.protocol && <span className="text-muted-foreground">, {driverLabel(e.protocol)}</span>}</span>
                                                             </TableCell>

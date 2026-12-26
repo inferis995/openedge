@@ -255,12 +255,12 @@ export default function ShiftLogPage() {
             <Toolbar>
                 <SearchInput value={q} onValueChange={setQ} placeholder={t('shiftlog.search_hint')} />
                 <div className="flex items-center gap-2 max-sm:w-full">
-                    <Input type="date" aria-label={t('shiftlog.from')} value={from} onChange={(e) => setFrom(e.target.value)} className="min-w-0 flex-1 sm:w-40 sm:flex-none" />
+                    <Input type="date" aria-label={t('shiftlog.from')} value={from} onChange={(e) => setFrom(e.target.value)} className="min-w-0 flex-1 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0 sm:w-40 sm:flex-none" />
                     <span className="text-sm text-muted-foreground">{t('shiftlog.to').toLowerCase()}</span>
-                    <Input type="date" aria-label={t('shiftlog.to')} value={to} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 sm:w-40 sm:flex-none" />
+                    <Input type="date" aria-label={t('shiftlog.to')} value={to} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0 sm:w-40 sm:flex-none" />
                 </div>
                 <Select value={category} onValueChange={setCategory}>
-                    <SelectTrigger aria-label={t('shiftlog.category_label')} className="w-auto max-sm:min-w-0 max-sm:flex-1 sm:min-w-44"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label={t('shiftlog.category_label')} className="w-auto max-sm:min-w-0 max-sm:flex-[1.3] sm:min-w-44"><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value={ALL}>{t('shiftlog.all_categories')}</SelectItem>
                         {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{t(`shiftlog.category.${c}`)}</SelectItem>)}
