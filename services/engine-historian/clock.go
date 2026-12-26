@@ -28,18 +28,27 @@ type pace struct {
 }
 
 const (
-	paceSlack  = 2_000  // how much faster than ours a clock may have gone
-	paceSettle = 60_000 // a log that has gone as fast as ours for so long is over
+	// What a clock may gain on ours: a message can be late by some seconds,
+	// and the crystal of a cheap device goes wrong by seconds a day.
+	paceSlack = 5_000
+	paceDrift = 20 // one part in
+	// A log that has gone as fast as ours for so long is over.
+	paceSettle = 10_000
 )
 
-func (p *pace) next(arrived, taken int64) (isLog bool) {
+// next takes the next reading. goesOn says that it is later than the last one
+// there is of the tag, as in a log, where one from before that is of a clock
+// that lost its date.
+func (p *pace) next(arrived, taken int64, goesOn bool) (isLog bool) {
+	gone, passed := taken-p.taken, arrived-p.arrived
+	slack := paceSlack + passed/paceDrift
 	switch {
-	case taken < p.taken: // set back
-		*p = pace{arrived: arrived, taken: taken}
-	case (taken-p.taken)-(arrived-p.arrived) > paceSlack:
-		*p = pace{arrived: arrived, taken: taken, log: true}
-	case arrived-p.arrived >= paceSettle:
-		p.log = false
+	case p.arrived == 0 || gone < passed-slack: // the first one, or another date
+		*p = pace{arrived, taken, goesOn}
+	case gone > passed+slack:
+		*p = pace{arrived, taken, true}
+	case passed >= paceSettle:
+		*p = pace{arrived, taken, false}
 	}
 	return p.log
 }
@@ -107,20 +116,16 @@ func (s *HistorianService) wrongClock(t *TagInfo, said int64) {
 // fromALog says whether a reading from before what the history keeps is one of
 // a log, and not of a device whose clock is wrong.
 func (s *HistorianService) fromALog(tag int, arrived, taken int64) bool {
-	s.clocks.mu.Lock()
-	p := s.clocks.paces[tag]
-	s.clocks.mu.Unlock()
-	if p == nil {
-		// The first. A log goes on from the last reading there is; what is
-		// from before that is a clock that lost its date.
-		last := s.base.get(tag, s.cacheOrRedis())
-		p = &pace{arrived: arrived, taken: taken, log: last.known && taken > last.at}
-	}
+	last := s.base.get(tag, s.cacheOrRedis())
 	s.clocks.mu.Lock()
 	defer s.clocks.mu.Unlock()
 	if s.clocks.paces == nil {
 		s.clocks.paces = map[int]*pace{}
 	}
-	s.clocks.paces[tag] = p
-	return p.next(arrived, taken)
+	p := s.clocks.paces[tag]
+	if p == nil {
+		p = &pace{}
+		s.clocks.paces[tag] = p
+	}
+	return p.next(arrived, taken, last.known && taken > last.at)
 }
