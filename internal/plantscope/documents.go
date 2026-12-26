@@ -88,9 +88,9 @@ func (s *Scope) read(ctx context.Context, table string, ids []int64) (map[int]*r
 		if err = rows.Scan(&id, &raw); err != nil {
 			return fail(err)
 		}
-		doc, err := decode(raw.String)
-		if err != nil {
-			return fail(err)
+		doc, derr := decode(raw.String)
+		if derr != nil {
+			return fail(derr)
 		}
 		r := newRefs()
 		walker{}.collect(doc, "", r)
