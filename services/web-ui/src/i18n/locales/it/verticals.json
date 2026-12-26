@@ -194,6 +194,8 @@
         "last_24h": "ultime 24 ore",
         "water": {
             "no_leak": "Nessuna perdita",
+            "no_threshold": "Senza soglia",
+            "no_verdict": "Nessuna notte valutata",
             "delete_confirm": "Eliminare il distretto {{name}}? Il suo storico resta nei tag.",
             "mnf": "Portata minima notturna",
             "night_of": "notte del {{night}}",

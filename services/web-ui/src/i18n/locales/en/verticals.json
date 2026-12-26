@@ -194,6 +194,8 @@
         "last_24h": "last 24 hours",
         "water": {
             "no_leak": "No leak",
+            "no_threshold": "No threshold",
+            "no_verdict": "No night evaluated",
             "delete_confirm": "Delete district {{name}}? Its history stays in the tags.",
             "mnf": "Minimum night flow",
             "night_of": "night of {{night}}",

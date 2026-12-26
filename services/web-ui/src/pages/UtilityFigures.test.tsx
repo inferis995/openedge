@@ -30,9 +30,13 @@ beforeEach(async () => {
     useNavigationStore.setState({ selectedOrgId: 1 });
 });
 
+const district = (threshold: number | null) => vi.mocked(utilityApi.districts).mockResolvedValue([
+    { id: 1, name: 'Nord', inputs: [1], outputs: [2], night_start_min: 120, night_end_min: 240, mnf_threshold_m3h: threshold, alarm_event_id: null },
+] as never);
+
 describe('a water district', () => {
     beforeEach(() => {
-        vi.mocked(utilityApi.districts).mockResolvedValue([{ id: 1, name: 'Nord', inputs: [1], outputs: [2], night_start_min: 120, night_end_min: 240, mnf_threshold_m3h: null, alarm_event_id: null }] as never);
+        district(10);
         vi.mocked(utilityApi.nights).mockResolvedValue([]);
     });
 
@@ -51,6 +55,33 @@ describe('a water district', () => {
         expect(await screen.findByText(i18n.t('vx.water.night_short'))).toBeTruthy();
         expect(screen.getAllByText(i18n.t('vx.water.under'))).toHaveLength(1);
         expect(screen.getByText('7 intervalli su 8')).toBeTruthy();
+    });
+});
+
+describe('a water district is said to have no leak', () => {
+    beforeEach(() => {
+        vi.mocked(utilityApi.balance).mockResolvedValue(balance({}));
+    });
+
+    it.each([
+        ['after a night under its threshold', 10, [night({})], 'vx.water.no_leak'],
+        ['not before the first night', 10, [], 'vx.water.no_verdict'],
+        ['not after a night with hardly any data', 10, [night({ buckets: 3 })], 'vx.water.no_verdict'],
+    ])('%s', async (_, threshold, nights, badge) => {
+        district(threshold);
+        vi.mocked(utilityApi.nights).mockResolvedValue(nights);
+        show(<WaterPage />);
+        expect(await screen.findByText(i18n.t(badge))).toBeTruthy();
+        expect(screen.queryAllByText(i18n.t('vx.water.no_leak'))).toHaveLength(badge === 'vx.water.no_leak' ? 1 : 0);
+    });
+
+    it('not without a threshold', async () => {
+        district(null);
+        vi.mocked(utilityApi.nights).mockResolvedValue([night({})]);
+        show(<WaterPage />);
+        expect(await screen.findAllByText(i18n.t('vx.water.no_threshold'))).toHaveLength(2);
+        expect(screen.queryByText(i18n.t('vx.water.no_leak'))).toBeNull();
+        expect(screen.queryByText(i18n.t('vx.water.under'))).toBeNull();
     });
 });
 

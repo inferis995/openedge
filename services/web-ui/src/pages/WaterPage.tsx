@@ -23,12 +23,26 @@ import { PageHeader } from '@/components/ui/page-header';
 import TagMultiPicker from '@/components/reports/TagMultiPicker';
 import { KpiTile } from '@/components/verticals/kit';
 
-/** What a night says of the district; one known for less than half says nothing, and raises no alarm. */
-function NightState({ n }: { n: Night }) {
+/** A night known for less than half says nothing of the district, and raises no alarm. */
+const proves = (n: Night) => 2 * n.buckets >= n.buckets_expected;
+
+/** What a night says of the district, against its threshold. */
+function NightState({ n, threshold }: { n: Night; threshold: number | null }) {
     const { t } = useTranslation();
-    if (2 * n.buckets < n.buckets_expected) return <StatusBadge tone="neutral">{t('vx.water.night_short')}</StatusBadge>;
+    if (!proves(n)) return <StatusBadge tone="neutral">{t('vx.water.night_short')}</StatusBadge>;
     if (n.over_threshold) return <StatusBadge tone="critical">{t('utility.water.over')}</StatusBadge>;
+    if (threshold === null) return <StatusBadge tone="neutral">{t('vx.water.no_threshold')}</StatusBadge>;
     return <StatusBadge tone="good">{t('vx.water.under')}</StatusBadge>;
+}
+
+/** "No leak" is the verdict of a night: without one, or without a threshold, nobody looked. */
+function DistrictState({ d, last }: { d: District; last: Night | undefined }) {
+    const { t } = useTranslation();
+    if (d.alarm_event_id) return <StatusBadge tone="critical" pulse>{t('utility.water.leak_alarm')}</StatusBadge>;
+    if (last?.over_threshold && proves(last)) return <StatusBadge tone="critical">{t('utility.water.over')}</StatusBadge>;
+    if (d.mnf_threshold_m3h === null) return <StatusBadge tone="neutral">{t('vx.water.no_threshold')}</StatusBadge>;
+    if (!last || !proves(last)) return <StatusBadge tone="neutral">{t('vx.water.no_verdict')}</StatusBadge>;
+    return <StatusBadge tone="good">{t('vx.water.no_leak')}</StatusBadge>;
 }
 
 function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
@@ -62,7 +76,7 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
             <CardHeader className="pb-2">
                 <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                     {d.name}
-                    {d.alarm_event_id ? <StatusBadge tone="critical" pulse>{t('utility.water.leak_alarm')}</StatusBadge> : <StatusBadge tone="good">{t('vx.water.no_leak')}</StatusBadge>}
+                    {nights.isSuccess && <DistrictState d={d} last={last} />}
                     <span className="text-xs font-normal text-muted-foreground">
                         {t('utility.water.meters', { inputs: d.inputs.length, outputs: d.outputs.length })}
                         {' · '}{t('utility.water.night_window', { from: hh(d.night_start_min), to: hh(d.night_end_min) })}
@@ -123,7 +137,7 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
                                     </TableCell>
                                     <TableCell className="text-xs">{n.at ? new Date(n.at).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) : '—'}</TableCell>
                                     <TableCell className="text-right tabular-nums">{fmt(n.avg_m3h, 2)} m³/h</TableCell>
-                                    <TableCell><NightState n={n} /></TableCell>
+                                    <TableCell><NightState n={n} threshold={d.mnf_threshold_m3h} /></TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
