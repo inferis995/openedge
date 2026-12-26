@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
@@ -401,7 +402,8 @@ func (m *machineEvents) publishShifts(ctx context.Context) {
 			continue
 		}
 		var cur *ShiftInfo
-		if sh, start, end := shifts.ActiveAt(list, now); sh != nil {
+		loc := orgzone.Load(ctx, m.db, org).Location(0, time.Local)
+		if sh, start, end := shifts.ActiveAtIn(list, now, loc); sh != nil {
 			cur = &ShiftInfo{ID: sh.ID, Name: sh.Name, Start: start.UnixMilli(), End: end.UnixMilli()}
 		}
 		seen := map[string]bool{}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 )
@@ -88,6 +89,21 @@ func TestServiceZoneFallsBackToOrgAndSite(t *testing.T) {
 	}
 	if loc, _ := svc.Zone(ctx, 1, "", def); loc.String() != "America/New_York" {
 		t.Fatalf("site's zone: %v", loc)
+	}
+	// A schedule's first run is on that clock too.
+	tpl := mustTemplate(t, svc.Store, 1, 1)
+	tpl.Definition.Header = def.Header
+	if _, err := svc.Store.SaveTemplate(ctx, 1, tpl, "a"); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	sc, err := svc.Store.SaveSchedule(ctx, 1, &Schedule{TemplateID: tpl.ID, Name: "S", Cron: "0 6 * * *",
+		Period: PeriodSpec{Kind: PeriodDay, Offset: -1}, Enabled: true}, "a", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 3, 3, 11, 0, 0, 0, time.UTC); sc.NextRunAt == nil || !sc.NextRunAt.Equal(want) {
+		t.Errorf("six in New York is %v, the first run is at %v", want, sc.NextRunAt)
 	}
 	// Org 2 is not touched by org 1's zones.
 	def.Header.SiteID = 2

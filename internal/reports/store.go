@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
 // ErrNotFound is what every lookup answers for a row of another
@@ -637,7 +639,8 @@ func (st *Store) SaveSchedule(ctx context.Context, orgID int, s *Schedule, user 
 	if err != nil {
 		return nil, err
 	}
-	loc, err := settings.Zone(s.Timezone, tpl.Definition.Header.SiteID)
+	site := tpl.Definition.Header.SiteID
+	loc, err := settings.ZoneOr(s.Timezone, site, orgzone.Load(ctx, st.DB, orgID).Names(site)...)
 	if err != nil {
 		return nil, invalid("%v", err)
 	}

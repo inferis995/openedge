@@ -2,10 +2,13 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 )
@@ -59,10 +62,10 @@ func TestTheDashboardIsOnThePlantsClock(t *testing.T) {
 	d := historytest.New(t)
 	for _, q := range []string{
 		`UPDATE organizations SET timezone = 'Asia/Tokyo' WHERE id = 1`,
-		`CREATE TABLE users (id SERIAL PRIMARY KEY, username TEXT, org_id INT)`,
+		`CREATE TABLE users (id SERIAL PRIMARY KEY, username TEXT, full_name TEXT, org_id INT)`,
 		`INSERT INTO users (username, org_id) VALUES ('anna', 1), ('bruno', 1), ('carla', 2)`,
 		`CREATE TABLE shifts (id SERIAL PRIMARY KEY, name TEXT, start_time TIME, end_time TIME, weekdays INT[], active BOOLEAN DEFAULT true, org_id INT)`,
-		`CREATE TABLE shift_assignments (shift_id INT, user_id INT, valid_from DATE, valid_to DATE)`,
+		`CREATE TABLE shift_assignments (shift_id INT, user_id INT, valid_from DATE, valid_to DATE, id SERIAL)`,
 		`CREATE TABLE alarm_events (id SERIAL PRIMARY KEY, tag_id INT, severity TEXT, status TEXT, message TEXT, trigger_time TIMESTAMPTZ)`,
 	} {
 		d.Exec(q)
@@ -87,6 +90,13 @@ func TestTheDashboardIsOnThePlantsClock(t *testing.T) {
 	sh := h.currentShift(ctx, mine, zone)
 	if sh == nil || sh.Name != "Turno" || sh.TimeLeftMin < 58 || len(sh.Operators) != 1 || sh.Operators[0] != "anna" {
 		t.Errorf("shift: %+v", sh)
+	}
+	org := 1
+	c, w := oeeTestContext("", jwt.MapClaims{"user_id": float64(1), "role": "viewer", "org_id": float64(1)}, &org)
+	NewShiftsHandler(d.DB).Current(c)
+	var cur CurrentShift
+	if err := json.Unmarshal(w.Body.Bytes(), &cur); err != nil || cur.Shift == nil || cur.TimeLeftMin < 58 || len(cur.Operators) != 1 || cur.Operators[0].Username != "anna" {
+		t.Errorf("the shift of now: %s (%v)", w.Body, err)
 	}
 	days := h.alarms(ctx, mine, zone).Trend7d
 	if len(days) != 7 || days[6].Date != now.Format(time.DateOnly) {

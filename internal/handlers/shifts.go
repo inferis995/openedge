@@ -19,6 +19,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -42,7 +43,7 @@ type Shift struct {
 	EndTime   string `json:"end_time"`
 	Weekdays  []int  `json:"weekdays"`
 	Active    bool   `json:"active"`
-	// Wraps è true quando StartTime > EndTime (turno notte che attraversa
+	// Wraps è true quando StartTime >= EndTime (turno notte che attraversa
 	// la mezzanotte). Calcolato lato server e ritornato pronto per l'UI.
 	Wraps bool `json:"wraps"`
 	// Platform: a default shift of the installation (no organization). It
@@ -398,7 +399,8 @@ func (h *ShiftsHandler) DeleteAssignment(c *gin.Context) {
 // Current risponde alla domanda "che turno è adesso?". Cerca il primo
 // turno attivo il cui weekday include oggi e il cui orario contiene
 // l'ora attuale (gestendo il wraparound mezzanotte). Se trova match,
-// ritorna anche gli operatori designati per oggi.
+// ritorna anche gli operatori designati per il giorno in cui è iniziato.
+// L'orologio è quello dell'impianto, non del server.
 func (h *ShiftsHandler) Current(c *gin.Context) {
 	scope := shiftScope(c)
 	list, err := shifts.Load(c.Request.Context(), h.db, scope)
@@ -408,7 +410,8 @@ func (h *ShiftsHandler) Current(c *gin.Context) {
 	}
 	now := time.Now()
 	resp := CurrentShift{Operators: []ShiftAssignment{}}
-	sh, startedAt, endsAt := shifts.ActiveAt(list, now)
+	loc := orgzone.Load(c.Request.Context(), h.db, scope.OrgID).Location(0, time.Local)
+	sh, startedAt, endsAt := shifts.ActiveAtIn(list, now, loc)
 	if sh == nil {
 		c.JSON(http.StatusOK, resp)
 		return
@@ -429,10 +432,10 @@ func (h *ShiftsHandler) Current(c *gin.Context) {
 		FROM shift_assignments a
 		JOIN users u ON u.id = a.user_id
 		WHERE a.shift_id = $1
-		  AND a.valid_from <= CURRENT_DATE
-		  AND (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
+		  AND a.valid_from <= $4::date
+		  AND (a.valid_to IS NULL OR a.valid_to >= $4::date)
 		  AND ($2 OR u.org_id = $3)
-		ORDER BY u.username`, sh.ID, scope.All, scope.OrgID)
+		ORDER BY u.username`, sh.ID, scope.All, scope.OrgID, startedAt.Format(time.DateOnly))
 	if err == nil {
 		defer aRows.Close()
 		for aRows.Next() {
@@ -477,9 +480,9 @@ func minutesOfDay(t string) int {
 }
 
 // wrapsMidnight è true quando il turno attraversa la mezzanotte
-// (es. 22:00-06:00). Calcolato come start > end.
+// (es. 22:00-06:00), o dura un giorno intero (06:00-06:00).
 func wrapsMidnight(start, end string) bool {
-	return minutesOfDay(start) > minutesOfDay(end)
+	return minutesOfDay(start) >= minutesOfDay(end)
 }
 
 // contains è true se il valore appare nello slice. Lista weekdays è
