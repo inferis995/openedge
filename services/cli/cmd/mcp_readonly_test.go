@@ -73,6 +73,9 @@ func TestReadOnlyToolsWorkWithAReadOnlyToken(t *testing.T) {
 			args[name] = sampleArg(name, prop)
 		}
 		delete(args, "refresh") // has the controller asked again, which is an action
+		if tool == "get_forecast_suggestions" { // about a tag or a meter, not both
+			delete(args, "meter_id")
+		}
 		res := callTool(t, &mcpServer{client: api.New(core.URL, "token", 0)}, tool, args)
 		if calls[tool] == 0 {
 			t.Errorf("%s asked nothing, so nothing was tested: %s", tool, res.Content[0].Text)

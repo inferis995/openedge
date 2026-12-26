@@ -53,7 +53,7 @@ export function ReadingsTable({ pens, period, tz, onInstant }: ReadingsTableProp
     const shared = { pens: shown, period, tz, order, onInstant };
 
     return (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 in-data-panel:flex in-data-panel:h-full in-data-panel:flex-col in-data-panel:gap-3">
             <div className="flex flex-wrap items-center gap-2">
                 <Segmented label={t('historyTools.readings.what')} value={content} onValueChange={setContent} className="[&>button]:flex-none"
                     options={[{ value: 'readings', label: t('historyTools.readings.stored') }, { value: 'values', label: t('historyTools.readings.values') }]} />

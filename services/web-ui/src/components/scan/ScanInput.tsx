@@ -74,15 +74,15 @@ export function ScanInput({ onCode, placeholder, autoFocus = true, disabled, id,
     return (
         <div className={className}>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(value); }}>
-                <div className="relative flex-1">
+                <div className="relative min-w-0 flex-1">
                     <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
                     <Input ref={input} id={id} value={value} onChange={(e) => setValue(e.target.value)} autoFocus={autoFocus} disabled={disabled}
                         autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go"
-                        placeholder={placeholder ?? t('lab.scan.placeholder')} className="h-12 pl-10 text-base" aria-label={placeholder ?? t('lab.scan.placeholder')} />
+                        placeholder={placeholder ?? t('lab.scan.placeholder')} className="h-12 pl-10 text-base max-sm:h-12" aria-label={placeholder ?? t('lab.scan.placeholder')} />
                 </div>
-                <Button type="submit" className="h-12" disabled={disabled || !value.trim()}>{t('lab.scan.go')}</Button>
+                <Button type="submit" variant="outline" className="h-12 px-5 text-base" disabled={disabled || !value.trim()}>{t('lab.scan.go')}</Button>
                 {canScan && (
-                    <Button type="button" variant="outline" className="h-12" onClick={() => { setCamError(''); setCamera((c) => !c); }}
+                    <Button type="button" variant="outline" className="size-12 p-0" onClick={() => { setCamError(''); setCamera((c) => !c); }}
                         aria-pressed={camera} aria-label={t('lab.scan.camera')} title={t('lab.scan.camera')} disabled={disabled}>
                         {camera ? <X className="size-5" aria-hidden /> : <Camera className="size-5" aria-hidden />}
                     </Button>

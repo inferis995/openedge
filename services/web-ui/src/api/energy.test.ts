@@ -32,7 +32,7 @@ describe('energy helpers', () => {
         const s = sankeyOf(roots, 'Non misurato');
         expect(s.links).toEqual([
             { source: 'Generale', target: 'Linea', value: 70 },
-            { source: 'Generale', target: 'Non misurato, Generale', value: 30 },
+            { source: 'Generale', target: 'Non misurato (Generale)', value: 30 },
         ]);
         expect(s.nodes).toHaveLength(3);
     });

@@ -37,12 +37,12 @@ export function PenSettings({ pen, pens, series, tagLine, scale, range, shown, s
             <PopoverTrigger asChild>
                 <IconButton icon={Settings2} size="sm" label={t('trendPage.pen_settings', { name: pen.label })} className="max-sm:size-11 pointer-coarse:size-11" />
             </PopoverTrigger>
-            <PopoverContent align="end" className="max-h-[min(34rem,var(--radix-popover-content-available-height))] overflow-y-auto">
-                <div className="grid gap-4">
+            <PopoverContent align="end" className="max-h-[min(34rem,var(--radix-popover-content-available-height))] overflow-y-auto max-sm:w-[22rem] pointer-coarse:w-[22rem]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
                     <p className="break-words font-semibold">{pen.label}</p>
                     <div className="grid gap-1.5" role="radiogroup" aria-label={t('trendPage.color')}>
                         <span className="text-sm font-medium">{t('trendPage.color')}</span>
-                        <div className="flex gap-1.5">
+                        <div className="flex flex-wrap gap-1.5">
                             {series.slice(0, PEN_COLORS).map((_, i) => {
                                 const on = pen.slot % PEN_COLORS === i;
                                 return (

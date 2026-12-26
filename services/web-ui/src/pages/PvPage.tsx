@@ -1,116 +1,186 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, Sun, Trash2 } from '@/components/icons';
+import ReactECharts from 'echarts-for-react';
+import type { EChartsOption } from 'echarts';
+import { Plus, Sun, TriangleAlert } from '@/components/icons';
 import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { Segmented } from '@/components/ui/filters';
+import { Input } from '@/components/ui/input';
+import { MoreActions } from '@/components/ui/more-actions';
+import { NativeSelect } from '@/components/ui/native-select';
+import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
-import { cn } from '@/lib/utils';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-import { utilityApi, type Plant } from '@/api/utility';
+import { utilityApi, type Performance, type Plant, type PlantDay } from '@/api/utility';
+import { useKnownPlantZone } from '@/hooks/usePlantZone';
 import { coverageText, isPartial } from '@/lib/coverage';
 import { errorMessage, prVerdict } from '@/lib/waterForm';
 import { confirmAction } from '@/lib/confirm';
-import { PageHeader } from '@/components/ui/page-header';
+import { cn } from '@/lib/utils';
+import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
 import { TagSelect } from '@/components/mes/common';
-import { KpiTile } from '@/components/verticals/kit';
+import { FieldGroup } from '@/components/energy/common';
+import { dayText } from '@/components/energy/period';
+import { KpiGrid, KpiTile, PartNote, Section } from '@/components/verticals/kit';
 
-const TONE = { good: 'text-status-good', fair: 'text-status-warning', poor: 'text-status-critical', none: '' };
-const KPI_TONE = { good: 'good', fair: 'warning', poor: 'critical', none: undefined } as const;
-const DAYS: Record<string, number> = { '1d': 1, '7d': 7, '30d': 30 };
+const TONE = { good: '', fair: 'text-status-warning', poor: 'text-status-critical', none: 'text-muted-foreground' };
+const KPI_TONE = { good: undefined, fair: 'warning', poor: 'critical', none: undefined } as const;
+const DAYS = { '1d': 1, '7d': 7, '30d': 30 };
+type Span = keyof typeof DAYS;
 
-function PlantCard({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
+// More than the sun gave: a wrong unit or a wrong tag, not a good plant.
+const impossible = (pr: number | null | undefined) => (pr ?? 0) > 1.2;
+
+function DailyEnergy({ days, lang }: { days: PlantDay[]; lang: string }) {
+    const { t } = useTranslation();
+    const ct = useChartTheme();
+    const option = useMemo<EChartsOption>(() => {
+        const base = chartBase(ct);
+        const n = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 0 });
+        return {
+            ...base,
+            legend: { show: false },
+            tooltip: { ...base.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => (typeof v === 'number' ? `${n(v)} kWh` : '–') },
+            grid: { left: 4, right: 18, top: 12, bottom: 0, containLabel: true },
+            xAxis: themedAxis(ct, { type: 'category' as const, data: days.map((d) => dayText(d.day, lang)), axisTick: { show: false } }),
+            yAxis: themedAxis(ct, { type: 'value' as const, splitNumber: 4, axisLabel: { formatter: n } }),
+            series: [{ name: t('utility.pv.energy'), type: 'bar', barMaxWidth: 28, data: days.map((d) => d.energy_kwh), itemStyle: { color: ct.series[0] } }],
+        };
+    }, [days, lang, t, ct]);
+    return <div role="img" aria-label={t('utility.pv.daily')}><ReactECharts option={option} style={{ height: 220 }} notMerge /></div>;
+}
+
+function PlantSection({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
     const { t, i18n } = useTranslation();
+    const lang = i18n.language?.startsWith('en') ? 'en' : 'it';
     const qc = useQueryClient();
-    const [period, setPeriod] = useState('7d');
+    const [period, setPeriod] = useState<Span>('7d');
     const range = useMemo(() => {
         const to = new Date();
         return { from: new Date(to.getTime() - DAYS[period] * 24 * 3600_000).toISOString(), to: to.toISOString() };
     }, [period]);
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const perf = useQuery({ queryKey: ['pv-perf', p.id, range.from], queryFn: () => utilityApi.performance(p.id, range.from, range.to, tz) });
+    const tz = useKnownPlantZone();
+    const perf = useQuery({ queryKey: ['pv-perf', p.id, range.from, tz], queryFn: () => utilityApi.performance(p.id, range.from, range.to, tz), enabled: !!tz });
     const remove = useMutation({
         mutationFn: () => utilityApi.deletePlant(p.id),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['pv-plants'] }),
         onError: e => toast.error(errorMessage(e)),
     });
-    const n = (v: number | null | undefined, dec = 1) => (v === null || v === undefined ? '—' : v.toLocaleString(i18n.language, { maximumFractionDigits: dec }));
+    const n = (v: number | null | undefined, dec = 1) => (v === null || v === undefined ? '–' : v.toLocaleString(lang, { maximumFractionDigits: dec }));
+    const whole = (v: number | null | undefined) => n(v, (v ?? 0) >= 1000 ? 0 : 1);
+    // A figure with its unit, or the dash alone.
+    const figure = (text: string, unit: string) => ({ value: text, unit: text === '–' ? undefined : unit });
+    const ratio = (x?: Performance) => {
+        const v = x?.performance_ratio ?? 0;
+        const { tone, pct } = prVerdict(v, lang);
+        return { tone: impossible(v) ? 'none' as const : tone, text: v >= 10 ? n(100 * v, 0) : pct };
+    };
+    // No hour of sun, no availability to speak of: 0 % would read as a fault.
+    const available = (x?: Performance) => ((x?.sun_hours ?? 0) > 0 ? n(x?.availability_pct) : '–');
     const total = perf.data?.performance;
-    const pr = prVerdict(total?.performance_ratio, i18n.language);
-    const periodLabel = t(`utility.pv.period.${period}`);
+    const pr = ratio(total);
+    const days = perf.data?.days ?? [];
+    const none = <span className="text-muted-foreground">–</span>;
+    const cell = (text: string) => (text === '–' ? none : text);
+    // In a line of the phone's list: the figure with its unit, or nothing.
+    const part = (text: string, unit: string) => (text === '–' ? '' : `${text} ${unit}`);
     return (
-        <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                    {p.name}
-                    <span className="text-xs font-normal text-muted-foreground">{n(p.peak_power_kwp, 2)} kWp</span>
-                    <span className="ml-auto flex items-center gap-2">
-                        <Select value={period} onValueChange={setPeriod}>
-                            <SelectTrigger className="w-32" aria-label={t('vx.period')}><SelectValue /></SelectTrigger>
-                            <SelectContent>{Object.keys(DAYS).map(k => <SelectItem key={k} value={k}>{t(`utility.pv.period.${k}`)}</SelectItem>)}</SelectContent>
-                        </Select>
-                        {isAdmin && (
-                            <Button size="sm" variant="ghost" aria-label={t('utility.delete')} onClick={async () => {
-                                if (await confirmAction({ title: t('vx.pv.delete_confirm', { name: p.name }), destructive: true })) remove.mutate();
-                            }}><Trash2 className="size-4" /></Button>
-                        )}
-                    </span>
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <QueryState isLoading={perf.isLoading} error={perf.error} onRetry={() => void perf.refetch()} skeleton="cards">
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                        <KpiTile label={t('utility.pv.pr')} value={pr.pct} unit={pr.tone !== 'none' ? '%' : undefined} tone={KPI_TONE[pr.tone]} period={periodLabel} help={t('vx.pv.kpi.pr')} />
-                        <KpiTile label={t('utility.pv.energy')} value={n(total?.energy_kwh)} unit="kWh" period={periodLabel} help={t('vx.pv.kpi.energy')} />
-                        <KpiTile label={t('utility.pv.yield')} value={n(total?.specific_yield_kwh_kwp, 2)} unit="kWh/kWp" period={periodLabel} help={t('vx.pv.kpi.yield')} />
-                        <KpiTile label={t('utility.pv.irradiation')} value={n(total?.irradiation_kwh_m2, 2)} unit="kWh/m²" period={periodLabel} help={t('vx.pv.kpi.irradiation')} />
-                        <KpiTile label={t('utility.pv.availability')} value={n(total?.availability_pct)} unit="%" period={periodLabel} help={t('vx.pv.kpi.availability')} />
-                    </div>
-                    {isPartial(total?.coverage) && total.coverage > 0 && (
-                        <p className="mt-2 text-sm text-status-warning">{t('vx.pv.partial', { value: coverageText(total.coverage, i18n.language) })}</p>
+        <Section title={p.name} description={t('utility.pv.peak', { kwp: n(p.peak_power_kwp, 2) })}
+            actions={<>
+                <Segmented value={period} onValueChange={setPeriod} label={t('vx.period')} options={(Object.keys(DAYS) as Span[]).map((k) => ({ value: k, label: t(`utility.pv.period.${k}`) }))} />
+                {isAdmin && <MoreActions actions={[{
+                    id: 'delete', label: t('utility.delete'), destructive: true, onSelect: () => void (async () => {
+                        if (await confirmAction({ title: t('vx.pv.delete_confirm', { name: p.name }), destructive: true })) remove.mutate();
+                    })(),
+                }]} />}
+            </>}>
+            <QueryState isLoading={perf.isPending} error={perf.error} onRetry={() => void perf.refetch()} skeleton="cards">
+                {impossible(total?.performance_ratio) && (
+                    <Alert variant="warning"><TriangleAlert aria-hidden /><AlertDescription>{t('utility.pv.impossible')}</AlertDescription></Alert>
+                )}
+                <KpiGrid className="md:grid-cols-3 xl:grid-cols-5">
+                    <KpiTile label={t('utility.pv.pr')} {...figure(pr.text, '%')} tone={KPI_TONE[pr.tone]} help={t('vx.pv.kpi.pr')} className="max-md:col-span-2" />
+                    <KpiTile label={t('utility.pv.energy')} {...figure(whole(total?.energy_kwh), 'kWh')} help={t('vx.pv.kpi.energy')}
+                        period={isPartial(total?.energy_coverage) && <PartNote coverage={total.energy_coverage} />} />
+                    <KpiTile label={t('utility.pv.yield')} {...figure(n(total?.specific_yield_kwh_kwp, 2), 'kWh/kWp')} help={t('vx.pv.kpi.yield')} />
+                    <KpiTile label={t('utility.pv.irradiation')} {...figure(n(total?.irradiation_kwh_m2, 2), 'kWh/m²')} help={t('vx.pv.kpi.irradiation')}
+                        period={isPartial(total?.irradiation_coverage) && <PartNote coverage={total.irradiation_coverage} />} />
+                    <KpiTile label={t('utility.pv.availability')} {...figure(available(total), '%')} help={t('vx.pv.kpi.availability')} />
+                </KpiGrid>
+                {isPartial(total?.coverage) && total.coverage > 0 && (
+                    <p className="text-sm text-status-warning">{t('vx.pv.partial', { value: coverageText(total.coverage, lang) })}</p>
+                )}
+                <Card className="overflow-hidden">
+                    <CardHeader><CardTitle>{t('utility.pv.daily')}</CardTitle></CardHeader>
+                    {days.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground">{t('vx.pv.no_days')}</p> : (
+                        <>
+                            {days.length > 2 && <div className="px-4 pb-4"><DailyEnergy days={days} lang={lang} /></div>}
+                            <div className="border-t max-sm:hidden">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>{t('utility.pv.day')}</TableHead>
+                                            <TableHead className="text-right">{t('utility.pv.energy')} (kWh)</TableHead>
+                                            <TableHead className="text-right">{t('utility.pv.yield')} (kWh/kWp)</TableHead>
+                                            <TableHead className="text-right">{t('utility.pv.irradiation')} (kWh/m²)</TableHead>
+                                            <TableHead className="text-right">{t('utility.pv.pr')} (%)</TableHead>
+                                            <TableHead className="text-right">{t('utility.pv.availability')} (%)</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {[...days].reverse().map(d => {
+                                            const r = ratio(d);
+                                            return (
+                                                <TableRow key={d.day}>
+                                                    <TableCell className="whitespace-nowrap">{dayText(d.day, lang, { weekday: 'short', day: 'numeric', month: 'short' })}</TableCell>
+                                                    <TableCell className="text-right font-medium">{cell(whole(d.energy_kwh))}</TableCell>
+                                                    <TableCell className="text-right">{cell(n(d.specific_yield_kwh_kwp, 2))}</TableCell>
+                                                    <TableCell className="text-right">{cell(n(d.irradiation_kwh_m2, 2))}</TableCell>
+                                                    <TableCell className={cn('text-right font-medium', TONE[r.tone])}>{cell(r.text)}</TableCell>
+                                                    <TableCell className="text-right">{cell(available(d))}</TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                            <ul className="divide-y border-t sm:hidden">
+                                {[...days].reverse().map(d => {
+                                    const r = ratio(d);
+                                    return (
+                                        <li key={d.day} className="space-y-0.5 px-4 py-2.5 text-sm">
+                                            <div className="flex items-baseline justify-between gap-3">
+                                                <span className="font-medium">{dayText(d.day, lang, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                                                <span className="font-semibold">{cell(whole(d.energy_kwh))}{d.energy_kwh != null && <span className="font-normal text-muted-foreground"> kWh</span>}</span>
+                                            </div>
+                                            <div className="grid grid-cols-[auto_auto_auto] justify-between gap-x-3 text-muted-foreground">
+                                                <span>PR <span className={TONE[r.tone]}>{r.text}</span>{r.text !== '–' && ' %'}</span>
+                                                <span>{part(n(d.specific_yield_kwh_kwp, 2), 'kWh/kWp')}</span>
+                                                <span>{part(n(d.irradiation_kwh_m2, 2), 'kWh/m²')}</span>
+                                                {available(d) !== '–' && <span className="col-span-3">{t('utility.pv.availability')} {available(d)} %</span>}
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </>
                     )}
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('utility.pv.day')}</TableHead>
-                                    <TableHead className="text-right">{t('utility.pv.energy')} (kWh)</TableHead>
-                                    <TableHead className="text-right">{t('utility.pv.irradiation')} (kWh/m²)</TableHead>
-                                    <TableHead className="text-right">{t('utility.pv.yield')} (kWh/kWp)</TableHead>
-                                    <TableHead className="text-right">PR (%)</TableHead>
-                                    <TableHead className="text-right">{t('utility.pv.availability')} (%)</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {(perf.data?.days ?? []).length === 0 && (
-                                    <TableRow><TableCell colSpan={6} className="py-6 text-center text-sm text-muted-foreground">{t('vx.pv.no_days')}</TableCell></TableRow>
-                                )}
-                                {(perf.data?.days ?? []).map(d => (
-                                    <TableRow key={d.day}>
-                                        <TableCell>{d.day}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{n(d.energy_kwh)}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{n(d.irradiation_kwh_m2, 2)}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{n(d.specific_yield_kwh_kwp, 2)}</TableCell>
-                                        <TableCell className={cn('text-right font-medium tabular-nums', TONE[prVerdict(d.performance_ratio).tone])}>{prVerdict(d.performance_ratio, i18n.language).pct}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{n(d.availability_pct)}</TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </div>
-                </QueryState>
-            </CardContent>
-        </Card>
+                </Card>
+            </QueryState>
+        </Section>
     );
 }
+
+const emptyForm = { name: '', kwp: '', energy: '' as number | '', unit: 'kWh', power: '' as number | '', irradiance: '' as number | '' };
 
 /** PV plants: Performance Ratio, yields and availability; adding a plant last. */
 export default function PvPage() {
@@ -119,8 +189,8 @@ export default function PvPage() {
     const { selectedOrgId } = useNavigationStore();
     const isAdmin = useAuthStore().isAdmin();
     const [open, setOpen] = useState(false);
-    const [form, setForm] = useState<{ name: string; kwp: string; energy: number | ''; unit: string; power: number | ''; irradiance: number | '' }>(
-        { name: '', kwp: '', energy: '', unit: 'kWh', power: '', irradiance: '' });
+    const [tried, setTried] = useState(false);
+    const [form, setForm] = useState(emptyForm);
     const plants = useQuery({ queryKey: ['pv-plants', selectedOrgId], queryFn: utilityApi.plants, enabled: !!selectedOrgId });
     const create = useMutation({
         mutationFn: () => utilityApi.createPlant({
@@ -128,7 +198,8 @@ export default function PvPage() {
             energy_unit: form.unit, power_tag_id: form.power || null, irradiance_tag_id: form.irradiance || null,
         }),
         onSuccess: () => {
-            setForm({ name: '', kwp: '', energy: '', unit: 'kWh', power: '', irradiance: '' });
+            setForm(emptyForm);
+            setTried(false);
             setOpen(false);
             qc.invalidateQueries({ queryKey: ['pv-plants'] });
             toast.success(t('utility.pv.created'));
@@ -136,37 +207,56 @@ export default function PvPage() {
         onError: e => toast.error(errorMessage(e)),
     });
     if (!selectedOrgId) {
-        return <div className="p-6 text-sm text-muted-foreground">{t('utility.select_org')}</div>;
+        return (
+            <div className="space-y-6">
+                <PageHeader title={t('utility.pv.title')} description={t('utility.pv.subtitle')} />
+                <Card className="p-4 text-sm text-muted-foreground">{t('utility.select_org')}</Card>
+            </div>
+        );
     }
     const list = plants.data ?? [];
-    const newButton = isAdmin ? <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('utility.pv.new')}</Button> : undefined;
+    const noName = !form.name;
+    const noPeak = !Number(form.kwp);
+    const save = () => {
+        setTried(true);
+        if (!noName && !noPeak) create.mutate();
+    };
     return (
-        <div className="space-y-6">
-            <PageHeader title={t('utility.pv.title')} icon={Sun} description={t('utility.pv.subtitle')} actions={newButton} />
+        <div className="space-y-8">
+            <PageHeader title={t('utility.pv.title')} description={t('utility.pv.subtitle')}
+                actions={isAdmin && list.length > 0 && <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('utility.pv.new')}</Button>} />
             <QueryState isLoading={plants.isLoading} error={plants.error} onRetry={() => void plants.refetch()} skeleton="cards">
                 {list.length === 0 ? (
-                    <EmptyState icon={Sun} title={t('vx.pv.empty')} description={t('vx.pv.empty_hint')} action={newButton} />
-                ) : list.map(p => <PlantCard key={p.id} p={p} isAdmin={isAdmin} />)}
+                    <Card>
+                        <EmptyState icon={Sun} title={t('vx.pv.empty')} description={t('vx.pv.empty_hint')}
+                            action={isAdmin && <Button onClick={() => setOpen(true)}>{t('utility.pv.new')}</Button>} />
+                    </Card>
+                ) : list.map(p => <PlantSection key={p.id} p={p} isAdmin={isAdmin} />)}
             </QueryState>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="max-w-2xl">
                     <DialogHeader><DialogTitle>{t('utility.pv.new')}</DialogTitle></DialogHeader>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="grid gap-1 sm:col-span-2"><Label htmlFor="pv-name">{t('utility.pv.name')}</Label><Input id="pv-name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
-                        <div className="grid gap-1"><Label htmlFor="pv-kwp">{t('vx.pv.kwp')}</Label><Input id="pv-kwp" type="number" min={0} step="0.1" value={form.kwp} onChange={e => setForm({ ...form, kwp: e.target.value })} /></div>
-                        <div className="grid gap-1"><Label>{t('vx.pv.energy_tag')}</Label><TagSelect value={form.energy} onChange={v => setForm({ ...form, energy: v })} /></div>
-                        <div className="grid gap-1"><Label>{t('utility.pv.unit')}</Label>
-                            <Select value={form.unit} onValueChange={v => setForm({ ...form, unit: v })}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>{['Wh', 'kWh', 'MWh'].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
-                            </Select></div>
-                        <div className="grid gap-1"><Label>{t('vx.pv.power_tag')}</Label><TagSelect value={form.power} onChange={v => setForm({ ...form, power: v })} /></div>
-                        <div className="grid gap-1 sm:col-span-2"><Label>{t('vx.pv.irradiance_tag')}</Label><TagSelect value={form.irradiance} onChange={v => setForm({ ...form, irradiance: v })} />
-                            <p className="text-xs text-muted-foreground">{t('vx.pv.irradiance_hint')}</p></div>
-                    </div>
+                    <FieldGroup>
+                        <Field label={t('utility.pv.name')} htmlFor="pv-name" error={tried && noName && t('energy.settings.need_name')}>
+                            <Input id="pv-name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+                        </Field>
+                        <Field label={t('vx.pv.kwp')} htmlFor="pv-kwp" error={tried && noPeak && t('utility.pv.need_peak')}>
+                            <Input id="pv-kwp" type="number" min={0} step="0.1" className="sm:w-40" value={form.kwp} onChange={e => setForm({ ...form, kwp: e.target.value })} />
+                        </Field>
+                    </FieldGroup>
+                    <FieldGroup title={t('utility.pv.measures')}>
+                        <Field label={t('vx.pv.energy_tag')} htmlFor="pv-energy"><TagSelect id="pv-energy" value={form.energy} onChange={v => setForm({ ...form, energy: v })} /></Field>
+                        <Field label={t('utility.pv.unit')} htmlFor="pv-unit">
+                            <NativeSelect id="pv-unit" className="sm:w-40" value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })}>
+                                {['Wh', 'kWh', 'MWh'].map(u => <option key={u} value={u}>{u}</option>)}
+                            </NativeSelect>
+                        </Field>
+                        <Field label={t('vx.pv.irradiance_tag')} htmlFor="pv-irr" hint={t('vx.pv.irradiance_hint')}><TagSelect id="pv-irr" value={form.irradiance} onChange={v => setForm({ ...form, irradiance: v })} /></Field>
+                        <Field label={t('vx.pv.power_tag')} htmlFor="pv-power" optional><TagSelect id="pv-power" value={form.power} onChange={v => setForm({ ...form, power: v })} /></Field>
+                    </FieldGroup>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-                        <Button onClick={() => create.mutate()} disabled={!form.name || !Number(form.kwp) || create.isPending}>{t('utility.create')}</Button>
+                        <Button onClick={save} disabled={create.isPending}>{t('utility.create')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

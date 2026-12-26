@@ -1,9 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-    Plus, Trash2, Pencil, Monitor, LayoutTemplate, Factory, MapPin, Pin, PinOff,
-    ChevronRight, ChevronDown, FolderOpen, Folder,
-} from '@/components/icons';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronDown, ChevronRight, LayoutTemplate, Pencil, Pin, PinOff, Plus, Trash2 } from '@/components/icons';
 import { synopticsApi, Synoptic } from '@/api/synoptics';
 import { sitesApi } from '@/api/sites';
 import { areasApi } from '@/api/areas';
@@ -13,7 +10,9 @@ import { useNavigationStore } from '@/stores/useNavigationStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { NativeSelect } from '@/components/ui/native-select';
+import { RowActions } from '@/components/table/RowActions';
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
@@ -22,6 +21,8 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { SynopticWidgetView } from '@/components/synoptics/SynopticWidget';
+import { PLANT_BACKGROUND, plantScreen } from '@/components/synoptics/plantColors';
+import { currentWidget } from '@/components/synoptics/widgetCatalog';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
@@ -41,41 +42,51 @@ type NodeScope =
     | { kind: 'area'; siteId: number; areaId: number }
     | { kind: 'general' }; // synoptics with no site/area
 
-function TreeRow({ label, depth, active, count, icon, expandable, isExpanded, onToggle, onClick }: {
-    label: string; depth: number; active: boolean; count: number;
-    icon: React.ReactNode; expandable?: boolean; isExpanded?: boolean;
+function TreeRow({ label, depth = 0, active, count, expandable, isExpanded, onToggle, onClick }: {
+    label: string; depth?: number; active: boolean; count: number;
+    expandable?: boolean; isExpanded?: boolean;
     onToggle?: () => void; onClick: () => void;
 }) {
+    const { t } = useTranslation();
     return (
-        <div
-            onClick={onClick}
-            className={cn('flex items-center gap-1 py-1.5 pr-2 rounded-md cursor-pointer text-sm hover:bg-muted/60 transition-colors',
-                active && 'bg-primary/10 text-primary font-medium')}
-            style={{ paddingLeft: 8 + depth * 14 }}
-        >
+        <li className={cn('flex items-center border-l-2 text-sm', active ? 'border-primary bg-accent font-medium' : 'border-transparent hover:bg-accent/60')}
+            style={{ paddingLeft: depth * 16 }}>
             {expandable ? (
-                <button onClick={(e) => { e.stopPropagation(); onToggle?.(); }} className="p-0.5 -ml-1 text-muted-foreground hover:text-foreground">
+                <button type="button" onClick={onToggle} aria-expanded={isExpanded} aria-label={t('synopticsPage.toggle_areas', { name: label })}
+                    className="flex size-8 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground">
                     {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 </button>
-            ) : <span className="w-3.5" />}
-            {icon}
-            <span className="truncate flex-1">{label}</span>
-            {count > 0 && <span className="text-xs text-muted-foreground tabular-nums">{count}</span>}
-        </div>
+            ) : <span className="w-8 shrink-0" />}
+            <button type="button" onClick={onClick} aria-current={active || undefined} className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-3 text-left">
+                <span className="truncate flex-1">{label}</span>
+                {count > 0 && <span className="text-xs font-normal text-muted-foreground">{count}</span>}
+            </button>
+        </li>
     );
 }
 
-function SynopticThumb({ s, h = 130 }: { s: Synoptic; h?: number }) {
-    const w = h * (s.canvas_w / s.canvas_h);
-    const scale = Math.min(w / s.canvas_w, h / s.canvas_h);
+/** The drawing at the width of its tile, with sample values. */
+function SynopticThumb({ s }: { s: Synoptic }) {
+    const box = useRef<HTMLDivElement>(null);
+    const [scale, setScale] = useState(0);
+    useEffect(() => {
+        const el = box.current;
+        if (!el) return;
+        const measure = () => setScale(Math.min(el.clientWidth / s.canvas_w, el.clientHeight / s.canvas_h));
+        measure();
+        window.addEventListener('resize', measure);
+        return () => window.removeEventListener('resize', measure);
+    }, [s.canvas_w, s.canvas_h]);
     return (
-        <div className="relative overflow-hidden rounded-md border" style={{ width: w, height: h, background: s.background_color }}>
-            <div style={{ width: s.canvas_w, height: s.canvas_h, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-                {(s.layout || []).map(wdg => (
-                    <div key={wdg.id} className="absolute" style={{ left: wdg.x, top: wdg.y, width: wdg.w, height: wdg.h, transform: wdg.rotation ? `rotate(${wdg.rotation}deg)` : undefined }}>
-                        <SynopticWidgetView widget={wdg} />
-                    </div>
-                ))}
+        <div ref={box} aria-hidden inert className={cn('flex aspect-video w-full items-center justify-center overflow-hidden', plantScreen(s.background_color))} style={{ background: s.background_color }}>
+            <div className="relative shrink-0" style={{ width: s.canvas_w * scale, height: s.canvas_h * scale }}>
+                <div className="absolute left-0 top-0 origin-top-left" style={{ width: s.canvas_w, height: s.canvas_h, transform: `scale(${scale})` }}>
+                    {scale > 0 && (s.layout || []).map(currentWidget).map(wdg => (
+                        <div key={wdg.id} className="absolute" style={{ left: wdg.x, top: wdg.y, width: wdg.w, height: wdg.h, transform: wdg.rotation ? `rotate(${wdg.rotation}deg)` : undefined }}>
+                            <SynopticWidgetView widget={wdg} />
+                        </div>
+                    ))}
+                </div>
             </div>
         </div>
     );
@@ -170,7 +181,7 @@ const SynopticsPage = () => {
                 name: name.trim(), description,
                 site_id: formSiteId === 'none' ? null : Number(formSiteId),
                 area_id: formAreaId === 'none' ? null : Number(formAreaId),
-                background_color: '#0f172a', canvas_w: 1280, canvas_h: 720, layout: templateLayout(template),
+                background_color: PLANT_BACKGROUND, canvas_w: 1280, canvas_h: 720, layout: templateLayout(template),
             });
             setIsOpen(false);
             navigate(`/synoptics/${id}/edit`);
@@ -182,8 +193,7 @@ const SynopticsPage = () => {
         }
     };
 
-    const handleDelete = async (e: React.MouseEvent, id: number) => {
-        e.stopPropagation();
+    const handleDelete = async (id: number) => {
         // Buttons on other pages that open this one would lead nowhere: name
         // them before the user decides.
         const linking = items.filter(s => s.id !== id && (s.layout ?? []).some(w => w.config?.navigateSynopticId === id)).map(s => s.name);
@@ -213,6 +223,9 @@ const SynopticsPage = () => {
         return areas.find(a => a.id === scope.areaId)?.name || t('common.area');
     };
 
+    const placeOf = (s: Synoptic): string =>
+        [sites.find(x => x.id === s.site_id)?.name, areas.find(a => a.id === s.area_id)?.name].filter(Boolean).join(', ') || t('synopticsPage.general_long');
+
     return (
         <div className="space-y-4">
             <PageHeader
@@ -225,24 +238,31 @@ const SynopticsPage = () => {
                 </>}
             />
 
-            <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-4">
-                {/* Work tree */}
-                <Card className="h-fit">
-                    <CardContent className="p-2">
-                        <TreeRow label={t('synopticsPage.all')} depth={0} active={scope.kind === 'all'}
-                            count={items.length} icon={<LayoutTemplate size={16} className="text-muted-foreground" />}
-                            onClick={() => setScope({ kind: 'all' })} />
-
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[15rem_1fr] lg:gap-6">
+                {/* Where: a tree on a desk, a list to pick from on a phone. */}
+                <NativeSelect className="lg:hidden" aria-label={t('synopticsPage.where')} value={scopeKey(scope)}
+                    onChange={(e) => setScope(scopeFromKey(e.target.value, areas))}>
+                    <option value="all">{t('synopticsPage.all')}</option>
+                    {sites.map(site => (
+                        <optgroup key={site.id} label={site.name}>
+                            <option value={`site-${site.id}`}>{site.name}</option>
+                            {(areasBySite.get(site.id) || []).map(area => <option key={area.id} value={`area-${area.id}`}>{area.name}</option>)}
+                        </optgroup>
+                    ))}
+                    <option value="general">{t('synopticsPage.general_long')}</option>
+                </NativeSelect>
+                <nav aria-label={t('synopticsPage.where')} className="hidden h-fit rounded-md border bg-card py-1 lg:block">
+                    <ul>
+                        <TreeRow label={t('synopticsPage.all')} active={scope.kind === 'all'} count={items.length} onClick={() => setScope({ kind: 'all' })} />
                         {sites.map(site => {
                             const siteAreas = areasBySite.get(site.id) || [];
                             const key = `site-${site.id}`;
                             const isExp = expanded.has(key);
                             return (
-                                <div key={site.id}>
-                                    <TreeRow label={site.name} depth={0}
+                                <Fragment key={site.id}>
+                                    <TreeRow label={site.name}
                                         active={scope.kind === 'site' && scope.siteId === site.id}
                                         count={countFor({ kind: 'site', siteId: site.id })}
-                                        icon={<Factory size={16} className="text-muted-foreground" />}
                                         expandable={siteAreas.length > 0} isExpanded={isExp}
                                         onToggle={() => toggle(key)}
                                         onClick={() => setScope({ kind: 'site', siteId: site.id })} />
@@ -250,32 +270,20 @@ const SynopticsPage = () => {
                                         <TreeRow key={area.id} label={area.name} depth={1}
                                             active={scope.kind === 'area' && scope.areaId === area.id}
                                             count={countFor({ kind: 'area', siteId: site.id, areaId: area.id })}
-                                            icon={<MapPin size={16} className="text-muted-foreground" />}
                                             onClick={() => setScope({ kind: 'area', siteId: site.id, areaId: area.id })} />
                                     ))}
-                                </div>
+                                </Fragment>
                             );
                         })}
+                        <TreeRow label={t('synopticsPage.general')} active={scope.kind === 'general'} count={countFor({ kind: 'general' })} onClick={() => setScope({ kind: 'general' })} />
+                    </ul>
+                </nav>
 
-                        <TreeRow label={t('synopticsPage.general')} depth={0} active={scope.kind === 'general'}
-                            count={countFor({ kind: 'general' })}
-                            icon={<Folder size={16} className="text-muted-foreground" />}
-                            onClick={() => setScope({ kind: 'general' })} />
-                    </CardContent>
-                </Card>
-
-                {/* Content: synoptic pages under the selected node */}
-                <div className="space-y-3">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground px-1">
-                        <FolderOpen size={16} />
-                        <span className="font-medium text-foreground">{scopeTitle()}</span>
-                        <span>· {t('synopticsPage.page_count', { count: visibleItems.length })}</span>
-                        {isAdmin() && (
-                            <Button variant="ghost" size="sm" className="ml-auto sm:h-7" onClick={openCreate}>
-                                <Plus size={16} /> {t('synopticsPage.add_here')}
-                            </Button>
-                        )}
-                    </div>
+                <section className="space-y-3">
+                    <h2 className="flex items-baseline gap-2 text-lg font-semibold max-lg:sr-only">
+                        {scopeTitle()}
+                        <span className="text-sm font-normal text-muted-foreground">{t('synopticsPage.page_count', { count: visibleItems.length })}</span>
+                    </h2>
 
                     {visibleItems.length === 0 ? (
                         <Card>
@@ -287,41 +295,37 @@ const SynopticsPage = () => {
                                 ) : undefined} />
                         </Card>
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                            {visibleItems.map(s => (
-                                <Card key={s.id} className="overflow-hidden hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate(`/synoptics/${s.id}`)}>
-                                    <div className="flex items-center justify-center bg-muted/30 p-2">
+                        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                            {visibleItems.map(s => {
+                                const pinned = pinnedIds.includes(s.id);
+                                return (
+                                    <li key={s.id} className="relative flex flex-col overflow-hidden rounded-md border bg-card transition-colors focus-within:border-primary hover:border-primary">
                                         <SynopticThumb s={s} />
-                                    </div>
-                                    <CardContent className="p-3 flex items-center justify-between gap-2">
-                                        <div className="min-w-0">
-                                            <p className="font-semibold truncate">{s.name}</p>
-                                            <p className="text-xs text-muted-foreground truncate">{s.description || t('synopticsPage.widget_count', { count: (s.layout || []).length })}</p>
+                                        <div className="flex items-start gap-1 border-t p-3 pr-2">
+                                            <div className="min-w-0 flex-1">
+                                                {/* The whole tile opens the drawing; the menu stays above the link. */}
+                                                <Link to={`/synoptics/${s.id}`} className="font-semibold after:absolute after:inset-0">{s.name}</Link>
+                                                <p className="truncate text-sm text-muted-foreground">{s.description || placeOf(s)}</p>
+                                            </div>
+                                            <div className="relative z-10 flex shrink-0 items-center">
+                                                <Button variant="ghost" size="icon" aria-pressed={pinned} aria-label={t(pinned ? 'synopticEditor.unpin' : 'synopticEditor.pin')}
+                                                    title={t(pinned ? 'synopticEditor.unpin' : 'synopticEditor.pin')} onClick={() => togglePin(s.id)}>
+                                                    {pinned ? <PinOff size={16} className="text-primary" /> : <Pin size={16} />}
+                                                </Button>
+                                                {isAdmin() && (
+                                                    <RowActions label={s.name} actions={[
+                                                        { id: 'edit', label: t('common.edit'), icon: Pencil, onSelect: () => navigate(`/synoptics/${s.id}/edit`) },
+                                                        { id: 'delete', label: t('common.delete'), icon: Trash2, destructive: true, onSelect: () => void handleDelete(s.id) },
+                                                    ]} />
+                                                )}
+                                            </div>
                                         </div>
-                                        <div className="flex items-center gap-1 shrink-0">
-                                            <Button variant="ghost" size="icon" className="h-10 sm:h-8 w-10 sm:w-8" title={t(pinnedIds.includes(s.id) ? 'synopticEditor.unpin' : 'synopticEditor.pin')} onClick={(e) => { e.stopPropagation(); togglePin(s.id); }}>
-                                                {pinnedIds.includes(s.id) ? <PinOff size={16} className="text-primary" /> : <Pin size={16} />}
-                                            </Button>
-                                            <Button variant="ghost" size="icon" className="h-10 sm:h-8 w-10 sm:w-8" title={t('synopticsPage.view')} onClick={(e) => { e.stopPropagation(); navigate(`/synoptics/${s.id}`); }}>
-                                                <Monitor size={16} />
-                                            </Button>
-                                            {isAdmin() && (
-                                                <>
-                                                    <Button variant="ghost" size="icon" className="h-10 sm:h-8 w-10 sm:w-8" title={t('common.edit')} onClick={(e) => { e.stopPropagation(); navigate(`/synoptics/${s.id}/edit`); }}>
-                                                        <Pencil size={16} />
-                                                    </Button>
-                                                    <Button variant="ghost" size="icon" className="h-10 sm:h-8 w-10 sm:w-8 text-destructive hover:text-destructive hover:bg-destructive/10" title={t('common.delete')} onClick={(e) => handleDelete(e, s.id)}>
-                                                        <Trash2 size={16} />
-                                                    </Button>
-                                                </>
-                                            )}
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            ))}
-                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
                     )}
-                </div>
+                </section>
             </div>
 
             {/* Create dialog */}
@@ -337,22 +341,24 @@ const SynopticsPage = () => {
                             <Label htmlFor="syn-desc">{t('synopticsPage.description')}</Label>
                             <Input id="syn-desc" value={description} onChange={e => setDescription(e.target.value)} placeholder={t('synopticsPage.optional')} />
                         </div>
-                        <div className="grid gap-2">
-                            <Label className="text-xs">{t('synopticTemplates.pick')}</Label>
-                            <div className="grid grid-cols-2 gap-2">
+                        <fieldset className="grid gap-2">
+                            <legend className="mb-2 text-sm font-medium">{t('synopticTemplates.pick')}</legend>
+                            <div className="divide-y rounded-sm border">
                                 {SYNOPTIC_TEMPLATES.map((id) => (
-                                    <button key={id} type="button" onClick={() => setTemplate(id)}
-                                        className={`rounded-md border p-2.5 text-left text-xs transition-colors ${template === id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}>
-                                        <p className="font-medium text-sm">{t(`synopticTemplates.${id}`)}</p>
-                                        <p className="text-muted-foreground">{t(`synopticTemplates.${id}_desc`)}</p>
-                                    </button>
+                                    <label key={id} className={cn('flex cursor-pointer items-start gap-3 px-3 py-2', template === id ? 'bg-accent' : 'hover:bg-accent/60')}>
+                                        <input type="radio" name="syn-template" className="mt-1" checked={template === id} onChange={() => setTemplate(id)} />
+                                        <span>
+                                            <span className="block font-medium">{t(`synopticTemplates.${id}`)}</span>
+                                            <span className="block text-sm text-muted-foreground">{t(`synopticTemplates.${id}_desc`)}</span>
+                                        </span>
+                                    </label>
                                 ))}
                             </div>
-                            {template !== 'blank' && <p className="text-xs text-muted-foreground">{t('synopticTemplates.after')}</p>}
-                        </div>
+                            {template !== 'blank' && <p className="text-sm text-muted-foreground">{t('synopticTemplates.after')}</p>}
+                        </fieldset>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="grid gap-2">
-                                <Label className="text-xs">{t('common.site')}</Label>
+                                <Label>{t('common.site')}</Label>
                                 <Select value={formSiteId} onValueChange={(v) => { setFormSiteId(v); setFormAreaId('none'); }}>
                                     <SelectTrigger><SelectValue placeholder={t('common.site')} /></SelectTrigger>
                                     <SelectContent>
@@ -362,7 +368,7 @@ const SynopticsPage = () => {
                                 </Select>
                             </div>
                             <div className="grid gap-2">
-                                <Label className="text-xs">{t('synopticsPage.line_area')}</Label>
+                                <Label>{t('synopticsPage.line_area')}</Label>
                                 <Select value={formAreaId} onValueChange={setFormAreaId} disabled={formSiteId === 'none'}>
                                     <SelectTrigger><SelectValue placeholder={t('common.area')} /></SelectTrigger>
                                     <SelectContent>
@@ -373,12 +379,27 @@ const SynopticsPage = () => {
                             </div>
                         </div>
                     </div>
-                    <DialogFooter><Button onClick={handleCreate} disabled={creating || !name.trim()}>{t('synopticsPage.create_open')}</Button></DialogFooter>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsOpen(false)}>{t('common.cancel')}</Button>
+                        <Button onClick={handleCreate} disabled={creating || !name.trim()}>{t('synopticsPage.create_open')}</Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </div>
     );
 };
+
+const scopeKey = (s: NodeScope): string => s.kind === 'site' ? `site-${s.siteId}` : s.kind === 'area' ? `area-${s.areaId}` : s.kind;
+
+function scopeFromKey(key: string, areas: Area[]): NodeScope {
+    const [kind, id] = key.split('-');
+    if (kind === 'site') return { kind, siteId: Number(id) };
+    if (kind === 'area') {
+        const area = areas.find(a => a.id === Number(id));
+        if (area) return { kind, siteId: area.site_id, areaId: area.id };
+    }
+    return key === 'general' ? { kind: 'general' } : { kind: 'all' };
+}
 
 // Whether a synoptic belongs to the given tree node scope.
 function matchesScope(s: Synoptic, scope: NodeScope): boolean {

@@ -217,13 +217,13 @@ func TestPayload(t *testing.T) {
 	at := time.Date(2026, 1, 15, 10, 30, 0, 0, time.UTC)
 	p := NewPayload(&Alert{AlarmID: 42, TagAlias: "reactor_temp", Severity: "critical", Status: "ACTIVE",
 		Value: 102.3, Threshold: 95, Description: "Temperature exceeded limit", OccurredAt: at})
-	if p.Title != "CRITICAL · reactor_temp" || p.URL != "/alarms/42" || p.Tag != "alarm-42" || p.AlarmID != 42 {
+	if p.Title != "CRITICAL: reactor_temp" || p.URL != "/alarms/42" || p.Tag != "alarm-42" || p.AlarmID != 42 {
 		t.Fatalf("%+v", p)
 	}
 	if p.Body != "Temperature exceeded limit (102.3 / 95)" || p.TS != at.UnixMilli() {
 		t.Fatalf("body %q ts %d", p.Body, p.TS)
 	}
-	if NewPayload(&Alert{AlarmID: 42, TagAlias: "x", Status: "CLEARED"}).Title != "OK · x" {
+	if NewPayload(&Alert{AlarmID: 42, TagAlias: "x", Status: "CLEARED"}).Title != "OK: x" {
 		t.Error("a cleared alarm says OK")
 	}
 	sys := NewPayload(&Alert{TagAlias: "sistema/gateway/3", Severity: "critical", Status: "ACTIVE"})

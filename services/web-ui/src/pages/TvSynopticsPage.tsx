@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Tv } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
+import { ChevronLeft, ChevronRight, Tv } from '@/components/icons';
 
 import PinnedSynopticCard from '@/components/synoptics/PinnedSynopticCard';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { WallScreen } from '@/components/WallScreen';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 
-// TV mode for pinned synoptics: full-screen dark page rotating through the
-// pinned pages every 15 s. Same pattern as the OEE kiosk (/tv/oee).
+// The pinned synoptics on a wall screen, one after the other every 15 s. Same
+// pattern as the OEE screen (/tv/oee).
 const ROTATE_MS = 15_000;
 
 export default function TvSynopticsPage() {
     const { t } = useTranslation();
     const { pins } = usePinnedSynoptics();
     const [idx, setIdx] = useState(0);
+    const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+    const [box, setBox] = useState<HTMLDivElement | null>(null);
 
     useEffect(() => {
         if (pins.length <= 1) return;
@@ -21,69 +26,49 @@ export default function TvSynopticsPage() {
         return () => clearInterval(id);
     }, [pins.length]);
 
+    // The drawing takes all the room there is, also after the window changes.
+    useEffect(() => {
+        if (!box) return;
+        const measure = () => setRoom({ w: box.clientWidth, h: box.clientHeight });
+        measure();
+        window.addEventListener('resize', measure);
+        return () => window.removeEventListener('resize', measure);
+    }, [box]);
+
     const safeIdx = pins.length === 0 ? 0 : idx % pins.length;
-
-    if (pins.length === 0) {
-        return (
-            <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-black text-white">
-                <Tv size={40} className="text-slate-500" />
-                <p className="text-lg text-slate-300">{t('tvSynoptics.empty')}</p>
-                <Link to="/synoptics" className="text-sm underline text-slate-400">{t('tvSynoptics.go_pin')}</Link>
-            </div>
-        );
-    }
-
-    const current = pins[safeIdx];
+    const step = (d: number) => setIdx((safeIdx + d + pins.length) % pins.length);
 
     return (
-        <div className="min-h-screen bg-black text-white flex flex-col">
-            <div className="flex items-center justify-between px-4 py-2 text-slate-400">
-                <Link to="/" className="flex items-center gap-1 text-xs hover:text-white">
-                    <ArrowLeft size={16} /> {t('tvSynoptics.exit')}
-                </Link>
-                <span className="text-xs tabular-nums">{safeIdx + 1} / {pins.length}</span>
-            </div>
-            <div className="flex-1 flex items-center justify-center px-4 pb-4 min-h-0">
-                <PinnedSynopticCard
-                    key={current}
-                    synopticId={current}
-                    height={Math.max(300, window.innerHeight - 120)}
-                    maxWidth={Math.max(280, window.innerWidth - 32)}
-                    showTitle={false}
-                    fitContent
-                />
-            </div>
-            {pins.length > 1 && (
-                <div className="flex items-center justify-center gap-4 pb-4">
-                    <button
-                        type="button"
-                        className="p-2 rounded-full border border-slate-700 hover:bg-slate-800"
-                        onClick={() => setIdx((safeIdx - 1 + pins.length) % pins.length)}
-                        aria-label="prev"
-                    >
-                        <ChevronLeft size={18} />
-                    </button>
-                    <div className="flex gap-1.5">
-                        {pins.map((p, i) => (
-                            <button
-                                key={p}
-                                type="button"
-                                aria-label={`page ${i + 1}`}
-                                onClick={() => setIdx(i)}
-                                className={`w-2 h-2 rounded-full ${i === idx ? 'bg-white' : 'bg-slate-600'}`}
-                            />
-                        ))}
-                    </div>
-                    <button
-                        type="button"
-                        className="p-2 rounded-full border border-slate-700 hover:bg-slate-800"
-                        onClick={() => setIdx((safeIdx + 1) % pins.length)}
-                        aria-label="next"
-                    >
-                        <ChevronRight size={18} />
-                    </button>
+        <WallScreen title={t('nav.synoptics')} night exitTo="/"
+            aside={pins.length > 1 && (
+                <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon" onClick={() => step(-1)} aria-label={t('common.previous')}><ChevronLeft size={20} /></Button>
+                    {pins.length <= 8 ? pins.map((id, i) => (
+                        <Button key={id} variant={i === safeIdx ? 'secondary' : 'ghost'} size="icon" onClick={() => setIdx(i)}
+                            aria-label={t('tvSynoptics.page', { n: i + 1 })} aria-current={i === safeIdx || undefined}>{i + 1}</Button>
+                    )) : <span className="min-w-12 text-center text-muted-foreground">{safeIdx + 1} / {pins.length}</span>}
+                    <Button variant="ghost" size="icon" onClick={() => step(1)} aria-label={t('common.next')}><ChevronRight size={20} /></Button>
+                </div>
+            )}>
+            {pins.length === 0 ? (
+                <div className="m-auto">
+                    <EmptyState icon={Tv} title={t('tvSynoptics.empty')} description={t('tvSynoptics.empty_desc')}
+                        action={<Button asChild><Link to="/synoptics">{t('tvSynoptics.go_pin')}</Link></Button>} />
+                </div>
+            ) : (
+                <div ref={setBox} className="flex min-h-[60vh] flex-1 items-center justify-center overflow-hidden">
+                    {room && (
+                        <PinnedSynopticCard
+                            key={pins[safeIdx]}
+                            synopticId={pins[safeIdx]}
+                            height={Math.max(300, room.h)}
+                            maxWidth={Math.max(280, room.w)}
+                            showTitle={false}
+                            fitContent
+                        />
+                    )}
                 </div>
             )}
-        </div>
+        </WallScreen>
     );
 }

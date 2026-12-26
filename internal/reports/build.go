@@ -176,8 +176,8 @@ func (d *Document) generated(layout string) string {
 
 // AggregateLabel is the column heading of an aggregate.
 func AggregateLabel(agg, lang string) string {
-	it := map[string]string{AggAvg: "Media", AggMin: "Min", AggMax: "Max", AggLast: "Ultimo", AggSum: "Somma", AggCount: "Campioni", AggDelta: "Consumo", AggIntegral: "Integrale (·h)"}
-	en := map[string]string{AggAvg: "Average", AggMin: "Min", AggMax: "Max", AggLast: "Last", AggSum: "Sum", AggCount: "Samples", AggDelta: "Consumption", AggIntegral: "Integral (·h)"}
+	it := map[string]string{AggAvg: "Media", AggMin: "Min", AggMax: "Max", AggLast: "Ultimo", AggSum: "Somma", AggCount: "Letture", AggDelta: "Consumo", AggIntegral: "Integrale (·h)"}
+	en := map[string]string{AggAvg: "Average", AggMin: "Min", AggMax: "Max", AggLast: "Last", AggSum: "Sum", AggCount: "Readings", AggDelta: "Consumption", AggIntegral: "Integral (·h)"}
 	if lang == "en" {
 		if s, ok := en[agg]; ok {
 			return s
@@ -196,7 +196,7 @@ func unitOf(agg, unit string) string { return history.Function(agg).Unit(unit) }
 // separators: 1.234,56 in Italian, 1,234.56 in English.
 func FormatNumber(v float64, decimals int, lang string) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return "—"
+		return "–"
 	}
 	s := strconv.FormatFloat(math.Abs(v), 'f', decimals, 64)
 	intPart, frac := s, ""
@@ -450,7 +450,7 @@ func (b *builder) tagDecimals(id int, sec *int) int {
 func (b *builder) value(id int, agg, band string, dec int) Cell {
 	v, ok := b.figure(id, bandKey(band), 0).Of(agg)
 	if !ok {
-		return Cell{Text: "—"}
+		return Cell{Text: "–"}
 	}
 	if agg == AggCount {
 		dec = 0
@@ -522,7 +522,7 @@ func (b *builder) coverage(t *Table, s *Section) {
 	column, complete := make([]Cell, len(s.Tags)), true
 	for i, id := range s.Tags {
 		if _, ok := b.tags[id]; !ok {
-			column[i] = Cell{Text: "—"}
+			column[i] = Cell{Text: "–"}
 			continue
 		}
 		f := b.figure(id, whole, 0)
@@ -597,7 +597,7 @@ func (b *builder) tiles(s *Section) []TileValue {
 		}
 		label := tl.Label
 		if label == "" {
-			label = b.tagName(tl.TagID) + " · " + AggregateLabel(tl.Aggregate, b.doc.Language)
+			label = b.tagName(tl.TagID) + ", " + AggregateLabel(tl.Aggregate, b.doc.Language)
 		}
 		v := TileValue{Label: label, Value: c.Text, Num: c.Num, Unit: unit, Band: tl.Band, Decimals: c.Decimals}
 		if cov := b.figure(tl.TagID, bandKey(tl.Band), 0).Coverage(tl.Aggregate); c.Num != nil && Partial(cov) {
@@ -619,7 +619,7 @@ func alarmTables(doc *Document, ad *AlarmData, loc *time.Location) []Table {
 		sum.Rows = append(sum.Rows, []Cell{{Text: severityLabel(sv, doc.Language)}, num(ad.BySeverity[sv])})
 	}
 	sum.Rows = append(sum.Rows,
-		[]Cell{{Text: doc.word("Riconosciuti", "Acknowledged")}, num(ad.Acked)},
+		[]Cell{{Text: doc.word("Confermati", "Acknowledged")}, num(ad.Acked)},
 		[]Cell{{Text: doc.word("Ancora attivi", "Still active")}, num(ad.StillOpen)})
 	out := []Table{sum}
 	if len(ad.TopTags) > 0 {
@@ -633,11 +633,11 @@ func alarmTables(doc *Document, ad *AlarmData, loc *time.Location) []Table {
 		l := Table{Caption: doc.word("Elenco", "List"), Text: true, Columns: []string{
 			doc.word("Inizio", "Start"), doc.word("Fine", "End"), doc.word("Gravità", "Severity"), "Tag", doc.word("Messaggio", "Message"), doc.word("Valore", "Value")}}
 		for _, a := range ad.List {
-			end := "—"
+			end := "–"
 			if a.Cleared != nil {
 				end = a.Cleared.In(loc).Format("02/01 15:04:05")
 			}
-			val := Cell{Text: "—"}
+			val := Cell{Text: "–"}
 			if a.Value != nil {
 				v := *a.Value
 				val = Cell{Text: FormatNumber(v, 2, doc.Language), Num: &v, Decimals: 2}
@@ -688,7 +688,7 @@ func alarmKPIBlock(doc *Document, k *alarms.KPIReport) ([]TileValue, []Table) {
 	}
 	opt := func(it, en string, v *float64, unit string) TileValue {
 		if v == nil {
-			return TileValue{Label: doc.word(it, en), Value: "—", Unit: unit}
+			return TileValue{Label: doc.word(it, en), Value: "–", Unit: unit}
 		}
 		return tile(it, en, *v/60, 1, unit)
 	}

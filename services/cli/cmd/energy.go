@@ -273,7 +273,7 @@ var energyCusumCmd = &cobra.Command{
 				Points     []struct{ Day string }
 			}
 			_ = json.Unmarshal(raw, &c)
-			pct := "—"
+			pct := "–"
 			if c.SavingsPct != nil {
 				pct = fmt.Sprintf("%.2f %%", *c.SavingsPct)
 			}

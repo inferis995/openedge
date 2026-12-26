@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -250,22 +251,73 @@ func (s *Service) RunPeak(ctx context.Context) {
 		return
 	}
 	now := s.now()
+	watched, unread := map[int]bool{}, map[int]bool{} // by meter, by organization
 	for _, org := range orgs {
 		settings, err := s.Store.GetSettings(ctx, org)
-		if err != nil || !settings.PeakEnabled {
+		if err != nil {
+			unread[org] = true
+			continue
+		}
+		if !settings.PeakEnabled {
 			continue
 		}
 		pms, err := s.peakMeters(ctx, org)
 		if err != nil {
+			unread[org] = true
 			continue
 		}
 		for i := range pms {
+			watched[pms[i].ID] = true
 			if err := s.peakMeter(ctx, org, &pms[i], settings, now); err != nil {
 				log.Printf("[ENERGY] peak meter %d: %v", pms[i].ID, err)
 			}
 		}
 	}
+	if err := s.releasePeaks(ctx, watched, unread, now); err != nil {
+		log.Printf("[ENERGY] peak alarms of meters no longer watched: %v", err)
+	}
 	s.publishSummaries(ctx, orgs)
+}
+
+// releasePeaks clears the alarms of the meters nobody watches any more: the
+// meter was disabled or has no threshold now, the forecast or the whole module
+// was switched off. Nothing else would ever clear them.
+func (s *Service) releasePeaks(ctx context.Context, watched, unread map[int]bool, now time.Time) error {
+	if s.Alarms.Clear == nil {
+		return nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.meter_id, s.org_id, s.alarm_event_id, e.tag_id, e.severity, e.message, COALESCE(e.value_at_trigger, 0)
+		FROM energy_peak_state s JOIN alarm_events e ON e.id = s.alarm_event_id`)
+	if err != nil {
+		return err
+	}
+	type held struct {
+		meter, org, event, tag int
+		severity, message      string
+		value                  float64
+	}
+	var hs []held
+	for rows.Next() {
+		var h held
+		if err = rows.Scan(&h.meter, &h.org, &h.event, &h.tag, &h.severity, &h.message, &h.value); err != nil {
+			break
+		}
+		if !watched[h.meter] && !unread[h.org] {
+			hs = append(hs, h)
+		}
+	}
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for _, h := range hs {
+		if err := s.Alarms.Clear(ctx, h.org, h.tag, h.event, h.severity, h.message, h.value, now); err != nil {
+			return err
+		}
+		if _, err := s.DB.ExecContext(ctx, `DELETE FROM energy_peak_state WHERE meter_id = $1`, h.meter); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) peakMeter(ctx context.Context, org int, pm *peakMeter, settings Settings, now time.Time) error {

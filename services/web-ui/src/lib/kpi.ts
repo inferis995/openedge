@@ -1,12 +1,17 @@
 import type { KPINote, KPIWidget } from '@/api/dashboard';
 import { MISSING } from '@/lib/oee';
 
+const locale = (lang: string) => (lang.startsWith('it') ? 'it-IT' : 'en-GB');
+
 /** How the figure of a KPI is written: with the decimals it has, or as many as it takes. */
 export function formatKpi(v: number | null | undefined, decimals: number | undefined, lang: string): string {
     if (v === null || v === undefined || !Number.isFinite(v)) return MISSING;
     const d = decimals ?? (Number.isInteger(v) ? 0 : 1);
-    return v.toLocaleString(lang.startsWith('it') ? 'it-IT' : 'en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+    return v.toLocaleString(locale(lang), { minimumFractionDigits: d, maximumFractionDigits: d });
 }
+
+/** A target, as it was typed: rounded, it would not be the one the figure is compared with. */
+export const formatTarget = (v: number, lang: string): string => v.toLocaleString(locale(lang), { maximumFractionDigits: 6 });
 
 /** Known for less than this part of its period, a KPI says so. */
 const WELL_KNOWN = 95;

@@ -120,7 +120,7 @@ func TestInterconnectionIsProvedByGoodReadings(t *testing.T) {
 	must(t, interconnectionBlock(ctx, conn, 1, &sectionParams{}, doc, &b))
 	want := map[string]string{ // connected, first, last, values
 		"Pressa 1": "yes 01/03/2026 02:00 01/03/2026 03:00 2",
-		"Pressa 2": "no — — 0",
+		"Pressa 2": "no – – 0",
 	}
 	for _, row := range b.Tables[0].Rows {
 		got := fmt.Sprint(row[4].Text, " ", row[5].Text, " ", row[6].Text, " ", row[7].Text)

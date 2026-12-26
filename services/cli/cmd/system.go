@@ -8,7 +8,7 @@ import (
 
 var systemCmd = &cobra.Command{
 	Use:   "system",
-	Short: "The server itself: active/standby state",
+	Short: "The server itself: problems, backups, schema, notifications, active/standby state",
 }
 
 var systemHACmd = &cobra.Command{

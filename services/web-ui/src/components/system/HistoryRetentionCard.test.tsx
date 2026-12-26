@@ -30,11 +30,14 @@ describe('the history of the installation', () => {
         await waitFor(() => expect(systemApi.updateSettings).toHaveBeenCalledWith({ historian_retention_days: 730 }));
     });
 
-    it.each([['365', '90'], ['0', '3650']])('asks before going from %s to %s days', async (from, to) => {
+    it.each([
+        ['365', '90', /si conservano per 365 giorni\. Con 90 giorni/], ['0', '3650', /si conservano per sempre\. Con 3650 giorni/],
+    ])('asks before going from %s to %s days', async (from, to, says) => {
         show({ current: from, longest: '600' });
         fireEvent.change(field(), { target: { value: to } });
         fireEvent.click(save());
         const dialog = await screen.findByRole('dialog');
+        expect(dialog.textContent).toMatch(says);
         expect(systemApi.updateSettings).not.toHaveBeenCalled();
         fireEvent.click(dialog.querySelectorAll('button')[1]);
         await waitFor(() => expect(systemApi.updateSettings).toHaveBeenCalledWith({
@@ -45,6 +48,8 @@ describe('the history of the installation', () => {
     it('cannot be saved while the current window is unknown', () => {
         show({});
         expect(field()).toHaveProperty('disabled', true);
+        // Nor does it say "never" of a time that is not known.
+        expect(screen.queryByRole('combobox')).toBeNull();
         expect(save()).toHaveProperty('disabled', true);
     });
 

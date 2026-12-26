@@ -1,5 +1,5 @@
 // The pieces the vertical pages (production, energy, utility, buildings,
-// airport, maintenance, compliance) and the mobile pages share: a KPI tile
+// maintenance, compliance) and the mobile pages share: a KPI tile
 // with its unit, period and formula, a help bubble, the connection banner.
 import type { IconType } from '@/components/icons';
 import type { ReactNode } from 'react';
@@ -11,6 +11,7 @@ import { TableCell, TableRow } from '@/components/ui/table';
 import { ErrorState } from '@/components/ui/page-state';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { connectionState } from '@/lib/connection';
+import { coverageText, isPartial } from '@/lib/coverage';
 import type { StatusTone } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
@@ -68,13 +69,21 @@ export function KpiTile({ label, value, unit, period, help, tone, className, siz
                 <div className="min-w-0 flex-1 text-sm leading-5 text-muted-foreground">{label}</div>
                 {help && <InfoTip className="-my-1 -mr-1">{help}</InfoTip>}
             </div>
-            <div className={cn('mt-auto pt-1 font-semibold leading-tight', size === 'lg' ? 'text-3xl' : 'text-2xl', tone && TONE_TEXT[tone])}>
+            <div className={cn('mt-auto pt-1 font-semibold leading-tight', size === 'lg' ? 'text-3xl' : 'text-2xl', tone && TONE_TEXT[tone], value === '–' && 'text-muted-foreground')}>
                 <span className="break-words">{value}</span>
-                {unit && <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span>}
+                {/* In a narrow tile a long unit goes under its figure. */}
+                {unit && <span className="text-sm font-medium text-muted-foreground"> {unit}</span>}
             </div>
-            {period && <div className="mt-0.5 truncate text-xs text-muted-foreground">{period}</div>}
+            {period && <div className="mt-0.5 text-xs text-muted-foreground">{period}</div>}
         </div>
     );
+}
+
+/** Under a figure that is of part of the time only: how much of it. Nothing under one that stands for the whole. */
+export function PartNote({ coverage }: { coverage: number | null | undefined }) {
+    const { t, i18n } = useTranslation();
+    if (!isPartial(coverage)) return null;
+    return <span className="block text-xs font-normal text-status-warning">{t('vx.data_for', { value: coverageText(coverage, i18n.language) })}</span>;
 }
 
 /**
@@ -109,9 +118,11 @@ export function TableStateRow({ colSpan, loading, error, onRetry, rows = 3 }: {
 /**
  * The KPIs of a page as one strip of gauges, divided by thin lines, not as
  * loose cards. It wraps on narrow screens; `className` sets how many per row.
+ * Name, figure and period of a row share their lines: a tile without a period
+ * or with a longer name does not put its figure at another height.
  */
 export function KpiGrid({ children, className }: { children: ReactNode; className?: string }) {
-    return <div className={cn('grid grid-cols-2 overflow-hidden rounded-lg border bg-card *:-mb-px *:-mr-px *:rounded-none *:border-0 *:border-b *:border-r md:grid-cols-3 xl:grid-cols-6', className)}>{children}</div>;
+    return <div className={cn('grid grid-cols-2 overflow-hidden rounded-lg border bg-card *:-ml-px *:-mt-px *:rounded-none *:border-0 *:border-l *:border-t *:row-span-3 *:data-[slot=kpi-tile]:grid *:data-[slot=kpi-tile]:grid-rows-subgrid *:data-[slot=kpi-tile]:gap-0 md:grid-cols-3 xl:grid-cols-6', className)}>{children}</div>;
 }
 
 /** A titled block of a page: overview, lists, configuration. */

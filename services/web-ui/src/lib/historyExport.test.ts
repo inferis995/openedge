@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-    buildExport, defaultChoice, estimateRows, exportProblem, loadChoice, niceInterval, periodBounds, saveChoice, usefulIntervals, waysToFit,
+    buildExport, defaultChoice, estimateRows, exportProblem, hasCharts, loadChoice, niceInterval, periodBounds, saveChoice, usefulIntervals, waysToFit,
     type ExportChoice,
 } from './historyExport';
 
@@ -74,6 +74,13 @@ describe('how many rows', () => {
         const v: ExportChoice = { ...it8h, content: 'values', interval: '1h' };
         expect(estimateRows(v, 3, D)).toBe(24);
         expect(estimateRows({ ...v, layout: { ...v.layout, values: 'long' } }, 3, D)).toBe(72);
+    });
+    it('say whether the workbook has charts', () => {
+        const v: ExportChoice = { ...it8h, format: 'xlsx', content: 'values', interval: '1h', layout: { ...it8h.layout, values: 'wide' } };
+        expect(hasCharts(v, 24)).toBe(true);
+        expect(hasCharts(v, 20_001)).toBe(false);
+        expect(hasCharts({ ...v, content: 'readings' }, 24)).toBe(false);
+        expect(hasCharts({ ...v, layout: { ...v.layout, values: 'long' } }, 24)).toBe(false);
     });
 });
 

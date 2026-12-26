@@ -55,3 +55,13 @@ describe('theme', () => {
         expect(store.getState().theme).toBe('dark');
     });
 });
+
+describe('printing', () => {
+    it('prints in the light theme and goes back to the dark one', async () => {
+        (await load()).getState().setTheme('dark');
+        window.dispatchEvent(new Event('beforeprint'));
+        expect(document.documentElement.classList.contains('dark')).toBe(false);
+        window.dispatchEvent(new Event('afterprint'));
+        expect(document.documentElement.classList.contains('dark')).toBe(true);
+    });
+});

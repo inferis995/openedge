@@ -1,21 +1,27 @@
 import { useMemo } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { oeeApi, type OEEHistoryAnswer, type OEEHistoryRow } from '@/api/dashboard';
-import { Gauge } from '@/components/icons';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { TFunction } from 'i18next';
+import ReactECharts from 'echarts-for-react';
+import type { EChartsOption } from 'echarts';
+import { oeeApi, type OEEFactor, type OEEHistoryAnswer, type OEEHistoryRow } from '@/api/dashboard';
+import { TrendingUp } from '@/components/icons';
+import { Card, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/page-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useChartTheme } from '@/hooks/useChartTheme';
-import { dayOf, dayTicks, formatMinutes, formatNumber, formatPercent, OEE_FACTORS, OEE_PERIODS, onClock, rowTitle, standsAlone, trendPoints, whyNoOee, type OEEPeriodName, type OEETrendPoint } from '@/lib/oee';
+import { chartBase, themedAxis, useChartTheme, type ChartTheme } from '@/hooks/useChartTheme';
+import {
+    dayOf, formatMinutes, formatNumber, formatPercent, OEE_FACTORS, OEE_PERIODS, rowTitle, standsAlone, tickLabel, timeTicks, trendPoints, whyNoOee,
+    type OEEPeriodName, type OEETrendPoint,
+} from '@/lib/oee';
 import { cn } from '@/lib/utils';
 import { PlantClock } from './AnalysisBar';
 
-const KEYS = ['oee', ...OEE_FACTORS] as const;
+type Metric = 'oee' | OEEFactor;
+const METRICS: Metric[] = ['oee', ...OEE_FACTORS];
 
-/** The OEE and its factors over a period: by the hour for a week, by the day beyond. What is not known is a hole. */
+/** The OEE over a period, by the hour for a week and by the day beyond; under it the three factors that make it. What is not known is a hole. */
 export function OEEHistoryChart({ line, period, target }: { line: number | null; period: OEEPeriodName; target?: number }) {
     const { t, i18n } = useTranslation();
     const { from, bucket } = OEE_PERIODS[period];
@@ -25,94 +31,118 @@ export function OEEHistoryChart({ line, period, target }: { line: number | null;
         placeholderData: keepPreviousData,
         refetchInterval: 5 * 60_000,
     });
-    const known = data?.rows.some((r) => r.oee !== null || r.availability !== null || r.quality !== null);
+    const known = data?.rows.some((r) => METRICS.some((m) => r[m] !== null));
     return (
-        <Card>
-            <CardHeader><CardTitle>{t(bucket === 'hour' ? 'oee.history_by_hour' : 'oee.history_by_day')}</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-                {isPending ? <Skeleton className="h-80 w-full" />
-                    : isError && !data ? <ErrorState title={t('oee.history_error')} error={error} onRetry={() => void refetch()} />
-                        : !data || !known ? <EmptyState icon={Gauge} title={t('oee.history_empty')} description={t('oee.history_empty_hint')} />
+        <div className="space-y-3">
+            <Card>
+                {isPending ? <div className="p-4" aria-busy="true"><Skeleton className="h-72 w-full" /></div>
+                    : isError && !data ? <ErrorState title={t('oee.history_error')} error={error} onRetry={() => void refetch()} className="border-0" />
+                        : !data || !known ? <EmptyState icon={TrendingUp} title={t('oee.history_empty')} description={t('oee.history_empty_hint')} />
                             : (
-                                <div className={cn(isPlaceholderData && 'opacity-60')}>
-                                    <Curves data={data} target={target} />
+                                <div className={cn('@container', isPlaceholderData && 'opacity-60')}>
+                                    <div className="p-4 pb-2">
+                                        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+                                            <CardTitle>{t(data.rows[0]?.bucket_size === 'day' ? 'oee.history_by_day' : 'oee.history_by_hour')}</CardTitle>
+                                            {target !== undefined && (
+                                                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                                                    <span className="w-6 border-t border-dashed border-foreground" aria-hidden />
+                                                    {t('oee.target_of', { value: formatPercent(target, Number.isInteger(target) ? 0 : 1, i18n.language) })}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Curve data={data} metric="oee" target={target} />
+                                    </div>
+                                    <div className="grid border-t @max-2xl:divide-y @2xl:grid-cols-3 @2xl:divide-x">
+                                        {OEE_FACTORS.map((m) => (
+                                            <div key={m} className="min-w-0 p-4 pb-2">
+                                                <h4 className="mb-1 text-sm font-medium">{t(`oee.${m}`)}</h4>
+                                                {data.rows.some((r) => r[m] !== null)
+                                                    ? <Curve data={data} metric={m} />
+                                                    : <p className="flex h-[130px] items-center justify-center text-sm text-muted-foreground">{t(measured(data.rows, m) ? 'oee.no_data' : 'oee.not_measured')}</p>}
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
-                <PlantClock tz={data?.tz} at={data?.to}>
-                    {known && target !== undefined && <p>{t('oee.target_line', { value: formatPercent(target, Number.isInteger(target) ? 0 : 1, i18n.language) })}</p>}
-                </PlantClock>
-            </CardContent>
-        </Card>
+            </Card>
+            <PlantClock tz={data?.tz} at={data?.to} />
+        </div>
     );
 }
 
-function Curves({ data, target }: { data: OEEHistoryAnswer; target?: number }) {
+/** Whether a factor has something to be measured with, although it said nothing. */
+const measured = (rows: OEEHistoryRow[], m: OEEFactor) => rows.some((r) => r[`${m}_source`] !== undefined && r[`${m}_source`] !== 'none');
+
+function Curve({ data, metric, target }: { data: OEEHistoryAnswer; metric: Metric; target?: number }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
     const theme = useChartTheme();
-    const points = useMemo(() => trendPoints(data.rows), [data]);
+    const option = useMemo(() => curveOption({ c: theme, data, metric, target, lang, t }), [theme, data, metric, target, lang, t]);
+    const label = t('oee.chart_label', { of: metric === 'oee' ? 'OEE' : t(`oee.${metric}`), from: dayOf(data.rows[0]?.date ?? data.from.slice(0, 10), lang), to: dayOf(data.to.slice(0, 10), lang) });
+    return (
+        <div role="img" aria-label={label}>
+            <ReactECharts style={{ height: metric === 'oee' ? 260 : 130 }} notMerge option={option} />
+        </div>
+    );
+}
+
+function curveOption({ c, data, metric, target, lang, t }: {
+    c: ChartTheme; data: OEEHistoryAnswer; metric: Metric; target?: number; lang: string; t: TFunction;
+}): EChartsOption {
+    const small = metric !== 'oee';
+    const points = trendPoints(data.rows);
     const from = points[0]?.at ?? Date.parse(data.from), to = points[points.length - 1]?.at ?? Date.parse(data.to);
-    const ticks = useMemo(() => dayTicks(from, to, data.tz, 7), [from, to, data.tz]);
-    const axis = { stroke: theme.grid, tick: { fontSize: 13, fill: theme.muted }, tickLine: false };
-    const dot = (key: (typeof KEYS)[number], colour: string) => function Dot({ cx, cy, index }: { cx?: number; cy?: number; index?: number }) {
-        const alone = index !== undefined && cx !== undefined && cy !== undefined && standsAlone(points, index, key);
-        return alone ? <circle key={index} cx={cx} cy={cy} r={3} fill={colour} /> : <g key={index} />;
+    // The days begin at the plant's midnight, wherever the reader is.
+    const ticks = timeTicks(from, to, data.tz, small ? 3 : 7);
+    const few = points.length <= 31;
+    const name = small ? t(`oee.${metric}`) : 'OEE';
+    return {
+        ...chartBase(c),
+        legend: { show: false },
+        grid: { left: 44, right: 12, top: 10, bottom: 24 },
+        tooltip: {
+            ...chartBase(c).tooltip, trigger: 'axis',
+            axisPointer: { type: 'line', lineStyle: { color: c.muted, width: 1 } },
+            formatter: (p: unknown) => told(points[(p as { dataIndex: number }[])[0]?.dataIndex], metric, data.tz, lang, t),
+        },
+        xAxis: themedAxis(c, {
+            type: 'time' as const, min: from, max: to, splitLine: { show: false }, axisTick: { show: false },
+            axisLabel: { customValues: ticks, hideOverlap: true, formatter: (v: number) => tickLabel(v, data.tz, lang) },
+        }),
+        yAxis: themedAxis(c, {
+            type: 'value' as const, min: 0, max: 100, interval: small ? 50 : 25, axisLine: { show: false },
+            axisLabel: { formatter: '{value}%' },
+        }),
+        series: [{
+            type: 'line', name, connectNulls: false, showAllSymbol: true,
+            // Between two holes a line has nothing to join: that point is a dot.
+            data: points.map((p, i) => ({ value: [p.at, p[metric]], symbol: few || standsAlone(points, i, metric) ? 'circle' : 'none' })),
+            symbolSize: 5, lineStyle: { width: small ? 1.5 : 2, color: c.series[0] }, itemStyle: { color: c.series[0] },
+            markLine: target !== undefined ? {
+                silent: true, symbol: 'none', animation: false, lineStyle: { color: c.text, type: 'dashed', width: 1 }, label: { show: false }, data: [{ yAxis: target }],
+            } : undefined,
+        }],
     };
-    return (
-        <div role="img" aria-label={t('oee.chart_label', { from: dayOf(data.rows[0]?.date ?? data.from.slice(0, 10), lang), to: dayOf(data.to.slice(0, 10), lang) })}>
-            <ResponsiveContainer width="100%" height={340}>
-                <LineChart data={points} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                    <CartesianGrid stroke={theme.grid} vertical={false} />
-                    <XAxis dataKey="at" type="number" scale="time" domain={[from, to]} ticks={ticks} {...axis}
-                        tickFormatter={(at: number) => onClock(at, data.tz, lang, { day: '2-digit', month: '2-digit' })} />
-                    <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} {...axis} axisLine={false} tickFormatter={(v: number) => `${v}%`} />
-                    <Tooltip cursor={{ stroke: theme.muted }} isAnimationActive={false}
-                        content={({ active, payload }) => {
-                            const row = (payload?.[0]?.payload as OEETrendPoint | undefined)?.row;
-                            return active && row ? <Told row={row} tz={data.tz} colours={theme.series} /> : null;
-                        }} />
-                    <Legend itemSorter={(item) => KEYS.findIndex((key) => key === item.dataKey)} iconType="plainline" wrapperStyle={{ fontSize: 14, paddingTop: 8 }} formatter={(name) => <span className="text-foreground">{name}</span>} />
-                    {target !== undefined && <ReferenceLine y={target} stroke={theme.text} strokeDasharray="4 4" />}
-                    {/* The OEE last: over the others. */}
-                    {[...KEYS].reverse().map((key) => {
-                        const i = KEYS.indexOf(key), colour = theme.series[i];
-                        return (
-                            <Line key={key} dataKey={key} type="linear" name={key === 'oee' ? 'OEE' : t(`oee.${key}`)} stroke={colour}
-                                strokeWidth={key === 'oee' ? 2.5 : 1.25} dot={dot(key, colour)} activeDot={{ r: 4 }} isAnimationActive={false} connectNulls={false} />
-                        );
-                    })}
-                </LineChart>
-            </ResponsiveContainer>
-        </div>
-    );
 }
 
-function Told({ row, tz, colours }: { row: OEEHistoryRow; tz: string; colours: string[] }) {
-    const { t, i18n } = useTranslation();
-    const lang = i18n.language;
+/** What a point is: when, the figure, and on the OEE what it is made of; or why there is none. */
+function told(p: OEETrendPoint | undefined, metric: Metric, tz: string, lang: string, t: TFunction): string {
+    const row = p?.row;
+    if (!row) return '';
+    const line = (name: string, value: string, strong = false) =>
+        `<div style="display:flex;justify-content:space-between;gap:24px"><span>${name}</span>${strong ? `<b>${value}</b>` : `<span>${value}</span>`}</div>`;
+    const title = `<div>${rowTitle(row, tz, lang)}${row.ongoing ? `, ${t('oee.ongoing')}` : ''}</div>`;
     const why = whyNoOee(row);
-    return (
-        <div className="rounded-md border border-input bg-popover px-3 py-2 text-sm shadow-md">
-            <p className="font-medium">{rowTitle(row, tz, lang)}{row.ongoing && `, ${t('oee.ongoing')}`}</p>
-            {why && <p className="text-muted-foreground">{t(`oee.why_${why}`)}</p>}
-            {why !== 'off_shift' && (
-                <dl className="mt-1 space-y-0.5">
-                    {KEYS.map((key, i) => row[key] !== null && (
-                        <div key={key} className="flex items-center gap-2">
-                            <span className="h-0.5 w-3.5 shrink-0" style={{ background: colours[i] }} aria-hidden />
-                            <dt className="mr-3">{key === 'oee' ? 'OEE' : t(`oee.${key}`)}</dt>
-                            <dd className="ml-auto font-medium">{formatPercent(row[key], 1, lang)}</dd>
-                        </div>
-                    ))}
-                    {row.coverage !== null && row.known_min > 0 && <Fact label={t('oee.downtime')} value={formatMinutes(row.downtime_min, lang)} />}
-                    {row.pieces_produced !== null && <Fact label={t('oee.pieces_produced')} value={formatNumber(row.pieces_produced, 0, lang)} />}
-                    {row.coverage !== null && row.coverage < 95 && <Fact label={t('oee.known_time')} value={formatPercent(row.coverage, 0, lang)} />}
-                </dl>
-            )}
-        </div>
-    );
+    if (metric !== 'oee') return title + (row[metric] === null ? (why ? t(`oee.why_${why}`) : t('oee.no_data')) : line(t(`oee.${metric}`), formatPercent(row[metric], 1, lang), true));
+    return [
+        title,
+        why && `<div>${t(`oee.why_${why}`)}</div>`,
+        row.oee !== null && line('OEE', formatPercent(row.oee, 1, lang), true),
+        ...(why === 'off_shift' ? [] : [
+            ...OEE_FACTORS.map((f) => row[f] !== null && line(t(`oee.${f}`), formatPercent(row[f], 1, lang))),
+            row.coverage !== null && row.known_min > 0 && line(t('oee.downtime'), formatMinutes(row.downtime_min, lang)),
+            row.pieces_produced !== null && line(t('oee.pieces_produced'), formatNumber(row.pieces_produced, 0, lang)),
+            row.coverage !== null && row.coverage < 95 && line(t('oee.known_time'), formatPercent(row.coverage, 0, lang)),
+        ]),
+    ].filter(Boolean).join('');
 }
-
-const Fact = ({ label, value }: { label: string; value: string }) => (
-    <div className="flex justify-between gap-6 text-muted-foreground"><dt>{label}</dt><dd>{value}</dd></div>
-);

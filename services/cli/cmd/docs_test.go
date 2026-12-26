@@ -228,12 +228,16 @@ func checkCommand(words []string, complete bool) error {
 	return missing
 }
 
-// anyValue takes what a flag of its kind would, and keeps nothing.
+// anyValue takes what a flag of its kind would, or a letter for it (--tag N),
+// and keeps nothing.
 type anyValue struct{ kind string }
 
 func (v *anyValue) String() string { return "" }
 func (v *anyValue) Type() string   { return v.kind }
 func (v *anyValue) Set(s string) error {
+	if len(s) == 1 && s >= "A" && s <= "Z" {
+		return nil
+	}
 	var err error
 	switch v.kind {
 	case "int", "int64":

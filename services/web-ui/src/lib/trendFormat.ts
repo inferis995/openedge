@@ -1,3 +1,4 @@
+import { formatLocale } from '@/lib/historyFormat';
 import type { HistoryTag } from '@/api/history';
 import { fromWall, toWall } from './trendPeriod';
 
@@ -60,7 +61,7 @@ export function stateName(tag: Pick<HistoryTag, 'data_type' | 'value_labels' | '
 
 export type Fine = 'minute' | 'second' | 'ms';
 
-const clock = cached((lang: string, tz: string, date: string, fine: string) => new Intl.DateTimeFormat(lang, {
+const clock = cached((lang: string, tz: string, date: string, fine: string) => new Intl.DateTimeFormat(formatLocale(lang), {
     timeZone: tz, hourCycle: 'h23',
     ...(date !== 'none' ? { day: '2-digit', month: '2-digit' } as const : {}),
     ...(date === 'year' ? { year: 'numeric' } as const : {}),
@@ -68,7 +69,7 @@ const clock = cached((lang: string, tz: string, date: string, fine: string) => n
     ...(fine === 'second' || fine === 'ms' ? { second: '2-digit' } as const : {}),
     ...(fine === 'ms' ? { fractionalSecondDigits: 3 } as const : {}),
 }));
-const zoneName = cached((lang: string, tz: string) => new Intl.DateTimeFormat(lang, { timeZone: tz, timeZoneName: 'short' }));
+const zoneName = cached((lang: string, tz: string) => new Intl.DateTimeFormat(formatLocale(lang), { timeZone: tz, timeZoneName: 'short' }));
 
 /** The clocks go back and show this hour twice: which of the two it is must be said. */
 export function isRepeatedHour(ms: number, tz: string): boolean {

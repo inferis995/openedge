@@ -5,11 +5,12 @@ import { Download } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Segmented, Toolbar } from '@/components/ui/filters';
 import { NativeSelect } from '@/components/ui/native-select';
+import { InfoTip } from '@/components/verticals/kit';
 import { showApiError } from '@/lib/api-error-handler';
 import { clocksDiffer, type OEEPeriodName } from '@/lib/oee';
 
 /** What an analysis is about: a line or all of them, a period; and the file of what is on screen. */
-export function AnalysisBar({ profiles, line, onLine, all = false, period, onPeriod, periods, onExport }: {
+export function AnalysisBar({ profiles, line, onLine, all = false, period, onPeriod, periods, help, onExport }: {
     profiles: OEEProfile[];
     line: number | null;
     onLine: (id: number | null) => void;
@@ -18,6 +19,8 @@ export function AnalysisBar({ profiles, line, onLine, all = false, period, onPer
     period: OEEPeriodName;
     onPeriod: (p: OEEPeriodName) => void;
     periods: OEEPeriodName[];
+    /** Where the figures come from. */
+    help: ReactNode;
     onExport: () => Promise<void>;
 }) {
     const { t } = useTranslation();
@@ -34,11 +37,13 @@ export function AnalysisBar({ profiles, line, onLine, all = false, period, onPer
     };
     return (
         <Toolbar>
-            <NativeSelect aria-label={t('oee.line')} value={line ?? ''} onChange={(e) => onLine(e.target.value ? Number(e.target.value) : null)} className="max-sm:w-full">
+            <NativeSelect aria-label={t('oee.line')} value={line ?? ''} onChange={(e) => onLine(e.target.value ? Number(e.target.value) : null)} className="w-full sm:w-64">
                 {all && <option value="">{t('oee.all_lines')}</option>}
-                {profiles.map((p) => <option key={p.id} value={p.id}>{p.area_name ? `${p.name} (${p.area_name})` : p.name}</option>)}
+                {profiles.map((p) => <option key={p.id} value={p.id}>{p.area_name ? `${p.name}, ${p.area_name}` : p.name}</option>)}
             </NativeSelect>
-            <Segmented label={t('oee.period')} value={period} onValueChange={onPeriod} options={periods.map((value) => ({ value, label: t(`oee.range_${value}`) }))} />
+            <Segmented label={t('oee.period')} value={period} onValueChange={onPeriod} className="max-sm:w-full"
+                options={periods.map((value) => ({ value, label: t(`oee.range_${value}`) }))} />
+            <InfoTip label={t('oee.how_filled')}>{help}</InfoTip>
             <Button variant="outline" className="ml-auto" disabled={saving} onClick={() => void save()}>
                 <Download size={16} /> {t('oeeProfiles.export_csv')}
             </Button>

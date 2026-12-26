@@ -310,8 +310,8 @@ func uniqueViolation(err error) bool {
 	return errors.As(err, &pe) && pe.Code == "23505"
 }
 
-// DeleteMeter deletes a meter with its daily figures and peaks. A meter
-// with sub-meters is refused: move or delete them first.
+// DeleteMeter deletes a meter with its daily figures and peaks, and clears its
+// peak alarm. A meter with sub-meters is refused: move or delete them first.
 func (st *Store) DeleteMeter(ctx context.Context, org, id int) error {
 	var n int
 	if err := st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM energy_meters WHERE org_id = $1 AND parent_id = $2`, org, id).Scan(&n); err != nil {
@@ -320,11 +320,15 @@ func (st *Store) DeleteMeter(ctx context.Context, org, id int) error {
 	if n > 0 {
 		return ErrInUse
 	}
-	res, err := st.DB.ExecContext(ctx, `DELETE FROM energy_meters WHERE org_id = $1 AND id = $2`, org, id)
+	// One statement: every part of it sees the rows as they were before.
+	err := st.DB.QueryRowContext(ctx, `WITH gone AS (DELETE FROM energy_meters WHERE org_id = $1 AND id = $2 RETURNING id),
+		cleared AS (UPDATE alarm_events SET status = 'CLEARED', clear_time = NOW() WHERE clear_time IS NULL
+			AND id IN (SELECT s.alarm_event_id FROM energy_peak_state s JOIN gone g ON g.id = s.meter_id))
+		SELECT COUNT(*) FROM gone`, org, id).Scan(&n)
 	if err != nil {
 		return err
 	}
-	if k, _ := res.RowsAffected(); k == 0 {
+	if n == 0 {
 		return ErrNotFound
 	}
 	return nil
@@ -532,7 +536,7 @@ const (
 )
 
 // Variable is something that explains consumption, one value a day: the
-// normalizing variable of an EnPI (pieces, m², passengers) or a driver of a
+// normalizing variable of an EnPI (pieces, m², people) or a driver of a
 // baseline (degree-days, production).
 type Variable struct {
 	ID        int      `json:"id"`
@@ -724,7 +728,7 @@ func (st *Store) Values(ctx context.Context, org, id int, from, to string) ([]Da
 // ---- EnPIs --------------------------------------------------------------------
 
 // EnPI is an energy performance indicator: the energy of a set of meters,
-// divided by a variable (kWh/piece, kWh/m², kWh/passenger) or alone.
+// divided by a variable (kWh/piece, kWh/m², kWh/person) or alone.
 type EnPI struct {
 	ID          int    `json:"id"`
 	OrgID       int    `json:"org_id"`

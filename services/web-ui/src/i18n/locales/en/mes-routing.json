@@ -5,10 +5,7 @@
     "count_other": "{{count}} operations",
     "seq": "Op.",
     "operation": "Operation",
-    "machine": "Machine",
     "no_machine": "no machine",
-    "standards": "Setup · run/unit",
-    "setup_run": "{{setup}} · {{run}} s",
     "state": "State",
     "good": "Good",
     "scrap": "Scrap",
@@ -31,9 +28,10 @@
       "complete": "Complete"
     },
     "panel": {
-      "current": "Operation at this machine",
       "ready_one": "{{count}} operation ready to start here",
       "ready_other": "{{count}} operations ready to start here"
-    }
+    },
+    "setup": "Setup",
+    "cycle": "Cycle per piece"
   }
 }

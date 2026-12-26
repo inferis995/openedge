@@ -237,6 +237,23 @@ type Countermeasure struct {
 	Effective bool   `json:"effective"`
 	Credit    int    `json:"credit"`
 	Reason    string `json:"reason"`
+	// ReasonCode and ReasonArgs say the same for a program that writes it in
+	// the reader's language: declared; answer_missing; answer (assessment,
+	// question, value); vulnerability_missing; vulnerability (cve, status);
+	// ids_off; ids_seen (zone, seen, assets); ids_blind.
+	ReasonCode string            `json:"reason_code,omitempty"`
+	ReasonArgs map[string]string `json:"reason_args,omitempty"`
+}
+
+// because sets why a countermeasure counts or not, in words and as a code.
+func (c *Countermeasure) because(words, code string, args ...string) {
+	c.Reason, c.ReasonCode, c.ReasonArgs = words, code, nil
+	for i := 0; i+1 < len(args); i += 2 {
+		if c.ReasonArgs == nil {
+			c.ReasonArgs = map[string]string{}
+		}
+		c.ReasonArgs[args[i]] = args[i+1]
+	}
 }
 
 // Factor is an aggravating fact about a zone (vulnerabilities still open).
@@ -244,6 +261,11 @@ type Factor struct {
 	Kind   string `json:"kind"`
 	Reason string `json:"reason"`
 	Delta  int    `json:"delta"`
+	// The figures of Reason: confirmed and not remediated, of which exploited
+	// (KEV) and critical.
+	Open     int `json:"open"`
+	KEV      int `json:"kev"`
+	Critical int `json:"critical"`
 }
 
 // Result is a risk's computation, explained.

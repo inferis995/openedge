@@ -14,7 +14,7 @@ export const IconButton = forwardRef<HTMLButtonElement, Omit<ButtonProps, 'size'
     size?: 'md' | 'sm';
     spin?: boolean;
 }>(({ icon: Icon, label, size = 'md', variant = 'ghost', spin, className, ...props }, ref) => (
-    <Button ref={ref} type="button" size="icon" variant={variant} title={label} aria-label={label}
+    <Button ref={ref} type="button" size="icon" variant={variant} title={label} aria-label={label} data-slot="icon-button"
         className={cn(size === 'sm' && 'size-8', className)} {...props}>
         <Icon size={size === 'sm' ? 16 : 18} className={spin ? 'animate-spin' : undefined} />
     </Button>

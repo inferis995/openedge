@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OEEHistoryRow } from '@/api/dashboard';
-import { clocksDiffer, dayOf, dayTicks, formatMinutes, formatPercent, oeeRemarks, oeeTone, pagesOf, partlyChecked, shiftGrid, standsAlone, trendPoints, whyNoOee, worstFactor } from './oee';
+import { clocksDiffer, dayOf, formatMinutes, formatPercent, oeeRemarks, oeeTone, pagesOf, partlyChecked, shiftGrid, standsAlone, tickLabel, timeTicks, trendPoints, whyNoOee, windowHours, worstFactor } from './oee';
 
 const row = (over: Partial<OEEHistoryRow>): OEEHistoryRow => ({
     bucket_start: '2026-06-01T04:00:00Z', bucket_end: '2026-06-01T12:00:00Z', date: '2026-06-01', oee: 60, availability: 80, performance: 75, quality: 100,
@@ -16,6 +16,10 @@ describe('how the OEE is told', () => {
     it('writes a time in its two largest units', () => {
         expect([0, 0.2, 45, 59.6, 293, 480, 48 * 60, 3075].map((m) => formatMinutes(m, 'it'))).toEqual(['0 min', '< 1 min', '45 min', '1 h', '4 h 53 min', '8 h', '2 g', '2 g 3 h']);
         expect(formatMinutes(null, 'en')).toBe('–');
+    });
+    it('writes a window in hours, with a decimal only when it has one', () => {
+        expect([60, 480, 90, 100].map((m) => windowHours(m, 'it').hours)).toEqual(['1', '8', '1,5', '1,7']);
+        expect(windowHours(90, 'en')).toEqual({ count: 1.5, hours: '1.5' });
     });
     it('says how many pieces were checked, when it was not all of them', () => {
         expect(partlyChecked({ pieces_produced: 11786, pieces_checked: 7455 })).toBe(7455);
@@ -75,9 +79,13 @@ describe('the history of a line', () => {
         expect(grid.days[1].cells[1]?.bucket_start).toBe('2026-06-01T20:00:00Z');
     });
     it('marks the midnights of the plant, also when a day has 23 hours', () => {
-        const ticks = dayTicks(Date.parse('2026-03-28T00:00:00Z'), Date.parse('2026-03-31T00:00:00Z'), 'Europe/Rome', 10);
+        const ticks = timeTicks(Date.parse('2026-03-28T00:00:00Z'), Date.parse('2026-03-31T00:00:00Z'), 'Europe/Rome', 10);
         expect(ticks.map((x) => new Date(x).toISOString())).toEqual(['2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z', '2026-03-30T22:00:00.000Z']);
-        expect(dayTicks(0, 90 * 86400e3, 'UTC', 9).length).toBeLessThanOrEqual(10);
+        expect(timeTicks(0, 90 * 86400e3, 'UTC', 9).length).toBeLessThanOrEqual(10);
+    });
+    it('writes the hours of the plant under a chart of one day', () => {
+        const ticks = timeTicks(Date.parse('2026-12-25T15:00:00Z'), Date.parse('2026-12-26T14:00:00Z'), 'Europe/Rome', 7);
+        expect(ticks.map((x) => tickLabel(x, 'Europe/Rome', 'it'))).toEqual(['16:00', '20:00', '26 dic', '04:00', '08:00', '12:00']);
     });
     it('knows a day by its date, whatever the zone of the reader', () => {
         expect(dayOf('2026-12-24', 'it')).toBe('gio 24/12');

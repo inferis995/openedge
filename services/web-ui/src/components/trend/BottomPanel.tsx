@@ -1,6 +1,6 @@
 import { useState, type ComponentProps, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SlidersHorizontal, X } from '@/components/icons';
+import { X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { IconButton } from '@/components/ui/icon-button';
@@ -15,6 +15,7 @@ import { colorOf, type ChartSpec } from './chart/scene';
 import type { Stage } from './chart/stage';
 import type { Measure } from './chart/types';
 import { useStage } from './chart/useStage';
+import { LiveValue } from './LiveValue';
 import { PenCards } from './PenCards';
 import { PenTable } from './PenTable';
 
@@ -44,14 +45,14 @@ export function BottomPanel({ tab, onTab, measure, onMeasure, onLook, table, ana
     const shown = isAnalysis(tab) ? 'analysis' : tab;
     return (
         <Tabs value={shown} onValueChange={v => onTab(v === 'analysis' ? last : v as TrendTab)} className="flex min-h-0 flex-1 flex-col">
-            <TabsList className="shrink-0 px-2">
+            <TabsList className="shrink-0 px-1">
                 <TabsTrigger value="pens">{t('trendPage.tab_pens')}</TabsTrigger>
                 <TabsTrigger value="analysis">{t('trendPage.tab_analysis')}</TabsTrigger>
                 <TabsTrigger value="readings">{t('trendPage.tab_readings')}</TabsTrigger>
                 <TabsTrigger value="events">{t('trendPage.tab_events')}</TabsTrigger>
             </TabsList>
             {(a !== null || b !== null) && (
-                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1 text-sm">
+                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1 text-sm">
                     {a !== null && <span><b>A</b> {time(a)}</span>}
                     {b !== null && <span><b>B</b> {time(b)}</span>}
                     {a !== null && b !== null && a !== b && (
@@ -63,13 +64,13 @@ export function BottomPanel({ tab, onTab, measure, onMeasure, onLook, table, ana
                     <IconButton icon={X} size="sm" className="ml-auto max-sm:size-11 pointer-coarse:size-11" label={t('trendPage.measure_off')} onClick={() => onMeasure({ a: null, b: null })} />
                 </div>
             )}
-            <div role="tabpanel" aria-label={t(shown === 'pens' ? 'trendPage.tab_pens' : shown === 'analysis' ? 'trendPage.tab_analysis' : shown === 'readings' ? 'trendPage.tab_readings' : 'trendPage.tab_events')}
-                className={cn('min-h-0 flex-1 overflow-auto', (shown === 'analysis' || shown === 'readings') && 'p-3')}>
+            <div role="tabpanel" data-panel aria-label={t(shown === 'pens' ? 'trendPage.tab_pens' : shown === 'analysis' ? 'trendPage.tab_analysis' : shown === 'readings' ? 'trendPage.tab_readings' : 'trendPage.tab_events')}
+                className={cn('min-h-0 flex-1 overflow-auto', (shown === 'analysis' || shown === 'readings') && 'px-4 py-3')}>
                 {shown === 'pens' && !phone && <PenTable {...table} />}
                 {shown === 'pens' && phone && (
                     <>
                         <Legend stage={table.stage} spec={table.spec} onHighlight={table.onHighlight} />
-                        <div className="p-3 pt-0"><Button variant="outline" className="w-full" onClick={() => setSheet(true)}><SlidersHorizontal size={16} />{t('trendPage.edit_pens')}</Button></div>
+                        <div className="px-4 pb-3"><Button variant="outline" className="w-full" onClick={() => setSheet(true)}>{t('trendPage.edit_pens')}</Button></div>
                         <Dialog open={sheet} onOpenChange={setSheet}>
                             <DialogContent>
                                 <DialogHeader>
@@ -96,10 +97,10 @@ function Legend({ stage, spec, onHighlight }: { stage: Stage; spec: ChartSpec; o
     const at = stage.cursor?.at ?? Math.min(stage.window.to, stage.now);
     return (
         <>
-            <p className="px-3 pt-2 text-xs text-muted-foreground">
+            <p className="px-4 pt-2 text-xs text-muted-foreground">
                 {t('trendPage.values_at', { time: formatInstant(at, spec.tz, spec.lang, 'second', stage.now), zone: zoneOf(at, spec.tz, spec.lang) })}
             </p>
-            <ul className="divide-y px-3">
+            <ul className="divide-y px-4">
                 {spec.pens.map(p => {
                     const r = readPen(stage, p, stage.cursor?.at ?? null, spec, t);
                     const on = spec.highlighted === p.id;
@@ -112,10 +113,7 @@ function Legend({ stage, spec, onHighlight }: { stage: Stage; spec: ChartSpec; o
                                     <span className="block truncate">{p.label}</span>
                                     {r.note && r.value !== null && <span className="block truncate text-xs font-normal text-muted-foreground">{r.note}</span>}
                                 </span>
-                                <span className="shrink-0 text-right font-semibold">
-                                    {r.text}{r.unit && <span className="font-normal text-muted-foreground"> {r.unit}</span>}
-                                    {r.other !== undefined && <span className="block text-xs font-normal text-muted-foreground">{r.other}</span>}
-                                </span>
+                                <span className="shrink-0 text-right font-semibold"><LiveValue pen={p} stage={stage} spec={spec} /></span>
                             </button>
                         </li>
                     );

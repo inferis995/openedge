@@ -42,7 +42,7 @@ func TestPVBlock(t *testing.T) {
 	if len(tiles) != 6 || tiles[3].Label != "Performance Ratio" || *tiles[3].Num != 80 || tiles[3].Note != "" {
 		t.Fatalf("tiles %+v", tiles)
 	}
-	if tiles[5].Value != "—" || tiles[5].Num != nil {
+	if tiles[5].Value != "–" || tiles[5].Num != nil {
 		t.Errorf("a plant without an export counter: %+v", tiles[5])
 	}
 	if len(tables) != 1 || len(tables[0].Rows) != 1 || tables[0].Rows[0][0].Text != "2026-03-10" || *tables[0].Rows[0][4].Num != 80 || len(tables[0].Columns) != 6 {
@@ -54,7 +54,7 @@ func TestPVBlock(t *testing.T) {
 	if tiles[3].Note != "dati noti: 87,5 % del tempo" || tiles[0].Note != "" {
 		t.Errorf("notes %q and %q", tiles[3].Note, tiles[0].Note)
 	}
-	if len(tables[0].Columns) != 7 || tables[0].Rows[0][6].Text != "87,5" || tables[0].Rows[1][1].Text != "—" || tables[0].Rows[1][6].Text != "—" || len(tables[0].Notes) != 1 {
+	if len(tables[0].Columns) != 7 || tables[0].Rows[0][6].Text != "87,5" || tables[0].Rows[1][1].Text != "–" || tables[0].Rows[1][6].Text != "–" || len(tables[0].Notes) != 1 {
 		t.Errorf("table %+v", tables[0])
 	}
 }

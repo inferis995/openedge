@@ -17,7 +17,7 @@ import { formatApiError } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
 import { historyError } from '@/lib/historyErrors';
 import {
-    buildExport, estimateRows, exportProblem, loadChoice, MAX_ROWS, periodBounds, saveChoice, usefulIntervals, waysToFit,
+    buildExport, estimateRows, exportProblem, hasCharts, loadChoice, MAX_ROWS, periodBounds, saveChoice, usefulIntervals, waysToFit,
     type ExportChoice, type ExportProblem,
 } from '@/lib/historyExport';
 import { formatInstant, formatNumber, periodWords, zoneDiffers } from '@/lib/historyFormat';
@@ -198,7 +198,7 @@ function ExportForm({ tags: given, period: asked, tz, onClose }: Omit<ExportDial
 
                 <Section title={t('historyTools.export.file')}>
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label={t('historyTools.export.format')} hint={t(`historyTools.export.${choice.format}_help`)}>
+                        <Field label={t('historyTools.export.format')} hint={t(`historyTools.export.${hasCharts(choice, rows) ? 'xlsx_charts' : choice.format}_help`)}>
                             <Segmented label={t('historyTools.export.format')} value={choice.format} onValueChange={(format) => change({ format })}
                                 options={[{ value: 'xlsx', label: 'Excel' }, { value: 'csv', label: 'CSV' }]} />
                         </Field>

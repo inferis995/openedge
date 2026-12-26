@@ -2,23 +2,24 @@ import { useDeferredValue, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ClipboardX, Plus, Wrench } from '@/components/icons';
+import { ClipboardX, Plus } from '@/components/icons';
 import { qualityApi } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field } from '@/components/ui/field';
+import { FilterChip, Segmented } from '@/components/ui/filters';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryState } from '@/components/ui/page-state';
 import { PageHeader } from '@/components/ui/page-header';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { usePagination } from '@/hooks/useDataTable';
 import { useCursorList } from '@/hooks/useCursorList';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import CapaDetail from '@/components/quality/CapaDetail';
-import { CapaStatusBadge, PersonSelect } from '@/components/quality/common';
+import { CapaStatusBadge, DueDate, PersonSelect } from '@/components/quality/common';
 import { useQualityRole } from '@/components/quality/hooks';
 import { showApiError } from '@/lib/api-error-handler';
 import { fmtNum } from '@/lib/mesFormat';
@@ -40,29 +41,35 @@ function NewCapa({ onClose }: { onClose: (id?: number) => void }) {
     });
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
-                <DialogHeader><DialogTitle>{t('qnc.capa.new')}</DialogTitle></DialogHeader>
-                <div className="grid gap-3">
-                    <div className="grid gap-1"><Label htmlFor="capa-title">{t('qnc.title_field')}</Label><Input id="capa-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-                    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('qnc.capa.kind_field')}>
-                        {(['corrective', 'preventive'] as const).map((k) => (
-                            <Button key={k} type="button" role="radio" aria-checked={kind === k} variant={kind === k ? 'default' : 'outline'} onClick={() => setKind(k)}>{t(`qnc.capa.kind.${k}`)}</Button>
-                        ))}
-                    </div>
-                    <div className="grid gap-1"><Label htmlFor="capa-o">{t('qnc.owner')}</Label><PersonSelect id="capa-o" value={owner} onChange={setOwner} /></div>
-                    <fieldset className="space-y-1">
-                        <legend className="text-sm font-medium">{t('qnc.capa.from_ncs')}</legend>
-                        <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-2">
-                            {(ncs.data ?? []).map((n) => (
-                                <label key={n.id} className="flex items-center gap-2 text-sm">
-                                    <input type="checkbox" checked={picked.includes(n.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, n.id] : p.filter((x) => x !== n.id)))} />
-                                    <span className="font-mono text-xs">{n.number}</span><span className="truncate">{n.title}</span>
-                                </label>
-                            ))}
-                            {(ncs.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">{t('qnc.empty')}</p>}
-                        </div>
-                    </fieldset>
+            <DialogContent className="max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>{t('qnc.capa.new')}</DialogTitle>
+                    <DialogDescription>{t('qnc.capa.new_help')}</DialogDescription>
+                </DialogHeader>
+                <Field label={t('qnc.title_field')} htmlFor="capa-title"><Input id="capa-title" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label={t('qnc.capa.kind_field')}>
+                        <Segmented className="w-full" label={t('qnc.capa.kind_field')} value={kind} onValueChange={setKind}
+                            options={(['corrective', 'preventive'] as const).map((k) => ({ value: k, label: t(`qnc.capa.kind.${k}`) }))} />
+                    </Field>
+                    <Field label={t('qnc.owner')} htmlFor="capa-o"><PersonSelect id="capa-o" value={owner} onChange={setOwner} /></Field>
                 </div>
+                <fieldset>
+                    <legend className="mb-2 text-sm font-medium">{t('qnc.capa.from_ncs')} <span className="font-normal text-muted-foreground">({t('common.optional')})</span></legend>
+                    <QueryState isLoading={ncs.isLoading} error={ncs.error} onRetry={() => void ncs.refetch()} errorTitle={t('qnc.load_failed')}
+                       >
+                        {(ncs.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">{t('qnc.empty')}</p> : (
+                            <div className="max-h-60 divide-y overflow-y-auto rounded-md border">
+                                {(ncs.data ?? []).map((n) => (
+                                    <label key={n.id} className="flex min-h-10 cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted max-sm:min-h-12">
+                                        <Checkbox checked={picked.includes(n.id)} onCheckedChange={(on) => setPicked((p) => (on ? [...p, n.id] : p.filter((x) => x !== n.id)))} />
+                                        <span className="min-w-0"><span className="block font-medium">{n.title}</span><span className="text-muted-foreground">{n.number}</span></span>
+                                    </label>
+                                ))}
+                            </div>
+                        )}
+                    </QueryState>
+                </fieldset>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onClose()}>{t('common.cancel')}</Button>
                     <Button disabled={!title.trim() || save.isPending} onClick={() => save.mutate()}>{t('qnc.capa.create')}</Button>
@@ -93,62 +100,70 @@ export default function CapaPage() {
     if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('qnc.pick_org')}</p>;
     const k = kpis.data;
     const show = (id: number | null) => setParams(id ? { capa: String(id) } : {});
-    const rate = (r: number | null | undefined) => (r == null ? '—' : fmtNum(r, 0));
+    const rate = (r: number | null | undefined) => (r == null ? '–' : fmtNum(r, 0));
+    const narrowed = !!search || mine;
     return (
-        <div className="space-y-4">
-            <PageHeader title={t('qnc.capa.title')} icon={Wrench} description={t('qnc.capa.help')}
-                secondaryActions={<Button asChild size="sm" variant="outline"><Link to="/quality/nc"><ClipboardX className="size-4" aria-hidden />{t('qnc.nav.nc')}</Link></Button>}
-                actions={role.manager ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('qnc.capa.new')}</Button> : undefined} />
+        <div className="space-y-6">
+            <PageHeader title={t('qnc.capa.title')} description={t('qnc.capa.help')}
+                secondaryActions={<Button asChild variant="outline"><Link to="/quality/nc">{t('qnc.nav.nc')}</Link></Button>}
+                actions={role.manager ? <Button onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('qnc.capa.new')}</Button> : undefined} />
             <KpiGrid>
-                <KpiTile label={t('qnc.kpi.capa_open')} value={String(k?.capa_open_now ?? '—')} period={t('qnc.now')} />
-                <KpiTile label={t('qnc.kpi.capa_overdue')} value={String(k?.capa_overdue_now ?? '—')} tone={k?.capa_overdue_now ? 'critical' : undefined} period={t('qnc.now')} />
-                <KpiTile label={t('qnc.kpi.capa_on_time')} value={rate(k?.capa_on_time_rate)} unit="%" period={t('qnc.last_days', { count: 365 })} help={t('qnc.kpi.capa_on_time_help')} />
-                <KpiTile label={t('qnc.kpi.actions_on_time')} value={rate(k?.actions_on_time_rate)} unit="%" period={t('qnc.last_days', { count: 365 })} />
-                <KpiTile label={t('qnc.kpi.effective')} value={rate(k?.effectiveness_rate)} unit="%" period={t('qnc.last_days', { count: 365 })} help={t('qnc.kpi.effective_help')} />
-                <KpiTile label={t('qnc.kpi.capa_closed')} value={String(k?.capa_closed ?? '—')} period={t('qnc.last_days', { count: 365 })} />
+                <KpiTile label={t('qnc.kpi.capa_open')} value={String(k?.capa_open_now ?? '–')} period={t('qnc.now')} />
+                <KpiTile label={t('qnc.kpi.capa_overdue')} value={String(k?.capa_overdue_now ?? '–')} tone={k?.capa_overdue_now ? 'critical' : undefined} period={t('qnc.now')} />
+                <KpiTile label={t('qnc.kpi.capa_on_time')} value={rate(k?.capa_on_time_rate)} unit={k?.capa_on_time_rate == null ? undefined : '%'} period={t('qnc.last_days', { count: 365 })} help={t('qnc.kpi.capa_on_time_help')} />
+                <KpiTile label={t('qnc.kpi.actions_on_time')} value={rate(k?.actions_on_time_rate)} unit={k?.actions_on_time_rate == null ? undefined : '%'} period={t('qnc.last_days', { count: 365 })} />
+                <KpiTile label={t('qnc.kpi.effective')} value={rate(k?.effectiveness_rate)} unit={k?.effectiveness_rate == null ? undefined : '%'} period={t('qnc.last_days', { count: 365 })} help={t('qnc.kpi.effective_help')} />
+                <KpiTile label={t('qnc.kpi.capa_closed')} value={String(k?.capa_closed ?? '–')} period={t('qnc.last_days', { count: 365 })} />
             </KpiGrid>
-            <DataTableToolbar search={search} onSearch={setSearch} searchPlaceholder={t('qnc.capa.search')}
-                filters={<>
-                    <label className="flex min-h-9 items-center gap-2 text-sm"><Switch checked={onlyActive} onCheckedChange={setOnlyActive} />{t('qnc.only_active')}</label>
-                    <label className="flex min-h-9 items-center gap-2 text-sm"><Switch checked={mine} onCheckedChange={setMine} />{t('qnc.capa.mine')}</label>
-                </>} />
-            <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} errorTitle={t('qnc.load_failed')}>
-                {rows.length === 0 ? (
-                    <EmptyState icon={Wrench} title={t('qnc.capa.empty')} description={t('qnc.capa.empty_hint')} />
-                ) : (
-                    <>
-                        <div className="overflow-x-auto rounded-md border">
-                            <Table>
-                                <TableHeader><TableRow>
-                                    <TableHead>{t('qnc.col.number')}</TableHead><TableHead>{t('qnc.title_field')}</TableHead><TableHead>{t('qnc.col.status')}</TableHead>
-                                    <TableHead>{t('qnc.col.owner')}</TableHead><TableHead>{t('qnc.col.due')}</TableHead><TableHead className="text-right">{t('qnc.capa.actions_col')}</TableHead>
-                                    <TableHead>{t('qnc.capa.ncs')}</TableHead>
-                                </TableRow></TableHeader>
-                                <TableBody>
-                                    {page.visible.map((c) => (
-                                        <TableRow key={c.id} className="cursor-pointer" onClick={() => show(c.id)}>
-                                            <TableCell className="font-mono text-xs">{c.number}</TableCell>
-                                            <TableCell className="max-w-72 truncate font-medium">{c.title}</TableCell>
-                                            <TableCell><CapaStatusBadge status={c.status} /></TableCell>
-                                            <TableCell>{c.owner || '—'}</TableCell>
-                                            <TableCell className={c.overdue ? 'font-medium text-status-critical' : ''}>{c.due_at ? new Date(c.due_at).toLocaleDateString() : '—'}</TableCell>
-                                            <TableCell className="text-right tabular-nums">{c.actions_done}/{c.actions_done + c.actions_open}</TableCell>
-                                            <TableCell className="text-xs">{c.ncs.map((n) => n.number).join(', ') || '—'}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+            <div className="space-y-3">
+                <DataTableToolbar search={search} onSearch={setSearch} searchPlaceholder={t('qnc.capa.search')}
+                    filters={<>
+                        <Segmented label={t('qnc.col.status')} value={onlyActive ? 'active' : 'all'} onValueChange={(v) => setOnlyActive(v === 'active')}
+                            options={[{ value: 'active', label: t('qnc.only_active') }, { value: 'all', label: t('common.all_f') }]} />
+                        <FilterChip pressed={mine} onPressedChange={setMine}>{t('qnc.capa.mine')}</FilterChip>
+                    </>} />
+                <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} errorTitle={t('qnc.capa.load_failed')}>
+                    {rows.length === 0 ? (
+                        <div className="rounded-lg border bg-card">
+                            <EmptyState icon={ClipboardX} title={narrowed ? t('qnc.capa.no_match') : onlyActive ? t('qnc.capa.none_active') : t('qnc.capa.empty')}
+                                description={narrowed ? t('qnc.no_match_hint') : t('qnc.capa.empty_hint')} />
                         </div>
-                        <DataTablePagination {...page} more={list} />
-                    </>
-                )}
-            </QueryState>
+                    ) : (
+                        <>
+                            <div className="overflow-hidden rounded-lg border bg-card">
+                                <Table>
+                                    <TableHeader><TableRow>
+                                        <TableHead>{t('qnc.col.number')}</TableHead><TableHead>{t('qnc.title_field')}</TableHead><TableHead>{t('qnc.col.status')}</TableHead>
+                                        <TableHead>{t('qnc.capa.kind_field')}</TableHead><TableHead>{t('qnc.col.owner')}</TableHead><TableHead>{t('qnc.col.due')}</TableHead>
+                                        <TableHead className="text-right">{t('qnc.capa.actions_col')}</TableHead><TableHead>{t('qnc.capa.ncs')}</TableHead>
+                                    </TableRow></TableHeader>
+                                    <TableBody>
+                                        {page.visible.map((c) => (
+                                            <TableRow key={c.id} className="cursor-pointer" onClick={() => show(c.id)}>
+                                                <TableCell className="whitespace-nowrap text-muted-foreground max-sm:hidden!">{c.number}</TableCell>
+                                                <TableCell className="min-w-56">
+                                                    <Link to={`?capa=${c.id}`} onClick={(e) => e.stopPropagation()} className="font-medium underline-offset-2 hover:underline">{c.title}</Link>
+                                                    <span className="block text-muted-foreground sm:hidden">{c.number}</span>
+                                                </TableCell>
+                                                <TableCell className="whitespace-nowrap"><CapaStatusBadge status={c.status} /></TableCell>
+                                                <TableCell>{t(`qnc.capa.kind.${c.kind}`)}</TableCell>
+                                                <TableCell>{c.owner || <span className="text-muted-foreground">{t('qnc.nobody')}</span>}</TableCell>
+                                                <TableCell className="whitespace-nowrap"><DueDate at={c.due_at} overdue={c.overdue} inColumn /></TableCell>
+                                                <TableCell className="whitespace-nowrap text-right">{c.actions_done + c.actions_open === 0 ? '–' : t('qnc.capa.n_of', { n: c.actions_done, of: c.actions_done + c.actions_open })}</TableCell>
+                                                <TableCell>{c.ncs.map((n) => n.number).join(', ') || '–'}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                            <DataTablePagination {...page} more={list} />
+                        </>
+                    )}
+                </QueryState>
+            </div>
             {open && (
                 <Dialog open onOpenChange={(o) => !o && show(null)}>
-                    <DialogContent className="max-h-[94vh] max-w-5xl overflow-y-auto">
-                        <DialogHeader><DialogTitle>CAPA</DialogTitle></DialogHeader>
-                        <CapaDetail key={open} id={open} />
-                    </DialogContent>
+                    <DialogContent className="max-w-5xl"><CapaDetail key={open} id={open} /></DialogContent>
                 </Dialog>
             )}
             {creating && <NewCapa onClose={(id) => { setCreating(false); if (id) show(id); }} />}

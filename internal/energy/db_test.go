@@ -56,6 +56,8 @@ func testDB(t *testing.T) *sql.DB {
 		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, eu_unit TEXT DEFAULT '', eu_decimals INT DEFAULT 2)`,
 		`CREATE TABLE tag_history (time TIMESTAMPTZ NOT NULL, tag_id INT, value FLOAT8)`,
 		`CREATE TABLE organization_modules (org_id INT, module_key TEXT, enabled BOOLEAN)`,
+		`CREATE TABLE alarm_events (id SERIAL PRIMARY KEY, tag_id INT, status TEXT, severity TEXT, message TEXT,
+			value_at_trigger FLOAT8, clear_time TIMESTAMPTZ)`,
 		`INSERT INTO organizations (name) VALUES ('A'), ('B')`,
 		`INSERT INTO sites (org_id, name) VALUES (1, 'SA'), (2, 'SB')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'a'), (2, 'b')`,
@@ -348,5 +350,97 @@ func TestPeakJob(t *testing.T) {
 	svc.RunPeak(ctx)
 	if len(opened) != 0 {
 		t.Error("an organization with the module off is skipped")
+	}
+}
+
+// Nothing watches a meter that was deleted, disabled or whose forecast was
+// switched off: its open alarm ends there instead of staying for ever.
+func TestPeakAlarmOfAMeterNobodyWatches(t *testing.T) {
+	d := testDB(t)
+	ctx := context.Background()
+	st := &Store{DB: d}
+	th := 500.0
+	m := &Meter{Name: "Cabina", SiteID: 1, TagID: ip(3), Mode: ModePower, Enabled: true, PeakThresholdKW: &th}
+	m, err := st.SaveMeter(ctx, 1, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q0 := time.Now().UTC().Truncate(Quarter).Add(-Quarter)
+	if _, err = d.ExecContext(ctx, `INSERT INTO tag_history (time, tag_id, value) VALUES ($1, 3, 900), ($2, 3, 900)`,
+		q0.Add(-time.Minute), q0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(d)
+	svc.Now = func() time.Time { return q0.Add(4 * time.Minute) }
+	svc.Alarms = AlarmHooks{
+		Open: func(_ context.Context, _, tag int, sev, msg string, v float64, _ time.Time) (id int, err error) {
+			err = d.QueryRowContext(ctx, `INSERT INTO alarm_events (tag_id, status, severity, message, value_at_trigger)
+				VALUES ($1, 'ACTIVE', $2, $3, $4) RETURNING id`, tag, sev, msg, v).Scan(&id)
+			return id, err
+		},
+		Clear: func(_ context.Context, org, tag, ev int, _, _ string, _ float64, _ time.Time) error {
+			if org != 1 || tag != 3 {
+				t.Errorf("cleared for organization %d, tag %d", org, tag)
+			}
+			_, err := d.ExecContext(ctx, `UPDATE alarm_events SET status = 'CLEARED', clear_time = NOW() WHERE id = $1`, ev)
+			return err
+		},
+	}
+	settings := Settings{Calendar: "it-arera-f123", HDDBase: 18, CDDBase: 22, R2Min: 0.75, CVRMSEMax: 0.2, PeakEnabled: true, PeakMinElapsedS: 60}
+	set := func(on bool) {
+		t.Helper()
+		settings.PeakEnabled = on
+		if err := st.PutSettings(ctx, 1, settings); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func() (n int) {
+		t.Helper()
+		if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM alarm_events WHERE clear_time IS NULL`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for name, stop := range map[string]func(){
+		"the forecast switched off": func() { set(false) },
+		"the meter disabled": func() {
+			m.Enabled = false
+			if _, err := st.SaveMeter(ctx, 1, m); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		set(true)
+		m.Enabled = true
+		if _, err = st.SaveMeter(ctx, 1, m); err != nil {
+			t.Fatal(err)
+		}
+		svc.RunPeak(ctx)
+		if n := open(); n != 1 {
+			t.Fatalf("%s: %d alarms before", name, n)
+		}
+		stop()
+		svc.RunPeak(ctx)
+		if n := open(); n != 0 {
+			t.Errorf("%s: %d alarms left open", name, n)
+		}
+	}
+	set(true)
+	m.Enabled = true
+	if _, err = st.SaveMeter(ctx, 1, m); err != nil {
+		t.Fatal(err)
+	}
+	svc.RunPeak(ctx)
+	if n := open(); n != 1 {
+		t.Fatalf("%d alarms before the meter is deleted", n)
+	}
+	if err = st.DeleteMeter(ctx, 1, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := open(); n != 0 {
+		t.Errorf("the deleted meter leaves %d alarms open", n)
+	}
+	if err = st.DeleteMeter(ctx, 1, m.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting it again: %v", err)
 	}
 }

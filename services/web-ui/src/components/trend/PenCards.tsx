@@ -77,7 +77,7 @@ function Figure({ name, value, other }: { name: string; value: ReactNode; other?
     return (
         <div className="flex gap-1.5">
             <dt className="text-muted-foreground">{name}</dt>
-            <dd>{value}{other !== undefined && <span className="text-xs text-muted-foreground"> ({other})</span>}</dd>
+            <dd className={cn(value === NONE && 'text-muted-foreground')}>{value}{other !== undefined && <span className="text-xs text-muted-foreground"> ({other})</span>}</dd>
         </div>
     );
 }

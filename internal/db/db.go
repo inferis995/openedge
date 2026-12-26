@@ -473,7 +473,7 @@ func runAutoMigrations(db Execer) {
 			code TEXT NOT NULL UNIQUE,
 			loss_pillar TEXT NOT NULL CHECK (loss_pillar IN ('availability','performance','quality')),
 			display_label TEXT NOT NULL,
-			color TEXT DEFAULT '#888888'
+			color TEXT DEFAULT '#8A9598'
 		)`,
 	}
 	for _, stmt := range oeeHistoryTables {
@@ -547,12 +547,12 @@ func runAutoMigrations(db Execer) {
 	// del commit 3 ma le creiamo già ora — niente downside e schema completo.
 	lossSeed := `
 	INSERT INTO oee_loss_categories (code, loss_pillar, display_label, color) VALUES
-		('breakdown',         'availability', 'Guasti / fermi non pianificati', '#dc2626'),
-		('setup',             'availability', 'Cambio formato / setup',         '#f59e0b'),
-		('minor_stop',        'performance',  'Micro-fermi (< 5 min)',          '#fbbf24'),
-		('reduced_speed',     'performance',  'Velocità ridotta / rallentamenti', '#f97316'),
-		('startup_defect',    'quality',      'Scarti di avvio',                '#a855f7'),
-		('production_defect', 'quality',      'Scarti di produzione',           '#ec4899')
+		('breakdown',         'availability', 'Guasti / fermi non pianificati', '#0074B9'),
+		('setup',             'availability', 'Cambio formato / setup',         '#D57113'),
+		('minor_stop',        'performance',  'Micro-fermi (< 5 min)',          '#00A692'),
+		('reduced_speed',     'performance',  'Velocità ridotta / rallentamenti', '#64399D'),
+		('startup_defect',    'quality',      'Scarti di avvio',                '#835A00'),
+		('production_defect', 'quality',      'Scarti di produzione',           '#AF4687')
 	ON CONFLICT (code) DO NOTHING;`
 	if _, err := db.Exec(lossSeed); err != nil {
 		log.Printf("Warning: failed to seed loss categories: %v", err)
@@ -1391,7 +1391,7 @@ func runAutoMigrations(db Execer) {
 			org_id           INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
 			name             TEXT NOT NULL,
 			description      TEXT,
-			background_color VARCHAR(20) NOT NULL DEFAULT '#0f172a',
+			background_color VARCHAR(20) NOT NULL DEFAULT '#D9DEDD',
 			canvas_w         INT NOT NULL DEFAULT 1280 CHECK (canvas_w > 0),
 			canvas_h         INT NOT NULL DEFAULT 720 CHECK (canvas_h > 0),
 			layout           JSONB NOT NULL DEFAULT '[]',
@@ -1909,6 +1909,9 @@ func runAutoMigrations(db Execer) {
 	MigrateOccupancy(context.Background(), db)
 	MigrateSpecialSystems(context.Background(), db)
 	MigrateNotifications(context.Background(), db) // the queue of the notifications (docs/modules/ALARMS.md)
+	// Questions and predictions weeks ahead (docs/modules/FORECASTING.md); after
+	// the energy meters, the CMMS and the MES they are about.
+	MigrateForecastOutlook(context.Background(), db)
 }
 
 // migrateUNS adds what the Unified Namespace (internal/uns, docs/adr/

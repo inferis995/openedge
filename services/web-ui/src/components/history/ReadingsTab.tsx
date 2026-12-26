@@ -101,11 +101,11 @@ function Brief({ ids, span, tz, onInstant }: { ids: number[]; span: Props['span'
     const { t } = useTranslation();
     const { data, error, isPlaceholderData, refetch } = useAnalysis(ids, span, tz, {});
     if (error) return <ErrorState title={t('historyTools.analysis.failed')} error={historyError(error, t)} onRetry={() => void refetch()} className="py-6" />;
-    if (!data) return <PageSkeleton rows={Math.min(3, ids.length)} />;
+    if (!data) return <PageSkeleton rows={Math.min(12, Math.ceil(ids.length * 1.5))} />;
     const report = { ...data, tags: ids.flatMap((id) => data.tags.find((a) => a.id === id) ?? []) };
     return (
         <div className={cn('transition-opacity', isPlaceholderData && 'opacity-60')} aria-busy={isPlaceholderData}>
-            <StatsView brief report={report} color={() => undefined} tz={data.tz} onInstant={onInstant} />
+            <StatsView report={report} color={() => undefined} tz={data.tz} onInstant={onInstant} />
         </div>
     );
 }

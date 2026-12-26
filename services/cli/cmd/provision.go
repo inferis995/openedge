@@ -202,6 +202,7 @@ var (
 	gwCreateDriver string
 	gwCreateConfig string
 	gwCreateScan   int
+	gwCreateOff    bool
 )
 
 var gatewaysCreateCmd = &cobra.Command{
@@ -228,6 +229,9 @@ Modbus TCP:
 		}
 		if gwCreateScan > 0 {
 			body["scan_rate_ms"] = gwCreateScan
+		}
+		if gwCreateOff {
+			body["enabled"] = false
 		}
 		var gw map[string]interface{}
 		if err := GetClient().Post("/api/gateways", body, &gw); err != nil {
@@ -477,6 +481,7 @@ func init() {
 	gatewaysCreateCmd.Flags().StringVar(&gwCreateDriver, "driver", "", "MQTT, MODBUS_TCP, S7, OPC_UA, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP, WMBUS, IEC_104 or DNP3 (required)")
 	gatewaysCreateCmd.Flags().StringVar(&gwCreateConfig, "config", "{}", "connection_config as a JSON object")
 	gatewaysCreateCmd.Flags().IntVar(&gwCreateScan, "scan-rate", 0, "Poll interval in ms (default from the server)")
+	gatewaysCreateCmd.Flags().BoolVar(&gwCreateOff, "disabled", false, "Create it switched off: nothing is read until it is enabled")
 	for _, f := range []string{"area", "name", "driver"} {
 		_ = gatewaysCreateCmd.MarkFlagRequired(f)
 	}

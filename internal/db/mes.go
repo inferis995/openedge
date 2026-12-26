@@ -205,6 +205,18 @@ func MigrateMES(ctx context.Context, db Execer) {
 		// The dates a lot's GS1 label carries as AI (11) and (17) (docs/modules/GS1.md).
 		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS production_date DATE`,
 		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS expiry_date DATE`,
+		// Why quality had a lot consumed that the checks refuse.
+		`ALTER TABLE lot_links ADD COLUMN IF NOT EXISTS override_reason TEXT NOT NULL DEFAULT ''`,
+		// The quantity a lot was registered with: what is made fills it first,
+		// then adds to the lot.
+		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS registered DOUBLE PRECISION NOT NULL DEFAULT 0`,
+		// What was taken out of a lot beyond what it held (pieces quality had
+		// scrapped already, of a production removed later): what is made into
+		// it next goes there first.
+		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS owed DOUBLE PRECISION NOT NULL DEFAULT 0`,
+		// The movement was in the unit its lot had: it counts in the lot,
+		// whatever unit the lot is corrected to later.
+		`ALTER TABLE lot_links ADD COLUMN IF NOT EXISTS counts BOOLEAN NOT NULL DEFAULT TRUE`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_lot ON lot_links (lot_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_order ON lot_links (order_id)`,
 
@@ -301,7 +313,29 @@ func MigrateMES(ctx context.Context, db Execer) {
 			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			PRIMARY KEY (operation_id, role)
 		)`,
+		// The counters of a machine: what an operation counts with there
+		// when its routing and its order give none (a plan moved it).
+		`CREATE TABLE IF NOT EXISTS machine_counters (
+			asset_id     INT PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+			org_id       INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			good_tag_id  INT REFERENCES tags(id) ON DELETE SET NULL,
+			total_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
+			scrap_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
+			counter_max  DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (counter_max >= 0),
+			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_machine_counters_org ON machine_counters (org_id)`,
 		`ALTER TABLE order_events ADD COLUMN IF NOT EXISTS operation_id BIGINT REFERENCES production_order_operations(id) ON DELETE CASCADE`,
+		// A counter that went down, waiting for the reading that says
+		// whether it was reset or misread (mes.CounterState).
+		`ALTER TABLE production_order_counters ADD COLUMN IF NOT EXISTS suspect_value DOUBLE PRECISION`,
+		`ALTER TABLE production_operation_counters ADD COLUMN IF NOT EXISTS suspect_value DOUBLE PRECISION`,
+		`ALTER TABLE production_order_counters ADD COLUMN IF NOT EXISTS before_value DOUBLE PRECISION`,
+		`ALTER TABLE production_operation_counters ADD COLUMN IF NOT EXISTS before_value DOUBLE PRECISION`,
+		// The id a client gave a quantity entered by hand: sent again (the
+		// answer was lost), it is recorded once.
+		`ALTER TABLE order_events ADD COLUMN IF NOT EXISTS client_id TEXT`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_order_events_client ON order_events (org_id, client_id) WHERE client_id IS NOT NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_order_events_operation ON order_events (operation_id, at) WHERE operation_id IS NOT NULL`,
 		`ALTER TABLE downtime_events ADD COLUMN IF NOT EXISTS operation_id BIGINT REFERENCES production_order_operations(id) ON DELETE SET NULL`,
 		// The confirmations of single operations (once per operation), and
@@ -344,7 +378,7 @@ func MigrateMES(ctx context.Context, db Execer) {
 	// Downtime nobody justified is a loss of its own in the OEE loss tree.
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO oee_loss_categories (code, loss_pillar, display_label, color)
-		VALUES ('unjustified_stop', 'availability', 'Fermi non giustificati', '#64748b')
+		VALUES ('unjustified_stop', 'availability', 'Fermi non giustificati', '#8A9598')
 		ON CONFLICT (code) DO NOTHING`); err != nil {
 		log.Printf("Warning: MES loss category: %v", err)
 	}

@@ -16,8 +16,8 @@ export interface DiscoveryTarget {
 }
 
 /**
- * The scan panel of a gateway — BACnet devices, KNX group addresses, M-Bus
- * meters, SNMP agents… — one component for the gateways page and the
+ * The scan panel of a gateway (BACnet devices, KNX group addresses, M-Bus
+ * meters, SNMP agents): one component for the gateways page and the
  * new-plant wizard, which open the same panels.
  */
 export function GatewayDiscoveryDialog({ target, onClose }: { target: DiscoveryTarget | null; onClose: () => void }) {

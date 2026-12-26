@@ -9,8 +9,9 @@ import { IconButton } from '@/components/ui/icon-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { BarChart3, BellOff, RefreshCw, Download, History, Trash2, Siren } from '@/components/icons';
+import { BellOff, RefreshCw, Download, History, Trash2 } from '@/components/icons';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import AlarmConsole from '@/components/alarms/AlarmConsole';
 import { alarmsApi, AlarmEvent } from '@/api/alarms';
@@ -22,9 +23,10 @@ import { AlarmTrendLink } from '@/components/alarms/AlarmTrendLink';
 import { SeverityBadge, AlarmStatusBadge } from '@/components/alarms/SeverityBadge';
 import { formatLiveValue } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useTranslation } from 'react-i18next';
 import { startLoad } from '@/lib/startLoad';
-import { MobileAlarmList } from '@/components/alarms/MobileAlarmList';
+import { MobileAlarmList, MobileConsoleList } from '@/components/alarms/MobileAlarmList';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/page-state';
@@ -49,7 +51,10 @@ function TableSkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }) 
 
 export default function AlarmsPage() {
     const { t: tr, i18n } = useTranslation();
-    const { isAdmin } = useAuthStore();
+    const { user, isAdmin } = useAuthStore();
+    const { selectedOrgId } = useNavigationStore();
+    const orgId = user?.org_id ?? selectedOrgId ?? undefined;
+    const qc = useQueryClient();
     const navigate = useNavigate();
     const [activeAlarms, setActiveAlarms] = useState<AlarmEvent[]>([]);
     const [history, setHistory] = useState<AlarmEvent[]>([]);
@@ -79,21 +84,9 @@ export default function AlarmsPage() {
                 alarmsApi.getActiveAlarms(),
                 alarmsApi.getAlarmHistory(500),
             ]);
-            // One row per open alarm: the backend guarantees a single open
-            // row per tag+definition now, but rows written before that fix
-            // (or while a restart raced) can still double up. Collapse by
-            // tag+definition, latest first — the same picture the I3X page
-            // shows, so the two counts can never disagree again.
-            const seen = new Set<string>();
-            const deduped: AlarmEvent[] = [];
-            for (const e of [...(active || [])].sort((a, b) =>
-                new Date(b.trigger_time).getTime() - new Date(a.trigger_time).getTime())) {
-                const k = `${e.tag_id}|${e.definition_id}`;
-                if (seen.has(k)) continue;
-                seen.add(k);
-                deduped.push(e);
-            }
-            setActiveAlarms(deduped);
+            // One row per open alarm, the latest first. The server keeps a single open
+            // row per tag and alarm; two alarms of one tag are two rows.
+            setActiveAlarms([...(active || [])].sort((a, b) => new Date(b.trigger_time).getTime() - new Date(a.trigger_time).getTime()));
             setHistory(hist || []);
             setLoadError(null);
         } catch (e) {
@@ -145,6 +138,7 @@ export default function AlarmsPage() {
         try {
             await alarmsApi.acknowledgeAlarm(id);
             toast.success(tr('alarmsPage.ack_ok'));
+            void qc.invalidateQueries({ queryKey: ['alarm-console'] });
             loadData();
         } catch (e) {
             const data = (e as AxiosError<{ error?: string; code?: string }>).response?.data;
@@ -190,8 +184,8 @@ export default function AlarmsPage() {
                 return [
                     e.status, e.severity, tagName, e.alarm_type,
                     e.message, e.value_at_trigger?.toFixed(2),
-                    formatTime(e.trigger_time), formatTime(e.clear_time),
-                    e.bg_ack_user, formatTime(e.ack_time),
+                    formatTime(e.trigger_time, ''), formatTime(e.clear_time, ''),
+                    e.bg_ack_user, formatTime(e.ack_time, ''),
                 ];
             });
             saveBlob(new Blob(['\uFEFF', toCsv([headers, ...rows])], { type: 'text/csv;charset=utf-8' }),
@@ -202,8 +196,8 @@ export default function AlarmsPage() {
         }
     };
 
-    const formatTime = (ts: string | null) => {
-        if (!ts) return '-';
+    const formatTime = (ts: string | null, missing = '–') => {
+        if (!ts) return missing;
         return new Date(ts).toLocaleString(i18n.language);
     };
 
@@ -211,7 +205,7 @@ export default function AlarmsPage() {
     // What happened, and where: the message, with the tag and the type under it.
     const TagCell = ({ event, tagName }: { event: AlarmEvent; tagName: string }) => (
         <div className="min-w-0">
-            <Link to={`/alarms/${event.id}`} className="block truncate font-medium hover:underline" title={event.message}>{event.message || tagName}</Link>
+            <Link to={`/alarms/${event.id}`} className="line-clamp-2 font-medium hover:underline" title={event.message}>{event.message || tagName}</Link>
             <div className="truncate text-xs text-muted-foreground">
                 {[event.message ? tagName : '', event.alarm_type ? alarmTypeBadgeLabel(event.alarm_type) : ''].filter(Boolean).join(', ')}
             </div>
@@ -219,16 +213,16 @@ export default function AlarmsPage() {
     );
 
     const renderHistoryTable = () => (
-        <Table className="table-fixed min-w-[760px]">
+        <Table className="table-fixed min-w-[660px]">
             <TableHeader>
                 <TableRow>
                     <TableHead className="w-[110px]">{tr('alarmsPage.col_severity')}</TableHead>
                     <TableHead>{tr('alarmwf.col_alarm')}</TableHead>
-                    <TableHead className="w-[90px] text-right">{tr('alarmsPage.col_value')}</TableHead>
-                    <TableHead className="w-[170px]">{tr('alarmsPage.col_trigger_time')}</TableHead>
-                    <TableHead className="hidden xl:table-cell w-[170px]">{tr('alarmsPage.col_clear_time')}</TableHead>
-                    <TableHead className="hidden lg:table-cell w-[150px]">{tr('alarmsPage.col_ack_by')}</TableHead>
-                    <TableHead className="w-[120px]">{tr('alarmsPage.col_status')}</TableHead>
+                    <TableHead className="w-[80px] text-right">{tr('alarmsPage.col_value')}</TableHead>
+                    <TableHead className="w-[130px]">{tr('alarmsPage.col_trigger_time')}</TableHead>
+                    <TableHead className="w-[130px] max-xl:hidden">{tr('alarmsPage.col_clear_time')}</TableHead>
+                    <TableHead className="w-[130px] max-xl:hidden">{tr('alarmsPage.col_ack_by')}</TableHead>
+                    <TableHead className="w-[140px]">{tr('alarmsPage.col_status')}</TableHead>
                     <TableHead className="w-[96px] text-right"><span className="sr-only">{tr('common.actions')}</span></TableHead>
                 </TableRow>
             </TableHeader>
@@ -249,16 +243,19 @@ export default function AlarmsPage() {
                         <TableRow key={`${event.id}-${idx}`}>
                             <TableCell><SeverityBadge severity={event.severity} active={event.status !== 'CLEARED'} /></TableCell>
                             <TableCell className="max-w-0"><TagCell event={event} tagName={tagName} /></TableCell>
-                            <TableCell className="text-right font-semibold tabular-nums">{event.value_at_trigger != null ? formatLiveValue(event.value_at_trigger, 2) : '—'}</TableCell>
+                            <TableCell className="text-right font-semibold tabular-nums">{event.value_at_trigger != null ? formatLiveValue(event.value_at_trigger, 2) : '–'}</TableCell>
                             <TableCell className="text-sm tabular-nums">{formatTime(event.trigger_time)}</TableCell>
-                            <TableCell className="hidden xl:table-cell text-sm tabular-nums">{formatTime(event.clear_time)}</TableCell>
-                            <TableCell className="hidden lg:table-cell">
+                            <TableCell className="text-sm tabular-nums max-xl:hidden">{formatTime(event.clear_time)}</TableCell>
+                            <TableCell className="max-xl:hidden">
                                 <div className="text-xs">
-                                    {event.bg_ack_user || '—'}
+                                    {event.bg_ack_user || '–'}
                                     {event.bg_ack_user && <div className="text-muted-foreground">{formatTime(event.ack_time)}</div>}
                                 </div>
                             </TableCell>
-                            <TableCell><AlarmStatusBadge status={event.status} /></TableCell>
+                            <TableCell>
+                                <AlarmStatusBadge status={event.status} />
+                                {event.bg_ack_user && <div className="mt-0.5 text-xs text-muted-foreground xl:hidden">{tr('alarmwf.acked_by', { user: event.bg_ack_user })}</div>}
+                            </TableCell>
                             <TableCell className="whitespace-nowrap text-right">
                                 <AlarmTrendLink iconOnly tagId={event.tag_id} from={event.trigger_time} to={event.clear_time} />
                                 {isAdmin() && (
@@ -272,6 +269,8 @@ export default function AlarmsPage() {
             </TableBody>
         </Table>
     );
+
+    const noAlarms = <EmptyState icon={BellOff} title={tr('alarmsPage.no_active')} description={tr('alarmsPage.no_active_desc')} />;
 
     return (
         <div className="flex h-full flex-col gap-4 overflow-hidden">
@@ -299,10 +298,10 @@ export default function AlarmsPage() {
                 description={tr('alarmsPage.subtitle')}
                 secondaryActions={<>
                     <Button variant="outline" asChild>
-                        <Link to="/alarm-kpis"><BarChart3 size={16} /> {tr('alarmwf.kpi_link')}</Link>
+                        <Link to="/alarm-kpis">{tr('alarmwf.kpi_link')}</Link>
                     </Button>
                     <Button variant="outline" asChild>
-                        <Link to="/alarm-escalation"><Siren size={16} /> {tr('alarmwf.escalation_link')}</Link>
+                        <Link to="/alarm-escalation">{tr('alarmwf.escalation_link')}</Link>
                     </Button>
                     <IconButton variant="outline" icon={RefreshCw} spin={isLoading} label={tr('alarmsPage.refresh')} onClick={loadData} disabled={isLoading} />
                 </>}
@@ -325,10 +324,11 @@ export default function AlarmsPage() {
                     <CardContent className="flex-1 overflow-auto p-0">
                         {/* Active tab */}
                         <TabsContent value="active" className="mt-0 flex flex-col h-full">
-                            {/* Phones: cards with a quick acknowledgement; from md: the console. */}
+                            {/* Phones: cards with a quick acknowledgement; from md: the console.
+                                Without an organization there is no console, only what is on now. */}
                             <div className="md:hidden">
-                                <MobileAlarmList events={activeAlarms} tagsMap={tagsMap} loading={isLoading} onAck={handleAcknowledge}
-                                    empty={<EmptyState icon={BellOff} title={tr('alarmsPage.no_active')} description={tr('alarmsPage.no_active_desc')} />} />
+                                {orgId ? <MobileConsoleList orgId={orgId} empty={noAlarms} onAck={handleAcknowledge} />
+                                    : <MobileAlarmList events={activeAlarms} tagsMap={tagsMap} loading={isLoading} onAck={handleAcknowledge} empty={noAlarms} />}
                             </div>
                             <div className="hidden md:flex md:flex-col h-full"><AlarmConsole /></div>
                         </TabsContent>

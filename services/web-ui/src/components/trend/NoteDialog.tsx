@@ -15,6 +15,7 @@ import { fromField, toField, zoneOf } from '@/lib/trendFormat';
 export interface NoteDraft { note?: TrendNote; start: number; end: number | null; tagId: number | null }
 
 const LONGEST = 2000;
+type NoteField = 'text' | 'start' | 'end';
 
 /** Writes what happened at an instant or over a period; also the place to change it and to take it away. */
 export function NoteDialog({ draft, tz, pens, onClose, onSaved }: {
@@ -30,6 +31,7 @@ export function NoteDialog({ draft, tz, pens, onClose, onSaved }: {
     const [end, setEnd] = useState(draft.end === null ? '' : toField(draft.end, tz));
     const [tag, setTag] = useState(draft.tagId === null ? '' : String(draft.tagId));
     const [problem, setProblem] = useState<string | null>(null);
+    const [wrong, setWrong] = useState<{ field: NoteField; says: string } | null>(null);
     const saving = useMutation({
         mutationFn: async (n: Parameters<typeof historyApi.notes.create>[0]) => {
             if (draft.note) await historyApi.notes.update(draft.note.id, n);
@@ -48,15 +50,22 @@ export function NoteDialog({ draft, tz, pens, onClose, onSaved }: {
         // Untouched, an instant keeps its milliseconds, which the field does not show.
         const from = start === toField(draft.start, tz) ? draft.start : fromField(start, tz);
         const to = !end ? null : draft.end !== null && end === toField(draft.end, tz) ? draft.end : fromField(end, tz);
-        if (from === null) setProblem(t('trendPage.note_no_start'));
-        else if (to !== null && to <= from) setProblem(t('trendPage.note_order'));
-        else if (!text.trim()) setProblem(t('trendPage.note_no_text'));
+        const refuse = (field: NoteField, says: string) => {
+            setWrong({ field, says });
+            document.getElementById(`note-${field}`)?.focus();
+        };
+        setProblem(null);
+        setWrong(null);
+        if (!text.trim()) refuse('text', t('trendPage.note_no_text'));
+        else if (from === null) refuse('start', t('trendPage.note_no_start'));
+        else if (to !== null && to <= from) refuse('end', t('trendPage.note_order'));
         else saving.mutate({ tag_id: tag ? Number(tag) : null, start: from, end: to, body: text.trim() });
     };
     const remove = async () => {
         if (!draft.note || !(await confirmAction({ title: t('trendPage.note_delete_title'), confirmLabel: t('trendPage.note_delete'), destructive: true }))) return;
         removing.mutate(draft.note.id);
     };
+    const error = (field: NoteField) => (wrong?.field === field ? wrong.says : undefined);
     const known = draft.tagId === null || pens.some(p => p.id === draft.tagId);
     return (
         <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
@@ -66,15 +75,15 @@ export function NoteDialog({ draft, tz, pens, onClose, onSaved }: {
                     <DialogDescription>{t('trendPage.note_hint', { zone: `${tz}, ${zoneOf(draft.start, tz, i18n.language)}` })}</DialogDescription>
                 </DialogHeader>
                 <form className="grid gap-4" onSubmit={submit}>
-                    <Field label={t('trendPage.note_text')} htmlFor="note-text">
-                        <Textarea id="note-text" value={text} maxLength={LONGEST} rows={3} autoFocus onChange={e => setText(e.target.value)} />
+                    <Field label={t('trendPage.note_text')} htmlFor="note-text" error={error('text')}>
+                        <Textarea id="note-text" aria-invalid={!!error('text')} value={text} maxLength={LONGEST} rows={3} autoFocus onChange={e => setText(e.target.value)} />
                     </Field>
                     <div className="grid gap-4 *:min-w-0 sm:grid-cols-2 [&_input]:min-w-0">
-                        <Field label={t('trendPage.note_start')} htmlFor="note-start">
-                            <Input id="note-start" type="datetime-local" step={1} value={start} onChange={e => setStart(e.target.value)} />
+                        <Field label={t('trendPage.note_start')} htmlFor="note-start" error={error('start')}>
+                            <Input id="note-start" aria-invalid={!!error('start')} type="datetime-local" step={1} value={start} onChange={e => setStart(e.target.value)} />
                         </Field>
-                        <Field label={t('trendPage.note_end')} htmlFor="note-end" optional>
-                            <Input id="note-end" type="datetime-local" step={1} value={end} onChange={e => setEnd(e.target.value)} />
+                        <Field label={t('trendPage.note_end')} htmlFor="note-end" optional error={error('end')}>
+                            <Input id="note-end" aria-invalid={!!error('end')} type="datetime-local" step={1} value={end} onChange={e => setEnd(e.target.value)} />
                         </Field>
                     </div>
                     <Field label={t('trendPage.note_about')} htmlFor="note-tag">

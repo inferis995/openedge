@@ -1,9 +1,11 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { useTranslation } from 'react-i18next';
 import { AGGREGATIONS, customKPIsApi, WINDOWS, type AggregationType, type CustomKPI, type CustomKPIRequest, type KPIPeriod } from '@/api/customKPIs';
 import { tagsApi } from '@/api/tags';
+import { FormSection } from '@/components/calc/FormSection';
 import { TagOptions } from '@/components/tags/TagOptions';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -32,6 +34,7 @@ export function KpiEditor({ kpi, onClose }: { kpi: CustomKPI | null; onClose: ()
     const [factor, setFactor] = useState(numberText(k.multiplier, i18n.language));
     const [target, setTarget] = useState(numberText(k.target_value, i18n.language));
     const [tried, setTried] = useState(false);
+    const form = useRef<HTMLFormElement>(null);
     const set = <K extends keyof CustomKPIRequest>(key: K, v: CustomKPIRequest[K]) => setK((was) => ({ ...was, [key]: v }));
 
     const tags = useQuery({ queryKey: ['tags-with-hierarchy'], queryFn: tagsApi.getAllWithHierarchy, staleTime: 60_000 });
@@ -63,6 +66,12 @@ export function KpiEditor({ kpi, onClose }: { kpi: CustomKPI | null; onClose: ()
         },
     });
     const taken = isAxiosError<{ code?: string }>(save.error) && save.error.response?.data?.code === 'name_taken';
+    useEffect(() => {
+        if (!save.error) return;
+        const where = form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]');
+        where?.focus();
+        where?.scrollIntoView?.({ block: 'nearest' });
+    }, [save.error]);
     const pickTag = (tagId: number) => {
         const picked = tags.data?.find((x) => x.id === tagId);
         setK((was) => ({ ...was, tag_id: tagId, ...(picked?.data_type === 'STRING' && { aggregation: 'count' as const }) }));
@@ -72,9 +81,15 @@ export function KpiEditor({ kpi, onClose }: { kpi: CustomKPI | null; onClose: ()
         else setK((was) => ({ ...was, period: 'rolling' as KPIPeriod, window_minutes: Number(v) }));
     };
     const submit = () => {
-        setTried(true);
-        if (Object.values(wrong).every((w) => w === undefined)) save.mutate();
+        if (Object.values(wrong).every((w) => w === undefined)) {
+            save.mutate();
+            return;
+        }
+        flushSync(() => setTried(true));
+        form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     };
+    // Without one of its own the figure has the unit of its tag, as long as it is the same quantity.
+    const unit = k.unit.trim() || (times === 1 && k.aggregation !== 'count' && k.aggregation !== 'integral' ? tag?.eu_unit : '');
     const periodName = (minutes: number) => {
         const { key, count } = kpiPeriod('rolling', minutes);
         return t(key, { count });
@@ -83,55 +98,67 @@ export function KpiEditor({ kpi, onClose }: { kpi: CustomKPI | null; onClose: ()
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+            <DialogContent className="max-w-xl">
                 <DialogHeader>
                     <DialogTitle>{t(kpi ? 'customKpis.edit_title' : 'customKpis.new_title')}</DialogTitle>
                     <DialogDescription>{t('customKpis.dialog_desc')}</DialogDescription>
                 </DialogHeader>
-                <form id={id} className="grid gap-4 py-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-                    <Field label={t('common.name')} htmlFor={`${id}-name`} error={taken ? t('customKpis.name_taken') : tried ? wrong.name : undefined} className="sm:col-span-2">
-                        <Input id={`${id}-name`} value={k.name} onChange={(e) => { set('name', e.target.value); save.reset(); }} placeholder={t('customKpis.name_placeholder')} />
-                    </Field>
-                    <Field label={t('customKpis.tag')} htmlFor={`${id}-tag`} error={tried ? wrong.tag : undefined} className="sm:col-span-2">
-                        <NativeSelect id={`${id}-tag`} className="w-full" value={k.tag_id || ''} onChange={(e) => pickTag(Number(e.target.value))}>
-                            <option value="" disabled>{t('customKpis.pick_tag')}</option>
-                            {k.tag_id !== 0 && !tag && <option value={k.tag_id}>{kpi?.tag_alias ?? k.tag_id}</option>}
-                            <TagOptions tags={tags.data ?? []} withUnit />
-                        </NativeSelect>
-                    </Field>
-                    <Field label={t('customKpis.what')} htmlFor={`${id}-agg`} hint={t(`customKpis.agg_${k.aggregation}_hint`)}>
-                        <NativeSelect id={`${id}-agg`} className="w-full" value={k.aggregation} onChange={(e) => set('aggregation', e.target.value as AggregationType)}>
-                            {functions.map((a) => <option key={a} value={a}>{t(`customKpis.agg_${a}`)}</option>)}
-                        </NativeSelect>
-                    </Field>
-                    <Field label={t('customKpis.period')} htmlFor={`${id}-win`} hint={t(k.aggregation === 'last' ? 'customKpis.period_last_hint' : k.period === 'rolling' ? 'customKpis.period_rolling_hint' : 'customKpis.period_calendar_hint')}>
-                        <NativeSelect id={`${id}-win`} className="w-full" value={periodKey(k)} onChange={(e) => pickPeriod(e.target.value)}>
-                            <option value="day">{t('customKpis.period_day')}</option>
-                            <option value="week">{t('customKpis.period_week')}</option>
-                            <option value="month">{t('customKpis.period_month')}</option>
-                            {windows.map((m) => <option key={m} value={m}>{periodName(m)}</option>)}
-                        </NativeSelect>
-                    </Field>
-                    <Field label={t('customKpis.unit')} htmlFor={`${id}-unit`} optional hint={t('customKpis.unit_hint')}>
-                        <Input id={`${id}-unit`} value={k.unit} onChange={(e) => set('unit', e.target.value)} placeholder={tag?.eu_unit} />
-                    </Field>
-                    <Field label={t('customKpis.multiplier')} htmlFor={`${id}-mult`} hint={t('customKpis.multiplier_hint')} error={wrong.factor}>
-                        <Input id={`${id}-mult`} inputMode="decimal" value={factor} onChange={(e) => setFactor(e.target.value)} />
-                    </Field>
-                    <Field label={t('customKpis.good_when')} htmlFor={`${id}-good`}>
-                        <NativeSelect id={`${id}-good`} className="w-full" value={k.good_when} onChange={(e) => set('good_when', e.target.value as 'up' | 'down')}>
-                            <option value="up">{t('customKpis.good_up')}</option>
-                            <option value="down">{t('customKpis.good_down')}</option>
-                        </NativeSelect>
-                    </Field>
-                    <Field label={t(k.good_when === 'up' ? 'customKpis.target_at_least' : 'customKpis.target_at_most')} htmlFor={`${id}-target`} optional error={wrong.target}>
-                        <Input id={`${id}-target`} inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} />
-                    </Field>
-                    <div className="flex items-center gap-3 sm:col-span-2">
+                <form id={id} ref={form} noValidate className="space-y-5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+                    <FormSection title={t('customKpis.part_calc')}>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field label={t('common.name')} htmlFor={`${id}-name`} error={taken ? t('customKpis.name_taken') : tried ? wrong.name : undefined} className="sm:col-span-2">
+                                <Input id={`${id}-name`} value={k.name} aria-invalid={taken || (tried && !!wrong.name)} placeholder={t('customKpis.name_placeholder')}
+                                    onChange={(e) => { set('name', e.target.value); save.reset(); }} />
+                            </Field>
+                            <Field label={t('customKpis.tag')} htmlFor={`${id}-tag`} error={tried ? wrong.tag : undefined} className="sm:col-span-2">
+                                <NativeSelect id={`${id}-tag`} className="w-full" aria-invalid={tried && !!wrong.tag} value={k.tag_id || ''} onChange={(e) => pickTag(Number(e.target.value))}>
+                                    <option value="" disabled>{t('customKpis.pick_tag')}</option>
+                                    {k.tag_id !== 0 && !tag && <option value={k.tag_id}>{kpi?.tag_alias ?? k.tag_id}</option>}
+                                    <TagOptions tags={tags.data ?? []} withUnit />
+                                </NativeSelect>
+                            </Field>
+                            <Field label={t('customKpis.calculation')} htmlFor={`${id}-agg`} hint={t(`customKpis.agg_${k.aggregation}_hint`)}>
+                                <NativeSelect id={`${id}-agg`} className="w-full" value={k.aggregation} onChange={(e) => set('aggregation', e.target.value as AggregationType)}>
+                                    {functions.map((a) => <option key={a} value={a}>{t(`customKpis.agg_${a}`)}</option>)}
+                                </NativeSelect>
+                            </Field>
+                            <Field label={t('customKpis.period')} htmlFor={`${id}-win`} hint={t(k.aggregation === 'last' ? 'customKpis.period_last_hint' : k.period === 'rolling' ? 'customKpis.period_rolling_hint' : 'customKpis.period_calendar_hint')}>
+                                <NativeSelect id={`${id}-win`} className="w-full" value={periodKey(k)} onChange={(e) => pickPeriod(e.target.value)}>
+                                    <option value="day">{t('customKpis.period_day')}</option>
+                                    <option value="week">{t('customKpis.period_week')}</option>
+                                    <option value="month">{t('customKpis.period_month')}</option>
+                                    {windows.map((m) => <option key={m} value={m}>{periodName(m)}</option>)}
+                                </NativeSelect>
+                            </Field>
+                            <Field label={t('customKpis.multiplier')} htmlFor={`${id}-mult`} hint={t('customKpis.multiplier_hint')} error={wrong.factor}>
+                                <Input id={`${id}-mult`} inputMode="decimal" className="w-32 text-right max-sm:w-full" aria-invalid={!!wrong.factor} value={factor} onChange={(e) => setFactor(e.target.value)} />
+                            </Field>
+                            <Field label={t('customKpis.unit')} htmlFor={`${id}-unit`} optional hint={t('customKpis.unit_hint')}>
+                                <Input id={`${id}-unit`} className="w-32 max-sm:w-full" value={k.unit} onChange={(e) => set('unit', e.target.value)} placeholder={tag?.eu_unit} />
+                            </Field>
+                        </div>
+                    </FormSection>
+                    <FormSection title={t('customKpis.target')}>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field label={t('customKpis.good_when')} htmlFor={`${id}-good`}>
+                                <NativeSelect id={`${id}-good`} className="w-full" value={k.good_when} onChange={(e) => set('good_when', e.target.value as 'up' | 'down')}>
+                                    <option value="up">{t('customKpis.good_up')}</option>
+                                    <option value="down">{t('customKpis.good_down')}</option>
+                                </NativeSelect>
+                            </Field>
+                            <Field label={t(k.good_when === 'up' ? 'customKpis.at_least' : 'customKpis.at_most')} htmlFor={`${id}-target`} optional error={wrong.target}>
+                                <div className="flex items-center gap-2">
+                                    <Input id={`${id}-target`} inputMode="decimal" className="w-32 text-right max-sm:w-full" aria-invalid={!!wrong.target} value={target} onChange={(e) => setTarget(e.target.value)} />
+                                    {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
+                                </div>
+                            </Field>
+                        </div>
+                    </FormSection>
+                    <div className="flex items-center gap-2.5 border-t pt-4">
                         <Switch id={`${id}-on`} checked={k.active} onCheckedChange={(v) => set('active', v)} />
-                        <Label htmlFor={`${id}-on`}>{t('customKpis.on_dashboard')}</Label>
+                        <Label htmlFor={`${id}-on`} className="cursor-pointer">{t('customKpis.on_dashboard')}</Label>
                     </div>
-                    <FormError className="sm:col-span-2">{save.error && !taken ? formatApiError(save.error).message : undefined}</FormError>
+                    <FormError>{save.error && !taken ? formatApiError(save.error).message : undefined}</FormError>
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>

@@ -35,8 +35,9 @@ How this file is kept (docs/development/RELEASES.md):
 - **The web pages have a Content Security Policy** and the usual protective
   headers: scripts only from OpenEdge itself. Imported HTML widgets keep
   working, in a frame of their own without access to the session. The
-  interface's font is now part of the application: browsers no longer ask
-  Google Fonts for it, which also makes it right on a plant without internet.
+  interface's fonts are now part of the application: browsers no longer ask
+  Google Fonts for them, which also makes them right on a plant without
+  internet.
 
 - **Exports are text to a spreadsheet.** In every CSV, what a spreadsheet would
   read as a formula gets an apostrophe in front, also where a program with
@@ -124,7 +125,9 @@ How this file is kept (docs/development/RELEASES.md):
   reports and statements. A shift from 06:00 to 06:00 is a whole day.
 
 - **AI historian.** The usual values and the anomalies are weighted by time
-  and leave out the outages; on/off tags have their usual time on.
+  and leave out the outages; on/off tags have their usual time on. The
+  predictions weeks ahead read the hours by time too, so a tag saved only when
+  it changes is no longer taken for one without data.
 
 - **Other fixes.** Settings of a calculated tag that a change does not mention
   are kept, and so are those of a tag that an import leaves out. Renaming a
@@ -132,6 +135,32 @@ How this file is kept (docs/development/RELEASES.md):
   is unknown, not good. In reports a number of readings has no unit and an
   integral has its own (kWh for kW). Interconnection evidence and service
   reports count readings from the hourly summaries.
+  The peak alarm of an energy meter ends when the meter is deleted or disabled,
+  or when the peak forecast is switched off: it stayed active for ever.
+
+- **Seen while the pages were made again.** A site can be deleted. An alarm
+  raised by a rule carries the tag's value, and a rule keeps its template when
+  it is saved. The service no longer stops when a live update and a keep-alive
+  leave at the same moment. A step of a sequence that failed or timed out is
+  logged once. A calculated tag no longer counts as a connection without
+  encryption, and LoRaWAN gateways show their server's address. Evidence files
+  of an incident ask before they are deleted, and a download that fails says
+  so. The figures at the top of the incidents no longer follow the filter. A
+  room whose sensor only says whether somebody is there shows no degree of
+  use instead of 0%. A page that could not read its data keeps the message in
+  sight while it tries again.
+
+- **PDF report tables no longer cut a name or a header when there is room,
+  and no longer break a word in two.** Every column after the first had the
+  same width; now each takes what its words need.
+- **Uploads over 1 MB pass the web server.** The page's nginx kept its default
+  limit and answered 413 to files the API takes (inventories, sheets, evidence,
+  a sensor's batches); it now lets 65 MB through, Zeek logs and archives up to
+  1 GB, and the API's own limits hold.
+- **MCP: every tool that acts on the plant says so.** `activate_scene`,
+  `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
+  `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
+  for.
 
 - **A server opened from another computer signs in and shows live values.**
   With the default settings the interface worked only on
@@ -216,8 +245,7 @@ How this file is kept (docs/development/RELEASES.md):
   retried for four hours after an error or a restart; a slow or broken
   channel no longer holds up the others; alarms raised while the server was
   down are notified when it is back, if still open. Emails work with an SMTP
-  password (it was sent encrypted), and so does "Send test". A maintenance
-  window silences only its own organization.
+  password (it was sent encrypted), and so does "Send test".
 
 - **One defect no longer stops the server or blanks the interface.** An error
   in a background job restarts the job, a slow browser is left behind instead
@@ -283,6 +311,85 @@ How this file is kept (docs/development/RELEASES.md):
   server also declares the `prompts` capability, so clients see the five
   guided prompts.
 
+- **CLI: a refusal is said once.** Most commands printed the API's error
+  twice, with the whole usage in between; the usage now appears only when the
+  command itself was written wrongly.
+- **MES: pieces are counted once.** A counter read as zero for a moment (a
+  link that drops) no longer counts everything it shows a second time: a drop
+  counts as a reset only when the next reading advances from it. A counter
+  corrected down on the machine by up to a tenth adds nothing. With the total
+  counter alone, scrap entered by hand comes out of the good pieces instead of
+  adding to the total. A quantity sent again with the same `client_id` is
+  recorded once; the operator panel and the order's page send it again by
+  themselves until the server answers, say so, and hold that order's buttons
+  meanwhile.
+
+- **MES: one job per machine, also when two people start at the same moment.**
+  The second start answers 409.
+
+- **MES: a lot in quarantine stays there.** Saving a lot's notes, or its dates
+  from the label dialog, no longer makes it available: a change of a lot keeps
+  every field it does not name.
+
+- **MES: a lot holds what is in it.** One filled in several times holds the sum,
+  and deleting a movement, or the order that made it, takes its pieces out
+  again. A lot made while it was being consumed no longer holds just what was
+  consumed: it has the quantity received, asked when it is made, or an unknown
+  one (0). A lot's quantity (received or made in all), unit and item can now
+  be corrected on the Traceability page. What quality scrapped of it stays
+  scrapped when a movement is deleted and recorded again. An order whose
+  movements a batch recorded can no longer be deleted.
+
+- **Quality: a disposition is applied to its lot once.** Two approvals at the
+  same moment took the scrap out twice; an action on a non-conformity that
+  changed meanwhile is now refused (409).
+
+- **Batches: an order made in several batches is no longer completed by the
+  first.** It is completed when its complete batches made its quantity and none
+  is left, and a batch stopped or aborted no longer pauses it while another
+  runs.
+
+- **MES: changing an order before its start keeps its plan.** Its operations
+  keep the planned times, the alternative machines, their custom fields and
+  the machine the plan chose; before, they were made again from the routing.
+  An operation its routing gives to another machine leaves the plan, with the
+  dates the plan gave it; so does an order without a routing, and what the next
+  plan has no place for. The end an ERP sends of an order already planned is
+  its due date: it no longer overwrites the plan's dates, nor is it refused
+  when the order is planned late.
+
+- **Planning: an operation published on another machine counts with that
+  machine's counters**, not with those of the machine it left, and the machine
+  it left becomes one of its alternatives. The materials check no longer
+  counts what an order consumed already, nor expired lots.
+
+### Changed (action may be needed)
+
+- **MES: a lot is checked before it is consumed.** Consuming a lot in
+  quarantine, blocked, used up or expired, or more than it has left, is
+  refused (409, `code` `lot_not_available`, `lot_expired`, `lot_quantity`), and
+  so is a code nobody received (400, `lot_not_found`): an integration that
+  relied on the lot being made on the way sends `"create_lot": true`. Quality
+  managers and administrators can record it all the same with the reason in
+  `override`. Batches check the expiry date and what is left too.
+
+- **MES: only quality releases a lot.** Taking a lot out of quarantine, blocked,
+  scrapped or returned needs the quality manager role or an administrator
+  (403), and a lot held by an open non-conformity leaves with its disposition
+  (409). So does changing what a held lot is (its code, item, kind, quantity,
+  unit or dates) and giving an expired lot more time. A link recorded by a
+  batch can no longer be deleted, nor can its lot.
+
+- **Batches: some orders are completed by hand.** An order whose quantity is in
+  another unit than its batches, or not reached yet, no longer completes by
+  itself; a batch of a completed or closed order is refused.
+
+- **Planning: give the machines their counters** (Planning, Machines:
+  *Counters*) if the plan may move operations between machines. An operation
+  moved to a machine without counters is counted by hand. Operations moved
+  before the upgrade and not started yet get the right counters when the
+  machine is given its own, or when a plan is published again.
+
 - **The Security Center no longer says that OpenEdge does nothing for risk,
   incidents, suppliers and vulnerabilities.** The four entries now tell what
   is recorded for the organization: OT risk scenarios, open incidents and
@@ -297,8 +404,6 @@ How this file is kept (docs/development/RELEASES.md):
   due from 15 April to 31 May, the list of activities and services from
   1 May to 30 June), with the paragraphs checked on the text in force.
   Catalog version `2026.2`; assessments already started keep their copy.
-
-### Changed (action may be needed)
 
 - **One set of endpoints for the history.** `/api/history/query`,
   `/analysis`, `/export`, `/events`, `/notes` and `/storage` replace the older
@@ -445,6 +550,22 @@ How this file is kept (docs/development/RELEASES.md):
 
 - Reading the history leaves no record in the audit log. Events and notes of
   the history take the plant's day when `tz` is not given.
+- **A new look, on the web and on the phone.** Every page, dialog, wall screen,
+  document and mail was drawn again with one set of colours, icons, buttons and
+  words. Panels are neutral, as on a control room screen (ISA-101): colour is
+  left for what asks for somebody (IEC 60073), and a state always has a word or
+  a shape beside its colour. The fonts (Sofia Sans, Iosevka) come with the
+  application. On a phone tables become cards, the actions of a row are in one
+  menu and nothing scrolls sideways. Light and dark follow the device or the
+  choice of the user. The logo is new too.
+
+- **Synoptics: redrawn symbols and a new editor**, with the palette, the page
+  and the properties side by side. Drawings that exist keep their layout and
+  the colours chosen in them; what had no colour of its own takes the new ones.
+
+- **The rules of the interface are written and checked**: tokens, components
+  and words are in [docs/development/UI.md](docs/development/UI.md), and
+  `npm run lint` refuses a colour, a size or a control outside of them.
 
 - **The interface opens faster.** The first visit downloads 0.46 MB instead of
   1.7: each page, chart library and language is loaded when it is shown.
@@ -500,6 +621,27 @@ How this file is kept (docs/development/RELEASES.md):
   `history-max-interval`, `openedge oee recompute`, with the MCP tools for the
   same. Answers give the quality in words, times with their zone, and a
   bounded size.
+
+- **Forecasts weeks and months ahead, in plain words.** *Forecasts → Coming
+  up* answers two questions about any tag or energy meter: when it gets to a
+  value (the tank empty, the filter clogged, 10,000 running hours) and how much
+  it adds up to in a week, month, quarter, year or between two dates, with an
+  optional limit. The answer shows before saving, with its range and how far
+  off the same calculation was on the past; a saved question stays up to date
+  and can notify the alarm channels once. It also lists what the plant's data
+  predicts by itself: when production orders finish and how late, maintenance
+  due by running hours, spare parts reaching their minimum stock, energy and
+  its cost at the end of the month, alarm limits getting close. Also in the
+  API (`/api/forecast/upcoming`, `/api/forecast/questions`), the CLI
+  (`openedge forecast upcoming`, `ask`, `questions`) and the MCP server (six
+  tools). See docs/modules/FORECASTING.md.
+
+- **MES: the lots and the machines' counters from the CLI and the MCP server.**
+  `openedge mes lots list|consume|produce|set` and `openedge mes schedule
+  machines|counters`; MCP tools `list_lots`, `record_lot_movement`,
+  `update_lot`, `list_schedule_machines` and `set_machine_counters` (317 tools
+  in all). `--client-id`, or `client_id`, names the pieces entered by hand:
+  sent again, they are recorded once.
 
 - **The server's own state from the command line and for agents.** `openedge
   system problems`, `system backups` (`--files`), `system backup-now`, `system
@@ -638,18 +780,18 @@ How this file is kept (docs/development/RELEASES.md):
   `get_occupancy`, `get_occupancy_analytics`.
 - **Special systems supervision** (module `special_systems`, Edifici/BMS
   pack; [docs/modules/SPECIAL_SYSTEMS.md](docs/modules/SPECIAL_SYSTEMS.md)).
-  Fire detection, intrusion, access control, CCTV/VMS, elevators and
-  emergency lighting in one model: points (zones, detectors, doors, cameras,
-  lifts, lamps) whose state comes from a tag of any protocol or from events
-  pushed to a webhook with a JSON mapping (`/api/special-systems/ingest/:key`,
-  API key); states normalized to normal, alarm, fault, disabled, test,
-  isolated (rules by value, bit or wildcard, and the common Italian and
-  English words); ISA-18.2 alarms by priority (fire alarm critical, intrusion
-  high, faults lower); a dashboard per site (active alarms and faults,
-  excluded and isolated points, latest events) with each point's camera
-  (snapshot and links to the VMS; no video here). Read-only by default: a
-  panel command exists only when an administrator enables it, goes through
-  the platform's write path (interlocks, driver acknowledgement) and is
+  Fire detection, intrusion, access control, CCTV/VMS, elevators, emergency
+  lighting and any other system (`other`) in one model: points (zones,
+  detectors, doors, cameras, lifts, lamps) whose state comes from a tag of any
+  protocol or from events pushed to a webhook with a JSON mapping
+  (`/api/special-systems/ingest/:key`, API key); states normalized to normal,
+  alarm, fault, disabled, test, isolated (rules by value, bit or wildcard, and
+  the common Italian and English words); ISA-18.2 alarms by priority (fire
+  alarm critical, intrusion high, faults lower); a dashboard per site (active
+  alarms and faults, excluded and isolated points, latest events) with each
+  point's camera (snapshot and links to the VMS; no video here). Read-only by
+  default: a panel command exists only when an administrator enables it, goes
+  through the platform's write path (interlocks, driver acknowledgement) and is
   audited. Supervisory, not a certified fire system (EN 54 / UNI 9795 stay
   with the panel). Pages **Sistemi speciali** and **Configura sistemi
   speciali**, `openedge special-systems …`, MCP tools
@@ -817,8 +959,8 @@ How this file is kept (docs/development/RELEASES.md):
   and `up -d`.
 
 - **Outbound connections could reach the server itself and the cloud
-  metadata service (SSRF).** The ERP REST connector, the AODB pull, the
-  webhooks, Slack, Teams and InfluxDB called any URL an administrator or an
+  metadata service (SSRF).** The ERP REST connector, the booking connectors,
+  the webhooks, Slack, Teams and InfluxDB called any URL an administrator or an
   organization gave. They now share one policy (`internal/netguard`):
   loopback, link-local, multicast, unspecified and the metadata services
   (`169.254.169.254`, `fd00:ec2::254`) are always refused, private networks
@@ -1147,34 +1289,40 @@ How this file is kept (docs/development/RELEASES.md):
   (robust regression, robust z-scores, confidence) and flags deviations.
   Replay of a unit's rules on its history. New equipment templates: fan
   coil, VAV box, boiler.
-- **Aeroporti pack** (module `airport`, docs/modules/AIRPORT.md): the flight plan
-  from the AODB (REST pull and push, CSV, field mapping, idempotent,
-  scheduled), gates and bridges pre-conditioned before their flights and
-  switched off after them through audited BACnet writes (or releases) at the
-  gateway's priority, manual override, the saving against the fixed
-  timetable; PCA and 400 Hz sessions attributed to the flights and billed to
-  the airlines; AGL and BHS states as alarms and synoptic symbols (read
-  only); kWh per passenger, bridge availability, fault response times. New
-  equipment templates: boarding bridge with PCA and 400 Hz, AGL circuit, BHS
-  line.
+- **Resources and bookings** (module `resources` in the Edifici/BMS pack,
+  docs/modules/RESOURCES.md): anything a site books, such as meeting rooms,
+  loading bays, hotel rooms, labs, berths or gates. Bookings are entered by
+  hand, read by a connector (CSV file or REST pull, with a field mapping,
+  identifiers joined from several columns and lists with one row per event) or
+  sent with an organization's API key; the same list again changes nothing, and
+  overlaps are told, not refused. Each resource is switched on before its
+  bookings and off after them on a point of any protocol (or released, on
+  BACnet) through the platform's audited write path, with an override by hand
+  for who may write tags. The services used (power, air, any running or power
+  tag) are charged to the booking's customer by energy and time, a use that
+  spans two bookings split between them. Saving against the hours and days the
+  resource would keep without bookings, utilization, availability, kWh per
+  person.
+- New equipment templates: serviced bay (climate, air, power), lighting
+  circuit, conveyor line. New synoptic symbol for a lighting circuit; it and
+  the conveyor show a system's warning and fault states (read only).
 - **CMMS** (module `cmms` in the Produzione pack, requires `maintenance`,
-  docs/modules/CMMS.md): an asset registry linked to machines, HVAC units and gates;
-  work orders from alarms, FDD faults, plans and by hand, with states,
-  priority, assignee, checklist, spare parts with stock, labor hours and
-  costs, photos stored on the server (size limited); plans by calendar, run
-  hours or cycles; the technician's flow in the PWA (`/m/work-orders`);
-  MTBF, MTTR and backlog.
+  docs/modules/CMMS.md): an asset registry linked to machines, HVAC units and
+  booked resources; work orders from alarms, FDD faults, plans and by hand,
+  with states, priority, assignee, checklist, spare parts with stock, labor
+  hours and costs, photos stored on the server (size limited); plans by
+  calendar, run hours or cycles; the technician's flow in the PWA
+  (`/m/work-orders`); MTBF, MTTR and backlog.
 - With the Compliance pack: closing a work order can require an electronic
   signature (`workorder.close`, two-person rule against whoever completed
-  it; record type `cmms_work_order`); the gates' flight-driven commands and
-  releases are refused and audited on a tag whose writes need a signature,
-  and a gate cannot be saved on one.
+  it; record type `cmms_work_order`); the booking-driven commands and releases
+  of a resource are refused and audited on a tag whose writes need a
+  signature, and a resource cannot be saved on one.
 - Namespace: `…/{machine}/_faults` (retained), `…/_events/fault`,
   `…/_events/workorder` (ADR 0001). Report sections `fdd_faults`,
-  `airport_kpis`, `airport_chargeback`, `airport_hvac_savings`,
-  `cmms_summary` and the templates `fdd-faults-by-cost`, `airport-monthly`,
-  `cmms-monthly`. CLI `openedge fdd|airport|cmms`, 19 MCP tools (186 in
-  all).
+  `resource_kpis`, `resource_charges`, `resource_savings`, `cmms_summary` and
+  the templates `fdd-faults-by-cost`, `resources-monthly`, `cmms-monthly`. CLI
+  `openedge fdd|resources|cmms`, 19 MCP tools (186 in all).
 
 - **Compliance pack** (`compliance`: modules `data_integrity`, `esignature`
   — which requires `data_integrity` — and `haccp`, on by default;
@@ -1318,8 +1466,8 @@ How this file is kept (docs/development/RELEASES.md):
   defaults and their sources and overridable per organization; tariffs by
   band on the report calendars (ARERA F1/F2/F3) with validity and a fixed
   part, costs per meter and cost center, 15-minute profiles; EnPIs (energy
-  per piece, m², passenger, degree-day…) and ISO 50006 baselines fitted by
-  linear or multivariable regression on degree-days from an outdoor
+  per piece, m², visitor, passenger, degree-day…) and ISO 50006 baselines
+  fitted by linear or multivariable regression on degree-days from an outdoor
   temperature tag, production or typed-in series, with R², CV(RMSE),
   acceptance thresholds, daily deviation and CUSUM; Scope 1 and 2 CO₂
   (location- and market-based) exported as CSV or Excel for CSRD; a
@@ -1793,9 +1941,9 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **The web interface has a new structure.** The menu is grouped by what
   you do — Panoramica, Monitoraggio, Impianto, Produzione e qualità,
-  Energia, Edifici e aeroporti, Utility, Manutenzione, Compliance, Report e
-  analisi — with groups that fold (remembered), an unacknowledged-alarm
-  count next to Allarmi and the pages of switched-off modules left out.
+  Energia, Edifici, Utility, Manutenzione, Compliance, Report e analisi —
+  with groups that fold (remembered), an unacknowledged-alarm count next to
+  Allarmi and the pages of switched-off modules left out.
   Every setting is in one **Impostazioni** area (`/settings`) with its own
   menu: Organizzazione, Utenti e permessi, Moduli, Notifiche, Sicurezza,
   Integrazioni, Sistema. The old addresses (`/system?tab=…`, `/users`,

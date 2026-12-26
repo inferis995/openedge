@@ -701,6 +701,9 @@ func main() {
 			// A predicted alarm goes where alarms go, once, when it becomes
 			// likely or almost certain.
 			forecastRunner.OnRisk = func(n forecast.RiskNotice) { announceForecastRisk(notifDispatcher, n) }
+			forecastRunner.OnOutlook = func(n forecast.OutlookNotice) { announceOutlook(database, notifDispatcher, &n) }
+			// It is told once: not in a maintenance window, where it would be lost.
+			forecastRunner.Outlooks.Quiet = notifDispatcher.MaintenanceCheck
 			bg.Loop(context.Background(), "forecast", forecastRunner.Start)
 		}
 		forecastHandler := handlers.NewForecastHandler(database, forecastRunner)
@@ -708,6 +711,15 @@ func main() {
 		forecastGroup.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Forecast))
 		{
 			forecastGroup.GET("/overview", forecastHandler.Overview)
+			// Weeks ahead: what is coming, and the questions people ask. Anyone
+			// can ask and save; the handler lets its author or an admin change one.
+			forecastGroup.GET("/upcoming", forecastHandler.Upcoming)
+			forecastGroup.GET("/questions", forecastHandler.ListQuestions)
+			forecastGroup.GET("/questions/suggestions", forecastHandler.SuggestQuestions)
+			forecastGroup.POST("/questions", forecastHandler.CreateQuestion)
+			forecastGroup.GET("/questions/preview", forecastHandler.PreviewQuestion)
+			forecastGroup.PUT("/questions/:id", forecastHandler.UpdateQuestion)
+			forecastGroup.DELETE("/questions/:id", forecastHandler.DeleteQuestion)
 			// Machines: tags grouped per machine, with a health from their forecasts.
 			forecastGroup.GET("/assets", forecastHandler.ListAssets)
 			forecastGroup.GET("/assets/:id", forecastHandler.GetAsset)
@@ -1360,9 +1372,12 @@ func main() {
 		registerBatch(router, database, reportService)
 		// Production scheduling with the Gantt (docs/modules/SCHEDULING.md).
 		registerScheduling(router, database)
-		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
-		// CMMS (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md).
+		// Advanced buildings: HVAC fault detection, the CMMS
+		// (docs/modules/BUILDINGS.md, docs/modules/CMMS.md).
 		registerBuildings(router, database, mqttClient, haNode)
+		// Booked resources: made ready before each booking, their services
+		// charged (docs/modules/RESOURCES.md).
+		registerResources(router, database, mqttClient, haNode)
 		// Supervisory interlocks and start/stop sequences (docs/modules/SEQUENCES.md).
 		registerSequences(router, database, mqttClient, redisClient, haNode)
 		// Time programs, calendars and scenes on points of any protocol (docs/modules/AUTOMATION.md).
@@ -2279,6 +2294,9 @@ type writeTarget struct {
 	GatewayID int
 	Code      string
 	DataType  string
+	// QuietFailure leaves the audit of a write that fails to the caller (one
+	// that tries again at every round).
+	QuietFailure bool
 }
 
 // sendWrite checks a write the way every other path does (the gateway takes
@@ -2290,6 +2308,11 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if err := refuseIncomplete(via); err != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
 		return err
+	}
+	auditFailure := func(details map[string]interface{}) {
+		if !tag.QuietFailure {
+			audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: details})
+		}
 	}
 	// Convert the engineering-unit value the caller sent into what the device
 	// expects, exactly as the web UI, recipes and i3X do. This path used to
@@ -2305,8 +2328,8 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
 		err := errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
-		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": err.Error()}})
+		auditFailure(map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": err.Error()})
 		return err
 	}
 	deviceValue, scaleErr := handlers.ToDeviceValue(context.Background(), db, tag.ID, value)
@@ -2317,8 +2340,8 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
 	if ierr := handlers.CheckInterlocks(context.Background(), tag.ID, value, fmt.Sprintf("%s:org-%d", via, orgID)); ierr != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, ierr)
-		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: map[string]interface{}{
-			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": ierr.Error()}})
+		auditFailure(map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": ierr.Error()})
 		return ierr
 	}
 
@@ -2349,7 +2372,7 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if err := mqttClient.Publish(driverTopic, string(cmdPayload)); err != nil {
 		log.Printf("[WRITE CMD] Failed to publish to driver: %v", err)
 		details["error"] = err.Error()
-		audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: false, Details: details})
+		auditFailure(details)
 		return err
 	}
 	audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: true, Details: details})
@@ -2370,7 +2393,7 @@ type gatewayAnnouncer struct {
 }
 
 func (a gatewayAnnouncer) GatewayDown(gatewayID int, name, reason string) {
-	a.dispatch("critical", fmt.Sprintf("Gateway %q NON RAGGIUNGIBILE — %s. "+
+	a.dispatch("critical", fmt.Sprintf("Gateway %q NON RAGGIUNGIBILE: %s. "+
 		"I dati di questo gateway non stanno più arrivando.", name, reason), gatewayID)
 }
 
@@ -2596,7 +2619,7 @@ func announceForecastRisk(d *notifications.Dispatcher, n forecast.RiskNotice) {
 		"low": "soglia bassa", "low_low": "soglia bassissima",
 		"bool_true": "stato attivo", "bool_false": "stato non attivo",
 	}[n.Risk.Type]
-	desc := fmt.Sprintf("Previsione: %s raggiungerà la %s (%g) verso %s — %s.",
+	desc := fmt.Sprintf("Previsione: %s raggiungerà la %s (%g) verso %s, %s.",
 		n.Alias, limit, n.Risk.Value, n.Risk.At.In(time.Local).Format("02/01 15:04"), likelihood)
 	if n.Risk.Message != "" {
 		desc += " " + n.Risk.Message

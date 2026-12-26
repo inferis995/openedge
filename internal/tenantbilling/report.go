@@ -77,7 +77,7 @@ func num(v float64, dec int, lang string) reports.Cell {
 // readingCells are what the register showed, and when and how it was read.
 func readingCells(r *Reading, loc *time.Location, lang string) (value, taken reports.Cell) {
 	if r == nil {
-		return reports.Cell{Text: "—"}, reports.Cell{Text: "—"}
+		return reports.Cell{Text: "–"}, reports.Cell{Text: "–"}
 	}
 	src := word(lang, "storico", "history")
 	if r.Source == SourceManual {
@@ -113,9 +113,13 @@ func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
 	if len(st.Warnings) > 0 || st.Estimated {
 		text := ""
 		if st.Estimated {
-			text = word(lang, "ATTENZIONE: alcuni consumi sono stimati (vedi le letture). ", "NOTE: some consumption is estimated (see the readings). ")
+			text = word(lang, "Attenzione: alcuni consumi sono stimati (vedi le letture). ", "Note: some consumption is estimated (see the readings). ")
 		}
-		doc.Blocks = append(doc.Blocks, reports.Block{Title: word(lang, "Avvertenze", "Warnings"), Text: text + strings.Join(st.Warnings, "\n")})
+		lines := make([]string, 0, len(st.Warnings))
+		for _, w := range st.Warnings {
+			lines = append(lines, WarningText(w, lang))
+		}
+		doc.Blocks = append(doc.Blocks, reports.Block{Title: word(lang, "Avvertenze", "Warnings"), Text: text + strings.Join(lines, "\n")})
 	}
 	doc.Blocks = append(doc.Blocks, reports.Block{Text: word(lang,
 		"Documento di ripartizione e addebito dei consumi. Non è una fattura elettronica né un documento fiscale (FatturaPA/SdI non gestiti).",
@@ -188,7 +192,7 @@ func meterBlock(st *Statement, loc *time.Location, lang string) reports.Block {
 // quantityCell is what a meter measured, a dash when nothing is known.
 func quantityCell(m *MeterResult, lang string) reports.Cell {
 	if m.Method == ConsMissing {
-		return reports.Cell{Text: "—"}
+		return reports.Cell{Text: "–"}
 	}
 	return num(m.Quantity, 3, lang)
 }
@@ -201,13 +205,13 @@ func linesBlock(st *Statement, lang string) reports.Block {
 		l := &st.Lines[i]
 		item := l.Text
 		if item == "" {
-			item = utilityName(l.Utility, lang) + " — " + l.Rule
+			item = utilityName(l.Utility, lang) + ", " + l.Rule
 		}
 		if l.Estimated {
 			item += word(lang, " (stima)", " (estimate)")
 		}
 		if l.Note != "" && (i == 0 || st.Lines[i-1].RuleID != l.RuleID) { // once, not at every band
-			item += " — " + l.Note
+			item += ", " + l.Note
 		}
 		alloc := ""
 		if l.Method != "" {

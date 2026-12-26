@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Loader2 } from '@/components/icons';
+import { Loader2 } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 import { backupApi, type BackupUpload, type RestoreSource } from '@/api/backup';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
+import { Field, FormError } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { formatApiError } from '@/lib/api-error-handler';
 import { fileSize } from '@/lib/backup';
@@ -93,41 +93,35 @@ const RestoreDialog = ({ choice, onClose, onStarted }: Props) => {
             <DialogContent className="max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t('ask.restore')}</DialogTitle>
-                    <DialogDescription className="break-all font-mono text-xs">{choice.name} · {fileSize(choice.size)}</DialogDescription>
+                    <DialogDescription><span className="break-all font-mono text-xs">{choice.name}</span> <span className="whitespace-nowrap">({fileSize(choice.size)})</span></DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4 text-sm">
-                    <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                    <ol className="list-decimal space-y-2 pl-5">
                         <li>{t('backup.restore_step_copy')}</li>
                         <li>{t('backup.restore_step_swap')}</li>
                         <li>{t('backup.restore_step_after')}</li>
-                    </ul>
+                    </ol>
                     {choice.encrypted && (
-                        <div className="grid gap-1">
-                            <Label htmlFor="bk-identity">{t('backup.identity')}</Label>
+                        <Field label={t('backup.identity')} htmlFor="bk-identity" hint={t('backup.identity_help')}>
                             <Textarea id="bk-identity" value={identity} onChange={(e) => setIdentity(e.target.value)} rows={2} spellCheck={false}
-                                autoComplete="off" placeholder="AGE-SECRET-KEY-1…" className="font-mono text-xs" disabled={busy} />
-                            <p className="text-xs text-muted-foreground">{t('backup.identity_help')}</p>
-                        </div>
+                                autoComplete="off" placeholder="AGE-SECRET-KEY-1…" className="font-mono" disabled={busy} />
+                        </Field>
                     )}
                     {progress && (
-                        <div className="space-y-1" aria-live="polite">
-                            <p className="flex justify-between text-xs text-muted-foreground"><span>{t('backup.uploading')}</span><span className="tabular-nums">{progress.percent}%</span></p>
-                            <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-label={t('backup.uploading')}>
-                                <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress.percent}%` }} />
+                        <div className="space-y-1.5" aria-live="polite">
+                            <p className="flex justify-between"><span>{t('backup.uploading')}</span><span className="font-medium">{progress.percent}%</span></p>
+                            <div className="h-2 overflow-hidden rounded-[2px] bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-label={t('backup.uploading')}>
+                                <div className="h-full bg-signal-info transition-all" style={{ width: `${progress.percent}%` }} />
                             </div>
-                            {progress.waiting && <p className="text-xs text-status-warning">{t('backup.upload_waiting')}</p>}
+                            {progress.waiting && <p className="text-status-warning">{t('backup.upload_waiting')}</p>}
                         </div>
                     )}
-                    {error && (
-                        <p role="alert" className="flex gap-2 break-words text-sm text-destructive">
-                            <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />{error}
-                        </p>
-                    )}
+                    {error && <FormError className="break-words">{error}</FormError>}
                 </div>
-                <DialogFooter className="gap-2">
+                <DialogFooter>
                     <Button variant="outline" onClick={onClose} disabled={starting}>{t('common.cancel')}</Button>
                     <Button variant="destructive" onClick={() => void go()} disabled={busy || (choice.encrypted && !identity.trim())}>
-                        {busy && <Loader2 size={16} className="mr-2 animate-spin" aria-hidden />}{unfinished ? t('backup.upload_continue') : t('ask.restore_go')}
+                        {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{unfinished ? t('backup.upload_continue') : t('ask.restore_go')}
                     </Button>
                 </DialogFooter>
             </DialogContent>

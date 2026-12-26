@@ -97,6 +97,7 @@ export interface CreateSiteDto {
 export interface CreateAreaDto {
     site_id: number;
     name: string;
+    boundary?: Record<string, unknown> | null;
     org_id?: number; // Helper for passing context to API layer
 }
 

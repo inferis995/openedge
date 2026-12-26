@@ -16,6 +16,7 @@ import { severityPriority, type StatusTone } from '@/lib/status';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useRealtime } from '@/hooks/useRealtime';
 import { formatLiveValue } from '@/lib/format';
+import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
 import { timeAgo } from '@/lib/relativeTime';
 import { trendUrl } from '@/lib/trendView';
 import { cn } from '@/lib/utils';
@@ -27,7 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { useQueryHealth } from '@/hooks/useQueryHealth';
 import MyHoursLink from '@/components/labor/MyHoursLink';
-
+import { driverLabel, gatewayName } from '@/lib/gatewayDrivers';
 
 /** The technician's work orders (module cmms), when the module is on. */
 function MyWorkOrdersLink() {
@@ -51,7 +52,7 @@ function MyWorkOrdersLink() {
  */
 export default function MobileHomePage() {
     const { t } = useTranslation();
-    const { favorites, isLoading } = useFavorites();
+    const { favorites, isLoading, error } = useFavorites();
     const health = useQueryHealth(['alarms-active']);
     const tags = favorites.flatMap((f) => (f.kind === 'tag' && f.tag ? [{ id: f.id, tag: f.tag }] : []));
     const machines = favorites.flatMap((f) => (f.kind === 'machine' && f.machine ? [{ fav: f, machine: f.machine }] : []));
@@ -71,7 +72,9 @@ export default function MobileHomePage() {
                     <h2 id="fav-values" className="text-base font-semibold">{t('mobile.home.favorite_values')}</h2>
                     <SectionLink to="/favorites">{t('mobile.home.manage')}</SectionLink>
                 </div>
-                {!isLoading && tags.length === 0 && machines.length === 0 ? (
+                {error && favorites.length === 0 ? (
+                    <p className="rounded-lg border bg-card px-3 py-3 text-sm text-muted-foreground">{t('mobile.favorites.load_failed')}</p>
+                ) : !isLoading && tags.length === 0 && machines.length === 0 ? (
                     <Card><CardContent className="py-6">
                         <EmptyState icon={Star} title={t('mobile.home.no_favorites')} description={t('mobile.home.no_favorites_desc')}
                             action={<Button asChild variant="outline" className="min-h-11"><Link to="/favorites">{t('vx.mhome.add_favorites')}</Link></Button>} />
@@ -95,7 +98,7 @@ export default function MobileHomePage() {
 
 function AlarmSummary() {
     const { t, i18n } = useTranslation();
-    const { data, isLoading } = useQuery({
+    const { data, isError } = useQuery({
         queryKey: ['alarms-active'],
         queryFn: alarmsApi.getActiveAlarms,
         refetchInterval: 30_000,
@@ -107,10 +110,11 @@ function AlarmSummary() {
     const critical = unacked.filter((a) => a.severity === 'critical').length;
     return (
         <Card className="overflow-hidden">
-            <div className={cn('flex items-center justify-between gap-3 border-l-4 px-3 py-2', critical > 0 ? 'border-l-signal-critical' : unacked.length > 0 ? 'border-l-signal-warning' : 'border-l-signal-good')}>
+            <div className={cn('flex items-center justify-between gap-3 border-l-4 px-3 py-2', critical > 0 ? 'border-l-signal-critical' : unacked.length > 0 ? 'border-l-signal-warning' : data ? 'border-l-signal-good' : 'border-l-signal-neutral')}>
                 <div className="min-w-0">
                     <h2 className="text-base font-semibold">{t('mobile.home.alarms')}</h2>
-                    {isLoading ? <Skeleton className="h-5 w-48" /> : (
+                    {/* Not read is not "none": without an answer the page does not say that all is well. */}
+                    {!data ? (isError ? <p className="text-sm text-muted-foreground">{t('mobile.home.alarms_failed')}</p> : <Skeleton className="h-5 w-48" />) : (
                         <p className={cn('text-sm', critical > 0 ? 'font-medium text-status-critical' : 'text-muted-foreground')} aria-live="polite">
                             {unacked.length === 0
                                 ? t('mobile.home.no_unacked')
@@ -127,7 +131,7 @@ function AlarmSummary() {
                             <Link to={`/alarms/${a.id}`} className="flex min-h-14 items-center gap-3 px-3 py-2 hover:bg-accent/60">
                                 <PriorityMark level={severityPriority(a.severity)} label={t(`alarmsPage.severity_${a.severity}`, { defaultValue: a.severity })} className="size-6" />
                                 <span className="min-w-0 flex-1">
-                                    <span className="line-clamp-2 text-sm font-medium">{a.message || a.alarm_type}</span>
+                                    <span className="line-clamp-2 text-sm font-medium">{a.message || alarmTypeBadgeLabel(a.alarm_type)}</span>
                                     <span className="block text-xs text-muted-foreground">
                                         {timeAgo(Date.parse(a.trigger_time), i18n.language)}{a.status === 'ACKNOWLEDGED' && `, ${t('mobile.home.acked')}`}
                                     </span>
@@ -167,18 +171,18 @@ function FavoriteValues({ favorites }: { favorites: { id: number; tag: FavoriteT
     return (
         <>
             {!connected && <StatusBadge tone="warning">{t('mobile.home.not_live')}</StatusBadge>}
-            <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3">
+            <ul className="grid grid-cols-2 overflow-hidden rounded-lg border bg-card sm:grid-cols-3">
                 {favorites.map((f, i) => {
                     const tag = f.tag;
                     const v = live.get(tag.id) ?? initial[i]?.data;
                     const bad = v?.quality !== undefined && v.quality !== 0;
                     return (
-                        <li key={f.id} className="bg-card last:odd:col-span-2 sm:last:odd:col-span-1">
+                        <li key={f.id} className="-ml-px -mt-px border-l border-t last:odd:col-span-2 sm:last:odd:col-span-1">
                             <Link to={trendUrl({ pens: [tag.id], period: { preset: '1h' } })}
                                 className="flex h-full min-h-24 flex-col justify-between p-3 hover:bg-accent/60">
                                 <span className="line-clamp-2 text-sm text-muted-foreground">{tag.name}</span>
                                 <span className={cn('mt-1 text-3xl font-semibold', bad && 'text-muted-foreground')}>
-                                    {v ? formatLiveValue(v.value, tag.decimals) : '—'}
+                                    {v ? formatLiveValue(v.value, tag.decimals) : '–'}
                                     {tag.unit && <span className="ml-1 text-sm font-medium text-muted-foreground">{tag.unit}</span>}
                                 </span>
                                 {bad
@@ -229,20 +233,20 @@ function MachineCard({ fav, m }: { fav: Favorite; m: FavoriteMachine }) {
 function GatewayStatus() {
     const { t, i18n } = useTranslation();
     const orgId = useNavigationStore((s) => s.selectedOrgId);
-    const { data, isLoading } = useQuery({
+    const { data, isError } = useQuery({
         queryKey: ['gateways-status', orgId],
         queryFn: () => gatewaysApi.getAll(),
         enabled: !!orgId,
         refetchInterval: 30_000,
     });
     const gws = useMemo(() => [...(data ?? [])].sort((a, b) =>
-        Number(a.connection_status === 'online') - Number(b.connection_status === 'online') || a.name.localeCompare(b.name)), [data]);
+        Number(a.connection_status === 'online') - Number(b.connection_status === 'online') || gatewayName(a).localeCompare(gatewayName(b))), [data]);
     const offline = gws.filter((g) => g.enabled && g.connection_status !== 'online').length;
     return (
         <section aria-labelledby="gw-status" className="space-y-2">
             <div className="flex items-center justify-between">
                 <h2 id="gw-status" className="text-base font-semibold">{t('mobile.home.gateways')}</h2>
-                {!isLoading && <StatusBadge tone={offline > 0 ? 'critical' : 'good'}>
+                {gws.length > 0 && <StatusBadge tone={offline > 0 ? 'critical' : 'good'}>
                     {offline > 0 ? t('mobile.home.gateways_offline', { count: offline }) : t('mobile.home.gateways_ok')}
                 </StatusBadge>}
             </div>
@@ -253,9 +257,9 @@ function GatewayStatus() {
                         <li key={g.id} className="flex min-h-12 items-center gap-3 px-3 py-2">
                             <Gateway className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-medium">{g.name}</span>
+                                <span className="block truncate text-sm font-medium">{gatewayName(g)}</span>
                                 <span className="block text-xs text-muted-foreground">
-                                    {g.driver_type}{g.last_seen ? `, ${timeAgo(g.last_seen, i18n.language)}` : ''}
+                                    {driverLabel(g.driver_type)}{g.last_seen ? `, ${timeAgo(g.last_seen, i18n.language)}` : ''}
                                 </span>
                             </span>
                             <StatusBadge tone={!g.enabled ? 'neutral' : on ? 'good' : 'critical'}>
@@ -264,7 +268,8 @@ function GatewayStatus() {
                         </li>
                     );
                 })}
-                {!isLoading && gws.length === 0 && <li className="px-3 py-3 text-sm text-muted-foreground">{t('mobile.home.no_gateways')}</li>}
+                {data?.length === 0 && <li className="px-3 py-3 text-sm text-muted-foreground">{t('mobile.home.no_gateways')}</li>}
+                {!data && <li className="px-3 py-3 text-sm text-muted-foreground">{isError ? t('coreTables.gw.load_error') : orgId ? <Skeleton className="h-5 w-48" /> : t('utility.select_org')}</li>}
             </ul>
         </section>
     );

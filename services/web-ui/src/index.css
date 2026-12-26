@@ -237,7 +237,8 @@
 }
 
 @layer base {
-  :root {
+  :root,
+  .light {
     /* Day: the grey of an electrical cabinet (RAL 7035, lighter), white panels,
        lettering in anthracite (RAL 7016). */
     --background: 160 7% 93%;
@@ -294,6 +295,14 @@
     --chart-4: 265.8 46.7% 42%;
     --chart-5: 41.2 100% 25.7%;
     --chart-6: 322.9 42.9% 48%;
+
+    /* Plant drawings (components/synoptics): body and outline of a machine,
+       what stands still, what fills a tank, pipes. */
+    --plant-body: 170 12% 97%;
+    --plant-line: 202 13% 36%;
+    --plant-idle: 197 7% 60%;
+    --plant-level: 204 42% 55%;
+    --plant-pipe: 197 8% 56%;
   }
 
   .dark {
@@ -351,6 +360,62 @@
     --chart-4: 263.3 52.3% 61.4%;
     --chart-5: 44.1 98.7% 30%;
     --chart-6: 324.7 42.3% 49.6%;
+
+    --plant-body: 203 11% 23%;
+    --plant-line: 197 8% 60%;
+    --plant-idle: 200 7% 44%;
+    --plant-level: 206 44% 48%;
+    --plant-pipe: 199 8% 46%;
+  }
+
+  /* The moving part of a machine that runs. */
+  @keyframes plant-spin { to { transform: rotate(360deg); } }
+  @keyframes plant-turn { 50% { transform: scaleX(0.25); } }
+  @keyframes plant-belt { to { stroke-dashoffset: -24; } }
+  @keyframes plant-flow { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+  @keyframes plant-drip { to { transform: translateY(14px); opacity: 0; } }
+
+  /* A plant drawing has its own background, light or dark, whatever the theme
+     around it: with .light or .dark next to it, what is drawn on it takes the
+     colours that can be read there. */
+  .plant-screen {
+    --color-border: hsl(var(--border));
+    --color-input: hsl(var(--input));
+    --color-ring: hsl(var(--ring));
+    --color-background: hsl(var(--background));
+    --color-foreground: hsl(var(--foreground));
+    --color-primary: hsl(var(--primary));
+    --color-primary-foreground: hsl(var(--primary-foreground));
+    --text-color-primary: hsl(var(--primary-text));
+    --color-secondary: hsl(var(--secondary));
+    --color-secondary-foreground: hsl(var(--secondary-foreground));
+    --color-destructive: hsl(var(--destructive));
+    --color-destructive-foreground: hsl(var(--destructive-foreground));
+    --color-muted: hsl(var(--muted));
+    --color-muted-foreground: hsl(var(--muted-foreground));
+    --color-accent: hsl(var(--accent));
+    --color-accent-foreground: hsl(var(--accent-foreground));
+    --color-popover: hsl(var(--popover));
+    --color-popover-foreground: hsl(var(--popover-foreground));
+    --color-card: hsl(var(--card));
+    --color-card-foreground: hsl(var(--card-foreground));
+    --color-status-good: hsl(var(--status-good));
+    --color-status-warning: hsl(var(--status-warning));
+    --color-status-critical: hsl(var(--status-critical));
+    --color-status-info: hsl(var(--status-info));
+    --color-status-neutral: hsl(var(--status-neutral));
+    --color-signal-good: hsl(var(--signal-good));
+    --color-signal-warning: hsl(var(--signal-warning));
+    --color-signal-critical: hsl(var(--signal-critical));
+    --color-signal-info: hsl(var(--signal-info));
+    --color-signal-neutral: hsl(var(--signal-neutral));
+    --color-chart-1: hsl(var(--chart-1));
+    --color-chart-2: hsl(var(--chart-2));
+    --color-chart-3: hsl(var(--chart-3));
+    --color-chart-4: hsl(var(--chart-4));
+    --color-chart-5: hsl(var(--chart-5));
+    --color-chart-6: hsl(var(--chart-6));
+    color: var(--color-foreground);
   }
 }
 
@@ -517,10 +582,13 @@
         table-layout: auto !important;
     }
     table.responsive-table tbody td {
+        min-width: 0 !important;
         max-width: none !important;
     }
 
     table.responsive-table tbody tr {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) fit-content(55%) auto;
         border: 1px solid hsl(var(--border));
         border-radius: 6px;
         padding: 0.375rem 0.875rem;
@@ -533,10 +601,11 @@
         align-items: center;
         justify-content: space-between;
         gap: 1rem;
-        padding: 0.375rem 0;
+        grid-column: 1 / -1;
+        padding: 0.25rem 0;
         border: 0;
         text-align: right;
-        min-height: 2.25rem;
+        min-height: 2rem;
     }
 
     table.responsive-table tbody td::before {
@@ -558,9 +627,61 @@
         content: none;
     }
 
+    /* The card opens with what the row is about, its state beside it, and
+       leaves out the values there are not. */
+    table.responsive-table tbody td[data-card="title"] {
+        display: block;
+        grid-row: 1;
+        grid-column: 2 / 4;
+        align-content: center;
+        min-height: 2.5rem;
+        font-size: 1rem;
+        font-weight: 600;
+        text-align: left;
+        white-space: normal;
+    }
+    table.responsive-table tbody td[data-card="title"] .text-muted-foreground:not(.text-xs) {
+        font-size: 0.875rem;
+        font-weight: 400;
+    }
+    table.responsive-table tbody tr:has(> td[data-card="state"]) > td[data-card="title"] {
+        grid-column: 2;
+    }
+    table.responsive-table tbody td[data-card="state"] {
+        grid-row: 1;
+        grid-column: 3;
+        align-self: start;
+        justify-content: flex-end;
+        min-height: 2.5rem;
+        padding-left: 0.75rem;
+    }
+    table.responsive-table tbody td[data-card="select"] {
+        grid-row: 1;
+        grid-column: 1;
+        align-self: start;
+        min-height: 2.5rem;
+        padding-right: 0.75rem;
+    }
+    table.responsive-table tbody td[data-card="menu"] {
+        grid-row: 1;
+        grid-column: 4;
+        align-self: start;
+        min-height: 2.5rem;
+        margin-right: -0.5rem;
+        padding: 0 0 0 0.5rem;
+    }
+    table.responsive-table tbody td[data-card="title"]::before,
+    table.responsive-table tbody td[data-card="state"]::before {
+        content: none;
+    }
+    table.responsive-table tbody td[class~="max-sm:hidden"],
+    table.responsive-table tbody td[data-card="empty"] {
+        display: none;
+    }
+
     /* The bordered box a table sits in on a desktop would draw a second
        frame around the cards: the cards are the frame on a phone. */
-    .border:has(> div > table.responsive-table) {
+    .border:not([role="dialog"], [role="alertdialog"]):has(> div > table.responsive-table) {
         border-color: transparent;
         background: transparent;
     }
@@ -615,3 +736,40 @@
 .oe-toaster [data-sonner-toast][data-type='error'] [data-icon] { color: hsl(var(--status-critical)); }
 .oe-toaster [data-sonner-toast][data-type='warning'] [data-icon] { color: hsl(var(--status-warning)); }
 .oe-toaster [data-sonner-toast][data-type='info'] [data-icon] { color: hsl(var(--status-info)); }
+
+/* Who asks the system for less motion gets it, but a spinner that stands
+   still would say that nothing is being done. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A strip that scrolls sideways fades where there is more to see, on the side
+   where it is. Without scroll timelines it stays as it is: nothing is lost. */
+@property --fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  .scroll-hint-x {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation: scroll-hint-x linear both;
+    animation-duration: auto;
+    animation-timeline: scroll(self x);
+  }
+}
+@keyframes scroll-hint-x {
+  0% { --fade-start: 0px; --fade-end: 2.5rem; }
+  12%, 88% { --fade-start: 2.5rem; --fade-end: 2.5rem; }
+  100% { --fade-start: 2.5rem; --fade-end: 0px; }
+}
+
+/* A printed page is the page without the menu around it (MainLayout), with the
+   bars and lamps whose colour is what they say. */
+@media print {
+  #main-content * { print-color-adjust: exact; }
+  #main-content :is(tr, li, dl > div) { break-inside: avoid; }
+}

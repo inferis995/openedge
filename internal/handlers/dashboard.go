@@ -516,7 +516,7 @@ func (h *DashboardHandler) activity(sc dashScope) []ActivityEvent {
 				events = append(events, ActivityEvent{
 					Type: "recipe", Timestamp: t,
 					Title:   "Ricetta " + name,
-					Details: who + " — " + status,
+					Details: who + ", " + status,
 				})
 			}
 		}

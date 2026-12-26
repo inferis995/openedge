@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryAnswer, HistorySeries, HistorySpan } from '@/api/history';
 import { traceOf } from '@/lib/trendData';
-import { fromField, toField } from '@/lib/trendFormat';
+import { formatInstant as figureInstant } from '@/lib/historyFormat';
+import { formatInstant, fromField, toField } from '@/lib/trendFormat';
 import { newPen, slotOf } from '@/lib/trendView';
 import type { ChartPen, Scene } from './chart/scene';
 import { Stage } from './chart/stage';
@@ -21,6 +22,14 @@ describe('the instant of a note', () => {
         expect(fromField('2026-12-24T01:00', 'Europe/Rome')).toBe(T0);
         expect(fromField('', 'Europe/Rome')).toBeNull();
     });
+});
+
+it('writes the day before the month in both languages, on the chart as in the figures beside it', () => {
+    const at = Date.UTC(2025, 10, 5, 9);
+    for (const lang of ['it', 'en']) {
+        expect(formatInstant(at, 'Europe/Rome', lang)).toBe('05/11/2025, 10:00:00');
+        expect(figureInstant(at, 'Europe/Rome', lang)).toBe('05/11/2025 10:00');
+    }
 });
 
 it('a pen given a colour already taken keeps it apart by its dash', () => {
@@ -80,7 +89,7 @@ describe('the value under the cursor', () => {
         const stage = new Stage();
         stage.show(new Map([[1, traceOf(one(line), { start: T0, end: T0 + 24 * H })]]), false, T0 + 12 * H);
         stage.look({ from: T0, to: T0 + 24 * H });
-        return readPen(stage, pen, at, { lang: 'it', tz: 'Europe/Rome', words: { yes: 'Vero', no: 'Falso', none: '', doubtful: '' } }, ((key: string, o?: object) => `${key} ${Object.values(o ?? {}).join(' ')}`.trim()) as never);
+        return readPen(stage, pen, at, { lang: 'it', tz: 'Europe/Rome', words: { yes: 'Vero', no: 'Falso', none: '', doubtful: '', hatched: '' } }, ((key: string, o?: object) => `${key} ${Object.values(o ?? {}).join(' ')}`.trim()) as never);
     };
     it('on a line between two far readings says which two, and on a reading nothing', () => {
         expect(read(T0 + 4 * H)).toMatchObject({ text: '7,0', note: 'trendPage.read_between 24/12, 01:00 – 09:00' });

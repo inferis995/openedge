@@ -11,15 +11,15 @@ export const ENERGY_SECTION_TYPES: EnergySectionType[] = ['energy_cost', 'energy
  * params {machines, characteristics} narrow them, mes_energy_savings takes the Energia params. */
 export type MesSectionType = 'mes_oee' | 'mes_orders' | 'mes_downtime' | 'mes_spc' | 'mes_interconnection' | 'mes_energy_savings';
 export const MES_SECTIONS: MesSectionType[] = ['mes_oee', 'mes_orders', 'mes_downtime', 'mes_spc', 'mes_interconnection', 'mes_energy_savings'];
-/** Sections of the advanced buildings (docs/modules/BUILDINGS.md, AIRPORT.md, CMMS.md), each of its module. */
-export type BuildingsSectionType = 'fdd_faults' | 'airport_kpis' | 'airport_chargeback' | 'airport_hvac_savings' | 'cmms_summary';
+/** Sections of the advanced buildings (docs/modules/BUILDINGS.md, RESOURCES.md, CMMS.md), each of its module. */
+export type BuildingsSectionType = 'fdd_faults' | 'resource_kpis' | 'resource_charges' | 'resource_savings' | 'cmms_summary';
 export const BUILDINGS_SECTIONS: { type: BuildingsSectionType; module: string }[] = [
-    { type: 'fdd_faults', module: 'fdd' }, { type: 'airport_kpis', module: 'airport' }, { type: 'airport_chargeback', module: 'airport' },
-    { type: 'airport_hvac_savings', module: 'airport' }, { type: 'cmms_summary', module: 'cmms' },
+    { type: 'fdd_faults', module: 'fdd' }, { type: 'resource_kpis', module: 'resources' }, { type: 'resource_charges', module: 'resources' },
+    { type: 'resource_savings', module: 'resources' }, { type: 'cmms_summary', module: 'cmms' },
 ];
 /** The list of an entity's records with their custom fields as columns (docs/modules/CUSTOM_FIELDS.md). */
 export type CustomSectionType = 'custom_records';
-export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType | CustomSectionType;
+export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'alarm_kpi' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType | CustomSectionType;
 export type Aggregate = 'avg' | 'min' | 'max' | 'last' | 'sum' | 'count' | 'delta' | 'integral';
 export type PeriodKind = 'day' | 'week' | 'month' | 'custom';
 export type ReportFormat = 'pdf' | 'xlsx';
@@ -159,18 +159,6 @@ export interface ReportsMeta {
     server_timezone: string;
 }
 
-/** Saves a file the browser received as a blob. */
-export function saveBlob(data: Blob, filename: string) {
-    const url = window.URL.createObjectURL(data);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
-}
-
 /** The file name the server gave in Content-Disposition, or a fallback. */
 export function dispositionName(header: string | undefined, fallback: string): string {
     const m = /filename="?([^";]+)"?/.exec(header ?? '');
@@ -219,9 +207,9 @@ export function newSection(type: SectionType): Section {
         case 'custom_records':
             return { type, title: '', params: { entity: 'production_order', columns: [] } };
         case 'fdd_faults':
-        case 'airport_kpis':
-        case 'airport_chargeback':
-        case 'airport_hvac_savings':
+        case 'resource_kpis':
+        case 'resource_charges':
+        case 'resource_savings':
         case 'cmms_summary':
             return { type, title: '' };
         default:

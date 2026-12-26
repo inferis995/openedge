@@ -50,7 +50,7 @@ export function CompareView({ report, tz, onInstant, xy, onXyChange }: ViewProps
                 <IconButton icon={ArrowLeftRight} label={t('historyTools.analysis.compare.swap')} onClick={() => onXyChange([y.id, x.id])} />
                 {select(1, y)}
             </div>
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(16rem,1fr)]">
                 <Scatter report={report} x={x} y={y} tz={tz} onInstant={onInstant} />
                 <div className="grid content-start gap-3 text-sm">
                     {r === null ? <p>{t('historyTools.analysis.compare.unknown')}</p> : (

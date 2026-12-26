@@ -70,6 +70,16 @@ export function profileRequest(f: ProfileForm, was: OEEProfile | null, lang: str
     };
 }
 
+/** A line turned on or off, all the rest as it is: the server gives a field left out its default. */
+export const switched = (p: OEEProfile): OEEProfileRequest => ({
+    name: p.name, description: p.description, area_id: p.area_id ?? null, gateway_id: p.gateway_id ?? null,
+    run_time_tag_id: p.run_time_tag_id ?? null, produced_tag_id: p.produced_tag_id ?? null, good_tag_id: p.good_tag_id ?? null,
+    run_from: p.run_from ?? null, run_to: p.run_to ?? null,
+    target_pieces_per_hour: p.target_pieces_per_hour, window_minutes: p.window_minutes, target_oee: p.target_oee,
+    display_order: p.display_order, enabled: !p.enabled,
+    respect_shifts: p.respect_shifts, respect_maintenance: p.respect_maintenance, availability_mode: p.availability_mode,
+});
+
 export interface PickableTag {
     id: number;
     code: string;
@@ -122,3 +132,10 @@ export function likelyTags<T extends PickableTag>(tags: T[], f: Pick<ProfileForm
 
 /** Whether what was found out about a tag is a reason not to use it, or only something to know. */
 export const isBlocking = (w: OEETagWarning): boolean => w !== 'never_stopped';
+
+/** The periods that together are the last `days` days, today with them: the server works at most 31 days out at once. */
+export const recomputeSteps = (days: number): { from: string; to?: string }[] =>
+    Array.from({ length: Math.max(1, Math.ceil((days - 1) / 30)) }, (_, i) => {
+        const back = days - 1 - i * 30;
+        return { from: `today-${back}d`, to: back > 30 ? `today-${back - 30}d` : undefined };
+    });

@@ -1,30 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Shield, AlertTriangle, CheckCircle2, XCircle, Lock, Key, Wifi, Server, Eye, FileText, Download, MinusCircle } from '@/components/icons';
-import { securityApi, SecurityOverview, SecurityEvent, ComplianceCheck } from '@/api/security';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
-import i18n from '@/i18n';
-import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { securityApi, type ComplianceCheck, type SecurityEvent, type SecurityOverview } from '@/api/security';
+import { Download } from '@/components/icons';
 import { OutboundPolicyCard } from '@/components/settings/OutboundPolicyCard';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { Button } from '@/components/ui/button';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
+import i18n from '@/i18n';
+import { localDay } from '@/lib/automation';
 import { toCsv } from '@/lib/csv';
-
-function timeAgo(dateStr: string): string {
-    const now = new Date();
-    const then = new Date(dateStr);
-    const diffMs = now.getTime() - then.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    if (diffMins < 1) return i18n.t('securityPage.now');
-    if (diffMins < 60) return i18n.t('securityPage.mins_ago', { n: diffMins });
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return i18n.t('securityPage.hours_ago', { n: diffHours });
-    const diffDays = Math.floor(diffHours / 24);
-    if (diffDays === 1) return i18n.t('securityPage.yesterday');
-    return i18n.t('securityPage.days_ago', { n: diffDays });
-}
+import { timeAgo } from '@/lib/relativeTime';
+import type { StatusTone } from '@/lib/status';
 
 function eventTypeLabel(type: string): string {
     const labels: Record<string, string> = {
@@ -35,66 +26,66 @@ function eventTypeLabel(type: string): string {
         permission_denied: i18n.t('securityPage.ev_permission_denied'),
         config_changed: i18n.t('securityPage.ev_config_changed'),
         audit_write_failed: i18n.t('securityPage.ev_audit_write_failed'),
+        audit_chain_broken: i18n.t('securityPage.ev_audit_chain_broken'),
+        ota_failed: i18n.t('securityPage.ev_ota_failed'),
+        ota_rolled_back: i18n.t('securityPage.ev_ota_rolled_back'),
         user_created: i18n.t('securityPage.ev_user_created'),
         user_deleted: i18n.t('securityPage.ev_user_deleted'),
     };
     return labels[type] ?? type;
 }
 
-function severityColor(severity: string): string {
-    switch (severity) {
-        case 'critical': return 'border-status-critical/30 bg-status-critical/10 text-status-critical';
-        case 'high': return 'border-status-critical/30 bg-status-critical/10 text-status-critical';
-        case 'medium': return 'border-status-warning/30 bg-status-warning/10 text-status-warning';
-        case 'low': return 'border-status-info/30 bg-status-info/10 text-status-info';
-        default: return 'bg-muted-foreground text-white';
-    }
+const SEVERITY_TONE: Record<string, StatusTone> = { critical: 'critical', high: 'critical', medium: 'warning' };
+
+const BREAKDOWN = [
+    'audit_logging', 'rbac_enabled', 'backup_fresh', 'rate_limiting',
+    'mfa_any_admin', 'account_lockout_active', 'strong_password_policy', 'mqtt_tls',
+] as const;
+
+// What failed first, then what holds, then what only people can say.
+const ORDER: ComplianceCheck['state'][] = ['fail', 'pass', 'not_assessed'];
+const CHECK_TONE: Record<ComplianceCheck['state'], StatusTone> = { fail: 'critical', pass: 'good', not_assessed: 'neutral' };
+
+function download(content: string, type: string, name: string) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
 }
 
-function scoreColor(score: number): string {
-    if (score >= 80) return 'text-status-good';
-    if (score >= 60) return 'text-status-warning';
-    return 'text-status-critical';
-}
-
-const breakdownLabels: Record<string, { label: string; icon: React.ReactNode }> = {
-    audit_logging: { label: 'securityPage.bd_audit_logging', icon: <Eye className="size-4" /> },
-    rbac_enabled: { label: 'securityPage.bd_rbac_enabled', icon: <Lock className="size-4" /> },
-    backup_fresh: { label: 'securityPage.bd_backup_fresh', icon: <Server className="size-4" /> },
-    rate_limiting: { label: 'securityPage.bd_rate_limiting', icon: <Shield className="size-4" /> },
-    mfa_any_admin: { label: 'securityPage.bd_mfa_any_admin', icon: <Key className="size-4" /> },
-    account_lockout_active: { label: 'securityPage.bd_account_lockout_active', icon: <Lock className="size-4" /> },
-    strong_password_policy: { label: 'securityPage.bd_strong_password_policy', icon: <Key className="size-4" /> },
-    mqtt_tls: { label: 'securityPage.bd_mqtt_tls', icon: <Wifi className="size-4" /> },
-};
+interface Loaded { overview: SecurityOverview; events: SecurityEvent[]; compliance: ComplianceCheck[] }
 
 const SecurityPage = () => {
     const { t } = useTranslation();
-    const [overview, setOverview] = useState<SecurityOverview | null>(null);
-    const [events, setEvents] = useState<SecurityEvent[]>([]);
-    const [compliance, setCompliance] = useState<ComplianceCheck[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [data, setData] = useState<Loaded | null>(null);
+    const [error, setError] = useState<unknown>(null);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        Promise.all([
-            securityApi.overview(),
-            securityApi.events(20),
-            securityApi.compliance(),
-        ]).then(([o, e, c]) => {
-            setOverview(o);
-            setEvents(e);
-            setCompliance(c);
-        }).catch((err: unknown) => {
-            console.error('Failed to load security data', err);
-        }).finally(() => setLoading(false));
-    }, []);
+        let live = true;
+        Promise.all([securityApi.overview(), securityApi.events(20), securityApi.compliance()])
+            .then(([overview, events, compliance]) => { if (live) { setData({ overview, events, compliance }); setError(null); } })
+            .catch((e: unknown) => { if (live) setError(e); });
+        return () => { live = false; };
+    }, [attempt]);
+
+    if (!data) {
+        return (
+            <div className="space-y-6">
+                <SettingsPageHeader title={t('securityPage.title')} description={t('securityPage.subtitle')} />
+                {error ? <ErrorState error={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} /> : <PageSkeleton rows={8} />}
+            </div>
+        );
+    }
+    const { overview, events, compliance } = data;
 
     const downloadPostureReport = () => {
         const report = {
             type: 'SECURITY_POSTURE_SELF_ASSESSMENT',
-            // Chi riceve questo file lo leggerà fuori contesto, magari mesi
-            // dopo. La riga che segue è l'unica cosa che gli impedisce di
-            // scambiarlo per un certificato di conformità.
+            // Read out of context months later, this line is what keeps the
+            // file from being taken for a certificate.
             disclaimer: t('securityPage.disclaimer'),
             generated_at: new Date().toISOString(),
             checks_passed: overview?.checks_passed,
@@ -104,19 +95,11 @@ const SecurityPage = () => {
             security_score: overview?.score,
             failed_logins_24h: overview?.failed_logins_24h,
             security_events_24h: overview?.security_events_24h,
-            // Solo ciò che serve a chi legge: cosa è stato controllato, com'è
-            // andato e perché. Il riferimento normativo resta nell'API per
-            // compatibilità ma non finisce in un file che qualcuno potrebbe
-            // presentare come prova di conformità.
+            // Without the article of law the API still returns: a file that
+            // quotes it could be shown as proof of compliance.
             controlli: compliance.map(c => ({ id: c.id, name: c.name, state: c.state, detail: c.detail })),
         };
-        const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `security-posture-${new Date().toISOString().slice(0, 10)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
+        download(JSON.stringify(report, null, 2), 'application/json', `security-posture-${localDay()}.json`);
     };
 
     const downloadEventsCSV = () => {
@@ -130,201 +113,110 @@ const SecurityPage = () => {
             new Date(e.created_at).toLocaleString(i18n.language),
         ]);
         const csv = toCsv([headers, ...rows]);
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `security-events-${new Date().toISOString().slice(0, 10)}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+        download(csv, 'text/csv', `security-events-${localDay()}.csv`);
     };
 
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <div className="text-muted-foreground">{t('common.loading')}</div>
-            </div>
-        );
-    }
-
     const passedCount = compliance.filter(c => c.state === 'pass').length;
-    // Il denominatore è ciò che è stato valutato, non il numero di righe. Sei
-    // di queste voci sono misure organizzative: contarle nel totale faceva
-    // sembrare incompleta una piattaforma che su quei punti non ha nulla da
-    // dire, né mai potrà averne.
+    // Out of what the software could assess, not of every row: the
+    // organizational measures would make the platform look unfinished on
+    // points it will never have a say in.
     const evaluatedCount = compliance.filter(c => c.state !== 'not_assessed').length;
     const notAssessedCount = compliance.length - evaluatedCount;
+    const checks = [...compliance].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-8">
             <SettingsPageHeader
-                icon={Shield}
                 title={t('securityPage.title')}
                 description={t('securityPage.subtitle')}
-                actions={<>
-                <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={downloadEventsCSV}>
-                        <Download className="size-4" />
-                        {t('securityPage.export_csv')}
+                actions={(
+                    <Button variant="outline" onClick={downloadPostureReport}>
+                        <Download size={16} aria-hidden /> {t('securityPage.posture_report')}
                     </Button>
-                    <Button size="sm" onClick={downloadPostureReport}>
-                        <FileText className="size-4" />
-                        {t('securityPage.posture_report')}
-                    </Button>
-                </div>
-                </>}
+                )}
             />
 
-            <OutboundPolicyCard />
+            <KpiGrid className="grid-cols-1 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
+                <KpiTile label={t('securityPage.score')} value={overview.score} unit="/ 100"
+                    tone={overview.score >= 80 ? undefined : overview.score >= 60 ? 'warning' : 'critical'} />
+                <KpiTile label={t('securityPage.failed_logins')} value={overview.failed_logins_24h ?? 0} tone={overview.failed_logins_24h ? 'warning' : undefined} />
+                <KpiTile label={t('securityPage.locked')} value={overview.locked_accounts ?? 0} tone={overview.locked_accounts ? 'warning' : undefined} />
+            </KpiGrid>
 
-            {/* Top stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <Card>
-                    <CardContent className="pt-6 text-center">
-                        <div className={cn('text-5xl font-semibold', overview ? scoreColor(overview.score) : 'text-muted-foreground')}>
-                            {overview?.score ?? '-'}
-                        </div>
-                        <div className="text-sm text-muted-foreground mt-1">{t('securityPage.score')}</div>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-semibold text-status-critical">{overview?.failed_logins_24h ?? 0}</div>
-                        <div className="text-sm text-muted-foreground mt-1">{t('securityPage.failed_logins')}</div>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-semibold text-status-warning">{overview?.locked_accounts ?? 0}</div>
-                        <div className="text-sm text-muted-foreground mt-1">{t('securityPage.locked')}</div>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-semibold text-status-info">
-                            {overview?.checks_passed ?? 0}/{overview?.checks_evaluated ?? 0}
-                        </div>
-                        <div className="text-sm text-muted-foreground mt-1">{t('securityPage.checks_passed')}</div>
-                        {/* Il denominatore conta solo ciò che è stato davvero
-                            guardato. Senza questa riga, sei controlli sparirebbero
-                            dal totale senza che nessuno sappia che esistono. */}
-                        <div className="text-xs text-muted-foreground mt-1">
-                            {t('securityPage.not_assessed', { count: overview?.checks_not_assessed ?? 0 })}
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+            <Section title={t('securityPage.checks')}
+                actions={<span className="text-sm text-muted-foreground">{t('securityPage.passed_badge', { passed: passedCount, total: evaluatedCount })}</span>}>
+                <ul className="divide-y rounded-lg border bg-card">
+                    {checks.map(check => (
+                        <li key={check.id} className="grid gap-x-4 gap-y-1 px-4 py-3 text-sm sm:grid-cols-[8.5rem_minmax(0,1fr)_auto] sm:px-5">
+                            <span><StatusBadge tone={CHECK_TONE[check.state]}>{t(`securityPage.state_${check.state}`)}</StatusBadge></span>
+                            <div className="min-w-0">
+                                <p className="font-medium">{check.name}</p>
+                                <p className="text-muted-foreground">{check.detail}</p>
+                            </div>
+                            {check.link && (
+                                <Link to={check.link} aria-label={t('securityPage.open_page_of', { name: check.name })}
+                                    className="text-primary underline-offset-4 hover:underline">{t('securityPage.open_page')}</Link>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                {notAssessedCount > 0 && <p className="max-w-[80ch] text-sm text-muted-foreground">{t('securityPage.not_assessed_note', { count: notAssessedCount })}</p>}
+            </Section>
 
-            {/* Score breakdown */}
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-base">{t('securityPage.score_detail')}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        {overview && Object.entries(overview.score_breakdown).map(([key, value]) => {
-                            const meta = breakdownLabels[key];
+            <Section title={t('securityPage.score_detail')}>
+                <div className="rounded-lg border bg-card px-4 py-1 sm:px-5">
+                    <DetailList columns={2}>
+                        {BREAKDOWN.filter((k) => overview.score_breakdown && k in overview.score_breakdown).map((k) => {
+                            const ok = overview.score_breakdown[k];
                             return (
-                                <div key={key} className={cn(
-                                    'flex items-center gap-2 p-3 rounded-lg border',
-                                    value ? 'border-status-good/30 bg-status-good/10' : 'border-status-critical/30 bg-status-critical/10'
-                                )}>
-                                    <span className={value ? 'text-status-good' : 'text-status-critical'}>
-                                        {meta?.icon}
-                                    </span>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="text-xs font-medium truncate">{meta ? t(meta.label) : key}</div>
-                                        <div className={cn('text-xs', value ? 'text-status-good' : 'text-status-critical')}>
-                                            {value ? t('securityPage.active') : t('securityPage.missing')}
-                                        </div>
-                                    </div>
-                                    {value
-                                        ? <CheckCircle2 className="size-4 text-status-good shrink-0" />
-                                        : <XCircle className="size-4 text-status-critical shrink-0" />
-                                    }
-                                </div>
+                                <DetailItem key={k} label={t(`securityPage.bd_${k}`)}>
+                                    <StatusBadge tone={ok ? 'good' : 'critical'}>{ok ? t('securityPage.active') : t('securityPage.missing')}</StatusBadge>
+                                </DetailItem>
                             );
                         })}
+                    </DetailList>
+                </div>
+            </Section>
+
+            <Section title={t('securityPage.events')}
+                actions={events.length > 0 && <Button variant="outline" size="sm" onClick={downloadEventsCSV}><Download size={16} aria-hidden /> {t('securityPage.export_csv')}</Button>}>
+                {events.length === 0 ? (
+                    <p className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground sm:px-5">{t('securityPage.no_events')}</p>
+                ) : (
+                    <div className="rounded-lg border bg-card max-sm:border-0 max-sm:bg-transparent">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('securityPage.csv_type')}</TableHead>
+                                    <TableHead>{t('securityPage.csv_severity')}</TableHead>
+                                    <TableHead>{t('securityPage.csv_actor')}</TableHead>
+                                    <TableHead>{t('securityPage.csv_resource')}</TableHead>
+                                    <TableHead className="text-right">{t('securityPage.csv_date')}</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {events.map((event, idx) => (
+                                    <TableRow key={`${event.id}-${idx}`}>
+                                        <TableCell className="font-medium">{eventTypeLabel(event.event_type)}</TableCell>
+                                        <TableCell>
+                                            <StatusBadge tone={SEVERITY_TONE[event.severity] ?? 'neutral'} dot={false}>
+                                                {t(`securityPage.sev_${event.severity}`, { defaultValue: event.severity })}
+                                            </StatusBadge>
+                                        </TableCell>
+                                        <TableCell>{event.actor || <span className="text-muted-foreground">–</span>}</TableCell>
+                                        <TableCell className="break-all">{event.resource || <span className="text-muted-foreground">–</span>}</TableCell>
+                                        <TableCell className="whitespace-nowrap text-right" title={new Date(event.created_at).toLocaleString(i18n.language)}>
+                                            {timeAgo(new Date(event.created_at).getTime(), i18n.language)}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     </div>
-                </CardContent>
-            </Card>
+                )}
+            </Section>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Controlli di sicurezza — autovalutazione, non certificazione */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base flex items-center justify-between">
-                            <span>{t('securityPage.checks')}</span>
-                            <Badge variant={evaluatedCount > 0 && passedCount === evaluatedCount ? 'default' : 'destructive'}>
-                                {t('securityPage.passed_badge', { passed: passedCount, total: evaluatedCount })}
-                            </Badge>
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-2 max-h-96 overflow-y-auto">
-                        {compliance.map(check => (
-                            <div key={check.id} className="flex items-start gap-2 py-1">
-                                {check.state === 'pass'
-                                    ? <CheckCircle2 className="size-4 text-status-good mt-0.5 shrink-0" />
-                                    : check.state === 'fail'
-                                        ? <XCircle className="size-4 text-status-critical mt-0.5 shrink-0" />
-                                        : <MinusCircle className="size-4 text-muted-foreground mt-0.5 shrink-0" />
-                                }
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-sm font-medium">{check.name}</span>
-                                        {check.link && (
-                                            <Link to={check.link} aria-label={t('securityPage.open_page_of', { name: check.name })}
-                                                className="text-xs text-primary underline-offset-2 hover:underline">{t('securityPage.open_page')}</Link>
-                                        )}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">{check.detail}</div>
-                                </div>
-                            </div>
-                        ))}
-                        {notAssessedCount > 0 && (
-                            <p className="text-xs text-muted-foreground pt-3 border-t">
-                                {t('securityPage.not_assessed_note', { count: notAssessedCount })}
-                            </p>
-                        )}
-                    </CardContent>
-                </Card>
-
-                {/* Security Events */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base flex items-center gap-2">
-                            <AlertTriangle className="size-4 text-status-warning" />
-                            {t('securityPage.events')}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="space-y-2 max-h-96 overflow-y-auto">
-                            {events.length === 0 ? (
-                                <div className="text-center text-muted-foreground text-sm py-8">
-                                    {t('securityPage.no_events')}
-                                </div>
-                            ) : events.map((event, idx) => (
-                                <div key={`${event.id}-${idx}`} className="flex items-start gap-2 py-1.5 border-b last:border-0">
-                                    <Badge className={cn('text-xs shrink-0', severityColor(event.severity))}>
-                                        {t(`securityPage.sev_${event.severity}`, { defaultValue: event.severity })}
-                                    </Badge>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="text-sm font-medium">{eventTypeLabel(event.event_type)}</div>
-                                        {event.actor && (
-                                            <div className="text-xs text-muted-foreground">
-                                                {event.actor}{event.resource ? ` → ${event.resource}` : ''}
-                                            </div>
-                                        )}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground shrink-0">
-                                        {timeAgo(event.created_at)}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+            <OutboundPolicyCard />
         </div>
     );
 };

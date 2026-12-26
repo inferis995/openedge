@@ -1,40 +1,7 @@
-// Pure helpers of the advanced buildings pages (FDD, airport, CMMS): what
-// the pages compute from the API's answers, kept apart so it is tested.
+// Pure helpers of the advanced buildings pages (FDD, CMMS): what the pages
+// compute from the API's answers, kept apart so it is tested.
 
-import type { FddFault, GateWindow, HvacAction, WOPriority, WOStatus } from '@/api/buildings';
-
-/** A stretch of a timeline, as left offset and width in % of the span. */
-export interface Segment { left: number; width: number; label?: string }
-
-/** The windows of a gate laid on a timeline from `from` to `to` (ms). */
-export function windowSegments(windows: GateWindow[], from: number, to: number): Segment[] {
-    const span = to - from;
-    if (span <= 0) return [];
-    const out: Segment[] = [];
-    for (const w of windows) {
-        const a = Math.max(from, Date.parse(w.start));
-        const b = Math.min(to, Date.parse(w.end));
-        if (!(b > a)) continue;
-        out.push({ left: (100 * (a - from)) / span, width: (100 * (b - a)) / span });
-    }
-    return out;
-}
-
-/** When the HVAC actually ran, from the commands sent (ok ones), on the same timeline. */
-export function runSegments(actions: HvacAction[], from: number, to: number, now = Date.now()): Segment[] {
-    const sorted = actions.filter(a => a.ok).sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
-    const windows: GateWindow[] = [];
-    let start: string | null = null;
-    for (const a of sorted) {
-        if (a.action === 'on' && start === null) start = a.at;
-        if (a.action === 'off' && start !== null) {
-            windows.push({ start, end: a.at, flights: [] });
-            start = null;
-        }
-    }
-    if (start !== null) windows.push({ start, end: new Date(Math.min(now, to)).toISOString(), flights: [] });
-    return windowSegments(windows, from, to);
-}
+import type { FddFault, WOPriority, WOStatus } from '@/api/buildings';
 
 /** The active faults first, by hourly cost (highest first), then the others newest first. */
 export function sortFaults(faults: FddFault[]): FddFault[] {
@@ -52,14 +19,20 @@ export function activeCost(faults: FddFault[]): number {
 
 /** A money amount in the interface's language. */
 export function money(v: number | null | undefined, lang: string, currency = 'EUR'): string {
-    if (v === null || v === undefined || Number.isNaN(v)) return '—';
-    return v.toLocaleString(lang, { style: 'currency', currency, maximumFractionDigits: 2 });
+    if (v === null || v === undefined || Number.isNaN(v)) return '–';
+    try {
+        return v.toLocaleString(lang, { style: 'currency', currency, maximumFractionDigits: 2 });
+    } catch {
+        // The settings take any word for the currency, the browser only ISO codes.
+        return `${num(v, lang, 2)} ${currency}`;
+    }
 }
 
 /** A number with at most `dec` decimals, or a dash. */
 export function num(v: number | null | undefined, lang: string, dec = 1): string {
-    if (v === null || v === undefined || Number.isNaN(v)) return '—';
-    return v.toLocaleString(lang, { maximumFractionDigits: dec });
+    if (v === null || v === undefined || Number.isNaN(v)) return '–';
+    // Less than half of the last decimal is zero, not "-0".
+    return (Math.abs(v) < 0.5 * 10 ** -dec ? 0 : v).toLocaleString(lang, { maximumFractionDigits: dec });
 }
 
 export const PRIORITY_ORDER: WOPriority[] = ['urgent', 'high', 'medium', 'low'];

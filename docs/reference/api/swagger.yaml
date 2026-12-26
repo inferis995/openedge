@@ -649,6 +649,9 @@ definitions:
           or absent leaves it to the server. It was accepted only on update, so a
           gateway created with a box chosen in the form went to the server.
         type: integer
+      enabled:
+        description: 'Optional, default true: false stores it switched off'
+        type: boolean
       name:
         type: string
       scan_rate_ms:
@@ -2037,7 +2040,7 @@ paths:
         in: query
         name: end
         type: string
-      - description: 'IANA time zone of start and end (default: UTC)'
+      - description: 'IANA time zone of start and end (default: the plant''s)'
         in: query
         name: tz
         type: string
@@ -2321,7 +2324,7 @@ paths:
         in: query
         name: end
         type: string
-      - description: 'IANA time zone of start and end (default: UTC)'
+      - description: 'IANA time zone of start and end (default: the plant''s)'
         in: query
         name: tz
         type: string

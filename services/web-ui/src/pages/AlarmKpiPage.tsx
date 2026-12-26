@@ -1,157 +1,240 @@
-import { useMemo, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw } from '@/components/icons';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
 import { areasApi } from '@/api/areas';
 import { alarmWorkflowApi, formatSeconds, kpiTone, type AlarmKPI, type KPIPoint } from '@/api/alarmWorkflow';
+import { Card } from '@/components/ui/card';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
+import { Segmented, Toolbar } from '@/components/ui/filters';
+import { IconButton } from '@/components/ui/icon-button';
 import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { PriorityLabel, type PriorityLevel } from '@/components/ui/priority-mark';
+import { RangeBar } from '@/components/ui/range-bar';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
+import { cn } from '@/lib/utils';
 
-const PERIODS: Record<string, number> = { '1h': 1, '24h': 24, '7d': 24 * 7, '30d': 24 * 30 };
+const PERIODS = { '1h': 1, '24h': 24, '7d': 24 * 7, '30d': 24 * 30 };
+type Period = keyof typeof PERIODS;
+type Verdict = ReturnType<typeof kpiTone>;
 
-const TONE = {
-    good: 'text-emerald-600 dark:text-emerald-400',
-    warn: 'text-amber-600 dark:text-amber-400',
-    bad: 'text-red-600 dark:text-red-400',
-    none: '',
-};
+const VERDICT_TONE = { good: 'neutral', warn: 'warning', bad: 'critical' } as const;
 
-function Tile({ label, value, hint, tone = 'none' }: { label: string; value: string; hint?: string; tone?: keyof typeof TONE }) {
+const Percent = ({ children }: { children: ReactNode }) => <>{children} <span className="text-muted-foreground">%</span></>;
+
+interface Measure {
+    id: string;
+    label: string;
+    hint?: string;
+    value: number;
+    decimals: number;
+    acceptable: number;
+    manageable: number;
+    percent?: boolean;
+    /** Nothing to judge: no alarm in the period. */
+    skip?: boolean;
+}
+
+/** The figures of the period against the limits of ISA-18.2 and EEMUA 191. */
+function StandardTable({ k, num }: { k: AlarmKPI; num: (v: number, d?: number) => string }) {
+    const { t } = useTranslation();
+    const lim = k.isa_targets;
+    const rows: Measure[] = [
+        { id: '10m', label: t('alarmwf.kpi.per_10min'), value: k.avg_per_10min, decimals: 2, acceptable: lim.acceptable_per_10min, manageable: lim.manageable_per_10min },
+        { id: '1h', label: t('alarmwf.kpi.per_hour'), value: k.avg_per_hour, decimals: 1, acceptable: lim.acceptable_per_hour, manageable: lim.manageable_per_hour },
+        { id: '1d', label: t('alarmwf.kpi.per_day'), value: k.avg_per_day, decimals: 0, acceptable: lim.acceptable_per_day, manageable: lim.manageable_per_day },
+        {
+            id: 'flood', label: t('alarmwf.kpi.flood'), value: k.percent_time_in_flood, decimals: 1, percent: true,
+            hint: t('alarmwf.kpi.flood_hint', { n: num(k.flood_intervals), of: num(k.intervals_10min), threshold: k.flood_threshold }),
+            acceptable: lim.max_percent_time_in_flood, manageable: lim.max_percent_time_in_flood * 5,
+        },
+        { id: 'top10', label: t('alarmwf.kpi.top10'), value: k.top10_percent, decimals: 1, percent: true, acceptable: lim.max_top10_percent, manageable: 20, skip: k.total === 0 },
+    ];
+    const show = (r: Measure, v: number, d = r.decimals) => (r.percent ? <Percent>{num(v, d)}</Percent> : num(v, d));
     return (
-        <Card>
-            <CardContent className="p-4">
-                <div className="text-xs text-muted-foreground">{label}</div>
-                <div className={cn('text-2xl font-semibold tabular-nums mt-1', TONE[tone])}>{value}</div>
-                {hint && <div className="text-xs text-muted-foreground mt-0.5">{hint}</div>}
-            </CardContent>
+        <Card className="overflow-hidden max-sm:border-0 max-sm:bg-transparent">
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>{t('alarmwf.kpi.measure')}</TableHead>
+                        <TableHead className="text-right">{t('alarmwf.kpi.measured')}</TableHead>
+                        <TableHead className="w-[24%]" aria-hidden />
+                        <TableHead className="text-right">{t('alarmwf.kpi.acceptable')}</TableHead>
+                        <TableHead className="text-right">{t('alarmwf.kpi.manageable')}</TableHead>
+                        <TableHead className="w-44">{t('alarmwf.kpi.verdict')}</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {rows.map((r) => {
+                        const verdict: Verdict = kpiTone(r.value, r.acceptable, r.manageable);
+                        const tone = r.skip ? 'neutral' : VERDICT_TONE[verdict];
+                        return (
+                            <TableRow key={r.id}>
+                                <TableCell>
+                                    <div className="font-medium">{r.label}</div>
+                                    {r.hint && <div className="text-xs text-muted-foreground">{r.hint}</div>}
+                                </TableCell>
+                                <TableCell className="whitespace-nowrap text-right font-semibold"><span>{show(r, r.value)}</span></TableCell>
+                                <TableCell className="max-sm:hidden" aria-hidden>
+                                    <RangeBar value={r.value} max={r.manageable * 1.5} target={r.acceptable} tone={tone} />
+                                </TableCell>
+                                <TableCell className="whitespace-nowrap text-right text-muted-foreground"><span>{show(r, r.acceptable, 0)}</span></TableCell>
+                                <TableCell className="whitespace-nowrap text-right text-muted-foreground"><span>{show(r, r.manageable, 0)}</span></TableCell>
+                                <TableCell>
+                                    {r.skip ? <span className="text-muted-foreground">–</span> : <StatusBadge tone={tone}>{t(`alarmwf.kpi.verdict_${verdict}`)}</StatusBadge>}
+                                </TableCell>
+                            </TableRow>
+                        );
+                    })}
+                </TableBody>
+            </Table>
         </Card>
     );
 }
 
-function PointTable({ title, rows, extra }: { title: string; rows: KPIPoint[]; extra?: { label: string; value: (p: KPIPoint) => string } }) {
-    const { t } = useTranslation();
+function PointTable({ title, description, rows, extra, bars, empty }: {
+    title: string;
+    description?: string;
+    rows: KPIPoint[];
+    extra?: { label: string; value: (p: KPIPoint) => ReactNode };
+    /** Draws each row's share of the total, the longest first. */
+    bars?: boolean;
+    empty: string;
+}) {
+    const { t, i18n } = useTranslation();
+    const longest = Math.max(1, ...rows.map((p) => p.percent ?? 0));
     return (
-        <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base">{title}</CardTitle></CardHeader>
-            <CardContent className="p-0">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>{t('alarmwf.kpi.tag')}</TableHead>
-                            <TableHead>{t('alarmwf.kpi.message')}</TableHead>
-                            <TableHead className="text-right">{t('alarmwf.kpi.count')}</TableHead>
-                            {extra && <TableHead className="text-right">{extra.label}</TableHead>}
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {rows.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-sm text-muted-foreground py-6">{t('alarmwf.kpi.none')}</TableCell></TableRow>}
-                        {rows.map(p => (
-                            <TableRow key={p.point}>
-                                <TableCell className="font-medium">{p.tag}</TableCell>
-                                <TableCell className="text-muted-foreground">{p.message}</TableCell>
-                                <TableCell className="text-right tabular-nums">{p.count}</TableCell>
-                                {extra && <TableCell className="text-right tabular-nums">{extra.value(p)}</TableCell>}
+        <Section title={title} description={description}>
+            {rows.length === 0 ? <p className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">{empty}</p> : (
+                <Card className="overflow-hidden max-sm:border-0 max-sm:bg-transparent">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{t('alarmwf.kpi.alarm')}</TableHead>
+                                {bars && <TableHead className="w-[24%]" aria-hidden />}
+                                <TableHead className="text-right">{t('alarmwf.kpi.count')}</TableHead>
+                                {extra && <TableHead className="text-right">{extra.label}</TableHead>}
                             </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-            </CardContent>
-        </Card>
+                        </TableHeader>
+                        <TableBody>
+                            {rows.map((p) => (
+                                <TableRow key={p.point}>
+                                    <TableCell>
+                                        <div className="min-w-0">
+                                            <div className="break-words font-medium">{p.message || p.tag}</div>
+                                            {p.message && <div className="break-words text-xs text-muted-foreground">{p.tag}</div>}
+                                        </div>
+                                    </TableCell>
+                                    {bars && (
+                                        <TableCell className="max-sm:hidden" aria-hidden>
+                                            <div className="mr-auto h-3 rounded-[2px] bg-signal-neutral" style={{ width: `${((p.percent ?? 0) / longest) * 100}%` }} />
+                                        </TableCell>
+                                    )}
+                                    <TableCell className="text-right font-semibold">{p.count.toLocaleString(i18n.language)}</TableCell>
+                                    {extra && <TableCell className="whitespace-nowrap text-right"><span>{extra.value(p)}</span></TableCell>}
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </Card>
+            )}
+        </Section>
     );
 }
 
 export default function AlarmKpiPage() {
     const { t, i18n } = useTranslation();
-    const [period, setPeriod] = useState('24h');
+    const [period, setPeriod] = useState<Period>('24h');
     const [area, setArea] = useState('all');
     const { data: areas = [] } = useQuery({ queryKey: ['areas'], queryFn: () => areasApi.getAll() });
-    const range = useMemo(() => {
-        const to = new Date();
-        return { from: new Date(to.getTime() - PERIODS[period] * 3600_000), to };
-    }, [period]);
-    const { data: k, isLoading, refetch, isFetching } = useQuery<AlarmKPI>({
-        queryKey: ['alarm-kpi', period, area, range.to.getTime()],
-        queryFn: () => alarmWorkflowApi.kpi(range.from, range.to, area === 'all' ? undefined : Number(area)),
+    const { data: k, isLoading, error, refetch, isFetching } = useQuery<AlarmKPI>({
+        queryKey: ['alarm-kpi', period, area],
+        // The window ends at each fetch, so refreshing brings the last alarms in.
+        queryFn: () => {
+            const to = new Date();
+            return alarmWorkflowApi.kpi(new Date(to.getTime() - PERIODS[period] * 3600_000), to, area === 'all' ? undefined : Number(area));
+        },
         refetchInterval: 60_000,
     });
     const num = (v: number, d = 0) => v.toLocaleString(i18n.language, { maximumFractionDigits: d, minimumFractionDigits: d });
+    const percent = (v: number) => <Percent>{num(v, 1)}</Percent>;
+    const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }) : '–');
+    const over = t(`alarmwf.kpi.period_${period}`);
 
     return (
-        <div className="space-y-4">
-            <PageHeader
-                title={t('alarmwf.kpi.title')}
-                description={t('alarmwf.kpi.subtitle')}
-                actions={<>
-                <div className="flex items-center gap-2">
-                    <Select value={area} onValueChange={setArea}>
-                        <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">{t('alarmwf.all_areas')}</SelectItem>
-                            {areas.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                    <Select value={period} onValueChange={setPeriod}>
-                        <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            {Object.keys(PERIODS).map(p => <SelectItem key={p} value={p}>{t(`alarmwf.kpi.period_${p}`)}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                    <Button variant="outline" size="icon" onClick={() => refetch()} title={t('alarmsPage.refresh')}>
-                        <RefreshCw className={cn('size-4', isFetching && 'animate-spin')} />
-                    </Button>
-                </div>
-                </>}
-            />
+        <div className="space-y-6">
+            <PageHeader title={t('alarmwf.kpi.title')} description={t('alarmwf.kpi.subtitle')} />
 
-            {isLoading || !k ? (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div>
-            ) : (
-                <>
-                    <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3">
-                        <Tile label={t('alarmwf.kpi.total')} value={num(k.total)} />
-                        <Tile label={t('alarmwf.kpi.per_10min')} value={num(k.avg_per_10min, 2)}
-                            hint={t('alarmwf.kpi.target', { a: k.isa_targets.acceptable_per_10min, m: k.isa_targets.manageable_per_10min })}
-                            tone={kpiTone(k.avg_per_10min, k.isa_targets.acceptable_per_10min, k.isa_targets.manageable_per_10min)} />
-                        <Tile label={t('alarmwf.kpi.per_hour')} value={num(k.avg_per_hour, 1)}
-                            hint={t('alarmwf.kpi.target', { a: k.isa_targets.acceptable_per_hour, m: k.isa_targets.manageable_per_hour })}
-                            tone={kpiTone(k.avg_per_hour, k.isa_targets.acceptable_per_hour, k.isa_targets.manageable_per_hour)} />
-                        <Tile label={t('alarmwf.kpi.per_day')} value={num(k.avg_per_day, 0)}
-                            hint={t('alarmwf.kpi.target', { a: k.isa_targets.acceptable_per_day, m: k.isa_targets.manageable_per_day })}
-                            tone={kpiTone(k.avg_per_day, k.isa_targets.acceptable_per_day, k.isa_targets.manageable_per_day)} />
-                        <Tile label={t('alarmwf.kpi.peak_10min')} value={num(k.max_per_10min)} />
-                        <Tile label={t('alarmwf.kpi.flood')} value={`${num(k.percent_time_in_flood, 1)} %`}
-                            hint={t('alarmwf.kpi.flood_hint', { n: k.flood_intervals, of: k.intervals_10min, threshold: k.flood_threshold })}
-                            tone={kpiTone(k.percent_time_in_flood, k.isa_targets.max_percent_time_in_flood, k.isa_targets.max_percent_time_in_flood * 5)} />
-                        <Tile label={t('alarmwf.kpi.top10')} value={`${num(k.top10_percent, 1)} %`}
-                            tone={k.total === 0 ? 'none' : kpiTone(k.top10_percent, k.isa_targets.max_top10_percent, 20)} />
-                        <Tile label="MTTA" value={formatSeconds(k.mtta_s)}
-                            hint={k.acked_within_target_pct !== null ? t('alarmwf.kpi.in_target', { pct: num(k.acked_within_target_pct, 0) }) : undefined} />
-                        <Tile label="MTTR" value={formatSeconds(k.mttr_s)} />
-                        <Tile label={t('alarmwf.kpi.standing')} value={num(k.standing_count)} />
-                        <Tile label={t('alarmwf.kpi.stale')} value={num(k.stale_count)} tone={k.stale_count > 0 ? 'warn' : 'good'} />
-                        <Tile label={t('alarmwf.kpi.chattering')} value={num(k.chattering.length)} tone={k.chattering.length > 0 ? 'warn' : 'good'} />
-                        <Tile label={t('alarmwf.kpi.fleeting')} value={num(k.fleeting_count)} />
-                        <Tile label={t('alarmwf.state.SHLVD')} value={num(k.shelved_count)} />
-                        <Tile label={t('alarmwf.state.DSUPR')} value={num(k.suppressed_count)} />
-                        <Tile label={t('alarmwf.state.OOSRV')} value={num(k.out_of_service_count)} />
-                        {[1, 2, 3, 4].map(p => <Tile key={p} label={t(`alarmwf.priority.${p}`)} value={num(k.by_priority[String(p)] ?? 0)} />)}
+            <Toolbar>
+                <Segmented value={period} onValueChange={setPeriod} label={t('alarmwf.kpi.period')} className="max-sm:w-full"
+                    options={(Object.keys(PERIODS) as Period[]).map((p) => ({ value: p, label: t(`alarmwf.kpi.range_${p}`) }))} />
+                <Select value={area} onValueChange={setArea}>
+                    <SelectTrigger className="w-56 max-sm:w-auto max-sm:flex-1" aria-label={t('alarmwf.kpi.area')}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">{t('alarmwf.all_areas')}</SelectItem>
+                        {areas.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+                <IconButton icon={RefreshCw} label={t('alarmsPage.refresh')} onClick={() => void refetch()} className={cn(isFetching && '[&_svg]:animate-spin')} />
+            </Toolbar>
+
+            {isLoading ? <PageSkeleton /> : error || !k ? <ErrorState error={error} onRetry={() => void refetch()} /> : (
+                <div className="space-y-8">
+                    <KpiGrid className="md:grid-cols-5 xl:grid-cols-5">
+                        <KpiTile label={t('alarmwf.kpi.total')} value={num(k.total)} period={over} />
+                        <KpiTile label={t('alarmwf.kpi.standing')} value={num(k.standing_count)} />
+                        <KpiTile label={t('alarmwf.kpi.peak_10min')} value={num(k.max_per_10min)} help={t('alarmwf.kpi.peak_help', { n: k.flood_threshold })}
+                            tone={k.max_per_10min > k.flood_threshold ? 'warning' : undefined} />
+                        <KpiTile label={t('alarmwf.kpi.mtta')} help={t('alarmwf.kpi.mtta_help')} value={formatSeconds(k.mtta_s)}
+                            period={k.acked_within_target_pct !== null ? t('alarmwf.kpi.in_target', { pct: num(k.acked_within_target_pct) }) : undefined} />
+                        <KpiTile label={t('alarmwf.kpi.mttr')} help={t('alarmwf.kpi.mttr_help')} value={formatSeconds(k.mttr_s)} className="max-md:col-span-2" />
+                    </KpiGrid>
+
+                    <Section title={t('alarmwf.kpi.standard_title')} description={t('alarmwf.kpi.standard_desc')}>
+                        <StandardTable k={k} num={num} />
+                    </Section>
+
+                    <PointTable title={t('alarmwf.kpi.bad_actors')} description={t('alarmwf.kpi.bad_actors_desc')} rows={k.top} bars empty={t('alarmwf.kpi.none_period')}
+                        extra={{ label: t('alarmwf.kpi.share'), value: (p) => percent(p.percent ?? 0) }} />
+
+                    <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
+                        <Section title={t('alarmwf.kpi.by_priority')} description={over}>
+                            <ul className="divide-y rounded-lg border bg-card">
+                                {([1, 2, 3, 4] as PriorityLevel[]).map((p) => {
+                                    const n = k.by_priority[String(p)] ?? 0;
+                                    return (
+                                        <li key={p} className="grid grid-cols-[7rem_3rem_1fr_4rem] items-center gap-2 sm:grid-cols-[9rem_3.5rem_1fr_4.5rem] sm:gap-3 px-4 py-2.5 text-sm">
+                                            <PriorityLabel level={p} active={n > 0}>{t(`alarmwf.priority.${p}`)}</PriorityLabel>
+                                            <span className={cn('text-right', n ? 'font-semibold' : 'text-muted-foreground')}>{num(n)}</span>
+                                            <RangeBar value={k.total ? (n / k.total) * 100 : 0} />
+                                            <span className="text-right">{k.total ? percent((n / k.total) * 100) : '–'}</span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </Section>
+                        <Section title={t('alarmwf.kpi.state_now')} description={t('alarmwf.kpi.state_now_desc')}>
+                            <DetailList className="rounded-lg border bg-card px-4">
+                                <DetailItem label={t('alarmwf.kpi.stale')}>{num(k.stale_count)}</DetailItem>
+                                <DetailItem label={t('alarmwf.kpi.shelved')}>{num(k.shelved_count)}</DetailItem>
+                                <DetailItem label={t('alarmwf.kpi.suppressed')}>{num(k.suppressed_count)}</DetailItem>
+                                <DetailItem label={t('alarmwf.kpi.out_of_service')}>{num(k.out_of_service_count)}</DetailItem>
+                            </DetailList>
+                        </Section>
                     </div>
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                        <PointTable title={t('alarmwf.kpi.bad_actors')} rows={k.top}
-                            extra={{ label: t('alarmwf.kpi.share'), value: p => `${num(p.percent ?? 0, 1)} %` }} />
-                        <PointTable title={t('alarmwf.kpi.chattering_list')} rows={k.chattering}
-                            extra={{ label: t('alarmwf.kpi.max_in_window'), value: p => String(p.max_in_window ?? '') }} />
-                        <PointTable title={t('alarmwf.kpi.fleeting_list')} rows={k.fleeting} />
-                        <PointTable title={t('alarmwf.kpi.stale_list')} rows={k.stale}
-                            extra={{ label: t('alarmwf.kpi.since'), value: p => (p.since ? new Date(p.since).toLocaleString(i18n.language) : '') }} />
-                    </div>
-                    <p className="text-xs text-muted-foreground">{t('alarmwf.kpi.report_hint')}</p>
-                </>
+
+                    <PointTable title={t('alarmwf.kpi.chattering_list')} description={t('alarmwf.kpi.chattering_desc')} rows={k.chattering} empty={t('alarmwf.kpi.none_chattering')}
+                        extra={{ label: t('alarmwf.kpi.max_in_window'), value: (p) => (p.max_in_window === undefined ? '–' : num(p.max_in_window)) }} />
+                    <PointTable title={t('alarmwf.kpi.fleeting_list')} description={`${t('alarmwf.kpi.fleeting_desc')} ${t('alarmwf.kpi.fleeting_total', { n: num(k.fleeting_count) })}`} rows={k.fleeting} empty={t('alarmwf.kpi.none_fleeting')} />
+                    <PointTable title={t('alarmwf.kpi.stale_list')} description={t('alarmwf.kpi.stale_desc')} rows={k.stale} empty={t('alarmwf.kpi.none_stale')}
+                        extra={{ label: t('alarmwf.kpi.since'), value: (p) => when(p.since) }} />
+
+                    <p className="text-sm text-muted-foreground">{t('alarmwf.kpi.report_hint')}</p>
+                </div>
             )}
         </div>
     );

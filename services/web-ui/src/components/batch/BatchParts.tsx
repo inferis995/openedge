@@ -4,22 +4,30 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, CircleDashed, Clock, Download, Gauge, Hand, Loader2, PenLine, TimerReset, TriangleAlert } from '@/components/icons';
+import { Check, Loader2 } from '@/components/icons';
 
 import { batchApi, type Batch, type BatchCommand, type BatchState, type PhaseRun } from '@/api/batch';
-import { STATE_CARD, STATE_TONE, COMMAND_STYLE, groupPhases, orderedCommands, stagesOf, timerProgress, fmtSeconds } from '@/lib/batch';
+import { STATE_TONE, COMMAND_STYLE, groupPhases, orderedCommands, stagesOf, timerProgress } from '@/lib/batch';
+import { formatDuration } from '@/lib/mes';
+import type { StatusTone } from '@/lib/status';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { RangeBar } from '@/components/ui/range-bar';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { BIG } from '@/components/mes/WorkPanel';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { cn } from '@/lib/utils';
+import { batchFormula, conditionText, endText, outOf, rangeText, recordOf, typed, type Formula } from './text';
+
+// Finished well is a lamp and plain words, not something that asks for anybody.
+const toneOf = (s: BatchState): StatusTone => (s === 'complete' ? 'good' : STATE_TONE[s]);
 
 export function BatchStateBadge({ state }: { state: BatchState }) {
     const { t } = useTranslation();
-    return <ToneBadge tone={STATE_TONE[state]} pulse={state === 'running' || state === 'stopping' || state === 'aborting'}>{t(`batch.state.${state}`)}</ToneBadge>;
+    return <ToneBadge tone={toneOf(state)} pulse={state === 'stopping' || state === 'aborting'}>{t(`batch.state.${state}`)}</ToneBadge>;
 }
 
 /** The commands the batch accepts now, with a confirmation (and a reason)
@@ -47,7 +55,6 @@ export function CommandBar({ batch, size = 'default', onDone, disabled }: {
     });
     const cmds = orderedCommands(batch.allowed ?? []);
     if (cmds.length === 0) return null;
-    const big = size === 'lg' ? 'h-14 min-w-28 px-5 text-lg' : '';
     const click = (c: BatchCommand) => {
         if (COMMAND_STYLE[c].confirm) setAsking(c);
         else run.mutate({ c, r: '' });
@@ -55,13 +62,17 @@ export function CommandBar({ batch, size = 'default', onDone, disabled }: {
     const style = asking ? COMMAND_STYLE[asking] : null;
     return (
         <>
-            <div className="flex flex-wrap gap-2">
-                {cmds.map((c) => (
-                    <Button key={c} size={size === 'lg' ? 'lg' : 'default'} variant={COMMAND_STYLE[c].variant} className={big}
-                        disabled={disabled || run.isPending} onClick={() => click(c)} data-testid={`cmd-${c}`}>
-                        {t(`batch.command.${c}`)}
-                    </Button>
-                ))}
+            <div className={cn('flex flex-wrap gap-2', size === 'lg' && 'gap-3 max-sm:grid max-sm:w-full max-sm:grid-cols-2')}>
+                {cmds.map((c) => {
+                    // Ending the batch for good is written in red and drawn last, not the brightest button of the bar.
+                    const red = COMMAND_STYLE[c].variant === 'destructive';
+                    return (
+                        <Button key={c} variant={red ? 'outline' : COMMAND_STYLE[c].variant} className={cn(size === 'lg' && BIG, red && 'text-destructive hover:text-destructive')}
+                            disabled={disabled || run.isPending} onClick={() => click(c)} data-testid={`cmd-${c}`}>
+                            {t(`batch.command.${c}`)}
+                        </Button>
+                    );
+                })}
             </div>
             <Dialog open={!!asking} onOpenChange={(o) => { if (!o) setAsking(null); }}>
                 <DialogContent className="sm:max-w-md">
@@ -70,17 +81,17 @@ export function CommandBar({ batch, size = 'default', onDone, disabled }: {
                         <DialogDescription>{asking && t(`batch.command_help.${asking}`)}</DialogDescription>
                     </DialogHeader>
                     {style?.reason && (
-                        <div className="grid gap-1">
-                            <Label htmlFor="cmd-reason">{t('batch.reason')}</Label>
-                            <Textarea id="cmd-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('batch.reason_hint')} />
-                        </div>
+                        <Field label={t('batch.reason')} htmlFor="cmd-reason" hint={t('batch.reason_hint')}>
+                            <Textarea id="cmd-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                        </Field>
                     )}
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setAsking(null)}>{t('common.cancel')}</Button>
+                        <Button variant="outline" onClick={() => setAsking(null)}>{t(asking === 'abort' ? 'batch.abort_no' : 'common.cancel')}</Button>
                         <Button variant={style?.variant === 'destructive' ? 'destructive' : 'default'} disabled={run.isPending}
                             onClick={() => asking && run.mutate({ c: asking, r: reason.trim() })}>
-                            {run.isPending && <Loader2 className="size-4 animate-spin" />}
-                            {asking && t(`batch.command.${asking}`)}
+                            {run.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                            {/* "Abort" and "Cancel" are one word in some languages: here each button says which it is. */}
+                            {asking && t(asking === 'abort' ? 'batch.abort_yes' : `batch.command.${asking}`)}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -89,97 +100,120 @@ export function CommandBar({ batch, size = 'default', onDone, disabled }: {
     );
 }
 
-function PhaseIcon({ p }: { p: PhaseRun }) {
-    const cls = 'size-4 shrink-0';
-    if (p.state === 'complete') return <CheckCircle2 className={cn(cls, 'text-status-good')} aria-hidden />;
-    if (p.state === 'idle') return <CircleDashed className={cn(cls, 'text-muted-foreground')} aria-hidden />;
-    switch (p.definition.complete.mode) {
-        case 'confirm': return <Hand className={cls} aria-hidden />;
-        case 'timer': return <TimerReset className={cls} aria-hidden />;
-        case 'tag': return <Gauge className={cls} aria-hidden />;
-        default: return <Download className={cls} aria-hidden />;
-    }
+const LAMP: Record<StatusTone, string> = {
+    good: 'bg-signal-good', warning: 'bg-signal-warning', critical: 'bg-signal-critical', info: 'bg-signal-info', neutral: 'bg-signal-neutral',
+};
+
+/** Done, to do, or lit in the colour of its state. */
+function Mark({ p }: { p: PhaseRun }) {
+    if (p.state === 'complete') return <Check className="size-5 text-muted-foreground" aria-hidden />;
+    return <span aria-hidden className={cn('m-1 block size-3 rounded-full', p.state === 'idle' ? 'border-2 border-input' : LAMP[p.waiting ? 'info' : toneOf(p.state)])} />;
 }
 
-/** A phase as a card: its state colour, what it waits for, its timer. */
-export function PhaseCard({ p, batch, params, compact, onConfirm }: {
-    p: PhaseRun; batch: Batch; params: Record<string, string>; compact?: boolean; onConfirm?: (p: PhaseRun) => void;
-}) {
+/** What is wrong with a phase, or slow: nothing in the normal case. */
+export function PhaseNotes({ p }: { p: PhaseRun }) {
     const { t } = useTranslation();
-    const prog = timerProgress(p, params);
-    const c = p.definition.complete;
     return (
-        <div className={cn('min-w-0 flex-1 rounded-lg border-2 p-3 transition-colors', STATE_CARD[p.state], p.waiting && 'ring-2 ring-primary/60')}
-            data-testid={`phase-${p.key}`} data-state={p.state}>
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 font-medium">
-                        <PhaseIcon p={p} />
-                        <span className="truncate">{p.name}</span>
-                    </div>
-                    {!compact && <div className="text-xs text-muted-foreground">{t(`batch.mode.${c.mode}`)}{c.mode === 'tag' && c.condition ? ` · ${c.condition.tag ?? c.condition.tag_id} ${c.condition.op} ${c.condition.value}` : ''}</div>}
-                </div>
-                <BatchStateBadge state={p.state} />
-            </div>
-            {p.download === 'sending' && <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />{t('batch.downloading')}</p>}
-            {p.download === 'failed' && <p className="mt-2 flex items-center gap-1 text-xs text-status-critical"><TriangleAlert className="size-3" />{t('batch.download_failed')}</p>}
-            {p.timed_out && <p className="mt-2 flex items-center gap-1 text-xs text-status-warning"><Clock className="size-3" />{t('batch.timed_out')}</p>}
-            {prog !== null && (
-                <div className="mt-2 h-1.5 w-full rounded bg-muted" aria-label={t('batch.timer')}>
-                    <div className="h-1.5 rounded bg-primary transition-all" style={{ width: `${prog}%` }} />
-                </div>
-            )}
-            {p.state !== 'idle' && !compact && (p.elapsed > 0 || p.ended_at) && (
-                <p className="mt-1 text-xs tabular-nums text-muted-foreground">{fmtSeconds(p.elapsed ?? p.run_seconds)}</p>
-            )}
-            {Object.keys(p.records ?? {}).length > 0 && (
-                <p className="mt-1 text-xs">{Object.entries(p.records).map(([k, v]) => `${p.definition.record?.find((r) => r.key === k)?.name ?? k}: ${v}`).join(' · ')}
-                    {p.confirmed_by && <span className="text-muted-foreground"> — {p.confirmed_by}</span>}</p>
-            )}
-            {p.waiting && (
-                <div className="mt-2 space-y-2 rounded-md bg-primary/5 p-2">
-                    {(c.prompt || p.definition.instructions) && <p className="text-sm">{c.prompt || p.definition.instructions}</p>}
-                    {onConfirm && (batch.status === 'running' || batch.status === 'paused') && (
-                        <Button size={compact ? 'lg' : 'sm'} className={cn('w-full', compact && 'h-14 text-lg')} onClick={() => onConfirm(p)} data-testid={`confirm-${p.key}`}>
-                            <PenLine className="size-4" />{t('batch.confirm_phase')}
-                        </Button>
-                    )}
-                </div>
-            )}
-            {!p.waiting && p.state === 'running' && p.definition.instructions && !compact && (
-                <p className="mt-2 whitespace-pre-line text-xs text-muted-foreground">{p.definition.instructions}</p>
-            )}
-        </div>
+        <>
+            {p.download === 'sending' && <p className="flex items-center gap-1.5 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{t('batch.downloading')}</p>}
+            {p.download === 'failed' && <p className="font-medium text-status-critical">{t('batch.download_failed')}</p>}
+            {p.timed_out && <p className="font-medium text-status-warning">{t('batch.timed_out')}</p>}
+        </>
     );
 }
 
-/** The procedure of a batch, live: unit procedures, operations in order,
- * the phases of each stage side by side. */
+/** A phase as a line of the procedure: its mark, how it ends, what was recorded, how long, its state. */
+function PhaseRow({ p, batch, formula, params, beside, compact, onConfirm }: {
+    p: PhaseRun; batch: Batch; formula: Formula; params: Record<string, string>;
+    /** The phase it runs alongside of. */
+    beside?: string;
+    compact?: boolean; onConfirm?: (p: PhaseRun) => void;
+}) {
+    const { t } = useTranslation();
+    const now = p.state !== 'idle' && p.state !== 'complete';
+    const c = p.definition.complete;
+    const prog = now ? timerProgress(p, params) : null;
+    const records = Object.keys(p.records ?? {});
+    const confirm = p.waiting && onConfirm && (batch.status === 'running' || batch.status === 'paused') ? (
+        <Button size={compact ? 'default' : 'sm'} variant={compact ? 'default' : 'outline'} className={compact ? cn(BIG, 'col-span-2 col-start-2 mt-2 w-full') : 'mt-1'}
+            onClick={() => onConfirm(p)} data-testid={`confirm-${p.key}`}>{t('batch.confirm_phase')}</Button>
+    ) : null;
+    return (
+        <li data-testid={`phase-${p.key}`} data-state={p.state} aria-current={now ? 'step' : undefined}
+            className={cn('grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-sm', now && 'bg-muted/60',
+                compact ? 'text-base' : 'lg:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,18rem)_6rem_7.5rem]')}>
+            <Mark p={p} />
+            <div className="min-w-0 space-y-1">
+                <p className={cn(p.state === 'idle' ? '' : 'font-medium', now && 'text-base font-semibold', compact && now && 'text-xl')}>{p.name}</p>
+                {beside && <p className="text-xs text-muted-foreground">{t('batch.with_phase', { phase: beside })}</p>}
+                {p.waiting
+                    ? (c.prompt || p.definition.instructions) && <p className={cn(compact && 'text-lg')}>{c.prompt || p.definition.instructions}</p>
+                    : !compact && p.state !== 'complete' && <p className="text-muted-foreground">{endText(t, p.definition, formula)}</p>}
+                {p.state === 'idle' && p.definition.condition && !compact && (
+                    <p className="text-muted-foreground">{t('batch.how.start', { condition: conditionText(p.definition.condition, formula) })}</p>
+                )}
+                {now && !compact && p.definition.instructions && (!p.waiting || c.prompt) && (
+                    <p className="whitespace-pre-line text-muted-foreground">{p.definition.instructions}</p>
+                )}
+                <PhaseNotes p={p} />
+                {prog !== null && <RangeBar value={prog} label={t('batch.timer')} className="max-w-sm" />}
+                {!compact && confirm}
+            </div>
+            <div className={cn('text-right', !compact && 'lg:order-3')}>
+                {p.waiting ? <ToneBadge tone="info">{t('batch.to_confirm')}</ToneBadge>
+                    : <ToneBadge tone={toneOf(p.state)} className={cn((p.state === 'idle' || p.state === 'complete') && 'sr-only')}>{t(`batch.phase_state.${p.state}`)}</ToneBadge>}
+            </div>
+            <dl className={cn('min-w-0 space-y-0.5 max-lg:empty:hidden', compact ? 'col-span-2 col-start-2 empty:hidden' : 'max-lg:col-span-2 max-lg:col-start-2 max-lg:mt-1 lg:order-1')}>
+                {records.map((k) => {
+                    const r = recordOf(p, k);
+                    return (
+                        <div key={k}>
+                            <dt className="inline text-muted-foreground">{r.name} </dt>
+                            <dd className={cn('inline font-medium', r.out && 'text-status-warning')}>{r.text}{r.out && `, ${t('batch.out_of_range')}`}</dd>
+                        </div>
+                    );
+                })}
+                {p.confirmed_by && !compact && <div className="text-xs text-muted-foreground">{t('batch.confirmed_by', { who: p.confirmed_by })}</div>}
+            </dl>
+            {!compact && (
+                <p className={cn('whitespace-nowrap text-muted-foreground max-lg:col-start-2 max-lg:empty:hidden lg:order-2 lg:text-right', now && 'max-lg:hidden')}>
+                    {p.state !== 'idle' && (p.elapsed > 0 || p.ended_at) && formatDuration(p.elapsed ?? p.run_seconds)}
+                </p>
+            )}
+            {compact && confirm}
+        </li>
+    );
+}
+
+/** The procedure of a batch, live, read from top to bottom: unit procedures,
+ * operations in order, their phases. */
 export function ProcedureView({ batch, onConfirm, onlyUnit, compact }: {
     batch: Batch; onConfirm?: (p: PhaseRun) => void; onlyUnit?: number; compact?: boolean;
 }) {
-    const { t } = useTranslation();
     const params = Object.fromEntries((batch.parameters ?? []).map((p) => [p.key, p.value]));
+    const formula = batchFormula(batch);
     const groups = groupPhases(batch.phases ?? []).filter((u) => !onlyUnit || batch.units[u.key] === onlyUnit);
     return (
-        <div className="space-y-4">
+        <div className={compact ? 'divide-y' : 'space-y-4'}>
             {groups.map((up) => (
-                <section key={up.key} className="rounded-lg border bg-card p-3 sm:p-4" aria-label={up.name}>
-                    <h3 className="mb-3 flex flex-wrap items-baseline gap-2 font-semibold">
-                        {up.name}
-                        <span className="text-sm font-normal text-muted-foreground">{t('batch.unit')}: {batch.unit_names[up.key] ?? up.unit ?? '—'}</span>
-                    </h3>
-                    <ol className="space-y-3">
+                <section key={up.key} className={cn(!compact && 'overflow-hidden rounded-lg border bg-card')} aria-label={up.name}>
+                    {!compact && (
+                        <h3 className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-3 text-base font-semibold">
+                            {up.name}
+                            <span className="text-sm font-normal text-muted-foreground">{batch.unit_names[up.key] ?? up.unit}</span>
+                        </h3>
+                    )}
+                    <ol className={compact ? 'divide-y' : ''}>
                         {up.ops.map((op) => (
-                            <li key={op.key} className="space-y-2">
-                                <div className="text-sm font-medium text-muted-foreground">{op.name}</div>
-                                <div className="space-y-2">
-                                    {stagesOf(op.phases.map((p) => ({ ...p, parallel: p.definition.parallel }))).map((stage, i) => (
-                                        <div key={i} className={cn('flex flex-col gap-2', stage.length > 1 && 'sm:flex-row')}>
-                                            {stage.map((p) => <PhaseCard key={p.key} p={p} batch={batch} params={params} onConfirm={onConfirm} compact={compact} />)}
-                                        </div>
-                                    ))}
-                                </div>
+                            <li key={op.key}>
+                                <h4 className={cn('border-y bg-muted/70 px-4 py-1.5 text-xs font-semibold text-muted-foreground', compact && 'border-t-0 text-sm')}>{op.name}</h4>
+                                <ol className="divide-y">
+                                    {stagesOf(op.phases.map((p) => ({ ...p, parallel: p.definition.parallel }))).flatMap((stage) =>
+                                        stage.map((p, i) => (
+                                            <PhaseRow key={p.key} p={p} batch={batch} formula={formula} params={params} beside={i > 0 ? stage[0].name : undefined}
+                                                onConfirm={onConfirm} compact={compact} />
+                                        )))}
+                                </ol>
                             </li>
                         ))}
                     </ol>
@@ -219,31 +253,30 @@ export function ConfirmDialog({ batch, phase, onClose }: { batch: Batch; phase: 
                     <DialogTitle>{t('batch.confirm_title', { phase: phase.name })}</DialogTitle>
                     <DialogDescription>{phase.definition.complete.prompt || phase.definition.instructions || t('batch.confirm_help')}</DialogDescription>
                 </DialogHeader>
-                <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!missing) go.mutate(); }}>
-                    {fields.map((f) => {
-                        const v = values[f.key] ?? '';
-                        const n = Number(v);
-                        const out = v !== '' && !Number.isNaN(n) && ((f.min != null && n < f.min) || (f.max != null && n > f.max));
-                        return (
-                            <div key={f.key} className="grid gap-1">
-                                <Label htmlFor={`rec-${f.key}`}>{f.name}{f.unit ? ` (${f.unit})` : ''}{f.required ? ' *' : ''}</Label>
-                                <Input id={`rec-${f.key}`} className="h-12 text-lg" inputMode={f.min != null || f.max != null ? 'decimal' : 'text'} value={v}
-                                    onChange={(e) => setValues((s) => ({ ...s, [f.key]: e.target.value }))} />
-                                {(f.min != null || f.max != null) && (
-                                    <p className={cn('text-xs', out ? 'font-medium text-status-warning' : 'text-muted-foreground')}>
-                                        {t('batch.limits', { min: f.min ?? '—', max: f.max ?? '—' })}{out ? ` — ${t('batch.out_of_limits')}` : ''}
-                                    </p>
-                                )}
-                            </div>
-                        );
-                    })}
-                    <div className="grid gap-1">
-                        <Label htmlFor="rec-comment">{t('batch.comment')}</Label>
+                <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!missing) go.mutate(); }}>
+                    {fields.length > 0 && (
+                        <div className={cn('grid gap-4', fields.length > 1 && 'sm:grid-cols-2')}>
+                            {fields.map((f) => {
+                                const v = values[f.key] ?? '';
+                                const range = rangeText(t, f.min, f.max, f.unit);
+                                const out = outOf(v, f.min, f.max);
+                                return (
+                                    <Field key={f.key} htmlFor={`rec-${f.key}`} optional={!f.required}
+                                        label={<>{f.name}{f.unit && <span className="font-normal text-muted-foreground"> ({f.unit})</span>}</>}
+                                        hint={out ? <span className="font-medium text-status-warning">{range}, {t('batch.out_of_limits')}</span> : range}>
+                                        <Input id={`rec-${f.key}`} className="h-12 text-lg max-sm:h-12 max-sm:text-lg" inputMode={range ? 'decimal' : 'text'} value={v}
+                                            onChange={(e) => setValues((s) => ({ ...s, [f.key]: typed(e.target.value) }))} />
+                                    </Field>
+                                );
+                            })}
+                        </div>
+                    )}
+                    <Field label={t('batch.comment')} htmlFor="rec-comment" optional>
                         <Textarea id="rec-comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
-                    </div>
+                    </Field>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                        <Button type="submit" disabled={missing || go.isPending}>{go.isPending && <Loader2 className="size-4 animate-spin" />}{t('batch.confirm_phase')}</Button>
+                        <Button type="submit" disabled={missing || go.isPending}>{go.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('batch.confirm_phase')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

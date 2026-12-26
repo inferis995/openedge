@@ -18,7 +18,7 @@ export function DetailItem({ label, children, className }: { label: ReactNode; c
     return (
         <div className={cn('flex min-w-0 items-baseline justify-between gap-4 border-b py-2 last:border-b-0', className)}>
             <dt className="shrink-0 text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 break-words text-right font-medium">{empty ? <span className="font-normal text-muted-foreground">—</span> : children}</dd>
+            <dd className="min-w-0 break-words text-right font-medium">{empty ? <span className="font-normal text-muted-foreground">–</span> : children}</dd>
         </div>
     );
 }

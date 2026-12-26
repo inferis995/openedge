@@ -156,7 +156,7 @@ func percent(v *float64) *float64 {
 
 func cell(v *float64, dec int, lang string) reports.Cell {
 	if v == nil {
-		return reports.Cell{Text: "—"}
+		return reports.Cell{Text: "–"}
 	}
 	return reports.Cell{Text: reports.FormatNumber(*v, dec, lang), Num: v, Decimals: dec}
 }

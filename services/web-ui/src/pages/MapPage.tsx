@@ -1,14 +1,14 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Map as MapGL, Marker, Popup, NavigationControl, Source, Layer, type MapRef } from 'react-map-gl/maplibre';
-import {
-    setWorkerUrl, type FillLayerSpecification, type LineLayerSpecification, type MapGeoJSONFeature, type StyleSpecification,
-} from 'maplibre-gl';
+import { setWorkerUrl, type MapGeoJSONFeature } from 'maplibre-gl';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import type { LineLayerSpecification, FillLayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-import { formatLiveValue, agoParts, shortTagNames } from '@/lib/format';
+import { agoParts, shortTagNames } from '@/lib/format';
+import { formatTagValue } from '@/components/tags/page/tagRows';
 import { predictPositions } from '@/lib/predictPosition';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -22,12 +22,23 @@ import type { Tag, Gateway, Area } from '@/types';
 import { gatewaysApi } from '@/api/gateways';
 import { areasApi } from '@/api/areas';
 import { parseCoords, formatCoord, searchPlace, type PlaceResult } from '@/lib/coords';
-import { Battery, History, Loader2, MapPin, Search } from '@/components/icons';
+import { AlertTriangle, ArrowDown, ArrowUp } from '@/components/icons';
 import { HistoryChart } from '@/components/trend/HistoryChart';
-import { MAX_PENS, trendUrl } from '@/lib/trendView';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
+import { SearchInput, Toolbar } from '@/components/ui/filters';
+import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
-import { PageSkeleton } from '@/components/ui/page-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { NativeSelect } from '@/components/ui/native-select';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { useChartTheme } from '@/hooks/useChartTheme';
+import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { gatewayName } from '@/lib/gatewayDrivers';
+import type { StatusTone } from '@/lib/status';
+import { trendUrl } from '@/lib/trendView';
+import { cn } from '@/lib/utils';
 
 // The library looks for its worker beside its own file, by a name the build
 // changes: without this no line or area is drawn on the map.
@@ -57,6 +68,9 @@ function basemapStyle(dark: boolean): StyleSpecification {
 const CALABRIA_CENTER: [number, number] = [16.6, 39.3];
 // Oltre questo zoom il gateway apre la vista dettaglio con le pill dei tag.
 const DETAIL_ZOOM = 13;
+// Framing the pins stops just before their values open: a compact plant is as large
+// as it can be without the tables covering one another.
+const CLOSEST_FIT = DETAIL_ZOOM - 0.1;
 // Pill visibili prima del «+N altri».
 const MAX_PILLS = 7;
 
@@ -78,12 +92,12 @@ interface TagLive {
     history: TagValue[];
 }
 
-// Colore del pin per stato di connessione.
-function statusColor(status?: string): string {
-    if (status === 'online') return '#10B981'; // verde
-    if (status === 'offline' || status === 'alarm') return '#EF4444'; // rosso
-    return '#9CA3AF'; // grigio: mai visto / sconosciuto
-}
+type PinState = 'online' | 'offline' | 'alarm' | 'never';
+/** A gateway switched off on purpose is not one that stopped answering. */
+const pinState = ({ enabled, connection_status: status }: Pick<Gateway, 'enabled' | 'connection_status'>): PinState =>
+    enabled !== false && (status === 'online' || status === 'offline' || status === 'alarm') ? status : 'never';
+const STATE_TONE: Record<PinState, StatusTone> = { online: 'good', offline: 'critical', alarm: 'critical', never: 'neutral' };
+const STATES: PinState[] = ['online', 'offline', 'alarm', 'never'];
 
 function extractBattery(cfg: Record<string, unknown> | undefined): number | null {
     if (!cfg) return null;
@@ -92,19 +106,15 @@ function extractBattery(cfg: Record<string, unknown> | undefined): number | null
     return null;
 }
 
-// Nome corto della pill: l'ultimo segmento dell'alias (plant/linea/T1 → T1),
-// mai oltre 8 caratteri e sempre in maiuscoletto: nei badge conta la leggibilità.
-
-// Micro-freccia di tendenza dagli ultimi valori numerici visti.
-function trendArrow(history: TagValue[]): string {
+// Up or down since the value before, from the last numbers seen.
+function trend(history: TagValue[]): 'up' | 'down' | null {
     const nums = history.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-    if (nums.length < 2) return '•';
-    const a = nums[nums.length - 2];
-    const b = nums[nums.length - 1];
-    if (b > a) return '▲';
-    if (b < a) return '▼';
-    return '•';
+    if (nums.length < 2) return null;
+    const d = nums[nums.length - 1] - nums[nums.length - 2];
+    return d > 0 ? 'up' : d < 0 ? 'down' : null;
 }
+
+const tagName = (tag: Tag) => tag.alias || tag.code || `#${tag.id}`;
 
 // Estrae le coordinate di un poligono GeoJSON per calcolare un centro
 // approssimativo (media dei vertici del primo anello). Basta per flyTo.
@@ -133,27 +143,13 @@ function toGeometry(boundary: Record<string, unknown> | null | undefined): Recor
     return null;
 }
 
-const fillLayer: Omit<FillLayerSpecification, 'source'> = {
-    id: 'area-fill',
-    type: 'fill',
-    paint: {
-        'fill-color': ['get', 'color'] as never,
-        'fill-opacity': 0.15,
-    },
-};
-
-const lineLayer: Omit<LineLayerSpecification, 'source'> = {
-    id: 'area-outline',
-    type: 'line',
-    paint: {
-        'line-color': ['get', 'color'] as never,
-        'line-width': 2,
-        'line-opacity': 1,
-    },
-};
-
-// palette per-area: tonalità distinte su sfondo scuro
-const AREA_COLORS = ['#38BDF8', '#A78BFA', '#F472B6', '#FBBF24', '#34D399', '#F87171', '#60A5FA', '#C084FC'];
+// Areas are told apart by their name, so one colour does for all of them.
+const fillLayer = (color: string): Omit<FillLayerSpecification, 'source'> => ({
+    id: 'area-fill', type: 'fill', paint: { 'fill-color': color, 'fill-opacity': 0.1 },
+});
+const lineLayer = (color: string): Omit<LineLayerSpecification, 'source'> => ({
+    id: 'area-outline', type: 'line', paint: { 'line-color': color, 'line-width': 1.5, 'line-opacity': 0.9 },
+});
 
 interface MapPageProps {
     // Solo per i test: inietta i dati senza rete.
@@ -180,26 +176,37 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
     // cambiando org o sito la lista segue.
     const areaSiteIds = sites.map((st) => st.id);
     const [areas, setAreas] = useState<Area[]>([]);
+    // Until the areas are known no gateway can be told to be of this organization:
+    // the page waits, it does not say "no gateways".
+    const [areasReady, setAreasReady] = useState(false);
+    const [areasError, setAreasError] = useState<unknown>(null);
+    const [attempt, setAttempt] = useState(0);
+    const sitesLoading = sitesHook.isLoading;
     useEffect(() => {
         let cancelled = false;
-        if (areasOverride) { (async () => { if (!cancelled) setAreas(areasOverride); })(); return; }
+        if (areasOverride) { (async () => { if (!cancelled) { setAreas(areasOverride); setAreasReady(true); } })(); return; }
+        if (sitesLoading) return;
         (async () => {
             try {
                 const lists = await Promise.all(areaSiteIds.map((sid) => areasApi.getAll(sid)));
-                if (!cancelled) setAreas(lists.flat());
-            } catch { if (!cancelled) setAreas([]); }
+                if (!cancelled) { setAreas(lists.flat()); setAreasError(null); }
+            } catch (e) {
+                if (!cancelled) { setAreas([]); setAreasError(e); }
+            } finally { if (!cancelled) setAreasReady(true); }
         })();
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [JSON.stringify(areaSiteIds), areasOverride]);
+    }, [JSON.stringify(areaSiteIds), areasOverride, sitesLoading, attempt]);
 
     // Gateway: recuperati per area via query diretta quando servono (l'hook
     // useGateways richiede un area_id); il canale principale resta uno.
     const [gateways, setGateways] = useState<Gateway[]>([]);
     const [isLoadingGateways, setIsLoadingGateways] = useState(true);
+    const [loadError, setLoadError] = useState<unknown>(null);
     useEffect(() => {
         let cancelled = false;
         if (gatewaysOverride) { (async () => { if (!cancelled) setGateways(gatewaysOverride); })(); return; }
+        if (!areasReady) return;
         (async () => {
             try {
                 const all = await gatewaysApi.getAll();
@@ -207,10 +214,13 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                 // scoping: solo i gateway le cui aree appartengono ai siti dell'org
                 const areaIds = new Set(areas.map((a) => a.id));
                 setGateways(all.filter((g) => areaIds.has(g.area_id)));
+                setLoadError(null);
+            } catch (e) {
+                if (!cancelled) setLoadError(e);
             } finally { if (!cancelled) setIsLoadingGateways(false); }
         })();
         return () => { cancelled = true; };
-    }, [areas, gatewaysOverride]);
+    }, [areas, areasReady, gatewaysOverride, attempt]);
 
     // Ombre iniziali di tutti i tag (valore + quality + timestamp). Le pill poi
     // vivono di realtime: stesso canale MQTT/WS delle altre pagine, niente reload.
@@ -220,7 +230,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         let cancelled = false;
         tagsApi.getShadowBatch().then((s) => {
             if (!cancelled) setShadows(s);
-        }).catch(() => { /* nessun valore: le pill mostrano '—' */ });
+        }).catch(() => { /* nessun valore: le pill mostrano '–' */ });
         return () => { cancelled = true; };
     }, [selectedOrgId]);
 
@@ -273,7 +283,11 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         if (changed) startTransition(() => bumpVersion((n) => n + 1));
     }, [shadows, rtValues]);
 
-    const mapRef = useRef<MapRef>(null);
+    const mapRef = useRef<MapRef | null>(null);
+    // The map answers as soon as it is made: its load event waits for the background
+    // tiles, which on a plant's closed network never come.
+    const [mapReady, setMapReady] = useState(false);
+    const attachMap = useCallback((m: MapRef | null) => { mapRef.current = m; setMapReady(!!m); }, []);
     const [zoom, setZoom] = useState(DETAIL_ZOOM - 1);
     // Filtro impianto: area selezionata (null = tutte). I gateway di fuori
     // spariscono dalla mappa e dai conteggi — la vista resta quella dell'org.
@@ -283,6 +297,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
     // al load, con i dati definitivi).
     const theme = useThemeStore((s) => s.theme);
     const mapStyle = useMemo(() => basemapStyle(theme === 'dark'), [theme]);
+    const areaColor = useChartTheme().series[0];
 
     const initialView = useMemo(
         () => ({ longitude: CALABRIA_CENTER[0], latitude: CALABRIA_CENTER[1], zoom: 9 }),
@@ -318,22 +333,21 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
     const geojsonAreas = useMemo(
         () => ({
             type: 'FeatureCollection' as const,
-            features: areas.flatMap((area, i) => {
+            features: areas.flatMap((area) => {
                 const geom = toGeometry(area.boundary);
                 if (!geom) return [];
                 const ring = firstRingCoords(area.boundary);
-                const center = ring.length
-                    ? ([ring.reduce((s, c) => s + c[0], 0) / ring.length, ring.reduce((s, c) => s + c[1], 0) / ring.length] as [number, number])
-                    : undefined;
+                if (ring.length === 0) return [];
+                const center: [number, number] = [ring.reduce((s, c) => s + c[0], 0) / ring.length, ring.reduce((s, c) => s + c[1], 0) / ring.length];
                 return [{
                     type: 'Feature' as const,
                     geometry: geom as unknown as GeoJSON.Geometry,
                     properties: {
                         id: area.id,
                         name: area.name,
-                        color: AREA_COLORS[i % AREA_COLORS.length],
-                        center_lon: center?.[0] ?? null,
-                        center_lat: center?.[1] ?? null,
+                        center_lon: center[0],
+                        center_lat: center[1],
+                        top_lat: Math.max(...ring.map((c) => c[1])),
                     },
                 }];
             }),
@@ -349,7 +363,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         const centers = new Map<number, [number, number]>();
         for (const f of geojsonAreas.features) {
             const { id, center_lon, center_lat } = f.properties;
-            if (typeof center_lon === 'number' && typeof center_lat === 'number') centers.set(id as number, [center_lon, center_lat]);
+            centers.set(id, [center_lon, center_lat]);
         }
         return predictPositions(gateways, centers);
     }, [gateways, geojsonAreas]);
@@ -402,28 +416,29 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         return () => { controller.abort(); clearTimeout(timer); };
     }, [placeQuery]);
 
-    // Appena arrivano i gateway con coordinate, inquadra i loro pin: la mappa
-    // si apre già "sulle cose dell'utente" senza dover cercare la Calabria.
+    // Appena arrivano i gateway, inquadra i loro pin: la mappa si apre già
+    // "sulle cose dell'utente". Se nessuno è posizionato, quelli previsti.
+    const fitTo = (pts: { latitude?: number | null; longitude?: number | null }[], padding: number, maxZoom: number, duration: number) => {
+        const map = mapRef.current;
+        if (!map || pts.length === 0) return false;
+        const lons = pts.map((g) => g.longitude as number);
+        const lats = pts.map((g) => g.latitude as number);
+        map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding, maxZoom, duration });
+        return true;
+    };
+    const homePoints = placedGateways.length > 0 ? placedGateways : shownGateways;
     const fittedRef = useRef(false);
     useEffect(() => {
-        if (fittedRef.current || placedGateways.length === 0) return;
-        const map = mapRef.current;
-        if (!map) return;
-        fittedRef.current = true;
-        const lons = placedGateways.map((g) => g.longitude as number);
-        const lats = placedGateways.map((g) => g.latitude as number);
-        map.fitBounds(
-            [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-            { padding: 60, maxZoom: 12, duration: 0 },
-        );
-    }, [placedGateways]);
+        if (!fittedRef.current) fittedRef.current = fitTo(homePoints, 60, CLOSEST_FIT, 0);
+    }, [homePoints, mapReady]);
 
-    const flyTo = (lon: number, lat: number, zoom?: number) => {
+    const flyTo = (lon: number, lat: number, zoom?: number, below = 0) => {
         const map = mapRef.current;
         if (!map) return;
         map.flyTo({
             center: [lon, lat],
             zoom: zoom ?? Math.max(map.getZoom(), 12),
+            offset: [0, below],
             duration: 800,
         });
     };
@@ -437,7 +452,9 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         }
         // Zoom oltre la soglia dettaglio: il flyTo apre anche le pill.
         const curZoom = mapRef.current?.getZoom() ?? 9;
-        flyTo(lon, lat, Math.max(curZoom, DETAIL_ZOOM + 0.5));
+        // The pin lands under the centre: its popup opens above and must fit.
+        const height = mapRef.current?.getContainer().clientHeight ?? 0;
+        flyTo(lon, lat, Math.max(curZoom, DETAIL_ZOOM + 0.5), Math.min(160, Math.max(0, height / 2 - 70)));
     };
 
     const handleSelectArea = (feature: MapGeoJSONFeature) => {
@@ -459,16 +476,11 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         setEditLon(formatCoord(e.lngLat.lng));
     };
 
-    // Campi del pannello di editing: partono da ciò che è salvato.
+    // Campi del pannello di editing: chi lo apre (clic sulla mappa, trascinamento)
+    // ci scrive il punto indicato.
     const [editLat, setEditLat] = useState('');
     const [editLon, setEditLon] = useState('');
     const [savingPos, setSavingPos] = useState(false);
-    useEffect(() => {
-        if (editGw) {
-            setEditLat(formatCoord(editGw.latitude));
-            setEditLon(formatCoord(editGw.longitude));
-        }
-    }, [editGwId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const saveGatewayPos = async (id: number, lat: number, lon: number) => {
         setSavingPos(true);
@@ -476,6 +488,9 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
             await gatewaysApi.update(id, { latitude: lat, longitude: lon });
             // The pin moves (and stops being provisional) without a reload.
             setGateways((prev) => prev.map((g) => (g.id === id ? { ...g, latitude: lat, longitude: lon } : g)));
+            showApiSuccess(t('map.saved'));
+        } catch (e) {
+            showApiError(e);
         } finally {
             setSavingPos(false);
         }
@@ -499,89 +514,72 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         void saveGatewayPos(gw.id, e.lngLat.lat, e.lngLat.lng);
     };
 
-    if (isLoadingGateways) {
-        return (
-            <PageSkeleton variant="cards" rows={2} />
-        );
-    }
+    if (isLoadingGateways) return <PageSkeleton variant="cards" rows={2} />;
 
+    const failure = loadError ?? areasError ?? sitesHook.error;
+    const placingGw = gateways.find((g) => g.id === placingForId) ?? null;
+    const stateLabel: Record<PinState, string> = {
+        online: t('map.legend_online'), offline: t('map.legend_offline'), alarm: t('map.legend_alarm'), never: t('map.legend_never'),
+    };
+    const stateText = (gw: Gateway) => (gw.enabled === false ? t('mobile.home.gw_disabled') : stateLabel[pinState(gw)]);
+    const countOf = (st: PinState) => visibleGateways.filter((g) => pinState(g) === st).length;
+    const predictedCount = visibleGateways.filter((g) => g.predicted).length;
+    // The tag's gateway where it is drawn: a provisional one has no coordinates of its own.
+    const openTagGw = openTag ? shownGateways.find((g) => g.id === openTag.gateway_id) ?? null : null;
+    const openTagDetail = (id: number) => { setSelectedGwId(null); setOpenTagId(id); };
 
     return (
         <div className="space-y-4">
-            <PageHeader
-                title={t('nav.map')}
-                description={t('map.subtitle')}
-                actions={<>
-                {/* One toolbar: which area, which gateway, which place. On a
-                    phone the two selects share a row and the search takes the next. */}
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <PageHeader title={t('nav.map')} description={t('map.subtitle')} />
 
-                {/* Filtro area/impianto: restringe pin, poligoni e conteggio */}
+            {/* Which area, which gateway, which place; on the right, where a gateway goes. */}
+            <Toolbar className="max-sm:grid max-sm:grid-cols-2">
                 <NativeSelect
-                    className="sm:w-48"
+                    className="sm:w-44"
                     value={areaFilter ?? ''}
+                    aria-label={t('common.area')}
                     onChange={(e) => {
                         const v = e.target.value ? parseInt(e.target.value) : null;
                         setAreaFilter(v);
                         // Selezionando un'area, la mappa ci vola sopra.
-                        const pts = v === null ? placedGateways : placedGateways.filter((g) => g.area_id === v);
-                        if (pts.length > 0 && mapRef.current) {
-                            const lons = pts.map((g) => g.longitude as number);
-                            const lats = pts.map((g) => g.latitude as number);
-                            mapRef.current.fitBounds(
-                                [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-                                { padding: 80, maxZoom: 13, duration: 900 },
-                            );
-                        }
+                        const inArea = <T extends { area_id: number }>(l: T[]) => (v === null ? l : l.filter((g) => g.area_id === v));
+                        const placed = inArea(placedGateways);
+                        fitTo(placed.length > 0 ? placed : inArea(shownGateways), 80, DETAIL_ZOOM, 900);
                     }}
                 >
                     <option value="">{t('map.all_areas')}</option>
                     {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </NativeSelect>
 
-                {/* Vai al gateway: ricerca e volo sul pin, come nel Trend */}
                 <NativeSelect
-                    className="min-w-0 sm:w-64"
+                    className="min-w-0 sm:w-56"
                     value={selectedGwId ?? ''}
                     aria-label={t('map.pick_gateway')}
                     onChange={(e) => {
                         const id = e.target.value ? parseInt(e.target.value) : null;
                         if (id === null) { setSelectedGwId(null); return; }
-                        const gw = gateways.find((g) => g.id === id);
-                        if (gw && typeof gw.latitude === 'number' && typeof gw.longitude === 'number') {
-                            handleSelectGateway(id, gw.longitude, gw.latitude);
-                        } else {
-                            setSelectedGwId(id);
-                        }
+                        const gw = visibleGateways.find((g) => g.id === id);
+                        if (gw) handleSelectGateway(id, gw.longitude as number, gw.latitude as number);
                     }}
                 >
                     <option value="">{t('map.pick_gateway')}</option>
-                    {visibleGateways.map((gw) => (
-                        <option key={gw.id} value={gw.id}>
-                            {gw.name}{gw.connection_status === 'online' ? '' : ` — ${t('map.legend_offline').toLowerCase()}`}
-                        </option>
-                    ))}
+                    {visibleGateways.map((gw) => {
+                        const st = pinState(gw);
+                        return <option key={gw.id} value={gw.id}>{gatewayName(gw)}{st === 'online' ? '' : ` (${stateText(gw).toLowerCase()})`}</option>;
+                    })}
                 </NativeSelect>
 
                 {/* Ricerca luogo (Nominatim) */}
-                <div className="relative col-span-2 w-full sm:ml-auto sm:w-72">
-                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                    <input
-                        className="w-full h-10 pl-9 pr-8 text-sm rounded-md border bg-background"
-                        placeholder={t('map.search_placeholder')}
-                        value={placeQuery}
-                        onChange={(e) => setPlaceQuery(e.target.value)}
-                    />
-                    {searchingPlaces && (
-                        <Loader2 size={16} className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground" />
-                    )}
-                    {places.length > 0 && (
-                        <ul className="absolute z-20 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md max-h-60 overflow-y-auto">
+                <div className="relative col-span-2 sm:w-64">
+                    <SearchInput className="sm:w-full" value={placeQuery} onValueChange={setPlaceQuery} placeholder={t('map.search_placeholder')} />
+                    {(places.length > 0 || searchingPlaces) && (
+                        <ul className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border bg-popover py-1 text-popover-foreground shadow-md">
+                            {places.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{t('map.searching')}</li>}
                             {places.map((p) => (
                                 <li key={`${p.latitude},${p.longitude}`}>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-xs hover:bg-muted truncate"
+                                        className="w-full truncate px-3 py-2 text-left text-sm hover:bg-accent"
                                         title={p.displayName}
                                         onClick={() => {
                                             setPlaces([]);
@@ -596,225 +594,271 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                         </ul>
                     )}
                 </div>
-                </div>
-                </>}
-            />
 
-            <div className="rounded-lg border bg-card overflow-hidden relative">
-                <MapGL
-                    ref={mapRef}
-                    initialViewState={initialView}
-                    mapStyle={mapStyle}
-                    style={{ width: '100%', height: 'calc(100vh - 260px)', minHeight: 420 }}
-                    attributionControl={{ compact: true }}
-                    onClick={handleMapClick}
-                    onZoom={(e) => setZoom(e.viewState.zoom)}
-                    cursor={placingForId !== null ? 'crosshair' : undefined}
-                    onLoad={(e) => {
-                        // Al primo load inquadra esattamente i pin dell'utente.
-                        if (placedGateways.length > 0) {
-                            const lons = placedGateways.map((g) => g.longitude as number);
-                            const lats = placedGateways.map((g) => g.latitude as number);
-                            e.target.fitBounds(
-                                [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-                                { padding: 60, maxZoom: 12, duration: 0 },
-                            );
-                        }
-                    }}
-                >
-                    {/* One control: a wrapping div does not hide a map control, so
-                        the two (desktop and phone) were both drawn. */}
-                    <NavigationControl position={isWide ? 'top-right' : 'bottom-right'} visualizePitch />
-
-                    <Source id="areas" type="geojson" data={geojsonAreas}>
-                        <Layer {...fillLayer} />
-                        <Layer {...lineLayer} />
-                    </Source>
-
-                    {geojsonAreas.features.map((f) => (
-                        <Marker
-                            key={`area-label-${f.properties.id}`}
-                            longitude={f.properties.center_lon as number}
-                            latitude={f.properties.center_lat as number}
-                            anchor="center"
-                        >
-                            <button
-                                type="button"
-                                className="px-2 py-0.5 rounded bg-background/80 border text-xs font-semibold cursor-pointer hover:bg-background"
-                                style={{ color: f.properties.color as string, borderColor: `${f.properties.color}66` }}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleSelectArea({ properties: f.properties } as unknown as MapGeoJSONFeature);
-                                }}
-                            >
-                                {f.properties.name}
-                            </button>
-                        </Marker>
-                    ))}
-
-                    {visibleGateways.map((gw) => {
-                        const gwDetail = detailMode || selectedGwId === gw.id;
-                        const gwTags = gwDetail ? liveTagsFor(gw.id, liveSnapshot) : [];
-                        const visibleTags = gwTags.slice(0, MAX_PILLS);
-                        const pillNames = shortTagNames(gwTags.map(({ tag }) => ({ id: tag.id, name: tag.alias || tag.code || `#${tag.id}` })));
-                        const extra = gwTags.length - visibleTags.length;
-                        return (
-                            <Marker
-                                key={`gw-${gw.id}-${placingForId === gw.id ? 'live' : 'static'}`}
-                                longitude={gw.longitude as number}
-                                latitude={gw.latitude as number}
-                                anchor="bottom"
-                                draggable={canEdit}
-                                onDragEnd={(e) => handleMarkerDragEnd(gw, e)}
-                                onClick={(e) => {
-                                    e.originalEvent.stopPropagation();
-                                    handleSelectGateway(gw.id, gw.longitude as number, gw.latitude as number);
-                                }}
-                            >
-                                <div className="gw-anchor">
-                                    {/* Pill tag in colonna sopra il pin, stile rack */}
-                                    <div className={`gw-pills ${gwDetail ? 'gw-pills-open' : ''}`}>
-                                        {gwDetail && visibleTags.map(({ tag, live }) => (
-                                            <button
-                                                key={tag.id}
-                                                type="button"
-                                                className="gw-pill"
-                                                title={`${tag.alias || tag.code} = ${formatLiveValue(live.value, tag.eu_decimals)}`}
-                                                onClick={(ev) => {
-                                                    ev.stopPropagation();
-                                                    setSelectedGwId(null);
-                                                    setOpenTagId(tag.id);
-                                                }}
-                                            >
-                                                <span
-                                                    className="gw-qdot"
-                                                    style={{ background: live.quality === 0 ? '#10B981' : '#EF4444' }}
-                                                />
-                                                <span className="gw-pill-name">{pillNames.get(tag.id)}</span>
-                                                <span className="gw-pill-value">
-                                                    {formatLiveValue(live.value, tag.eu_decimals)}
-                                                    {tag.eu_unit ? <span className="gw-pill-unit"> {tag.eu_unit}</span> : null}
-                                                </span>
-                                                <span className="gw-pill-arrow">{trendArrow(live.history)}</span>
-                                            </button>
-                                        ))}
-                                        {gwDetail && extra > 0 && (
-                                            <button
-                                                type="button"
-                                                className="gw-pill gw-pill-more"
-                                                onClick={(ev) => {
-                                                    ev.stopPropagation();
-                                                    setListGwId(gw.id);
-                                                }}
-                                            >
-                                                +{extra} {t('map.others')}
-                                            </button>
-                                        )}
-                                    </div>
-                                    <button
-                                        type="button"
-                                        aria-label={gw.name}
-                                        className={`gw-pin ${gw.predicted ? 'gw-pin-predicted' : ''} ${gw.connection_status === 'offline' ? 'gw-pin-off' : ''} ${placingForId === gw.id ? 'gw-pin-target' : ''} ${editGwId === gw.id ? 'gw-pin-editing' : ''}`}
-                                        style={{ '--pin-color': statusColor(gw.connection_status) } as React.CSSProperties}
-                                    />
-                                </div>
-                            </Marker>
-                        );
-                    })}
-
-                    {selectedGw && (
-                        <Popup
-                            longitude={selectedGw.longitude as number}
-                            latitude={selectedGw.latitude as number}
-                            anchor="bottom"
-                            offset={18}
-                            closeOnClick={false}
-                            onClose={() => setSelectedGwId(null)}
-                            maxWidth="min(320px, calc(100vw - 2rem))"
-                            className="map-popup"
-                        >
-                            <GatewayPopup
-                                gateway={selectedGw}
-                                tagsById={tagsById}
-                                tagLive={liveSnapshot}
-                                onClose={() => setSelectedGwId(null)}
-                                onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
-                                canEdit={canEdit}
-                                predicted={selectedGw.predicted}
-                                onConfirm={() => {
-                                    void saveGatewayPos(selectedGw.id, selectedGw.latitude as number, selectedGw.longitude as number);
-                                }}
-                                onPlace={() => {
-                                    setPlacingForId(selectedGw.id);
-                                    setSelectedGwId(null);
-                                }}
-                            />
-                        </Popup>
-                    )}
-
-                    {/* Popup di dettaglio di un tag (click su pill) */}
-                    {openTag && openTagLive && (
-                        <Popup
-                            longitude={(gateways.find((g) => g.id === openTag.gateway_id)?.longitude) as number}
-                            latitude={(gateways.find((g) => g.id === openTag.gateway_id)?.latitude) as number}
-                            anchor="bottom"
-                            offset={96}
-                            closeOnClick={false}
-                            onClose={() => setOpenTagId(null)}
-                            maxWidth="min(300px, calc(100vw - 2rem))"
-                            className="map-popup"
-                        >
-                            <TagDetailPopup
-                                tag={openTag}
-                                live={openTagLive}
-                                onClose={() => setOpenTagId(null)}
-                                onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
-                            />
-                        </Popup>
-                    )}
-                </MapGL>
-
-                {/* Legend, on the map: what the colours mean and how many of each.
-                    Out of the way while a popup is open (on a phone it covered it). */}
-                {!selectedGw && !openTag && <div className="pointer-events-none absolute top-3 left-3 z-10 max-w-[calc(100%-4.5rem)] flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card/90 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur">
-                    {([
-                        ['online', t('map.legend_online')],
-                        ['offline', t('map.legend_offline')],
-                        ['never', t('map.legend_never')],
-                    ] as const).map(([st, label]) => (
-                        <span key={st} className="flex items-center gap-1.5">
-                            <span className="size-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900" style={{ background: statusColor(st) }} />
-                            {label}
-                            <span className="font-semibold tabular-nums text-foreground">
-                                {visibleGateways.filter((g) => (st === 'never' ? !g.connection_status || (g.connection_status !== 'online' && g.connection_status !== 'offline') : g.connection_status === st)).length}
-                            </span>
-                        </span>
-                    ))}
-                    {visibleGateways.some((g) => g.predicted) && (
-                        <span className="flex items-center gap-1.5">
-                            <span className="size-2.5 rounded-full border-2 border-dashed border-muted-foreground" />
-                            {t('map.legend_predicted')}
-                            <span className="font-semibold tabular-nums text-foreground">{visibleGateways.filter((g) => g.predicted).length}</span>
-                        </span>
-                    )}
-                    <span className="hidden sm:inline text-muted-foreground/80">· {placedGateways.length}/{gateways.length} {t('map.placed_count')}</span>
-                </div>}
-
-                {placingForId !== null && (
-                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-xs font-medium shadow-md">
-                        {t('map.placing_hint')}
-                        <button
-                            type="button"
-                            className="ml-3 underline underline-offset-2"
-                            onClick={() => setPlacingForId(null)}
-                        >
-                            {t('common.cancel')}
-                        </button>
-                    </div>
+                {canEdit && gateways.length > 0 && (
+                    <NativeSelect
+                        className="col-span-2 sm:ml-auto sm:w-56"
+                        value=""
+                        aria-label={t('map.place_select')}
+                        disabled={placingForId !== null}
+                        onChange={(e) => {
+                            if (!e.target.value) return;
+                            setSelectedGwId(null);
+                            setOpenTagId(null);
+                            setPlacingForId(parseInt(e.target.value));
+                        }}
+                    >
+                        <option value="">{t('map.place_select')}</option>
+                        {gateways.map((gw) => <option key={gw.id} value={gw.id}>{gatewayName(gw)}</option>)}
+                    </NativeSelect>
                 )}
-            </div>
+            </Toolbar>
 
-            {/* Popup gateway completo (da «+N altri»): lista scrollabile dei tag */}
+            {failure && gateways.length === 0 ? (
+                <ErrorState title={t('map.load_failed')} error={failure} onRetry={() => { if (sitesHook.isError) void sitesHook.refetch(); setAttempt((n) => n + 1); }} />
+            ) : (
+            <div className="overflow-hidden rounded-lg border bg-card">
+                {/* What each mark means and how many there are: above the map, where no popup covers it. */}
+                <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b px-4 py-2 text-sm" aria-label={t('map.legend')}>
+                    {STATES.filter((st) => st !== 'alarm' || countOf(st) > 0).map((st) => (
+                        <li key={st} className="flex items-center gap-1.5">
+                            <Pin state={st} className="h-5" />
+                            {stateLabel[st]}
+                            <span className="font-semibold">{countOf(st)}</span>
+                        </li>
+                    ))}
+                    {predictedCount > 0 && (
+                        <li className="flex items-center gap-1.5">
+                            <Pin state="never" predicted className="h-5" />
+                            {t('map.legend_predicted')}
+                            <span className="font-semibold">{predictedCount}</span>
+                        </li>
+                    )}
+                    <li className="ml-auto text-muted-foreground max-sm:hidden">{t('map.placed', { placed: placedGateways.length, total: gateways.length })}</li>
+                </ul>
+
+                <div className="oe-map relative">
+                    <MapGL
+                        ref={attachMap}
+                        initialViewState={initialView}
+                        mapStyle={mapStyle}
+                        style={{ width: '100%', height: `calc(100dvh - ${isWide ? 17 : 25}rem)`, minHeight: isWide ? 420 : 340 }}
+                        attributionControl={{ compact: true }}
+                        locale={{
+                            'Popup.Close': t('common.close'), 'NavigationControl.ZoomIn': t('map.zoom_in'),
+                            'NavigationControl.ZoomOut': t('map.zoom_out'), 'NavigationControl.ResetBearing': t('map.reset_north'),
+                        }}
+                        onClick={handleMapClick}
+                        onZoom={(e) => setZoom(e.viewState.zoom)}
+                        cursor={placingForId !== null ? 'crosshair' : undefined}
+                        // Al primo load inquadra esattamente i pin dell'utente.
+                        onLoad={() => { if (!fittedRef.current) fittedRef.current = fitTo(homePoints, 60, CLOSEST_FIT, 0); }}
+                    >
+                        {/* One control: a wrapping div does not hide a map control, so
+                            the two (desktop and phone) were both drawn. */}
+                        <NavigationControl position={isWide ? 'top-right' : 'bottom-right'} visualizePitch />
+
+                        <Source id="areas" type="geojson" data={geojsonAreas}>
+                            <Layer {...fillLayer(areaColor)} />
+                            <Layer {...lineLayer(areaColor)} />
+                        </Source>
+
+                        {geojsonAreas.features.map((f) => (
+                            <Marker
+                                key={`area-label-${f.properties.id}`}
+                                longitude={f.properties.center_lon}
+                                // Along the top edge: in the middle it lay under the pins.
+                                latitude={f.properties.top_lat}
+                                anchor="top"
+                                offset={[0, 4]}
+                            >
+                                <button
+                                    type="button"
+                                    className="rounded-sm bg-card/85 px-1.5 text-xs font-semibold text-muted-foreground hover:bg-card hover:text-foreground"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleSelectArea({ properties: f.properties } as unknown as MapGeoJSONFeature);
+                                    }}
+                                >
+                                    {f.properties.name}
+                                </button>
+                            </Marker>
+                        ))}
+
+                        {visibleGateways.map((gw) => {
+                            // An open popup needs the room, and already has the values.
+                            const gwDetail = detailMode && selectedGwId === null && openTagId === null;
+                            const gwTags = gwDetail ? liveTagsFor(gw.id, liveSnapshot) : [];
+                            const visibleTags = gwTags.slice(0, MAX_PILLS);
+                            const pillNames = shortTagNames(gwTags.map(({ tag }) => ({ id: tag.id, name: tagName(tag) })));
+                            const extra = gwTags.length - visibleTags.length;
+                            const name = gatewayName(gw);
+                            const state = pinState(gw);
+                            return (
+                                <Marker
+                                    key={`gw-${gw.id}-${placingForId === gw.id ? 'live' : 'static'}`}
+                                    longitude={gw.longitude as number}
+                                    latitude={gw.latitude as number}
+                                    anchor="bottom"
+                                    draggable={canEdit}
+                                    onDragEnd={(e) => handleMarkerDragEnd(gw, e)}
+                                    onClick={(e) => {
+                                        e.originalEvent.stopPropagation();
+                                        handleSelectGateway(gw.id, gw.longitude as number, gw.latitude as number);
+                                    }}
+                                >
+                                    <div className="group relative flex flex-col items-center">
+                                        {visibleTags.length > 0 && (
+                                            <ul className="mb-1 divide-y rounded-md border bg-card text-card-foreground shadow-md">
+                                                {visibleTags.map(({ tag, live }) => (
+                                                    <li key={tag.id}>
+                                                        <button
+                                                            type="button"
+                                                            className="flex w-full items-center gap-3 whitespace-nowrap px-2 py-0.5 text-xs hover:bg-accent"
+                                                            title={tagName(tag)}
+                                                            onClick={(ev) => { ev.stopPropagation(); openTagDetail(tag.id); }}
+                                                        >
+                                                            <span className="text-muted-foreground">{pillNames.get(tag.id)}</span>
+                                                            <span className="ml-auto flex items-center gap-1">
+                                                                <Reading tag={tag} live={live} />
+                                                                <TrendMark history={live.history} />
+                                                            </span>
+                                                        </button>
+                                                    </li>
+                                                ))}
+                                                {extra > 0 && (
+                                                    <li>
+                                                        <button
+                                                            type="button"
+                                                            className="w-full px-2 py-0.5 text-left text-xs font-medium text-primary hover:bg-accent"
+                                                            onClick={(ev) => { ev.stopPropagation(); setListGwId(gw.id); }}
+                                                        >
+                                                            {t('map.more_tags', { count: extra })}
+                                                        </button>
+                                                    </li>
+                                                )}
+                                            </ul>
+                                        )}
+                                        <button
+                                            type="button"
+                                            aria-label={`${name}, ${stateText(gw).toLowerCase()}`}
+                                            className="relative block cursor-pointer rounded-md before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-ring"
+                                        >
+                                            <Pin state={state} predicted={gw.predicted} active={placingForId === gw.id || editGwId === gw.id || selectedGwId === gw.id} className="h-9" />
+                                        </button>
+                                        <span className={cn(
+                                            'pointer-events-none absolute top-full mt-0.5 whitespace-nowrap rounded-sm border bg-card px-1.5 text-xs font-medium text-card-foreground',
+                                            !detailMode && selectedGwId !== gw.id && 'hidden group-hover:block group-focus-within:block',
+                                        )}>
+                                            {name}
+                                        </span>
+                                    </div>
+                                </Marker>
+                            );
+                        })}
+
+                        {selectedGw && (
+                            <Popup
+                                longitude={selectedGw.longitude as number}
+                                latitude={selectedGw.latitude as number}
+                                offset={42}
+                                closeOnClick={false}
+                                onClose={() => setSelectedGwId(null)}
+                                maxWidth="min(340px, calc(100vw - 2.5rem))"
+                            >
+                                <GatewayPopup
+                                    gateway={selectedGw}
+                                    status={stateText(selectedGw)}
+                                    tagsById={tagsById}
+                                    tagLive={liveSnapshot}
+                                    onClose={() => setSelectedGwId(null)}
+                                    onOpenTag={openTagDetail}
+                                    onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
+                                    canEdit={canEdit}
+                                    predicted={selectedGw.predicted}
+                                    onConfirm={() => {
+                                        void saveGatewayPos(selectedGw.id, selectedGw.latitude as number, selectedGw.longitude as number);
+                                    }}
+                                    onPlace={() => {
+                                        setPlacingForId(selectedGw.id);
+                                        setSelectedGwId(null);
+                                    }}
+                                />
+                            </Popup>
+                        )}
+
+                        {openTag && openTagLive && openTagGw && (
+                            <Popup
+                                longitude={openTagGw.longitude as number}
+                                latitude={openTagGw.latitude as number}
+                                offset={42}
+                                closeOnClick={false}
+                                onClose={() => setOpenTagId(null)}
+                                maxWidth="min(340px, calc(100vw - 2.5rem))"
+                            >
+                                <TagDetailPopup
+                                    tag={openTag}
+                                    gateway={gatewayName(openTagGw)}
+                                    live={openTagLive}
+                                    onClose={() => setOpenTagId(null)}
+                                    onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
+                                />
+                            </Popup>
+                        )}
+                    </MapGL>
+
+                    {shownGateways.length === 0 && placingForId === null && (
+                        <div className="pointer-events-none absolute inset-0 grid place-items-center p-4">
+                            <div className="pointer-events-auto max-w-sm rounded-lg border bg-card p-4 text-center shadow-md">
+                                <p className="font-semibold">{t(!selectedOrgId ? 'utility.select_org' : gateways.length === 0 ? 'map.empty_title' : 'map.unplaced_title')}</p>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    {t(gateways.length === 0 ? 'map.empty_desc' : canEdit ? 'map.unplaced_desc' : 'map.unplaced_desc_viewer')}
+                                </p>
+                                {!!selectedOrgId && gateways.length === 0 && canEdit && (
+                                    <Button asChild variant="outline" className="mt-3"><Link to="/gateways">{t('map.go_gateways')}</Link></Button>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {placingForId !== null && (
+                        <div role="status" className="absolute inset-x-3 top-3 z-10 mx-auto flex w-fit max-w-[calc(100%-5rem)] items-center gap-3 rounded-md border bg-card py-1.5 pl-3 pr-1.5 text-sm font-medium shadow-md max-sm:max-w-none">
+                            {t('map.placing_hint', { name: placingGw ? gatewayName(placingGw) : '' })}
+                            <Button variant="outline" size="sm" onClick={() => setPlacingForId(null)}>{t('common.cancel')}</Button>
+                        </div>
+                    )}
+
+                    {/* Editing posizione gateway: solo admin */}
+                    {canEdit && editGw && (
+                        <form
+                            className="space-y-3 border-t bg-card p-4 sm:absolute sm:bottom-3 sm:left-3 sm:z-10 sm:w-80 sm:rounded-lg sm:border sm:shadow-md"
+                            onSubmit={(e) => { e.preventDefault(); void handleSavePosFields(); }}
+                        >
+                            <div>
+                                <p className="font-semibold">{gatewayName(editGw)}</p>
+                                <p className="text-xs text-muted-foreground">{t('map.coords_hint')}</p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <Field label={t('map.latitude')} htmlFor="map-lat">
+                                    <Input id="map-lat" value={editLat} onChange={(e) => setEditLat(e.target.value)} placeholder="39.3592" />
+                                </Field>
+                                <Field label={t('map.longitude')} htmlFor="map-lon">
+                                    <Input id="map-lon" value={editLon} onChange={(e) => setEditLon(e.target.value)} placeholder="16.5142" />
+                                </Field>
+                            </div>
+                            <div className="flex justify-end gap-2">
+                                <Button type="button" variant="outline" onClick={() => setEditGwId(null)}>{t('common.close')}</Button>
+                                <Button type="submit" disabled={savingPos || !parseCoords(`${editLat}, ${editLon}`)}>
+                                    {savingPos ? t('map.saving') : t('map.save_position')}
+                                </Button>
+                            </div>
+                        </form>
+                    )}
+                </div>
+            </div>
+            )}
+
+            {/* Tutti i tag del gateway (da «Altri N tag») */}
             {listGw && (
                 <GatewayListDialog
                     gateway={listGw}
@@ -825,148 +869,89 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                 />
             )}
 
-            {/* Editing posizione gateway: solo admin */}
-            {canEdit && editGw && (
-                <div className="rounded-lg border bg-card p-4 space-y-3">
-                    <div className="flex items-center gap-2">
-                        <MapPin size={16} className="text-muted-foreground" />
-                        <strong className="text-sm">{editGw.name}</strong>
-                        <span className="text-xs text-muted-foreground">{t('map.edit_position')}</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                        <div className="grid gap-1">
-                            <label className="text-xs text-muted-foreground" htmlFor="map-lat">{t('map.latitude')}</label>
-                            <input
-                                id="map-lat"
-                                className="h-9 px-2 text-sm rounded-md border bg-background font-mono"
-                                value={editLat}
-                                onChange={(e) => setEditLat(e.target.value)}
-                                placeholder="39.3592 / 39°30'N"
-                            />
-                        </div>
-                        <div className="grid gap-1">
-                            <label className="text-xs text-muted-foreground" htmlFor="map-lon">{t('map.longitude')}</label>
-                            <input
-                                id="map-lon"
-                                className="h-9 px-2 text-sm rounded-md border bg-background font-mono"
-                                value={editLon}
-                                onChange={(e) => setEditLon(e.target.value)}
-                                placeholder="16.5142 / 16°30'E"
-                            />
-                        </div>
-                        <div className="flex gap-2">
-                            <button
-                                type="button"
-                                className="h-9 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 disabled:opacity-50"
-                                disabled={savingPos || !parseCoords(`${editLat}, ${editLon}`)}
-                                onClick={handleSavePosFields}
-                            >
-                                {savingPos ? t('map.saving') : t('common.save')}
-                            </button>
-                            <button
-                                type="button"
-                                className="h-9 px-3 rounded-md border text-xs hover:bg-muted"
-                                onClick={() => setEditGwId(null)}
-                            >
-                                {t('common.close')}
-                            </button>
-                        </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{t('map.coords_hint')}</p>
-                </div>
-            )}
-
-            {/* Selezione gateway da posizionare (solo admin, modalità posiziona) */}
-            {canEdit && placingForId === null && (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground px-1">
-                    <span>{t('map.place_pick')}:</span>
-                    <NativeSelect
-                        
-                        value=""
-                        onChange={(e) => {
-                            if (e.target.value) setPlacingForId(parseInt(e.target.value));
-                        }}
-                    >
-                        <option value="">{t('map.place_select')}</option>
-                        {gateways.map((gw) => (
-                            <option key={gw.id} value={gw.id}>{gw.name}</option>
-                        ))}
-                    </NativeSelect>
-                </div>
-            )}
-
+            {/* The library's own controls and popups, in the colours of the theme. */}
             <style>{`
-                .gw-anchor { display: flex; flex-direction: column; align-items: center; }
-                .gw-pills {
-                    display: flex; flex-direction: column; gap: 2px; align-items: stretch;
-                    margin-bottom: 5px; max-height: 0; overflow: hidden; opacity: 0;
-                    transform: translateY(6px) scale(0.96); transition: all 0.25s ease;
+                .oe-map .maplibregl-popup-content {
+                    background: hsl(var(--popover)); color: hsl(var(--popover-foreground));
+                    border: 1px solid hsl(var(--border)); border-radius: 6px; padding: 0;
+                    box-shadow: var(--shadow-md); font: inherit;
                 }
-                .gw-pills-open { max-height: 260px; opacity: 1; transform: translateY(0) scale(1); }
-                .gw-pill {
-                    display: flex; align-items: center; gap: 6px;
-                    background: hsl(var(--card) / 0.97);
-                    color: hsl(var(--card-foreground));
-                    border: 1px solid hsl(var(--border));
-                    border-radius: 8px;
-                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-                    padding: 3px 8px;
-                    font-size: 12px; line-height: 1.35;
-                    cursor: pointer; white-space: nowrap;
-                    backdrop-filter: blur(4px);
-                    transition: border-color .15s ease, box-shadow .15s ease;
+                .oe-map .maplibregl-map { font: inherit; }
+                .oe-map [class*='anchor-bottom'] .maplibregl-popup-tip { border-top-color: hsl(var(--popover)); }
+                .oe-map [class*='anchor-top'] .maplibregl-popup-tip { border-bottom-color: hsl(var(--popover)); }
+                .oe-map .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: hsl(var(--popover)); }
+                .oe-map .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: hsl(var(--popover)); }
+                .oe-map .maplibregl-popup-close-button {
+                    width: 36px; height: 36px; font-size: 20px; line-height: 1; color: hsl(var(--muted-foreground)); border-radius: 4px;
                 }
-                .gw-pill:hover { border-color: hsl(var(--foreground) / 0.35); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22); }
-                .gw-pill-more { justify-content: center; color: hsl(var(--muted-foreground)); font-size: 11px; }
-                .gw-qdot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-                .gw-pill-name { font-weight: 500; color: hsl(var(--muted-foreground)); flex-shrink: 0; }
-                .gw-pill-value { font-weight: 600; font-variant-numeric: tabular-nums; margin-left: auto; }
-                .gw-pill-unit { color: hsl(var(--muted-foreground)); font-weight: 400; font-size: 11px; }
-                .gw-pill-arrow { color: hsl(var(--muted-foreground)); font-size: 10px; flex-shrink: 0; }
-                /* The pin: a dot with a white ring, its state in the colour;
-                   an offline one keeps a slow halo so it is found at a glance. */
-                .gw-pin {
-                    width: 18px; height: 18px; border-radius: 9999px;
-                    background: var(--pin-color, #9CA3AF);
-                    border: 3px solid #fff;
-                    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 2px 6px rgba(0, 0, 0, 0.35);
-                    cursor: pointer; transition: transform .15s ease;
-                }
-                .gw-pin:hover { transform: scale(1.15); }
-                /* Provisional: where it probably is, until someone confirms it. */
-                .gw-pin-predicted {
-                    background: transparent; border: 2.5px dashed var(--pin-color, #9CA3AF);
-                    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
-                }
-                .gw-pin-off { animation: gw-halo 2s ease-out infinite; }
-                @keyframes gw-halo {
-                    0% { box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 0 0 0 rgba(239, 68, 68, 0.55); }
-                    100% { box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 0 0 12px rgba(239, 68, 68, 0); }
-                }
-                .gw-pin-target { outline: 2px dashed hsl(var(--foreground)); outline-offset: 3px; animation: gw-pulse 1s infinite alternate; }
-                .gw-pin-editing { box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.6); }
-                @keyframes gw-pulse { from { transform: scale(1); } to { transform: scale(1.2); } }
-                .map-popup .maplibregl-popup-content {
-                    background: hsl(var(--card));
-                    color: hsl(var(--card-foreground));
-                    border: 1px solid hsl(var(--border));
-                    border-radius: 12px;
-                    padding: 14px;
-                    min-width: 240px;
-                    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-                }
-                .map-popup .maplibregl-popup-tip { border-top-color: hsl(var(--card)) !important; }
-                .map-popup .maplibregl-popup-close-button { color: hsl(var(--muted-foreground)); }
+                .oe-map .maplibregl-popup-close-button:hover { background: hsl(var(--accent)); color: hsl(var(--foreground)); }
+                .oe-map .maplibregl-ctrl-group { background: hsl(var(--card)); border: 1px solid hsl(var(--border)); box-shadow: none; border-radius: 4px; }
+                .oe-map .maplibregl-ctrl-group button + button { border-top-color: hsl(var(--border)); }
+                .oe-map .maplibregl-ctrl-group button:hover { background: hsl(var(--accent)); }
+                .oe-map .maplibregl-ctrl-attrib { background: hsl(var(--card) / 0.85); color: hsl(var(--muted-foreground)); }
+                .oe-map .maplibregl-ctrl-attrib a { color: inherit; }
+                .dark .oe-map .maplibregl-ctrl-icon, .dark .oe-map .maplibregl-ctrl-attrib-button { filter: invert(0.85); }
             `}</style>
         </div>
     );
 };
 
+const PIN_FILL: Record<PinState, string> = {
+    online: 'fill-signal-good', offline: 'fill-signal-critical', alarm: 'fill-signal-critical', never: 'fill-card',
+};
+const PIN_LINE: Record<PinState, string> = {
+    online: 'stroke-signal-good', offline: 'stroke-signal-critical', alarm: 'stroke-signal-critical', never: 'stroke-signal-neutral',
+};
+
+/**
+ * A gateway on the map. The state is said by the mark inside as well as by the
+ * colour: a lamp that is on, a cross (offline), an exclamation mark (alarm), an
+ * empty ring (never seen). A dashed outline is a position nobody confirmed.
+ */
+function Pin({ state, predicted, active, className }: { state: PinState; predicted?: boolean; active?: boolean; className?: string }) {
+    const hollow = predicted || state === 'never';
+    const mark = hollow ? PIN_LINE[state] : 'stroke-white';
+    return (
+        <svg viewBox="0 0 32 40" className={cn('w-auto shrink-0', className)} aria-hidden>
+            <path d="M16 2C8.3 2 2 8.2 2 15.9 2 25.8 16 38 16 38s14-12.2 14-22.1C30 8.2 23.7 2 16 2Z"
+                className={hollow ? cn('fill-card', PIN_LINE[state]) : cn(PIN_FILL[state], 'stroke-card')}
+                strokeWidth={hollow ? 3 : 2} strokeDasharray={predicted ? '5 3' : undefined} />
+            {state === 'online' && <circle cx="16" cy="16" r="5" className={hollow ? 'fill-signal-good' : 'fill-white'} />}
+            {state === 'offline' && <path d="M11.5 11.5l9 9m0-9l-9 9" className={mark} strokeWidth="3" strokeLinecap="round" fill="none" />}
+            {state === 'alarm' && <path d="M16 8.5v9m0 5v.2" className={mark} strokeWidth="3.6" strokeLinecap="round" fill="none" />}
+            {state === 'never' && <circle cx="16" cy="16" r="4.5" className={mark} strokeWidth="2.5" fill="none" />}
+            {active && <path d="M16 1C7.7 1 1 7.7 1 15.9 1 26.4 16 39.4 16 39.4s15-13 15-23.5C31 7.7 24.3 1 16 1Z" className="fill-none stroke-primary" strokeWidth="2" />}
+        </svg>
+    );
+}
+
+/** A value with its unit; when it is not to be trusted it goes grey, with the sign that says so. */
+function Reading({ tag, live, className }: { tag: Tag; live?: TagLive; className?: string }) {
+    const { t } = useTranslation();
+    const stale = live !== undefined && live.quality !== 0;
+    return (
+        <span className={cn('inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold', stale && 'text-muted-foreground', className)}
+            title={stale ? t('map.offline_no_new_data') : undefined}>
+            {stale && <AlertTriangle className="size-3.5 text-status-warning" aria-label={t('map.offline_no_new_data')} />}
+            {formatTagValue(tag, live && { value: live.value, timestamp: live.ts, quality: live.quality })}
+            {tag.eu_unit && live?.value != null && <span className="font-normal text-muted-foreground">{tag.eu_unit}</span>}
+        </span>
+    );
+}
+
+function TrendMark({ history }: { history: TagValue[] }) {
+    const dir = trend(history);
+    const Icon = dir === 'down' ? ArrowDown : ArrowUp;
+    return <Icon className={cn('size-3 text-muted-foreground', !dir && 'invisible')} aria-hidden />;
+}
+
 interface GatewayPopupProps {
-    gateway: { id: number; name: string; connection_status?: string; latitude?: number | null; longitude?: number | null; connection_config?: Record<string, unknown> };
+    gateway: Gateway;
+    status: string;
     tagsById: Map<number, Tag>;
     tagLive: Map<number, TagLive>;
     onClose: () => void;
+    onOpenTag: (tagId: number) => void;
     onOpenTrend: (tagIds: number[]) => void;
     canEdit: boolean;
     onPlace: () => void;
@@ -976,94 +961,67 @@ interface GatewayPopupProps {
 }
 
 // Popup del gateway cliccato: nome, stato, batteria, valori live dei tag.
-function GatewayPopup({ gateway, tagsById, tagLive, onClose, onOpenTrend, canEdit, onPlace, predicted, onConfirm }: GatewayPopupProps) {
+function GatewayPopup({ gateway, status, tagsById, tagLive, onClose, onOpenTag, onOpenTrend, canEdit, onPlace, predicted, onConfirm }: GatewayPopupProps) {
     const { t } = useTranslation();
     const battery = extractBattery(gateway.connection_config);
     const tags = [...tagsById.values()].filter((tg) => tg.gateway_id === gateway.id);
-    const popupNames = shortTagNames(tags.map((tg) => ({ id: tg.id, name: tg.alias || tg.code || `#${tg.id}` })));
+    const popupNames = shortTagNames(tags.map((tg) => ({ id: tg.id, name: tagName(tg) })));
 
     return (
-        <div className="space-y-2 text-sm">
-            <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: statusColor(gateway.connection_status) }} />
-                <strong className="truncate">{gateway.name}</strong>
-            </div>
-            <div className="text-xs text-muted-foreground">
-                {gateway.connection_status
-                    ? t(`gatewaysPage.status.${gateway.connection_status}`, { defaultValue: gateway.connection_status })
-                    : t('gatewaysPage.status.unknown')}
+        <div className="w-[min(320px,calc(100vw-3.5rem))] text-sm">
+            <div className="py-3 pl-4 pr-11">
+                <p className="truncate text-base font-semibold leading-6">{gatewayName(gateway)}</p>
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                    <StatusBadge tone={STATE_TONE[pinState(gateway)]}>{status}</StatusBadge>
+                    {battery !== null && <span>{t('map.battery')} {battery}%</span>}
+                </div>
             </div>
             {predicted && (
-                <div className="space-y-2 rounded-lg border border-dashed p-2.5 text-xs">
-                    <p className="text-muted-foreground">{t('map.predicted_note')}</p>
+                <div className="space-y-2 border-t px-4 py-3">
+                    <p className="text-xs text-muted-foreground">{t('map.predicted_note')}</p>
                     {canEdit && (
                         <div className="flex gap-2">
-                            <button type="button" className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90" onClick={onConfirm}>
-                                {t('map.confirm_here')}
-                            </button>
-                            <button type="button" className="inline-flex h-8 items-center gap-1 px-3 rounded-md border text-xs hover:bg-muted" onClick={onPlace}>
-                                <MapPin size={16} /> {t('map.move')}
-                            </button>
+                            <Button size="sm" onClick={onConfirm}>{t('map.confirm_here')}</Button>
+                            <Button size="sm" variant="outline" onClick={onPlace}>{t('map.move')}</Button>
                         </div>
                     )}
                 </div>
             )}
-            {battery !== null && (
-                <div className="flex items-center gap-1.5 text-xs">
-                    <Battery size={16} className="text-muted-foreground" />
-                    {t('map.battery')}: {battery}%
-                </div>
+            {tags.length === 0 ? (
+                <p className="border-t px-4 py-3 text-muted-foreground">{t('map.no_tags')}</p>
+            ) : (
+                <ul className="max-h-44 divide-y overflow-y-auto border-y" aria-label={t('map.live_values')}>
+                    {tags.map((tg) => {
+                        const live = tagLive.get(tg.id);
+                        const row = <>
+                            <span className="min-w-0 truncate text-muted-foreground" title={tagName(tg)}>{popupNames.get(tg.id)}</span>
+                            <Reading tag={tg} live={live} />
+                        </>;
+                        return (
+                            <li key={tg.id}>
+                                {live
+                                    ? <button type="button" className="flex w-full items-baseline justify-between gap-3 px-4 py-1 text-left hover:bg-accent focus-visible:-outline-offset-2" onClick={() => onOpenTag(tg.id)}>{row}</button>
+                                    : <span className="flex items-baseline justify-between gap-3 px-4 py-1">{row}</span>}
+                            </li>
+                        );
+                    })}
+                </ul>
             )}
-            <div className="border-t pt-2">
-                <div className="text-xs font-medium text-muted-foreground mb-1">{t('map.live_values')}</div>
-                {tags.length === 0 ? (
-                    <div className="text-xs text-muted-foreground">{t('map.no_tags')}</div>
-                ) : (
-                    <ul className="space-y-1 max-h-40 overflow-y-auto">
-                        {tags.map((tg) => {
-                            const live = tagLive.get(tg.id);
-                            return (
-                                <li key={tg.id} className="flex items-baseline justify-between gap-3 text-sm">
-                                    <span className="min-w-0 truncate text-muted-foreground" title={tg.alias || tg.code}>{popupNames.get(tg.id)}</span>
-                                    <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">
-                                        {formatLiveValue(live?.value, tg.eu_decimals)}
-                                        {tg.eu_unit && live?.value != null ? ` ${tg.eu_unit}` : ''}
-                                    </span>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </div>
-            <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                    type="button"
-                    className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90"
+            <div className="flex flex-wrap gap-2 px-4 py-3">
+                <Button
+                    size="sm"
+                    variant={predicted ? 'outline' : 'default'}
                     onClick={() => {
-                        // As many of its tags as a trend can hold.
-                        onOpenTrend(tags.slice(0, MAX_PENS).map((tg) => tg.id));
+                        // With its tags, as many of them as a trend can hold.
+                        onOpenTrend(tags.map((tg) => tg.id));
                         onClose();
                     }}
                 >
                     {t('map.open_trend')}
-                </button>
+                </Button>
                 {canEdit && !predicted && (
-                    <button
-                        type="button"
-                        className="inline-flex h-8 items-center gap-1 px-3 rounded-md border text-xs hover:bg-muted"
-                        onClick={() => { onPlace(); onClose(); }}
-                    >
-                        <MapPin size={16} className="inline mr-1 -mt-0.5" />
-                        {t('map.place')}
-                    </button>
+                    <Button size="sm" variant="outline" onClick={() => { onPlace(); onClose(); }}>{t('map.move')}</Button>
                 )}
-                <button
-                    type="button"
-                    className="inline-flex h-8 items-center gap-1 px-3 rounded-md border text-xs hover:bg-muted"
-                    onClick={onClose}
-                >
-                    {t('common.close')}
-                </button>
             </div>
         </div>
     );
@@ -1071,17 +1029,18 @@ function GatewayPopup({ gateway, tagsById, tagLive, onClose, onOpenTrend, canEdi
 
 interface TagDetailProps {
     tag: Tag;
+    gateway: string;
     live: TagLive;
     onClose: () => void;
     onOpenTrend: (tagIds: number[]) => void;
 }
 
-// Dettaglio di un tag dal click sulla pill: valore grande, unità, aggiornamento.
-function TagDetailPopup({ tag, live, onClose, onOpenTrend }: TagDetailProps) {
+// Dettaglio di un tag: valore grande, unità, aggiornamento.
+function TagDetailPopup({ tag, gateway, live, onClose, onOpenTrend }: TagDetailProps) {
     const { t } = useTranslation();
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => { const id = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(id); }, []);
-    // Same samples-and-range history as I3X and the Tags table, inside the popup.
+    // The same history as in the tag list: a popup on the map has no room for it.
     const [showHistory, setShowHistory] = useState(false);
     const ago = live.ts > 0 ? Math.max(0, Math.round((now - live.ts) / 1000)) : null;
     const agoText = (() => {
@@ -1093,123 +1052,73 @@ function TagDetailPopup({ tag, live, onClose, onOpenTrend }: TagDetailProps) {
         if (unit === 'h') return t('map.updated_h_ago', { n });
         return t('map.updated_d_ago', { n });
     })();
+    const bad = live.quality !== 0;
     return (
-        <div className="space-y-2 text-sm">
-            <div className="text-xs font-medium text-muted-foreground">{t('map.tag_detail')}</div>
-            <strong className="block truncate">{tag.alias || tag.code || `#${tag.id}`}</strong>
-            <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-semibold tabular-nums">{formatLiveValue(live.value, tag.eu_decimals)}</span>
-                {tag.eu_unit && <span className="text-xs text-muted-foreground">{tag.eu_unit}</span>}
-                <span
-                    className="w-2 h-2 rounded-full self-center ml-1"
-                    style={{ background: live.quality === 0 ? '#10B981' : '#EF4444' }}
-                    title={t('map.quality', { q: live.quality })}
-                />
+        <div className="w-[min(320px,calc(100vw-3.5rem))] space-y-3 px-4 py-3 text-sm">
+            <div className="pr-8">
+                <p className="break-words font-semibold leading-5">{tagName(tag)}</p>
+                <p className="truncate text-xs text-muted-foreground">{gateway}</p>
             </div>
-            <div className="text-xs text-muted-foreground">
-                {agoText}
+            <div>
+                <p className={cn('text-3xl font-semibold leading-tight', bad && 'text-muted-foreground')}>
+                    {formatTagValue(tag, { value: live.value, timestamp: live.ts, quality: live.quality })}
+                    {tag.eu_unit && <span className="ml-1 text-base font-normal text-muted-foreground">{tag.eu_unit}</span>}
+                </p>
+                <p className="text-xs text-muted-foreground">{agoText}</p>
+                {bad && <p className="mt-1 text-xs font-medium text-status-warning">{t('map.offline_no_new_data')}</p>}
             </div>
-            {live.quality !== 0 && (
-                <div className="text-xs text-red-500">{t('map.offline_no_new_data')}</div>
-            )}
-            <div className="flex gap-2 pt-1">
-                <button
-                    type="button"
-                    className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90"
-                    onClick={() => { onOpenTrend([tag.id]); onClose(); }}
-                >
-                    {t('map.open_trend')}
-                </button>
-                <button
-                    type="button"
-                    className="inline-flex h-8 items-center gap-1 px-3 rounded-md border text-xs hover:bg-muted"
-                    onClick={() => setShowHistory((v) => !v)}
-                >
-                    <History size={16} className="inline mr-1 -mt-0.5" />
-                    {t('map.history')}
-                </button>
-                <button
-                    type="button"
-                    className="inline-flex h-8 items-center gap-1 px-3 rounded-md border text-xs hover:bg-muted"
-                    onClick={onClose}
-                >
-                    {t('common.close')}
-                </button>
+            <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => { onOpenTrend([tag.id]); onClose(); }}>{t('map.open_trend')}</Button>
+                <Button size="sm" variant="outline" onClick={() => setShowHistory(true)}>{t('map.history')}</Button>
             </div>
-            {showHistory && (
-                <div className="pt-2 w-[280px] max-w-[72vw] overflow-hidden">
-                    <HistoryChart tagId={tag.id} name={tag.alias || tag.code || `#${tag.id}`} height={170} />
-                </div>
-            )}
+            <Dialog open={showHistory} onOpenChange={setShowHistory}>
+                <DialogContent className="max-w-3xl" aria-describedby={undefined}>
+                    <DialogHeader><DialogTitle>{tagName(tag)}</DialogTitle></DialogHeader>
+                    <HistoryChart tagId={tag.id} name={tagName(tag)} height={280} />
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
 
 interface GatewayListProps {
-    gateway: { id: number; name: string; connection_status?: string };
+    gateway: Gateway;
     tagsById: Map<number, Tag>;
     tagLive: Map<number, TagLive>;
     onClose: () => void;
     onOpenTrend: (tagIds: number[]) => void;
 }
 
-// Lista scrollabile di tutti i tag del gateway (da «+N altri»).
+// Tutti i tag del gateway, quando sulla mappa non ci stanno.
 function GatewayListDialog({ gateway, tagsById, tagLive, onClose, onOpenTrend }: GatewayListProps) {
     const { t } = useTranslation();
     const tags = [...tagsById.values()].filter((tg) => tg.gateway_id === gateway.id);
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-            onClick={onClose}
-        >
-            <div
-                className="w-full max-w-md rounded-md border border-white/10 bg-[#0a0a0a]/95 shadow-xl"
-                onClick={(e) => e.stopPropagation()}
-            >
-                <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10">
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: statusColor(gateway.connection_status) }} />
-                    <strong className="truncate">{gateway.name}</strong>
-                    <span className="ml-auto text-xs text-muted-foreground">{tags.length} {t('map.tags_count')}</span>
-                </div>
-                <ul className="max-h-80 overflow-y-auto divide-y divide-white/5">
-                    {tags.map((tg) => {
-                        const live = tagLive.get(tg.id);
-                        return (
-                            <li key={tg.id} className="flex items-center gap-2 px-4 py-2 text-sm">
-                                <span
-                                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                                    style={{ background: (live?.quality ?? 1) === 0 ? '#10B981' : '#EF4444' }}
-                                />
-                                <span className="truncate flex-1">{tg.alias || tg.code || `#${tg.id}`}</span>
-                                <span className="text-xs font-medium tabular-nums">
-                                    {formatLiveValue(live?.value, tg.eu_decimals)}
-                                    {tg.eu_unit && live?.value != null ? ` ${tg.eu_unit}` : ''}
-                                </span>
-                                <button
-                                    type="button"
-                                    className="px-2 py-0.5 rounded border border-border text-xs hover:bg-muted"
-                                    onClick={() => { onOpenTrend([tg.id]); onClose(); }}
-                                >
-                                    {t('map.open_trend')}
-                                </button>
+        <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+            <DialogContent className="max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>{gatewayName(gateway)}</DialogTitle>
+                    <DialogDescription>{t('map.tag_count', { count: tags.length })}</DialogDescription>
+                </DialogHeader>
+                {tags.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-muted-foreground">{t('map.no_tags')}</p>
+                ) : (
+                    <ul className="-mx-6 divide-y border-t max-sm:-mx-5">
+                        {tags.map((tg) => (
+                            <li key={tg.id} className="flex items-center gap-3 px-6 py-1.5 text-sm max-sm:px-5">
+                                <span className="min-w-0 flex-1 truncate" title={tagName(tg)}>{tagName(tg)}</span>
+                                <Reading tag={tg} live={tagLive.get(tg.id)} />
+                                <Button size="sm" variant="ghost" className="text-primary"
+                                    aria-label={`${t('map.open_trend')}: ${tagName(tg)}`}
+                                    onClick={() => { onOpenTrend([tg.id]); onClose(); }}>
+                                    {t('map.trend_short')}
+                                </Button>
                             </li>
-                        );
-                    })}
-                    {tags.length === 0 && (
-                        <li className="px-4 py-6 text-center text-xs text-muted-foreground">{t('map.no_tags')}</li>
-                    )}
-                </ul>
-                <div className="px-4 py-3 border-t border-white/10 text-right">
-                    <button
-                        type="button"
-                        className="px-3 py-1 rounded border border-border text-xs hover:bg-muted"
-                        onClick={onClose}
-                    >
-                        {t('common.close')}
-                    </button>
-                </div>
-            </div>
-        </div>
+                        ))}
+                    </ul>
+                )}
+            </DialogContent>
+        </Dialog>
     );
 }
 

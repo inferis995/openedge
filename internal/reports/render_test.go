@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ func TestFormatNumber(t *testing.T) {
 		{-1234567.891, 1, "it", "-1.234.567,9"},
 		{-0.001, 2, "it", "0,00"},
 		{999, 0, "it", "999"},
-		{math.NaN(), 2, "it", "—"},
+		{math.NaN(), 2, "it", "–"},
 	}
 	for _, c := range cases {
 		if got := FormatNumber(c.v, c.d, c.lang); got != c.want {
@@ -172,7 +173,7 @@ func TestBuildNumbers(t *testing.T) {
 	if strings.Join(got, " ") != "240,00 110,00 50,00 80,00" {
 		t.Errorf("energy row %v", got)
 	}
-	if tbl.Rows[1][0].Text != "tag #9 (rimosso)" || tbl.Rows[1][2].Text != "—" {
+	if tbl.Rows[1][0].Text != "tag #9 (rimosso)" || tbl.Rows[1][2].Text != "–" {
 		t.Errorf("a removed tag: %v", tbl.Rows[1])
 	}
 	if hrs := tbl.Rows[2]; hrs[3].Text != "11" || hrs[4].Text != "5" || hrs[5].Text != "8" {
@@ -261,7 +262,7 @@ func TestPartialPeriod(t *testing.T) {
 	reset := history.Drop{At: time.Date(2026, 11, 30, 9, 21, 0, 0, time.UTC), From: 11200.196, To: 0}
 	doc, _ = sampleDoc(t, func(f *fakeSource) { f.coverage, f.drops = 0.94449, []history.Drop{reset} })
 	tbl := doc.Blocks[2].Tables[0]
-	if len(tbl.Columns) != 7 || tbl.Columns[6] != "Dati %" || tbl.Rows[0][6].Text != "94,4 %" || tbl.Rows[1][6].Text != "—" {
+	if len(tbl.Columns) != 7 || tbl.Columns[6] != "Dati %" || tbl.Rows[0][6].Text != "94,4 %" || tbl.Rows[1][6].Text != "–" {
 		t.Errorf("%v %v", tbl.Columns, tbl.Rows)
 	}
 	want := "energia_attiva: dati noti per 94,4 % del periodo; il resto non è contato.|" +
@@ -394,6 +395,20 @@ func TestHeadingsAreNotCut(t *testing.T) {
 	for _, c := range append(cols, "1.234.567.890,123") {
 		if !strings.Contains(text, c+" ") {
 			t.Errorf("%q is not in the PDF:\n%s", c, text)
+		}
+	}
+}
+
+// A table of texts breaks its lines between words, not inside a code.
+func TestWordsOfATextTableAreWhole(t *testing.T) {
+	cols := []string{"Asset", "Zone", "CVE", "CVSS", "KEV", "Status", "Confidence", "Remediation"}
+	row := []Cell{{Text: "PLC Linea 1"}, {Text: "Cella 1"}, {Text: "CVE-2026-90001"}, {Text: "8.7"}, {Text: "Yes"}, {Text: "Confirmed"}, {Text: "100 %"},
+		{Text: "Update to V2.9.7 or later version, or block the web server of the device until then"}}
+	text := pdfText(t, &Document{Title: "x", Language: "en", Blocks: []Block{{Type: SectionTable, Tables: []Table{{Columns: cols, Rows: [][]Cell{row}, Text: true, Wrap: true}}}}})
+	lines := strings.Split(text, "\n")
+	for _, want := range append(cols, "CVE-2026-90001", "Yes", "Confirmed", "100 %") {
+		if !slices.Contains(lines, want) {
+			t.Errorf("%q is not whole:\n%s", want, text)
 		}
 	}
 }

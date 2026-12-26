@@ -71,10 +71,11 @@ Il tempo pianificato è 7,5 ore, quello in marcia 5,5: la disponibilità è
 
 Ogni ora core-api ricalcola le ultime 48 ore di ogni linea: un gateway che
 torna in linea consegna ciò che aveva conservato, e i periodi già scritti
-cambiano di conseguenza. Per periodi più vecchi, o dopo aver cambiato un
-profilo, c'è **Ricalcola i giorni passati** nel menu della pagina, oppure
-`POST /api/oee/recompute` con `{"from": "2026-03-01", "to": "2026-03-08"}`
-(amministratori, al massimo 31 giorni per volta).
+cambiano di conseguenza. Per periodi più vecchi, o dopo aver cambiato una
+linea, un turno o un fermo, c'è **Ricalcola i giorni passati** nel menu della
+pagina (gli ultimi 90), oppure `POST /api/oee/recompute` con
+`{"from": "2026-03-01", "to": "2026-03-08"}`. Solo per gli amministratori; una
+richiesta alle API copre al massimo 31 giorni.
 
 Le righe sono di un'ora, di un giorno o di un turno, sull'orario
 dell'organizzazione. Un turno di notte è uno solo, del giorno in cui inizia,

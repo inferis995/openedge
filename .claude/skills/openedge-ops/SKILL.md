@@ -466,13 +466,13 @@ CP56Time2a, `gi_interval_s`/`ci_interval_s`; codice tag `CA/IOA[:tipo][>IOA coma
 (select-before-operate). Lo stato del collegamento e la coda di store-and-forward sono nella pagina
 Utility → Siti remoti (docs/modules/UTILITY.md).
 
-**Inoltro MQTT per organizzazione**: Impostazioni organizzazione → MQTT → "Inoltro verso broker esterni" (o
-`openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix aeroporto/bms --site 3`).
+**Inoltro MQTT per organizzazione**: Impostazioni → Integrazioni → Inoltro MQTT (o
+`openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix sede/bms --site 3`).
 Invia solo i valori di quell'organizzazione (eventualmente solo alcuni siti) al broker del destinatario, JSON
 `{"tag","tag_id","v","ts","q","unit"}` su `prefisso/sito/area/gateway/tag`; solo in uscita. Da preferire al Cloud Sync
 globale (che inoltra tutto il server) su server condivisi; sui SaaS impostare `mqtt_forward_block_private=true`.
 
-**Connessioni in uscita** (connettori ERP/SAP, pull AODB, webhook, Slack/Teams, InfluxDB): mai loopback, link-local e
+**Connessioni in uscita** (connettori ERP/SAP e delle prenotazioni, webhook, Slack/Teams, InfluxDB): mai loopback, link-local e
 metadati cloud (169.254.169.254); reti private solo se `outbound_block_private` è falso (default on-prem: falso; i compose
 VPS/Coolify impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`). Eccezioni dell'operatore: `OPENEDGE_OUTBOUND_ALLOW`
 (CIDR o ip:porta, ad es. un sidecar sullo stesso host), mai i metadati.
@@ -794,14 +794,13 @@ storico, trend, sinottici, report, MQTT, i3X, integrazioni, utenti) e
 | Pacchetto | Moduli (tra parentesi: richiede) |
 |---|---|
 | `production` | `oee`(shifts) `shifts` `recipes` `maintenance` `kpis` `production_orders` `downtime`(oee) `batch`(production_orders, traceability) `scheduling` `cmms`(maintenance) `labor` `shift_log` |
-| `buildings` | `equipment` `schedules` `fdd`(equipment) `sequences` `building_automation` `engineering`(equipment) `occupancy` `special_systems` |
+| `buildings` | `equipment` `schedules` `fdd`(equipment) `sequences` `building_automation` `engineering`(equipment) `occupancy` `resources` `special_systems` |
 | `energy` | `energy` `tenant_billing`(energy) |
 | `utility` | `grid` `water` `renewables` `soe` |
 | `quality` | `quality` `traceability`(production_orders) `quality_nc` |
 | `compliance` | `data_integrity` `esignature`(data_integrity) `haccp` |
 | `ot_security` | `assessment` `nis2_incidents` `nis2_registers` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
 | `analytics` | `forecast` |
-| `airport` | `airport` |
 
 Il core comprende anche `automation` (regole) e `protocol_servers`. Niente
 licenze: tutto gratuito e tutto acceso per una nuova organizzazione. Spegnere
@@ -1002,11 +1001,11 @@ subito il maintainer, la procedura è in `SECURITY.md`.
 ## OTA Edge Updates
 
 ```
-Super admin → UI → Releases → "Pubblica Release"
+Super admin → Impostazioni → Sistema → Versioni → "Pubblica versione"
   Richiede: versione, URL artifact, SHA256 checksum (64 char hex)
   Crea approvazione "pending" per ogni org automaticamente
 
-Org admin → banner dashboard "Aggiornamento disponibile" → "Rivedi & Approva"
+Org admin → avviso "Aggiornamento … disponibile" in cima alle pagine → "Controlla e approva"
 
 Edge agent (driver-manager) → ogni 5 min controlla /api/edge/update-check
   Se approved=true: scarica → verifica SHA256 → applica → health check
@@ -1047,7 +1046,7 @@ Lo stesso relay invia i **report programmati** (`docs/modules/REPORTS.md`): per 
 report grandi l'email porta un link firmato invece degli allegati, e il link
 usa `OPENEDGE_PUBLIC_URL` (senza, i file vanno sempre in allegato). Fuso
 orario dei report, conservazione in archivio e soglia del link si impostano per
-organizzazione da Report → Report programmati → Impostazioni
+organizzazione da Report → Impostazioni
 (`PUT /api/reports/settings`).
 
 ---
@@ -1317,6 +1316,13 @@ con `TIMESTRAL_MODEL=/models/Timestral-28M` e `HF_HUB_OFFLINE=1`.
 - Macchine: Previsioni → Macchine → *Crea dai gateway* (o
   `openedge forecast machines from-gateways`) come partenza, poi un tag di
   marcia BOOL per macchina dove c'è: le previsioni imparano solo da quando gira.
+- Settimane avanti: Previsioni → *In arrivo* mostra da solo ordini in corso,
+  manutenzioni a ore, ricambi verso la scorta minima ed energia a fine mese
+  (dai moduli attivi: CMMS, Ordini di produzione, Energia), e risponde a
+  «quando arriva a…?» e «quanto farà entro…?». Niente da installare: servono
+  almeno 3 giorni di storico, e la fiducia cresce con i giorni. In messa in
+  servizio, salvare con notifica le domande che contano per il cliente
+  (`openedge forecast ask --tag N --reach X --save --notify`).
 - Configurazione completa, da interfaccia (Previsioni → Impostazioni, guida
   passo per passo) o da CLI: `openedge forecast setup` dice cosa manca e il
   comando per farlo (`shifts`, `maintenance`, `oee-profiles`, `forecast
@@ -1570,11 +1576,20 @@ openedge orgs create "Cliente Srl"                        # solo global admin
 openedge sites create "Stabilimento" --org 1
 openedge areas create <site-id> "Reparto A"
 openedge gateways create --area 3 --name PLC1 --driver MODBUS_TCP --config '{"ip":"192.168.1.10","port":502}'
+#   --disabled lo crea spento: il driver parte solo quando lo si attiva
 openedge tags import <gateway-id> foglio.csv [--apply]
 # Edifici grandi: N apparecchiature da un modello di punti (docs/modules/ENGINEERING.md)
 openedge engineering preview --template uta-px --sheet istanze.xlsx      # anteprima
 openedge engineering apply   --template uta-px --sheet istanze.xlsx      # tutto o niente
 openedge engineering ede import --gateway-id <id> ede.csv --states st.csv --machines --recognize [--apply]
+# Risorse prenotate: sale, banchine di carico, laboratori… (docs/modules/RESOURCES.md). Con un tag di comando
+# una risorsa è comandata appena salvata: "enabled": false nel JSON finché le prenotazioni non ci sono
+openedge api PUT /api/resources/settings '{"timezone":"Europe/Rome","lead_min":30,"lag_min":10,"price_kwh":0.2}'
+openedge resources services save --code POWER --name Corrente --price 0.3   # poi il suo id nel JSON delle risorse
+openedge resources save -f sala.json                       # --id N: la sostituisce per intero; un tag di comando per risorsa
+openedge resources connectors import <id> prenotazioni.csv  # le prenotazioni di un altro sistema (il connettore si crea dalla UI o via API); unknown_resources: codici senza risorsa
+openedge resources list                                    # stato dovuto e perché
+openedge resources actions                                 # i comandi inviati e il loro esito
 openedge users create --org 1 --username mario --password '<12+>' --role user
 openedge decoders test --preset mido --payload-file msg.txt --topic '<topic>'
 

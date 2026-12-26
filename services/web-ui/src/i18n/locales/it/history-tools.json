@@ -174,7 +174,7 @@
       "no_function": "Scegli almeno un calcolo",
       "file": "Come scriverlo",
       "format": "Formato",
-      "xlsx_help": "Con riepilogo, interruzioni e grafico. Fino a 1.000.000 di righe",
+      "xlsx_help": "Con riepilogo e interruzioni. Fino a 1.000.000 di righe",
       "csv_help": "Solo testo, per altri programmi. Fino a 5.000.000 di righe",
       "layout": "Righe e colonne",
       "wide": "Una colonna per tag",
@@ -211,7 +211,8 @@
       "busy_help": "Il server ne fa due alla volta. Riprova tra qualche istante.",
       "tags_not_found": "Alcuni tag non esistono più, o non li puoi vedere",
       "remove_missing": "Toglili dal file",
-      "failed": "Esportazione non riuscita"
+      "failed": "Esportazione non riuscita",
+      "xlsx_charts_help": "Con riepilogo, interruzioni e grafici. Fino a 1.000.000 di righe"
     },
     "analysis": {
       "view": "Che cosa guardare",
@@ -295,18 +296,19 @@
         "help": "Ogni barra è un tratto di valori; più è alta, più ore il tag ci è rimasto. Le linee tratteggiate segnano il valore sotto cui è stato per il 5%, il 50% e il 95% del tempo.",
         "half": "Per metà del tempo è stato tra {{from}} e {{to}}.",
         "constant": "Sempre {{value}}, per {{time}}.",
-        "point": "Passa sulle barre per leggere le ore.",
+        "point": "Indica una barra per leggere le ore.",
         "bin": "Tra {{from}} e {{to}}: {{time}}, {{percent}}% del tempo",
         "p5": "5% del tempo sotto",
         "p50": "Metà del tempo sotto",
-        "p95": "5% del tempo sopra"
+        "p95": "5% del tempo sopra",
+        "half_same": "Per almeno metà del tempo è stato a {{value}}."
       },
       "states": {
         "none": "Nessuno dei tag scelti ha stati",
         "none_help": "Gli stati si contano per i tag sì/no, per quelli con nomi dei valori e per quelli con pochi valori.",
-        "state": "Stato",
+        "state": "Nello stato",
         "empty": "(vuoto)",
-        "partial": "Le percentuali sono del tempo con dati: per il {{percent}} del periodo non ce n'erano."
+        "partial": "Le percentuali sono del tempo con dati. Senza dati: {{percent}} del periodo."
       },
       "limits": {
         "none": "Nessuna soglia",
@@ -341,8 +343,8 @@
         "strong": "Si muovono quasi sempre insieme",
         "moderate": "Si somigliano abbastanza",
         "weak": "Si somigliano poco",
-        "same_way": "Quando {{x}} sale, sale anche {{y}}.",
-        "other_way": "Quando {{x}} sale, {{y}} scende.",
+        "same_way": "Quando {{x}} sale, {{y}} tende a salire.",
+        "other_way": "Quando {{x}} sale, {{y}} tende a scendere.",
         "number": "Correlazione {{r}} su {{points}} punti, uno ogni {{interval}}.",
         "delay": "Si somigliano di più ({{r}}) spostati di {{time}}: prima {{first}}, poi {{then}}.",
         "no_delay": "Nessuno dei due viene chiaramente prima dell'altro.",
@@ -388,7 +390,7 @@
       "none": "Nessuna lettura in questo periodo",
       "none_but": "Il valore non è cambiato, o non è arrivato niente. Ecco l'ultima lettura prima del periodo.",
       "none_help": "Prova un periodo più lungo: di questi tag non c'è ancora nessuna lettura.",
-      "none_not_stored": "Di alcuni di questi tag lo storico è spento: si vede solo il valore attuale.",
+      "none_not_stored": "Alcuni di questi tag non vengono salvati: si vede solo il valore attuale.",
       "shown_one": "{{n}} riga, {{from}}",
       "shown_other": "{{n}} righe, dal {{from}} al {{to}}",
       "values_shown_one": "{{n}} valore di {{all}}, {{from}}",
@@ -397,7 +399,8 @@
       "older": "Più vecchie",
       "empty_cell": "Una cella vuota vuol dire che in quell'istante il tag non è stato letto: vale ancora la lettura precedente.",
       "before_gap": "All'inizio del periodo non c'erano dati, dal",
-      "kept": "Le letture si conservano {{days}} giorni: prima del {{since}} non ce ne sono più. I valori a intervalli arrivano più indietro."
+      "kept": "Le letture si conservano {{days}} giorni: prima del {{since}} non ce ne sono più. I valori a intervalli arrivano più indietro.",
+      "empty_cell_about": "Che cosa vuol dire una cella vuota"
     },
     "choose": {
       "title": "Scegli i tag",
@@ -406,7 +409,7 @@
       "failed": "L'elenco dei tag non è stato caricato",
       "none_found": "Nessun tag con “{{query}}”.",
       "no_tags": "Non ci sono ancora tag.",
-      "not_stored": "storico spento",
+      "not_stored": "non salvato",
       "more_one": "C'è un altro tag: scrivi qualche lettera per trovarlo.",
       "more_other": "Ci sono altri {{count}} tag: scrivi qualche lettera per trovarli.",
       "picked_zero": "Nessun tag scelto",

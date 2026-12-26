@@ -12,6 +12,8 @@ export interface Mark {
     to: number | null;
     open?: boolean;
     tone: 'critical' | 'warning' | 'info' | 'neutral';
+    /** Of an alarm: as the server names it. */
+    severity?: string;
     title: string;
     text: string;
     /** Whose it is. */

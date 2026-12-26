@@ -7,7 +7,7 @@ import { ChevronRight } from '@/components/icons';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/page-state';
 import { MiniColumns } from '@/components/ui/range-bar';
-import { dayOf, formatMinutes, formatNumber, formatPercent, OEE_REFERENCE, partlyChecked } from '@/lib/oee';
+import { dayOf, formatMinutes, formatNumber, formatPercent, OEE_REFERENCE, partlyChecked, windowHours } from '@/lib/oee';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { OEETable, type OEELine } from './OEETable';
 
@@ -30,15 +30,15 @@ export function OEEPanel({ overview, error, onRetry }: { overview?: OEEOverview 
         ...profiles.map((p) => ({ key: String(p.profile_id), name: p.name, detail: p.area_name, o: p.snapshot })),
     ];
     // 0: every line has a window of its own.
-    const hours = (total?.window_minutes ?? 0) / 60;
+    const minutes = total?.window_minutes ?? 0;
     const target = total?.target;
     const targets = new Set(lines.map((l) => l.o.target));
 
     return (
         <Card>
             <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
-                <CardTitle>{hours > 0 ? t('oee.panel_title', { count: hours, hours: formatNumber(hours, Number.isInteger(hours) ? 0 : 1, i18n.language) }) : 'OEE'}</CardTitle>
-                <Link to="/oee-profiles" className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-primary hover:underline max-sm:min-h-10">
+                <CardTitle>{minutes > 0 ? t('oee.panel_title', windowHours(minutes, i18n.language)) : 'OEE'}</CardTitle>
+                <Link to="/settings/modules/oee-profiles" className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-primary hover:underline max-sm:min-h-10">
                     {t('oee.configure')}<ChevronRight size={16} />
                 </Link>
             </CardHeader>
@@ -55,7 +55,7 @@ export function OEEPanel({ overview, error, onRetry }: { overview?: OEEOverview 
                             </p>
                             {overview?.mode === 'legacy' && (
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    {t('oee.no_profiles')} <Link to="/oee-profiles" className="font-medium text-primary underline underline-offset-2">{t('oee.create_profiles')}</Link>
+                                    {t('oee.no_profiles')} <Link to="/settings/modules/oee-profiles" className="font-medium text-primary underline underline-offset-2">{t('oee.create_profiles')}</Link>
                                 </p>
                             )}
                         </div>

@@ -75,9 +75,9 @@ const SchedulingSettingsPage = lazyPage(() => import('@/pages/settings/Schedulin
 const CustomFieldsPage = lazyPage(() => import('@/pages/settings/CustomFieldsPage'));
 const FddPage = lazyPage(() => import('@/pages/FddPage'));
 const FddEquipmentPage = lazyPage(() => import('@/pages/FddEquipmentPage'));
-const AirportPage = lazyPage(() => import('@/pages/AirportPage'));
-const AirportGatesPage = lazyPage(() => import('@/pages/AirportGatesPage'));
-const AirportChargebackPage = lazyPage(() => import('@/pages/AirportChargebackPage'));
+const ResourcesPage = lazyPage(() => import('@/pages/ResourcesPage'));
+const ResourceBookingsPage = lazyPage(() => import('@/pages/ResourceBookingsPage'));
+const ResourceChargesPage = lazyPage(() => import('@/pages/ResourceChargesPage'));
 const CmmsPage = lazyPage(() => import('@/pages/CmmsPage'));
 const CmmsAssetsPage = lazyPage(() => import('@/pages/CmmsAssetsPage'));
 const CmmsPartsPage = lazyPage(() => import('@/pages/CmmsPartsPage'));
@@ -299,9 +299,9 @@ function App() {
                     <Route path="/cmms/parts" element={<CmmsPartsPage />} />
                     <Route path="/fdd" element={<FddPage />} />
                     <Route path="/fdd/equipment" element={<FddEquipmentPage />} />
-                    <Route path="/airport" element={<AirportPage />} />
-                    <Route path="/airport/gates" element={<AirportGatesPage />} />
-                    <Route path="/airport/chargeback" element={<AirportChargebackPage />} />
+                    <Route path="/resources" element={<ResourcesPage />} />
+                    <Route path="/resources/bookings" element={<ResourceBookingsPage />} />
+                    <Route path="/resources/charges" element={<ResourceChargesPage />} />
                     <Route path="/kpis" element={<CustomKPIsPage />} />
                     <Route path="/production-orders" element={<ProductionOrdersPage />} />
                     <Route path="/production-orders/:id" element={<ProductionOrdersPage />} />

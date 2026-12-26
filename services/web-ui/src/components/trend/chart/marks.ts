@@ -3,7 +3,7 @@ import { xOf, type ChartSpec, type Scene } from './scene';
 import type { Mark } from './types';
 
 /** Narrower than this it cannot be hit: what is that close opens together. */
-const MIN_WIDTH = 14;
+const MIN_WIDTH = 16;
 
 interface Group { x: number; width: number; marks: Mark[] }
 

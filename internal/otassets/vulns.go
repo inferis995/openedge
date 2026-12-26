@@ -633,10 +633,10 @@ func (s *Store) CreateAction(ctx context.Context, org int, id int64, in *ActionI
 	var desc strings.Builder
 	fmt.Fprintf(&desc, "%s %s", m.TrackingID, m.Publisher)
 	if m.Score != nil {
-		fmt.Fprintf(&desc, " · CVSS %.1f (%s)", *m.Score, m.Severity)
+		fmt.Fprintf(&desc, ", CVSS %.1f (%s)", *m.Score, m.Severity)
 	}
 	if m.KEV {
-		desc.WriteString(" · KEV")
+		desc.WriteString(", KEV")
 	}
 	if m.ProductName != "" {
 		desc.WriteString("\n" + m.ProductName)

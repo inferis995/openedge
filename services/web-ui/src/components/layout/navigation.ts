@@ -29,9 +29,9 @@ import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork, SlidersHorizontal,
+    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork,
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
-    Thermometer, AirVent, Plane, PlaneTakeoff, Receipt, Hammer, Boxes, Package,
+    Thermometer, AirVent, DoorOpen, CalendarCheck, Receipt, Hammer, Boxes, Package,
     ClipboardPen, Link2, PenLine, Archive, FileCheck, KeyRound, UserPlus, LayoutGrid,
     HardDrive, Database, Key, ScrollText, Webhook, Share2, Lock, Stethoscope, Settings2, Code2, ListPlus, PackageSearch,
 } from '@/components/icons';
@@ -108,7 +108,7 @@ const SETTINGS: SettingsSection[] = [
     {
         key: 'settings.section.modules', icon: LayoutGrid, items: [
             { key: 'settings.item.modules', path: '/settings/modules', icon: LayoutGrid, hint: 'settings.hint.modules', scope: 'admin' },
-            { key: 'nav.energy_settings', path: '/settings/modules/energy', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings', scope: 'all' },
+            { key: 'nav.energy_settings', path: '/settings/modules/energy', icon: Zap, hint: 'nav.hint.energy_settings', scope: 'all' },
             { key: 'nav.retention', path: '/settings/modules/retention', icon: Archive, hint: 'nav.hint.retention', scope: 'admin' },
             // Configuration only: how OEE is computed per machine. Shifts and
             // recipes are operational data and stay in Produzione
@@ -306,7 +306,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             ],
         },
         {
-            // Edifici/BMS (fault detection) and the Aeroporti pack.
+            // The Edifici/BMS pack: fault detection, automation, spaces, booked resources.
             key: 'nav.section.buildings', icon: Building2,
             items: [
                 { key: 'nav.fdd', path: '/fdd', icon: Thermometer, hint: 'nav.hint.fdd' },
@@ -315,9 +315,9 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 ...automationNavItems,
                 ...engineeringNavItems,
                 ...occupancySpecialNavItems,
-                { key: 'nav.airport', path: '/airport', icon: Plane, hint: 'nav.hint.airport' },
-                { key: 'nav.airport_gates', path: '/airport/gates', icon: PlaneTakeoff, hint: 'nav.hint.airport_gates' },
-                { key: 'nav.airport_chargeback', path: '/airport/chargeback', icon: Receipt, hint: 'nav.hint.airport_chargeback' },
+                { key: 'nav.resources', path: '/resources', icon: DoorOpen, hint: 'nav.hint.resources' },
+                { key: 'nav.resource_bookings', path: '/resources/bookings', icon: CalendarCheck, hint: 'nav.hint.resource_bookings' },
+                { key: 'nav.resource_charges', path: '/resources/charges', icon: Receipt, hint: 'nav.hint.resource_charges' },
             ],
         },
         {

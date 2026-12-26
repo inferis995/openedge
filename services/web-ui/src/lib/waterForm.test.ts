@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { errorMessage, parseIds, prVerdict } from './waterForm';
-import { formatBytes, formatLag } from '@/api/utility';
+import { formatBytes, formatLag } from '@/lib/format';
 
 describe('utility form helpers', () => {
     it('reads tag ids once each', () => {
@@ -19,9 +19,9 @@ describe('utility form helpers', () => {
         expect(errorMessage(new Error('boom'))).toBe('boom');
     });
     it('formats delays and backlogs', () => {
-        expect(formatLag(null)).toBe('—');
+        expect(formatLag(null)).toBe('–');
         expect(formatLag(850)).toBe('850 ms');
         expect(formatLag(30_000)).toBe('30.0 s');
-        expect(formatBytes(2048)).toBe('2.0 KiB');
+        expect(formatBytes(2048)).toBe('2.0 KB');
     });
 });

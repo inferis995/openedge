@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { SavedTrendView } from '@/api/trendViews';
-import { Check, Download, HelpCircle, Link2, Maximize2, MessageSquarePlus, Minimize2, Printer, Image as Picture, SlidersHorizontal, Tags, Trend, Undo } from '@/components/icons';
+import { Check, Download, HelpCircle, Link2, Maximize2, MessageSquarePlus, Minimize2, Printer, Image as Picture, SlidersHorizontal, Trend, Undo } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -120,7 +120,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     }), [view.pens, data.tags, listed.byId, rules, allLimits, lang]);
     const spec = useMemo<ChartSpec>(() => ({
         pens, layout: view.layout, scales: view.scales, highlighted: ids.includes(highlighted ?? 0) ? highlighted : null, tz, lang, theme,
-        words: { yes: t('trendPage.state_yes'), no: t('trendPage.state_no'), none: t('trendPage.no_data'), doubtful: t('trendPage.doubtful') },
+        words: { yes: t('trendPage.state_yes'), no: t('trendPage.state_no'), none: t('trendPage.no_data'), doubtful: t('trendPage.doubtful'), hatched: t('trendPage.hatched') },
     }), [pens, view.layout, view.scales, highlighted, ids, tz, lang, theme, t]);
 
     const names = useCallback((id: number) => pens.find(p => p.id === id)?.label ?? `#${id}`, [pens]);
@@ -265,7 +265,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                     {periodTools}
                     <div className="flex items-center gap-2 [&>button]:h-11 [&>button]:min-w-11">
                         {liveSwitch}
-                        <Button variant="outline" onClick={showTags} className="h-11 flex-1"><Tags size={16} />{t('trendPage.tags')}</Button>
+                        <Button variant="outline" onClick={showTags} className="h-11 flex-1">{t('trendPage.tags')}</Button>
                         <IconButton variant="outline" icon={SlidersHorizontal} label={t('trendPage.options')} className="size-11" onClick={() => setSheet('options')} />
                         {savedViews}
                         {more}
@@ -295,9 +295,9 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                         {liveSwitch}
                         {hands}
                         <span className="ml-auto" />
-                        <Button variant="outline" aria-pressed={wide ? picker : undefined} onClick={showTags}><Tags size={16} />{t('trendPage.tags')}</Button>
+                        <Button variant="outline" aria-pressed={wide ? picker : undefined} onClick={showTags}>{t('trendPage.tags')}</Button>
                         <Popover>
-                            <PopoverTrigger asChild><Button variant="outline"><SlidersHorizontal size={16} />{t('trendPage.options')}</Button></PopoverTrigger>
+                            <PopoverTrigger asChild><Button variant="outline">{t('trendPage.options')}</Button></PopoverTrigger>
                             <PopoverContent align="end" className="max-h-[var(--radix-popover-content-available-height)] w-96 overflow-y-auto">{options}</PopoverContent>
                         </Popover>
                     </div>
@@ -348,7 +348,9 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
             </div>
 
             <Dialog open={sheet !== null} onOpenChange={o => { if (!o) setSheet(null); }}>
-                <DialogContent className={cn(sheet === 'tags' && 'h-[85dvh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 max-sm:p-0!')}>
+                {/* On a phone the keyboard would cover the list before it is seen. */}
+                <DialogContent className={cn('focus-visible:outline-none', sheet === 'tags' && 'h-[85dvh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 max-sm:p-0!')}
+                    onOpenAutoFocus={e => { if (phone) { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); } }}>
                     <DialogHeader className={cn(sheet === 'tags' && 'px-3 pt-4')}>
                         <DialogTitle>{t(sheet === 'tags' ? 'trendPage.tags' : 'trendPage.options')}</DialogTitle>
                         <DialogDescription className="sr-only">{t(sheet === 'tags' ? 'trendPage.empty_text' : 'trendPage.options')}</DialogDescription>

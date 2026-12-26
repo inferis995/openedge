@@ -133,6 +133,10 @@ export function estimateRows(c: ExportChoice, tags: number, span: number, readin
     return readings.reduce((a, b) => a + b, 0);
 }
 
+/** Whether the workbook has charts in it, as internal/history/workbook.go decides. */
+export const hasCharts = (c: ExportChoice, rows: number | undefined) =>
+    c.format === 'xlsx' && c.content === 'values' && c.layout.values === 'wide' && rows !== undefined && rows >= 2 && rows <= 20_000;
+
 export type ExportProblem =
     | { kind: 'too_big'; rows: number; max: number }
     /** Before `since` only values over `interval` or longer are kept. */

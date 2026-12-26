@@ -17,6 +17,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 	"github.com/ralph/industrial-edge-middleware/internal/utility"
 )
 
@@ -100,8 +101,8 @@ func evaluateNight(ctx context.Context, db *sql.DB, d *utility.District, night t
 	switch {
 	case res.Over && open == nil && nf.Again:
 	case res.Over && open == nil:
-		msg := fmt.Sprintf("%s: minimum night flow %.2f m³/h over %.2f m³/h (night %s): possible leak",
-			d.Name, nf.MNF, *d.Threshold, res.Night)
+		msg := fmt.Sprintf("%s: portata minima notturna %s m³/h, soglia %s m³/h (notte del %s), possibile perdita",
+			d.Name, reports.FormatNumber(nf.MNF, 2, "it"), reports.FormatNumber(*d.Threshold, 2, "it"), night.Format("02/01/2006"))
 		id, oerr := alarms.OpenEvent(ctx, db, *d.NetTagID, mnfAlarmType, "warning", msg, nf.MNF, now)
 		if oerr != nil {
 			return res, oerr
@@ -117,7 +118,7 @@ func evaluateNight(ctx context.Context, db *sql.DB, d *utility.District, night t
 		}
 		_, _ = db.ExecContext(ctx, `UPDATE water_districts SET alarm_event_id = NULL WHERE id = $1`, d.ID)
 		res.AlarmID, res.Action, status = open, "cleared", "CLEARED"
-		fanOutUtilityAlarm(ctx, db, *open, *d.NetTagID, status, d.Name+": night flow back under the threshold", nf.MNF, now)
+		fanOutUtilityAlarm(ctx, db, *open, *d.NetTagID, status, d.Name+": portata notturna di nuovo sotto la soglia", nf.MNF, now)
 	}
 	return res, nil
 }

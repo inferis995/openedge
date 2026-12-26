@@ -34,7 +34,7 @@ export function StorageFields({ value, onChange, tag, now, defaultMaxS = DEFAULT
     const wrong = value.historize && Object.values(errors).some((e) => e !== 'interval_missing');
     const rare = !!now && everyOneStored(now, value, defaultMaxS);
     const most = mostPerDay(value);
-    const space = now && retentionDays !== undefined ? estimateSpace(now.readings_24h, retentionDays) : null;
+    const space = value.historize && now && retentionDays !== undefined ? estimateSpace(now.readings_24h, retentionDays) : null;
     const count = (n: number) => formatNumber(n, 0, lang);
 
     return (

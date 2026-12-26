@@ -1,15 +1,6 @@
 // Small pieces the HACCP pages share (kept apart from the components so
 // fast refresh keeps working).
 
-/** Critical limits as an inspector reads them: "≤ 4 °C", "0 … 4 °C". */
-export function limitsText(c: { limit_min?: number | null; limit_max?: number | null; unit?: string }): string {
-    const u = c.unit ? ` ${c.unit}` : '';
-    if (c.limit_min != null && c.limit_max != null) return `${c.limit_min} … ${c.limit_max}${u}`;
-    if (c.limit_min != null) return `≥ ${c.limit_min}${u}`;
-    if (c.limit_max != null) return `≤ ${c.limit_max}${u}`;
-    return '';
-}
-
 /** The usual critical limits of each kind of point (what Italian HACCP manuals use). */
 export const CCP_PRESETS: Record<string, { unit: string; min?: number; max?: number }> = {
     cold_room: { unit: '°C', max: 4 },
@@ -21,13 +12,6 @@ export const CCP_PRESETS: Record<string, { unit: string; min?: number; max?: num
 
 /** Units a control point is usually measured in. */
 export const CCP_UNITS = ['°C', '°F', 'pH', '%', 'aw', 'ppm', 'min', 's', 'bar'];
-
-/** The acceptable range as a sentence: "tra 0 e 4 °C", "≤ 4 °C". */
-export function limitsSentence(c: { limit_min?: number | null; limit_max?: number | null; unit?: string }, and: string): string {
-    const u = c.unit ? ` ${c.unit}` : '';
-    if (c.limit_min != null && c.limit_max != null) return `${c.limit_min} ${and} ${c.limit_max}${u}`;
-    return limitsText(c);
-}
 
 /** A typed number (comma or dot), null when the field is empty or not a number. */
 export function numOrNull(s: string): number | null {

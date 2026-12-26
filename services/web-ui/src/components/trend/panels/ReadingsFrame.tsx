@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { WIDE_BOX } from './box';
 
 /**
  * Around a table of readings, which stays a table on a phone too: its few
@@ -13,7 +14,7 @@ export function ReadingsFrame({ busy, wide, children }: {
     children: ReactNode;
 }) {
     return (
-        <div className={cn('overflow-auto rounded-lg border bg-card transition-opacity sm:max-h-[70vh]', busy && 'opacity-60')} aria-busy={busy}>
+        <div className={cn(WIDE_BOX, 'overflow-auto transition-opacity sm:max-h-[70vh] in-data-panel:max-h-none in-data-panel:min-h-36 in-data-panel:flex-1', busy && 'opacity-60')} aria-busy={busy}>
             {/* design-ok: narrow columns that are read down, on a phone too */}
             <table className={cn(
                 'w-full border-separate border-spacing-0 text-sm',

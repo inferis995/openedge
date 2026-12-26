@@ -24,12 +24,10 @@ export type SynopticWidgetType =
     | 'clock'       // real-time clock display
     | 'setpoint'    // numeric setpoint input with write
     | 'html'        // custom HTML page (imported widget) with tag-bound props
-    // Building services (HvacSymbols.tsx)
-    | 'damper' | 'filter' | 'coil' | 'recovery' | 'humidifier' | 'chiller' | 'boiler' | 'duct'
+    // Building services (HvacSymbols.tsx, SystemSymbols.tsx)
+    | 'damper' | 'filter' | 'coil' | 'recovery' | 'humidifier' | 'chiller' | 'boiler' | 'duct' | 'lighting'
     // Single-line diagram, IEC 60617 style (ElectricalSymbols.tsx)
-    | 'breaker' | 'disconnector' | 'transformer' | 'busbar' | 'line' | 'meter'
-    // Airport systems, read only (AirportSymbols.tsx)
-    | 'agl' | 'bhs';
+    | 'breaker' | 'disconnector' | 'transformer' | 'busbar' | 'line' | 'meter';
 
 export interface SynopticWidget {
     id: string;
@@ -66,6 +64,11 @@ export interface SynopticWidget {
         // Single-line symbols: the tag is a double point (2 on, 1 off), or on above energizedAbove.
         doublePoint?: boolean;
         energizedAbove?: number;
+
+        // Lighting and conveyor: the tag's values that mean a warning or a fault.
+        // Lighting has 2 and 3 when not given, a conveyor none.
+        warnValues?: number[];
+        faultValues?: number[];
 
         // Numeric widgets color bands (value, gauge, bargraph, tank)
         colorBands?: Array<{ above: number; color: string }>;

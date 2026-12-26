@@ -481,7 +481,7 @@ codici di errore: [API.md](../reference/API.md#storico).
 | GET, POST | `/api/history/analysis` | statistiche, stati, soglie, correlazioni |
 | GET, POST | `/api/history/export` | file CSV o Excel, fino a 200 tag |
 | GET | `/api/history/range` | prima e ultima lettura di ogni tag |
-| GET | `/api/history/events` | collegamenti e scollegamenti dei gateway |
+| GET | `/api/history/events` | connessioni e disconnessioni dei gateway |
 | GET, POST | `/api/history/notes` | note; `PUT` e `DELETE` su `/api/history/notes/{id}` |
 | GET, PUT | `/api/history/storage` | come viene salvato ogni tag; `PUT` per amministratori |
 | GET, POST | `/api/trend-views` | viste salvate; con `id` una `POST` cambia il nome; `DELETE /api/trend-views/{id}` |

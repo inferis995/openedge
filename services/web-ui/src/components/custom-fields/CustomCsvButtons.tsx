@@ -6,6 +6,7 @@ import { customFieldsApi, type CustomEntity, type CustomQuery, type ImportResult
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { showApiError } from '@/lib/api-error-handler';
+import { toLocalInput } from '@/lib/mesFormat';
 
 /**
  * Export and import of a list's custom values as CSV (";", Excel's): the
@@ -27,7 +28,7 @@ export function CustomCsvButtons({ entity, query, canImport, onImported }: {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `${entity.replace(/_/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.download = `${entity.replace(/_/g, '-')}-${toLocalInput(new Date()).slice(0, 10)}.csv`;
             a.click();
             URL.revokeObjectURL(url);
         },
@@ -43,12 +44,12 @@ export function CustomCsvButtons({ entity, query, canImport, onImported }: {
     });
     return (
         <>
-            <Button variant="outline" size="sm" disabled={exp.isPending} onClick={() => exp.mutate()}>
+            <Button variant="outline" disabled={exp.isPending} onClick={() => exp.mutate()}>
                 <Download className="size-4" aria-hidden /> {t('customFields.csv.export')}
             </Button>
             {canImport && (
                 <>
-                    <Button variant="outline" size="sm" disabled={imp.isPending} onClick={() => file.current?.click()}>
+                    <Button variant="outline" disabled={imp.isPending} onClick={() => file.current?.click()}>
                         <Upload className="size-4" aria-hidden /> {imp.isPending ? t('customFields.csv.importing') : t('customFields.csv.import')}
                     </Button>
                     <input ref={file} type="file" accept=".csv,text/csv" className="hidden" aria-hidden tabIndex={-1}
@@ -73,7 +74,7 @@ export function CustomCsvButtons({ entity, query, canImport, onImported }: {
                                 {result.errors.map((e, i) => (
                                     <li key={i} className="px-3 py-2">
                                         <span className="font-medium">{t('customFields.csv.line', { n: e.line })}</span>
-                                        {e.record && <span className="text-muted-foreground"> · {e.record}</span>}
+                                        {e.record && <span className="text-muted-foreground">, {e.record}</span>}
                                         <div className="text-status-critical">
                                             {e.fields?.length ? e.fields.map((f) => `${f.label || f.key}: ${f.message}`).join('; ') : e.error}
                                         </div>

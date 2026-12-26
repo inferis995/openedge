@@ -262,7 +262,7 @@ func (s *Store) clearAlarm(ctx context.Context, d *Detection, by string) {
 	if d.AlarmEventID == nil || s.Alarms == nil {
 		return
 	}
-	if err := s.Alarms.Clear(ctx, *d.AlarmEventID, "IDS: "+d.Title+" — chiuso da "+by); err != nil {
+	if err := s.Alarms.Clear(ctx, *d.AlarmEventID, "IDS: "+d.Title+", chiuso da "+by); err != nil {
 		log.Printf("[OT-IDS] detection %d alarm clear: %v", d.ID, err)
 	}
 }
@@ -360,7 +360,7 @@ func (s *Store) closeOffline(ctx context.Context, org int, sensor int64) error {
 			return err
 		}
 		if alarm.Valid && s.Alarms != nil {
-			_ = s.Alarms.Clear(ctx, int(alarm.Int64), "IDS: "+title+" — il sensore trasmette di nuovo")
+			_ = s.Alarms.Clear(ctx, int(alarm.Int64), "IDS: "+title+", il sensore trasmette di nuovo")
 		}
 	}
 	return rows.Err()

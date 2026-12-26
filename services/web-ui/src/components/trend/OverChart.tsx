@@ -11,7 +11,7 @@ const ACTION = 'font-medium text-primary underline-offset-4 hover:underline max-
 /** A line between the bar and the chart. */
 function Line({ children, action, onAction, failed }: { children: ReactNode; action?: string; onAction?: () => void; failed?: boolean }) {
     return (
-        <p className="flex shrink-0 flex-wrap items-center gap-x-3 border-b px-3 py-1.5 text-xs text-muted-foreground" role={failed ? 'alert' : undefined}>
+        <p className="flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-1.5 text-xs text-muted-foreground" role={failed ? 'alert' : undefined}>
             <span className={failed ? 'text-status-warning' : undefined}>{children}</span>
             {action && <button type="button" className={ACTION} onClick={onAction}>{action}</button>}
         </p>

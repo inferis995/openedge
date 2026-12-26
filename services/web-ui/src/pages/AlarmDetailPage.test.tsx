@@ -49,6 +49,14 @@ describe('alarm detail', () => {
         await waitFor(() => expect(ack).toHaveBeenCalledWith(42, 'valvola chiusa a mano'));
     });
 
+    it('gives a power peak in kW, not in the unit of the counter it was read from', async () => {
+        await i18n.changeLanguage('en');
+        vi.spyOn(favoritesApi, 'list').mockResolvedValue([]);
+        vi.spyOn(alarmsApi, 'getAlarm').mockResolvedValue({ ...alarm, alarm_type: 'energy_peak', value_at_trigger: 70, unit: 'kWh' });
+        wrap(<AlarmDetailPage />, '/alarms/42', '/alarms/:id');
+        expect(await screen.findByText('70.00 kW')).toBeTruthy();
+    });
+
     it('asks for the comment when the alarm requires one, and says so when refused', async () => {
         await i18n.changeLanguage('en');
         vi.spyOn(favoritesApi, 'list').mockResolvedValue([]);
@@ -76,7 +84,7 @@ describe('alarm detail', () => {
         wrap(<AlarmDetailPage />, '/alarms/42', '/alarms/:id');
         await screen.findByText('visto');
         expect(screen.queryByLabelText('Commento (facoltativo)')).toBeNull();
-        expect(screen.getByText('Riconosciuto da')).toBeTruthy();
+        expect(screen.getByText('Confermato da')).toBeTruthy();
     });
 
     it('says when the alarm is not there', async () => {

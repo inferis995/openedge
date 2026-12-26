@@ -3,7 +3,7 @@
 // docs/modules/NIS2_REGISTERS.md, docs/modules/SIEM.md): kept here so that
 // navigation.ts changes by one line each. The module catalog's nav_paths
 // hide them when the organization switched a module off.
-import { ClipboardCheck, RadioTower, ShieldAlert, SlidersHorizontal } from '@/components/icons';
+import { ClipboardCheck, RadioTower, ShieldAlert } from '@/components/icons';
 import type { NavItem, SettingsItem } from './navigation';
 
 /** Sicurezza OT: the incidents and their reporting deadlines; the registers the authority asks for. */
@@ -14,6 +14,6 @@ export const nis2NavItems: NavItem[] = [
 
 /** Impostazioni › Moduli: the incident module's settings and the SIEM destinations. */
 export const nis2SettingsItems: SettingsItem[] = [
-    { key: 'nis2.nav.settings', path: '/settings/modules/nis2', icon: SlidersHorizontal, hint: 'nis2.nav.hint.settings', scope: 'all' },
+    { key: 'nis2.nav.settings', path: '/settings/modules/nis2', icon: ClipboardCheck, hint: 'nis2.nav.hint.settings', scope: 'all' },
     { key: 'siem.nav.settings', path: '/settings/modules/siem', icon: RadioTower, hint: 'siem.nav.hint.settings', scope: 'admin' },
 ];

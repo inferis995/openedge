@@ -1,45 +1,28 @@
-import { useState, useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { lorawanApi, LoRaWANDevice, ImportField } from '@/api/lorawan';
+import { useId, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { lorawanApi, type ImportField, type LoRaWANDevice } from '@/api/lorawan';
+import { DiscoveryDialog, PointTable, Reading, ScanPanel, SelectionBar, SourceList, SourceNote, SourceRow, TagCell } from '@/components/gateways/discovery';
+import { numeric, useNotice, withTags, type PanelProps } from '@/components/gateways/discoveryState';
+import { RadioTower } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field, FormError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Radio, Download, Send, RefreshCw, CheckCircle2, Signal, Clock, ChevronDown } from '@/components/icons';
-import { formatDistanceToNow } from 'date-fns';
-import { it, enUS } from 'date-fns/locale';
-import { useTranslation } from 'react-i18next';
+import { TableCell, TableRow } from '@/components/ui/table';
+import { timeAgo } from '@/lib/relativeTime';
+import { errorMessage } from '@/lib/waterForm';
 
-interface Props {
-  gatewayId: number;
-  gatewayName: string;
-  open: boolean;
-  onClose: () => void;
-}
+type FieldChoice = Omit<ImportField, 'name'> & { selected: boolean };
 
-interface FieldImportState {
-  selected: boolean;
-  alias: string;
-  data_type: 'REAL' | 'INT' | 'BOOL' | 'STRING';
-  historize: boolean;
-}
+const TYPES = ['REAL', 'INT', 'BOOL', 'STRING'] as const;
 
-const guessType = (value: string, fieldName: string): 'REAL' | 'INT' | 'BOOL' | 'STRING' => {
+const guessType = (value: string, fieldName: string): ImportField['data_type'] => {
   const lc = fieldName.toLowerCase();
   if (lc === 'rssi' || lc === 'snr' || lc === 'f_port') return 'REAL';
   if (lc.includes('bool') || lc.includes('digital') || lc.includes('alarm') || lc.includes('status')) return 'BOOL';
@@ -49,346 +32,182 @@ const guessType = (value: string, fieldName: string): 'REAL' | 'INT' | 'BOOL' | 
   return 'STRING';
 };
 
-export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: Props) {
+const isTag = (dev: LoRaWANDevice, field: string) => dev.existing_tags.includes(`${dev.device_id}/${field}`);
+
+// The devices a LoRaWAN network server passed on: the fields of their last
+// uplink, those to make tags of, a downlink to one.
+export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: PanelProps) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
-  const [importState, setImportState] = useState<Record<string, Record<string, FieldImportState>>>({});
-  const [downlinkDevice, setDownlinkDevice] = useState<LoRaWANDevice | null>(null);
-  const [dlPayload, setDlPayload] = useState('');
-  const [dlFPort, setDlFPort] = useState(1);
-  const [dlConfirmed, setDlConfirmed] = useState(false);
-  const [importResult, setImportResult] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const state = useNotice();
+  // Only what the person changed: the rest is proposed from the device, so a
+  // field that shows up in a later uplink is proposed too.
+  const [changed, setChanged] = useState<Record<string, Record<string, Partial<FieldChoice>>>>({});
+  const [downlinkTo, setDownlinkTo] = useState<LoRaWANDevice | null>(null);
 
-  const { data: devices = [], isLoading, refetch } = useQuery({
+  const query = useQuery({
     queryKey: ['lorawan-devices', gatewayId],
     queryFn: () => lorawanApi.listDevices(gatewayId),
     enabled: open,
     refetchInterval: open ? 15000 : false,
   });
+  const devices = query.data ?? [];
 
-  const initDeviceState = useCallback((dev: LoRaWANDevice) => {
-    if (importState[dev.device_id]) return;
-    const fields: Record<string, FieldImportState> = {};
-    for (const [name, value] of Object.entries(dev.available_fields)) {
-      const alreadyImported = dev.existing_tags.includes(`${dev.device_id}/${name}`);
-      fields[name] = {
-        selected: !alreadyImported,
-        alias: `${dev.device_id} ${name}`,
-        data_type: guessType(value, name),
-        historize: true,
-      };
-    }
-    setImportState(prev => ({ ...prev, [dev.device_id]: fields }));
-  }, [importState]);
-
-  const toggleField = (devId: string, field: string, checked: boolean) => {
-    setImportState(prev => ({
-      ...prev,
-      [devId]: { ...prev[devId], [field]: { ...prev[devId][field], selected: checked } },
-    }));
+  const choice = (dev: LoRaWANDevice, field: string): FieldChoice => {
+    const c = {
+      selected: true, alias: `${dev.device_id} ${field}`, data_type: guessType(dev.available_fields[field], field), historize: true,
+      ...changed[dev.device_id]?.[field],
+    };
+    return isTag(dev, field) ? { ...c, selected: false } : c;
   };
+  const change = (dev: LoRaWANDevice, field: string, patch: Partial<FieldChoice>) =>
+    setChanged((s) => ({ ...s, [dev.device_id]: { ...s[dev.device_id], [field]: { ...s[dev.device_id]?.[field], ...patch } } }));
+  const picked = devices.map((dev) => ({
+    device_id: dev.device_id,
+    fields: Object.keys(dev.available_fields).map((name) => ({ name, ...choice(dev, name) })).filter((f) => f.selected)
+      .map(({ name, alias, data_type, historize }): ImportField => ({ name, alias, data_type, historize })),
+  })).filter((d) => d.fields.length > 0);
+  const total = picked.reduce((n, d) => n + d.fields.length, 0);
 
-  const updateField = (devId: string, field: string, key: keyof FieldImportState, value: unknown) => {
-    setImportState(prev => ({
-      ...prev,
-      [devId]: { ...prev[devId], [field]: { ...prev[devId][field], [key]: value } },
-    }));
-  };
-
-  const importMutation = useMutation({
-    mutationFn: () => {
-      const devicesPayload = devices
-        .filter(d => importState[d.device_id])
-        .map(d => ({
-          device_id: d.device_id,
-          fields: Object.entries(importState[d.device_id] || {})
-            .filter(([, s]) => s.selected)
-            .map(([name, s]): ImportField => ({
-              name,
-              alias: s.alias,
-              data_type: s.data_type,
-              historize: s.historize,
-            })),
-        }))
-        .filter(d => d.fields.length > 0);
-      return lorawanApi.importTags(gatewayId, devicesPayload);
+  const importTags = useMutation({
+    mutationFn: () => lorawanApi.importTags(gatewayId, picked),
+    onSuccess: (r) => {
+      state.imported(r);
+      void qc.invalidateQueries({ queryKey: ['tags'] });
+      void qc.invalidateQueries({ queryKey: ['lorawan-devices', gatewayId] });
     },
-    onSuccess: (res) => {
-      setImportResult(res.message);
-      qc.invalidateQueries({ queryKey: ['tags'] });
-      qc.invalidateQueries({ queryKey: ['lorawan-devices', gatewayId] });
-      refetch();
-    },
+    onError: state.fail,
   });
-
-  const downlinkMutation = useMutation({
-    mutationFn: () => lorawanApi.sendDownlink(gatewayId, {
-      device_id: downlinkDevice?.device_id ?? '',
-      dev_eui: downlinkDevice?.dev_eui ?? '',
-      f_port: dlFPort,
-      payload_hex: dlPayload,
-      confirmed: dlConfirmed,
-    }),
-    onSuccess: () => {
-      setDownlinkDevice(null);
-      setDlPayload('');
-    },
-  });
-
-  const totalSelected = Object.values(importState).reduce((sum, fields) =>
-    sum + Object.values(fields).filter(f => f.selected).length, 0);
-
-  const signalColor = (rssi: number | null) => {
-    if (rssi === null) return 'text-muted-foreground';
-    if (rssi > -85) return 'text-emerald-500';
-    if (rssi > -100) return 'text-yellow-500';
-    return 'text-red-500';
-  };
 
   return (
-    <>
-      <Dialog open={open} onOpenChange={v => !v && onClose()}>
-        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col gap-0 p-0">
-          <DialogHeader className="px-6 pt-6 pb-4 border-b">
-            <DialogTitle className="flex items-center gap-2">
-              <Radio size={18} className="text-violet-500" />
-              {t('lorawan.title', { gateway: gatewayName })}
-            </DialogTitle>
-            <p className="text-xs text-muted-foreground mt-1">
-              {t('lorawan.subtitle')}
-            </p>
-          </DialogHeader>
+    <DiscoveryDialog title={t('lorawan.title')} gatewayName={gatewayName} open={open} onClose={onClose} state={state}
+      footer={devices.length > 0 && (
+        <SelectionBar label={total > 0 ? t('lorawan.selected_count', { count: total }) : t('lorawan.none_selected')}>
+          <Button onClick={() => { state.clear(); importTags.mutate(); }} disabled={total === 0 || importTags.isPending}>
+            {total > 0 ? t('lorawan.import_n', { count: total }) : t('lorawan.import_selected')}
+          </Button>
+        </SelectionBar>
+      )}>
+      <ScanPanel query={query} count={devices.length} icon={RadioTower}
+        text={{ summary: t('lorawan.devices', { count: devices.length }), note: t('lorawan.subtitle'), never: t('lorawan.empty_title'), hint: t('lorawan.empty_desc') }}>
+        <SourceList items={devices} idOf={(d) => d.device_id} textOf={(d) => `${d.device_id} ${d.dev_eui}`} search={t('lorawan.search')} initiallyOpen>
+          {(dev, row) => {
+            const fields = Object.keys(dev.available_fields);
+            return (
+              <SourceRow {...row} name={dev.device_id} code
+                detail={[dev.dev_eui && `DevEUI ${dev.dev_eui}`, t('lorawan.uplinks', { count: dev.uplink_count }),
+                  t('lorawan.last_seen', { time: timeAgo(new Date(dev.last_seen).getTime(), i18n.language) })].filter(Boolean).join(', ')}
+                state={<Signal rssi={dev.last_rssi} snr={dev.last_snr} />}
+                count={withTags(t('lorawan.fields_count', { count: fields.length }), dev.existing_tags.length, t)}
+                actions={<Button variant="outline" size="sm" onClick={() => setDownlinkTo(dev)}>{t('lorawan.send_downlink')}</Button>}>
+                {fields.length === 0 ? <SourceNote>{t('lorawan.no_fields')}</SourceNote> : (
+                  <PointTable nested heads={[
+                    { label: t('lorawan.col_field') }, { label: t('lorawan.col_last_value'), right: true }, { label: t('lorawan.col_alias') },
+                    { label: t('lorawan.col_type') }, { label: t('lorawan.col_historize') },
+                  ]}>
+                    {fields.map((field) => {
+                      const c = choice(dev, field);
+                      const done = isTag(dev, field);
+                      const at = `${dev.device_id}/${field}`;
+                      return (
+                        <TableRow key={field}>
+                          <TableCell>
+                            <label className="inline-flex items-center gap-3 font-mono max-sm:min-h-9">
+                              <Checkbox checked={c.selected || done} disabled={done} onCheckedChange={(v) => change(dev, field, { selected: v })} />
+                              {field}
+                            </label>
+                          </TableCell>
+                          <TableCell className="text-right"><Reading value={numeric(dev.available_fields[field])} /></TableCell>
+                          {done ? (
+                            <TableCell colSpan={3} className="max-sm:justify-end!"><TagCell imported can={false} busy={false} onMake={() => {}} name={at} /></TableCell>
+                          ) : (
+                            <>
+                              <TableCell>
+                                <Input value={c.alias} onChange={(e) => change(dev, field, { alias: e.target.value })} disabled={!c.selected}
+                                  aria-label={t('lorawan.alias_of', { field: at })} className="-my-1 min-w-52 max-sm:min-w-0" />
+                              </TableCell>
+                              <TableCell>
+                                <NativeSelect value={c.data_type} onChange={(e) => change(dev, field, { data_type: e.target.value as ImportField['data_type'] })}
+                                  disabled={!c.selected} aria-label={t('lorawan.type_of', { field: at })} className="-my-1 w-28">
+                                  {TYPES.map((x) => <option key={x} value={x}>{x}</option>)}
+                                </NativeSelect>
+                              </TableCell>
+                              <TableCell>
+                                <Switch checked={c.historize} onCheckedChange={(v) => change(dev, field, { historize: v })} disabled={!c.selected}
+                                  aria-label={t('lorawan.historize_of', { field: at })} />
+                              </TableCell>
+                            </>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </PointTable>
+                )}
+              </SourceRow>
+            );
+          }}
+        </SourceList>
+      </ScanPanel>
+      {downlinkTo && (
+        <DownlinkDialog gatewayId={gatewayId} device={downlinkTo} onClose={() => setDownlinkTo(null)}
+          onSent={() => { state.say(t('lorawan.downlink_queued', { device: downlinkTo.device_id })); setDownlinkTo(null); }} />
+      )}
+    </DiscoveryDialog>
+  );
+}
 
-          <div className="flex-1 overflow-y-auto px-6 py-4">
-            {isLoading ? (
-              <div className="flex items-center justify-center py-16 text-muted-foreground">
-                <RefreshCw size={20} className="animate-spin mr-2" />
-                {t('lorawan.loading')}
-              </div>
-            ) : devices.length === 0 ? (
-              <div className="text-center py-16 space-y-3">
-                <Radio size={40} className="mx-auto text-muted-foreground opacity-30" />
-                <p className="text-muted-foreground">{t('lorawan.empty_title')}</p>
-                <p className="text-xs text-muted-foreground">{t('lorawan.empty_desc')}</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {devices.map(dev => {
-                  if (!importState[dev.device_id]) initDeviceState(dev);
-                  const devState = importState[dev.device_id] || {};
-                  const selectedCount = Object.values(devState).filter(f => f.selected).length;
-                  const alreadyImported = dev.existing_tags.length;
-                  const isExpanded = expanded[dev.device_id] ?? true;
+// A signal a device can be heard with is normal; a weak one is worth a look.
+function Signal({ rssi, snr }: { rssi: number | null; snr: number | null }) {
+  const { t, i18n } = useTranslation();
+  if (rssi === null) return null;
+  const text = `${rssi} dBm${snr !== null ? `, SNR ${snr.toLocaleString(i18n.language, { maximumFractionDigits: 1 })} dB` : ''}`;
+  return (
+    <span className="text-sm text-muted-foreground max-sm:text-xs" title={text}>
+      {rssi > -100 ? text : <StatusBadge tone="warning">{t('lorawan.weak_signal', { rssi })}</StatusBadge>}
+    </span>
+  );
+}
 
-                  return (
-                    <div key={dev.device_id} className="border rounded-lg bg-card overflow-hidden">
-                      {/* Header row */}
-                      <button
-                        className="w-full px-4 py-3 hover:bg-muted/30 text-left transition-colors"
-                        onClick={() => setExpanded(p => ({ ...p, [dev.device_id]: !isExpanded }))}>
-                        <div className="flex items-center gap-3">
-                          <ChevronDown size={16} className={`shrink-0 transition-transform text-muted-foreground ${isExpanded ? '' : '-rotate-90'}`} />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-sm font-semibold truncate">{dev.device_id}</span>
-                              {dev.dev_eui && (
-                                <span className="text-xs text-muted-foreground font-mono">{dev.dev_eui}</span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-3 mt-0.5 text-xs text-muted-foreground">
-                              <span className="flex items-center gap-1">
-                                <Clock size={10} />
-                                {formatDistanceToNow(new Date(dev.last_seen), { addSuffix: true, locale: i18n.language.startsWith('it') ? it : enUS })}
-                              </span>
-                              <span className={`flex items-center gap-1 ${signalColor(dev.last_rssi)}`}>
-                                <Signal size={10} />
-                                {dev.last_rssi !== null ? `${dev.last_rssi} dBm` : '—'}
-                              </span>
-                              <span>{t('lorawan.uplinks', { count: dev.uplink_count })}</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {alreadyImported > 0 && (
-                              <Badge variant="secondary" className="text-xs">
-                                <CheckCircle2 size={9} className="mr-1 text-emerald-500" />
-                                {t('lorawan.imported_count', { count: alreadyImported })}
-                              </Badge>
-                            )}
-                            {selectedCount > 0 && (
-                              <Badge className="text-xs bg-violet-600">{t('lorawan.selected_count', { count: selectedCount })}</Badge>
-                            )}
-                            <Badge variant="outline" className="text-xs">
-                              {t('lorawan.fields_count', { count: Object.keys(dev.available_fields).length })}
-                            </Badge>
-                          </div>
-                        </div>
-                      </button>
-
-                      {/* Expanded content */}
-                      {isExpanded && (
-                        <div className="px-4 pb-4 border-t">
-                          {/* Fields table */}
-                          <div className="space-y-1.5 mt-3 mb-3">
-                            <div className="grid grid-cols-[auto_1fr_120px_100px_auto] gap-2 text-xs text-muted-foreground px-1 pb-1 border-b">
-                              <span className="w-5" />
-                              <span>{t('lorawan.col_field')}</span>
-                              <span>{t('lorawan.col_type')}</span>
-                              <span>{t('lorawan.col_last_value')}</span>
-                              <span title={t('lorawan.col_historize_full')}>{t('lorawan.col_historize')}</span>
-                            </div>
-                            {Object.entries(dev.available_fields).map(([field, exampleVal]) => {
-                              const fs = devState[field];
-                              if (!fs) return null;
-                              const alreadyTag = dev.existing_tags.includes(`${dev.device_id}/${field}`);
-
-                              return (
-                                <div key={field}
-                                  className={`grid grid-cols-[auto_1fr_120px_100px_auto] gap-2 items-center rounded px-1 py-1.5 ${alreadyTag ? 'opacity-50' : 'hover:bg-muted/30'}`}>
-                                  <input
-                                    type="checkbox"
-                                    checked={fs.selected}
-                                    disabled={alreadyTag}
-                                    onChange={e => toggleField(dev.device_id, field, e.target.checked)}
-                                    className="size-4 accent-violet-600"
-                                  />
-                                  <div className="min-w-0">
-                                    <div className="text-xs font-mono text-muted-foreground">{dev.device_id}/{field}</div>
-                                    <Input
-                                      value={fs.alias}
-                                      onChange={e => updateField(dev.device_id, field, 'alias', e.target.value)}
-                                      className="sm:h-6 mt-0.5"
-                                      disabled={!fs.selected || alreadyTag}
-                                    />
-                                  </div>
-                                  <Select
-                                    value={fs.data_type}
-                                    onValueChange={v => updateField(dev.device_id, field, 'data_type', v as 'REAL')}
-                                    disabled={!fs.selected || alreadyTag}>
-                                    <SelectTrigger className="sm:h-7"><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="REAL">REAL</SelectItem>
-                                      <SelectItem value="INT">INT</SelectItem>
-                                      <SelectItem value="BOOL">BOOL</SelectItem>
-                                      <SelectItem value="STRING">STRING</SelectItem>
-                                    </SelectContent>
-                                  </Select>
-                                  <span className="text-xs font-mono truncate text-muted-foreground">
-                                    {alreadyTag ? <span className="text-emerald-500">✓ {t('lorawan.imported')}</span> : exampleVal}
-                                  </span>
-                                  <Switch
-                                    checked={fs.historize}
-                                    onCheckedChange={v => updateField(dev.device_id, field, 'historize', v)}
-                                    disabled={!fs.selected || alreadyTag}
-                                    className="scale-75"
-                                  />
-                                </div>
-                              );
-                            })}
-                          </div>
-
-                          {/* Downlink button */}
-                          <div className="flex justify-between items-center mt-3 pt-3 border-t">
-                            <div className="text-xs text-muted-foreground">
-                              SNR: {dev.last_snr !== null ? `${dev.last_snr} dB` : '—'} · FPort: {dev.last_f_port ?? '—'}
-                            </div>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="sm:h-7"
-                              onClick={() => setDownlinkDevice(dev)}>
-                              <Send size={16} />
-                              {t('lorawan.send_downlink')}
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+function DownlinkDialog({ gatewayId, device, onClose, onSent }: { gatewayId: number; device: LoRaWANDevice; onClose: () => void; onSent: () => void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [payload, setPayload] = useState('');
+  const [fPort, setFPort] = useState(1);
+  const [confirmed, setConfirmed] = useState(false);
+  const send = useMutation({
+    mutationFn: () => lorawanApi.sendDownlink(gatewayId, {
+      device_id: device.device_id, dev_eui: device.dev_eui, f_port: fPort, payload_hex: payload, confirmed,
+    }),
+    onSuccess: onSent,
+  });
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('lorawan.downlink_title', { device: device.device_id })}</DialogTitle>
+          <DialogDescription>{t('lorawan.downlink_note')}</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-4">
+          <Field label={t('lorawan.payload')} htmlFor={`${id}p`} hint={t('lorawan.payload_help')}>
+            <Input id={`${id}p`} value={payload} onChange={(e) => setPayload(e.target.value.replace(/[^0-9a-fA-F\s]/g, ''))} placeholder="01 02 FF" className="font-mono" />
+          </Field>
+          <Field label="FPort" htmlFor={`${id}f`} hint={device.last_f_port !== null ? t('lorawan.last_fport', { port: device.last_f_port }) : undefined}>
+            <Input id={`${id}f`} type="number" min={1} max={223} value={fPort} onChange={(e) => setFPort(parseInt(e.target.value) || 1)} />
+          </Field>
+          <div className="col-span-2 flex items-center justify-between gap-4 border-t pt-4">
+            <div>
+              <Label htmlFor={`${id}c`}>{t('lorawan.confirmed')}</Label>
+              <p className="text-xs text-muted-foreground">{t('lorawan.confirmed_hint')}</p>
+            </div>
+            <Switch id={`${id}c`} checked={confirmed} onCheckedChange={setConfirmed} />
           </div>
-
-          {importResult && (
-            <div className="mx-6 mb-2 p-2 rounded bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-              <CheckCircle2 size={16} />
-              {importResult}
-            </div>
-          )}
-
-          <DialogFooter className="bottom-0 mx-0 mb-0 mt-0 px-6 py-4 border-t gap-2">
-            <Button variant="ghost" size="sm" onClick={() => refetch()} className="mr-auto">
-              <RefreshCw size={16} />
-              {t('lorawan.refresh')}
-            </Button>
-            <Button variant="outline" onClick={onClose}>{t('common.close')}</Button>
-            <Button
-              onClick={() => { setImportResult(null); importMutation.mutate(); }}
-              disabled={totalSelected === 0 || importMutation.isPending}
-              className="bg-violet-600 hover:bg-violet-700 text-white">
-              {importMutation.isPending ? <RefreshCw size={16} className="animate-spin" /> : <Download size={16} />}
-              {totalSelected > 0 ? t('lorawan.import_n', { count: totalSelected }) : t('lorawan.import_selected')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Downlink dialog */}
-      <Dialog open={!!downlinkDevice} onOpenChange={v => !v && setDownlinkDevice(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Send size={16} className="text-violet-500" />
-              Downlink → {downlinkDevice?.device_id}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1">
-              <Label className="text-xs">{t('lorawan.payload')}</Label>
-              <Input
-                value={dlPayload}
-                onChange={e => setDlPayload(e.target.value.replace(/[^0-9a-fA-F\s]/g, ''))}
-                placeholder={t('lorawan.payload_placeholder')}
-                className="font-mono"
-              />
-              <p className="text-xs text-muted-foreground">{t('lorawan.payload_help')} <code>0101</code> = {t('lorawan.payload_help_bytes', { count: 2 })}</p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">FPort</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={223}
-                  value={dlFPort}
-                  onChange={e => setDlFPort(parseInt(e.target.value) || 1)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">{t('lorawan.confirmed')}</Label>
-                <div className="flex items-center gap-2 h-9">
-                  <Switch checked={dlConfirmed} onCheckedChange={setDlConfirmed} />
-                  <span className="text-xs text-muted-foreground">{dlConfirmed ? t('lorawan.ack_required') : t('lorawan.unconfirmed')}</span>
-                </div>
-              </div>
-            </div>
-            <div className="p-2 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300">
-              {t('lorawan.downlink_note')}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDownlinkDevice(null)}>{t('common.cancel')}</Button>
-            <Button
-              disabled={!dlPayload.trim() || downlinkMutation.isPending}
-              onClick={() => downlinkMutation.mutate()}
-              className="bg-violet-600 hover:bg-violet-700 text-white">
-              {downlinkMutation.isPending ? <RefreshCw size={16} className="animate-spin" /> : <Send size={16} />}
-              {t('lorawan.send')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+        </div>
+        {send.error && <FormError>{errorMessage(send.error)}</FormError>}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button disabled={!payload.trim() || send.isPending} onClick={() => send.mutate()}>{t('lorawan.send')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

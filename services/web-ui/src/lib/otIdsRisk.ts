@@ -1,37 +1,17 @@
 // Pieces of the IDS and risk pages that are plain logic (docs/modules/OT_IDS.md,
-// docs/modules/OT_RISK.md): tones, the detection's sentence, hour ranges, the heat
-// map's colours, the computation shown while a person edits a risk.
+// docs/modules/OT_RISK.md): tones, the detection's sentence, hour ranges, the risk
+// matrix's colours, the computation shown while a person edits a risk.
 import type { StatusTone } from '@/lib/status';
-import type { Countermeasure, Detection, Scales } from '@/api/otIdsRisk';
+import type { Band, Countermeasure, Detection, Scales } from '@/api/otIdsRisk';
 
 export const DETECTION_KINDS = ['new_device', 'new_pair', 'new_protocol', 'dangerous_op', 'off_hours', 'cross_zone', 'scan', 'ip_conflict', 'sensor_offline'] as const;
 export const BASELINE_KINDS = ['pair', 'protocol', 'op', 'device', 'scanner', 'ip_conflict', 'cross_zone'] as const;
-
-export function severityTone(s: string): StatusTone {
-    switch (s) {
-        case 'critical': return 'critical';
-        case 'high': return 'critical';
-        case 'warning': return 'warning';
-        case 'info': return 'info';
-    }
-    return 'neutral';
-}
 
 export function healthTone(h: string): StatusTone {
     switch (h) {
         case 'online': return 'good';
         case 'stale': return 'warning';
         case 'offline': return 'critical';
-    }
-    return 'neutral';
-}
-
-export function bandTone(b: string): StatusTone {
-    switch (b) {
-        case 'critical': return 'critical';
-        case 'high': return 'warning';
-        case 'medium': return 'info';
-        case 'low': return 'good';
     }
     return 'neutral';
 }
@@ -51,12 +31,17 @@ export function level4(scales: Pick<Scales, 'bands'>, score: number): 'low' | 'm
     return 'critical';
 }
 
-/** Heat map cell colours, readable in both themes. */
-export const HEAT_CLASS: Record<string, string> = {
-    low: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100',
-    medium: 'bg-yellow-100 text-yellow-900 dark:bg-yellow-900/40 dark:text-yellow-100',
-    high: 'bg-orange-200 text-orange-950 dark:bg-orange-900/50 dark:text-orange-100',
-    critical: 'bg-red-200 text-red-950 dark:bg-red-900/60 dark:text-red-100',
+/** The organization's own band a score falls in: its name is what people read. */
+export function bandOf(scales: Pick<Scales, 'bands'>, score: number): Band | undefined {
+    return scales.bands.find((b) => score <= b.max) ?? scales.bands[scales.bands.length - 1];
+}
+
+/** The matrix: one hue, darker as the risk grows. Red and amber stay for what needs a person. */
+export const HEAT_CLASS: Record<'low' | 'medium' | 'high' | 'critical', string> = {
+    low: 'bg-chart-1/10 text-foreground',
+    medium: 'bg-chart-1/25 text-foreground',
+    high: 'bg-chart-1/50 text-foreground',
+    critical: 'bg-chart-1 text-background',
 };
 
 /** "3–5, 22" for the hours 3, 4, 5 and 22. */
@@ -74,15 +59,25 @@ export function hoursText(hours: number[]): string {
 
 /** "PLC cella 1 (10.0.0.10)" or the address alone. */
 export function hostLabel(ip: string, name: string): string {
-    if (!ip) return name || '—';
+    if (!ip) return name || '–';
     return name && name !== ip ? `${name} (${ip})` : ip;
+}
+
+const PROTOCOLS: Record<string, string> = {
+    s7comm: 'S7', 's7comm-plus': 'S7comm-plus', modbus: 'Modbus/TCP', enip: 'EtherNet/IP', bacnet: 'BACnet/IP', dnp3: 'DNP3', iec104: 'IEC 104', opcua: 'OPC UA',
+};
+
+/** A protocol as people write it: "S7", "Modbus/TCP", "HTTPS". */
+export function protocolLabel(p: string): string {
+    if (!p || p === 'unknown') return '';
+    return PROTOCOLS[p.toLowerCase()] ?? (p.length <= 5 ? p.toUpperCase() : p);
 }
 
 /** The parameters of a detection's sentence (i18n otids.det.<kind>). */
 export function detectionParams(d: Detection): Record<string, string | number> {
     const ev = d.evidence ?? {};
     return {
-        src: hostLabel(d.src_ip, d.src_asset_name), dst: hostLabel(d.dst_ip, d.dst_asset_name), protocol: d.protocol || '—',
+        src: hostLabel(d.src_ip, d.src_asset_name), dst: hostLabel(d.dst_ip, d.dst_asset_name), protocol: protocolLabel(d.protocol) || '–',
         port: d.port, transport: d.transport, fn: String(ev.function ?? d.code ?? ''), code: d.code,
         hour: Number(ev.hour ?? 0), macs: Array.isArray(ev.macs) ? (ev.macs as string[]).join(', ') : '',
         targets: Number(ev.unanswered ?? 0), hosts: Number(ev.new_hosts_on_port ?? 0), sensor: d.sensor_name,

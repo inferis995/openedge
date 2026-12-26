@@ -1,9 +1,9 @@
 import api from './client';
 import type { CustomQuery, CustomValues } from './customFields';
 
-// Advanced buildings: HVAC fault detection (module fdd, docs/modules/BUILDINGS.md),
-// the Aeroporti pack (module airport, docs/modules/AIRPORT.md) and the CMMS (module
-// cmms, docs/modules/CMMS.md). A switched-off module answers 403 module_disabled.
+// Advanced buildings: HVAC fault detection (module fdd, docs/modules/BUILDINGS.md)
+// and the CMMS (module cmms, docs/modules/CMMS.md). A switched-off module answers
+// 403 module_disabled.
 
 // ── FDD ─────────────────────────────────────────────────────────────────
 
@@ -170,170 +170,6 @@ export const fddApi = {
         (await api.post(`/fdd/faults/${id}/work-order`, { assignee })).data,
 };
 
-// ── Airport ─────────────────────────────────────────────────────────────
-
-export interface Flight {
-    id: number;
-    flight: string;
-    direction: 'A' | 'D';
-    sched_date: string;
-    airline: string;
-    gate: string;
-    stand: string;
-    aircraft_type: string;
-    scheduled: string;
-    estimated?: string;
-    actual?: string;
-    passengers?: number;
-    status: string;
-    source: string;
-}
-
-export interface GateWindow { start: string; end: string; flights: number[] }
-
-export interface Gate {
-    id: number;
-    code: string;
-    name: string;
-    kind: 'gate' | 'stand';
-    hvac_tag_id: number | null;
-    hvac_on_value: number;
-    hvac_off_value: number;
-    off_mode: 'write' | 'release';
-    lead_min: number | null;
-    lag_min: number | null;
-    hvac_kw: number;
-    fixed_start: string;
-    fixed_end: string;
-    pca_run_tag_id: number | null;
-    pca_power_tag_id: number | null;
-    gpu_run_tag_id: number | null;
-    gpu_power_tag_id: number | null;
-    avail_tag_id: number | null;
-    mode: 'auto' | 'on' | 'off';
-    mode_until?: string;
-    mode_by: string;
-    hvac_state: string;
-    hvac_changed_at?: string;
-    enabled: boolean;
-    desired?: string;
-    window?: GateWindow;
-    next?: GateWindow;
-}
-
-export interface HvacAction { id: number; gate_id: number; gate: string; action: 'on' | 'off'; reason: string; ok: boolean; detail: string; at: string }
-
-export interface GatePlan { gate: Gate; flights: Flight[]; windows: GateWindow[]; actions: HvacAction[]; desired: string; next?: GateWindow }
-
-export interface AirportSettings {
-    timezone: string;
-    lead_min: number;
-    lag_min: number;
-    arrival_dwell_min: number;
-    boarding_min: number;
-    merge_gap_min: number;
-    price_eur_kwh: number;
-    pca_rate_per_hour: number;
-    gpu_rate_per_hour: number;
-    energy_tag_id: number | null;
-    currency: string;
-}
-
-export interface Charge {
-    airline: string;
-    flight?: string;
-    sessions: number;
-    pca_hours: number;
-    pca_kwh: number;
-    gpu_hours: number;
-    gpu_kwh: number;
-    energy_cost: number;
-    time_cost: number;
-    total: number;
-}
-
-export interface Chargeback {
-    rates: { eur_kwh: number; pca_per_hour: number; gpu_per_hour: number; currency: string };
-    price_source: string;
-    by_airline: Charge[];
-    by_flight: Charge[];
-    sessions: { gate: string; kind: string; start: string; end: string; hours: number; kwh: number; flight?: string; airline?: string }[];
-}
-
-export interface Savings { flight_hours: number; fixed_hours: number; saved_hours: number; saved_kwh: number; saved_cost: number; saved_pct: number }
-
-export interface SavingsReport { price_eur_kwh: number; price_source: string; gates: (Savings & { gate: string; basis: string })[]; total: Savings }
-
-export interface AirportKpis {
-    movements: number;
-    passengers: number;
-    energy_kwh: number | null;
-    energy_source: string;
-    kwh_per_passenger: number | null;
-    availability: Record<string, number>;
-    availability_mean: number | null;
-    ack_minutes: number | null;
-    ack_count: number;
-    wo_start_minutes: number | null;
-    wo_complete_minutes: number | null;
-    wo_count: number;
-}
-
-export interface AirportSystem {
-    id: number;
-    kind: 'agl' | 'bhs';
-    name: string;
-    state_tag_id: number;
-    fault_values: number[];
-    state_texts: Record<string, string>;
-    severity: string;
-    alarm_event_id?: number;
-    state?: number;
-    state_text?: string;
-    fault: boolean;
-}
-
-export interface AodbConnector {
-    id: number;
-    name: string;
-    kind: 'rest' | 'csv';
-    config: { url?: string; items_path?: string; interval_min?: number; delimiter?: string; format?: Record<string, unknown> };
-    mapping: Record<string, string>;
-    enabled: boolean;
-    has_secret: boolean;
-    last_run_at?: string;
-    last_status: string;
-}
-
-export interface ImportResult { records: number; created: number; updated: number; unchanged: number; errors: number; notes?: string[] }
-
-export const airportApi = {
-    settings: async (): Promise<AirportSettings> => (await api.get('/airport/settings')).data,
-    saveSettings: async (s: AirportSettings): Promise<AirportSettings> => (await api.put('/airport/settings', s)).data,
-    gates: async (): Promise<Gate[]> => (await api.get('/airport/gates')).data,
-    saveGate: async (g: Partial<Gate>): Promise<Gate> =>
-        g.id ? (await api.put(`/airport/gates/${g.id}`, g)).data : (await api.post('/airport/gates', g)).data,
-    deleteGate: async (id: number) => { await api.delete(`/airport/gates/${id}`); },
-    setMode: async (id: number, mode: 'auto' | 'on' | 'off', until?: string): Promise<Gate> =>
-        (await api.put(`/airport/gates/${id}/mode`, { mode, until })).data,
-    plan: async (id: number, from?: string, to?: string): Promise<GatePlan> => (await api.get(`/airport/gates/${id}/plan`, { params: { from, to } })).data,
-    flights: async (from?: string, to?: string): Promise<Flight[]> => (await api.get(`/airport/flights`, { params: { from, to } })).data,
-    setPassengers: async (id: number, passengers: number) => { await api.put(`/airport/flights/${id}/passengers`, { passengers }); },
-    connectors: async (): Promise<AodbConnector[]> => (await api.get('/airport/connectors')).data,
-    saveConnector: async (c: Partial<AodbConnector> & { secret?: string }): Promise<AodbConnector> =>
-        c.id ? (await api.put(`/airport/connectors/${c.id}`, c)).data : (await api.post('/airport/connectors', c)).data,
-    runConnector: async (id: number): Promise<ImportResult> => (await api.post(`/airport/connectors/${id}/run`, {})).data,
-    importCsv: async (id: number, file: File): Promise<ImportResult> => {
-        const fd = new FormData();
-        fd.append('file', file);
-        return (await api.post(`/airport/connectors/${id}/import`, fd)).data;
-    },
-    systems: async (): Promise<AirportSystem[]> => (await api.get('/airport/systems')).data,
-    chargeback: async (from?: string, to?: string): Promise<Chargeback> => (await api.get(`/airport/chargeback`, { params: { from, to } })).data,
-    savings: async (from?: string, to?: string): Promise<SavingsReport> => (await api.get(`/airport/savings`, { params: { from, to } })).data,
-    kpis: async (from?: string, to?: string): Promise<AirportKpis> => (await api.get(`/airport/kpis`, { params: { from, to } })).data,
-};
-
 // ── CMMS ────────────────────────────────────────────────────────────────
 
 export type WOStatus = 'open' | 'assigned' | 'in_progress' | 'on_hold' | 'completed' | 'closed' | 'cancelled';
@@ -383,7 +219,7 @@ export interface CmmsAsset {
     location: string;
     machine_id: number | null;
     equipment_id: number | null;
-    gate_id: number | null;
+    resource_id: number | null;
     manufacturer: string;
     model: string;
     serial: string;

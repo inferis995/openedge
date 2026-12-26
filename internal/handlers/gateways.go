@@ -78,6 +78,7 @@ type CreateGatewayRequest struct {
 	ConnectionConfig models.ConnectionConfig `json:"connection_config"` // Optional for MQTT
 	ScanRateMs       int                     `json:"scan_rate_ms"`
 	ZeroBased        *bool                   `json:"zero_based"` // Optional, default should be true
+	Enabled          *bool                   `json:"enabled"`    // Optional, default true: false stores it switched off
 	// EdgeAgentID gives the new gateway to one of the organization's boxes; 0
 	// or absent leaves it to the server. It was accepted only on update, so a
 	// gateway created with a box chosen in the form went to the server.
@@ -302,7 +303,7 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 	var agent sql.NullInt64
 	err = h.db.QueryRow(
 		`INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled, zero_based, edge_agent_id)
-		 VALUES ($1, $2, $3, $4, $5, TRUE, $6, $7)
+		 VALUES ($1, $2, $3, $4, $5, $8, $6, $7)
 		 RETURNING id, area_id, name, driver_type, connection_config, scan_rate_ms, enabled, zero_based, created_at, edge_agent_id, latitude, longitude`,
 		req.AreaID,
 		req.Name,
@@ -311,6 +312,7 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 		scanRateMs,
 		zeroBased,
 		agentArg,
+		req.Enabled == nil || *req.Enabled,
 	).Scan(&gateway.ID, &gateway.AreaID, &gateway.Name, &gateway.DriverType, &gateway.ConnectionConfig, &gateway.ScanRateMs, &gateway.Enabled, &gateway.ZeroBased, &gateway.CreatedAt, &agent, &gateway.Latitude, &gateway.Longitude)
 	gateway.EdgeAgentID = nullableInt(agent)
 

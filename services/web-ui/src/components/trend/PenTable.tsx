@@ -64,8 +64,8 @@ export function PenTable(p: PenTableProps) {
                     <TableHead className="text-right">{t('trendPage.col_max')}</TableHead>
                     {measuring && <TableHead className="text-right">A</TableHead>}
                     {measuring && <TableHead className="text-right">B</TableHead>}
-                    {both && <TableHead className="text-right">{t('trendPage.col_delta')}</TableHead>}
-                    {both && <TableHead className="text-right">{t('trendPage.col_slope')}</TableHead>}
+                    {both && <TableHead className="whitespace-nowrap text-right">{t('trendPage.col_delta')}</TableHead>}
+                    {both && <TableHead className="whitespace-nowrap text-right">{t('trendPage.col_slope')}</TableHead>}
                     {both && <TableHead className="whitespace-nowrap text-right"><abbr title={t('trendPage.col_between_long')} className="no-underline">{t('trendPage.col_between')}</abbr></TableHead>}
                     <TableHead className="hidden text-right xl:table-cell">{t('trendPage.col_scale')}</TableHead>
                     <TableHead className="w-28"><span className="sr-only">{t('common.actions')}</span></TableHead>
@@ -87,6 +87,8 @@ export function PenTable(p: PenTableProps) {
 }
 
 const figure = 'whitespace-nowrap py-1 text-right';
+/** With the figure in it: one that is missing is quieter. */
+const figureOf = (text: string, className?: string) => cn(figure, className, text === NONE && 'font-normal text-muted-foreground');
 
 function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: ChartPen; index: number; measuring: boolean; both: boolean }) {
     const { t } = useTranslation();
@@ -109,7 +111,7 @@ function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: Ch
                     <PenStroke color={colorOf(spec.theme, pen.slot)} slot={pen.slot} width={pen.width + 1} className={cn(pen.hidden && 'opacity-30')} />
                 </span>
             </TableCell>
-            <TableCell className="w-full max-w-0 py-1">
+            <TableCell className="w-full min-w-32 max-w-0 py-1">
                 <span className="flex min-w-0 items-baseline gap-3">
                     <button type="button" aria-pressed={spec.highlighted === pen.id} title={t('trendPage.highlight', { name: pen.label })}
                         onClick={() => p.onHighlight(spec.highlighted === pen.id ? null : pen.id)}
@@ -118,9 +120,9 @@ function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: Ch
                 </span>
             </TableCell>
             <TableCell className={cn(figure, 'min-w-28 font-semibold')}><LiveValue pen={pen} stage={p.stage} spec={spec} /></TableCell>
-            <TableCell className={figure}><Pair a={f.window.min} b={f.other?.min} /></TableCell>
-            <TableCell className={figure}><Pair a={f.window.average} b={f.other?.average} /></TableCell>
-            <TableCell className={figure}><Pair a={f.window.max} b={f.other?.max} /></TableCell>
+            <TableCell className={figureOf(f.window.min)}><Pair a={f.window.min} b={f.other?.min} /></TableCell>
+            <TableCell className={figureOf(f.window.average)}><Pair a={f.window.average} b={f.other?.average} /></TableCell>
+            <TableCell className={figureOf(f.window.max)}><Pair a={f.window.max} b={f.other?.max} /></TableCell>
             {measuring && <MeasureCells pen={pen} both={both} {...p} />}
             <TableCell className="hidden whitespace-nowrap py-1 text-right text-muted-foreground xl:table-cell"><LiveScale pen={pen} stage={p.stage} scales={p.scales} lang={spec.lang} /></TableCell>
             <TableCell className="py-1">
@@ -149,11 +151,11 @@ function MeasureCells({ pen, both, ...p }: PenTableProps & { pen: ChartPen; both
     const m = measured(p, pen);
     return (
         <>
-            <TableCell className={figure}>{m.a}</TableCell>
-            <TableCell className={figure}>{m.b}</TableCell>
-            {both && <TableCell className={cn(figure, 'font-semibold')}>{m.delta}</TableCell>}
-            {both && <TableCell className={figure}>{m.slope === NONE ? NONE : <>{m.slope}<span className="text-muted-foreground"> {pen.tag.unit}/h</span></>}</TableCell>}
-            {both && <TableCell className={figure}>{m.average}</TableCell>}
+            <TableCell className={figureOf(m.a)}>{m.a}</TableCell>
+            <TableCell className={figureOf(m.b)}>{m.b}</TableCell>
+            {both && <TableCell className={figureOf(m.delta, 'font-semibold')}>{m.delta}</TableCell>}
+            {both && <TableCell className={figureOf(m.slope)}>{m.slope === NONE ? NONE : <>{m.slope}<span className="text-muted-foreground"> {pen.tag.unit}/h</span></>}</TableCell>}
+            {both && <TableCell className={figureOf(m.average)}>{m.average}</TableCell>}
         </>
     );
 }

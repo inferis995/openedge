@@ -75,7 +75,7 @@ describe('the history page', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Scegli i tag' }));
         const dialog = await screen.findByRole('dialog');
         await within(dialog).findByText('forno');
-        expect(within(dialog).getByText('storico spento')).toBeTruthy();
+        expect(within(dialog).getByText('non salvato')).toBeTruthy();
         fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: 'plc1 forn' } });
         await waitFor(() => expect(within(dialog).queryByText('pompa')).toBeNull());
         fireEvent.click(within(dialog).getByRole('checkbox'));
@@ -124,20 +124,20 @@ describe('the history page', () => {
             { ...e, timestamp: at, status: 'offline' }, { ...e, timestamp: at + 125e3, status: 'online' }, { ...e, timestamp: at + 130e3, status: 'online' },
         ]);
         open('/history?tab=connections&from=2026-12-24T08:00:00Z&to=2026-12-24T10:02:05Z');
-        const lost = (await screen.findByText('scollegato')).closest('tr') as HTMLElement;
+        const lost = (await screen.findByText('Non connesso')).closest('tr') as HTMLElement;
         expect(within(lost).getByText('2 min 5 s')).toBeTruthy();
         expect(lost.textContent).toContain('24/12/2026 10:00:00');
-        const back = screen.getByText('collegato').closest('tr') as HTMLElement;
+        const back = screen.getByText('Connesso').closest('tr') as HTMLElement;
         expect(within(back).getByText('almeno 1 h')).toBeTruthy();
         expect(screen.getAllByRole('row')).toHaveLength(3);
 
-        fireEvent.click(screen.getByRole('button', { name: /Solo quando si è scollegato/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Solo quando si è disconnesso/ }));
         expect(screen.getAllByRole('row')).toHaveLength(2);
         fireEvent.click(screen.getByRole('button', { name: 'Scarica CSV' }));
         const [file, name] = vi.mocked(saveBlob).mock.calls[0];
-        expect(name).toMatch(/^collegamenti-\d{4}-\d\d-\d\d\.csv$/);
+        expect(name).toMatch(/^connessioni-\d{4}-\d\d-\d\d\.csv$/);
         expect(await textOf(file)).toBe(
-            '"Quando (Europe/Rome)";"Gateway";"Stato";"Durata"\r\n"24/12/2026 10:00:00";"plc1";"scollegato";"2 min 5 s"\r\n');
+            '"Quando (Europe/Rome)";"Gateway";"Stato";"Durata"\r\n"24/12/2026 10:00:00";"plc1";"Non connesso";"2 min 5 s"\r\n');
     });
 
     it('lists what the users did, for who may see it', async () => {
@@ -147,7 +147,7 @@ describe('the history page', () => {
         open('/history?tab=users&range=24h');
         const row = (await screen.findByText('anna')).closest('tr') as HTMLElement;
         expect(within(row).getByText('Accesso')).toBeTruthy();
-        expect(within(row).getByText('non riuscito')).toBeTruthy();
+        expect(within(row).getByText('Non riuscito')).toBeTruthy();
         fireEvent.change(screen.getByRole('combobox', { name: 'Azione' }), { target: { value: 'logout' } });
         await waitFor(() => expect(vi.mocked(auditApi.getLogs).mock.lastCall?.[0]).toMatchObject({ action: 'logout', limit: 500 }));
     });

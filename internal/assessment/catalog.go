@@ -620,13 +620,13 @@ func ValidateCustom(f *Framework, q *Question) error {
 		}
 	}
 	if q.Guidance.It == "" {
-		q.Guidance = Text{It: "—", En: "—"}
+		q.Guidance = Text{It: "–", En: "–"}
 	}
 	if q.Evidence.It == "" {
-		q.Evidence = Text{It: "—", En: "—"}
+		q.Evidence = Text{It: "–", En: "–"}
 	}
 	if q.Remediation.It == "" {
-		q.Remediation = Text{It: "—", En: "—"}
+		q.Remediation = Text{It: "–", En: "–"}
 	}
 	if f.ZoneScoped && q.SL == 0 {
 		q.SL = 1

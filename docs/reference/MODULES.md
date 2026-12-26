@@ -58,6 +58,7 @@ della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 | | `building_automation` | | `/api/automation` | `/automation`, `/automation/scenes`, `/automation/calendars`, `/automation/log` ([AUTOMATION.md](../modules/AUTOMATION.md)) |
 | | `engineering` | `equipment` | `/api/engineering`, `/api/haystack` | `/engineering` ([ENGINEERING.md](../modules/ENGINEERING.md)) |
 | | `occupancy` | | `/api/occupancy` | `/occupancy`, `/occupancy/analytics` ([OCCUPANCY.md](../modules/OCCUPANCY.md)) |
+| | `resources` | | `/api/resources` | `/resources`, `/resources/bookings`, `/resources/charges` ([RESOURCES.md](../modules/RESOURCES.md)) |
 | | `special_systems` | | `/api/special-systems` | `/special-systems`, `/special-systems/config` ([SPECIAL_SYSTEMS.md](../modules/SPECIAL_SYSTEMS.md)) |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Utility (`utility`, [UTILITY.md](../modules/UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
@@ -69,7 +70,6 @@ della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](../modules/MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](../modules/MES.md)) |
 | | `quality_nc` | | `/api/nc`, `/api/capa` | `/quality/nc`, `/quality/capa`, `/quality/dashboard`, `/settings/modules/quality` ([QUALITY_NC.md](../modules/QUALITY_NC.md)) |
-| Aeroporti (`airport`) | `airport` | | `/api/airport` | `/airport`, `/airport/gates`, `/airport/chargeback` ([AIRPORT.md](../modules/AIRPORT.md)) |
 | Compliance (`compliance`, [COMPLIANCE.md](../modules/COMPLIANCE.md)) | `data_integrity` | | `/api/compliance/audit`, `/api/compliance/retention`, `/api/compliance/integrity`, `/api/compliance/validation-pack` | `/compliance/audit`, `/settings/modules/retention`, `/compliance/validation` |
 | | `esignature` | `data_integrity` | `/api/compliance/signatures`, `/api/compliance/signature-actions`, `/api/compliance/account-policy`, `/api/compliance/access-reviews` | `/compliance/signatures`, la finestra di firma di ogni azione firmata |
 | | `haccp` | | `/api/haccp` | `/haccp`, `/haccp/reading` |
@@ -129,7 +129,7 @@ Una sola collocazione per pagina, in base a cosa serve:
 - **Configurazione**, cioè ciò che un amministratore o un integratore imposta
   una volta e poi lascia stare, sta in Impostazioni › Moduli: tariffe e
   fattori energetici (`/settings/modules/energy`), conservazione dei dati
-  (`/settings/modules/retention`), i profili OEE
+  (`/settings/modules/retention`), le linee OEE
   (`/settings/modules/oee-profiles`: come si calcola l'OEE di ogni macchina)
   e i campi personalizzati dei record di ogni modulo
   (`/settings/modules/custom-fields`, core: i campi dei record di un modulo
@@ -164,27 +164,26 @@ così segnalibri e link nelle e-mail continuano a funzionare.
   distretto di un'organizzazione senza `water` non ha la portata notturna
   calcolata e non genera allarmi di perdita, la transizione di una regola FDD
   non apre alcun guasto e il rilevatore che impara e i riepiloghi `…/_faults`
-  saltano l'organizzazione, i gate dell'aeroporto non vengono comandati, i
-  suoi connettori AODB non vengono interrogati e i suoi stati AGL/BHS non
-  generano allarmi, i piani CMMS non creano ordini di lavoro, nessuna non
-  conformità si apre da sola e nessun promemoria di NC o CAPA viene inviato
-  senza `quality_nc`, nessuna timbratura viene chiusa a fine turno e nessun
-  consuntivo ERP porta manodopera senza `labor`, la catena di audit di
-  un'organizzazione senza `data_integrity` non viene verificata né ancorata e
-  le sue politiche di conservazione e prove di integrità non girano, nessuna
-  revisione degli accessi viene aperta senza `esignature`, nessun punto di
-  controllo viene monitorato senza `haccp`, un sensore silenzioso di
-  un'organizzazione senza `ot_ids` non genera nulla e i batch dei suoi sensori
-  vengono rifiutati (403 `module_disabled`); i moduli di assessment e di
-  rischio non hanno job (le loro route e le sezioni del rapporto rispondono
-  che sono disattivati); nessun avviso di scadenza NIS2 viene inviato senza
-  `nis2_incidents`, né delle scadenze dei registri senza `nis2_registers`; le
-  destinazioni SIEM di un'organizzazione non accodano
-  nulla senza `siem_export` (le destinazioni di piattaforma
-  dell'amministratore globale continuano a riceverne gli eventi). I job del
-  core girano sempre. L'audit trail stesso è concatenato dal database
-  qualunque siano i moduli: disattivare `data_integrity` nasconde la
-  verifica, non la catena.
+  saltano l'organizzazione, le risorse prenotate non vengono comandate e i
+  connettori delle prenotazioni non vengono letti, i piani CMMS non creano
+  ordini di lavoro, nessuna non conformità si apre da sola e nessun promemoria
+  di NC o CAPA viene inviato senza `quality_nc`, nessuna timbratura viene
+  chiusa a fine turno e nessun consuntivo ERP porta manodopera senza `labor`,
+  la catena di audit di un'organizzazione senza `data_integrity` non viene
+  verificata né ancorata e le sue politiche di conservazione e prove di
+  integrità non girano, nessuna revisione degli accessi viene aperta senza
+  `esignature`, nessun punto di controllo viene monitorato senza `haccp`, un
+  sensore silenzioso di un'organizzazione senza `ot_ids` non genera nulla e i
+  batch dei suoi sensori vengono rifiutati (403 `module_disabled`); i moduli di
+  assessment e di rischio non hanno job (le loro route e le sezioni del
+  rapporto rispondono che sono disattivati); nessun avviso di scadenza NIS2
+  viene inviato senza `nis2_incidents`, né delle scadenze dei registri senza
+  `nis2_registers`; le destinazioni SIEM di
+  un'organizzazione non accodano nulla senza `siem_export` (le destinazioni di
+  piattaforma dell'amministratore globale continuano a riceverne gli eventi). I
+  job del core girano sempre. L'audit trail stesso è concatenato dal database
+  qualunque siano i moduli: disattivare `data_integrity` nasconde la verifica,
+  non la catena.
 - **Dashboard**: i blocchi OEE, turno, manutenzione e KPI personalizzati sono
   omessi per un'organizzazione senza quei moduli.
 - **Web UI**: le pagine del modulo escono dal menu, dall'area impostazioni,

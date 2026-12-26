@@ -1,3 +1,4 @@
+import { formatLocale } from '@/lib/historyFormat';
 import { fromWall, toWall, type Wall } from './trendPeriod';
 import { formatClock, formatTick, isRepeatedHour, zoneOf } from './trendFormat';
 
@@ -106,7 +107,7 @@ const names = new Map<string, Intl.DateTimeFormat>();
 function name(t: number, tz: string, lang: string, o: Intl.DateTimeFormatOptions): string {
     const key = `${lang}|${tz}|${Object.entries(o).join()}`;
     let f = names.get(key);
-    if (!f) names.set(key, f = new Intl.DateTimeFormat(lang, { timeZone: tz, ...o }));
+    if (!f) names.set(key, f = new Intl.DateTimeFormat(formatLocale(lang), { timeZone: tz, ...o }));
     return f.format(t);
 }
 

@@ -4,15 +4,14 @@ import { toast } from 'sonner';
 import { systemApi, GlobalSettings } from '@/api/system';
 import { Input } from '@/components/ui/input';
 import { SettingsCard } from '@/components/settings/SettingsCard';
-import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
+import { SaveBar } from '@/components/settings/SettingsForm';
+import { Field } from '@/components/ui/field';
 import { showApiError } from '@/lib/api-error-handler';
 import { useTranslation } from 'react-i18next';
 
-// Definizione dichiarativa dei target — accoppia la chiave del setting
-// alla label umana mostrata + alla direzione (≤ N o ≥ N). Aggiungere
-// nuovi target = aggiungere una riga qui.
-const TARGETS: { key: keyof GlobalSettings; label: string; direction: 'le' | 'ge'; unit?: string }[] = [
-    { key: 'kpi_target_alarms_per_day' as keyof GlobalSettings,  label: 'kpiTargets.alarms_per_day', direction: 'le', unit: 'kpiTargets.per_day_unit' },
+// 'le': on target up to that value; 'ge': from that value up.
+const TARGETS: { key: keyof GlobalSettings; label: string; direction: 'le' | 'ge' }[] = [
+    { key: 'kpi_target_alarms_per_day' as keyof GlobalSettings,  label: 'kpiTargets.alarms_per_day', direction: 'le' },
     { key: 'kpi_target_open_critical' as keyof GlobalSettings,   label: 'kpiTargets.open_critical', direction: 'le' },
     { key: 'kpi_target_bad_quality' as keyof GlobalSettings,  label: 'kpiTargets.bad_quality', direction: 'le' },
     { key: 'kpi_target_writes_24h_min' as keyof GlobalSettings,  label: 'kpiTargets.writes_min', direction: 'ge' },
@@ -75,26 +74,25 @@ const KPITargets = ({ initial, onSaved }: Props) => {
         <SettingsCard title={tr('kpiTargets.title')} description={tr('kpiTargets.desc')}
             footer={<SaveBar className="w-full" dirty={dirty} valid={valid} saving={saving}
                 onSave={() => void handleSave()} onReset={() => setValues(valuesOf(initial))} />}>
-            <div className="divide-y">
-                {TARGETS.map((t) => {
-                    const id = t.key as string;
-                    return (
-                        <SettingsField key={id} id={id} label={tr(t.label)}
-                            help={t.direction === 'le' ? tr('settingsUx.kpi.help_max') : tr('settingsUx.kpi.help_min')}>
-                            <div className="flex items-center gap-2">
-                                <span className="w-5 text-right font-mono text-sm text-muted-foreground" aria-hidden>
-                                    {t.direction === 'le' ? '≤' : '≥'}
-                                </span>
-                                <Input id={id} type="number" min={0} step="0.1" className="max-w-[10rem]"
-                                    value={values[id] ?? ''} aria-invalid={!!errors[id]}
-                                    onChange={(e) => setValues((cur) => ({ ...cur, [id]: e.target.value }))}
-                                    placeholder={tr('kpiTargets.ph')} />
-                                {t.unit && <span className="text-sm text-muted-foreground">{tr(t.unit)}</span>}
-                            </div>
-                            {errors[id] && <p className="mt-1 text-xs text-destructive" role="alert">{errors[id]}</p>}
-                        </SettingsField>
-                    );
-                })}
+            <div className="space-y-6">
+                {(['le', 'ge'] as const).map((direction) => (
+                    <fieldset key={direction} className="space-y-3">
+                        <legend className="text-sm font-semibold">{direction === 'le' ? tr('settingsUx.kpi.group_max') : tr('settingsUx.kpi.group_min')}</legend>
+                        <div className="grid gap-4 sm:grid-cols-3">
+                            {TARGETS.filter((t) => t.direction === direction).map((t) => {
+                                const id = t.key as string;
+                                return (
+                                    <Field key={id} htmlFor={id} label={tr(t.label)} error={errors[id]}>
+                                        <Input id={id} type="number" min={0} step="0.1" className="max-w-40"
+                                            value={values[id] ?? ''} aria-invalid={!!errors[id]}
+                                            onChange={(e) => setValues((cur) => ({ ...cur, [id]: e.target.value }))}
+                                            placeholder={tr('kpiTargets.ph')} />
+                                    </Field>
+                                );
+                            })}
+                        </div>
+                    </fieldset>
+                ))}
             </div>
         </SettingsCard>
     );

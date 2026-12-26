@@ -21,7 +21,12 @@ export interface MoreAction {
  * a menu next to the two that stay in sight. A header with six buttons hides
  * the one that matters, and on a phone fills the first screen.
  */
-export function MoreActions({ actions, label }: { actions: (MoreAction | false | null | undefined)[]; label?: string }) {
+export function MoreActions({ actions, label, size = 'md' }: {
+    actions: (MoreAction | false | null | undefined)[];
+    label?: string;
+    /** 'sm' beside small buttons. */
+    size?: 'md' | 'sm';
+}) {
     const { t } = useTranslation();
     const list = actions.filter((a): a is MoreAction => !!a);
     if (list.length === 0) return null;
@@ -29,7 +34,7 @@ export function MoreActions({ actions, label }: { actions: (MoreAction | false |
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" aria-label={name} title={name}>
+                <Button variant="outline" size="icon" aria-label={name} title={name} data-slot="more-actions" className={size === 'sm' ? 'size-8' : undefined}>
                     <MoreHorizontal className="size-4" aria-hidden />
                 </Button>
             </DropdownMenuTrigger>

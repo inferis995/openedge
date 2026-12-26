@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { HistoryFunction, HistorySeries } from '@/api/history';
-import { Copy, Loader2 } from '@/components/icons';
+import { Loader2 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -11,6 +11,7 @@ import { toTabs } from '@/lib/historyAnalysis';
 import { historyError } from '@/lib/historyErrors';
 import { formatDay, formatFunction, formatInstant, formatNumber, integralUnit, MISSING } from '@/lib/historyFormat';
 import { cn } from '@/lib/utils';
+import { BOX_LOADING } from './box';
 import { Pager } from './Pager';
 import { PenName } from './PenName';
 import { ReadingsFrame } from './ReadingsFrame';
@@ -44,7 +45,7 @@ export function IntervalValues({ pens, period, tz, order, interval, functions, o
     const [at, setAt] = useState({ of: '', page: 0 });
     const { data, error } = q;
     if (error) return <ErrorState title={t('historyTools.readings.values_failed')} error={historyError(error, t)} onRetry={() => void q.refetch()} />;
-    if (!data) return <PageSkeleton rows={8} />;
+    if (!data) return <PageSkeleton rows={8} className={BOX_LOADING} />;
 
     const tags = data.series;
     // Until the answer to the new question comes, the columns are those of the one before.
@@ -76,7 +77,7 @@ export function IntervalValues({ pens, period, tz, order, interval, functions, o
     };
 
     return (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 in-data-panel:flex in-data-panel:min-h-0 in-data-panel:flex-1 in-data-panel:flex-col">
             <ReadingsFrame busy={q.isPlaceholderData} wide={tags.length * shown.length > 1}>
                 <TableHeader>
                     {/* The names of the tags have a line of their own only over more than one calculation each. */}
@@ -124,7 +125,7 @@ export function IntervalValues({ pens, period, tz, order, interval, functions, o
                         })} />
                 </div>
                 {q.isFetching && <Loader2 size={16} className="animate-spin text-muted-foreground" aria-label={t('common.loading')} />}
-                <Button type="button" variant="outline" size="sm" className="max-sm:hidden" onClick={() => void copy()}><Copy size={16} aria-hidden /> {t('historyTools.analysis.copy')}</Button>
+                <Button type="button" variant="outline" size="sm" className="max-sm:hidden" onClick={() => void copy()}>{t('historyTools.analysis.copy')}</Button>
             </div>
         </div>
     );

@@ -21,9 +21,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
-	"github.com/ralph/industrial-edge-middleware/internal/airport"
 	"github.com/ralph/industrial-edge-middleware/internal/batch"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/resources"
 	"github.com/ralph/industrial-edge-middleware/internal/sequences"
 )
 
@@ -165,7 +165,7 @@ var stopRequests = []struct {
 	// The end of what somebody forced by hand.
 	{method: http.MethodDelete, path: "/api/automation/schedules/*/override"},
 	{method: http.MethodPost, path: "/api/automation/scenes/*/deactivate"},
-	{http.MethodPut, "/api/airport/gates/*/mode", "mode", []string{airport.ModeOff, airport.ModeAuto}},
+	{http.MethodPut, "/api/resources/*/mode", "mode", []string{resources.ModeOff, resources.ModeAuto}},
 }
 
 // stopsThePlant reports whether a request is one of stopRequests. A record of it

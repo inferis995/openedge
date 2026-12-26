@@ -310,7 +310,7 @@ func TestPowerWithAHole(t *testing.T) {
 
 	// Nothing known at all is not a zero.
 	st = b.statement("2026-12-10", "2026-12-11")
-	if m := st.Meters[0]; m.Method != ConsMissing || !strings.Contains(text(st, "en"), "DATA MISSING") || !strings.Contains(text(st, "en"), " — | kWh") {
+	if m := st.Meters[0]; m.Method != ConsMissing || !strings.Contains(text(st, "en"), "DATA MISSING") || !strings.Contains(text(st, "en"), " – | kWh") {
 		t.Errorf("%+v\n%s", m, text(st, "en"))
 	}
 }

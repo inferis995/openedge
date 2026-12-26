@@ -2,7 +2,7 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **337 tool**, uno per operazione, che per default l'agente
+agire su di essi. **348 tool**, uno per operazione, che per default l'agente
 raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, storico
 (letture, medie e statistiche pesate nel tempo, file, note, impostazioni di
 salvataggio) e viste salvate del trend, allarmi
@@ -16,8 +16,8 @@ tag), wireless M-Bus (contatori, chiavi, importazione), IEC 104 e DNP3
 (interrogazione, punti, importazione), il pacchetto Utility (siti remoti,
 distretti idrici e portata notturna, prestazioni fotovoltaiche, SunSpec),
 diagnostica guasti HVAC, programmi orari e scenari (valore in vigore,
-forzature, attivazione, calendari, registro), l'aeroporto (voli, climatizzazione dei gate, addebito
-PCA e 400 Hz, KPI), ordini di lavoro e KPI di manutenzione, OEE e perdite,
+forzature, attivazione, calendari, registro), le risorse prenotate (prenotazioni,
+stato e piano di ogni risorsa, forzatura a mano, servizi addebitati, risparmio, KPI), ordini di lavoro e KPI di manutenzione, OEE e perdite,
 ordini di produzione, piani di produzione (calcolo, lettura, spostamento,
 pubblicazione, stato live), fermi, SPC e tracciabilità dei lotti, non
 conformità e CAPA, assessment di sicurezza OT (NIS2, IEC 62443: framework,
@@ -36,7 +36,8 @@ baseline) e la valutazione del rischio OT (rischi per zona e condotto,
 minacce, mappa di calore e SL-T suggerito, azioni di trattamento; il server
 MCP non accetta mai un rischio), i tempi di lavoro degli operatori, i batch
 ISA-88 (ricette master e loro versioni, batch, comandi, conferme di fase,
-materiali, deviazioni, il batch record), previsioni e macchine, turni e
+materiali, deviazioni, il batch record), previsioni e macchine, le domande
+sulle settimane avanti e cosa è in arrivo, turni e
 manutenzione, report programmati, energia (contatori e bilancio, EnPI e
 baseline, previsione dei picchi, CO₂, tariffe), il pacchetto Compliance
 (verifica della catena di audit, audit trail, firme e azioni che ne
@@ -75,7 +76,7 @@ Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
 | Modalità | Tool offerti | Peso di `tools/list` |
 |---|---|---|
 | `code` (predefinita) | `search` ed `execute` | circa 2,6 KB, 650 token |
-| `tools` | un tool per operazione, 337 tool | circa 220 KB, 55.000 token |
+| `tools` | un tool per operazione, 348 tool | circa 220 KB, 55.000 token |
 | `all` | entrambi | la somma |
 
 **Code mode** segue l'approccio descritto da
@@ -146,7 +147,7 @@ bene gli script): `openedge mcp --mode tools`.
 | `analyze_history` | statistiche del periodo, tempo in ogni stato e oltre le soglie, correlazioni |
 | `export_history` | un CSV piccolo come testo, o il comando e l'indirizzo per scaricare quello grande |
 | `get_history_range` | prima e ultima lettura di ogni tag |
-| `list_history_events` | collegamenti e scollegamenti dei gateway |
+| `list_history_events` | connessioni e disconnessioni dei gateway |
 | `get_storage_settings`, `set_storage_settings` | come viene salvato ogni tag e quante letture fa al giorno; la modifica richiede un amministratore |
 | `set_history_max_interval` | ogni quanto si salva un valore che non cambia, per tutta l'installazione; richiede un amministratore globale |
 | `list_trend_notes`, `save_trend_note`, `delete_trend_note` | note sul trend |

@@ -36,8 +36,8 @@ In uno script o in CI le variabili `OPENEDGE_URL`, `OPENEDGE_TOKEN`,
 | Backup | `system backups` · `system backup-now` (il ripristino resta a una persona: [BACKUP.md](../deploy/BACKUP.md)) |
 | Impostazioni | `settings history-retention` · `settings history-max-interval` · `settings retain` · `settings publish-mode` · `settings write-max-age` · `users` · `modules` · `maintenance` · `shifts` |
 | Report e analisi | `reports` · `aiops summary` · `aiops anomalies` · `aiops digest` · `forecast` · `oee-profiles` · `oee recompute` |
-| MES e qualità | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes trace` · `mes erp` · `batch` · `articles` · `labor` · `shift-log` · `nc` · `capa` · `cmms` |
-| Energia, edifici, utility | `energy` · `tenants` · `fdd` · `occupancy` · `special-systems` · `utility` · `airport` |
+| MES e qualità | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes lots` · `mes trace` · `mes erp` · `batch` · `articles` · `labor` · `shift-log` · `nc` · `capa` · `cmms` |
+| Energia, edifici, utility | `energy` · `tenants` · `fdd` · `occupancy` · `special-systems` · `utility` · `resources` |
 | Compliance e sicurezza OT | `compliance` · `assessment` · `ot` · `incidents` · `nis2` · `siem` |
 | Collegamenti | `forwards` · `protocol-servers` |
 | Il resto | `api GET /api/…`: qualsiasi endpoint con le stesse credenziali · `mcp`: vedere sotto · `completion` |

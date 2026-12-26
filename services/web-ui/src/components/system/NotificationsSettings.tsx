@@ -1,18 +1,20 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Mail, MessageCircle, Send, AlertTriangle } from '@/components/icons';
+import { Trans, useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { systemApi, NotificationSettings as NS, NotificationTestResult } from '@/api/system';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { AlertCircle, CheckCircle2, Loader2, Mail, Send, Siren } from '@/components/icons';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
-import { showApiError } from '@/lib/api-error-handler';
-import { Trans, useTranslation } from 'react-i18next';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, PasswordInput } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
+import { showApiError } from '@/lib/api-error-handler';
+import { cn } from '@/lib/utils';
 
 // One panel per channel + one for the shared filters. The component
 // owns its own state and save/test logic so SystemPage doesn't grow
@@ -26,37 +28,6 @@ const SEVERITIES = [
 ];
 
 const isTrue = (v: string | undefined): boolean => v === 'true';
-
-// SecretInput renders a password-style field with a show/hide toggle and
-// a clear "stored — leave blank to keep" placeholder so the operator
-// knows their existing credential is still in the DB.
-const SecretInput = ({
-    id, value, onChange, placeholder, autoComplete,
-}: { id: string; value: string; onChange: (v: string) => void; placeholder?: string; autoComplete?: string }) => {
-    const { t } = useTranslation();
-    const [visible, setVisible] = useState(false);
-    return (
-        <div className="relative">
-            <Input
-                id={id}
-                type={visible ? 'text' : 'password'}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                placeholder={placeholder ?? t('notificationsSettings.secret_ph')}
-                autoComplete={autoComplete ?? 'new-password'}
-                className="pr-10"
-            />
-            <button
-                type="button"
-                onClick={() => setVisible((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                aria-label={visible ? t('notificationsSettings.hide') : t('notificationsSettings.show')}
-            >
-                {visible ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-        </div>
-    );
-};
 
 interface Props {
     /** Initial values loaded by the parent (typically from getSettings).
@@ -259,24 +230,94 @@ const NotificationsSettings = ({ initial, onSaved }: Props) => {
     // ── Render ──────────────────────────────────────────────────────────
     const anyChannel = emailEnabled || tgEnabled || slackEnabled || teamsEnabled || pdEnabled;
     const errorFor = (errs: string[], text: string) => (errs.includes(text) ? text : undefined);
+    // A stored secret never comes back from the server: the field is empty either way.
+    const keep = t('notificationsSettings.secret_hint');
     return (
         <div className="space-y-6">
-            <SettingsCard title={t('notificationsSettings.rules')} description={t('notificationsSettings.desc')}>
+            <SettingsCard title={t('settingsUx.notif.channels_title')} description={t('settingsUx.notif.channels_desc')}>
+                <div className="divide-y">
+                    <Channel icon={<Mail className="text-muted-foreground" />} title={t('notificationsSettings.email')} enabled={emailEnabled} onToggle={setEmailEnabled}>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <Field htmlFor="em-host" label={t('notificationsSettings.smtp_host')} error={errorFor(emailErrors, t('notificationsSettings.err_host'))}>
+                                <Input id="em-host" value={emailHost} onChange={(e) => setEmailHost(e.target.value)} placeholder="smtp.gmail.com" />
+                            </Field>
+                            <Field htmlFor="em-port" label={t('notificationsSettings.port')} error={errorFor(emailErrors, t('notificationsSettings.err_port'))}>
+                                <Input id="em-port" type="number" className="max-w-32" value={emailPort} onChange={(e) => setEmailPort(e.target.value)} placeholder="587" />
+                            </Field>
+                            <Field htmlFor="em-user" label={t('notificationsSettings.username')}>
+                                <Input id="em-user" value={emailUser} onChange={(e) => setEmailUser(e.target.value)}
+                                    placeholder={t('notificationsSettings.email_ph')} autoComplete="username" />
+                            </Field>
+                            <Field htmlFor="em-pass" label={t('notificationsSettings.password')}
+                                hint={<>{keep} <Trans i18nKey="notificationsSettings.gmail_hint"
+                                    components={{ ext: <ExternalLink href="https://myaccount.google.com/apppasswords" /> }} /></>}>
+                                <PasswordInput id="em-pass" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} autoComplete="new-password" />
+                            </Field>
+                            <Field htmlFor="em-from" label={t('notificationsSettings.from')} error={errorFor(emailErrors, t('notificationsSettings.err_from'))}>
+                                <Input id="em-from" value={emailFrom} onChange={(e) => setEmailFrom(e.target.value)} placeholder={t('notificationsSettings.email_ph')} />
+                            </Field>
+                            <Field htmlFor="em-to" label={t('notificationsSettings.to')} hint={t('notificationsSettings.to_hint')} error={errorFor(emailErrors, t('notificationsSettings.err_to'))}>
+                                <Input id="em-to" value={emailTo} onChange={(e) => setEmailTo(e.target.value)} placeholder={t('notificationsSettings.to_ph')} />
+                            </Field>
+                            <div className="flex items-start gap-3 md:col-span-2">
+                                <Switch id="em-tls" checked={emailUseTLS} onCheckedChange={setEmailUseTLS} />
+                                <div className="space-y-0.5">
+                                    <Label htmlFor="em-tls">{t('notificationsSettings.tls')}</Label>
+                                    <p className="text-xs text-muted-foreground">{t('notificationsSettings.tls_hint')}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </Channel>
+
+                    <Channel icon={<TelegramLogo />} title="Telegram" enabled={tgEnabled} onToggle={setTgEnabled}
+                        setup={<Trans
+                            i18nKey="notificationsSettings.tg_setup"
+                            values={{ url: 'https://api.telegram.org/bot<TOKEN>/getUpdates' }}
+                            components={{ code: <code className="font-mono text-xs text-foreground [overflow-wrap:anywhere]" />, ext: <ExternalLink href="https://t.me/BotFather" /> }}
+                        />}>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <Field htmlFor="tg-token" label={t('notificationsSettings.bot_token')} hint={keep}>
+                                <PasswordInput id="tg-token" value={tgToken} onChange={(e) => setTgToken(e.target.value)} autoComplete="new-password" />
+                            </Field>
+                            <Field htmlFor="tg-chat" label={t('notificationsSettings.chat_id')} error={tgErrors[0]}>
+                                <Input id="tg-chat" value={tgChatID} onChange={(e) => setTgChatID(e.target.value)} placeholder={t('notificationsSettings.chat_ph')} />
+                            </Field>
+                        </div>
+                    </Channel>
+
+                    <Channel icon={<SlackLogo />} title="Slack" enabled={slackEnabled} onToggle={setSlackEnabled} setup={t('notificationsSettings.slack_setup')}>
+                        <Field htmlFor="slack-url" label={t('notificationsSettings.webhook_url')} error={slackErrors[0]}>
+                            <Input id="slack-url" value={slackWebhookUrl} onChange={(e) => setSlackWebhookUrl(e.target.value)}
+                                placeholder="https://hooks.slack.com/services/T.../B.../..." />
+                        </Field>
+                    </Channel>
+
+                    <Channel icon={<TeamsLogo />} title="Microsoft Teams" enabled={teamsEnabled} onToggle={setTeamsEnabled} setup={t('notificationsSettings.teams_setup')}>
+                        <Field htmlFor="teams-url" label={t('notificationsSettings.webhook_url')} error={teamsErrors[0]}>
+                            <Input id="teams-url" value={teamsWebhookUrl} onChange={(e) => setTeamsWebhookUrl(e.target.value)}
+                                placeholder="https://yourorg.webhook.office.com/webhookb2/..." />
+                        </Field>
+                    </Channel>
+
+                    <Channel icon={<Siren className="text-muted-foreground" />} title="PagerDuty" enabled={pdEnabled} onToggle={setPdEnabled} setup={t('notificationsSettings.pd_setup')}>
+                        <Field htmlFor="pd-key" label={t('notificationsSettings.pd_key')} hint={keep}>
+                            <PasswordInput id="pd-key" value={pdRoutingKey} onChange={(e) => setPdRoutingKey(e.target.value)} autoComplete="new-password" />
+                        </Field>
+                    </Channel>
+                </div>
+            </SettingsCard>
+
+            <SettingsCard title={t('notificationsSettings.rules')} description={t('settingsUx.notif.rules_desc')}>
                 <div className="divide-y">
                     <SettingsField id="ns-severity" label={t('notificationsSettings.min_severity')} help={t('notificationsSettings.min_severity_hint')}>
-                        <NativeSelect
-                            id="ns-severity"
-                            value={minSeverity}
-                            onChange={(e) => setMinSeverity(e.target.value)}
-                            className="w-full max-w-xs"
-                        >
+                        <NativeSelect id="ns-severity" value={minSeverity} onChange={(e) => setMinSeverity(e.target.value)} className="w-full max-w-xs">
                             {SEVERITIES.map((s) => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
                         </NativeSelect>
                     </SettingsField>
                     <SettingsField id="ns-rate" label={t('notificationsSettings.rate')} help={t('notificationsSettings.rate_hint')}>
-                        <Input id="ns-rate" type="number" min={1} max={1000} className="max-w-[10rem]"
+                        <Input id="ns-rate" type="number" min={1} max={1000} className="max-w-32"
                             value={rateLimit} onChange={(e) => setRateLimit(e.target.value)} aria-invalid={!!rateError} />
-                        <FieldError>{rateError}</FieldError>
+                        {rateError && <p role="alert" className="mt-1.5 text-xs font-medium text-status-critical">{rateError}</p>}
                     </SettingsField>
                     <SettingsField id="ns-cleared" label={t('notificationsSettings.on_cleared')} help={onCleared ? t('notificationsSettings.on_cleared_on') : t('notificationsSettings.on_cleared_off')}>
                         <Switch id="ns-cleared" checked={onCleared} onCheckedChange={setOnCleared} />
@@ -284,198 +325,96 @@ const NotificationsSettings = ({ initial, onSaved }: Props) => {
                 </div>
             </SettingsCard>
 
-            <section className="space-y-3">
-                <div>
-                    <h2 className="text-base font-semibold">{t('settingsUx.notif.channels_title')}</h2>
-                    <p className="text-sm text-muted-foreground">{t('settingsUx.notif.channels_desc')}</p>
-                </div>
-
-                <ChannelSection icon={<Mail size={16} aria-hidden />} title={t('notificationsSettings.email')} enabled={emailEnabled} onToggle={setEmailEnabled}>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <Field id="em-host" label={t('notificationsSettings.smtp_host')} error={errorFor(emailErrors, t('notificationsSettings.err_host'))}>
-                            <Input id="em-host" value={emailHost} onChange={(e) => setEmailHost(e.target.value)} placeholder="smtp.gmail.com" />
-                        </Field>
-                        <Field id="em-port" label={t('notificationsSettings.port')} error={errorFor(emailErrors, t('notificationsSettings.err_port'))}>
-                            <Input id="em-port" type="number" value={emailPort} onChange={(e) => setEmailPort(e.target.value)} placeholder="587" />
-                        </Field>
-                        <Field id="em-user" label={t('notificationsSettings.username')}>
-                            <Input id="em-user" value={emailUser} onChange={(e) => setEmailUser(e.target.value)}
-                                placeholder={t('notificationsSettings.email_ph')} autoComplete="username" />
-                        </Field>
-                        <Field id="em-pass" label={t('notificationsSettings.password')}
-                            help={<Trans i18nKey="notificationsSettings.gmail_hint"
-                                components={{ link: <a className="underline" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer" /> }} />}>
-                            <SecretInput id="em-pass" value={emailPassword} onChange={setEmailPassword} autoComplete="new-password" />
-                        </Field>
-                        <Field id="em-from" label={t('notificationsSettings.from')} error={errorFor(emailErrors, t('notificationsSettings.err_from'))}>
-                            <Input id="em-from" value={emailFrom} onChange={(e) => setEmailFrom(e.target.value)} placeholder={t('notificationsSettings.email_ph')} />
-                        </Field>
-                        <Field id="em-to" label={t('notificationsSettings.to')} error={errorFor(emailErrors, t('notificationsSettings.err_to'))}>
-                            <Input id="em-to" value={emailTo} onChange={(e) => setEmailTo(e.target.value)} placeholder={t('notificationsSettings.to_ph')} />
-                        </Field>
-                        <div className="flex items-start gap-3 md:col-span-2">
-                            <Switch id="em-tls" checked={emailUseTLS} onCheckedChange={setEmailUseTLS} />
-                            <div>
-                                <Label htmlFor="em-tls" className="text-sm">{t('notificationsSettings.tls')}</Label>
-                                <p className="text-xs text-muted-foreground">{t('notificationsSettings.tls_hint')}</p>
-                            </div>
-                        </div>
-                    </div>
-                </ChannelSection>
-
-                <ChannelSection icon={<MessageCircle size={16} aria-hidden />} title="Telegram" enabled={tgEnabled} onToggle={setTgEnabled}>
-                    <div className="space-y-4">
-                        <div className="rounded-md bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                            <Trans
-                                i18nKey="notificationsSettings.tg_setup"
-                                values={{ url: 'https://api.telegram.org/bot<TOKEN>/getUpdates' }}
-                                components={{ b: <strong />, code: <code />, link: <a className="underline" href="https://t.me/BotFather" target="_blank" rel="noreferrer" /> }}
-                            />
-                        </div>
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <Field id="tg-token" label={t('notificationsSettings.bot_token')}>
-                                <SecretInput id="tg-token" value={tgToken} onChange={setTgToken} placeholder={t('notificationsSettings.secret_ph')} />
-                            </Field>
-                            <Field id="tg-chat" label={t('notificationsSettings.chat_id')} error={tgErrors[0]}>
-                                <Input id="tg-chat" value={tgChatID} onChange={(e) => setTgChatID(e.target.value)} placeholder={t('notificationsSettings.chat_ph')} />
-                            </Field>
-                        </div>
-                    </div>
-                </ChannelSection>
-
-                <ChannelSection icon={<SlackLogo />} title="Slack" enabled={slackEnabled} onToggle={setSlackEnabled}>
-                    <div className="space-y-4">
-                        <p className="rounded-md bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                            <strong>{t('notificationsSettings.setup')}</strong> {t('notificationsSettings.slack_setup')}
-                        </p>
-                        <Field id="slack-url" label={t('notificationsSettings.webhook_url')} error={slackErrors[0]}>
-                            <Input id="slack-url" value={slackWebhookUrl} onChange={(e) => setSlackWebhookUrl(e.target.value)}
-                                placeholder="https://hooks.slack.com/services/T.../B.../..." />
-                        </Field>
-                    </div>
-                </ChannelSection>
-
-                <ChannelSection icon={<TeamsLogo />} title="Microsoft Teams" enabled={teamsEnabled} onToggle={setTeamsEnabled}>
-                    <div className="space-y-4">
-                        <p className="rounded-md bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                            <strong>{t('notificationsSettings.setup')}</strong> {t('notificationsSettings.teams_setup')}
-                        </p>
-                        <Field id="teams-url" label={t('notificationsSettings.webhook_url')} error={teamsErrors[0]}>
-                            <Input id="teams-url" value={teamsWebhookUrl} onChange={(e) => setTeamsWebhookUrl(e.target.value)}
-                                placeholder="https://yourorg.webhook.office.com/webhookb2/..." />
-                        </Field>
-                    </div>
-                </ChannelSection>
-
-                <ChannelSection icon={<AlertTriangle size={16} aria-hidden />} title="PagerDuty" enabled={pdEnabled} onToggle={setPdEnabled}>
-                    <div className="space-y-4">
-                        <p className="rounded-md bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                            <strong>{t('notificationsSettings.setup')}</strong> {t('notificationsSettings.pd_setup')}
-                        </p>
-                        <Field id="pd-key" label={t('notificationsSettings.pd_key')}>
-                            <SecretInput id="pd-key" value={pdRoutingKey} onChange={setPdRoutingKey} placeholder={t('notificationsSettings.secret_ph')} />
-                        </Field>
-                    </div>
-                </ChannelSection>
-            </section>
-
-            {/* ── Try it ───────────────────────────────────────── */}
-            <SettingsCard title={t('settingsUx.notif.test_title')} description={dirty ? t('settingsUx.notif.test_save_first') : t('settingsUx.notif.test_desc')}>
-                <div className="space-y-3">
-                    <Button variant="outline" onClick={handleTest} disabled={testing || dirty || !anyChannel}>
-                        {testing
-                            ? <><Loader2 size={16} className="animate-spin" /> {t('notificationsSettings.sending')}</>
-                            : <><Send size={16} /> {t('notificationsSettings.send_test')}</>}
-                    </Button>
-                    {testResult && (
-                        <div role="status" className={`rounded-md border p-3 text-sm ${testResult.ok
-                            ? 'border-status-good/30 bg-status-good/5 text-status-good'
-                            : 'border-status-critical/30 bg-status-critical/5'}`}>
-                            {testResult.ok ? (
-                                <div className="flex items-center gap-2"><CheckCircle2 size={16} /> {t('notificationsSettings.test_ok')}</div>
-                            ) : (
-                                <div className="space-y-1">
-                                    <div className="flex items-center gap-2 font-medium text-status-critical">
-                                        <AlertCircle size={16} /> {t('notificationsSettings.test_failed')}
-                                    </div>
-                                    <ul className="list-inside list-disc text-xs">
-                                        {testResult.errors.map((e, i) => <li key={i}>{e}</li>)}
-                                    </ul>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </SettingsCard>
-
             {/* Follows the page while there is something to save. */}
-            <div className={dirty ? "sticky bottom-0 z-10 rounded-lg border bg-card/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80" : "rounded-lg border bg-card px-4 py-3"}>
+            <div className={cn('rounded-lg border bg-card px-4 py-3 sm:px-5', dirty && 'sticky bottom-0 z-10 shadow-md')}>
                 <SaveBar dirty={dirty} saving={saving} valid={valid} onSave={() => void handleSave()} onReset={reset} />
             </div>
+
+            <SettingsCard title={t('settingsUx.notif.test_title')}
+                description={dirty ? t('settingsUx.notif.test_save_first') : anyChannel ? t('settingsUx.notif.test_desc') : t('settingsUx.notif.test_no_channel')}
+                actions={
+                    <Button variant="outline" onClick={handleTest} disabled={testing || dirty || !anyChannel}>
+                        {testing ? <Loader2 className="animate-spin" /> : <Send />}
+                        {t(testing ? 'notificationsSettings.sending' : 'notificationsSettings.send_test')}
+                    </Button>
+                }>
+                {testResult && (testResult.ok ? (
+                    <Alert variant="success"><CheckCircle2 aria-hidden /><AlertDescription>{t('notificationsSettings.test_ok')}</AlertDescription></Alert>
+                ) : (
+                    <Alert variant="destructive">
+                        <AlertCircle aria-hidden />
+                        <AlertTitle>{t('notificationsSettings.test_failed')}</AlertTitle>
+                        <AlertDescription>
+                            <ul className="space-y-1">{testResult.errors.map((e, i) => <li key={i} className="break-words">{e}</li>)}</ul>
+                        </AlertDescription>
+                    </Alert>
+                ))}
+            </SettingsCard>
         </div>
     );
 };
 
-/** A label, the control, and the message under it: the error if any, else the help. */
-function Field({ id, label, help, error, children }: { id: string; label: string; help?: ReactNode; error?: string; children: ReactNode }) {
+/** In the texts it is <ext>: <link> is an empty element in HTML and would lose its words. */
+function ExternalLink({ href, children }: { href: string; children?: ReactNode }) {
+    return <a className="font-medium text-primary underline-offset-4 hover:underline" href={href} target="_blank" rel="noreferrer">{children}</a>;
+}
+
+/** One channel: its switch on the line, what to do and its fields only when it is on. */
+function Channel({ icon, title, enabled, onToggle, setup, children }: {
+    icon: ReactNode; title: string; enabled: boolean; onToggle: (v: boolean) => void; setup?: ReactNode; children: ReactNode;
+}) {
     return (
-        <div className="grid gap-1.5">
-            <Label htmlFor={id}>{label}</Label>
-            {children}
-            {error ? <FieldError>{error}</FieldError> : help ? <p className="text-xs text-muted-foreground">{help}</p> : null}
-        </div>
+        <section aria-label={title} className="py-3 first:pt-0 last:pb-0">
+            <div className="flex min-h-9 items-center gap-3">
+                <span className="flex w-5 shrink-0 justify-center [&_svg]:size-5" aria-hidden>{icon}</span>
+                <h3 className="flex-1 text-sm font-medium">{title}</h3>
+                <Switch checked={enabled} onCheckedChange={onToggle} aria-label={title} />
+            </div>
+            {enabled && (
+                <div className="space-y-4 pb-2 pt-3 sm:pl-8">
+                    {setup && <p className="max-w-[72ch] text-sm text-muted-foreground">{setup}</p>}
+                    {children}
+                </div>
+            )}
+        </section>
     );
 }
 
-function FieldError({ children }: { children?: ReactNode }) {
-    if (!children) return null;
-    return <p className="flex items-center gap-1 text-xs text-destructive" role="alert"><AlertCircle size={16} aria-hidden />{children}</p>;
-}
+// design-ok: the brands' own colours
+const BRAND = { telegram: '#26A5E4', slack: ['#E01E5A', '#36C5F0', '#2EB67D', '#ECB22E'], teams: ['#5059C9', '#7B83EB', '#4B53BC'] };
 
-/** One channel: its switch in the header, its fields only when it is on. */
-function ChannelSection({ icon, title, enabled, onToggle, children }: {
-    icon: ReactNode; title: string; enabled: boolean; onToggle: (v: boolean) => void; children: ReactNode;
-}) {
-    const { t } = useTranslation();
-    const id = `ch-${title.toLowerCase().replace(/\W+/g, '-')}`;
+function TelegramLogo() {
     return (
-        <section className="rounded-lg border bg-card" aria-labelledby={`${id}-title`}>
-            <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-                <div className="flex items-center gap-2.5">
-                    <span className="flex size-8 items-center justify-center rounded-md border bg-muted/50">{icon}</span>
-                    <h3 id={`${id}-title`} className="text-sm font-semibold">{title}</h3>
-                    <StatusBadge tone={enabled ? 'good' : 'neutral'}>{enabled ? t('settingsUx.on') : t('settingsUx.off')}</StatusBadge>
-                </div>
-                <Switch checked={enabled} onCheckedChange={onToggle} aria-label={title} />
-            </header>
-            {enabled && <div className="border-t px-4 py-4 sm:px-5">{children}</div>}
-        </section>
+        <svg viewBox="0 0 24 24" aria-hidden>
+            <circle cx="12" cy="12" r="12" fill={BRAND.telegram}/>
+            <path className="fill-white" d="M5.4 11.9c3.5-1.5 5.8-2.5 7-3 3.3-1.4 4-1.6 4.5-1.6.1 0 .3 0 .4.1.1.1.2.2.2.3v.5c-.2 1.9-1 6.5-1.4 8.6-.2.9-.5 1.2-.8 1.200-.7.1-1.2-.5-1.900-.9l-2.6-1.8c-1.2-.8-.4-1.2.3-1.900.2-.2 3.2-2.9 3.2-3.1 0 0 0-.2-.1-.2s-.2 0-.3 0c-.1 0-1.7 1.1-4.8 3.2-.5.3-.9.5-1.2.5-.4 0-1.2-.2-1.7-.4-.7-.2-1.2-.3-1.2-.7 0-.2.3-.4.4-.8Z"/>
+        </svg>
     );
 }
 
 function SlackLogo() {
     return (
-        <svg className="size-4" viewBox="0 0 122.8 122.8" fill="none" aria-hidden>
-            <path d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9z" fill="#E01E5A"/>
-            <path d="M32.3 77.6c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z" fill="#E01E5A"/>
-            <path d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2z" fill="#36C5F0"/>
-            <path d="M45.2 32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9H45.2z" fill="#36C5F0"/>
-            <path d="M97 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H97V45.2z" fill="#2EB67D"/>
-            <path d="M90.5 45.2c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V12.9C64.7 5.8 70.5 0 77.6 0s12.9 5.8 12.9 12.9v32.3z" fill="#2EB67D"/>
-            <path d="M77.6 97c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V97h12.9z" fill="#ECB22E"/>
-            <path d="M77.6 90.5c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77.6z" fill="#ECB22E"/>
+        <svg viewBox="0 0 122.8 122.8" fill="none" aria-hidden>
+            <path d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9z" fill={BRAND.slack[0]}/>
+            <path d="M32.3 77.6c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z" fill={BRAND.slack[0]}/>
+            <path d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2z" fill={BRAND.slack[1]}/>
+            <path d="M45.2 32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9H45.2z" fill={BRAND.slack[1]}/>
+            <path d="M97 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H97V45.2z" fill={BRAND.slack[2]}/>
+            <path d="M90.5 45.2c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V12.9C64.7 5.8 70.5 0 77.6 0s12.9 5.8 12.9 12.9v32.3z" fill={BRAND.slack[2]}/>
+            <path d="M77.6 97c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V97h12.9z" fill={BRAND.slack[3]}/>
+            <path d="M77.6 90.5c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77.6z" fill={BRAND.slack[3]}/>
         </svg>
     );
 }
 
 function TeamsLogo() {
     return (
-        <svg className="size-4" viewBox="0 0 23 23" aria-hidden>
-            <path fill="#5059C9" d="M13 7.5h5v5.5a4 4 0 0 1-4 4h-1v-9.5z"/>
-            <path fill="#7B83EB" d="M15 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/>
-            <path fill="#4B53BC" d="M15.5 7.5h-5v5.57A4.5 4.5 0 0 0 15 17.5h.5V7.5z"/>
-            <path fill="#7B83EB" d="M11 12.5V8a.5.5 0 0 1 .5-.5h4.5v6a4.5 4.5 0 0 1-4.5 4.5 4.5 4.5 0 0 1-4.5-4.5V8a.5.5 0 0 1 .5-.5h3.5z"/>
-            <rect fill="#5059C9" x="3" y="7.5" width="9" height="9" rx="4.5"/>
+        <svg viewBox="0 0 23 23" aria-hidden>
+            <path fill={BRAND.teams[0]} d="M13 7.5h5v5.5a4 4 0 0 1-4 4h-1v-9.5z"/>
+            <path fill={BRAND.teams[1]} d="M15 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/>
+            <path fill={BRAND.teams[2]} d="M15.5 7.5h-5v5.57A4.5 4.5 0 0 0 15 17.5h.5V7.5z"/>
+            <path fill={BRAND.teams[1]} d="M11 12.5V8a.5.5 0 0 1 .5-.5h4.5v6a4.5 4.5 0 0 1-4.5 4.5 4.5 4.5 0 0 1-4.5-4.5V8a.5.5 0 0 1 .5-.5h3.5z"/>
+            <rect fill={BRAND.teams[0]} x="3" y="7.5" width="9" height="9" rx="4.5"/>
         </svg>
     );
 }

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { OEESnapshot } from '@/api/dashboard';
 import { RangeBar } from '@/components/ui/range-bar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { factorSource, OEE_FACTORS, OEE_REFERENCE, oeeTone, whyNoOee, worstFactor } from '@/lib/oee';
+import { factorSource, formatPercent, OEE_FACTORS, OEE_REFERENCE, oeeTone, whyNoOee, worstFactor } from '@/lib/oee';
 import { cn } from '@/lib/utils';
 import { Factor, NoOEE, OEEFigure, OEERemarks } from './figures';
 
@@ -30,18 +30,26 @@ const Bar = ({ l, className }: { l: OEELine; className?: string }) => (
  * which of the three factors holds it back. A bar stays grey on target and
  * turns amber under it; red is for alarms.
  */
-export function OEETable({ lines }: { lines: OEELine[] }) {
+export function OEETable({ lines, head, blocks }: {
+    lines: OEELine[];
+    /** What the first column holds, when it is not the lines alone. */
+    head?: string;
+    /** The room around the blocks, which have none of their own. */
+    blocks?: string;
+}) {
     const { t } = useTranslation();
+    // One target for all is told once, under the table.
+    const own = new Set(lines.map((l) => l.o.target)).size > 1;
     return (
-        <>
-            {/* A table where there is room for one, blocks on a phone. */}
-            <div className="hidden sm:block">
+        <div className="@container">
+            {/* A table where there is room for one, blocks on a phone or beside the menu of the settings. */}
+            <div className="hidden @2xl:block">
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>{t('oee.line')}</TableHead>
+                            <TableHead>{head ?? t('oee.line')}</TableHead>
                             <TableHead className="pr-0">OEE</TableHead>
-                            <TableHead className="w-[34%]" aria-hidden />
+                            <TableHead className="w-[26%]" aria-hidden />
                             {OEE_FACTORS.map((f) => <TableHead key={f} className="text-right">{t(`oee.${f}`)}</TableHead>)}
                         </TableRow>
                     </TableHeader>
@@ -60,9 +68,12 @@ export function OEETable({ lines }: { lines: OEELine[] }) {
                                     : (
                                         <>
                                             <TableCell className="whitespace-nowrap pr-0"><OEEFigure value={l.o.oee} className={l.strong ? 'text-2xl' : 'text-lg'} /></TableCell>
-                                            <TableCell className="text-muted-foreground">{l.o.oee === null ? <NoOEE o={l.o} /> : <Bar l={l} className={l.strong ? 'h-3' : undefined} />}</TableCell>
+                                            <TableCell className="text-muted-foreground">
+                                                {l.o.oee === null ? <NoOEE o={l.o} /> : <Bar l={l} className={l.strong ? 'h-3' : undefined} />}
+                                                {own && <Target o={l.o} className="mt-1" />}
+                                            </TableCell>
                                             {OEE_FACTORS.map((f) => (
-                                                <TableCell key={f} className="text-right"><Factor value={l.o[f]} source={factorSource(l.o, f)} worst={worstFactor(l.o) === f} /></TableCell>
+                                                <TableCell key={f} className="whitespace-nowrap text-right"><Factor value={l.o[f]} source={factorSource(l.o, f)} worst={worstFactor(l.o) === f} /></TableCell>
                                             ))}
                                         </>
                                     )}
@@ -71,14 +82,21 @@ export function OEETable({ lines }: { lines: OEELine[] }) {
                     </TableBody>
                 </Table>
             </div>
-            <ul className="divide-y sm:hidden">
-                {lines.map((l) => <Block key={l.key} l={l} />)}
+            <ul className={cn('divide-y @2xl:hidden', blocks)}>
+                {lines.map((l) => <Block key={l.key} l={l} own={own} />)}
             </ul>
-        </>
+        </div>
     );
 }
 
-function Block({ l }: { l: OEELine }) {
+/** Its own target, where the lines do not share one. */
+function Target({ o, className }: { o: OEESnapshot; className?: string }) {
+    const { t, i18n } = useTranslation();
+    if (o.target === undefined || o.oee === null) return null;
+    return <p className={cn('text-xs text-muted-foreground', className)}>{t('oee.target_of', { value: formatPercent(o.target, Number.isInteger(o.target) ? 0 : 1, i18n.language) })}</p>;
+}
+
+function Block({ l, own }: { l: OEELine; own: boolean }) {
     const { t } = useTranslation();
     const why = whyNoOee(l.o);
     const worst = worstFactor(l.o);
@@ -92,6 +110,7 @@ function Block({ l }: { l: OEELine }) {
                 {!why && <OEEFigure value={l.o.oee} className={l.strong ? 'text-3xl' : 'text-xl'} />}
             </div>
             {why ? <p className="mt-1 text-sm text-muted-foreground"><NoOEE o={l.o} /></p> : <Bar l={l} className="my-2.5" />}
+            {own && <Target o={l.o} className="mb-1.5" />}
             {why !== 'off_shift' && why !== 'not_set' && (
                 <dl className="grid grid-cols-3 gap-2 text-sm">
                     {OEE_FACTORS.map((f) => (

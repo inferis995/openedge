@@ -25,7 +25,7 @@ export function Field({ label, htmlFor, hint, error, optional, action, children,
 }) {
     const { t } = useTranslation();
     return (
-        <div className={cn('grid content-start gap-1.5', className)}>
+        <div className={cn('grid grid-cols-[minmax(0,1fr)] content-start gap-1.5', className)}>
             <div className="flex items-baseline justify-between gap-3">
                 <Label htmlFor={htmlFor}>
                     {label}{optional && <span className="font-normal text-muted-foreground"> ({t('common.optional')})</span>}

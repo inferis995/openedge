@@ -425,7 +425,7 @@ func init() {
 // ---- MCP ------------------------------------------------------------------
 
 func schedulingTools() []mcpTool {
-	return []mcpTool{
+	return append([]mcpTool{
 		{Name: "list_production_schedules", Description: "The production plans (module scheduling): the published one, the drafts (scenarios), " +
 			"the archived; each with its rule, KPIs (operations placed, late orders, on-time %, utilization, setups) and how many conflicts.",
 			InputSchema: jsonSchema(map[string]interface{}{})},
@@ -454,7 +454,7 @@ func schedulingTools() []mcpTool {
 		{Name: "get_schedule_status", Description: "The published plan against what the plant does now: operations that should have started, " +
 			"running longer than planned or on another machine, machines stopped, work not in the plan; feasible false means: replan from now.",
 			InputSchema: jsonSchema(map[string]interface{}{})},
-	}
+	}, schedulingMachineTools()...)
 }
 
 func (s *mcpServer) schedulingTool(name string, args map[string]interface{}) (string, bool, error) {
@@ -526,5 +526,5 @@ func (s *mcpServer) schedulingTool(name string, args map[string]interface{}) (st
 		out, err := s.toolPost(fmt.Sprintf("/api/scheduling/plans/%d/publish", id), map[string]interface{}{})
 		return out, true, err
 	}
-	return "", false, nil
+	return s.schedulingMachineTool(name, args)
 }

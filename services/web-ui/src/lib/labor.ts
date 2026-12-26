@@ -3,7 +3,7 @@ import type { Entry } from '@/api/labor';
 
 /** Seconds as hours and minutes: 5400 → "1:30". */
 export function fmtHours(seconds: number | undefined | null): string {
-    if (seconds === undefined || seconds === null || !Number.isFinite(seconds)) return '—';
+    if (seconds === undefined || seconds === null || !Number.isFinite(seconds)) return '–';
     const m = Math.round(Math.max(0, seconds) / 60);
     return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }

@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { HistorySeries, Quality } from '@/api/history';
-import { Copy, Loader2, Table2 } from '@/components/icons';
+import { Loader2, Table2 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { InfoTip } from '@/components/verticals/kit';
 import { usePhone } from '@/hooks/usePhone';
 import { copyText } from '@/lib/copyText';
 import { toTabs } from '@/lib/historyAnalysis';
@@ -14,6 +15,7 @@ import { historyError } from '@/lib/historyErrors';
 import { formatClock, formatDay, formatDuration, formatInstant, formatNumber, formatValue, MISSING, stateName, withUnit } from '@/lib/historyFormat';
 import { describeRows, needsMs, type ReadingsPage } from '@/lib/readingsPage';
 import { cn } from '@/lib/utils';
+import { BOX_LOADING } from './box';
 import { Pager } from './Pager';
 import { PenName } from './PenName';
 import { ReadingsFrame } from './ReadingsFrame';
@@ -36,7 +38,7 @@ export function StoredReadings({ pens, period, tz, order, onInstant }: Props) {
     const q = useStoredReadings(pens.map((p) => p.id), period, tz, order);
     const { data, error } = q;
     if (error) return <ErrorState title={t('historyTools.readings.failed')} error={historyError(error, t)} onRetry={() => void q.refetch()} />;
-    if (!data) return <PageSkeleton rows={8} />;
+    if (!data) return <PageSkeleton rows={8} className={BOX_LOADING} />;
 
     const one = data.tags.length === 1;
     const ms = needsMs(data.rows);
@@ -75,7 +77,7 @@ export function StoredReadings({ pens, period, tz, order, onInstant }: Props) {
     };
 
     return (
-        <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-3', one && 'max-w-4xl')}>
+        <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-3 in-data-panel:flex in-data-panel:min-h-0 in-data-panel:flex-1 in-data-panel:flex-col', one && 'max-w-4xl in-data-panel:max-w-none')}>
             <ReadingsFrame busy={q.isPlaceholderData} wide={!one}>
                 <TableHeader>
                     <TableRow>
@@ -98,15 +100,15 @@ export function StoredReadings({ pens, period, tz, order, onInstant }: Props) {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div className="min-w-0 flex-1">
                     <Pager newest={order === 'newest'} previous={q.previous} next={q.next} busy={q.isPlaceholderData}
+                        tip={!one && <InfoTip label={t('historyTools.readings.empty_cell_about')} className="max-sm:size-11">{t('historyTools.readings.empty_cell')}</InfoTip>}
                         label={shown.length === 0 ? '' : t('historyTools.readings.shown', {
                             count: shown.length, n: formatNumber(shown.length, 0, lang),
                             from: formatInstant(oldest, data.tz, lang, 'second'), to: formatInstant(newest, data.tz, lang, 'second'),
                         })} />
                 </div>
                 {q.isFetching && <Loader2 size={16} className="animate-spin text-muted-foreground" aria-label={t('common.loading')} />}
-                <Button type="button" variant="outline" size="sm" className="max-sm:hidden" onClick={() => void copy()}><Copy size={16} aria-hidden /> {t('historyTools.analysis.copy')}</Button>
+                <Button type="button" variant="outline" size="sm" className="max-sm:hidden" onClick={() => void copy()}>{t('historyTools.analysis.copy')}</Button>
             </div>
-            {!one && <p className="text-xs text-muted-foreground">{t('historyTools.readings.empty_cell')}</p>}
         </div>
     );
 }
@@ -217,7 +219,7 @@ function NoReadings({ data, onInstant }: { data: ReadingsPage; onInstant?: (ms: 
     const lang = i18n.language;
     const known = data.tags.flatMap((g, k) => { const b = data.before[k]; return b ? [{ g, b }] : []; });
     return (
-        <div className="rounded-lg border bg-card">
+        <div className="rounded-lg border bg-card in-data-panel:border-0">
             <EmptyState icon={Table2} title={t('historyTools.readings.none')}
                 description={known.length ? t('historyTools.readings.none_but') : t(data.tags.some((g) => !g.historize) ? 'historyTools.readings.none_not_stored' : 'historyTools.readings.none_help')}
                 action={known.length > 0 && (

@@ -38,7 +38,8 @@ export function drawStates(
         ctx.globalAlpha = x.mixed || quiet ? 0.55 : 1;
         // The strip under it tells the colour when the state is too short for its name.
         ctx.fillRect(a, top + h - 3, Math.max(b - a, 1), 3);
-        if (x.uncertain || x.mixed) hatch(ctx, a, top, Math.max(b - a, 1), h, theme.muted);
+        // Two different signs: an uncertain reading is not the same as many changes that cannot be told apart.
+        if ((x.uncertain || x.mixed) && b - a >= 3) lines(ctx, a, top, b - a, h, theme.muted, x.uncertain);
         ctx.globalAlpha = 1;
         ctx.fillStyle = theme.tooltipBg;
         if (b - a > 4) ctx.fillRect(a, top, 1, h);
@@ -59,14 +60,17 @@ function merged(spans: StateSpan[], perPx: number): StateSpan[] {
     const short = 2 * perPx;
     for (const x of spans) {
         const p = out[out.length - 1];
-        if (p && x.t0 - p.t1 < perPx && x.t1 - x.t0 < short && (p.mixed || p.t1 - p.t0 < short)) {
-            out[out.length - 1] = { ...p, t1: x.t1, mixed: true, uncertain: p.uncertain || x.uncertain };
+        // One uncertain reading does not make those around it uncertain.
+        if (p && p.uncertain === x.uncertain && x.t0 - p.t1 < perPx && x.t1 - x.t0 < short && (p.mixed || p.t1 - p.t0 < short)) {
+            out[out.length - 1] = { ...p, t1: x.t1, mixed: true };
         } else out.push(x);
     }
     return out;
 }
 
-function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+/** Slanted for what is uncertain, upright and closer for what changed often. */
+function lines(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string, slanted: boolean) {
+    const lean = slanted ? h : 0, step = slanted ? 6 : 3;
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, w, h);
@@ -76,7 +80,7 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
     ctx.lineWidth = 1;
     ctx.beginPath();
     // On a grid of its own, not on the stretch's edge: two next to each other join up.
-    for (let d = Math.floor((x - h) / 6) * 6; d < x + w; d += 6) { ctx.moveTo(d, y + h); ctx.lineTo(d + h, y); }
+    for (let d = Math.floor((x - lean) / step) * step + 0.5; d < x + w; d += step) { ctx.moveTo(d, y + h); ctx.lineTo(d + lean, y); }
     ctx.stroke();
     ctx.restore();
 }

@@ -226,7 +226,7 @@ func (rt *qualityLabor) notify(ctx context.Context, org int, userIDs []int, subj
 				if link != "" {
 					msg += "\n\n" + link
 				}
-				if err := notifications.SendMail(ctx, rt.db, to, "OpenEdge · "+subject, msg, nil); err != nil {
+				if err := notifications.SendMail(ctx, rt.db, to, "OpenEdge: "+subject, msg, nil); err != nil {
 					log.Printf("[QUALITY/LABOR] email to %d users: %v", len(to), err)
 				}
 			}
@@ -253,7 +253,7 @@ func qualitySampleHook(ctx context.Context, org int, c *mes.Characteristic, r *m
 	in := &qms.SampleInfo{CharacteristicID: c.ID, Characteristic: c.Name, AssetID: c.AssetID, OrderID: r.Sample.OrderID,
 		LotID: r.Sample.LotID, SampleID: r.Sample.ID, Violations: r.Violations, Values: r.Sample.Values, LSL: c.LSL, USL: c.USL, Unit: c.Unit}
 	for _, v := range r.Violations {
-		in.Rules = append(in.Rules, fmt.Sprintf("%d %s", v, spc.RuleNames[v]))
+		in.Rules = append(in.Rules, fmt.Sprintf("%s (regola %d)", spc.RuleNamesIt[v], v))
 	}
 	if _, err := rt.qms.OnSample(ctx, org, in); err != nil {
 		log.Printf("[QUALITY] NC from sample %d of %s: %v", r.Sample.ID, c.Name, err)

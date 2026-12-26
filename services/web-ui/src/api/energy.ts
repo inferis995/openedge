@@ -399,7 +399,7 @@ export function sankeyOf(roots: BalanceNode[], unmeteredLabel: string): { nodes:
             walk(c);
         }
         if (n.unmetered && n.unmetered.kwh > 0) {
-            const u = `${unmeteredLabel}, ${name(n)}`;
+            const u = `${unmeteredLabel} (${name(n)})`;
             nodes.set(u, { name: u });
             links.push({ source: name(n), target: u, value: n.unmetered.kwh });
         }

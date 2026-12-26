@@ -13,7 +13,7 @@ const pen = (id: number, unit: string, o: Partial<PenView> = {}, tag: Partial<Ch
     ({ ...newPen(id, id), label: `T${id}`, tag: { name: `T${id}`, unit, data_type: 'REAL', decimals: 1, ...tag }, ...o });
 const spec = (pens: ChartPen[], o: Partial<ChartSpec> = {}): ChartSpec => ({
     pens, layout: 'unit', scales: {}, highlighted: null, tz: 'Europe/Rome', lang: 'it',
-    words: { on: 'acceso', off: 'spento', none: 'nessuna lettura', doubtful: 'incerte' } as unknown as ChartSpec['words'],
+    words: { yes: 'acceso', no: 'spento', none: 'nessuna lettura', doubtful: 'a puntini', hatched: 'a tratteggio' } as unknown as ChartSpec['words'],
     theme: { series: ['a', 'b', 'c', 'd', 'e', 'f'] } as unknown as ChartSpec['theme'], ...o,
 });
 const trace = (id: number, values: (number | null)[], o: Partial<HistorySeries> = {}) => traceOf({
@@ -82,6 +82,37 @@ describe('a scene', () => {
         expect(dashOf(0)).toEqual([]);
         expect(dashOf(6)).not.toEqual([]);
         expect(new Set(Array.from({ length: 30 }, (_, i) => `${i % 6} ${dashOf(i).join()}`)).size).toBe(30);
+    });
+});
+
+describe('a state', () => {
+    /** The slanted and the upright lines drawn over the states, and the names of the lanes. */
+    const drawn = (one: ReturnType<typeof trace>, p = pen(1, '', {}, { data_type: 'BOOL' })) => {
+        const out = { slanted: 0, upright: 0, names: [] as string[] };
+        let last = 0;
+        const own: Record<string, unknown> = {
+            measureText: (s: string) => ({ width: measure(s) }), fillText: (s: string) => out.names.push(s),
+            moveTo: (x: number) => { last = x; }, strokeStyle: '',
+            lineTo: (x: number) => { if (own.strokeStyle === 'grey') out[x === last ? 'upright' : 'slanted']++; },
+        };
+        const ctx = new Proxy(own, { get: (o, key) => o[key as string] ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+        const what = data({ traces: new Map([[1, one]]) });
+        const how = spec([p], { theme: { series: ['a', 'b', 'c', 'd', 'e', 'f'], muted: 'grey', grid: 'g', axis: 'x' } as unknown as ChartSpec['theme'] });
+        paint(ctx, layScene(how, what, size, measure), how, what);
+        return out;
+    };
+    const step = { data_type: 'BOOL', line: 'step' } as const;
+    it('is hatched where the readings are uncertain, and its lane says so', () => {
+        const got = drawn(trace(1, [0, 1, 0], { ...step, quality: [0, 1, 0] }));
+        expect(got.slanted).toBeGreaterThan(0);
+        expect(got.names).toContain('T1, a tratteggio');
+    });
+    it('has another sign where it changed too often to be drawn', () => {
+        const times = Array.from({ length: 400 }, (_, i) => FROM + H + i * 1000);
+        // One of them uncertain: it does not make the others uncertain.
+        const got = drawn(trace(1, times.map((_, i) => i % 2), { ...step, times, quality: times.map((_, i) => (i === 200 ? 1 : 0)) }));
+        expect(got.upright).toBeGreaterThan(0);
+        expect(got.slanted).toBe(0);
     });
 });
 

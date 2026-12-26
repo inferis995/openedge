@@ -11,6 +11,9 @@ export function SettingsAreaProvider({ children }: { children: ReactNode }) {
     return <InSettingsContext.Provider value={true}>{children}</InSettingsContext.Provider>;
 }
 
+// The menu's hint has no full stop; under a title it reads as a sentence.
+const sentence = (hint: string) => (/[.!?]$/.test(hint) ? hint : `${hint}.`);
+
 type Props = Partial<ComponentProps<typeof PageHeader>>;
 
 /**
@@ -33,7 +36,7 @@ export function SettingsPageHeader({ title, description, icon, breadcrumbs, ...r
     return (
         <PageHeader
             title={t(hit.item.key)}
-            description={description ?? (hit.item.hint ? t(hit.item.hint) : undefined)}
+            description={description ?? (hit.item.hint ? sentence(t(hit.item.hint)) : undefined)}
             breadcrumbs={[
                 { label: t('nav.settings'), to: SETTINGS_ROOT },
                 { label: t(hit.section.key), to: hit.section.items[0].path },

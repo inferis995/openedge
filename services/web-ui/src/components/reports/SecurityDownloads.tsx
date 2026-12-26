@@ -3,7 +3,7 @@ import { infrastructureApi } from '@/api/infrastructure';
 import { securityApi } from '@/api/security';
 import { listText } from '@/lib/historyCsv';
 import { formatInstant, isoDay } from '@/lib/historyFormat';
-import { DownloadCard, type MadeFile } from './DownloadCard';
+import { DownloadRow, type MadeFile } from './ExportRow';
 
 const DISCLAIMER = 'Autovalutazione automatica dei controlli di sicurezza della piattaforma. '
     + 'NON costituisce una certificazione né una dichiarazione di conformità '
@@ -48,12 +48,8 @@ export function SecurityDownloads({ tz }: { tz: string }) {
     ]);
     const score = async () => json('security-score', await securityApi.overview());
 
-    const files = [['posture', posture, 'json'], ['sec_events', events, 'csv'], ['inventory', inventory, 'csv'], ['score', score, 'json']] as const;
-    return (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
-            {files.map(([key, file, kind]) => (
-                <DownloadCard key={key} title={t(`reportsPage.${key}_title`)} description={t(`reportsPage.${key}_desc`)} button={t(`reportsPage.download_${kind}`)} file={file} />
-            ))}
-        </div>
-    );
+    const files = [['posture', posture, 'json'], ['score', score, 'json'], ['sec_events', events, 'csv'], ['inventory', inventory, 'csv']] as const;
+    return files.map(([key, file, kind]) => (
+        <DownloadRow key={key} title={t(`reportsPage.${key}_title`)} description={t(`reportsPage.${key}_desc`)} button={t(`reportsPage.download_${kind}`)} file={file} />
+    ));
 }

@@ -1,43 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { FddFault, HvacAction } from '@/api/buildings';
-import { activeCost, duration, isActive, openSteps, parseRoles, runSegments, sortFaults, windowSegments } from './buildings';
-import { airportState } from './airportState';
-
-describe('airport systems on the synoptic', () => {
-    it('colours a state by its fault and warning values', () => {
-        expect(airportState(1, 0)).toBe('ok');
-        expect(airportState(2, 0)).toBe('warning');
-        expect(airportState(3, 0)).toBe('fault');
-        expect(airportState(5, 0, [5, 6], [])).toBe('fault');
-        expect(airportState(2, 0, [5], [])).toBe('ok');
-        expect(airportState(true, 0, [1])).toBe('fault');
-        expect(airportState(3, 2)).toBe('unknown');
-        expect(airportState(undefined, 0)).toBe('unknown');
-    });
-});
+import type { FddFault } from '@/api/buildings';
+import { activeCost, duration, isActive, num, openSteps, parseRoles, sortFaults } from './buildings';
 
 const t0 = Date.parse('2026-06-10T08:00:00Z');
 const iso = (h: number) => new Date(t0 + h * 3600_000).toISOString();
-
-describe('gate timeline', () => {
-    it('lays the windows on the span, clipped', () => {
-        const s = windowSegments([{ start: iso(-1), end: iso(2), flights: [1] }, { start: iso(6), end: iso(9), flights: [2] }], t0, t0 + 8 * 3600_000);
-        expect(s).toHaveLength(2);
-        expect(s[0]).toEqual({ left: 0, width: 25 });
-        expect(s[1].left).toBe(75);
-        expect(s[1].width).toBe(25);
-    });
-    it('turns the commands into the stretches the HVAC ran', () => {
-        const a: HvacAction[] = [
-            { id: 1, gate_id: 1, gate: 'G1', action: 'on', reason: 'flight', ok: true, detail: '', at: iso(1) },
-            { id: 2, gate_id: 1, gate: 'G1', action: 'off', reason: 'flight', ok: false, detail: 'refused', at: iso(2) },
-            { id: 3, gate_id: 1, gate: 'G1', action: 'off', reason: 'flight', ok: true, detail: '', at: iso(3) },
-            { id: 4, gate_id: 1, gate: 'G1', action: 'on', reason: 'manual', ok: true, detail: '', at: iso(6) },
-        ];
-        const s = runSegments(a, t0, t0 + 8 * 3600_000, t0 + 7 * 3600_000);
-        expect(s.map(x => [x.left, x.width])).toEqual([[12.5, 25], [75, 12.5]]);
-    });
-});
 
 describe('faults', () => {
     const f = (id: number, status: 'active' | 'cleared', cost: number, h: number) =>
@@ -63,5 +29,11 @@ describe('work orders and forms', () => {
         expect(duration(0.25)).toBe('15 min');
         expect(duration(2)).toBe('2 h');
         expect(duration(2.5)).toBe('2 h 30 min');
+    });
+    it('writes a number, and what rounds to nothing as zero', () => {
+        expect(num(1.26, 'en')).toBe('1.3');
+        expect(num(-0.04, 'en')).toBe('0');
+        expect(num(-0.05, 'en')).toBe('-0.1');
+        expect(num(undefined, 'en')).toBe('–');
     });
 });

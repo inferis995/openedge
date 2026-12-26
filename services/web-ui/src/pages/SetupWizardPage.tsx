@@ -1,23 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import {
-    ArrowLeft, Building2, CheckCircle2, Cpu, Factory, FileSpreadsheet, LayoutTemplate, Loader2, MapPin, PartyPopper,
-    Plus, Rocket, ScanSearch, Tags, XCircle,
-} from '@/components/icons';
+import { AlertTriangle, CheckCircle2, ChevronRight, Loader2 } from '@/components/icons';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageHeader } from '@/components/ui/page-header';
-import { StatusBadge } from '@/components/ui/status-badge';
 import TagImportDialog from '@/components/tags/TagImportDialog';
 import { OpcUaBrowseDialog } from '@/components/tags/page/OpcUaBrowseDialog';
 import { GatewayDiscoveryDialog, type DiscoveryTarget } from '@/components/gateways/GatewayDiscoveryDialog';
+import { DriverIntro } from '@/components/gateways/DriverIntro';
+import { DriverPicker } from '@/components/gateways/DriverPicker';
+import { FormSection } from '@/components/gateways/formParts';
 import { GatewayConnectionFields } from '@/components/plant-wizard/GatewayConnectionFields';
+import { WizardSteps } from '@/components/plant-wizard/WizardSteps';
 import { organizationsApi } from '@/api/organizations';
 import { sitesApi } from '@/api/sites';
 import { areasApi } from '@/api/areas';
@@ -25,11 +25,12 @@ import { gatewaysApi } from '@/api/gateways';
 import { tagsApi } from '@/api/tags';
 import { synopticsApi } from '@/api/synoptics';
 import { SYNOPTIC_TEMPLATES, templateLayout, type SynopticTemplateId } from '@/components/synoptics/templates';
+import { PLANT_BACKGROUND } from '@/components/synoptics/plantColors';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { showApiError } from '@/lib/api-error-handler';
-import { DRIVERS, discoveryFor, driverInfo, type DriverInfo, type DriverType } from '@/lib/gatewayDrivers';
+import { discoveryFor, driverInfo, type DriverType } from '@/lib/gatewayDrivers';
 import { cleanConnection, connectionReady, defaultConnection, type ConnectionConfig } from '@/lib/wizardConnection';
 import { cn } from '@/lib/utils';
 import type { CreateGatewayDto, CreateTagDto } from '@/types';
@@ -37,13 +38,26 @@ import type { CreateGatewayDto, CreateTagDto } from '@/types';
 const WIZARD_STEPS = ['site', 'area', 'gateway', 'tags', 'synoptic', 'done'] as const;
 type Step = (typeof WIZARD_STEPS)[number];
 const NEW = 'new';
-const FAMILIES: DriverInfo['family'][] = ['plc', 'building', 'meter', 'telecontrol', 'iot', 'it'];
+
+/** One step: what it asks, the fields, and the way on. */
+function StepPanel({ title, description, children, footer }: { title: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode }) {
+    return (
+        <section className="min-w-0 self-start rounded-lg border bg-card">
+            <div className="border-b px-5 py-4 max-sm:px-4">
+                <h2 className="text-lg font-semibold">{title}</h2>
+                {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+            </div>
+            <div className="p-5 max-sm:p-4">{children}</div>
+            {footer && <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3 max-sm:px-4">{footer}</div>}
+        </section>
+    );
+}
 
 /**
  * "Nuovo impianto": from nothing to a site with live values, one step at a
- * time — site, area, gateway (with a connection test where the driver has
+ * time: site, area, gateway (with a connection test where the driver has
  * one), its tags (by hand, from a sheet, or found on the network), an
- * optional synoptic from a template — and a last page with where to go next.
+ * optional synoptic from a template, and a last page with where to go next.
  *
  * Every step uses the APIs the separate pages use; nothing here exists only
  * in the wizard. An existing site or area can be picked instead of creating
@@ -60,7 +74,7 @@ export default function SetupWizardPage() {
     const go = (s: Step) => setStep(s);
     const back = () => setStep(WIZARD_STEPS[Math.max(0, WIZARD_STEPS.indexOf(step) - 1)]);
 
-    // ── Site ────────────────────────────────────────────────────────────
+    // Site
     const orgScoped = !!user?.org_id;
     const [orgId, setOrgId] = useState<number | null>(user?.org_id ?? selectedOrgId ?? null);
     const [newOrgName, setNewOrgName] = useState('');
@@ -78,7 +92,7 @@ export default function SetupWizardPage() {
     const [siteName, setSiteName] = useState('');
     const [site, setSite] = useState<{ id: number; name: string } | null>(null);
 
-    // ── Area ────────────────────────────────────────────────────────────
+    // Area
     const { data: areas = [] } = useQuery({
         queryKey: ['wizard-areas', site?.id],
         queryFn: () => areasApi.getAll(site?.id),
@@ -88,7 +102,7 @@ export default function SetupWizardPage() {
     const [areaName, setAreaName] = useState('');
     const [area, setArea] = useState<{ id: number; name: string } | null>(null);
 
-    // ── Gateway ─────────────────────────────────────────────────────────
+    // Gateway
     const renewables = useOrgModules(orgId)?.has('renewables') ?? true;
     const [driver, setDriver] = useState<DriverType>('S7');
     const [gwName, setGwName] = useState('');
@@ -104,7 +118,7 @@ export default function SetupWizardPage() {
         setTest(null);
     };
 
-    // ── Tags ────────────────────────────────────────────────────────────
+    // Tags
     const { data: tagCount = 0, refetch: refetchTags } = useQuery({
         queryKey: ['wizard-tags', gateway?.id],
         queryFn: async () => (await tagsApi.getAll(gateway?.id ?? -1)).length,
@@ -117,7 +131,7 @@ export default function SetupWizardPage() {
     const [manual, setManual] = useState<{ code: string; alias: string; data_type: CreateTagDto['data_type'] }>({ code: '', alias: '', data_type: 'REAL' });
     const scan = gateway ? discoveryFor(gateway.driver, { renewables }) : null;
 
-    // ── Synoptic ────────────────────────────────────────────────────────
+    // Synoptic
     const [template, setTemplate] = useState<SynopticTemplateId>('line');
     const [synName, setSynName] = useState('');
     const [synoptic, setSynoptic] = useState<number | null>(null);
@@ -227,7 +241,7 @@ export default function SetupWizardPage() {
     const createSynoptic = () => run(async () => {
         const { id } = await synopticsApi.create({
             name: synName.trim(), site_id: site?.id ?? null, area_id: area?.id ?? null,
-            background_color: '#0f172a', canvas_w: 1280, canvas_h: 720, layout: templateLayout(template),
+            background_color: PLANT_BACKGROUND, canvas_w: 1280, canvas_h: 720, layout: templateLayout(template),
         });
         setSynoptic(id);
         await qc.invalidateQueries({ queryKey: ['synoptics'] });
@@ -238,173 +252,101 @@ export default function SetupWizardPage() {
     const siteReady = (sitePick !== NEW || siteName.trim()) && (orgId || newOrgName.trim());
     const areaReady = areaPick !== NEW || areaName.trim();
     const gatewayReady = !!gwName.trim() && connectionReady(driver, conn);
-    const grouped = useMemo(() => FAMILIES.map((f) => [f, DRIVERS.filter((d) => d.family === f)] as const), []);
+    const steps = WIZARD_STEPS.map((id) => ({
+        id,
+        label: t(`plantWizard.step_${id}`),
+        chosen: { site: site?.name, area: area?.name, gateway: gateway?.name,
+            tags: t('plantWizard.tags_found', { count: tagCount }), synoptic: synoptic ? synName : t('plantWizard.skipped'), done: undefined }[id] || undefined,
+    }));
 
     const nextButton = (label: string, onClick: () => void, enabled: boolean) => (
         <Button onClick={onClick} disabled={!enabled || busy} data-testid="wizard-next">
             {busy && <Loader2 size={16} className="animate-spin" aria-hidden />} {label}
         </Button>
     );
-    const backButton = idx > 0 && step !== 'done' && (
-        <Button variant="ghost" onClick={back} disabled={busy}>
-            <ArrowLeft size={16} aria-hidden /> {t('common.back')}
-        </Button>
+    const backButton = (
+        <Button variant="outline" onClick={back} disabled={busy}>{t('common.back')}</Button>
     );
 
     return (
-        <div className="mx-auto max-w-5xl space-y-6">
-            <PageHeader icon={Rocket} title={t('plantWizard.title')} description={t('plantWizard.subtitle')} />
+        <div className="max-w-6xl space-y-5">
+            <PageHeader title={t('plantWizard.title')} description={t('plantWizard.subtitle')} />
 
-            {/* Where we are: done steps ticked, the current one marked. */}
-            <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6" aria-label={t('plantWizard.progress')}>
-                {WIZARD_STEPS.map((s, i) => (
-                    <li key={s} aria-current={i === idx ? 'step' : undefined} className={cn(
-                        'flex items-center gap-2 rounded-md border px-3 py-2 text-xs sm:text-sm',
-                        i < idx && 'border-status-good/40 bg-status-good/10 text-status-good',
-                        i === idx && 'border-primary bg-primary/5 font-semibold',
-                        i > idx && 'text-muted-foreground',
-                    )}>
-                        {i < idx ? <CheckCircle2 size={16} aria-hidden /> : <span className="tabular-nums">{i + 1}</span>}
-                        <span className="truncate">{t(`plantWizard.step_${s}`)}</span>
-                    </li>
-                ))}
-            </ol>
+            <div className="grid gap-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-6">
+                <div className="md:pt-4"><WizardSteps steps={steps} current={idx} /></div>
 
-            {step === 'site' && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><Factory size={18} aria-hidden /> {t('plantWizard.site_title')}</CardTitle>
-                        <CardDescription>{t('plantWizard.site_desc')}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        {!orgScoped && (
-                            <div className="space-y-2">
-                                <Label className="flex items-center gap-1.5"><Building2 size={16} aria-hidden /> {t('common.organization')}</Label>
-                                {orgs.length > 0 && (
+                {step === 'site' && (
+                    <StepPanel title={t('plantWizard.site_title')} description={t('plantWizard.site_desc')}
+                        footer={<div className="ml-auto">{nextButton(t('common.next'), () => void saveSite(), !!siteReady)}</div>}>
+                        <div className="max-w-md space-y-4">
+                            {!orgScoped && orgs.length > 0 && (
+                                <Field label={t('common.organization')} htmlFor="wiz-org" hint={orgId ? undefined : t('setup.org_hint')}>
                                     <Select value={orgId ? String(orgId) : NEW} onValueChange={(v) => { setOrgId(v === NEW ? null : Number(v)); setSitePick(NEW); }}>
-                                        <SelectTrigger aria-label={t('common.organization')}><SelectValue /></SelectTrigger>
+                                        <SelectTrigger id="wiz-org"><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            {orgs.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>)}
                                             <SelectItem value={NEW}>{t('setup.new_org')}</SelectItem>
+                                            <SelectSeparator />
+                                            {orgs.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>)}
                                         </SelectContent>
                                     </Select>
-                                )}
-                                {!orgId && <Input value={newOrgName} onChange={(e) => setNewOrgName(e.target.value)} placeholder={t('setup.org_ph')} aria-label={t('setup.org_ph')} />}
-                                <p className="text-xs text-muted-foreground">{t('setup.org_hint')}</p>
-                            </div>
-                        )}
-                        {sites.length > 0 && (
-                            <div className="space-y-2">
-                                <Label>{t('plantWizard.site_pick')}</Label>
-                                <Select value={sitePick} onValueChange={setSitePick}>
-                                    <SelectTrigger aria-label={t('plantWizard.site_pick')}><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value={NEW}>{t('plantWizard.site_new')}</SelectItem>
-                                        {sites.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        )}
-                        {sitePick === NEW && (
-                            <div className="space-y-2">
-                                <Label htmlFor="wiz-site-name">{t('setup.site')}</Label>
-                                <Input id="wiz-site-name" value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder={t('sites.name_placeholder')} />
-                                <p className="text-xs text-muted-foreground">{t('plantWizard.site_hint')}</p>
-                            </div>
-                        )}
-                        <div className="flex justify-end">{nextButton(t('common.next'), () => void saveSite(), !!siteReady)}</div>
-                    </CardContent>
-                </Card>
-            )}
-
-            {step === 'area' && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><MapPin size={18} aria-hidden /> {t('plantWizard.area_title')}</CardTitle>
-                        <CardDescription>{t('plantWizard.area_desc', { site: site?.name })}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        {areas.length > 0 && (
-                            <div className="space-y-2">
-                                <Label>{t('plantWizard.area_pick')}</Label>
-                                <Select value={areaPick} onValueChange={setAreaPick}>
-                                    <SelectTrigger aria-label={t('plantWizard.area_pick')}><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value={NEW}>{t('plantWizard.area_new')}</SelectItem>
-                                        {areas.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        )}
-                        {areaPick === NEW && (
-                            <div className="space-y-2">
-                                <Label htmlFor="wiz-area-name">{t('setup.area')}</Label>
-                                <Input id="wiz-area-name" value={areaName} onChange={(e) => setAreaName(e.target.value)} placeholder={t('areas.name_placeholder')} />
-                                <p className="text-xs text-muted-foreground">{t('plantWizard.area_hint')}</p>
-                            </div>
-                        )}
-                        <div className="flex justify-between gap-2">{backButton}<span />{nextButton(t('common.next'), () => void saveArea(), !!areaReady)}</div>
-                    </CardContent>
-                </Card>
-            )}
-
-            {step === 'gateway' && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><Cpu size={18} aria-hidden /> {t('plantWizard.gateway_title')}</CardTitle>
-                        <CardDescription>{t('plantWizard.gateway_desc', { area: area?.name })}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-5">
-                        <fieldset className="space-y-3">
-                            <legend className="mb-2 text-sm font-medium">{t('plantWizard.driver_pick')}</legend>
-                            {grouped.map(([family, drivers]) => (
-                                <div key={family} className="space-y-1.5">
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t(`plantWizard.family_${family}`)}</p>
-                                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                        {drivers.map((d) => (
-                                            <button key={d.type} type="button" onClick={() => pickDriver(d.type)} aria-pressed={driver === d.type}
-                                                data-testid={`driver-${d.type}`}
-                                                className={cn('rounded-md border p-2.5 text-left transition-colors',
-                                                    driver === d.type ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50')}>
-                                                <span className="block text-sm font-medium">{d.label}</span>
-                                                <span className="block text-xs text-muted-foreground">{t(`driverCatalog.desc.${d.type}`)}</span>
-                                                <span className="mt-1.5 flex flex-wrap gap-1">
-                                                    {d.test && <StatusBadge tone="info" dot={false}>{t('plantWizard.badge_test')}</StatusBadge>}
-                                                    {d.discovery && <StatusBadge tone="good" dot={false}>{t('plantWizard.badge_discovery')}</StatusBadge>}
-                                                </span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
-                        </fieldset>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="wiz-gw-name">{t('gatewaysPage.name')}</Label>
-                            <Input id="wiz-gw-name" value={gwName} onChange={(e) => setGwName(e.target.value)} placeholder={t('setup.plc_name_ph')} />
+                                </Field>
+                            )}
+                            {!orgScoped && !orgId && (
+                                <Field label={t('plantWizard.org_name')} htmlFor="wiz-org-name">
+                                    <Input id="wiz-org-name" value={newOrgName} onChange={(e) => setNewOrgName(e.target.value)} placeholder={t('setup.org_ph')} />
+                                </Field>
+                            )}
+                            {sites.length > 0 && (
+                                <Field label={t('plantWizard.site_pick')} htmlFor="wiz-site">
+                                    <Select value={sitePick} onValueChange={setSitePick}>
+                                        <SelectTrigger id="wiz-site"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NEW}>{t('plantWizard.site_new')}</SelectItem>
+                                            <SelectSeparator />
+                                            {sites.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                            )}
+                            {sitePick === NEW && (
+                                <Field label={t('setup.site')} htmlFor="wiz-site-name">
+                                    <Input id="wiz-site-name" value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder={t('sites.name_placeholder')} />
+                                </Field>
+                            )}
                         </div>
-                        <GatewayConnectionFields driver={driver} value={conn} onChange={(c) => { setConn(c); setTest(null); }} />
+                    </StepPanel>
+                )}
 
-                        {!info?.test && (
-                            <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">{t('plantWizard.no_test')}</p>
-                        )}
-                        {test && (
-                            <div role="status" className={cn('flex gap-2 rounded-md border p-3 text-sm',
-                                test.success ? 'border-status-good/30 bg-status-good/10' : 'border-status-warning/40 bg-status-warning/10')}>
-                                {test.success
-                                    ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-status-good" aria-hidden />
-                                    : <XCircle size={16} className="mt-0.5 shrink-0 text-status-warning" aria-hidden />}
-                                <div>
-                                    <p className="font-medium">{test.success ? t('setup.test_ok') : t('setup.test_fail')}</p>
-                                    {test.message && <p className="mt-0.5 text-xs opacity-80">{test.message}</p>}
-                                    {!test.success && <p className="mt-1 text-xs">{t('setup.test_fail_hint')}</p>}
-                                </div>
-                            </div>
-                        )}
+                {step === 'area' && (
+                    <StepPanel title={t('plantWizard.area_title')} description={t('plantWizard.area_desc', { site: site?.name })}
+                        footer={<>{backButton}<div className="ml-auto">{nextButton(t('common.next'), () => void saveArea(), !!areaReady)}</div></>}>
+                        <div className="max-w-md space-y-4">
+                            {areas.length > 0 && (
+                                <Field label={t('plantWizard.area_pick')} htmlFor="wiz-area">
+                                    <Select value={areaPick} onValueChange={setAreaPick}>
+                                        <SelectTrigger id="wiz-area"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NEW}>{t('plantWizard.area_new')}</SelectItem>
+                                            <SelectSeparator />
+                                            {areas.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                            )}
+                            {areaPick === NEW && (
+                                <Field label={t('setup.area')} htmlFor="wiz-area-name">
+                                    <Input id="wiz-area-name" value={areaName} onChange={(e) => setAreaName(e.target.value)} placeholder={t('areas.name_placeholder')} />
+                                </Field>
+                            )}
+                        </div>
+                    </StepPanel>
+                )}
 
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                {step === 'gateway' && (
+                    <StepPanel title={t('plantWizard.gateway_title')} description={t('plantWizard.gateway_desc', { area: area?.name })}
+                        footer={<>
                             {backButton}
-                            <div className="flex flex-wrap gap-2">
+                            <div className="ml-auto flex flex-wrap justify-end gap-2">
                                 {info?.test && (
                                     <Button variant="outline" onClick={() => void saveAndTest()} disabled={!gatewayReady || busy}>
                                         {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
@@ -413,133 +355,164 @@ export default function SetupWizardPage() {
                                 )}
                                 {nextButton(info?.test && test && !test.success ? t('setup.continue_anyway') : t('plantWizard.save_next'), () => void gatewayNext(), gatewayReady)}
                             </div>
-                        </div>
-                    </CardContent>
-                </Card>
-            )}
-
-            {step === 'tags' && gateway && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><Tags size={18} aria-hidden /> {t('setup.tags_title')}</CardTitle>
-                        <CardDescription>{t('plantWizard.tags_desc', { gateway: gateway.name })}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="grid gap-3 sm:grid-cols-3">
-                            <button type="button" onClick={() => setImportOpen(true)} className="rounded-lg border p-4 text-left transition-colors hover:bg-muted/50">
-                                <FileSpreadsheet className="mb-2 text-primary" aria-hidden />
-                                <p className="font-medium">{t('plantWizard.tags_import')}</p>
-                                <p className="text-xs text-muted-foreground">{t('setup.tags_import_desc')}</p>
-                            </button>
-                            {(scan || gateway.driver === 'OPC_UA') ? (
-                                <button type="button" data-testid="wizard-discovery"
-                                    onClick={() => (scan ? setDiscovery({ kind: scan, id: gateway.id, name: gateway.name }) : setBrowseOpen(true))}
-                                    className="rounded-lg border p-4 text-left transition-colors hover:bg-muted/50">
-                                    <ScanSearch className="mb-2 text-primary" aria-hidden />
-                                    <p className="font-medium">{t('plantWizard.tags_discover')}</p>
-                                    <p className="text-xs text-muted-foreground">{t(`plantWizard.discover_${scan ?? 'opcua'}`)}</p>
-                                </button>
-                            ) : (
-                                <div className="rounded-lg border border-dashed p-4 text-left text-muted-foreground">
-                                    <ScanSearch className="mb-2" aria-hidden />
-                                    <p className="font-medium">{t('plantWizard.tags_discover')}</p>
-                                    <p className="text-xs">{t('plantWizard.discover_none')}</p>
-                                </div>
-                            )}
-                            <div className="space-y-2 rounded-lg border p-4">
-                                <p className="flex items-center gap-2 font-medium"><Plus size={16} className="text-primary" aria-hidden /> {t('plantWizard.tags_manual')}</p>
-                                <Input value={manual.code} onChange={(e) => setManual((m) => ({ ...m, code: e.target.value }))}
-                                    placeholder={t('plantWizard.tag_code_ph')} aria-label={t('tagsPage.code')} className="font-mono" />
-                                <Input value={manual.alias} onChange={(e) => setManual((m) => ({ ...m, alias: e.target.value }))}
-                                    placeholder={t('plantWizard.tag_alias_ph')} aria-label={t('tagsPage.alias_label')} />
-                                <div className="flex gap-2">
-                                    <Select value={manual.data_type} onValueChange={(v) => setManual((m) => ({ ...m, data_type: v as CreateTagDto['data_type'] }))}>
-                                        <SelectTrigger className="w-28" aria-label={t('tagsPage.data_type')}><SelectValue /></SelectTrigger>
-                                        <SelectContent>
-                                            {(['REAL', 'INT', 'DINT', 'BOOL', 'STRING'] as const).map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
-                                    <Button variant="outline" onClick={() => void addManualTag()} disabled={!manual.code.trim() || busy} className="flex-1">{t('common.add')}</Button>
-                                </div>
+                        </>}>
+                        <div className="grid gap-5 md:grid-cols-[11.5rem_minmax(0,1fr)] md:gap-0">
+                            <DriverPicker value={driver} onChange={pickDriver} className="md:border-r md:pr-4" />
+                            <div className="min-w-0 max-w-2xl space-y-5 md:pl-6">
+                                <DriverIntro driver={driver} picked />
+                                <Field label={t('gatewaysPage.name')} htmlFor="wiz-gw-name" className="max-w-md">
+                                    <Input id="wiz-gw-name" value={gwName} onChange={(e) => setGwName(e.target.value)} placeholder={t('setup.plc_name_ph')} />
+                                </Field>
+                                <FormSection title={t('gatewaysPage.section_connection')}>
+                                    <GatewayConnectionFields driver={driver} value={conn} onChange={(c) => { setConn(c); setTest(null); }} />
+                                </FormSection>
+                                {!info?.test && <p className="text-xs text-muted-foreground">{t('plantWizard.no_test')}</p>}
+                                {test && (
+                                    <Alert variant={test.success ? 'success' : 'warning'} role="status">
+                                        {test.success ? <CheckCircle2 aria-hidden /> : <AlertTriangle aria-hidden />}
+                                        <AlertTitle>{test.success ? t('setup.test_ok') : t('setup.test_fail')}</AlertTitle>
+                                        <AlertDescription>
+                                            {test.message && <p className="mt-0.5 break-words text-xs text-muted-foreground">{test.message}</p>}
+                                            {!test.success && <p className="mt-1">{t('setup.test_fail_hint')}</p>}
+                                        </AlertDescription>
+                                    </Alert>
+                                )}
                             </div>
                         </div>
-                        <p className="text-sm" role="status">
-                            <StatusBadge tone={tagCount > 0 ? 'good' : 'neutral'}>{t('setup.tags_count', { count: tagCount })}</StatusBadge>
-                        </p>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                    </StepPanel>
+                )}
+
+                {step === 'tags' && gateway && (
+                    <StepPanel title={t('setup.tags_title')} description={t('plantWizard.tags_desc', { gateway: gateway.name })}
+                        footer={<>
                             {backButton}
-                            {nextButton(tagCount > 0 ? t('common.next') : t('plantWizard.skip_for_now'), () => go('synoptic'), true)}
+                            <p className="text-sm max-sm:order-first max-sm:w-full sm:ml-auto sm:pr-2" role="status">{t('setup.tags_count', { count: tagCount })}</p>
+                            <div className="max-sm:ml-auto">{nextButton(tagCount > 0 ? t('common.next') : t('plantWizard.skip_for_now'), () => go('synoptic'), true)}</div>
+                        </>}>
+                        <div className="-my-5 divide-y max-sm:-my-4">
+                            {/* The quickest first: found on the device, where the protocol can. */}
+                            <Way title={t('plantWizard.tags_discover')}
+                                text={t(scan || gateway.driver === 'OPC_UA' ? `plantWizard.discover_${scan ?? 'opcua'}` : 'plantWizard.discover_none')}>
+                                {(scan || gateway.driver === 'OPC_UA') && (
+                                    <Button variant="outline" data-testid="wizard-discovery"
+                                        onClick={() => (scan ? setDiscovery({ kind: scan, id: gateway.id, name: gateway.name }) : setBrowseOpen(true))}>
+                                        {t('plantWizard.discover_go')}
+                                    </Button>
+                                )}
+                            </Way>
+                            <Way title={t('plantWizard.tags_import')} text={t('setup.tags_import_desc')}>
+                                <Button variant="outline" onClick={() => setImportOpen(true)}>{t('plantWizard.import_go')}</Button>
+                            </Way>
+                            <div className="py-4">
+                                <p className="text-sm font-semibold">{t('plantWizard.tags_manual')}</p>
+                                <form className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem_auto]"
+                                    onSubmit={(e) => { e.preventDefault(); if (manual.code.trim() && !busy) void addManualTag(); }}>
+                                    <Field label={t('tagsPage.code')} htmlFor="wiz-tag-code">
+                                        <Input id="wiz-tag-code" value={manual.code} onChange={(e) => setManual((m) => ({ ...m, code: e.target.value }))}
+                                            placeholder={t('plantWizard.tag_code_ph')} spellCheck={false} />
+                                    </Field>
+                                    <Field label={t('tagsPage.alias_label')} htmlFor="wiz-tag-alias">
+                                        <Input id="wiz-tag-alias" value={manual.alias} onChange={(e) => setManual((m) => ({ ...m, alias: e.target.value }))}
+                                            placeholder={t('plantWizard.tag_alias_ph')} />
+                                    </Field>
+                                    <Field label={t('tagsPage.data_type')} htmlFor="wiz-tag-type">
+                                        <Select value={manual.data_type} onValueChange={(v) => setManual((m) => ({ ...m, data_type: v as CreateTagDto['data_type'] }))}>
+                                            <SelectTrigger id="wiz-tag-type"><SelectValue /></SelectTrigger>
+                                            <SelectContent>
+                                                {(['REAL', 'INT', 'DINT', 'BOOL', 'STRING'] as const).map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                                            </SelectContent>
+                                        </Select>
+                                    </Field>
+                                    <Button type="submit" variant="outline" disabled={!manual.code.trim() || busy}>{t('common.add')}</Button>
+                                </form>
+                            </div>
                         </div>
                         <TagImportDialog open={importOpen} onOpenChange={setImportOpen} gatewayId={gateway.id} driverType={gateway.driver} />
                         {browseOpen && (
                             <OpcUaBrowseDialog open onOpenChange={setBrowseOpen} gatewayId={gateway.id} onPick={(p) => void addBrowsedTag(p)} />
                         )}
                         <GatewayDiscoveryDialog target={discovery} onClose={() => { setDiscovery(null); void refetchTags(); }} />
-                    </CardContent>
-                </Card>
-            )}
+                    </StepPanel>
+                )}
 
-            {step === 'synoptic' && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><LayoutTemplate size={18} aria-hidden /> {t('plantWizard.synoptic_title')}</CardTitle>
-                        <CardDescription>{t('plantWizard.synoptic_desc')}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            {SYNOPTIC_TEMPLATES.map((id) => (
-                                <button key={id} type="button" onClick={() => setTemplate(id)} aria-pressed={template === id}
-                                    className={cn('rounded-md border p-3 text-left text-xs transition-colors', template === id ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50')}>
-                                    <p className="text-sm font-medium">{t(`synopticTemplates.${id}`)}</p>
-                                    <p className="text-muted-foreground">{t(`synopticTemplates.${id}_desc`)}</p>
-                                </button>
-                            ))}
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="wiz-syn-name">{t('plantWizard.synoptic_name')}</Label>
-                            <Input id="wiz-syn-name" value={synName} onChange={(e) => setSynName(e.target.value)} />
-                            <p className="text-xs text-muted-foreground">{t('synopticTemplates.after')}</p>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                {step === 'synoptic' && (
+                    <StepPanel title={t('plantWizard.synoptic_title')} description={t('plantWizard.synoptic_desc')}
+                        footer={<>
                             {backButton}
-                            <div className="flex flex-wrap gap-2">
+                            <div className="ml-auto flex flex-wrap justify-end gap-2">
                                 <Button variant="outline" onClick={() => go('done')} disabled={busy}>{t('plantWizard.skip')}</Button>
                                 {nextButton(t('plantWizard.synoptic_create'), () => void createSynoptic(), !!synName.trim())}
                             </div>
+                        </>}>
+                        <div className="space-y-5">
+                            <div role="group" aria-label={t('plantWizard.synoptic_template')} className="divide-y rounded-md border">
+                                {SYNOPTIC_TEMPLATES.map((id) => (
+                                    <button key={id} type="button" onClick={() => setTemplate(id)} aria-pressed={template === id}
+                                        className={cn('flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:-outline-offset-2', template === id ? 'bg-primary/8' : 'hover:bg-accent')}>
+                                        <span aria-hidden className={cn('mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border', template === id ? 'border-primary' : 'border-input')}>
+                                            {template === id && <span className="size-2 rounded-full bg-primary" />}
+                                        </span>
+                                        <span>
+                                            <span className="block text-sm font-medium">{t(`synopticTemplates.${id}`)}</span>
+                                            <span className="block text-sm text-muted-foreground">{t(`synopticTemplates.${id}_desc`)}</span>
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                            <Field label={t('plantWizard.synoptic_name')} htmlFor="wiz-syn-name" hint={t('synopticTemplates.after')} className="max-w-md">
+                                <Input id="wiz-syn-name" value={synName} onChange={(e) => setSynName(e.target.value)} />
+                            </Field>
                         </div>
-                    </CardContent>
-                </Card>
-            )}
+                    </StepPanel>
+                )}
 
-            {step === 'done' && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><PartyPopper size={18} aria-hidden /> {t('plantWizard.done_title')}</CardTitle>
-                        <CardDescription>{t('plantWizard.done_desc', { site: site?.name, area: area?.name, gateway: gateway?.name, count: tagCount })}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {([
-                            gateway && [`/tags?gateway_id=${gateway.id}`, 'plantWizard.next_tags', 'plantWizard.next_tags_desc'],
-                            ['/trend', 'setup.next_trend', 'plantWizard.next_trend_desc'],
-                            synoptic ? [`/synoptics/${synoptic}/edit`, 'plantWizard.next_synoptic', 'plantWizard.next_synoptic_desc']
-                                : ['/synoptics', 'setup.next_synoptic', 'plantWizard.next_synoptic_desc'],
-                            gateway && [`/tags?gateway_id=${gateway.id}`, 'setup.next_alarms', 'plantWizard.next_alarms_desc'],
-                            ['/gateways', 'plantWizard.next_gateways', 'plantWizard.next_gateways_desc'],
-                            ['/', 'plantWizard.next_dashboard', 'plantWizard.next_dashboard_desc'],
-                        ].filter(Boolean) as [string, string, string][]).map(([to, key, desc]) => (
-                            <Link key={key} to={to} className="rounded-lg border p-4 transition-colors hover:bg-muted/50">
-                                <p className="font-medium">{t(key)}</p>
-                                <p className="text-xs text-muted-foreground">{t(desc)}</p>
-                            </Link>
-                        ))}
-                        <Button variant="outline" className="sm:col-span-2 lg:col-span-3" onClick={() => {
-                            setStep('gateway'); setGateway(null); setGwName(''); setSavedSig(''); setTest(null); setConn(defaultConnection(driver));
-                        }}>
-                            <Plus size={16} aria-hidden /> {t('plantWizard.another_gateway', { area: area?.name })}
-                        </Button>
-                    </CardContent>
-                </Card>
-            )}
+                {step === 'done' && (
+                    <StepPanel title={t('plantWizard.done_title')}
+                        description={t('plantWizard.done_desc', { site: site?.name, area: area?.name, gateway: gateway?.name, count: tagCount })}
+                        footer={
+                            <Button variant="outline" onClick={() => {
+                                setStep('gateway'); setGateway(null); setGwName(''); setSavedSig(''); setTest(null); setConn(defaultConnection(driver));
+                            }}>
+                                {t('plantWizard.another_gateway', { area: area?.name })}
+                            </Button>
+                        }>
+                        <ul className="-mx-5 -my-5 divide-y max-sm:-mx-4 max-sm:-my-4">
+                            {([
+                                gateway && [`/tags?gateway_id=${gateway.id}`, 'plantWizard.next_tags', 'plantWizard.next_tags_desc'],
+                                ['/trend', 'setup.next_trend', 'plantWizard.next_trend_desc'],
+                                synoptic ? [`/synoptics/${synoptic}/edit`, 'plantWizard.next_synoptic', 'plantWizard.next_synoptic_desc']
+                                    : ['/synoptics', 'setup.next_synoptic', 'plantWizard.next_synoptic_desc'],
+                                gateway && [`/tags?gateway_id=${gateway.id}`, 'setup.next_alarms', 'plantWizard.next_alarms_desc'],
+                                ['/gateways', 'plantWizard.next_gateways', 'plantWizard.next_gateways_desc'],
+                                ['/', 'plantWizard.next_dashboard', 'plantWizard.next_dashboard_desc'],
+                            ].filter(Boolean) as [string, string, string][]).map(([to, key, desc]) => (
+                                <li key={key}>
+                                    <Link to={to} className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-accent focus-visible:-outline-offset-2 max-sm:px-4">
+                                        <span>
+                                            <span className="block text-sm font-medium">{t(key)}</span>
+                                            <span className="block text-sm text-muted-foreground">{t(desc)}</span>
+                                        </span>
+                                        <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </StepPanel>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** One way to get the tags in: what it does on the left, its button on the right. */
+function Way({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+    return (
+        <div className="flex items-center justify-between gap-x-6 gap-y-3 py-4 max-sm:flex-col max-sm:items-stretch">
+            <div className="min-w-0">
+                <p className="text-sm font-semibold">{title}</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>
+            </div>
+            {children}
         </div>
     );
 }

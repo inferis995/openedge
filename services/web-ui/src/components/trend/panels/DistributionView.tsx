@@ -7,6 +7,8 @@ import { InfoTip } from '@/components/verticals/kit';
 import { useChartTheme } from '@/hooks/useChartTheme';
 import { formatDuration, formatLocale, formatNumber, valueDecimals, withUnit } from '@/lib/historyFormat';
 import { decimalsIn } from '@/lib/storageSettings';
+import { cn } from '@/lib/utils';
+import { DRAWING_BOX } from './box';
 import { PenName } from './PenName';
 import type { ViewProps } from './StatsView';
 
@@ -23,7 +25,7 @@ export function DistributionView({ report, color }: ViewProps) {
                 {t('historyTools.analysis.distribution.intro')}
                 <InfoTip>{t('historyTools.analysis.distribution.help')}</InfoTip>
             </p>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-4 in-data-panel:gap-x-8 in-data-panel:gap-y-0 lg:grid-cols-2">
                 {tags.map((a) => <Distribution key={a.id} a={a} color={color(a.id)} />)}
             </div>
         </div>
@@ -46,13 +48,14 @@ function Distribution({ a, color }: { a: HistoryAnalysis; color?: string }) {
 
     if (a.range === 0) {
         return (
-            <section className="rounded-lg border bg-card p-4">
+            <section className={cn(DRAWING_BOX, 'p-4 in-data-panel:px-0')}>
                 <PenName tag={a} color={color} />
-                <p className="mt-2 text-sm">{t('historyTools.analysis.distribution.constant', { value: value(a.min), time: formatDuration(a.good_seconds, lang) })}</p>
+                <p className="mt-1 text-sm">{t('historyTools.analysis.distribution.constant', { value: value(a.min), time: formatDuration(a.good_seconds, lang) })}</p>
             </section>
         );
     }
-    const summary = t('historyTools.analysis.distribution.half', { from: value(p.p25), to: value(p.p75) });
+    const [from, to] = [value(p.p25), value(p.p75)];
+    const summary = from === to ? t('historyTools.analysis.distribution.half_same', { value: to }) : t('historyTools.analysis.distribution.half', { from, to });
     const bin = (i: number) => t('historyTools.analysis.distribution.bin', {
         from: edge(edges[i]), to: withUnit(edge(edges[i + 1]), a.unit), time: formatDuration(hours[i] * 3600, lang),
         percent: ((100 * hours[i]) / total).toLocaleString(formatLocale(lang), { maximumFractionDigits: 1 }),
@@ -62,7 +65,7 @@ function Distribution({ a, color }: { a: HistoryAnalysis; color?: string }) {
     const marks = ([['p5', p.p5], ['p50', p.p50], ['p95', p.p95]] as const).filter((m): m is readonly ['p5' | 'p50' | 'p95', number] => typeof m[1] === 'number');
 
     return (
-        <section className="rounded-lg border bg-card p-4">
+        <section className={cn(DRAWING_BOX, 'p-4 in-data-panel:px-0')}>
             <PenName tag={a} color={color} />
             <p className="mt-1 text-sm">{summary}</p>
             <div className="relative mt-7 h-40 border-b" role="img" aria-label={summary}

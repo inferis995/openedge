@@ -146,8 +146,11 @@ func annotateTool(name string) *mcpToolAnnotations {
 	if j := strings.Index(name, "_"); j > 0 {
 		verb = name[:j]
 	}
-	if readOnlyTools[name] {
+	switch {
+	case readOnlyTools[name]:
 		verb = "get"
+	case plantWrite[name]:
+		verb = "write"
 	}
 	switch verb {
 	case "list", "get", "check", "detect", "test", "verify", "preview", "browse":
@@ -170,6 +173,16 @@ func annotateTool(name string) *mcpToolAnnotations {
 var notReadOnly = map[string]bool{
 	"test_siem_destination":     true, // sends an event to the SIEM
 	"get_nis2_registers_report": true, // puts the report in the archive
+}
+
+// plantWrite names the tools that act on the plant at once though their verb
+// does not say so: they are annotated as a write to it.
+var plantWrite = map[string]bool{
+	"activate_scene":      true,
+	"confirm_batch_phase": true, // the next phase writes its values
+	"override_schedule":   true,
+	"set_bacnet_schedule": true,
+	"set_resource_mode":   true,
 }
 
 type mcpToolsListResult struct {
@@ -1000,7 +1013,7 @@ func buildClassicTools() []mcpTool {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":             propStr("Page name"),
 				"description":      propStr("What this page shows"),
-				"background_color": propStr("Canvas background, e.g. #0f172a"),
+				"background_color": propStr("Canvas background, e.g. #D9DEDD"),
 				"canvas_w":         propInt("Canvas width in pixels (default 1280)"),
 				"canvas_h":         propInt("Canvas height in pixels (default 720)"),
 				"layout":           propAny("Array of widget objects"),
@@ -1064,6 +1077,7 @@ func buildClassicTools() []mcpTool {
 	tools = append(tools, tenantsOccupancySpecialTools()...)
 	tools = append(tools, complianceTools()...)
 	tools = append(tools, qualityLaborTools()...)
+	tools = append(tools, forecastQuestionTools()...)
 	tools = append(tools, batchTools()...)
 	tools = append(tools, assessmentTools()...)
 	tools = append(tools, nis2Tools()...)
@@ -1116,7 +1130,7 @@ func openedgePrompts() []mcpPrompt {
 		},
 		{
 			Name:        "forecast-review",
-			Description: "Dove stanno andando i tag: previsioni affidabili, soglie a rischio, tag da sistemare",
+			Description: "Cosa è in arrivo e dove stanno andando i tag: soglie a rischio, manutenzioni, ricambi, ordini, tag da sistemare",
 			Arguments: []mcpPromptArg{
 				{Name: "org_id", Description: "Organization ID", Required: true},
 			},
@@ -1181,10 +1195,12 @@ func (s *mcpServer) handlePromptsGet(req *jsonRPCRequest) *jsonRPCResponse {
 	case "forecast-review":
 		org := arg("org_id")
 		text = "Rivedi le previsioni dell'organization " + org + ": " +
-			"1) get_forecast_overview, 2) per i tag 'ok' confronta il valore previsto a fine orizzonte " +
-			"(e la fascia P10–P90) con le soglie di list_active_alarms e get_tag_value, 3) get_tag_forecast " +
-			"sui tag a rischio. Rispondi in italiano: prima i tag che usciranno dalle soglie, poi quelli in " +
-			"degrado. Una previsione 'unreliable' o 'learning' NON è una previsione: dilla come tale, mai come dato."
+			"1) get_upcoming_predictions: cosa è in arrivo (soglie, manutenzioni, ricambi, ordini, energia), prima " +
+			"quello con attention=true, 2) get_forecast_overview, 3) per i tag 'ok' confronta il valore previsto a fine " +
+			"orizzonte (e la fascia P10–P90) con le soglie di list_active_alarms e get_tag_value, 4) get_tag_forecast " +
+			"sui tag a rischio. Rispondi in italiano: prima cosa richiede un'azione e quando, poi i tag in " +
+			"degrado. Di' sempre quanto fidarsi (trust). Una previsione 'unreliable' o 'learning' NON è una " +
+			"previsione: dilla come tale, mai come dato."
 	case "forecast-setup":
 		org := arg("org_id")
 		text = "Configura le previsioni dell'organization " + org + ". 1) get_forecast_setup: elenca i passi " +
@@ -1389,6 +1405,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.qualityLaborTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.forecastQuestionTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.batchTool(name, args); ok {
@@ -1732,7 +1751,7 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		}
 		return s.toolPost("/api/synoptics", map[string]interface{}{
 			"name":             name,
-			"background_color": "#0f172a",
+			"background_color": "#D9DEDD",
 			"canvas_w":         width,
 			"canvas_h":         height,
 			"layout": []map[string]interface{}{
@@ -1859,7 +1878,7 @@ func synopticBody(args map[string]interface{}, name string) map[string]interface
 	body := map[string]interface{}{
 		"name":             name,
 		"description":      strArg(args, "description"),
-		"background_color": "#0f172a",
+		"background_color": "#D9DEDD",
 		"canvas_w":         1280,
 		"canvas_h":         720,
 		"layout":           []interface{}{},
@@ -1941,7 +1960,7 @@ func intArg(args map[string]interface{}, key string) int {
 
 func strArg(args map[string]interface{}, key string) string {
 	v, ok := args[key]
-	if !ok {
+	if !ok || v == nil {
 		return ""
 	}
 	if s, ok := v.(string); ok {

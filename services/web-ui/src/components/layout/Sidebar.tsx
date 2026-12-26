@@ -136,7 +136,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
             <aside
                 aria-label={t('shell.main_menu')}
                 className={cn(
-                    "h-screen bg-sidebar text-sidebar-foreground flex flex-col border-r border-sidebar-border transition-transform duration-200 ease-out",
+                    "print:hidden! h-screen bg-sidebar text-sidebar-foreground flex flex-col border-r border-sidebar-border transition-transform duration-200 ease-out",
                     // Phone: a panel laid over the page, off-screen until asked for.
                     // z-60: above the cookie banner (z-50).
                     "fixed inset-y-0 left-0 z-60 w-72 max-w-[85vw]",
@@ -199,7 +199,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                         <ChevronDown size={16} aria-hidden className={cn("text-sidebar-muted transition-transform", !open && "-rotate-90", holdsCurrent && "opacity-0")} />
                                     </button>
                                 )}
-                                {open && <div id={listId} >{section.items.map(renderItem)}</div>}
+                                {open && <div id={listId}>{section.items.map(renderItem)}</div>}
                             </div>
                         );
                     })}

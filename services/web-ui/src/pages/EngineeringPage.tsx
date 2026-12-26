@@ -1,63 +1,63 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, Download, Layers } from '@/components/icons';
+import { AlertTriangle, CheckCircle2, Download } from '@/components/icons';
 
 import {
-    canApply, DeletePlan, engineeringApi, fileToBase64, InstantiateRequest, Plan, RenamePlan, Template,
+    canApply, DeletePlan, engineeringApi, fileToBase64, InstantiateRequest, Plan, RenamePlan,
 } from '@/api/engineering';
 import { gatewaysApi } from '@/api/gateways';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
-import { cn } from '@/lib/utils';
+import { driverLabel, gatewayName, isCalculated } from '@/lib/gatewayDrivers';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Field } from '@/components/ui/field';
+import { Segmented } from '@/components/ui/filters';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PageHeader } from '@/components/ui/page-header';
 import { NativeSelect } from '@/components/ui/native-select';
+import { PageHeader } from '@/components/ui/page-header';
+import { QueryState } from '@/components/ui/page-state';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { Section } from '@/components/verticals/kit';
+import { FormSection } from '@/components/calc/FormSection';
+import { EngineeringSteps } from '@/components/engineering/EngineeringSteps';
+import { FileField } from '@/components/engineering/FileField';
+import { TemplateDialog } from '@/components/engineering/TemplateDialog';
 import { DeleteView, PlanView, RenameView, RunsTable } from '@/components/engineering/views';
 
 type Source = 'template' | 'ede' | 'scan' | 'haystack' | 'rename' | 'delete';
 type Step = 0 | 1 | 2;
 type Preview = { kind: 'plan'; plan: Plan } | { kind: 'rename'; plan: RenamePlan } | { kind: 'delete'; plan: DeletePlan };
 
-const MODELS = ['ahu', 'fcu', 'vav', 'chiller', 'boiler', 'pump', 'panel', 'genset', 'fire_zone'];
+const GROUPS: { id: 'create' | 'change'; sources: Source[] }[] = [
+    { id: 'create', sources: ['template', 'ede', 'scan', 'haystack'] },
+    { id: 'change', sources: ['rename', 'delete'] },
+];
 
-function Stepper({ step }: { step: Step }) {
+/** The form of one kind of operation: what it does, then its fields. */
+function SourceForm({ value, children }: { value: Source; children: ReactNode }) {
     const { t } = useTranslation();
-    const steps = [t('engineering.step.source'), t('engineering.step.preview'), t('engineering.step.report')];
     return (
-        <ol className="flex flex-wrap items-center gap-2 text-sm">
-            {steps.map((label, i) => (
-                <li key={label} className="flex items-center gap-2">
-                    <span className={cn('flex size-6 items-center justify-center rounded-full border text-xs',
-                        i < step && 'border-primary bg-primary text-primary-foreground', i === step && 'border-primary text-primary')}>
-                        {i < step ? <Check className="size-4" /> : i + 1}
-                    </span>
-                    <span className={i === step ? 'font-medium' : 'text-muted-foreground'}>{label}</span>
-                    {i < steps.length - 1 && <span className="text-muted-foreground">→</span>}
-                </li>
-            ))}
-        </ol>
-    );
-}
-
-function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
-    return (
-        <div className="space-y-1">
-            <Label>{label}</Label>
+        <TabsContent value={value} className="mt-0 space-y-5 p-4 sm:p-5">
+            <div className="space-y-1">
+                <h2 className="text-lg font-semibold">{t(`engineering.source.${value}`)}</h2>
+                <p className="max-w-[72ch] text-sm text-muted-foreground">{t(`engineering.${value}.help`)}</p>
+            </div>
             {children}
-            {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-        </div>
+        </TabsContent>
     );
 }
 
-function FileInput({ onFile, accept }: { onFile: (f: File | null) => void; accept: string }) {
-    return <Input type="file" accept={accept} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />;
+function Check({ checked, onChange, disabled, children }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; children: ReactNode }) {
+    return (
+        <label className="flex w-fit items-center gap-2 text-sm has-disabled:text-muted-foreground max-sm:min-h-10">
+            <Checkbox checked={checked} disabled={disabled} onCheckedChange={onChange} />{children}
+        </label>
+    );
 }
 
 /** "device={n+1000}" lines as variables. */
@@ -90,8 +90,7 @@ export default function EngineeringPage() {
     const [rangeVars, setRangeVars] = useState('device={n+1000}\nbase=1');
     const [gatewayId, setGatewayId] = useState<number | ''>('');
     // Template editor.
-    const [model, setModel] = useState('ahu');
-    const [protocol, setProtocol] = useState('BACNET_IP');
+    const [editorOpen, setEditorOpen] = useState(false);
     const [templateJSON, setTemplateJSON] = useState('');
     // EDE and scan.
     const [ede, setEde] = useState<File | null>(null);
@@ -199,39 +198,31 @@ export default function EngineeringPage() {
         }
     }
 
+    // What the preview needs before it is worth asking for.
+    const missing = [
+        source === 'template' && !template && t('engineering.template.label'),
+        source === 'template' && mode === 'sheet' && !sheet && t('engineering.sheet'),
+        source === 'ede' && !ede && t('engineering.ede.main'),
+        source === 'haystack' && !grid && t('engineering.haystack.grid'),
+        (source === 'ede' || source === 'scan' || source === 'haystack') && !gatewayId && t('engineering.sel.gateway'),
+    ].filter(Boolean);
+
     const applicable = preview !== null && (
         preview.kind === 'plan' ? canApply(preview.plan)
             : preview.kind === 'rename' ? preview.plan.update > 0 && preview.plan.invalid === 0
                 : preview.plan.count > 0);
 
+    const applyLabel = preview?.kind === 'delete' ? t('engineering.delete.do', { count: preview.plan.count }) : t('engineering.apply');
+
     async function onApply() {
         const destructive = source === 'delete';
         const ok = await confirmAction({
             title: t(destructive ? 'engineering.confirm.delete_title' : 'engineering.confirm.title'),
-            description: t('engineering.confirm.description'),
-            confirmLabel: t('engineering.apply'),
+            description: [destructive && t('engineering.delete.warning'), t('engineering.confirm.description')].filter(Boolean).join(' '),
+            confirmLabel: applyLabel,
             destructive,
         });
         if (ok) await run(true);
-    }
-
-    async function loadDraft() {
-        try {
-            setTemplateJSON(JSON.stringify(await engineeringApi.draft(model, protocol), null, 2));
-        } catch (e) {
-            showApiError(e);
-        }
-    }
-
-    async function saveTemplate() {
-        try {
-            const saved = await engineeringApi.saveTemplate(JSON.parse(templateJSON) as Template);
-            showApiSuccess(t('engineering.template.saved', { key: saved.key }));
-            setTemplate(saved.key);
-            void qc.invalidateQueries({ queryKey: ['engineering', 'templates'] });
-        } catch (e) {
-            showApiError(e);
-        }
     }
 
     async function exportGrid(format: 'zinc' | 'json') {
@@ -247,201 +238,234 @@ export default function EngineeringPage() {
         }
     }
 
-    const gatewaySelect = (list = gateways.data ?? [], allowNone = true) => (
-        <NativeSelect className="w-full" value={gatewayId} onChange={(e) => setGatewayId(e.target.value ? Number(e.target.value) : '')}>
-            <option value="">{allowNone ? t('engineering.any_gateway') : '—'}</option>
-            {list.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.driver_type})</option>)}
-        </NativeSelect>
+    const allGateways = gateways.data ?? [];
+    const devices = allGateways.filter((g) => !isCalculated(g.driver_type));
+    const pickSource = (s: Source) => {
+        setSource(s);
+        setPreview(null);
+        // Each kind lists its own gateways: one that is not in the new list would
+        // stay chosen behind a field that shows none.
+        const offered = s === 'ede' || s === 'scan' ? bacnetGateways : s === 'rename' || s === 'delete' ? allGateways : devices;
+        if (gatewayId && !offered.some((g) => g.id === gatewayId)) setGatewayId('');
+    };
+    const gatewayField = (label: string, list: typeof allGateways, empty: string, hint?: string) => (
+        <Field label={t(label)} htmlFor="eng-gateway" hint={hint}>
+            <NativeSelect id="eng-gateway" className="w-full" value={gatewayId} onChange={(e) => setGatewayId(e.target.value ? Number(e.target.value) : '')}>
+                <option value="">{t(empty)}</option>
+                {list.map((g) => <option key={g.id} value={g.id}>{gatewayName(g)}{!isCalculated(g.driver_type) && ` (${driverLabel(g.driver_type)})`}</option>)}
+            </NativeSelect>
+        </Field>
     );
+    const bacnetField = gatewayField('engineering.bacnet_gateway', bacnetGateways, 'engineering.choose_gateway',
+        gateways.data && bacnetGateways.length === 0 ? t('engineering.no_bacnet') : undefined);
 
+    const text = (id: string, label: string, value: string, set: (v: string) => void, placeholder?: string) => (
+        <Field label={t(label)} htmlFor={`eng-${id}`}>
+            <Input id={`eng-${id}`} value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} />
+        </Field>
+    );
     const selectorFields = (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label={t('engineering.sel.gateway')}>{gatewaySelect()}</Field>
-            <Field label={t('engineering.sel.machine')}><Input value={selMachine} onChange={(e) => setSelMachine(e.target.value)} /></Field>
-            <Field label={t('engineering.sel.template')}><Input value={selTemplate} onChange={(e) => setSelTemplate(e.target.value)} /></Field>
-            <Field label={t('engineering.sel.role')}><Input value={selRole} onChange={(e) => setSelRole(e.target.value)} placeholder="supply_temp" /></Field>
-            <Field label={t('engineering.sel.alias')}><Input value={selAlias} onChange={(e) => setSelAlias(e.target.value)} /></Field>
-            <label className="flex items-center gap-2 self-end text-sm"><Checkbox checked={regex} onCheckedChange={setRegex} />{t('engineering.sel.regex')}</label>
-        </div>
+        <FormSection title={t('engineering.rename.which')}>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {text('sel-alias', 'engineering.sel.alias', selAlias, setSelAlias)}
+                {text('sel-machine', 'engineering.sel.machine', selMachine, setSelMachine)}
+                {gatewayField('engineering.sel.gateway', allGateways, 'engineering.all_gateways')}
+                {text('sel-role', 'engineering.sel.role', selRole, setSelRole, 'supply_temp')}
+                {text('sel-template', 'engineering.sel.template', selTemplate, setSelTemplate, 'ahu')}
+            </div>
+            <Check checked={regex} onChange={setRegex}>{t('engineering.sel.regex')}</Check>
+        </FormSection>
+    );
+    const bacnetOptions = (
+        <FormSection title={t('engineering.bacnet.options')}>
+            <div className="space-y-2">
+                <Check checked={machines} onChange={setMachines}>{t('engineering.bacnet.machines')}</Check>
+                <Check checked={recognize} disabled={!machines} onChange={setRecognize}>{t('engineering.bacnet.recognize')}</Check>
+                <Check checked={alarms} onChange={setAlarms}>{t('engineering.bacnet.alarms')}</Check>
+            </div>
+        </FormSection>
     );
 
     return (
-        <div className="space-y-6">
-            <PageHeader icon={Layers} title={t('engineering.title')} description={t('engineering.description')} />
-            <Stepper step={step} />
+        <div className="space-y-5">
+            <PageHeader title={t('engineering.title')} description={t('engineering.description')} />
+            <EngineeringSteps step={step} />
 
             {step === 0 && (
-                <div className="space-y-4">
-                    <Tabs value={source} onValueChange={(v) => { setSource(v as Source); setPreview(null); }}>
-                        <TabsList>
-                            {(['template', 'ede', 'scan', 'haystack', 'rename', 'delete'] as Source[]).map((s) => (
-                                <TabsTrigger key={s} value={s}>{t(`engineering.source.${s}`)}</TabsTrigger>
-                            ))}
+                <>
+                    <Tabs value={source} orientation="vertical" onValueChange={(v) => pickSource(v as Source)}
+                        className="overflow-hidden rounded-lg border bg-card lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+                        <TabsList className="max-lg:px-2 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-b-0 lg:border-r lg:pb-3">
+                            {GROUPS.map((g) => [
+                                <span key={g.id} role="presentation" className="hidden pb-1 pl-[1.1875rem] pr-4 pt-4 text-xs font-semibold lg:block">{t(`engineering.group.${g.id}`)}</span>,
+                                ...g.sources.map((s) => (
+                                    <TabsTrigger key={s} value={s}
+                                        className="lg:mb-0 lg:justify-start lg:border-b-0 lg:border-l-[3px] lg:px-4 lg:text-foreground lg:hover:bg-accent lg:data-[state=active]:bg-primary/8">
+                                        {t(`engineering.source.${s}`)}
+                                    </TabsTrigger>
+                                )),
+                            ])}
                         </TabsList>
 
-                        <TabsContent value="template" className="space-y-4 pt-4">
-                            <p className="text-sm text-muted-foreground">{t('engineering.template.help')}</p>
-                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                <Field label={t('engineering.template.label')}>
-                                    <NativeSelect className="w-full" value={template} onChange={(e) => setTemplate(e.target.value)}>
-                                        <option value="">—</option>
-                                        {(templates.data ?? []).map((tp) => <option key={tp.key} value={tp.key}>{tp.name} ({tp.key})</option>)}
-                                    </NativeSelect>
-                                </Field>
-                                <Field label={t('engineering.default_gateway')}>{gatewaySelect()}</Field>
-                                <Field label={t('engineering.instances')}>
-                                    <NativeSelect className="w-full" value={mode} onChange={(e) => setMode(e.target.value as 'sheet' | 'range')}>
-                                        <option value="sheet">{t('engineering.mode.sheet')}</option>
-                                        <option value="range">{t('engineering.mode.range')}</option>
-                                    </NativeSelect>
-                                </Field>
-                            </div>
-                            {mode === 'sheet' ? (
-                                <Field label={t('engineering.sheet')} hint={t('engineering.sheet_hint')}>
-                                    <FileInput accept=".csv,.xlsx,.txt" onFile={setSheet} />
-                                </Field>
-                            ) : (
-                                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                                    <Field label={t('engineering.range.from')}><Input type="number" value={rangeFrom} onChange={(e) => setRangeFrom(Number(e.target.value))} /></Field>
-                                    <Field label={t('engineering.range.to')}><Input type="number" value={rangeTo} onChange={(e) => setRangeTo(Number(e.target.value))} /></Field>
-                                    <Field label={t('engineering.range.name')}><Input value={rangeName} onChange={(e) => setRangeName(e.target.value)} /></Field>
-                                    <Field label={t('engineering.range.vars')} hint={t('engineering.range.vars_hint')}>
-                                        <Textarea rows={3} value={rangeVars} onChange={(e) => setRangeVars(e.target.value)} className="font-mono text-xs" />
+                        <div className="flex min-w-0 flex-col">
+                            <SourceForm value="template">
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field label={t('engineering.template.label')} htmlFor="eng-template"
+                                        hint={templates.data?.length === 0 ? t('engineering.template.none') : undefined}
+                                        action={<Button variant="link" className="h-auto p-0 max-sm:min-h-0" onClick={() => setEditorOpen(true)}>{t('engineering.template.editor')}</Button>}>
+                                        <NativeSelect id="eng-template" className="w-full" value={template} onChange={(e) => setTemplate(e.target.value)}>
+                                            <option value="">{t('engineering.template.choose')}</option>
+                                            {(templates.data ?? []).map((tp) => <option key={tp.key} value={tp.key}>{tp.name} ({tp.key})</option>)}
+                                        </NativeSelect>
                                     </Field>
+                                    {gatewayField('engineering.default_gateway', devices, 'engineering.any_gateway', t('engineering.default_gateway_hint'))}
                                 </div>
-                            )}
-                            <details className="rounded-md border p-3">
-                                <summary className="cursor-pointer text-sm font-medium">{t('engineering.template.editor')}</summary>
-                                <div className="mt-3 space-y-3">
-                                    <div className="flex flex-wrap items-end gap-2">
-                                        <Field label={t('engineering.template.model')}>
-                                            <NativeSelect className="w-full" value={model} onChange={(e) => setModel(e.target.value)}>
-                                                {MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
-                                            </NativeSelect>
-                                        </Field>
-                                        <Field label={t('engineering.template.protocol')}>
-                                            <Input value={protocol} onChange={(e) => setProtocol(e.target.value.toUpperCase())} />
-                                        </Field>
-                                        <Button variant="outline" onClick={() => void loadDraft()}>{t('engineering.template.draft')}</Button>
-                                        {templateJSON === '' && template && (
-                                            <Button variant="ghost" onClick={() => {
-                                                const tp = templates.data?.find((x) => x.key === template);
-                                                if (tp) setTemplateJSON(JSON.stringify(tp, null, 2));
-                                            }}>{t('engineering.template.edit')}</Button>
-                                        )}
+                                <FormSection title={t('engineering.instances')}>
+                                    <Segmented value={mode} onValueChange={setMode} label={t('engineering.instances')}
+                                        options={[{ value: 'sheet', label: t('engineering.mode.sheet') }, { value: 'range', label: t('engineering.mode.range') }]} />
+                                    {mode === 'sheet' ? (
+                                        <FileField label={t('engineering.sheet')} hint={t('engineering.sheet_hint')} accept=".csv,.xlsx,.txt" file={sheet} onFile={setSheet} className="max-w-xl" />
+                                    ) : (
+                                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[6rem_6rem_minmax(0,1fr)]">
+                                            <Field label={t('engineering.range.from')} htmlFor="eng-from">
+                                                <Input id="eng-from" type="number" value={rangeFrom} onChange={(e) => setRangeFrom(Number(e.target.value))} />
+                                            </Field>
+                                            <Field label={t('engineering.range.to')} htmlFor="eng-to">
+                                                <Input id="eng-to" type="number" value={rangeTo} onChange={(e) => setRangeTo(Number(e.target.value))} />
+                                            </Field>
+                                            <Field label={t('engineering.range.name')} htmlFor="eng-name" hint={t('engineering.range.name_hint')} className="max-sm:col-span-2">
+                                                <Input id="eng-name" className="font-mono" value={rangeName} onChange={(e) => setRangeName(e.target.value)} />
+                                            </Field>
+                                            <Field label={t('engineering.range.vars')} htmlFor="eng-vars" hint={t('engineering.range.vars_hint')} className="col-span-full">
+                                                <Textarea id="eng-vars" rows={3} value={rangeVars} onChange={(e) => setRangeVars(e.target.value)} className="font-mono" />
+                                            </Field>
+                                        </div>
+                                    )}
+                                </FormSection>
+                            </SourceForm>
+
+                            <SourceForm value="ede">
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    {bacnetField}
+                                    <FileField label={t('engineering.ede.main')} accept=".csv,.txt" file={ede} onFile={setEde} />
+                                    <FileField label={t('engineering.ede.states')} optional accept=".csv,.txt" file={edeStates} onFile={setEdeStates} />
+                                    <FileField label={t('engineering.ede.units')} optional accept=".csv,.txt" file={edeUnits} onFile={setEdeUnits} />
+                                </div>
+                                {bacnetOptions}
+                            </SourceForm>
+
+                            <SourceForm value="scan">
+                                <div className="max-w-md">{bacnetField}</div>
+                                {bacnetOptions}
+                            </SourceForm>
+
+                            <SourceForm value="haystack">
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <FileField label={t('engineering.haystack.grid')} accept=".zinc,.json,.txt" file={grid} onFile={setGrid} />
+                                    {gatewayField('engineering.target_gateway', devices, 'engineering.choose_gateway')}
+                                </div>
+                            </SourceForm>
+
+                            <SourceForm value="rename">
+                                {selectorFields}
+                                <FormSection title={t('engineering.rename.what')}>
+                                    <Segmented value={field} onValueChange={setField} label={t('engineering.rename.field')}
+                                        options={[{ value: 'alias', label: t('engineering.rename.field_alias') }, { value: 'machine', label: t('engineering.rename.field_machine') }]} />
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        {text('find', 'engineering.rename.find', find, setFind)}
+                                        {text('replace', 'engineering.rename.replace', replace, setReplace)}
+                                        {text('add-markers', 'engineering.rename.add_markers', addMarkers, setAddMarkers, 'critical')}
+                                        {text('remove-markers', 'engineering.rename.remove_markers', removeMarkers, setRemoveMarkers)}
                                     </div>
-                                    <Textarea rows={14} value={templateJSON} onChange={(e) => setTemplateJSON(e.target.value)} className="font-mono text-xs" />
-                                    <Button disabled={!isAdmin || templateJSON === ''} onClick={() => void saveTemplate()}>{t('engineering.template.save')}</Button>
-                                </div>
-                            </details>
-                        </TabsContent>
+                                </FormSection>
+                            </SourceForm>
 
-                        <TabsContent value="ede" className="space-y-4 pt-4">
-                            <p className="text-sm text-muted-foreground">{t('engineering.ede.help')}</p>
-                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                                <Field label={t('engineering.bacnet_gateway')}>{gatewaySelect(bacnetGateways, false)}</Field>
-                                <Field label={t('engineering.ede.main')}><FileInput accept=".csv,.txt" onFile={setEde} /></Field>
-                                <Field label={t('engineering.ede.states')}><FileInput accept=".csv,.txt" onFile={setEdeStates} /></Field>
-                                <Field label={t('engineering.ede.units')}><FileInput accept=".csv,.txt" onFile={setEdeUnits} /></Field>
+                            <SourceForm value="delete">
+                                <Alert variant="warning"><AlertTriangle aria-hidden /><AlertDescription>{t('engineering.delete.warning')}</AlertDescription></Alert>
+                                {selectorFields}
+                                <Check checked={deleteMachines} onChange={setDeleteMachines}>{t('engineering.delete.machines')}</Check>
+                            </SourceForm>
+
+                            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-5">
+                                <p className="text-sm text-muted-foreground">
+                                    {missing.length > 0 ? t('calcPage.missing', { what: missing.join(', ') }) : t('engineering.preview_note')}
+                                </p>
+                                <Button disabled={busy || missing.length > 0} onClick={() => void run(false)} className="max-sm:w-full">{t('engineering.preview')}</Button>
                             </div>
-                            <BacnetOptions {...{ machines, setMachines, recognize, setRecognize, alarms, setAlarms }} />
-                        </TabsContent>
-
-                        <TabsContent value="scan" className="space-y-4 pt-4">
-                            <p className="text-sm text-muted-foreground">{t('engineering.scan.help')}</p>
-                            <Field label={t('engineering.bacnet_gateway')}>{gatewaySelect(bacnetGateways, false)}</Field>
-                            <BacnetOptions {...{ machines, setMachines, recognize, setRecognize, alarms, setAlarms }} />
-                        </TabsContent>
-
-                        <TabsContent value="haystack" className="space-y-4 pt-4">
-                            <p className="text-sm text-muted-foreground">{t('engineering.haystack.help')}</p>
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                <Field label={t('engineering.haystack.grid')}><FileInput accept=".zinc,.json,.txt" onFile={setGrid} /></Field>
-                                <Field label={t('engineering.target_gateway')}>{gatewaySelect(gateways.data ?? [], false)}</Field>
-                            </div>
-                            <div className="flex flex-wrap items-end gap-2 border-t pt-4">
-                                <Field label={t('engineering.haystack.filter')} hint={t('engineering.haystack.filter_hint')}>
-                                    <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="equip and ahu" className="min-w-64" />
-                                </Field>
-                                <Button variant="outline" onClick={() => void exportGrid('zinc')}><Download className="size-4" />Zinc</Button>
-                                <Button variant="outline" onClick={() => void exportGrid('json')}><Download className="size-4" />JSON (Hayson)</Button>
-                            </div>
-                        </TabsContent>
-
-                        <TabsContent value="rename" className="space-y-4 pt-4">
-                            <p className="text-sm text-muted-foreground">{t('engineering.rename.help')}</p>
-                            {selectorFields}
-                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                <Field label={t('engineering.rename.field')}>
-                                    <NativeSelect className="w-full" value={field} onChange={(e) => setField(e.target.value as 'alias' | 'machine')}>
-                                        <option value="alias">{t('engineering.kind.tag')}</option>
-                                        <option value="machine">{t('engineering.kind.machine')}</option>
-                                    </NativeSelect>
-                                </Field>
-                                <Field label={t('engineering.rename.find')}><Input value={find} onChange={(e) => setFind(e.target.value)} /></Field>
-                                <Field label={t('engineering.rename.replace')}><Input value={replace} onChange={(e) => setReplace(e.target.value)} /></Field>
-                                <Field label={t('engineering.rename.add_markers')}><Input value={addMarkers} onChange={(e) => setAddMarkers(e.target.value)} placeholder="critical" /></Field>
-                                <Field label={t('engineering.rename.remove_markers')}><Input value={removeMarkers} onChange={(e) => setRemoveMarkers(e.target.value)} /></Field>
-                            </div>
-                        </TabsContent>
-
-                        <TabsContent value="delete" className="space-y-4 pt-4">
-                            <p className="text-sm text-muted-foreground">{t('engineering.delete.help')}</p>
-                            {selectorFields}
-                            <label className="flex items-center gap-2 text-sm"><Checkbox checked={deleteMachines} onCheckedChange={setDeleteMachines} />{t('engineering.delete.machines')}</label>
-                        </TabsContent>
+                        </div>
                     </Tabs>
-                    <Button disabled={busy} onClick={() => void run(false)}>{t('engineering.preview')}</Button>
-                </div>
+
+                    {source === 'haystack' && (
+                        <Section title={t('engineering.haystack.export_title')} description={t('engineering.haystack.export_desc')}>
+                            <div className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                                <Field label={t('engineering.haystack.filter')} optional htmlFor="eng-filter" hint={t('engineering.haystack.filter_hint')}>
+                                    <Input id="eng-filter" className="font-mono" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="equip and ahu" />
+                                </Field>
+                                <div className="flex flex-wrap gap-2 sm:mt-[1.625rem]">
+                                    <Button variant="outline" onClick={() => void exportGrid('zinc')}><Download size={16} aria-hidden /> {t('engineering.haystack.export_zinc')}</Button>
+                                    <Button variant="outline" onClick={() => void exportGrid('json')}><Download size={16} aria-hidden /> {t('engineering.haystack.export_json')}</Button>
+                                </div>
+                            </div>
+                        </Section>
+                    )}
+                </>
             )}
 
             {step === 1 && preview && (
                 <div className="space-y-4">
-                    {preview.kind === 'plan' && (
-                        <label className="flex items-center gap-2 text-sm">
-                            <Checkbox checked={onlyChanges} onCheckedChange={setOnlyChanges} />{t('engineering.only_changes')}
-                        </label>
-                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                        <div className="min-w-0">
+                            <h2 className="text-lg font-semibold">{t(`engineering.source.${source}`)}</h2>
+                            {(!isAdmin || !applicable) && (
+                                <p className="text-sm text-muted-foreground">
+                                    {t(!isAdmin ? 'engineering.admin_only'
+                                        : (preview.kind === 'plan' ? (preview.plan.problems?.length ?? 0) + preview.plan.summary.invalid + preview.plan.summary.machines_invalid > 0
+                                            : preview.kind === 'rename' && preview.plan.invalid > 0) ? 'engineering.blocked' : 'engineering.nothing_to_do')}
+                                </p>
+                            )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <Button variant="outline" onClick={() => setStep(0)}>{t('engineering.back')}</Button>
+                            <Button variant="outline" disabled={busy} onClick={() => void run(false)}>{t('engineering.refresh')}</Button>
+                            <Button disabled={busy || !isAdmin || !applicable} variant={source === 'delete' ? 'destructive' : 'default'}
+                                onClick={() => void onApply()}>{applyLabel}</Button>
+                        </div>
+                    </div>
+                    {preview.kind === 'plan' && <Check checked={onlyChanges} onChange={setOnlyChanges}>{t('engineering.only_changes')}</Check>}
                     {preview.kind === 'plan' && <PlanView plan={preview.plan} onlyChanges={onlyChanges} />}
                     {preview.kind === 'rename' && <RenameView plan={preview.plan} />}
-                    {preview.kind === 'delete' && <DeleteView plan={preview.plan} />}
-                    <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" onClick={() => setStep(0)}>{t('engineering.back')}</Button>
-                        <Button variant="outline" disabled={busy} onClick={() => void run(false)}>{t('engineering.refresh')}</Button>
-                        <Button disabled={busy || !isAdmin || !applicable} variant={source === 'delete' ? 'destructive' : 'default'}
-                            onClick={() => void onApply()}>{t('engineering.apply')}</Button>
-                    </div>
-                    {!isAdmin && <p className="text-xs text-muted-foreground">{t('engineering.admin_only')}</p>}
+                    {preview.kind === 'delete' && preview.plan.count > 0 && <DeleteView plan={preview.plan} />}
                 </div>
             )}
 
             {step === 2 && (
-                <div className="space-y-4">
-                    {preview?.kind === 'plan' && preview.plan.result && (
-                        <p className="text-sm">{t('engineering.report.result', preview.plan.result)}</p>
-                    )}
+                <div className="space-y-6">
+                    <div className="flex flex-wrap items-start gap-3">
+                        <Alert variant="success" className="min-w-0 flex-1 basis-80">
+                            <CheckCircle2 aria-hidden />
+                            <AlertDescription className="font-medium">
+                                {preview?.kind === 'plan' && preview.plan.result ? t('engineering.report.result', preview.plan.result)
+                                    : preview?.kind === 'delete' ? t('engineering.delete.done', { count: preview.plan.count }) : t('engineering.applied')}
+                            </AlertDescription>
+                        </Alert>
+                        <Button className="mt-1" onClick={() => { setStep(0); setPreview(null); }}>{t('engineering.again')}</Button>
+                    </div>
                     {preview?.kind === 'plan' && <PlanView plan={preview.plan} onlyChanges />}
                     {preview?.kind === 'rename' && <RenameView plan={preview.plan} />}
-                    {preview?.kind === 'delete' && <p className="text-sm">{t('engineering.delete.done', { count: preview.plan.count })}</p>}
-                    <h3 className="text-sm font-medium">{t('engineering.report.runs')}</h3>
-                    <RunsTable runs={runs.data ?? []} />
-                    <Button onClick={() => { setStep(0); setPreview(null); }}>{t('engineering.again')}</Button>
+                    <Section title={t('engineering.report.runs')}>
+                        <QueryState isLoading={runs.isLoading} error={runs.error} onRetry={() => void runs.refetch()} errorTitle={t('engineering.report.runs_failed')}>
+                            <RunsTable runs={runs.data ?? []} />
+                        </QueryState>
+                    </Section>
                 </div>
             )}
-        </div>
-    );
-}
 
-function BacnetOptions(p: {
-    machines: boolean; setMachines: (v: boolean) => void; recognize: boolean; setRecognize: (v: boolean) => void;
-    alarms: boolean; setAlarms: (v: boolean) => void;
-}) {
-    const { t } = useTranslation();
-    return (
-        <div className="flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-2"><Checkbox checked={p.machines} onCheckedChange={p.setMachines} />{t('engineering.bacnet.machines')}</label>
-            <label className="flex items-center gap-2"><Checkbox checked={p.recognize} disabled={!p.machines} onCheckedChange={p.setRecognize} />{t('engineering.bacnet.recognize')}</label>
-            <label className="flex items-center gap-2"><Checkbox checked={p.alarms} onCheckedChange={p.setAlarms} />{t('engineering.bacnet.alarms')}</label>
+            <TemplateDialog open={editorOpen} onClose={() => setEditorOpen(false)} canSave={isAdmin} text={templateJSON} onText={setTemplateJSON}
+                chosen={templates.data?.find((x) => x.key === template)}
+                onSaved={(key) => {
+                    setTemplate(key);
+                    void qc.invalidateQueries({ queryKey: ['engineering', 'templates'] });
+                }} />
         </div>
     );
 }

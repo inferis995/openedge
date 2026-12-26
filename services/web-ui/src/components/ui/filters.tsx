@@ -73,7 +73,7 @@ export function Segmented<T extends string | number>({ value, onValueChange, opt
                     <button key={String(o.value)} type="button" role="radio" aria-checked={on} title={o.title} disabled={o.disabled}
                         aria-label={o.title && o.icon && !o.label ? o.title : undefined}
                         onClick={() => onValueChange(o.value)}
-                        className={cn('inline-flex min-w-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap border-r border-input/50 px-3 text-sm transition-colors last:border-r-0 focus-visible:-outline-offset-2 disabled:opacity-50',
+                        className={cn('inline-flex min-w-9 flex-auto items-center justify-center gap-1.5 whitespace-nowrap border-r border-input/50 px-3 text-sm transition-colors last:border-r-0 focus-visible:-outline-offset-2 disabled:opacity-50',
                             on ? 'bg-primary font-medium text-primary-foreground' : 'hover:bg-accent')}>
                         {o.icon && <o.icon size={16} />}{o.label}
                     </button>

@@ -486,9 +486,9 @@ func carriedTo(f *Framework, oldID string) *Question {
 }
 
 func reassessTitle(t, lang string) string {
-	suffix := map[string]string{"it": " — rivalutazione ", "en": " — re-assessment "}[lang]
+	suffix := map[string]string{"it": ", rivalutazione ", "en": ", re-assessment "}[lang]
 	if suffix == "" {
-		suffix = " — rivalutazione "
+		suffix = ", rivalutazione "
 	}
 	if i := strings.Index(t, suffix); i > 0 {
 		t = t[:i]

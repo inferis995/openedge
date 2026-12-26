@@ -174,7 +174,7 @@
       "no_function": "Choose at least one calculation",
       "file": "How to write it",
       "format": "Format",
-      "xlsx_help": "With a summary, the gaps and a chart. Up to 1,000,000 rows",
+      "xlsx_help": "With a summary and the gaps. Up to 1,000,000 rows",
       "csv_help": "Plain text, for other programs. Up to 5,000,000 rows",
       "layout": "Rows and columns",
       "wide": "A column per tag",
@@ -211,7 +211,8 @@
       "busy_help": "The server makes two at a time. Try again in a moment.",
       "tags_not_found": "Some tags no longer exist, or you may not see them",
       "remove_missing": "Leave them out",
-      "failed": "Export failed"
+      "failed": "Export failed",
+      "xlsx_charts_help": "With a summary, the gaps and charts. Up to 1,000,000 rows"
     },
     "analysis": {
       "view": "What to look at",
@@ -299,12 +300,13 @@
         "bin": "Between {{from}} and {{to}}: {{time}}, {{percent}}% of the time",
         "p5": "5% of the time below",
         "p50": "Half of the time below",
-        "p95": "5% of the time above"
+        "p95": "5% of the time above",
+        "half_same": "For at least half of the time it was at {{value}}."
       },
       "states": {
         "none": "None of the chosen tags has states",
         "none_help": "States are counted for yes/no tags, for those whose values have names and for those with few values.",
-        "state": "State",
+        "state": "In state",
         "empty": "(empty)",
         "partial": "Percentages are of the time with data: there was none for {{percent}} of the period."
       },
@@ -341,8 +343,8 @@
         "strong": "They almost always move together",
         "moderate": "They are fairly alike",
         "weak": "They are a little alike",
-        "same_way": "When {{x}} goes up, {{y}} goes up too.",
-        "other_way": "When {{x}} goes up, {{y}} goes down.",
+        "same_way": "When {{x}} goes up, {{y}} tends to go up.",
+        "other_way": "When {{x}} goes up, {{y}} tends to go down.",
         "number": "Correlation {{r}} on {{points}} points, one every {{interval}}.",
         "delay": "They are more alike ({{r}}) moved by {{time}}: first {{first}}, then {{then}}.",
         "no_delay": "Neither clearly comes before the other.",
@@ -388,7 +390,7 @@
       "none": "No readings in this period",
       "none_but": "The value did not change, or nothing arrived. This is the last reading before the period.",
       "none_help": "Try a longer period: these tags have no readings yet.",
-      "none_not_stored": "The history of some of these tags is off: only their present value is known.",
+      "none_not_stored": "Some of these tags are not stored: only their present value is known.",
       "shown_one": "{{n}} row, {{from}}",
       "shown_other": "{{n}} rows, from {{from}} to {{to}}",
       "values_shown_one": "{{n}} value of {{all}}, {{from}}",
@@ -397,7 +399,8 @@
       "older": "Older",
       "empty_cell": "An empty cell means that the tag was not read at that instant: the reading before it still holds.",
       "before_gap": "When the period began there was no data, since",
-      "kept": "Readings are kept for {{days}} days: there are none left from before {{since}}. The values at intervals go further back."
+      "kept": "Readings are kept for {{days}} days: there are none left from before {{since}}. The values at intervals go further back.",
+      "empty_cell_about": "What an empty cell means"
     },
     "choose": {
       "title": "Choose the tags",

@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-    ArrowLeft, Save, Trash2, Loader2, Pencil, Monitor, Check, AlertTriangle, Copy,
-    Lock, Unlock, AlignLeft, AlignCenterHorizontal, AlignRight,
-    AlignStartVertical, AlignCenterVertical, AlignEndVertical,
-    AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter,
-    Maximize2, LayoutTemplate, List as ListIcon, Upload, X, Pin, PinOff,
+    AlertTriangle, ArrowLeft, Check, Loader2, Maximize2, Monitor, Pencil, Pin, PinOff, Redo, Save, Undo,
 } from '@/components/icons';
 import { synopticsApi, Synoptic, SynopticWidget } from '@/api/synoptics';
 import { tagsApi } from '@/api/tags';
 import { alarmsApi } from '@/api/alarms';
 import { TagWithHierarchy } from '@/types/trend';
-import { sanitizeImportedHtml, extractProps, valueLabel, type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest } from '@/components/synoptics/HtmlWidget';
+import { valueLabel, type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest } from '@/components/synoptics/HtmlWidget';
 import { makeHtmlRequestHandler } from '@/components/synoptics/htmlRequests';
 import { alarmWorkflowApi, isAlarmEvent } from '@/api/alarmWorkflow';
 import { historyApi } from '@/api/history';
@@ -23,96 +19,21 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { PageSkeleton } from '@/components/ui/page-state';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
+import { IconButton } from '@/components/ui/icon-button';
+import { MoreActions } from '@/components/ui/more-actions';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { SynopticWidgetView, LiveValue } from '@/components/synoptics/SynopticWidget';
-import { WIDGET_CATALOG } from '@/components/synoptics/widgetCatalog';
+import { currentWidget, WIDGET_CATALOG } from '@/components/synoptics/widgetCatalog';
+import { plantScreen } from '@/components/synoptics/plantColors';
+import { ReadingList } from '@/components/synoptics/ReadingList';
+import { PageProperties } from '@/components/synoptics/editor/PageProperties';
+import { SelectionTools } from '@/components/synoptics/editor/SelectionTools';
+import { WidgetPalette } from '@/components/synoptics/editor/WidgetPalette';
+import { WidgetProperties } from '@/components/synoptics/editor/WidgetProperties';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
-import { NativeSelect } from '@/components/ui/native-select';
-
-// Symbols that show a running/stopped state, like the pump and the motor.
-const BINARY_SYMBOLS: string[] = ['fan', 'conveyor', 'mixer', 'compressor', 'heater'];
-
-// Tag picker for the properties panel: a filter box plus a native select.
-// The previous Popover+Command combobox often swallowed taps on touch
-// screens (the popover closed without selecting), so tags could not be
-// picked from a phone. A native select works with mouse, touch and keyboard.
-function TagCombobox({
-    tags,
-    value,
-    onChange,
-    areaId,
-    extraOptions,
-}: {
-    tags: TagWithHierarchy[];
-    value: string;
-    onChange: (val: string) => void;
-    areaId?: number | null;
-    extraOptions?: Array<{ value: string; label: string }>;
-}) {
-    const { t: tr } = useTranslation();
-    const [filter, setFilter] = useState('');
-    const labelOf = (t: TagWithHierarchy) =>
-        (t.alias || t.code) + (t.scaling_enabled && t.eu_unit ? ` [${t.eu_unit}]` : '');
-    const hit = (t: TagWithHierarchy, f: string) =>
-        `${t.alias || ''} ${t.code || ''} ${t.gateway_name || ''} ${t.area_name || ''} #${t.id}`.toLowerCase().includes(f);
-
-    // Tags of this synoptic's area first, then the rest — with 198 tags a
-    // flat list is unusable. While filtering, one flat result list instead.
-    const groups = useMemo(() => {
-        const f = filter.trim().toLowerCase();
-        const pool = f ? tags.filter(t => hit(t, f)) : tags;
-        if (f || areaId == null) return [{ label: null as string | null, items: pool }];
-        const mine = pool.filter(t => t.area_id === areaId);
-        const rest = pool.filter(t => t.area_id !== areaId);
-        const areaName = mine[0]?.area_name || '';
-        return [
-            { label: areaName ? `⬤ ${areaName}` : null, items: mine },
-            { label: tr('synopticEditor.other_tags'), items: rest },
-        ].filter(g => g.items.length > 0);
-    }, [tags, filter, areaId, tr]);
-    const total = groups.reduce((n, g) => n + g.items.length, 0);
-
-    return (
-        <div className="grid gap-1">
-            <Input
-                placeholder={tr('synopticEditor.search_tag')}
-                className="h-10 sm:h-8"
-                value={filter}
-                onChange={e => setFilter(e.target.value)}
-            />
-            <NativeSelect
-                className="sm:h-8 w-full font-normal"
-                value={value}
-                onChange={e => onChange(e.target.value)}
-            >
-                <option value="none">{tr('synopticEditor.no_tag')}</option>
-                {(extraOptions ?? []).map(o => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-                {groups.map((g, gi) => g.label ? (
-                    <optgroup key={gi} label={g.label}>
-                        {g.items.map(t => (
-                            <option key={t.id} value={String(t.id)}>{labelOf(t)}</option>
-                        ))}
-                    </optgroup>
-                ) : (
-                    g.items.map(t => (
-                        <option key={t.id} value={String(t.id)}>{labelOf(t)}</option>
-                    ))
-                ))}
-            </NativeSelect>
-            {filter.trim() !== '' && total === 0 && (
-                <span className="text-xs text-muted-foreground">{tr('synopticEditor.no_tag_found')}</span>
-            )}
-        </div>
-    );
-}
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const SNAP = 8; // grid snap size in canvas-pixels
@@ -147,15 +68,9 @@ const RESIZE_HANDLES: { id: string; xF: number; yF: number; cursor: string }[] =
     { id: 'w',  xF: 0,   yF: 0.5, cursor: 'w-resize'  },
 ];
 
-// A number typed in a field, or `fallback` while it is empty or not a number.
-// `parseFloat(x) || d` turned a typed 0 into the default (a range could never
-// end at 0, an onValue of 0 meant 'everything is on').
-const numOr = (raw: string, fallback: number): number => {
-    const n = parseFloat(raw);
-    return Number.isFinite(n) ? n : fallback;
-};
-// The canvas bounds the API enforces.
-const clampCanvas = (raw: string, current: number): number => Math.min(10000, Math.max(100, Math.round(numOr(raw, current))));
+// What a save writes: the drawing and the page it is on.
+const contentOf = (s: Synoptic | null, widgets: SynopticWidget[]) =>
+    JSON.stringify([s?.name, s?.background_color, s?.canvas_w, s?.canvas_h, widgets]);
 
 const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     const { t: tr } = useTranslation();
@@ -176,7 +91,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     const [saveStatus, setSaveStatus] = useState<'idle' | 'ok' | 'error'>('idle');
     // Held separately from saveStatus: a conflict must stay on screen until the
     // user acts on it, while the ok/error toasts auto-dismiss.
-    const [conflictMsg, setConflictMsg] = useState<string | null>(null);
+    const [conflict, setConflict] = useState<'conflict' | 'name_taken' | null>(null);
     // One "saved" notice at a time: the timer of an earlier save hid the
     // notice of the next one.
     const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -202,14 +117,33 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     const historyRef = useRef<SynopticWidget[][]>([]);
     const historyIdxRef = useRef<number>(-1);
 
+    // Whether there is a step back or forward: the refs above cannot say it to
+    // the two buttons.
+    const [steps, setSteps] = useState({ undo: false, redo: false });
+    const showSteps = useCallback(() => setSteps({
+        undo: historyIdxRef.current > 0,
+        redo: historyIdxRef.current < historyRef.current.length - 1,
+    }), []);
+
     const pushHistory = useCallback((state: SynopticWidget[]) => {
         historyRef.current = historyRef.current.slice(0, historyIdxRef.current + 1);
         historyRef.current.push(JSON.parse(JSON.stringify(state)));
         if (historyRef.current.length > 50) historyRef.current.shift();
         else historyIdxRef.current++;
-    }, []);
+        showSteps();
+    }, [showSteps]);
     // Set while undo/redo applies a snapshot, so applying it is not recorded.
     const replayingRef = useRef(false);
+
+    const stepTo = useCallback((offset: -1 | 1) => {
+        const to = historyIdxRef.current + offset;
+        if (to < 0 || to >= historyRef.current.length) return;
+        historyIdxRef.current = to;
+        replayingRef.current = true;
+        setWidgets(JSON.parse(JSON.stringify(historyRef.current[to])));
+        setSelectedIds([]);
+        showSteps();
+    }, [showSteps]);
 
     // single selected widget (null when 0 or 2+ selected)
     const selected = useMemo(
@@ -239,21 +173,33 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
 
     // Unsaved changes. Leaving the editor — the back arrow, the menu, a
     // refresh, closing the tab — dropped them without a word.
-    const [savedJson, setSavedJson] = useState('[]');
-    const dirty = useMemo(() => isEdit && JSON.stringify(widgets) !== savedJson, [widgets, isEdit, savedJson]);
-    const confirmLeave = useCallback(
-        () => !dirty || window.confirm(tr('synopticEditor.unsaved_confirm')),
-        [dirty, tr],
-    );
+    const [savedJson, setSavedJson] = useState('');
+    // The preview shows the drawing as it is, saved or not.
+    const dirty = useMemo(() => synoptic != null && savedJson !== '' && contentOf(synoptic, widgets) !== savedJson, [widgets, synoptic, savedJson]);
+    const askLeave = useCallback(() => confirmAction({
+        title: tr('synopticEditor.leave_title'), description: tr('synopticEditor.leave_desc'),
+        confirmLabel: tr('synopticEditor.leave'), destructive: true,
+    }), [tr]);
     useEffect(() => {
         if (!dirty) return;
         const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
         // Links elsewhere in the app (sidebar, breadcrumb): asked before the
         // router acts, in the capture phase.
+        let leaving = false;
         const onClick = (e: MouseEvent) => {
             const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-            if (!a || a.target === '_blank' || e.defaultPrevented) return;
-            if (!window.confirm(tr('synopticEditor.unsaved_confirm'))) { e.preventDefault(); e.stopPropagation(); }
+            if (leaving || !a || a.target === '_blank' || e.defaultPrevented) return;
+            e.preventDefault();
+            e.stopPropagation();
+            void askLeave().then(ok => {
+                if (!ok) return;
+                leaving = true;
+                // The click again, with all it does. A menu that closed for the
+                // question took its link away: only the address is left.
+                if (a.isConnected) a.click();
+                else navigate(a.pathname + a.search + a.hash);
+                leaving = false;
+            });
         };
         window.addEventListener('beforeunload', onBeforeUnload);
         window.addEventListener('click', onClick, true);
@@ -261,7 +207,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             window.removeEventListener('beforeunload', onBeforeUnload);
             window.removeEventListener('click', onClick, true);
         };
-    }, [dirty, tr]);
+    }, [dirty, askLeave, navigate]);
 
     const canvasTagIds = useMemo(() => {
         const ids = new Set<number>();
@@ -309,7 +255,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         !isEdit && canvasTagIds.size > 0 ? (selectedOrgId ?? undefined) : undefined, canvasTagIds, undefined, onRealtimeEvent);
 
     // Initial values for the viewer: the socket only pushes new samples, so a
-    // widget bound to a tag with no live update yet showed "—" even when the
+    // widget bound to a tag with no live update yet showed "–" even when the
     // server holds a last-known value. One batch call fills them in; live
     // updates override afterwards.
     const [shadowValues, setShadowValues] = useState<Map<number, LiveValue>>(new Map());
@@ -385,7 +331,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         setPageId(id);
         setIsLoading(true);
         setLoadError(null);
-        setConflictMsg(null);
+        setConflict(null);
         setSelectedIds([]);
     }
     useEffect(() => {
@@ -400,12 +346,13 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                 ]);
                 if (ignore) return;
                 setSynoptic(s);
-                const initial = Array.isArray(s.layout) ? s.layout : [];
+                const initial = Array.isArray(s.layout) ? s.layout.map(currentWidget) : [];
                 setWidgets(initial);
-                setSavedJson(JSON.stringify(initial));
+                setSavedJson(contentOf(s, initial));
                 historyRef.current = [JSON.parse(JSON.stringify(initial))];
                 historyIdxRef.current = 0;
                 replayingRef.current = true;
+                showSteps();
                 setTags(tagList);
                 setSynopticList(synRes.items.map(x => ({ id: x.id, name: x.name })));
             } catch (e) {
@@ -417,7 +364,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             }
         })();
         return () => { ignore = true; };
-    }, [id]);
+    }, [id, showSteps]);
 
     // Fit the canvas to the space there actually is — both directions.
     //
@@ -436,10 +383,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         const recompute = () => {
             if (!canvasWrapRef.current || !synoptic) return;
             const box = canvasWrapRef.current;
-            const availW = box.clientWidth - 4;
+            // The editor leaves the drawing some room around it.
+            const availW = box.clientWidth - (isEdit ? 34 : 4);
             // What is left of the viewport under the canvas's own top edge,
             // with room for the toolbar and page padding.
-            const availH = Math.max(240, window.innerHeight - box.getBoundingClientRect().top - 24);
+            const availH = Math.max(240, window.innerHeight - box.getBoundingClientRect().top - (isEdit ? 88 : 24));
             const fit = Math.min(availW / synoptic.canvas_w, availH / synoptic.canvas_h);
             setScale(Math.min(isEdit ? 1 : 2.5, fit));
         };
@@ -490,7 +438,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         if (mode !== 'view') return undefined; // edit mode → preview
         const v = liveValues.get(tagId) ?? shadowValues.get(tagId);
         // Tag is bound but no data at all (never sent / edge offline) →
-        // return BAD-quality null so widgets show "—" / grey / off state.
+        // return BAD-quality null so widgets show "–" / grey / off state.
         if (!v) return { value: null, quality: 2 };
         // With the socket down the last values stay on screen; they are no
         // longer live, and showing them as good made a frozen page look fine.
@@ -509,36 +457,6 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         }
         return m;
     }, [isEdit, canvasTagIds, tagValue]);
-
-    // Phone readings list: native widgets carry tagId, html widgets carry
-    // their tags in config.bindings — both become rows here.
-    const readingRows = useMemo(() => {
-        const rows: Array<{ key: string; tagId: number; label: string; unit: string; dec: number }> = [];
-        for (const w of widgets) {
-            if (w.type === 'html') {
-                const bindings = (w.config?.bindings as Array<{ prop: string; tagId: number | null }> | undefined) ?? [];
-                for (const b of bindings) {
-                    if (b.tagId == null) continue;
-                    rows.push({
-                        key: `${w.id}:${b.prop}`,
-                        tagId: b.tagId,
-                        label: w.label ? `${w.label} · ${b.prop}` : (tags.find(t => t.id === b.tagId)?.alias || `Tag ${b.tagId} · ${b.prop}`),
-                        unit: '',
-                        dec: 2,
-                    });
-                }
-            } else if (w.tagId != null) {
-                rows.push({
-                    key: w.id,
-                    tagId: w.tagId,
-                    label: w.label || tags.find(t => t.id === w.tagId)?.alias || `Tag ${w.tagId}`,
-                    unit: (w.config?.unit as string | undefined) ?? '',
-                    dec: (w.config?.decimals as number | undefined) ?? 1,
-                });
-            }
-        }
-        return rows;
-    }, [widgets, tags]);
 
     // onWrite: called by button and setpoint widgets in view mode. The value is
     // in engineering units, as the widget shows it, and goes to the same
@@ -630,8 +548,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     // ── Editing actions ────────────────────────────────────────────────────
     const addWidget = (type: SynopticWidget['type']) => {
         const meta = WIDGET_CATALOG.find(w => w.type === type) ?? WIDGET_CATALOG[0];
+        // Beside the one added before, not exactly on top of it.
+        let at = 40;
+        while (widgets.some(o => o.x === at && o.y === at) && at < 400) at += SNAP * 2;
         const w: SynopticWidget = {
-            id: uid(), type, x: 40, y: 40, w: meta.defaultW, h: meta.defaultH,
+            id: uid(), type, x: at, y: at, w: meta.defaultW, h: meta.defaultH,
             label: type === 'label' ? tr('synopticWidget.label_default') : '',
             config: type === 'gauge' || type === 'tank' || type === 'silo' ? { min: 0, max: 100 } : {},
         };
@@ -704,6 +625,9 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     // canvas div to avoid losing them during fast drags.
     const onWidgetPointerDown = (e: React.PointerEvent, w: SynopticWidget) => {
         if (!isEdit) return;
+        // A number still being typed is passed on when its field is left, and
+        // selecting a widget takes the field away before that.
+        (document.activeElement as HTMLElement | null)?.blur();
         if (w.locked) {
             e.stopPropagation();
             setSelectedIds([w.id]);
@@ -800,7 +724,9 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             // widget and the arrows moved it while choosing an option.
             const target = e.target as HTMLElement | null;
             if (e.defaultPrevented || target?.closest?.(
-                'input,textarea,select,button,[contenteditable="true"],[role="listbox"],[role="option"],[role="combobox"],[role="menu"],[role="dialog"]')) return;
+                'input,textarea,select,[contenteditable="true"],[role="listbox"],[role="option"],[role="combobox"],[role="menu"],[role="dialog"]')) return;
+            // On a button only those with Ctrl, which it has no use for.
+            if (target?.closest?.('button') && !(e.ctrlKey || e.metaKey)) return;
             // Locked widgets are not deleted or nudged.
             const movable = selectedIds.filter(i => !widgets.find(w => w.id === i)?.locked);
             if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -847,31 +773,21 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                 }));
             } else if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
                 e.preventDefault();
-                if (historyIdxRef.current > 0) {
-                    historyIdxRef.current--;
-                    replayingRef.current = true;
-                    setWidgets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
-                    setSelectedIds([]);
-                }
+                stepTo(-1);
             } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
                 e.preventDefault();
-                if (historyIdxRef.current < historyRef.current.length - 1) {
-                    historyIdxRef.current++;
-                    replayingRef.current = true;
-                    setWidgets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
-                    setSelectedIds([]);
-                }
+                stepTo(1);
             }
         };
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
-    }, [isEdit, selectedIds, widgets]);
+    }, [isEdit, selectedIds, widgets, stepTo]);
 
     const handleSave = async () => {
         if (!synoptic) return;
         setIsSaving(true);
         setSaveStatus('idle');
-        setConflictMsg(null);
+        setConflict(null);
         try {
             const res = await synopticsApi.update(synoptic.id, {
                 name: synoptic.name, description: synoptic.description,
@@ -888,7 +804,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             // refused as a conflict with nobody else involved.
             const savedAt = res?.updated_at;
             if (savedAt) setSynoptic(s => (s ? { ...s, updated_at: savedAt } : s));
-            setSavedJson(JSON.stringify(widgets));
+            setSavedJson(contentOf(synoptic, widgets));
             setSaveStatus('ok');
             clearTimeout(saveTimer.current);
             saveTimer.current = setTimeout(() => setSaveStatus('idle'), 2500);
@@ -897,10 +813,9 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             if (status === 409) {
                 // Deliberately sticky: no auto-dismiss, and the layout stays on
                 // screen so the work can be copied out before reloading.
-                setConflictMsg(
-                    (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-                    tr('synopticEditor.conflict')
-                );
+                // The other 409 is a name in use: reloading would only lose the work.
+                const reason = (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? '';
+                setConflict(reason.includes('already exists') ? 'name_taken' : 'conflict');
                 setSaveStatus('idle');
                 return;
             }
@@ -922,1156 +837,245 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         );
     }
 
+    const patchPage = (patch: Partial<Synoptic>) => setSynoptic(s => (s ? { ...s, ...patch } : s));
+    const leave = async () => { if (!dirty || await askLeave()) navigate('/synoptics'); };
+    // One place up or down among the widgets: the later one is drawn over.
+    const move = (wid: string, by: -1 | 1) => setWidgets(prev => {
+        const from = prev.findIndex(w => w.id === wid);
+        const to = from + by;
+        if (from < 0 || to < 0 || to >= prev.length) return prev;
+        const next = [...prev];
+        [next[from], next[to]] = [next[to], next[from]];
+        return next;
+    });
+    const duplicate = (w: SynopticWidget) => {
+        const copy = { ...w, id: uid(), x: w.x + SNAP * 2, y: w.y + SNAP * 2 };
+        setWidgets(prev => [...prev, copy]);
+        setSelectedIds([copy.id]);
+    };
+    const toggleFullscreen = () => {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else document.documentElement.requestFullscreen().catch(() => {});
+    };
+
+    // The dots of the grid stay as big, and about as far apart, at any scale.
+    const dot = 0.8 / scale, grid = SNAP * (scale < 0.4 ? 4 : 2);
+    const canvas = (
+        <div ref={canvasWrapRef}
+            className={cn('overflow-auto', isEdit
+                ? 'flex min-h-0 flex-1 bg-secondary p-4'
+                : ['rounded-lg border bg-card p-0.5', mobileList && 'hidden sm:block'])}>
+            <div className={cn('relative shrink-0', isEdit ? 'm-auto' : 'mx-auto')}
+                style={{ width: synoptic.canvas_w * scale, height: synoptic.canvas_h * scale }}
+                onClick={() => isEdit && setSelectedIds([])}>
+                <div
+                    className={cn('absolute top-0 left-0 origin-top-left', isEdit && 'outline outline-border', plantScreen(synoptic.background_color))}
+                    style={{
+                        width: synoptic.canvas_w, height: synoptic.canvas_h, transform: `scale(${scale})`,
+                        background: synoptic.background_color,
+                        backgroundImage: isEdit ? `radial-gradient(circle, hsl(var(--plant-idle) / 0.6) ${dot}px, transparent ${dot}px)` : undefined,
+                        backgroundSize: isEdit ? `${grid}px ${grid}px` : undefined,
+                    }}
+                    onPointerMove={onCanvasPointerMove}
+                    onPointerUp={onCanvasPointerUp}
+                    onPointerCancel={onCanvasPointerUp}
+                >
+                    {widgets.map(w => (
+                        <div
+                            key={w.id}
+                            onPointerDown={(e) => onWidgetPointerDown(e, w)}
+                            onClick={(e) => { if (isEdit) { e.stopPropagation(); } }}
+                            className={cn('absolute select-none',
+                                // touch-none: on a tablet a drag became a scroll of the canvas.
+                                isEdit && 'touch-none',
+                                isEdit && (w.locked ? 'cursor-default' : 'cursor-move'),
+                                isEdit && selectedIds.includes(w.id) && 'outline-solid outline-2 outline-primary outline-offset-2',
+                                isEdit && w.locked && 'opacity-80')}
+                            style={{ left: w.x, top: w.y, width: w.w, height: w.h, transform: w.rotation ? `rotate(${w.rotation}deg)` : undefined }}
+                        >
+                            {/* In the editor the widget is only a drawing: its own
+                                controls (buttons, inputs) took the pointer and a
+                                button could not be selected or dragged. */}
+                            <div className="w-full h-full" style={isEdit ? { pointerEvents: 'none' } : undefined}>
+                            <SynopticWidgetView widget={w} live={tagValue(w.tagId)} preview={isEdit}
+                                liveMap={liveMap}
+                                liveSecondary={tagValue(
+                                    (w.config?.tagSecondary as number | null | undefined) ??
+                                    (w.config?.tagFlow as number | null | undefined) ??
+                                    (w.config?.tagPosition as number | null | undefined) ??
+                                    (w.config?.tagBinding as number | null | undefined)
+                                )}
+                                inAlarm={alarmTagIds.has(w.tagId ?? -1)}
+                                alarmStates={alarmStates}
+                                valueLabels={valueLabelsByTag}
+                                onHtmlCommand={isEdit ? undefined : onHtmlCommand}
+                                onHtmlRequest={isEdit ? undefined : onHtmlRequest}
+                                alarmRevision={alarmRevision}
+                                onRelease={!isEdit && w.type === 'setpoint' && w.tagId != null && bacnetTagIds.has(w.tagId) ? () => onRelease(w.tagId as number) : undefined}
+                                onWrite={w.tagId != null && w.config?.navigateSynopticId == null ? (v) => onWrite(w.tagId as number, v) : undefined}
+                                onNavigate={!isEdit && w.config?.navigateSynopticId != null
+                                    ? () => navigate(`/synoptics/${w.config?.navigateSynopticId}`)
+                                    : undefined} />
+                            </div>
+                            {!isEdit && alarmTagIds.has(w.tagId ?? -1) && (
+                                <button
+                                    onClick={e => { e.stopPropagation(); navigate('/alarms'); }}
+                                    title={tr('synopticEditor.alarm_badge')}
+                                    aria-label={tr('synopticEditor.alarm_badge')}
+                                    className="absolute -top-1 -right-1 z-10 flex size-6 items-center justify-center rounded-sm bg-destructive text-destructive-foreground"
+                                ><AlertTriangle size={16} /></button>
+                            )}
+                        </div>
+                    ))}
+                    {isEdit && selected && !selected.locked && selectedIds.length === 1 && RESIZE_HANDLES.map(h => {
+                        const hs = 8 / scale; // handle size in canvas-px so it's always 8 screen-px
+                        const hoff = 4 / scale;
+                        return (
+                            <div
+                                key={h.id}
+                                style={{
+                                    position: 'absolute',
+                                    left: selected.x + h.xF * selected.w - hoff,
+                                    top: selected.y + h.yF * selected.h - hoff,
+                                    width: hs,
+                                    height: hs,
+                                    cursor: h.cursor,
+                                    background: 'hsl(var(--card))',
+                                    border: '1.5px solid hsl(var(--primary))',
+                                    borderRadius: 2,
+                                    zIndex: 50,
+                                    pointerEvents: isEdit ? 'auto' : 'none',
+                                }}
+                                onPointerDown={(e) => {
+                                    e.stopPropagation();
+                                    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                                    resizeRef.current = {
+                                        handleId: h.id,
+                                        startX: e.clientX,
+                                        startY: e.clientY,
+                                        origX: selected.x,
+                                        origY: selected.y,
+                                        origW: selected.w,
+                                        origH: selected.h,
+                                        widgetId: selected.id,
+                                    };
+                                }}
+                            />
+                        );
+                    })}
+                </div>
+            </div>
+        </div>
+    );
+
+    if (!isEdit) {
+        return (
+            <div className="space-y-4">
+                <div className="flex items-center gap-2 sm:gap-3">
+                    <IconButton icon={ArrowLeft} label={tr('synopticEditor.back_to_list')} className="-ml-2 shrink-0" onClick={leave} />
+                    <h1 className="min-w-0 flex-1 text-xl font-semibold sm:truncate sm:text-2xl">{synoptic.name}</h1>
+                    <StatusBadge tone={wsConnected ? 'good' : 'warning'} className="max-sm:hidden">
+                        {tr(wsConnected ? 'synopticEditor.live' : 'synopticEditor.offline')}
+                    </StatusBadge>
+                    <MoreActions actions={[
+                        { id: 'pin', label: tr(isPinned ? 'synopticEditor.unpin' : 'synopticEditor.pin'), icon: isPinned ? PinOff : Pin, onSelect: () => togglePin(synoptic.id) },
+                        { id: 'fullscreen', label: tr('synopticEditor.fullscreen'), icon: Maximize2, onSelect: toggleFullscreen },
+                    ]} />
+                    {isAdmin() && (
+                        <Button variant="outline" className="max-sm:w-10 max-sm:px-0" aria-label={tr('common.edit')} onClick={() => navigate(`/synoptics/${synoptic.id}/edit`)}>
+                            <Pencil size={16} aria-hidden /> <span className="max-sm:hidden">{tr('common.edit')}</span>
+                        </Button>
+                    )}
+                </div>
+                {/* The drawing fits a phone at a quarter of its size, too small
+                    to be read: the same data as a list is one tap away. */}
+                <div className="flex items-center gap-3 sm:hidden">
+                    <Tabs value={mobileList ? 'list' : 'drawing'} onValueChange={v => setMobileList(v === 'list')} className="min-w-0 flex-1">
+                        <TabsList>
+                            <TabsTrigger value="drawing">{tr('synopticEditor.show_diagram')}</TabsTrigger>
+                            <TabsTrigger value="list">{tr('synopticEditor.show_values')}</TabsTrigger>
+                        </TabsList>
+                    </Tabs>
+                    <StatusBadge tone={wsConnected ? 'good' : 'warning'}>{tr(wsConnected ? 'synopticEditor.live' : 'synopticEditor.offline')}</StatusBadge>
+                </div>
+                {mobileList && <ReadingList className="sm:hidden" widgets={widgets} tags={tags} valueOf={tagValue} />}
+                {canvas}
+            </div>
+        );
+    }
+
     return (
-        <div className="space-y-4">
-            {/* Toolbar */}
-            {/* Wraps below sm: five controls and a title do not fit across 390px,
-                and the title was the thing squeezed out — on the page whose
-                whole purpose is telling you which plant you are looking at. */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <Button variant="ghost" size="icon" className="shrink-0" aria-label={tr('synopticEditor.back_to_list')} title={tr('synopticEditor.back_to_list')}
-                        onClick={() => { if (confirmLeave()) navigate('/synoptics'); }}><ArrowLeft size={18} /></Button>
-                    <div className="min-w-0">
-                        {/* Where the page sits; the way back asks first when there are unsaved changes. */}
-                        <nav aria-label={tr('shell.breadcrumb')} className="flex items-center gap-1 text-xs text-muted-foreground">
-                            <button type="button" className="hover:text-foreground hover:underline" onClick={() => { if (confirmLeave()) navigate('/synoptics'); }}>{tr('nav.synoptics')}</button>
-                            <span aria-hidden>›</span>
-                            <span className="truncate">{synoptic.name}</span>
-                        </nav>
-                        <h1 className="text-2xl font-semibold truncate">{synoptic.name}</h1>
-                        <p className="hidden sm:block text-xs text-muted-foreground">{isEdit ? tr('synopticEditor.mode_edit') : tr('synopticEditor.mode_view')}</p>
-                    </div>
+        <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
+                    <IconButton icon={ArrowLeft} label={tr('synopticEditor.back_to_list')} className="-ml-2 shrink-0" onClick={leave} />
+                    <h1 className="min-w-0 truncate text-xl font-semibold">{synoptic.name}</h1>
+                </div>
+                <span role="status" className="text-sm text-muted-foreground">
+                    {saveStatus === 'ok' && <span className="flex items-center gap-1 text-foreground"><Check size={16} aria-hidden /> {tr('common.saved')}</span>}
+                    {saveStatus === 'error' && <span className="flex items-center gap-1 font-medium text-status-critical"><AlertTriangle size={16} aria-hidden /> {tr('synopticEditor.save_failed')}</span>}
+                    {saveStatus === 'idle' && dirty && tr('synopticEditor.unsaved')}
+                </span>
+                <div className="flex items-center">
+                    <IconButton icon={Undo} label={tr('synopticEditor.undo')} disabled={!steps.undo} onClick={() => stepTo(-1)} />
+                    <IconButton icon={Redo} label={tr('synopticEditor.redo')} disabled={!steps.redo} onClick={() => stepTo(1)} />
                 </div>
                 <div className="flex items-center gap-2">
-                    {isEdit ? (
-                        <>
-                            <Button variant="outline" size="sm" onClick={() => navigate(`/synoptics/${synoptic.id}`)}>
-                                <Monitor size={16} /> {tr('synopticEditor.preview')}
-                            </Button>
-                            {saveStatus === 'ok' && (
-                                <span role="status" className="flex items-center gap-1 text-xs text-status-good"><Check size={16} aria-hidden /> {tr('common.saved')}</span>
-                            )}
-                            {saveStatus === 'error' && (
-                                <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle size={16} /> {tr('synopticEditor.save_failed')}</span>
-                            )}
-                            {conflictMsg && (
-                                <div role="alert" className="flex items-center gap-2 text-xs text-status-warning border border-status-warning/40 bg-status-warning/10 rounded px-2 py-1 max-w-md">
-                                    <AlertTriangle size={16} className="shrink-0" />
-                                    <span className="leading-snug">{conflictMsg}</span>
-                                    <button
-                                        className="underline shrink-0 font-medium"
-                                        onClick={() => window.location.reload()}
-                                    >{tr('synopticEditor.reload')}</button>
-                                </div>
-                            )}
-                            <Button size="sm" onClick={handleSave} disabled={isSaving}>
-                                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} {tr('common.save')}
-                            </Button>
-                        </>
-                    ) : (
-                        <>
-                            <span className={cn(
-                                'flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-full border',
-                                wsConnected
-                                    ? 'text-status-good border-status-good/30 bg-status-good/10'
-                                    : 'text-muted-foreground border-border bg-muted'
-                            )}>
-                                <span aria-hidden className={cn('w-1.5 h-1.5 rounded-full', wsConnected ? 'bg-status-good animate-pulse' : 'bg-status-neutral')} />
-                                {wsConnected ? tr('synopticEditor.live') : tr('synopticEditor.offline')}
-                            </span>
-                            <Button variant="outline" size="sm"
-                                className="sm:hidden"
-                                onClick={() => setMobileList(v => !v)}>
-                                {mobileList ? <LayoutTemplate size={16} /> : <ListIcon size={16} />}
-                                {mobileList ? tr('synopticEditor.show_diagram') : tr('synopticEditor.show_values')}
-                            </Button>
-                            <Button variant="outline" size="icon" className="h-10 sm:h-8 w-10 sm:w-8"
-                                title={tr(isPinned ? 'synopticEditor.unpin' : 'synopticEditor.pin')}
-                                onClick={() => togglePin(synoptic.id)}>
-                                {isPinned ? <PinOff size={16} className="text-primary" /> : <Pin size={16} />}
-                            </Button>
-                            <Button variant="outline" size="icon" className="h-10 sm:h-8 w-10 sm:w-8"
-                                title={tr('synopticEditor.fullscreen')}
-                                onClick={() => {
-                                    if (!document.fullscreenElement) {
-                                        document.documentElement.requestFullscreen().catch(() => {});
-                                    } else {
-                                        document.exitFullscreen().catch(() => {});
-                                    }
-                                }}>
-                                <Maximize2 size={16} />
-                            </Button>
-                            {isAdmin() && (
-                                <Button variant="outline" size="sm" onClick={() => navigate(`/synoptics/${synoptic.id}/edit`)}>
-                                    <Pencil size={16} /> {tr('common.edit')}
-                                </Button>
-                            )}
-                        </>
-                    )}
+                    <Button variant="outline" onClick={() => navigate(`/synoptics/${synoptic.id}`)}>
+                        <Monitor size={16} aria-hidden /> {tr('synopticEditor.preview')}
+                    </Button>
+                    <Button onClick={handleSave} disabled={isSaving}>
+                        {isSaving ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Save size={16} aria-hidden />} {tr('common.save')}
+                    </Button>
                 </div>
             </div>
 
-            <div className={cn('grid gap-4',
-                isEdit ? 'grid-cols-1 lg:grid-cols-[160px_1fr_280px]' : 'grid-cols-1')}>
-                {/* Palette (edit only) */}
-                {isEdit && (
-                    <div className="order-2 lg:order-0 space-y-2">
-                        <p className="text-xs font-semibold text-muted-foreground">{tr('synopticEditor.palette')}</p>
-                        <div className="flex gap-2 overflow-x-auto pb-1 lg:grid lg:grid-cols-2 lg:overflow-visible
-                                        [&>button]:shrink-0 [&>button]:w-20 lg:[&>button]:w-auto">
-                            {WIDGET_CATALOG.map(c => (
-                                <button key={c.type} onClick={() => addWidget(c.type)}
-                                    className="flex flex-col items-center justify-center gap-1 p-2 rounded-md border bg-card hover:bg-muted/50 hover:border-primary/40 transition-colors h-16">
-                                    {/* pointer-events-none: the button and setpoint previews are
-                                        (disabled) controls inside this button; a click on them
-                                        was swallowed and the tile added nothing. */}
-                                    <div className="w-9 sm:w-7 h-9 sm:h-7 flex items-center justify-center pointer-events-none">
-                                        <SynopticWidgetView preview widget={{ id: 'preview', type: c.type, x: 0, y: 0, w: 28, h: 28, config: { min: 0, max: 100 } }} />
-                                    </div>
-                                    <span className="text-xs">{tr(c.label)}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                {/* The same page as a list of readings, for a phone. Only the
-                    widgets bound to a tag appear: pipes, labels and decoration
-                    carry no value and would be noise in a list. Html widgets
-                    expose their tags through bindings, so each bound prop gets
-                    its own row (otherwise an all-html page showed "empty"). */}
-                {!isEdit && mobileList && (
-                    <div className="sm:hidden space-y-2">
-                        {readingRows.length === 0 && (
-                            <p className="text-sm text-muted-foreground py-8 text-center">
-                                {tr('synopticEditor.list_empty')}
-                            </p>
-                        )}
-                        {readingRows.map(r => {
-                            const live = tagValue(r.tagId);
-                            const unit = r.unit;
-                            const dec = r.dec;
-                            const v = live?.value;
-                            const text = v === undefined || v === null
-                                ? '—'
-                                : typeof v === 'number' ? v.toFixed(dec) : String(v);
-                            return (
-                                <div key={r.key}
-                                    className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3">
-                                    <span className="text-sm text-muted-foreground truncate">
-                                        {r.label}
-                                    </span>
-                                    <span className={cn('text-lg font-semibold tabular-nums shrink-0',
-                                        live?.quality === 0 ? '' : 'text-muted-foreground')}>
-                                        {text}{unit && <span className="text-xs font-normal ml-1">{unit}</span>}
-                                    </span>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-
-                {/* Canvas. order-first below lg: with the palette above it, the
-                    thing being edited started off-screen. */}
-                <div ref={canvasWrapRef}
-                    className={cn('order-first lg:order-0 overflow-auto rounded-md border bg-muted/20 p-0.5',
-                        !isEdit && mobileList && 'hidden sm:block')}>
-                    <div
-                        className="relative mx-auto"
-                        style={{
-                            width: synoptic.canvas_w * scale,
-                            height: synoptic.canvas_h * scale,
-                        }}
-                        onClick={() => isEdit && setSelectedIds([])}
-                    >
-                        <div
-                            className="absolute top-0 left-0 origin-top-left"
-                            style={{
-                                width: synoptic.canvas_w, height: synoptic.canvas_h, transform: `scale(${scale})`,
-                                background: synoptic.background_color,
-                                backgroundImage: isEdit ? `radial-gradient(circle, rgba(148,163,184,0.25) 1px, transparent 1px)` : undefined,
-                                backgroundSize: isEdit ? `${SNAP * 2}px ${SNAP * 2}px` : undefined,
-                            }}
-                            onPointerMove={onCanvasPointerMove}
-                            onPointerUp={onCanvasPointerUp}
-                            onPointerCancel={onCanvasPointerUp}
-                        >
-                            {widgets.map(w => (
-                                <div
-                                    key={w.id}
-                                    onPointerDown={(e) => onWidgetPointerDown(e, w)}
-                                    onClick={(e) => { if (isEdit) { e.stopPropagation(); } }}
-                                    className={cn('absolute select-none',
-                                        // touch-none: on a tablet a drag became a scroll of the canvas.
-                                        isEdit && 'touch-none',
-                                        isEdit && (w.locked ? 'cursor-default' : 'cursor-move'),
-                                        isEdit && selectedIds.includes(w.id) && 'outline-solid outline-2 outline-primary outline-offset-2',
-                                        isEdit && w.locked && 'opacity-80')}
-                                    style={{ left: w.x, top: w.y, width: w.w, height: w.h, transform: w.rotation ? `rotate(${w.rotation}deg)` : undefined }}
-                                >
-                                    {/* In the editor the widget is only a drawing: its own
-                                        controls (buttons, inputs) took the pointer and a
-                                        button could not be selected or dragged. */}
-                                    <div className="w-full h-full" style={isEdit ? { pointerEvents: 'none' } : undefined}>
-                                    <SynopticWidgetView widget={w} live={tagValue(w.tagId)} preview={isEdit}
-                                        liveMap={liveMap}
-                                        liveSecondary={tagValue(
-                                            (w.config?.tagSecondary as number | null | undefined) ??
-                                            (w.config?.tagFlow as number | null | undefined) ??
-                                            (w.config?.tagPosition as number | null | undefined) ??
-                                            (w.config?.tagBinding as number | null | undefined)
-                                        )}
-                                        inAlarm={alarmTagIds.has(w.tagId ?? -1)}
-                                        alarmStates={alarmStates}
-                                        valueLabels={valueLabelsByTag}
-                                        onHtmlCommand={isEdit ? undefined : onHtmlCommand}
-                                        onHtmlRequest={isEdit ? undefined : onHtmlRequest}
-                                        alarmRevision={alarmRevision}
-                                        onRelease={!isEdit && w.type === 'setpoint' && w.tagId != null && bacnetTagIds.has(w.tagId) ? () => onRelease(w.tagId as number) : undefined}
-                                        onWrite={w.tagId != null && w.config?.navigateSynopticId == null ? (v) => onWrite(w.tagId as number, v) : undefined}
-                                        onNavigate={!isEdit && w.config?.navigateSynopticId != null
-                                            ? () => navigate(`/synoptics/${w.config?.navigateSynopticId}`)
-                                            : undefined} />
-                                    </div>
-                                    {!isEdit && alarmTagIds.has(w.tagId ?? -1) && (
-                                        <button
-                                            onClick={e => { e.stopPropagation(); navigate('/alarms'); }}
-                                            style={{ position: 'absolute', top: 2, right: 2, zIndex: 10, cursor: 'pointer', border: 'none', padding: '1px 4px', borderRadius: 3, fontSize: 8, fontWeight: 700, lineHeight: 1.4, background: 'rgba(239,68,68,0.9)', color: 'white' }}
-                                            title={tr('synopticEditor.alarm_badge')}
-                                            className="animate-pulse"
-                                        >⚠ ALM</button>
-                                    )}
-                                </div>
-                            ))}
-                            {isEdit && selected && !selected.locked && selectedIds.length === 1 && RESIZE_HANDLES.map(h => {
-                                const hs = 8 / scale; // handle size in canvas-px so it's always 8 screen-px
-                                const hoff = 4 / scale;
-                                return (
-                                    <div
-                                        key={h.id}
-                                        style={{
-                                            position: 'absolute',
-                                            left: selected.x + h.xF * selected.w - hoff,
-                                            top: selected.y + h.yF * selected.h - hoff,
-                                            width: hs,
-                                            height: hs,
-                                            cursor: h.cursor,
-                                            background: 'white',
-                                            border: '1.5px solid #3b82f6',
-                                            borderRadius: 2,
-                                            zIndex: 50,
-                                            pointerEvents: isEdit ? 'auto' : 'none',
-                                        }}
-                                        onPointerDown={(e) => {
-                                            e.stopPropagation();
-                                            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                                            resizeRef.current = {
-                                                handleId: h.id,
-                                                startX: e.clientX,
-                                                startY: e.clientY,
-                                                origX: selected.x,
-                                                origY: selected.y,
-                                                origW: selected.w,
-                                                origH: selected.h,
-                                                widgetId: selected.id,
-                                            };
-                                        }}
-                                    />
-                                );
-                            })}
-                        </div>
-                    </div>
+            {/* Stays until it is acted on: the drawing on screen has not been saved. */}
+            {conflict && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-warning/40 bg-status-warning/10 px-4 py-2 text-sm">
+                    <span className="flex items-center gap-2"><AlertTriangle size={18} className="shrink-0 text-status-warning" aria-hidden /> {tr(`synopticEditor.${conflict}`)}</span>
+                    {conflict === 'conflict' && <Button variant="outline" size="sm" onClick={() => window.location.reload()}>{tr('synopticEditor.reload')}</Button>}
                 </div>
+            )}
 
-                {/* Properties panel (edit only) */}
-                {isEdit && (
-                    <div className="order-3 lg:order-0 space-y-3">
-                        <p className="text-xs font-semibold text-muted-foreground">{tr('synopticEditor.properties')}</p>
-                        {selectedIds.length > 1 ? (
-                            <div className="space-y-3">
-                                <p className="text-xs text-muted-foreground">{tr('synopticEditor.selected_count', { count: selectedIds.length })}</p>
-                                {/* Align tools */}
-                                <div className="space-y-1">
-                                    <p className="text-xs text-muted-foreground font-semibold">{tr('synopticEditor.align')}</p>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1">
-                                        {[
-                                            { icon: <AlignLeft size={16}/>, title: tr('synopticEditor.align_left'), align: (ws: SynopticWidget[]) => { const min = Math.min(...ws.map(w => w.x)); return ws.map(w => ({ ...w, x: min })); } },
-                                            { icon: <AlignCenterHorizontal size={16}/>, title: tr('synopticEditor.align_center_h'), align: (ws: SynopticWidget[]) => { const cx = (Math.min(...ws.map(w => w.x)) + Math.max(...ws.map(w => w.x + w.w))) / 2; return ws.map(w => ({ ...w, x: Math.round(cx - w.w / 2) })); } },
-                                            { icon: <AlignRight size={16}/>, title: tr('synopticEditor.align_right'), align: (ws: SynopticWidget[]) => { const max = Math.max(...ws.map(w => w.x + w.w)); return ws.map(w => ({ ...w, x: max - w.w })); } },
-                                            { icon: <AlignStartVertical size={16}/>, title: tr('synopticEditor.align_top'), align: (ws: SynopticWidget[]) => { const min = Math.min(...ws.map(w => w.y)); return ws.map(w => ({ ...w, y: min })); } },
-                                            { icon: <AlignCenterVertical size={16}/>, title: tr('synopticEditor.align_center_v'), align: (ws: SynopticWidget[]) => { const cy = (Math.min(...ws.map(w => w.y)) + Math.max(...ws.map(w => w.y + w.h))) / 2; return ws.map(w => ({ ...w, y: Math.round(cy - w.h / 2) })); } },
-                                            { icon: <AlignEndVertical size={16}/>, title: tr('synopticEditor.align_bottom'), align: (ws: SynopticWidget[]) => { const max = Math.max(...ws.map(w => w.y + w.h)); return ws.map(w => ({ ...w, y: max - w.h })); } },
-                                        ].map(({ icon, title, align }) => (
-                                            <Button key={title} variant="outline" size="icon" className="h-9 sm:h-7 w-full" title={title}
-                                                onClick={() => {
-                                                    const sel = widgets.filter(w => selectedIds.includes(w.id));
-                                                    const aligned = align(sel);
-                                                    const alignedMap = new Map(aligned.map(w => [w.id, w]));
-                                                    setWidgets(prev => {
-                                                        const next = prev.map(w => alignedMap.get(w.id) ?? w);
-                                                        return next;
-                                                    });
-                                                }}>
-                                                {icon}
-                                            </Button>
-                                        ))}
-                                    </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 mt-1">
-                                        {[
-                                            { icon: <AlignHorizontalDistributeCenter size={16}/>, title: tr('synopticEditor.distribute_h'), distribute: (ws: SynopticWidget[]) => {
-                                                const sorted = [...ws].sort((a, b) => a.x - b.x);
-                                                const minX = sorted[0].x; const maxX = sorted[sorted.length-1].x + sorted[sorted.length-1].w;
-                                                const totalW = sorted.reduce((s, w) => s + w.w, 0);
-                                                const gap = (maxX - minX - totalW) / (sorted.length - 1);
-                                                let cur = minX;
-                                                return sorted.map(w => { const r = { ...w, x: Math.round(cur) }; cur += w.w + gap; return r; });
-                                            }},
-                                            { icon: <AlignVerticalDistributeCenter size={16}/>, title: tr('synopticEditor.distribute_v'), distribute: (ws: SynopticWidget[]) => {
-                                                const sorted = [...ws].sort((a, b) => a.y - b.y);
-                                                const minY = sorted[0].y; const maxY = sorted[sorted.length-1].y + sorted[sorted.length-1].h;
-                                                const totalH = sorted.reduce((s, w) => s + w.h, 0);
-                                                const gap = (maxY - minY - totalH) / (sorted.length - 1);
-                                                let cur = minY;
-                                                return sorted.map(w => { const r = { ...w, y: Math.round(cur) }; cur += w.h + gap; return r; });
-                                            }},
-                                        ].map(({ icon, title, distribute }) => (
-                                            <Button key={title} variant="outline" size="sm" className="sm:h-7 w-full" title={title}
-                                                disabled={selectedIds.length < 3}
-                                                onClick={() => {
-                                                    const sel = widgets.filter(w => selectedIds.includes(w.id));
-                                                    if (sel.length < 3) return;
-                                                    const distributed = distribute(sel);
-                                                    const distMap = new Map(distributed.map(w => [w.id, w]));
-                                                    setWidgets(prev => {
-                                                        const next = prev.map(w => distMap.get(w.id) ?? w);
-                                                        return next;
-                                                    });
-                                                }}>
-                                                {icon} {title}
-                                            </Button>
-                                        ))}
-                                    </div>
-                                </div>
-                                <Button variant="destructive" size="sm" className="w-full"
-                                    onClick={() => removeWidgets(selectedIds)}>
-                                    <Trash2 size={16} /> {tr('synopticEditor.delete_selected')}
-                                </Button>
-                            </div>
-                        ) : !selected ? (
-                            <div className="space-y-3">
-                                <p className="text-xs text-muted-foreground">{tr('synopticEditor.select_hint')}</p>
-                                <div className="grid gap-2">
-                                    <Label className="text-xs">{tr('synopticEditor.page_name')}</Label>
-                                    <Input className="h-10 sm:h-8" value={synoptic.name}
-                                        onChange={e => setSynoptic({ ...synoptic, name: e.target.value })} />
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label className="text-xs">{tr('synopticEditor.background')}</Label>
-                                    <input type="color" value={synoptic.background_color}
-                                        onChange={e => setSynoptic({ ...synoptic, background_color: e.target.value })}
-                                        className="h-10 sm:h-8 w-full rounded border bg-transparent" />
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.width')}</Label>
-                                        <Input type="number" value={synoptic.canvas_w} onChange={e => setSynoptic({ ...synoptic, canvas_w: clampCanvas(e.target.value, synoptic.canvas_w) })} />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.height')}</Label>
-                                        <Input type="number" value={synoptic.canvas_h} onChange={e => setSynoptic({ ...synoptic, canvas_h: clampCanvas(e.target.value, synoptic.canvas_h) })} />
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm font-medium capitalize">{tr(`synopticWidget.type_${selected.type}`)}</span>
-                                    <div className="flex gap-0.5">
-                                        <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7" title={tr('synopticEditor.duplicate')}
-                                            onClick={() => {
-                                                const copy = { ...selected, id: uid(), x: selected.x + SNAP * 2, y: selected.y + SNAP * 2 };
-                                                setWidgets(prev => {
-                                                    const next = [...prev, copy];
-                                                    return next;
-                                                });
-                                                setSelectedIds([copy.id]);
-                                            }}><Copy size={16} /></Button>
-                                        <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7"
-                                            title={selected.locked ? tr('synopticEditor.unlock') : tr('synopticEditor.lock')}
-                                            onClick={() => {
-                                                setWidgets(prev => {
-                                                    const next = prev.map(w => w.id === selected.id ? { ...w, locked: !w.locked } : w);
-                                                    return next;
-                                                });
-                                            }}>
-                                            {selected.locked ? <Unlock size={16} /> : <Lock size={16} />}
-                                        </Button>
-                                        <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 text-destructive" title={tr('common.delete')} onClick={() => removeWidget(selected.id)}><Trash2 size={16} /></Button>
-                                    </div>
-                                </div>
-
-                                {WIDGET_CATALOG.find(c => c.type === selected.type)?.needsTag && (
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">Tag</Label>
-                                        <TagCombobox
-                                            tags={tags}
-                                            value={selected.tagId != null ? String(selected.tagId) : 'none'}
-                                            onChange={v => handleTagBind(selected.id, v)}
-                                            areaId={synoptic?.area_id ?? null}
-                                        />
-                                    </div>
-                                )}
-
-                                {selected.type === 'html' && (
-                                    <div className="grid gap-2 rounded-md border border-border p-2">
-                                        <Label className="text-xs">{tr('synopticEditor.html_source')}</Label>
-                                        <label className="inline-flex items-center justify-center gap-2 h-10 sm:h-8 px-3 rounded-md border border-border text-xs cursor-pointer hover:bg-muted">
-                                            <Upload size={16} />
-                                            {tr('synopticEditor.html_import')}
-                                            <input
-                                                type="file"
-                                                accept=".html,.htm,text/html"
-                                                className="hidden"
-                                                onChange={async (e) => {
-                                                    const f = e.target.files?.[0];
-                                                    e.target.value = '';
-                                                    if (!f) return;
-                                                    const raw = await f.text();
-                                                    const clean = sanitizeImportedHtml(raw);
-                                                    const found = extractProps(clean);
-                                                    const prev = (selected.config?.bindings as Array<{ prop: string; tagId: number | null }> | undefined) ?? [];
-                                                    const prevMap = new Map(prev.map(b => [b.prop, b.tagId]));
-                                                    const bindings = found.map(prop => ({ prop, tagId: prevMap.get(prop) ?? null }));
-                                                    for (const b of prev) {
-                                                        if (!bindings.some(x => x.prop === b.prop)) bindings.push(b);
-                                                    }
-                                                    patchConfig(selected.id, {
-                                                        htmlSource: clean,
-                                                        bindings,
-                                                        tsProp: found.includes('ts') ? 'ts' : (selected.config?.tsProp ?? ''),
-                                                    });
-                                                }}
-                                            />
-                                        </label>
-                                        {selected.config?.htmlSource ? (
-                                            <span className="text-xs text-muted-foreground tabular-nums">
-                                                {tr('synopticEditor.html_loaded', { kb: Math.round(String(selected.config.htmlSource).length / 1024) })}
-                                            </span>
-                                        ) : (
-                                            <span className="text-xs text-muted-foreground">{tr('synopticEditor.html_empty')}</span>
-                                        )}
-                                        <Label className="text-xs pt-1">{tr('synopticEditor.html_props')}</Label>
-                                        <div className="grid gap-2">
-                                            {((selected.config?.bindings as Array<{ prop: string; tagId: number | null }> | undefined) ?? []).map((b) => (
-                                                <div key={b.prop} className="grid gap-1 rounded border border-border p-1.5">
-                                                    <div className="flex items-center justify-between gap-1">
-                                                        <span className="text-xs font-mono font-medium truncate" title={b.prop}>{b.prop}</span>
-                                                        <button
-                                                            type="button"
-                                                            className="p-1 text-muted-foreground hover:text-destructive"
-                                                            title={tr('common.delete')}
-                                                            onClick={() => patchConfig(selected.id, {
-                                                                bindings: ((selected.config?.bindings as Array<{ prop: string; tagId: number | null }>) ?? [])
-                                                                    .filter(x => x.prop !== b.prop),
-                                                                ...(selected.config?.tsProp === b.prop ? { tsProp: '' } : {}),
-                                                            })}
-                                                        >
-                                                            <X size={16} />
-                                                        </button>
-                                                    </div>
-                                                    <TagCombobox
-                                                        tags={tags}
-                                                        value={selected.config?.tsProp === b.prop ? '__ts' : (b.tagId != null ? String(b.tagId) : 'none')}
-                                                        extraOptions={[{ value: '__ts', label: `⏱ ${tr('synopticEditor.html_ts')}` }]}
-                                                        onChange={v => {
-                                                            if (v === '__ts') {
-                                                                patchConfig(selected.id, { tsProp: b.prop });
-                                                            } else {
-                                                                const next = ((selected.config?.bindings as Array<{ prop: string; tagId: number | null }>) ?? [])
-                                                                    .map(x => x.prop === b.prop ? { ...x, tagId: v === 'none' ? null : Number(v) } : x);
-                                                                patchConfig(selected.id, {
-                                                                    bindings: next,
-                                                                    ...(selected.config?.tsProp === b.prop ? { tsProp: '' } : {}),
-                                                                });
-                                                            }
-                                                        }}
-                                                        areaId={synoptic?.area_id ?? null}
-                                                    />
-                                                    {selected.config?.tsProp === b.prop && (
-                                                        <span className="text-xs text-muted-foreground">⏱ {tr('synopticEditor.html_ts')}</span>
-                                                    )}
-                                                    {b.tagId != null && selected.config?.tsProp !== b.prop && (
-                                                        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={(b as HtmlBinding).writable === true}
-                                                                onChange={e => patchConfig(selected.id, {
-                                                                    bindings: ((selected.config?.bindings as HtmlBinding[]) ?? [])
-                                                                        .map(x => x.prop === b.prop ? { ...x, writable: e.target.checked } : x),
-                                                                })}
-                                                            />
-                                                            {tr('synopticEditor.html_writable')}
-                                                        </label>
-                                                    )}
-                                                </div>
-                                            ))}
-                                        </div>
-                                        <Input
-                                            className="h-10 sm:h-8"
-                                            placeholder={tr('synopticEditor.html_new_prop')}
-                                            onKeyDown={e => {
-                                                if (e.key !== 'Enter') return;
-                                                const name = (e.target as HTMLInputElement).value.trim();
-                                                if (!name) return;
-                                                const cur = ((selected.config?.bindings as Array<{ prop: string; tagId: number | null }>) ?? []);
-                                                if (!cur.some(x => x.prop === name)) {
-                                                    patchConfig(selected.id, { bindings: [...cur, { prop: name, tagId: null }] });
-                                                }
-                                                (e.target as HTMLInputElement).value = '';
-                                            }}
-                                        />
-                                        <span className="text-xs text-muted-foreground">{tr('synopticEditor.html_ts_hint')}</span>
-                                    </div>
-                                )}
-
-                                <div className="grid gap-1">
-                                    <Label className="text-xs">{tr('synopticEditor.label')}</Label>
-                                    <Input className="h-10 sm:h-8" value={selected.label || ''} onChange={e => patchWidget(selected.id, { label: e.target.value })} />
-                                </div>
-
-                                {(selected.type === 'value') && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.unit')}</Label>
-                                            <Input className="h-10 sm:h-8" value={String(selected.config?.unit ?? '')} onChange={e => patchConfig(selected.id, { unit: e.target.value })} />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.decimals')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.decimals ?? 1} onChange={e => patchConfig(selected.id, { decimals: Math.min(10, Math.max(0, Math.trunc(numOr(e.target.value, 0)))) })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {selected.type === 'value' && (
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.font_size_px')}</Label>
-                                        <Input className="h-10 sm:h-8" type="number" value={selected.config?.fontSize ?? 22}
-                                            onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 22 })} />
-                                    </div>
-                                )}
-
-                                {(selected.type === 'gauge' || selected.type === 'tank' || selected.type === 'silo' || selected.type === 'bargraph') && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">Min</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.min ?? 0} onChange={e => patchConfig(selected.id, { min: numOr(e.target.value, 0) })} />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">Max</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.max ?? 100} onChange={e => patchConfig(selected.id, { max: numOr(e.target.value, 100) })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {selected.type === 'bargraph' && (
-                                    <div className="flex items-center gap-2">
-                                        <input type="checkbox" id="bar-vert" checked={!!selected.config?.vertical}
-                                            onChange={e => patchConfig(selected.id, { vertical: e.target.checked })} />
-                                        <Label htmlFor="bar-vert" className="text-xs cursor-pointer">{tr('synopticEditor.vertical')}</Label>
-                                    </div>
-                                )}
-
-                                {selected.type === 'pipe' && (
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.shape')}</Label>
-                                        <Select value={String(selected.config?.pipeShape ?? 'straight')}
-                                            onValueChange={v => patchConfig(selected.id, { pipeShape: v })}>
-                                            <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="straight">{tr('synopticEditor.pipe_straight')}</SelectItem>
-                                                <SelectItem value="corner">{tr('synopticEditor.pipe_corner')}</SelectItem>
-                                                <SelectItem value="tee">{tr('synopticEditor.pipe_tee')}</SelectItem>
-                                                <SelectItem value="cross">{tr('synopticEditor.pipe_cross')}</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                )}
-
-                                {selected.type === 'button' && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.value_on')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.writeValue ?? 1} onChange={e => patchConfig(selected.id, { writeValue: parseFloat(e.target.value) })} />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.value_off')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.writeOffValue ?? 0} onChange={e => patchConfig(selected.id, { writeOffValue: parseFloat(e.target.value) })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {selected.type === 'button' && (
-                                    <div className="flex items-center gap-2 col-span-2">
-                                        <input type="checkbox" id="btn-momentary" checked={!!selected.config?.momentary}
-                                            onChange={e => patchConfig(selected.id, { momentary: e.target.checked })} />
-                                        <Label htmlFor="btn-momentary" className="text-xs cursor-pointer">{tr('synopticEditor.momentary')}</Label>
-                                    </div>
-                                )}
-
-                                {selected.type === 'button' && (
-                                    <div className="flex items-center gap-2 col-span-2">
-                                        <input type="checkbox" id="btn-confirm" checked={!!selected.config?.requireConfirm}
-                                            onChange={e => patchConfig(selected.id, { requireConfirm: e.target.checked })} />
-                                        <Label htmlFor="btn-confirm" className="text-xs cursor-pointer">{tr('synopticEditor.require_confirm')}</Label>
-                                    </div>
-                                )}
-
-                                {(selected.type === 'value' || selected.type === 'indicator' || selected.type === 'gauge') && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.warn_above')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.warnAbove ?? ''} onChange={e => patchConfig(selected.id, { warnAbove: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.crit_above')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.critAbove ?? ''} onChange={e => patchConfig(selected.id, { critAbove: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {(selected.type === 'indicator' || selected.type === 'pump' || selected.type === 'valve' || selected.type === 'motor' || selected.type === 'button' || BINARY_SYMBOLS.includes(selected.type)) && (
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.on_value')}</Label>
-                                        <Input className="h-10 sm:h-8" type="number" value={selected.config?.onValue ?? 1} onChange={e => patchConfig(selected.id, { onValue: numOr(e.target.value, 1) })} />
-                                    </div>
-                                )}
-
-                                {(selected.type === 'label' || selected.type === 'pipe' || selected.type === 'indicator' || selected.type === 'pump' || selected.type === 'valve' || selected.type === 'motor' || selected.type === 'button' || BINARY_SYMBOLS.includes(selected.type) || selected.type === 'bargraph') && (
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.color')}</Label>
-                                        <input type="color" value={String(selected.config?.color ?? '#10b981')} onChange={e => patchConfig(selected.id, { color: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
-                                    </div>
-                                )}
-
-                                {selected.type === 'label' && (
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.font_size')}</Label>
-                                        <Input className="h-10 sm:h-8" type="number" value={selected.config?.fontSize ?? 16} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 16 })} />
-                                    </div>
-                                )}
-
-                                {/* ── colorOn / colorOff for binary widgets ── */}
-                                {(selected.type === 'indicator' || selected.type === 'pump' || selected.type === 'valve' || selected.type === 'motor' || selected.type === 'button' || BINARY_SYMBOLS.includes(selected.type)) && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.color_on')}</Label>
-                                            <input type="color" value={String(selected.config?.colorOn ?? '#10b981')} onChange={e => patchConfig(selected.id, { colorOn: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.color_off')}</Label>
-                                            <input type="color" value={String(selected.config?.colorOff ?? '#475569')} onChange={e => patchConfig(selected.id, { colorOff: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── colorBands for numeric widgets ── */}
-                                {(selected.type === 'value' || selected.type === 'gauge' || selected.type === 'bargraph' || selected.type === 'tank' || selected.type === 'silo') && (
-                                    <div className="space-y-1 pt-1 border-t">
-                                        <div className="flex items-center justify-between">
-                                            <Label className="text-xs">{tr('synopticEditor.color_bands')}</Label>
-                                            <Button variant="ghost" size="sm" className="sm:h-6"
-                                                onClick={() => {
-                                                    const bands = [...((selected.config?.colorBands as Array<{above:number;color:string}>) ?? []), { above: 0, color: '#10b981' }];
-                                                    patchConfig(selected.id, { colorBands: bands });
-                                                }}>+ {tr('common.add')}</Button>
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">{tr('synopticEditor.red_reserved')}</p>
-                                        {((selected.config?.colorBands as Array<{above:number;color:string}>) ?? []).map((band, i) => (
-                                            <div key={i} className="flex items-center gap-1">
-                                                <input type="color" value={band.color} className="h-9 sm:h-6 w-8 rounded cursor-pointer border"
-                                                    onChange={e => {
-                                                        const bands = [...((selected.config?.colorBands as Array<{above:number;color:string}>) ?? [])];
-                                                        bands[i] = { ...bands[i], color: e.target.value };
-                                                        patchConfig(selected.id, { colorBands: bands });
-                                                    }} />
-                                                <span className="text-xs text-muted-foreground">≥</span>
-                                                <Input type="number" className="sm:h-6 flex-1" value={band.above}
-                                                    onChange={e => {
-                                                        const bands = [...((selected.config?.colorBands as Array<{above:number;color:string}>) ?? [])];
-                                                        bands[i] = { ...bands[i], above: parseFloat(e.target.value) || 0 };
-                                                        patchConfig(selected.id, { colorBands: bands });
-                                                    }} />
-                                                <Button variant="ghost" size="icon" className="h-9 sm:h-6 w-9 sm:w-6 text-destructive"
-                                                    onClick={() => {
-                                                        const bands = ((selected.config?.colorBands as Array<{above:number;color:string}>) ?? []).filter((_, j) => j !== i);
-                                                        patchConfig(selected.id, { colorBands: bands });
-                                                    }}>×</Button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-
-                                {/* ── Value extras ── */}
-                                {selected.type === 'value' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                            <div className="grid gap-1">
-                                                <Label className="text-xs">{tr('synopticEditor.prefix')}</Label>
-                                                <Input className="h-10 sm:h-8" value={String(selected.config?.prefix ?? '')} onChange={e => patchConfig(selected.id, { prefix: e.target.value || undefined })} />
-                                            </div>
-                                            <div className="grid gap-1">
-                                                <Label className="text-xs">{tr('synopticEditor.no_data_text')}</Label>
-                                                <Input className="h-10 sm:h-8" value={String(selected.config?.noDataText ?? '')} placeholder="—" onChange={e => patchConfig(selected.id, { noDataText: e.target.value || undefined })} />
-                                            </div>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.background')}</Label>
-                                            <input type="color" value={String(selected.config?.bgColor ?? '#0f172a')} onChange={e => patchConfig(selected.id, { bgColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-ts" checked={!!selected.config?.showTimestamp} onChange={e => patchConfig(selected.id, { showTimestamp: e.target.checked })} />
-                                            <Label htmlFor="show-ts" className="text-xs cursor-pointer">{tr('synopticEditor.show_timestamp')}</Label>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="blink-alarm" checked={!!selected.config?.blinkOnAlarm} onChange={e => patchConfig(selected.id, { blinkOnAlarm: e.target.checked })} />
-                                            <Label htmlFor="blink-alarm" className="text-xs cursor-pointer">{tr('synopticEditor.blink_alarm')}</Label>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.secondary_tag')}</Label>
-                                            <TagCombobox tags={tags} value={selected.config?.tagSecondary != null ? String(selected.config.tagSecondary) : 'none'} onChange={v => patchConfig(selected.id, { tagSecondary: v === 'none' ? undefined : Number(v) })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Gauge extras ── */}
-                                {selected.type === 'gauge' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.arc_width')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.arcWidth ?? 9} onChange={e => patchConfig(selected.id, { arcWidth: parseInt(e.target.value) || 9 })} />
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-ticks" checked={!!selected.config?.showTicks} onChange={e => patchConfig(selected.id, { showTicks: e.target.checked })} />
-                                            <Label htmlFor="show-ticks" className="text-xs cursor-pointer">{tr('synopticEditor.show_ticks')}</Label>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-minmax" checked={!!selected.config?.showMinMax} onChange={e => patchConfig(selected.id, { showMinMax: e.target.checked })} />
-                                            <Label htmlFor="show-minmax" className="text-xs cursor-pointer">{tr('synopticEditor.show_minmax')}</Label>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-unit-g" checked={!!selected.config?.showUnit} onChange={e => patchConfig(selected.id, { showUnit: e.target.checked })} />
-                                            <Label htmlFor="show-unit-g" className="text-xs cursor-pointer">{tr('synopticEditor.show_unit')}</Label>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Tank extras ── */}
-                                {selected.type === 'tank' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.orientation')}</Label>
-                                            <Select value={String(selected.config?.tankOrientation ?? 'vertical')} onValueChange={v => patchConfig(selected.id, { tankOrientation: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="vertical">{tr('synopticEditor.vertical')}</SelectItem>
-                                                    <SelectItem value="horizontal">{tr('synopticEditor.horizontal')}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-pct" checked={!!selected.config?.showPercentage} onChange={e => patchConfig(selected.id, { showPercentage: e.target.checked })} />
-                                            <Label htmlFor="show-pct" className="text-xs cursor-pointer">{tr('synopticEditor.show_pct')}</Label>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-val-t" checked={!!selected.config?.showValue} onChange={e => patchConfig(selected.id, { showValue: e.target.checked })} />
-                                            <Label htmlFor="show-val-t" className="text-xs cursor-pointer">{tr('synopticEditor.show_eu_value')}</Label>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Pump/Motor extras ── */}
-                                {(selected.type === 'pump' || selected.type === 'motor') && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-status" checked={!!selected.config?.showStatus} onChange={e => patchConfig(selected.id, { showStatus: e.target.checked })} />
-                                            <Label htmlFor="show-status" className="text-xs cursor-pointer">{tr('synopticEditor.show_status')}</Label>
-                                        </div>
-                                        {selected.type === 'pump' && (
-                                            <div className="grid gap-1">
-                                                <Label className="text-xs">{tr('synopticEditor.spin_speed')}</Label>
-                                                <Select value={String(selected.config?.spinSpeed ?? 'normal')} onValueChange={v => patchConfig(selected.id, { spinSpeed: v })}>
-                                                    <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="slow">{tr('synopticEditor.speed_slow')}</SelectItem>
-                                                        <SelectItem value="normal">{tr('synopticEditor.speed_normal')}</SelectItem>
-                                                        <SelectItem value="fast">{tr('synopticEditor.speed_fast')}</SelectItem>
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-
-                                {/* ── Valve extras ── */}
-                                {selected.type === 'valve' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.valve_type')}</Label>
-                                            <Select value={String(selected.config?.valveType ?? 'butterfly')} onValueChange={v => patchConfig(selected.id, { valveType: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="butterfly">{tr('synopticEditor.valve_butterfly')}</SelectItem>
-                                                    <SelectItem value="gate">{tr('synopticEditor.valve_gate')}</SelectItem>
-                                                    <SelectItem value="ball">{tr('synopticEditor.valve_ball')}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.position_tag')}</Label>
-                                            <TagCombobox tags={tags} value={selected.config?.tagPosition != null ? String(selected.config.tagPosition) : 'none'} onChange={v => patchConfig(selected.id, { tagPosition: v === 'none' ? undefined : Number(v) })} />
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-pos" checked={!!selected.config?.showPosition} onChange={e => patchConfig(selected.id, { showPosition: e.target.checked })} />
-                                            <Label htmlFor="show-pos" className="text-xs cursor-pointer">{tr('synopticEditor.show_position')}</Label>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Building services extras ── */}
-                                {(selected.type === 'damper' || selected.type === 'coil') && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        {selected.type === 'coil' && (
-                                            <div className="grid gap-1">
-                                                <Label className="text-xs">{tr('synopticEditor.coil_type')}</Label>
-                                                <Select value={String(selected.config?.coilType ?? 'heating')} onValueChange={v => patchConfig(selected.id, { coilType: v })}>
-                                                    <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="heating">{tr('synopticEditor.coil_heating')}</SelectItem>
-                                                        <SelectItem value="cooling">{tr('synopticEditor.coil_cooling')}</SelectItem>
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
-                                        )}
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.position_tag')}</Label>
-                                            <TagCombobox tags={tags} value={selected.config?.tagPosition != null ? String(selected.config.tagPosition) : 'none'} onChange={v => patchConfig(selected.id, { tagPosition: v === 'none' ? undefined : Number(v) })} />
-                                            <span className="text-xs text-muted-foreground">{tr('synopticEditor.position_hint')}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-pos-hvac" checked={!!selected.config?.showPosition} onChange={e => patchConfig(selected.id, { showPosition: e.target.checked })} />
-                                            <Label htmlFor="show-pos-hvac" className="text-xs cursor-pointer">{tr('synopticEditor.show_position')}</Label>
-                                        </div>
-                                    </div>
-                                )}
-                                {selected.type === 'duct' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.duct_type')}</Label>
-                                            <Select value={String(selected.config?.ductType ?? 'supply')} onValueChange={v => patchConfig(selected.id, { ductType: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="supply">{tr('synopticEditor.duct_supply')}</SelectItem>
-                                                    <SelectItem value="extract">{tr('synopticEditor.duct_extract')}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.flow_tag')}</Label>
-                                            <TagCombobox tags={tags} value={selected.config?.tagFlow != null ? String(selected.config.tagFlow) : 'none'} onChange={v => patchConfig(selected.id, { tagFlow: v === 'none' ? undefined : Number(v) })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Bargraph extras ── */}
-                                {selected.type === 'bargraph' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="show-bar-val" checked={!!selected.config?.showBarValue} onChange={e => patchConfig(selected.id, { showBarValue: e.target.checked })} />
-                                            <Label htmlFor="show-bar-val" className="text-xs cursor-pointer">{tr('synopticEditor.show_bar_value')}</Label>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Button extras ── */}
-                                {selected.type === 'button' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.shape')}</Label>
-                                            <Select value={String(selected.config?.buttonShape ?? 'rounded')} onValueChange={v => patchConfig(selected.id, { buttonShape: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="rounded">{tr('synopticEditor.shape_rounded')}</SelectItem>
-                                                    <SelectItem value="rect">{tr('synopticEditor.shape_rect')}</SelectItem>
-                                                    <SelectItem value="circle">{tr('synopticEditor.shape_circle')}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.icon')}</Label>
-                                            <Select value={String(selected.config?.buttonIcon ?? '')} onValueChange={v => patchConfig(selected.id, { buttonIcon: v || undefined })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue placeholder={tr('synopticEditor.icon_none')} /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="">{tr('synopticEditor.icon_none')}</SelectItem>
-                                                    <SelectItem value="play">{tr('synopticEditor.icon_play')}</SelectItem>
-                                                    <SelectItem value="stop">{tr('synopticEditor.icon_stop')}</SelectItem>
-                                                    <SelectItem value="power">{tr('synopticEditor.icon_power')}</SelectItem>
-                                                    <SelectItem value="reset">{tr('synopticEditor.icon_reset')}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.confirm_text')}</Label>
-                                            <Input className="h-10 sm:h-8" value={String(selected.config?.confirmText ?? '')} placeholder={tr('synopticWidget.confirm_default')} onChange={e => patchConfig(selected.id, { confirmText: e.target.value || undefined })} />
-                                        </div>
-                                        <div className="grid gap-1 pt-1 border-t">
-                                            <Label className="text-xs">{tr('synopticEditor.navigate_to')}</Label>
-                                            <Select value={String(selected.config?.navigateSynopticId ?? 'none')}
-                                                onValueChange={v => patchConfig(selected.id, { navigateSynopticId: v === 'none' ? undefined : Number(v) })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue placeholder={tr('synopticEditor.navigate_none')} /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="none">{tr('synopticEditor.navigate_none')}</SelectItem>
-                                                    {synopticList.filter(s => s.id !== Number(id)).map(s => (
-                                                        <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Label extras ── */}
-                                {selected.type === 'label' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.text_align')}</Label>
-                                            <Select value={String(selected.config?.textAlign ?? 'center')} onValueChange={v => patchConfig(selected.id, { textAlign: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="left">{tr('synopticEditor.align_left')}</SelectItem>
-                                                    <SelectItem value="center">{tr('synopticEditor.text_center')}</SelectItem>
-                                                    <SelectItem value="right">{tr('synopticEditor.align_right')}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                            <div className="flex items-center gap-2">
-                                                <input type="checkbox" id="label-bold" checked={!!selected.config?.bold} onChange={e => patchConfig(selected.id, { bold: e.target.checked })} />
-                                                <Label htmlFor="label-bold" className="text-xs cursor-pointer">{tr('synopticEditor.bold')}</Label>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <input type="checkbox" id="label-italic" checked={!!selected.config?.italic} onChange={e => patchConfig(selected.id, { italic: e.target.checked })} />
-                                                <Label htmlFor="label-italic" className="text-xs cursor-pointer">{tr('synopticEditor.italic')}</Label>
-                                            </div>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.background')}</Label>
-                                            <input type="color" value={String(selected.config?.labelBgColor ?? '#00000000')} onChange={e => patchConfig(selected.id, { labelBgColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.label_tag', { placeholder: '{{value}}' })}</Label>
-                                            <TagCombobox tags={tags} value={selected.config?.tagBinding != null ? String(selected.config.tagBinding) : 'none'} onChange={v => patchConfig(selected.id, { tagBinding: v === 'none' ? undefined : Number(v) })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Pipe extras ── */}
-                                {selected.type === 'pipe' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="flow-enabled" checked={!!selected.config?.flowEnabled} onChange={e => patchConfig(selected.id, { flowEnabled: e.target.checked })} />
-                                            <Label htmlFor="flow-enabled" className="text-xs cursor-pointer">{tr('synopticEditor.flow_enabled')}</Label>
-                                        </div>
-                                        {selected.config?.flowEnabled && (
-                                            <>
-                                                <div className="grid gap-1">
-                                                    <Label className="text-xs">{tr('synopticEditor.flow_tag')}</Label>
-                                                    <TagCombobox tags={tags} value={selected.config?.tagFlow != null ? String(selected.config.tagFlow) : 'none'} onChange={v => patchConfig(selected.id, { tagFlow: v === 'none' ? undefined : Number(v) })} />
-                                                </div>
-                                                <div className="grid gap-1">
-                                                    <Label className="text-xs">{tr('synopticEditor.flow_direction')}</Label>
-                                                    <Select value={String(selected.config?.flowDirection ?? 'right')} onValueChange={v => patchConfig(selected.id, { flowDirection: v })}>
-                                                        <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                        <SelectContent>
-                                                            <SelectItem value="right">{tr('synopticEditor.dir_right')}</SelectItem>
-                                                            <SelectItem value="left">{tr('synopticEditor.dir_left')}</SelectItem>
-                                                            <SelectItem value="down">{tr('synopticEditor.dir_down')}</SelectItem>
-                                                            <SelectItem value="up">{tr('synopticEditor.dir_up')}</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-                                                <div className="grid gap-1">
-                                                    <Label className="text-xs">{tr('synopticEditor.flow_color')}</Label>
-                                                    <input type="color" value={String(selected.config?.flowColor ?? '#ffffff')} onChange={e => patchConfig(selected.id, { flowColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
-                                                </div>
-                                            </>
-                                        )}
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.pipe_width')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.strokeWidth ?? 20} onChange={e => patchConfig(selected.id, { strokeWidth: parseInt(e.target.value) || 20 })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Image extras ── */}
-                                {selected.type === 'image' && (
-                                    <div className="space-y-2 pt-1 border-t">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.image')}</Label>
-                                            <input type="file" accept="image/*" className="text-xs text-muted-foreground"
-                                                onChange={(e) => {
-                                                    const file = e.target.files?.[0];
-                                                    if (!file) return;
-                                                    const reader = new FileReader();
-                                                    reader.onload = (ev) => { patchConfig(selected.id, { imageUrl: ev.target?.result as string }); };
-                                                    reader.readAsDataURL(file);
-                                                }} />
-                                            {selected.config?.imageUrl && <span className="text-xs text-emerald-400">✓ {tr('synopticEditor.image_loaded')}</span>}
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.image_url')}</Label>
-                                            <Input className="h-10 sm:h-8" placeholder="https://..." value={String(selected.config?.imageUrl ?? '')} onChange={e => patchConfig(selected.id, { imageUrl: e.target.value || undefined })} />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.image_fit')}</Label>
-                                            <Select value={String(selected.config?.imageObjectFit ?? 'fill')} onValueChange={v => patchConfig(selected.id, { imageObjectFit: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="fill">{tr('synopticEditor.fit_fill')}</SelectItem>
-                                                    <SelectItem value="contain">{tr('synopticEditor.fit_contain')}</SelectItem>
-                                                    <SelectItem value="cover">{tr('synopticEditor.fit_cover')}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.opacity')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" min={0} max={100} value={selected.config?.opacity ?? 100} onChange={e => patchConfig(selected.id, { opacity: parseInt(e.target.value) || 100 })} />
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Clock config ── */}
-                                {selected.type === 'clock' && (
-                                    <div className="grid gap-2">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.font_size_px')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.fontSize ?? 22} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 22 })} />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.clock_format')}</Label>
-                                            <Select value={selected.config?.clockFormat ?? '24h'} onValueChange={v => patchConfig(selected.id, { clockFormat: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="24h">{tr('synopticEditor.clock_24h')}</SelectItem>
-                                                    <SelectItem value="12h">{tr('synopticEditor.clock_12h')}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="clock-show-date" checked={selected.config?.showDate !== false} onChange={e => patchConfig(selected.id, { showDate: e.target.checked })} />
-                                            <Label htmlFor="clock-show-date" className="text-xs cursor-pointer">{tr('synopticEditor.show_date')}</Label>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.text_color')}</Label>
-                                            <div className="flex gap-2 items-center">
-                                                <input type="color" value={selected.config?.color ?? '#e2e8f0'} onChange={e => patchConfig(selected.id, { color: e.target.value })} className="h-10 sm:h-8 w-10 rounded border border-input cursor-pointer" />
-                                                <Input className="h-10 sm:h-8 flex-1" value={selected.config?.color ?? '#e2e8f0'} onChange={e => patchConfig(selected.id, { color: e.target.value })} />
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Setpoint config ── */}
-                                {selected.type === 'setpoint' && (
-                                    <div className="grid gap-2">
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.font_size_px')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.fontSize ?? 22} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 22 })} />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.unit_long')}</Label>
-                                            <Input className="h-10 sm:h-8" placeholder={tr('synopticEditor.unit_placeholder')} value={selected.config?.unit ?? ''} onChange={e => patchConfig(selected.id, { unit: e.target.value })} />
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.decimals')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" min={0} max={6} value={selected.config?.decimals ?? 2} onChange={e => { const d = parseInt(e.target.value, 10); patchConfig(selected.id, { decimals: Number.isNaN(d) ? 2 : Math.min(6, Math.max(0, d)) }); }} />
-                                        </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                            <div className="grid gap-1">
-                                                <Label className="text-xs">Min</Label>
-                                                <Input className="h-10 sm:h-8" type="number" placeholder="—" value={selected.config?.spMin ?? ''} onChange={e => patchConfig(selected.id, { spMin: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
-                                            </div>
-                                            <div className="grid gap-1">
-                                                <Label className="text-xs">Max</Label>
-                                                <Input className="h-10 sm:h-8" type="number" placeholder="—" value={selected.config?.spMax ?? ''} onChange={e => patchConfig(selected.id, { spMax: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
-                                            </div>
-                                        </div>
-                                        <div className="grid gap-1">
-                                            <Label className="text-xs">{tr('synopticEditor.sp_step')}</Label>
-                                            <Input className="h-10 sm:h-8" type="number" min={0} step="any" placeholder="1" value={selected.config?.spStep ?? ''} onChange={e => patchConfig(selected.id, { spStep: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <input type="checkbox" id="sp-confirm-write" checked={!!selected.config?.confirmWrite} onChange={e => patchConfig(selected.id, { confirmWrite: e.target.checked })} />
-                                            <Label htmlFor="sp-confirm-write" className="text-xs cursor-pointer">{tr('synopticEditor.confirm_write')}</Label>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ── Alarm blink for all tag-bound widgets ── */}
-                                {WIDGET_CATALOG.find(c => c.type === selected.type)?.needsTag && (
-                                    <div className="flex items-center gap-2 pt-1 border-t">
-                                        <input type="checkbox" id="blink-alarm-all" checked={!!selected.config?.blinkOnAlarm} onChange={e => patchConfig(selected.id, { blinkOnAlarm: e.target.checked })} />
-                                        <Label htmlFor="blink-alarm-all" className="text-xs cursor-pointer">{tr('synopticEditor.blink_alarm')}</Label>
-                                    </div>
-                                )}
-
-                                {/* Z-order */}
-                                <div className="flex gap-1 pt-1 border-t">
-                                    <Button variant="outline" size="sm" className="flex-1 sm:h-7"
-                                        onClick={() => setWidgets(prev => {
-                                            const idx = prev.findIndex(w => w.id === selected.id);
-                                            if (idx <= 0) return prev;
-                                            const next = [...prev];
-                                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                                            // Undoable, like every other edit.
-                                            return next;
-                                        })}>↓ {tr('synopticEditor.send_backward')}</Button>
-                                    <Button variant="outline" size="sm" className="flex-1 sm:h-7"
-                                        onClick={() => setWidgets(prev => {
-                                            const idx = prev.findIndex(w => w.id === selected.id);
-                                            if (idx >= prev.length - 1) return prev;
-                                            const next = [...prev];
-                                            [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                                            return next;
-                                        })}>↑ {tr('synopticEditor.bring_forward')}</Button>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.width')}</Label>
-                                        <Input className="h-10 sm:h-8" type="number" value={selected.w} onChange={e => patchWidget(selected.id, { w: Math.max(SNAP, Math.round(numOr(e.target.value, selected.w))) })} />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{tr('synopticEditor.height')}</Label>
-                                        <Input className="h-10 sm:h-8" type="number" value={selected.h} onChange={e => patchWidget(selected.id, { h: Math.max(SNAP, Math.round(numOr(e.target.value, selected.h))) })} />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">X</Label>
-                                        <Input className="h-10 sm:h-8" type="number" value={selected.x} onChange={e => patchWidget(selected.id, { x: parseInt(e.target.value) || 0 })} />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">Y</Label>
-                                        <Input className="h-10 sm:h-8" type="number" value={selected.y} onChange={e => patchWidget(selected.id, { y: parseInt(e.target.value) || 0 })} />
-                                    </div>
-                                    <div className="grid gap-1 col-span-2">
-                                        <Label className="text-xs">{tr('synopticEditor.rotation')}</Label>
-                                        <Input className="h-10 sm:h-8" type="number" value={selected.rotation ?? 0} onChange={e => patchWidget(selected.id, { rotation: parseInt(e.target.value) || 0 })} />
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
+            {/* A drawing table: what can be put on the page, the page, what is
+                selected. On a desktop it takes the height there is and each
+                part scrolls by itself, so the drawing never leaves the screen. */}
+            <div className="flex flex-col overflow-hidden rounded-lg border bg-card lg:h-[calc(100dvh-9.75rem)] lg:flex-row">
+                <aside aria-label={tr('synopticEditor.palette')} className="order-2 shrink-0 border-t lg:order-none lg:w-56 lg:overflow-y-auto lg:border-r lg:border-t-0">
+                    <WidgetPalette onAdd={addWidget} />
+                </aside>
+                <div className="order-1 flex min-h-0 min-w-0 flex-1 flex-col lg:order-none">
+                    {canvas}
+                    <p className="flex flex-wrap items-center gap-x-4 border-t px-3 py-1.5 text-xs text-muted-foreground">
+                        <span className="tabular-nums">{synoptic.canvas_w} x {synoptic.canvas_h}</span>
+                        <span className="tabular-nums">{Math.round(scale * 100)}%</span>
+                        <span className="ml-auto max-lg:hidden">{tr('synopticEditor.shortcuts')}</span>
+                    </p>
+                </div>
+                <aside aria-label={tr('synopticEditor.properties')} className="order-3 shrink-0 border-t lg:order-none lg:w-76 lg:overflow-y-auto lg:border-l lg:border-t-0">
+                    {selectedIds.length > 1 ? (
+                        <SelectionTools selected={widgets.filter(w => selectedIds.includes(w.id))}
+                            onRemove={() => removeWidgets(selectedIds)}
+                            onArrange={moved => {
+                                const byId = new Map(moved.map(w => [w.id, w]));
+                                setWidgets(prev => prev.map(w => byId.get(w.id) ?? w));
+                            }} />
+                    ) : selected ? (
+                        <WidgetProperties key={selected.id} widget={selected} tags={tags} areaId={synoptic.area_id ?? null} gridStep={SNAP}
+                            pages={synopticList.filter(s => s.id !== Number(id))}
+                            onBind={v => handleTagBind(selected.id, v)}
+                            onPatch={patch => patchWidget(selected.id, patch)}
+                            onConfig={patch => patchConfig(selected.id, patch)}
+                            onDuplicate={() => duplicate(selected)}
+                            onLock={() => patchWidget(selected.id, { locked: !selected.locked })}
+                            onRemove={() => removeWidget(selected.id)}
+                            onBackward={() => move(selected.id, -1)}
+                            onForward={() => move(selected.id, 1)} />
+                    ) : (
+                        <PageProperties synoptic={synoptic} onChange={patchPage} />
+                    )}
+                </aside>
             </div>
         </div>
     );

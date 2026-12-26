@@ -16,7 +16,6 @@ vi.mock('@/api/tags', () => ({ tagsApi: { getAllWithHierarchy: vi.fn() } }));
 vi.mock('@/api/security', () => ({ securityApi: { overview: vi.fn(), events: vi.fn(), compliance: vi.fn() } }));
 vi.mock('@/api/organizations', () => ({ organizationsApi: { getAll: vi.fn().mockResolvedValue([{ id: 2, name: 'x', timezone: 'Europe/Rome' }]) } }));
 vi.mock('@/lib/download', () => ({ saveBlob: vi.fn() }));
-vi.mock('@/components/reports/ScheduledReportsPanel', () => ({ default: () => null }));
 vi.mock('@/components/trend/ExportDialog', () => ({ ExportDialog: ({ tags, period }: { tags: { name: string }[]; period: { start: number; end: number } }) =>
     <p>{`file di ${tags.map((x) => x.name).join()}, ${(period.end - period.start) / 3600e3} ore`}</p> }));
 
@@ -34,7 +33,7 @@ async function open(user: object) {
     );
     await screen.findByRole('heading', { name: 'Rapporto di servizio' });
 }
-const card = (title: string) => within(screen.getByRole('heading', { name: title }).closest('.rounded-lg') as HTMLElement);
+const row = (title: string) => within(screen.getByRole('group', { name: title }));
 
 describe('the reports page', () => {
     beforeEach(async () => {
@@ -58,7 +57,7 @@ describe('the reports page', () => {
 
     it('asks for the alarms of the period and names the file after its days in the plant', async () => {
         await open({ role: 'admin', org_id: 2 });
-        fireEvent.click(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
+        fireEvent.click(row('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
         expect(await screen.findByText('Scaricato: allarmi-2026-12-31_2027-01-01.csv')).toBeTruthy();
         expect(get.mock.calls[0]).toEqual(['/reports/alarms.csv', expect.objectContaining({
             params: { start: '2026-12-30T23:30:00.000Z', end: '2026-12-31T23:30:00.000Z' }, responseType: 'blob',
@@ -70,19 +69,19 @@ describe('the reports page', () => {
     it('says why a file did not come, beside its button', async () => {
         await open({ role: 'admin', org_id: 2 });
         get.mockRejectedValueOnce(new Error('il server è occupato'));
-        fireEvent.click(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
-        expect(await card('Eventi di allarme').findByText('Il file non è arrivato: il server è occupato')).toBeTruthy();
+        fireEvent.click(row('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
+        expect(await row('Eventi di allarme').findByText('Il file non è arrivato: il server è occupato')).toBeTruthy();
         expect(saveBlob).not.toHaveBeenCalled();
-        fireEvent.click(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
+        fireEvent.click(row('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
         await waitFor(() => expect(saveBlob).toHaveBeenCalled());
     });
 
     it('stops a file that takes too long, without an error', async () => {
         await open({ role: 'admin', org_id: 2 });
         get.mockImplementationOnce((_, o) => new Promise((_done, fail) => o?.signal?.addEventListener?.('abort', () => fail(new Error('canceled')))));
-        fireEvent.click(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
+        fireEvent.click(row('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Annulla' }));
-        expect(await card('Eventi di allarme').findByRole('button', { name: 'Scarica CSV' })).toBeTruthy();
+        expect(await row('Eventi di allarme').findByRole('button', { name: 'Scarica CSV' })).toBeTruthy();
         expect(screen.queryByText(/non è arrivato/)).toBeNull();
         expect(saveBlob).not.toHaveBeenCalled();
     });
@@ -91,8 +90,8 @@ describe('the reports page', () => {
         await open({ role: 'admin', org_id: 2 });
         fireEvent.click(await screen.findByRole('button', { name: /Ultime 24 ore/ }));
         fireEvent.click(await screen.findByRole('button', { name: 'Ultimo anno' }));
-        expect(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' })).toHaveProperty('disabled', true);
-        expect(card('Eventi di allarme').getByText(/al massimo di 90 giorni/)).toBeTruthy();
+        expect(row('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' })).toHaveProperty('disabled', true);
+        expect(row('Eventi di allarme').getByText(/al massimo di 90 giorni/)).toBeTruthy();
     });
 
     it('offers the month that has just ended in the plant', async () => {
@@ -107,7 +106,7 @@ describe('the reports page', () => {
     it('makes the list of the security events', async () => {
         vi.mocked(securityApi.events).mockResolvedValue([{ id: 7, event_type: 'login_failed', severity: 'high', actor: 'anna', resource: null, created_at: '2026-12-31T23:10:00Z' }] as never);
         await open({ role: 'admin', org_id: 2 });
-        fireEvent.click(card('Eventi di sicurezza').getByRole('button', { name: 'Scarica CSV' }));
+        fireEvent.click(row('Eventi di sicurezza').getByRole('button', { name: 'Scarica CSV' }));
         expect(await screen.findByText('Scaricato: security-events-2027-01-01.csv')).toBeTruthy();
     });
 });

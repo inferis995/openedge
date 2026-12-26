@@ -10,8 +10,8 @@ export function AlarmTrendLink({ tagId, from, to, iconOnly = false }: { tagId: n
     const label = t('trendPage.open_in_trend');
     const url = trendUrl({ pens: [tagId], period: around(Date.parse(from), to ? Date.parse(to) : null), limits: true });
     return iconOnly ? (
-        <Button asChild variant="ghost" size="icon" className="size-8"><Link to={url} title={label} aria-label={label}><Trend size={16} /></Link></Button>
+        <Button asChild variant="ghost" size="icon" className="size-8"><Link to={url} title={label} aria-label={label}><Trend size={16} aria-hidden /></Link></Button>
     ) : (
-        <Button asChild variant="outline"><Link to={url}><Trend size={16} />{label}</Link></Button>
+        <Button asChild variant="outline"><Link to={url}>{label}</Link></Button>
     );
 }

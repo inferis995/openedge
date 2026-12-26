@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { confirmAction } from '@/lib/confirm';
+import { formatLocale } from '@/lib/historyFormat';
 import { cn } from '@/lib/utils';
 
 const refusal = (e: unknown): { status?: number; code?: string } => (axios.isAxiosError(e) ? { status: e.response?.status, ...(e.response?.data as { code?: string } | undefined) } : {});
@@ -91,8 +92,8 @@ export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
     return (
         <Popover open={open} onOpenChange={o => { setOpen(o); setRenaming(null); }}>
             <PopoverTrigger asChild>
-                <Button variant="outline" className="max-w-64 max-sm:size-11 pointer-coarse:size-11 max-sm:px-0" title={t('trendPage.views')}>
-                    <Bookmark size={16} />
+                <Button variant="outline" className="max-w-64 max-sm:size-11 max-sm:px-0 pointer-coarse:h-11 pointer-coarse:max-lg:w-11" title={t('trendPage.views')}>
+                    <Bookmark size={16} className="lg:hidden" />
                     <span className="truncate max-lg:sr-only">{opened ? opened.name : t('trendPage.views')}</span>
                     {changed && <span className="shrink-0 font-normal text-muted-foreground max-lg:sr-only">{t('trendPage.view_changed')}</span>}
                 </Button>
@@ -105,17 +106,17 @@ export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
                                 <ul className="divide-y">
                                     {views.map(v => (renaming?.id === v.id ? (
                                         <li key={v.id}>
-                                            <form className="flex items-center gap-2 p-2" onSubmit={e => { e.preventDefault(); if (renaming.name.trim()) rename.mutate({ view: v, as: renaming.name.trim() }); }}>
+                                            <form className="flex items-center gap-2 px-4 py-2" onSubmit={e => { e.preventDefault(); if (renaming.name.trim()) rename.mutate({ view: v, as: renaming.name.trim() }); }}>
                                                 <Input value={renaming.name} maxLength={100} autoFocus aria-label={t('trendPage.view_name')} onChange={e => setRenaming({ ...renaming, name: e.target.value })} />
                                                 <Button type="submit" size="sm" variant="outline" disabled={rename.isPending || !renaming.name.trim()}>{t('trendPage.view_rename')}</Button>
                                             </form>
                                         </li>
                                     ) : (
                                         <li key={v.id} className={cn('flex items-center pr-1', opened?.id === v.id && 'bg-accent')}>
-                                            <button type="button" className="min-h-11 min-w-0 flex-1 px-3 py-1.5 text-left hover:bg-accent" onClick={() => { onOpen(v); setOpen(false); }}>
+                                            <button type="button" className="min-h-11 min-w-0 flex-1 px-4 py-1.5 text-left hover:bg-accent" onClick={() => { onOpen(v); setOpen(false); }}>
                                                 <span className="block truncate text-sm font-medium">{v.name}</span>
                                                 <span className="block truncate text-xs text-muted-foreground">
-                                                    {[v.author, new Date(v.updated_at).toLocaleDateString(i18n.language)].filter(Boolean).join(', ')}
+                                                    {[v.author, new Date(v.updated_at).toLocaleDateString(formatLocale(i18n.language))].filter(Boolean).join(', ')}
                                                 </span>
                                             </button>
                                             {mine(v) && <IconButton icon={Pencil} size="sm" className="max-sm:size-11 pointer-coarse:size-11" label={t('trendPage.view_rename_name', { name: v.name })} onClick={() => setRenaming(v)} />}
@@ -125,7 +126,7 @@ export function SavedViews({ orgId, query, opened, onOpen, onOpened }: {
                                 </ul>
                             )}
                 </div>
-                <div className="grid gap-3 border-t p-3">
+                <div className="grid gap-3 border-t p-4">
                     {opened && changed && mine(opened) && (
                         <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate({ as: opened.name, replace: true })}>
                             <span className="truncate">{t('trendPage.view_save_changes', { name: opened.name })}</span>

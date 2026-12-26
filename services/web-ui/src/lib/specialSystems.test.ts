@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { safeLink, stateTone, worstState } from './specialSystems';
+import en from '@/i18n/locales/en/special-systems.json';
+import it_ from '@/i18n/locales/it/special-systems.json';
+import { SYSTEM_KINDS, safeLink, stateTone, worstState } from './specialSystems';
 
 describe('special systems helpers', () => {
+    it('names every kind in both languages', () => {
+        expect(SYSTEM_KINDS).toContain('other');
+        expect(Object.keys(it_.ss.kind).sort()).toEqual([...SYSTEM_KINDS].sort());
+        expect(Object.keys(en.ss.kind).sort()).toEqual([...SYSTEM_KINDS].sort());
+    });
     it('tones the states', () => {
         expect(stateTone('alarm')).toBe('critical');
         expect(stateTone('fault')).toBe('warning');

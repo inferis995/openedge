@@ -5,12 +5,11 @@ import { alarmsApi, type AlarmEvent, type TagAlarmRule } from '@/api/alarms';
 import { historyApi, type HistoryAnswer, type HistoryEvent, type TrendNote } from '@/api/history';
 import type { Mark } from '@/components/trend/chart/types';
 import type { LimitLine } from '@/components/trend/chart/scene';
+import { severityPriority } from '@/lib/status';
 import type { Layer } from '@/lib/trendView';
 
-const tone = (severity: string): Mark['tone'] => {
-    const s = severity.toLowerCase();
-    return s === 'critical' || s === 'high' || s === 'emergency' ? 'critical' : s === 'info' || s === 'low' ? 'info' : 'warning';
-};
+/** The colour of its priority in the lists. */
+const tone = (severity: string) => (['critical', 'critical', 'warning', 'info'] as const)[severityPriority(severity) - 1];
 
 interface Outage { gateway: number; source: string; status: string; from: number; to: number | null; message: string }
 
@@ -63,10 +62,8 @@ const RULES: Record<string, string> = { HIGH_HIGH: 'HH', HIGH: 'H', LOW: 'L', LO
 
 /** The thresholds a value can cross, as lines. */
 export function limitLines(rules: TagAlarmRule[], format: (v: number) => string): LimitLine[] {
-    return rules.filter(r => r.enabled && r.threshold !== null && r.alarm_type.toUpperCase() in RULES).map(r => {
-        const x = tone(r.severity);
-        return { value: r.threshold as number, label: `${RULES[r.alarm_type.toUpperCase()]} ${format(r.threshold as number)}`, tone: x === 'neutral' ? 'info' : x };
-    });
+    return rules.filter(r => r.enabled && r.threshold !== null && r.alarm_type.toUpperCase() in RULES)
+        .map(r => ({ value: r.threshold as number, label: `${RULES[r.alarm_type.toUpperCase()]} ${format(r.threshold as number)}`, tone: tone(r.severity) }));
 }
 
 const LAYER: Record<Mark['kind'], Layer> = { alarm: 'alarms', outage: 'outages', note: 'notes' };
@@ -145,7 +142,7 @@ export function useTrendMarks({ orgId, ids, gateways, answer, show, listed, name
 const alarmMark = (a: AlarmEvent, names: (id: number) => string): Mark => {
     const to = a.clear_time ? Date.parse(a.clear_time) : null;
     return {
-        id: `alarm-${a.id}`, kind: 'alarm', from: Date.parse(a.trigger_time), to, open: to === null, tone: tone(a.severity),
+        id: `alarm-${a.id}`, kind: 'alarm', from: Date.parse(a.trigger_time), to, open: to === null, tone: tone(a.severity), severity: a.severity,
         title: a.message || a.alarm_type, text: '', source: names(a.tag_id),
     };
 };

@@ -1,9 +1,9 @@
 // Package buildingstest makes, for the database tests of internal/fdd,
-// internal/airport and internal/cmms, a schema of their own on
+// internal/resources and internal/cmms, a schema of their own on
 // OPENEDGE_TEST_DSN with the plant tables they join to and the buildings
 // migration run twice (it must be idempotent). Test code only.
 //
-// Organization 1 ("Aeroporto") has site 1, area 1, gateway 1 (BACnet) with
+// Organization 1 ("Edifici") has site 1, area 1, gateway 1 (BACnet) with
 // tags 1–20 and machine 1; organization 2 ("Rival") has site 2, area 2,
 // gateway 2 with tag 21 and machine 2.
 package buildingstest
@@ -74,11 +74,11 @@ func Open(t *testing.T) *sql.DB {
 		`CREATE TABLE alarm_events (id SERIAL, tag_id INT NOT NULL, definition_id INT, status TEXT NOT NULL, alarm_type TEXT NOT NULL,
 			severity TEXT NOT NULL, message TEXT, value_at_trigger FLOAT8, trigger_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			clear_time TIMESTAMPTZ, ack_time TIMESTAMPTZ)`,
-		`INSERT INTO organizations (name) VALUES ('Aeroporto'), ('Rival')`,
+		`INSERT INTO organizations (name) VALUES ('Edifici'), ('Rival')`,
 		// The Energia pack is off for both: prices come from the settings.
 		`INSERT INTO organization_modules VALUES (1, 'energy', false), (2, 'energy', false)`,
-		`INSERT INTO sites (org_id, name) VALUES (1, 'Terminal'), (2, 'Rival')`,
-		`INSERT INTO areas (site_id, name) VALUES (1, 'Moli'), (2, 'Rival')`,
+		`INSERT INTO sites (org_id, name) VALUES (1, 'Sede'), (2, 'Rival')`,
+		`INSERT INTO areas (site_id, name) VALUES (1, 'Piano 1'), (2, 'Rival')`,
 		`INSERT INTO gateways (area_id, name, driver_type) VALUES (1, 'BMS', 'BACNET_IP'), (2, 'BMS', 'BACNET_IP')`,
 		`INSERT INTO tags (gateway_id, code, alias) SELECT 1, 'p' || g, 'punto_' || g FROM generate_series(1, 20) g`,
 		`INSERT INTO tags (gateway_id, code, alias) VALUES (2, 'r1', 'rival')`,

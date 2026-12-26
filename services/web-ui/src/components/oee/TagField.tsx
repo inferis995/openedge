@@ -2,10 +2,10 @@ import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { oeeApi, type OEETagTestResult } from '@/api/dashboard';
-import { AlertTriangle } from '@/components/icons';
+import { AlertTriangle, Loader2 } from '@/components/icons';
 import { TagOptions } from '@/components/tags/TagOptions';
 import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
+import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { formatApiError } from '@/lib/api-error-handler';
 import { formatNumber, formatPercent, onClock } from '@/lib/oee';
@@ -25,27 +25,34 @@ export function TagField({ id, label, hint, role, tags, value, onChange, likely,
     likely?: TagWithHierarchy;
     /** Of a running tag: the values that mean the line runs. */
     band?: { from: number | null; to: number | null };
-    /** What else has to be said about the tag, once it is chosen. */
+    /** What goes with the tag: its rate, the values it runs at, what is done without it. */
     children?: ReactNode;
 }) {
     const { t } = useTranslation();
     const list = useMemo(() => tagsFor(tags, role), [tags, role]);
     return (
-        <Field label={label} htmlFor={id} hint={value === null ? hint : undefined}>
-            <NativeSelect id={id} className="w-full" value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
-                <option value="">{t('oeeProfiles.no_tag')}</option>
-                {value !== null && !list.some((x) => x.id === value) && <option value={value}>{t('oeeProfiles.tag_n', { id: value })}</option>}
-                <TagOptions tags={list} />
-            </NativeSelect>
-            {value === null && likely && (
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span>{t('oeeProfiles.maybe', { tag: likely.alias || likely.code })}</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => onChange(likely.id)}>{t('oeeProfiles.use_it')}</Button>
-                </div>
-            )}
-            {value !== null && children}
-            {value !== null && <TagCheck tagId={value} role={role} band={band} />}
-        </Field>
+        <div className="grid gap-x-8 gap-y-2 py-3 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="space-y-0.5">
+                <Label htmlFor={id}>{label}</Label>
+                <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>
+            </div>
+            <div className="min-w-0 space-y-2">
+                <NativeSelect id={id} className="w-full" aria-describedby={`${id}-hint`} value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">{t('oeeProfiles.no_tag')}</option>
+                    {value !== null && !list.some((x) => x.id === value) && <option value={value}>{t('oeeProfiles.tag_n', { id: value })}</option>}
+                    <TagOptions tags={list} />
+                </NativeSelect>
+                {/* The offer goes once it is taken, and the focus is where the answer is. */}
+                {value === null && likely && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span>{t('oeeProfiles.maybe', { tag: likely.alias || likely.code })}</span>
+                        <Button type="button" variant="outline" size="sm" onClick={() => { document.getElementById(id)?.focus({ preventScroll: true }); onChange(likely.id); }}>{t('oeeProfiles.use_it')}</Button>
+                    </div>
+                )}
+                {value !== null && <TagCheck tagId={value} role={role} band={band} />}
+                {children}
+            </div>
+        </div>
     );
 }
 
@@ -59,7 +66,7 @@ function TagCheck({ tagId, role, band }: { tagId: number; role: TagRole; band?: 
     });
     return (
         <div aria-live="polite" className="text-xs text-muted-foreground">
-            {isPending ? t('oeeProfiles.checking')
+            {isPending ? <p className="flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> {t('oeeProfiles.checking')}</p>
                 : error ? t('oeeProfiles.check_failed', { why: formatApiError(error).message })
                     : data && <Verdict r={data} role={role} />}
         </div>
@@ -74,7 +81,7 @@ function Verdict({ r, role }: { r: OEETagTestResult; role: TagRole }) {
     const facts = [
         r.run_percent != null && t('oeeProfiles.ran_for', { value: formatPercent(r.run_percent, 0, lang) }),
         role === 'counter' && r.increase != null && t('oeeProfiles.went_up', { value: amount(r.increase) }),
-        r.coverage !== null && r.coverage < 95 && t('oee.remark_coverage', { value: formatPercent(r.coverage, 0, lang) }),
+        r.coverage !== null && r.coverage < 95 && t('oeeProfiles.data_for', { value: formatPercent(r.coverage, 0, lang) }),
     ].filter(Boolean);
     return (
         <div className="space-y-0.5">

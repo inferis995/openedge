@@ -27,6 +27,12 @@ export function formatPercent(v: number | null | undefined, decimals: number, la
     return n === MISSING ? n : `${n}%`;
 }
 
+/** A window in hours for a translation: `count` picks the form, `hours` is what is written ("1,5"). */
+export function windowHours(minutes: number, lang: string): { count: number; hours: string } {
+    const count = minutes / 60;
+    return { count, hours: formatNumber(count, Number.isInteger(count) ? 0 : 1, lang) };
+}
+
 /** "45 min", "4 h 53 min", "2 g 3 h": a time in minutes, in its two largest units. */
 export function formatMinutes(minutes: number | null | undefined, lang: string): string {
     if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return MISSING;
@@ -160,17 +166,25 @@ export const OEE_PERIODS = {
 
 export type OEEPeriodName = keyof typeof OEE_PERIODS;
 
-/** The midnights of the plant between two instants, at most so many: where the days are written under a chart. */
-export function dayTicks(from: number, to: number, tz: string, most: number): number[] {
+/**
+ * Where the times are written under a chart, at most about so many: the
+ * plant's midnights, or its round hours when the chart is of a day or so.
+ */
+export function timeTicks(from: number, to: number, tz: string, most: number): number[] {
     const first = toWall(from, tz);
-    const midnight = (day: number) => fromWall({ ...first, day: first.day + day, hour: 0, minute: 0, second: 0 }, tz);
-    const every = Math.max(1, Math.ceil((to - from) / 86400e3 / most));
+    const hours = (to - from) / 3600e3;
+    const every = hours > 36 ? 24 * Math.ceil(hours / 24 / most) : [1, 2, 3, 4, 6, 8].find((h) => hours / h <= most) ?? 12;
     const out: number[] = [];
-    for (let d = 0, at = midnight(0); at <= to; d += every, at = midnight(d)) {
-        if (at >= from) out.push(at);
+    for (let hour = 0, at = from; at <= to; hour += every) {
+        at = fromWall({ ...first, hour, minute: 0, second: 0 }, tz);
+        if (at >= from && at <= to) out.push(at);
     }
     return out;
 }
+
+/** What is written at such a time: the day at midnight, else the hour. */
+export const tickLabel = (at: number, tz: string, lang: string): string =>
+    onClock(at, tz, lang, toWall(at, tz).hour === 0 ? { day: 'numeric', month: 'short' } : { hour: '2-digit', minute: '2-digit' });
 
 /** A list a few at a time. */
 export const pagesOf = <T>(list: T[], per: number): T[][] =>

@@ -252,11 +252,7 @@ func resourceCommand(r *resource) *cobra.Command {
 				target = id
 			}
 			c := GetClient()
-			data, err := saveResource(r, c.RawGet, c.RawPost, func(path string, body interface{}) ([]byte, error) {
-				var out json.RawMessage
-				perr := c.Put(path, body, &out)
-				return out, perr
-			}, target, changes)
+			data, err := saveResource(r, c.RawGet, c.RawPost, rawPut, target, changes)
 			if err != nil {
 				PrintError("%v", err)
 			}
@@ -309,7 +305,7 @@ func printResourceList(r *resource, data []byte) {
 		for i, k := range r.columns {
 			switch v := it[k].(type) {
 			case nil:
-				cells[i] = "—"
+				cells[i] = "–"
 			case float64:
 				cells[i] = strconv.FormatFloat(v, 'f', -1, 64)
 			default:

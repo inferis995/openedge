@@ -32,6 +32,9 @@ import json; b = json.load(open('$WORK/last.json'))
 print(b['status'], ' '.join(p['key'] + '=' + p['state'] for p in b['phases']))"; }
 bstatus() { api GET "/batches/$1" > /dev/null; json '["status"]'; }
 status_is() { [ "$(bstatus "$1")" = "$2" ] && echo 1; }
+# A batch's order moves after it, once the unit has answered the last values.
+order_status() { api GET "/production-orders/$1" > /dev/null; json '["order"]["status"]'; }
+order_is() { [ "$(order_status "$1")" = "$2" ] && echo 1; }
 phase_is() { api GET "/batches/$1" > /dev/null; python3 -c "
 import json; b = json.load(open('$WORK/last.json')); print(int(any(p['key'] == '$2' and p['state'] == '$3' for p in b['phases'])))"; }
 waiting() { api GET "/batches/$1" > /dev/null; python3 -c "
@@ -165,7 +168,7 @@ check "the hold timer ran out after the restart; the discharge switched the heat
 qapi POST "/batches/$B1/phases/scarico/confirm" '{}' > /dev/null
 wait_for 10 status_is "$B1" complete
 check "B-ACC-1 complete, every phase complete, its order completed" "complete 5 completed" \
-	"$(bstatus "$B1") $(api GET "/batches/$B1" > /dev/null; python3 -c "import json; print(sum(p['state']=='complete' for p in json.load(open('$WORK/last.json'))['phases']))") $(api GET "/production-orders/$O1" > /dev/null; json '["order"]["status"]')"
+	"$(bstatus "$B1") $(api GET "/batches/$B1" > /dev/null; python3 -c "import json; print(sum(p['state']=='complete' for p in json.load(open('$WORK/last.json'))['phases']))") $(wait_for 10 order_is "$O1" completed; order_status "$O1")"
 check "the batch's own lot of yogurt, 188 kg" "200 B-ACC-1-yogurt" \
 	"$(api POST "/batches/$B1/materials" '{"material":"yogurt","quantity":188}') $(json '["materials"][1]["records"][0]["lot_code"]')"
 LATTE=$(psqlq "SELECT id FROM lots WHERE code = 'LATTE-01' AND org_id = 2")
@@ -215,8 +218,9 @@ check "the setpoint refused by the PLC: the batch holds with a critical deviatio
 curl -s -X POST 'http://127.0.0.1:18099/unit?refuse=0' > /dev/null
 api POST "/batches/$B2/commands" '{"command":"restart"}' > /dev/null
 wait_for 10 unit_is cmd 1
+O2=$(api GET "/batches/$B2" > /dev/null; json '["order_id"]')
 check "aborted: the abort value written, the batch aborted, its order paused" "200 aborted 0 paused" \
-	"$(api POST "/batches/$B2/commands" '{"command":"abort","reason":"contaminazione"}') $(wait_for 10 status_is "$B2" aborted > /dev/null; bstatus "$B2") $(wait_for 10 unit_is cmd 0 > /dev/null; unit '' GET cmd) $(api GET "/batches/$B2" > /dev/null; O2=$(json '["order_id"]'); api GET "/production-orders/$O2" > /dev/null; json '["order"]["status"]')"
+	"$(api POST "/batches/$B2/commands" '{"command":"abort","reason":"contaminazione"}') $(wait_for 10 status_is "$B2" aborted > /dev/null; bstatus "$B2") $(wait_for 10 unit_is cmd 0 > /dev/null; unit '' GET cmd) $(wait_for 10 order_is "$O2" paused; order_status "$O2")"
 psqlq "ALTER TABLE batch_events DISABLE TRIGGER batch_events_append_only; UPDATE batch_events SET data = jsonb_set(data, '{values,ph}', '\"7.2\"') WHERE batch_id = $B2 AND kind = 'confirm'; ALTER TABLE batch_events ENABLE TRIGGER batch_events_append_only" > /dev/null
 SEQ=$(psqlq "SELECT seq FROM batch_events WHERE batch_id = $B2 AND kind = 'confirm'")
 check "a record altered behind the database's back: found at its event" "False $SEQ" \

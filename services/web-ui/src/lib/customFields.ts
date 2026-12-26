@@ -209,15 +209,20 @@ export function changedValues(defs: CustomFieldDef[], role: CustomRole, before: 
     return out;
 }
 
-/** A readable foreground for an option's colour. */
-export function inkFor(hex?: string): string {
-    if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return 'inherit';
-    const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? '#1c1917' : '#ffffff';
-}
+/** The colours an option can take at a click. They are saved as they are
+ * written here: names more than colours. `optionColor` says what to draw. */
+export const OPTION_COLORS = ['#dc2626', '#ea580c', '#f59e0b', '#16a34a', '#0d9488', '#2563eb', '#7c3aed', '#db2777', '#64748b', '#1c1917', '#e7e5e4']; // design-ok: names saved with the data
 
-/** The colours an option can take at a click: readable in both themes. */
-export const OPTION_COLORS = ['#dc2626', '#ea580c', '#f59e0b', '#16a34a', '#0d9488', '#2563eb', '#7c3aed', '#db2777', '#64748b', '#1c1917', '#e7e5e4'];
+/** The token each saved name takes its hue from; black and white stay what they are. */
+const OPTION_TOKENS = ['--signal-critical', '--chart-2', '--signal-warning', '--signal-good', '--chart-3', '--chart-1', '--chart-4', '--chart-6', '--signal-neutral'];
+
+/** What to draw for an option's saved colour: the theme's own hue, or the
+ * colour itself when it was typed by hand. */
+export function optionColor(saved?: string): string | undefined {
+    if (!saved) return undefined;
+    const token = OPTION_TOKENS[OPTION_COLORS.indexOf(saved.toLowerCase())];
+    return token ? `hsl(var(${token}))` : saved;
+}
 
 /** A stored value or a key from a label: lower case, letters, digits, _ (accents dropped). */
 export function slugify(s: string, max = 60): string {

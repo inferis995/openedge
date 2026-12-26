@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { systemApi, type UpdateSettingsRequest } from '@/api/system';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
 import { MostField } from '@/components/storage/fields';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { formatApiError } from '@/lib/api-error-handler';
 import { MAX_MAX_INTERVAL_S } from '@/lib/storageSettings';
@@ -87,53 +86,50 @@ const HistoryRetentionCard = ({ current, longest, onSaved }: Props) => {
         }
     };
 
+    const shorter = saved !== undefined && valid && daysChanged && isShorter(saved, days);
+    const reset = () => {
+        setText(saved === undefined ? '' : String(saved));
+        setMost(savedMost ?? 0);
+    };
+
     return (
-        <Card>
-            <CardHeader className="border-b pb-4">
-                <CardTitle className="text-base">{t('historyStorage.installation.title')}</CardTitle>
-                <CardDescription>
-                    {t('historyStorage.installation.about')} <Link to="/history-storage" className="text-primary hover:underline">{t('historyStorage.installation.to_tags')}</Link>
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-5 pt-5">
-                <div className="grid gap-5 md:grid-cols-2">
-                    <Field label={t('systemPage.hist_retention')} htmlFor="history-days"
-                        error={saved !== undefined && !valid && t('historyStorage.installation.days_range', { max: MAX_DAYS })}
-                        hint={<Trans i18nKey="systemPage.hist_retention_hint" components={{ code: <code /> }} />}>
-                        <div className="flex items-center gap-2">
-                            <Input id="history-days" type="number" min={0} max={MAX_DAYS} value={text} disabled={saved === undefined}
-                                aria-invalid={saved !== undefined && !valid} onChange={(e) => setText(e.target.value)} className="w-32" />
-                            <span className="text-sm text-muted-foreground">{t('historyStorage.installation.days')}</span>
+        <SettingsCard title={t('historyStorage.installation.title')}
+            description={<>{t('historyStorage.installation.about')} <Link to="/history-storage" className="text-primary hover:underline">{t('historyStorage.installation.to_tags')}</Link></>}
+            footer={<SaveBar className="w-full" dirty={(saved !== undefined && text.trim() !== String(saved)) || mostChanged} saving={saving}
+                valid={saved !== undefined && valid && mostValid && (daysChanged || mostChanged)} onReset={reset}
+                onSave={() => { if (shorter) setConfirming(true); else void save(false); }} />}>
+            <div className="divide-y">
+                <SettingsField id="hist-retention" label={t('systemPage.hist_retention_keep')} help={t('systemPage.hist_retention_hint')}>
+                    <div className="flex items-center gap-2">
+                        <Input id="hist-retention" type="number" min={0} max={MAX_DAYS} value={text} disabled={saved === undefined} aria-describedby="hist-retention-help"
+                            aria-invalid={saved !== undefined && !valid} onChange={(e) => setText(e.target.value)} className="w-28" />
+                        <span className="text-sm text-muted-foreground">{t('historyStorage.installation.days')}</span>
+                    </div>
+                    {saved !== undefined && !valid && <p role="alert" className="mt-1 text-xs font-medium text-status-critical">{t('historyStorage.installation.days_range', { max: MAX_DAYS })}</p>}
+                    {shorter && <p role="alert" className="mt-1 text-xs font-medium text-status-warning">{t('systemPage.hist_retention_warn')}</p>}
+                    {days === 0 && <p className="mt-1 text-xs font-medium text-status-warning">{t('systemPage.hist_retention_forever')}</p>}
+                </SettingsField>
+                <SettingsField label={t('historyStorage.installation.most')}>
+                    {savedMost === undefined ? <p className="min-h-27 text-sm text-muted-foreground">–</p> : (
+                        <div className="max-w-sm">
+                            <MostField bare value={most} onChange={(v) => setMost(v ?? 0)} defaultMaxS={null} error={mostValid ? undefined : 'max_range'} />
                         </div>
-                    </Field>
-                    <MostField value={most} onChange={(v) => setMost(v ?? 0)} defaultMaxS={null} disabled={savedMost === undefined}
-                        error={mostValid ? undefined : 'max_range'} />
-                </div>
-                <p className="text-sm text-muted-foreground">{t('systemPage.hist_retention_warn')}</p>
-                <div>
-                    <Button
-                        onClick={() => {
-                            if (saved !== undefined && daysChanged && isShorter(saved, days)) setConfirming(true);
-                            else void save(false);
-                        }}
-                        disabled={saving || saved === undefined || !valid || !mostValid || !(daysChanged || mostChanged)}
-                    >
-                        {saving ? t('systemPage.saving') : t('common.save')}
-                    </Button>
-                </div>
-            </CardContent>
+                    )}
+                </SettingsField>
+            </div>
             {saved !== undefined && (
                 <ConfirmDialog
                     open={confirming}
                     title={t('systemPage.hist_retention_confirm_title', { days: label(days) })}
-                    description={t('systemPage.hist_retention_confirm_desc', { current: label(saved), next: label(days) })}
+                    description={saved === 0 ? t('systemPage.hist_retention_confirm_desc_forever', { next: label(days) })
+                        : t('systemPage.hist_retention_confirm_desc', { current: label(saved), next: label(days) })}
                     confirmLabel={t('systemPage.hist_retention_confirm_action')}
                     destructive
                     onConfirm={() => void save(true)}
                     onCancel={() => setConfirming(false)}
                 />
             )}
-        </Card>
+        </SettingsCard>
     );
 };
 

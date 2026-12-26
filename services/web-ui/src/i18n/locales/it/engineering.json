@@ -2,105 +2,127 @@
     "engineering": {
         "nav": {
             "engineering": "Ingegneria massiva",
-            "engineering_hint": "Centinaia di UTA e migliaia di punti da modelli, EDE BACnet e Project Haystack"
+            "engineering_hint": "Centinaia di apparecchiature e migliaia di punti da modelli, EDE BACnet e Project Haystack"
         },
         "title": "Ingegneria massiva",
-        "description": "Crea, rinomina ed elimina in blocco apparecchiature e punti: prima l'anteprima, poi l'applicazione in un'unica transazione.",
-        "step": { "source": "Sorgente", "preview": "Anteprima e verifica", "report": "Rapporto" },
+        "description": "Crea, rinomina ed elimina in una volta molte apparecchiature e molti tag. Prima vedi l'anteprima, poi applichi tutto insieme o niente.",
+        "step": { "source": "Scelta", "preview": "Anteprima", "report": "Risultato", "label": "Avanzamento" },
         "source": {
-            "template": "Da modello",
-            "ede": "EDE BACnet",
-            "scan": "Scansione BACnet",
-            "haystack": "Project Haystack",
-            "rename": "Rinomina / ritagga",
-            "delete": "Elimina"
+            "template": "Da un modello",
+            "ede": "Da un file EDE BACnet",
+            "scan": "Dalla scansione BACnet",
+            "haystack": "Da Project Haystack",
+            "rename": "Rinomina",
+            "delete": "Elimina",
+            "bulk": "In blocco"
         },
         "template": {
-            "help": "Un modello di punti elenca i punti di un'apparecchiatura con nome e indirizzo come schemi ({name}_TSu, {device}/AI:{offset+1}). Le istanze vengono da un foglio CSV/XLSX (una riga per istanza) o da un intervallo numerico.",
+            "help": "Il modello elenca i punti di un tipo di apparecchiatura; qui dici quante ce ne sono e come si chiamano.",
             "label": "Modello",
-            "editor": "Modelli: bozza da un modello di apparecchiatura, modifica, salvataggio",
-            "model": "Modello di apparecchiatura",
+            "editor": "Crea o modifica un modello",
+            "model": "Tipo di apparecchiatura",
             "protocol": "Protocollo",
             "draft": "Crea bozza",
-            "edit": "Modifica il modello scelto",
+            "edit": "Riprendi {{name}}",
             "save": "Salva modello",
-            "saved": "Modello {{key}} salvato"
+            "saved": "Modello {{key}} salvato",
+            "patterns": "Nomi e indirizzi del modello sono schemi: {name}_TSu diventa il nome dell'istanza seguito da _TSu, {device}/AI:{offset+1} calcola l'indirizzo dalle colonne del foglio o dalle variabili dell'intervallo.",
+            "choose": "Scegli un modello",
+            "none": "Ancora nessun modello: creane uno.",
+            "editor_desc": "Parti da un tipo di apparecchiatura o dal modello scelto, correggi nomi e indirizzi dei punti, poi salva.",
+            "json": "Modello in formato JSON",
+            "parsed_one": "{{name}}, {{count}} punto",
+            "parsed_other": "{{name}}, {{count}} punti",
+            "bad_json": "Il testo non è JSON valido"
         },
-        "default_gateway": "Gateway predefinito",
+        "default_gateway": "Gateway",
         "any_gateway": "Nessuno",
         "bacnet_gateway": "Gateway BACnet",
         "target_gateway": "Gateway di destinazione",
-        "instances": "Istanze",
-        "mode": { "sheet": "Da foglio CSV/XLSX", "range": "Da intervallo numerico" },
+        "instances": "Quante e quali",
+        "mode": { "sheet": "Da un foglio", "range": "Da un intervallo di numeri" },
         "sheet": "Foglio delle istanze",
-        "sheet_hint": "Colonne: nome (obbligatoria), gateway, sito, area, linea, descrizione; ogni altra colonna è una variabile degli schemi.",
+        "sheet_hint": "CSV o Excel, una riga per istanza. Colonne: nome, e se servono gateway, sito, area, linea, descrizione. Ogni altra colonna è una variabile del modello.",
         "range": {
             "from": "Da",
             "to": "A",
-            "name": "Nome (schema di n)",
+            "name": "Nome delle istanze",
             "vars": "Variabili",
-            "vars_hint": "Una per riga: device={n+1000}"
+            "vars_hint": "Una per riga, per esempio device={n+1000}.",
+            "name_hint": "{n:03} è il numero su tre cifre: AHU001."
         },
         "ede": {
-            "help": "File EDE B.I.G.-EU (separatore ; o ,): tipi di oggetto → tipi di dato, codici unità → unità, testi di stato → etichette, settable → scrivibile.",
+            "help": "Importa i punti dai file EDE esportati dal sistema BACnet: tipi di dato, unità, etichette degli stati e punti scrivibili si ricavano da soli.",
             "main": "File EDE principale",
-            "states": "Testi di stato (facoltativo)",
-            "units": "Unità (facoltativo)"
+            "states": "Testi di stato",
+            "units": "Unità"
         },
-        "scan": { "help": "L'ultima scansione del gateway BACnet (dispositivi e oggetti) importata come un EDE." },
+        "scan": { "help": "Importa i dispositivi e gli oggetti trovati dall'ultima scansione del gateway." },
         "bacnet": {
-            "machines": "Un'apparecchiatura per dispositivo",
-            "recognize": "Riconosci modello e ruoli dai nomi",
-            "alarms": "Allarmi alto/basso da hi-limit e low-limit"
+            "machines": "Un'apparecchiatura per ogni dispositivo",
+            "recognize": "Riconosci tipo e ruoli dai nomi",
+            "alarms": "Allarmi alto e basso dai limiti del dispositivo",
+            "options": "Opzioni"
         },
         "haystack": {
-            "help": "Importa una griglia Haystack (Zinc o JSON/Hayson): le righe equip diventano apparecchiature, le righe point tag sul gateway. Oppure esporta l'impianto.",
+            "help": "Importa una griglia Zinc o JSON (Hayson): le righe equip diventano apparecchiature, le righe point diventano tag del gateway.",
             "grid": "Griglia Haystack",
-            "filter": "Filtro per l'esportazione",
-            "filter_hint": "Es. point and siteRef==@s.1 — and, or, not, ==, !=, <, >"
+            "filter": "Filtro",
+            "filter_hint": "Vuoto: tutto. Per esempio point and siteRef==@s.1, con and, or, not e i confronti.",
+            "export_title": "Esporta l'impianto in Haystack",
+            "export_desc": "Apparecchiature e tag di oggi come griglia Haystack, per altri sistemi.",
+            "export_zinc": "Esporta Zinc",
+            "export_json": "Esporta JSON"
         },
         "rename": {
-            "help": "Trova e sostituisci sui nomi dei tag o delle apparecchiature selezionate, e aggiungi o togli marker Haystack.",
+            "help": "Trova e sostituisci nei nomi dei tag o delle apparecchiature, e aggiungi o togli marker Haystack.",
             "field": "Cosa rinominare",
             "find": "Trova",
             "replace": "Sostituisci con",
             "add_markers": "Marker da aggiungere",
             "remove_markers": "Marker da togliere",
-            "summary": "{{selected}} tag selezionati: {{update}} da modificare, {{invalid}} non validi"
+            "summary": "{{selected}} tag selezionati: {{update}} da modificare, {{invalid}} non validi",
+            "which": "Quali tag",
+            "what": "Cosa cambia",
+            "field_alias": "Nomi dei tag",
+            "field_machine": "Nomi delle apparecchiature"
         },
         "delete": {
-            "help": "Elimina i tag selezionati con il loro storico. Si conferma con il numero esatto mostrato nell'anteprima.",
+            "help": "Elimina i tag scelti con tutto il loro storico. L'anteprima dice esattamente quali.",
             "machines": "Elimina anche le apparecchiature che restano senza tag",
-            "summary": "Verranno eliminati {{count}} tag e {{machines}} apparecchiature, con il loro storico.",
-            "done": "{{count}} tag eliminati."
+            "summary": "Da eliminare, con il loro storico: tag {{count}}, apparecchiature {{machines}}.",
+            "done": "{{count}} tag eliminati.",
+            "do_one": "Elimina {{count}} tag",
+            "do_other": "Elimina {{count}} tag",
+            "warning": "Con i tag si perde il loro storico, e non si può annullare."
         },
         "sel": {
             "gateway": "Gateway",
-            "machine": "Apparecchiatura (contiene)",
-            "template": "Modello",
+            "machine": "Apparecchiatura contiene",
+            "template": "Creati dal modello",
             "role": "Ruolo",
-            "alias": "Nome tag (contiene)",
-            "regex": "Espressione regolare"
+            "alias": "Nome del tag contiene",
+            "regex": "I testi sono espressioni regolari"
         },
-        "preview": "Anteprima",
-        "refresh": "Ricalcola anteprima",
-        "back": "Indietro",
+        "preview": "Vedi anteprima",
+        "refresh": "Ricalcola",
+        "back": "Torna alla scelta",
         "apply": "Applica",
         "again": "Nuova operazione",
-        "applied": "Applicato",
+        "applied": "Modifiche applicate",
         "admin_only": "Solo un amministratore può applicare.",
         "need_file": "Scegli un file",
         "only_changes": "Mostra solo ciò che cambia",
-        "nothing": "Niente da mostrare",
+        "nothing": "Nessuna riga da mostrare",
         "truncated": "L'anteprima mostra solo le prime righe; il riepilogo le conta tutte.",
-        "missing_variables": "Variabili che nessuna istanza fornisce: {{vars}}",
-        "problems_one": "{{count}} problema",
-        "problems_other": "{{count}} problemi",
+        "missing_variables": "Nessuna istanza dà un valore a queste variabili: {{vars}}",
+        "problems_one": "{{count}} problema da correggere",
+        "problems_other": "{{count}} problemi da correggere",
         "line": "riga {{line}}",
         "confirm": {
             "title": "Applicare le modifiche?",
             "delete_title": "Eliminare i tag selezionati?",
-            "description": "Tutto in un'unica transazione: o tutto o niente. I driver dei gateway coinvolti ricaricano i tag."
+            "description": "Tutto viene scritto insieme: o tutto o niente. I gateway coinvolti ricaricano i loro tag."
         },
         "summary": {
             "machines_create": "Apparecchiature nuove",
@@ -110,7 +132,12 @@
             "unchanged": "Invariati",
             "alarms": "Allarmi",
             "invalid": "Non validi",
-            "skipped": "Oggetti saltati"
+            "skipped": "Oggetti saltati",
+            "selected": "Tag scelti",
+            "tags": "Tag eliminati",
+            "machines": "Apparecchiature eliminate",
+            "machines_unchanged": "Apparecchiature invariate",
+            "machines_invalid": "Apparecchiature non valide"
         },
         "col": {
             "action": "Esito",
@@ -120,13 +147,13 @@
             "name": "Nome",
             "address": "Indirizzo",
             "type": "Tipo",
-            "changes": "Modifiche / problemi",
+            "changes": "Cosa cambia",
             "kind": "Oggetto",
             "before": "Prima",
             "after": "Dopo",
             "markers": "Marker"
         },
-        "kind": { "tag": "Tag", "machine": "Apparecchiatura", "apply": "Applicazione", "rename": "Rinomina", "delete": "Eliminazione" },
+        "kind": { "tag": "Tag", "machine": "Apparecchiatura", "apply": "Creazione e modifica", "rename": "Rinomina", "delete": "Eliminazione" },
         "action": {
             "create": "Nuovo",
             "update": "Modifica",
@@ -135,13 +162,15 @@
             "delete": "Elimina"
         },
         "report": {
-            "result": "Fatto: {{machines}} apparecchiature, {{created}} tag creati, {{updated}} modificati, {{alarms}} allarmi.",
+            "result": "{{machines}} apparecchiature, {{created}} tag creati, {{updated}} tag modificati, {{alarms}} allarmi.",
             "runs": "Ultime operazioni",
-            "no_runs": "Nessuna operazione ancora.",
+            "no_runs": "Nessuna operazione finora.",
             "when": "Quando",
-            "what": "Cosa",
-            "who": "Chi",
-            "outcome": "Esito"
+            "what": "Operazione",
+            "who": "Utente",
+            "outcome": "Esito",
+            "title": "Risultato",
+            "runs_failed": "Le ultime operazioni non sono state caricate"
         },
         "problem": {
             "required": "obbligatorio",
@@ -176,6 +205,18 @@
             "no_address": "il punto non ha indirizzo (oeCode, bacnetCur)",
             "unknown_equip": "equipRef verso un'apparecchiatura non presente nella griglia",
             "scaling_range": "grezzo min e max uguali"
-        }
+        },
+        "group": {"create": "Crea apparecchiature e tag", "change": "Cambia quelli che ci sono"},
+        "model": {"ahu": "Unità di trattamento aria", "fcu": "Ventilconvettore", "vav": "Cassetta VAV", "chiller": "Gruppo frigorifero", "boiler": "Caldaia", "pump": "Pompa", "panel": "Quadro elettrico", "genset": "Gruppo elettrogeno", "fire_zone": "Zona antincendio"},
+        "default_gateway_hint": "Per le istanze che non ne indicano uno.",
+        "all_gateways": "Tutti i gateway",
+        "choose_gateway": "Scegli un gateway",
+        "no_bacnet": "Serve un gateway BACnet/IP: aggiungilo dalla pagina Gateway.",
+        "file": {"choose": "Scegli file", "change": "Cambia file", "none": "Nessun file scelto", "remove": "Togli il file"},
+        "preview_note": "L'anteprima non cambia nulla.",
+        "blocked": "Correggi i problemi per poter applicare.",
+        "nothing_to_do": "Non c'è nulla da cambiare.",
+        "problems_more": "e altri {{count}}",
+        "change": {"alias": "nome", "name": "nome", "address": "indirizzo", "data_type": "tipo di dato", "unit": "unità", "decimals": "decimali", "historize": "storico", "scaling": "scalatura", "machine": "apparecchiatura", "role": "ruolo", "area": "area", "line": "linea", "type": "tipo", "template": "modello", "haystack": "marker Haystack", "states": "etichette degli stati", "writable": "scrivibile", "alarms": "allarmi", "deadband": "banda morta"}
     }
 }

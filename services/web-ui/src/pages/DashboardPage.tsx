@@ -10,11 +10,13 @@ import { sitesApi } from '@/api/sites';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { severityPriority } from '@/lib/status';
+import { gatewayName } from '@/lib/gatewayDrivers';
 import { cn } from '@/lib/utils';
+import type { Gateway } from '@/types';
 
 import { dashboardApi, type ActivityEvent, type AlarmSummary, type KPIWidget } from '@/api/dashboard';
 import { OEEPanel } from '@/components/oee/OEEPanel';
-import { formatKpi, kpiChange, kpiRemark } from '@/lib/kpi';
+import { formatKpi, formatTarget, kpiChange, kpiRemark } from '@/lib/kpi';
 import { dayOf, formatPercent, MISSING, onClock } from '@/lib/oee';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -27,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { KpiGrid } from '@/components/verticals/kit';
 
 const hhmm = (iso: string, tz: string) => onClock(iso, tz, i18n.language, { hour: '2-digit', minute: '2-digit' });
 
@@ -74,6 +77,11 @@ const formatRelative = (iso: string): string => {
 // The server writes the KPI labels and the activity titles in Italian; the
 // page says them in the user's language from the KPI key and the event type.
 const kpiLabel = (k: KPIWidget) => i18n.t(`coreDash.kpi.${k.key}`, { defaultValue: k.label });
+const kpiUnit = (k: KPIWidget) => i18n.t(`coreDash.kpi_unit.${k.key}`, { defaultValue: k.unit });
+const severityWord = (severity: string) => {
+    const word: string = i18n.t(`alarmsPage.severity_${severity}`, { defaultValue: severity });
+    return word.charAt(0).toUpperCase() + word.slice(1);
+};
 const activityTitle = (e: ActivityEvent): string => {
     switch (e.type) {
         case 'write': return i18n.t('coreDash.activity_write');
@@ -134,7 +142,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
     const totalMin = shift ? Math.max(1, Math.round((Date.parse(shift.ends_at) - Date.parse(shift.started_at)) / 60_000)) : 1;
 
     return (
-        <Card className={cn('grid grid-cols-2 gap-px overflow-hidden bg-border', withShift ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
+        <Card className={cn('grid grid-cols-2 overflow-hidden *:-ml-px *:-mt-px *:border-l *:border-t', withShift ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
             <Cell to="/alarms" label={t('dashboardPage.active_alarms')}>
                 <Figure>{active}</Figure>
                 <div className="mt-1.5 flex h-5 items-center gap-3.5 text-sm">
@@ -142,7 +150,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                         ? <span className="text-muted-foreground">{t('dashboardPage.no_active_alarms')}</span>
                         : PRIORITIES.filter((p) => prio[p] > 0).map((p) => (
                             <span key={p} className="inline-flex items-center gap-1.5 font-medium">
-                                <PriorityMark level={p} label={t(`alarmsPage.severity_${PRIORITY_WORD[p]}`)} />{prio[p]}
+                                <PriorityMark level={p} label={severityWord(PRIORITY_WORD[p])} />{prio[p]}
                             </span>
                         ))}
                 </div>
@@ -152,7 +160,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                 <div className="mt-1.5 flex h-5 items-center text-sm text-muted-foreground">
                     {gateways === 0 ? t('dashboardPage.no_gateways')
                         : g.offline > 0
-                            ? <StatusBadge tone="critical" className="min-w-0"><span className="truncate">{(g.offline_list ?? []).map((x) => x.name).join(', ') || t('dashboardPage.n_not_answering', { count: g.offline })}</span></StatusBadge>
+                            ? <StatusBadge tone="critical" className="min-w-0"><span className="truncate">{(g.offline_list ?? []).map((x) => gatewayName({ name: x.name, driver_type: x.driver_type as Gateway['driver_type'] })).join(', ') || t('dashboardPage.n_not_answering', { count: g.offline })}</span></StatusBadge>
                             : g.unknown > 0 ? <StatusBadge tone="neutral">{t('dashboardPage.n_no_data', { count: g.unknown })}</StatusBadge>
                                 : <StatusBadge tone="good">{t('dashboardPage.all_answering')}</StatusBadge>}
                 </div>
@@ -161,14 +169,15 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                 <Cell to="/shifts" label={t('coreDash.current_shift')}>
                     {shift ? (
                         <>
-                            <Figure>{shift.name}</Figure>
+                            <Figure className="max-sm:whitespace-normal max-sm:break-words">{shift.name}</Figure>
                             <RangeBar value={totalMin - shift.time_left_min} max={totalMin} className="mt-2.5 h-1.5" />
-                            <div className="mt-1.5 flex justify-between gap-2 text-xs text-muted-foreground">
+                            <div className="mt-1.5 flex flex-wrap justify-between gap-x-2 text-xs text-muted-foreground">
                                 <span className="whitespace-nowrap">{hhmm(shift.started_at, data.tz)}–{hhmm(shift.ends_at, data.tz)}</span>
-                                <span className="truncate" title={shift.operators.join(', ')}>
-                                    {shift.operators.length > 0 ? shift.operators.join(', ') : t('dashboardPage.no_operators')}
-                                </span>
+                                {shift.time_left_min > 0 && <span className="whitespace-nowrap">{t('dashboardPage.time_left', { value: formatDuration(shift.time_left_min * 60) })}</span>}
                             </div>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground max-sm:whitespace-normal" title={shift.operators.join(', ')}>
+                                {shift.operators.length > 0 ? shift.operators.join(', ') : t('dashboardPage.no_operators')}
+                            </p>
                         </>
                     ) : (
                         <>
@@ -205,11 +214,12 @@ const KPICell = ({ k }: { k: KPIWidget }) => {
     const change = kpiChange(k);
     const remark = kpiRemark(k);
     const missed = k.target_met === false;
-    const withUnit = (v: string) => (k.unit && v !== MISSING ? <>{v}<span className="ml-0.5 text-sm font-medium text-muted-foreground">{k.unit}</span></> : v);
+    const unit = kpiUnit(k);
+    const withUnit = (v: string) => (unit && v !== MISSING ? <>{v}<span className="ml-0.5 text-sm font-medium text-muted-foreground">{unit}</span></> : v);
     const judged = k.good_when !== 'flat' && !(k.good_when === 'up' && k.target === 0);
     return (
         // Its three rows are the grid's: the figures stand in a line, however long the names are.
-        <Opens to={kpiDestination(k.key)} className="row-span-3 grid grid-rows-subgrid gap-0 border-b border-r px-4 py-3">
+        <Opens to={kpiDestination(k.key)} className="grid grid-rows-subgrid gap-0 px-4 py-3">
             <p className="text-sm leading-snug text-muted-foreground">{kpiLabel(k)}</p>
             <p className="flex flex-wrap items-baseline gap-x-2 pt-1.5">
                 <span className={cn('text-2xl font-semibold', k.value === null && 'text-muted-foreground', missed && (k.key === 'open_critical' ? 'text-status-critical' : 'text-status-warning'))}>
@@ -225,7 +235,7 @@ const KPICell = ({ k }: { k: KPIWidget }) => {
             <div className="space-y-0.5 pt-0.5 text-xs text-muted-foreground">
                 {remark && <p>{t(`dashboardPage.kpi_${remark.key}`, { value: formatPercent(k.coverage, 0, language) })}</p>}
                 {k.target !== undefined && judged && (
-                    <p>{t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${formatKpi(k.target, Number.isInteger(k.target) ? 0 : 2, language)}${k.unit && ` ${k.unit}`}` })}</p>
+                    <p>{t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${formatTarget(k.target, language)}${unit && ` ${unit}`}` })}</p>
                 )}
             </div>
         </Opens>
@@ -253,7 +263,7 @@ const RecentAlarmsCard = ({ alarms }: { alarms: AlarmSummary[] }) => {
                                         <SeverityBadge severity={a.severity} active={open} className="w-24 shrink-0" />
                                         <div className="min-w-0 flex-1">
                                             <p className={cn('truncate', open ? 'font-medium' : 'text-muted-foreground')}>{a.message || a.tag_alias || t('dashboardPage.alarm_n', { id: a.id })}</p>
-                                            <p className="truncate text-xs text-muted-foreground">{[a.tag_alias, a.gateway_name].filter(Boolean).join(', ')}</p>
+                                            <p className="truncate text-xs text-muted-foreground">{[a.tag_alias, a.gateway_name === 'calculated' ? t('gatewaysPage.calculated_name') : a.gateway_name].filter(Boolean).join(', ')}</p>
                                         </div>
                                         <div className="shrink-0 text-right text-xs text-muted-foreground">
                                             <p>{formatRelative(a.trigger_time)}</p>
@@ -345,7 +355,7 @@ const OperationsCard = ({ data }: { data: Overview }) => {
                 <dl className="mt-3 space-y-1.5 border-t pt-3 text-sm">
                     <Pair label={t('dashboardPage.email_alerts')}>{onOff(o.notif_email_enabled)}</Pair>
                     <Pair label={t('dashboardPage.telegram_alerts')}>{onOff(o.notif_telegram_enabled)}</Pair>
-                    <Pair label={t('dashboardPage.min_severity')}>{t(`alarmsPage.severity_${o.notif_min_severity}`, { defaultValue: o.notif_min_severity })}</Pair>
+                    <Pair label={t('dashboardPage.min_severity')}>{severityWord(o.notif_min_severity)}</Pair>
                 </dl>
             </CardContent>
         </Card>
@@ -472,11 +482,9 @@ const DashboardPage = () => {
             {(data.oee || data.oee_error) && modOn('oee') && <OEEPanel overview={data.oee} error={data.oee_error} onRetry={() => void refetch()} />}
 
             {modOn('kpis') && data.kpi.length > 0 && (
-                <Card className="overflow-hidden">
-                    <div className="-mb-px -mr-px grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-                        {data.kpi.map((k) => <KPICell key={k.key} k={k} />)}
-                    </div>
-                </Card>
+                <KpiGrid>
+                    {data.kpi.map((k) => <KPICell key={k.key} k={k} />)}
+                </KpiGrid>
             )}
 
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">

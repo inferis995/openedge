@@ -1,78 +1,58 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import { AlertCircle, CheckCircle2, Download, HelpCircle, PauseCircle, RefreshCw, Search } from '@/components/icons';
-import { inventoryApi, InventoryDevice, InventoryResponse } from '@/api/inventory';
-import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import i18n from '@/i18n';
-import { startLoad } from '@/lib/startLoad';
+import { toast } from 'sonner';
+import { ClipboardList, Download, RefreshCw } from '@/components/icons';
+import { inventoryApi, InventoryDevice, InventoryResponse } from '@/api/inventory';
+import { Button } from '@/components/ui/button';
+import { DataTablePagination } from '@/components/ui/data-table';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FilterChip, SearchInput, Toolbar } from '@/components/ui/filters';
 import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { usePagination } from '@/hooks/useDataTable';
+import { driverLabel, gatewayName } from '@/lib/gatewayDrivers';
+import { startLoad } from '@/lib/startLoad';
+import type { StatusTone } from '@/lib/status';
+import { cn } from '@/lib/utils';
+import type { Gateway } from '@/types';
+
+type Health = 'offline' | 'error' | 'unknown' | 'online' | 'disabled';
+const HEALTHS: Health[] = ['offline', 'error', 'unknown', 'online', 'disabled'];
+const TONE: Record<Health, StatusTone> = { offline: 'critical', error: 'critical', unknown: 'neutral', online: 'good', disabled: 'neutral' };
 
 // Lo stato che il driver ha riportato per ultimo. Un gateway disabilitato non è
 // un guasto — nessuno gli sta chiedendo niente — e mostrarlo in rosso è il modo
 // più rapido per far smettere di guardare questa pagina.
-function HealthBadge({ device }: { device: InventoryDevice }) {
-    const { t } = useTranslation();
-    if (!device.enabled) {
-        return (
-            <Badge variant="outline" className="gap-1 text-muted-foreground">
-                <PauseCircle size={16} /> {t('inventoryPage.health_disabled')}
-            </Badge>
-        );
-    }
-    switch (device.health) {
-        case 'online':
-            return (
-                <Badge variant="outline" className="gap-1 border-emerald-500/40 text-emerald-600">
-                    <CheckCircle2 size={16} /> {t('inventoryPage.health_online')}
-                </Badge>
-            );
-        case 'offline':
-            return (
-                <Badge variant="outline" className="gap-1 border-red-500/40 text-red-600">
-                    <AlertCircle size={16} /> {t('inventoryPage.health_offline')}
-                </Badge>
-            );
-        case 'error':
-            return (
-                <Badge variant="outline" className="gap-1 border-red-500/40 text-red-600">
-                    <AlertCircle size={16} /> {t('inventoryPage.health_error')}
-                </Badge>
-            );
-        default:
-            return (
-                <Badge variant="outline" className="gap-1 text-muted-foreground">
-                    <HelpCircle size={16} /> {t('inventoryPage.health_unknown')}
-                </Badge>
-            );
-    }
-}
+const healthOf = (d: InventoryDevice): Health =>
+    !d.enabled ? 'disabled' : d.health === 'online' || d.health === 'offline' || d.health === 'error' ? d.health : 'unknown';
 
-const formatSeen = (iso?: string): string => {
-    if (!iso) return i18n.t('inventoryPage.never');
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return i18n.t('inventoryPage.never');
-    return d.toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
+const deviceName = (d: InventoryDevice) => gatewayName({ name: d.name, driver_type: d.protocol as Gateway['driver_type'] });
+
+/** Today as the person sees it, for the file's name. */
+const localDay = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
 export function InventoryPage() {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const [data, setData] = useState<InventoryResponse | null>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<unknown>(null);
     const [exporting, setExporting] = useState(false);
     const [query, setQuery] = useState('');
+    const [health, setHealth] = useState<Health | null>(null);
 
     // Fetch without flipping the loading flag first: on mount it is already true.
     const fetchInventory = async () => {
         try {
             setData(await inventoryApi.get());
+            setError(null);
         } catch (err) {
             console.error('inventory', err);
+            setError(err);
             toast.error(t('inventoryPage.load_failed'));
         } finally {
             setLoading(false);
@@ -96,7 +76,7 @@ export function InventoryPage() {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `${t('inventoryPage.export_filename')}-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.download = `${t('inventoryPage.export_filename')}-${localDay()}.csv`;
             a.click();
             URL.revokeObjectURL(url);
         } catch (err) {
@@ -107,124 +87,114 @@ export function InventoryPage() {
         }
     };
 
-    const devices = useMemo(() => {
+    const matching = useMemo(() => {
         const all = data?.devices ?? [];
         const q = query.trim().toLowerCase();
         if (!q) return all;
         return all.filter((d) =>
-            [d.name, d.site, d.area, d.organization, d.protocol, d.endpoint]
+            [d.name, deviceName(d), d.site, d.area, d.organization, d.protocol, driverLabel(d.protocol), d.endpoint]
                 .some((field) => (field ?? '').toLowerCase().includes(q)),
         );
     }, [data, query]);
+    const devices = useMemo(() => (health ? matching.filter((d) => healthOf(d) === health) : matching), [matching, health]);
+    const pager = usePagination(devices, 50);
+    const manyOrgs = useMemo(() => new Set((data?.devices ?? []).map((d) => d.organization)).size > 1, [data]);
+    const total = data?.devices.length ?? 0;
 
-    const summary = data?.summary;
+    const seen = (iso?: string) => {
+        const d = iso ? new Date(iso) : null;
+        return d && !Number.isNaN(d.getTime())
+            ? d.toLocaleString(i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+            : t('inventoryPage.never');
+    };
 
     return (
         <div className="space-y-4">
             <PageHeader
                 title={t('inventoryPage.title')}
                 description={t('inventoryPage.subtitle')}
-                actions={<>
-                <div className="flex gap-2">
+                secondaryActions={
                     <Button variant="outline" onClick={() => void load()} disabled={loading}>
                         <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> {t('inventoryPage.refresh')}
                     </Button>
+                }
+                actions={
                     <Button onClick={() => void handleExport()} disabled={exporting || loading}>
                         <Download size={16} /> {exporting ? t('inventoryPage.exporting') : t('inventoryPage.export_csv')}
                     </Button>
-                </div>
-                </>}
+                }
             />
 
-            {summary && (
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                    {[
-                        { label: 'inventoryPage.tile_devices', value: summary.devices },
-                        { label: 'inventoryPage.tile_online', value: summary.online },
-                        { label: 'inventoryPage.tile_offline', value: summary.offline },
-                        { label: 'inventoryPage.tile_unknown', value: summary.unknown },
-                        { label: 'inventoryPage.tile_tags', value: summary.tags },
-                    ].map((tile) => (
-                        <Card key={tile.label}>
-                            <CardHeader className="pb-1">
-                                <CardTitle className="text-xs font-medium text-muted-foreground">
-                                    {t(tile.label)}
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="font-mono text-2xl font-semibold">{tile.value}</p>
-                            </CardContent>
-                        </Card>
-                    ))}
+            {loading && !data ? <PageSkeleton /> : error && !data ? (
+                <ErrorState title={t('inventoryPage.load_failed')} error={error} onRetry={() => void load()} />
+            ) : total === 0 ? (
+                <div className="rounded-lg border bg-card">
+                    <EmptyState icon={ClipboardList} title={t('inventoryPage.empty')} description={t('inventoryPage.empty_desc')} />
                 </div>
-            )}
-
-            <Card>
-                <CardHeader className="pb-3">
-                    <div className="relative max-w-sm">
-                        <Search size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder={t('inventoryPage.search_placeholder')}
-                            className="pl-8"
-                        />
+            ) : (<>
+                <Toolbar>
+                    <SearchInput value={query} onValueChange={(v) => { setQuery(v); pager.setPage(0); }}
+                        placeholder={t('inventoryPage.search_placeholder')} className="sm:w-80" />
+                    <div className="flex flex-wrap gap-2">
+                        {HEALTHS.map((h) => {
+                            const n = matching.filter((d) => healthOf(d) === h).length;
+                            // The one that asks for somebody is always there, at zero too.
+                            if (n === 0 && h !== 'offline' && health !== h) return null;
+                            return (
+                                <FilterChip key={h} count={n} pressed={health === h} onPressedChange={(on) => { setHealth(on ? h : null); pager.setPage(0); }}>
+                                    {t(`inventoryPage.health_${h}`)}
+                                </FilterChip>
+                            );
+                        })}
                     </div>
-                </CardHeader>
-                <CardContent className="overflow-x-auto">
+                    <p className="ml-auto text-sm text-muted-foreground">
+                        {t('inventoryPage.total_devices', { count: devices.length })}, {t('inventoryPage.total_tags', { count: devices.reduce((n, d) => n + d.tags, 0) })}
+                    </p>
+                </Toolbar>
+
+                <div className={cn('rounded-lg border bg-card', loading && 'opacity-60')}>
                     <Table>
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{t('common.gateway')}</TableHead>
-                                <TableHead>{t('inventoryPage.col_site_area')}</TableHead>
-                                <TableHead>{t('inventoryPage.col_protocol')}</TableHead>
-                                <TableHead>{t('inventoryPage.col_address')}</TableHead>
                                 <TableHead>{t('inventoryPage.col_status')}</TableHead>
                                 <TableHead>{t('inventoryPage.col_last_seen')}</TableHead>
+                                <TableHead>{t('inventoryPage.col_protocol')}</TableHead>
+                                <TableHead>{t('inventoryPage.col_address')}</TableHead>
+                                <TableHead>{t('common.area')}</TableHead>
                                 <TableHead className="text-right">{t('inventoryPage.col_tags')}</TableHead>
+                                <TableHead className="text-right">{t('inventoryPage.col_historized')}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {loading && (
-                                Array.from({ length: 5 }).map((_, i) => (
-                                    <TableRow key={i}>
-                                        {Array.from({ length: 7 }).map((__, j) => (
-                                            <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
-                                        ))}
-                                    </TableRow>
-                                ))
-                            )}
-                            {!loading && devices.length === 0 && (
+                            {devices.length === 0 && (
                                 <TableRow>
-                                    <TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
-                                        {query ? t('inventoryPage.no_match') : t('inventoryPage.empty')}
-                                    </TableCell>
+                                    <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">{t('inventoryPage.no_match')}</TableCell>
                                 </TableRow>
                             )}
-                            {!loading && devices.map((d) => (
-                                <TableRow key={d.gateway_id}>
-                                    <TableCell className="font-medium">{d.name}</TableCell>
-                                    <TableCell className="text-sm text-muted-foreground">
-                                        {d.site} / {d.area}
-                                    </TableCell>
-                                    <TableCell><Badge variant="outline" className="text-xs">{d.protocol}</Badge></TableCell>
-                                    <TableCell className="font-mono text-xs">{d.endpoint}</TableCell>
-                                    <TableCell><HealthBadge device={d} /></TableCell>
-                                    <TableCell className="text-sm text-muted-foreground">{formatSeen(d.health_seen_at)}</TableCell>
-                                    <TableCell className="text-right font-mono text-sm">
-                                        {d.tags}
-                                        {d.historized_tags > 0 && (
-                                            <span className="ml-1 text-xs text-muted-foreground">
-                                                {t('inventoryPage.historized', { count: d.historized_tags })}
-                                            </span>
-                                        )}
-                                    </TableCell>
-                                </TableRow>
-                            ))}
+                            {pager.visible.map((d) => {
+                                const h = healthOf(d);
+                                return (
+                                    <TableRow key={d.gateway_id}>
+                                        <TableCell className="font-medium">{deviceName(d)}</TableCell>
+                                        <TableCell><StatusBadge tone={TONE[h]}>{t(`inventoryPage.health_${h}`)}</StatusBadge></TableCell>
+                                        <TableCell className="whitespace-nowrap">{seen(d.health_seen_at)}</TableCell>
+                                        <TableCell>{driverLabel(d.protocol)}</TableCell>
+                                        <TableCell>{d.endpoint && d.endpoint !== '–' ? <span className="font-mono text-xs">{d.endpoint}</span> : <span className="text-muted-foreground">–</span>}</TableCell>
+                                        <TableCell>
+                                            <span className="block">{d.area}
+                                                <span className="block text-xs text-muted-foreground">{manyOrgs ? `${d.site}, ${d.organization}` : d.site}</span></span>
+                                        </TableCell>
+                                        <TableCell className="text-right">{d.tags}</TableCell>
+                                        <TableCell className="text-right text-muted-foreground">{d.historized_tags}</TableCell>
+                                    </TableRow>
+                                );
+                            })}
                         </TableBody>
                     </Table>
-                </CardContent>
-            </Card>
+                </div>
+                <DataTablePagination {...pager} />
+            </>)}
         </div>
     );
 }

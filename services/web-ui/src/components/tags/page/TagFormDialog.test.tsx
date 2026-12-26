@@ -47,7 +47,7 @@ describe('the history in the form of a tag', () => {
 
     it('is on for a new tag, whatever it was filled with', async () => {
         open(null, { code: 'ns=2;s=Level', alias: 'Level', data_type: 'BOOL', gateway_id: 7 });
-        fireEvent.click(screen.getByRole('button', { name: i18n.t('tagsPage.create_title') }));
+        fireEvent.click(screen.getByRole('button', { name: i18n.t('tagsPage.create_submit') }));
         await waitFor(() => expect(create).toHaveBeenCalled());
         expect(create.mock.calls[0][0]).toMatchObject({ code: 'ns=2;s=Level', data_type: 'BOOL', historize: true, historize_mode: 'change' });
     });

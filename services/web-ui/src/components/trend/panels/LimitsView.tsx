@@ -12,6 +12,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDuration, formatLocale, formatNumber, isState, readNumber, valueDecimals, withUnit } from '@/lib/historyFormat';
 import { decimalsIn } from '@/lib/storageSettings';
+import { BOX } from './box';
 import { PenName } from './PenName';
 import type { ViewProps } from './StatsView';
 
@@ -38,7 +39,7 @@ export function LimitsView({ report, color, limits, onLimitsChange }: ViewProps 
             {rows.length === 0 ? (
                 <EmptyState icon={SlidersHorizontal} title={t('historyTools.analysis.limits.none')} description={t('historyTools.analysis.limits.none_help')} className="py-6" />
             ) : (
-                <div className="rounded-lg border bg-card">
+                <div className={BOX}>
                     <Table>
                         <TableHeader>
                             <TableRow>

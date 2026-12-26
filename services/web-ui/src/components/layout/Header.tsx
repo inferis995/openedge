@@ -87,7 +87,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
     const breadcrumbs = breadcrumbsFor(location.pathname, nav, settings);
 
     return (
-        <header className="h-14 shrink-0 border-b bg-card px-3 md:px-5 flex items-center justify-between gap-2">
+        <header className="print:hidden h-14 shrink-0 border-b bg-card px-3 md:px-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 md:gap-4 min-w-0">
                 <button
                     type="button"
@@ -104,7 +104,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                         {breadcrumbs.map((crumb, index) => {
                             const last = index === breadcrumbs.length - 1;
                             return (
-                                <li key={`${index}-${crumb.path}`} className={cn("items-center gap-1.5 min-w-0", last ? "flex" : "hidden lg:flex")}>
+                                <li key={`${index}-${crumb.path}`} className={cn("items-center gap-1.5 min-w-0", last ? "flex" : "hidden shrink-[4] lg:flex")}>
                                     {index > 0 && <ChevronRight size={16} aria-hidden className="hidden shrink-0 lg:block" />}
                                     {last ? (
                                         <span aria-current="page" className="truncate font-semibold text-foreground">{t(crumb.key)}</span>
@@ -117,29 +117,31 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                     </ol>
                 </nav>
 
-                {/* Site / area context, when a page narrowed to one. */}
+                {/* Site / area context, when a page narrowed to one. It gives
+                    way to the breadcrumb: long names are cut here first. */}
                 {(site || area || (isOrgScoped() && org)) && (
-                    <div className="hidden xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground" title={t('nav.context')}>
+                    <div className="hidden min-w-0 shrink-[999] xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground"
+                        title={[isOrgScoped() ? org?.name : '', site?.name, area?.name].filter(Boolean).join(' / ')}>
                         {isOrgScoped() && org && (
-                            <span className="flex items-center gap-1.5"><Building2 size={16} aria-hidden />{org.name}</span>
+                            <span className="flex min-w-0 shrink-[4] items-center gap-1.5"><Building2 size={16} className="shrink-0" aria-hidden /><span className="truncate">{org.name}</span></span>
                         )}
                         {site && (
-                            <span className="flex items-center gap-1.5">
+                            <span className="flex min-w-0 items-center gap-1.5">
                                 {isOrgScoped() && org && <span className="mx-1 text-muted-foreground/50">/</span>}
-                                <Factory size={16} aria-hidden />{site.name}
+                                <Factory size={16} className="shrink-0" aria-hidden /><span className="truncate">{site.name}</span>
                             </span>
                         )}
                         {area && (
-                            <span className="flex items-center gap-1.5">
+                            <span className="flex min-w-0 items-center gap-1.5">
                                 <span className="mx-1 text-muted-foreground/50">/</span>
-                                <MapPin size={16} aria-hidden />{area.name}
+                                <MapPin size={16} className="shrink-0" aria-hidden /><span className="truncate">{area.name}</span>
                             </span>
                         )}
                         {(site || area) && (
                             <button
                                 type="button"
                                 onClick={() => { setSelectedSiteId(null); setSelectedAreaId(null); }}
-                                className="ml-2 grid size-7 place-items-center rounded-md hover:bg-accent text-muted-foreground hover:text-foreground"
+                                className="ml-2 grid size-7 shrink-0 place-items-center rounded-md hover:bg-accent text-muted-foreground hover:text-foreground"
                                 aria-label={t('nav.clear_context')}
                                 title={t('nav.clear_context')}
                             >

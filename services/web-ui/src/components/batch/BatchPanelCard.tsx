@@ -2,14 +2,13 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { FlaskConical } from '@/components/icons';
 
 import { batchApi, type PhaseRun } from '@/api/batch';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { STATE_CARD } from '@/lib/batch';
-import { Progress } from '@/components/mes/common';
-import { BatchStateBadge, CommandBar, ConfirmDialog, ProcedureView } from './BatchParts';
-import { cn } from '@/lib/utils';
+import { STATE_TONE } from '@/lib/batch';
+import { RangeBar } from '@/components/ui/range-bar';
+import { WorkPanel } from '@/components/mes/WorkPanel';
+import { CommandBar, ConfirmDialog, ProcedureView } from './BatchParts';
 
 /** The operator panel's batch: what runs on the machine (a unit), its
  * phases there, the prompts to confirm and the commands, with big buttons. */
@@ -22,19 +21,16 @@ export function BatchPanelCard({ asset }: { asset: number }) {
     return (
         <>
             {data.map((b) => (
-                <section key={b.id} className={cn('space-y-3 rounded-lg border-2 p-4', STATE_CARD[b.status])} aria-labelledby={`panel-batch-${b.id}`}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <h2 id={`panel-batch-${b.id}`} className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
-                                <FlaskConical className="size-6" aria-hidden />{b.code} <BatchStateBadge state={b.status} />
-                            </h2>
-                            <p className="text-muted-foreground">{b.recipe_code} {b.recipe_name} · v{b.version} · <Link className="underline" to={`/batches/${b.id}`}>{t('batch.panel.open')}</Link></p>
-                        </div>
-                        <CommandBar batch={b} size="lg" disabled={!online} />
+                <WorkPanel key={b.id} id={`panel-batch-${b.id}`} tone={STATE_TONE[b.status]} state={t(`batch.state.${b.status}`)}
+                    title={<Link className="hover:underline" to={`/batches/${b.id}`}>{b.code}</Link>}
+                    subtitle={`${b.recipe_name}, ${t('batch.version', { v: b.version })}`}
+                    actions={<CommandBar batch={b} size="lg" disabled={!online} />}>
+                    <div className="flex items-center gap-4 px-4 py-4 sm:px-5">
+                        <RangeBar value={b.progress} label={t('batch.progress')} className="h-4" />
+                        <span className="shrink-0 whitespace-nowrap text-xl font-semibold">{t('batch.phases_of', { done: b.phases_done, total: b.phases_total })}</span>
                     </div>
-                    <div className="flex items-center gap-2"><Progress value={b.progress} /><span className="text-sm tabular-nums">{b.phases_done}/{b.phases_total}</span></div>
                     <ProcedureView batch={b} onlyUnit={asset} compact onConfirm={online ? (p) => setConfirming({ batch: b.id, phase: p }) : undefined} />
-                </section>
+                </WorkPanel>
             ))}
             {confirming && (() => {
                 const b = data.find((x) => x.id === confirming.batch);

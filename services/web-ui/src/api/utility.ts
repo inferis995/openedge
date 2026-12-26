@@ -211,20 +211,3 @@ export const sunspecApi = {
 export function qualityLine(q: QualityCount): string {
   return `${q.good} / ${q.uncertain} / ${q.bad}`;
 }
-
-/** Bytes, human readable. */
-export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MiB`;
-}
-
-/** A delay in ms, human readable. */
-export function formatLag(ms: number | null): string {
-  if (ms === null || ms === undefined) return '—';
-  const a = Math.abs(ms);
-  if (a < 1000) return `${ms} ms`;
-  if (a < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  if (a < 3_600_000) return `${(ms / 60_000).toFixed(1)} min`;
-  return `${(ms / 3_600_000).toFixed(1)} h`;
-}

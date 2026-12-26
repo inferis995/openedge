@@ -12,7 +12,7 @@ Codice: [`internal/reports`](../../internal/reports) (periodi, fasce, cron,
 aggregati, generazione PDF ed Excel, coda), handler in
 [`internal/handlers/scheduled_reports.go`](../../internal/handlers/scheduled_reports.go),
 tabelle in [`internal/db/reports.go`](../../internal/db/reports.go), UI in
-**Report → Report programmati**.
+**Report** (schede Modelli, Programmazioni, Archivio, Impostazioni).
 
 ## Modelli
 
@@ -50,7 +50,7 @@ pacchetto verticale può fornire un modello senza nuovo codice.
 | `text` | testo libero; `{{organization}}`, `{{site}}`, `{{period}}`, `{{title}}` vengono compilati |
 | `mes_oee`, `mes_orders`, `mes_downtime`, `mes_spc`, `mes_interconnection`, `mes_energy_savings` | le sezioni MES ([MES.md](MES.md#report)): OEE, ordini, Pareto dei fermi con MTBF/MTTR, riepilogo SPC, le evidenze di interconnessione delle macchine per il credito d'imposta, e la sezione dei risparmi energetici; `params` `{"machines": […], "characteristics": […]}` le restringono |
 | `fdd_faults` | i guasti HVAC attivi nel periodo, dal più costoso, con quanto è costato ciascuno nel periodo e le azioni raccomandate ([BUILDINGS.md](BUILDINGS.md)); `params` `{"equipment_id": n}` la restringe |
-| `airport_kpis`, `airport_chargeback`, `airport_hvac_savings` | i KPI dell'aeroporto (kWh per passeggero, disponibilità, tempi di risposta), PCA e 400 Hz per compagnia, il risparmio della climatizzazione guidata dai voli per gate ([AIRPORT.md](AIRPORT.md)) |
+| `resource_kpis`, `resource_charges`, `resource_savings` | i KPI delle risorse prenotate (prenotazioni, persone, utilizzo, disponibilità, kWh per persona), i servizi addebitati per cliente, il risparmio per risorsa rispetto all'orario fisso ([RESOURCES.md](RESOURCES.md)) |
 | `cmms_summary` | ordini di lavoro, backlog, costo di manodopera e ricambi, MTBF e MTTR per cespite ([CMMS.md](CMMS.md)) |
 | `quality_8d` | una disciplina (`params` `{"capa_id": n, "d": 1..8}`) del report 8D di una CAPA; il modello fornito `capa-8d` le contiene tutte e otto ([QUALITY_NC.md](QUALITY_NC.md)) |
 | `quality_nc_summary` | non conformità, il Pareto dei difetti, il costo della non qualità per mese, CAPA in tempo ([QUALITY_NC.md](QUALITY_NC.md)) |
@@ -69,9 +69,9 @@ stesse tabelle, riquadri e grafici, con le sue impostazioni nei `params`
 della sezione. Il pacchetto Energia aggiunge `energy_cost`,
 `energy_balance`, `energy_co2`, `enpi`, `energy_yoy` ed `energy_peaks`
 ([ENERGY.md](ENERGY.md)); il MES aggiunge le sezioni `mes_*` sopra
-([MES.md](MES.md#report)); FDD, l'aeroporto e il CMMS aggiungono
-`fdd_faults`, `airport_*` e `cmms_summary` con i modelli forniti
-`fdd-faults-by-cost`, `airport-monthly` e `cmms-monthly`; il pacchetto
+([MES.md](MES.md#report)); FDD, le risorse e il CMMS aggiungono
+`fdd_faults`, `resource_*` e `cmms_summary` con i modelli forniti
+`fdd-faults-by-cost`, `resources-monthly` e `cmms-monthly`; il pacchetto
 Compliance aggiunge `haccp_log`, il registro HACCP per le ispezioni
 (registrazioni di monitoraggio, deviazioni con le loro azioni correttive e
 firme elettroniche, verifiche, lacune di monitoraggio; `params`

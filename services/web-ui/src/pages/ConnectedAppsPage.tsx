@@ -1,140 +1,93 @@
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plug, Trash2, AlertTriangle, ShieldCheck } from '@/components/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-
-import { oauthApi, OAuthAuthorization, describeScope } from '@/api/oauth';
-import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
-
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-    Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from '@/components/ui/dialog';
+import { Plug } from '@/components/icons';
+import { oauthApi, type OAuthAuthorization } from '@/api/oauth';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryState } from '@/components/ui/page-state';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { confirmAction } from '@/lib/confirm';
+
+const SCOPE_KEYS: Record<string, string> = { 'openedge:read': 'connectedApps.scope_read', 'openedge:write': 'connectedApps.scope_write' };
 
 /**
  * The other half of the consent screen.
  *
  * A user approves a client once, in a browser window that then closes. Without
- * this page that decision is unreviewable and unrevocable — the grant lives in
+ * this page that decision is unreviewable and unrevocable: the grant lives in
  * a table nobody can see, and taking it back means a SQL statement.
  */
 const ConnectedAppsPage = () => {
     const { t, i18n } = useTranslation();
     const queryClient = useQueryClient();
-    const [toRevoke, setToRevoke] = useState<OAuthAuthorization | null>(null);
-
-    const { data, isLoading, error, refetch } = useQuery({
-        queryKey: ['oauth-authorizations'],
-        queryFn: oauthApi.listAuthorizations,
-    });
+    const { data, isLoading, error, refetch } = useQuery({ queryKey: ['oauth-authorizations'], queryFn: oauthApi.listAuthorizations });
     const items: OAuthAuthorization[] = data?.items ?? [];
 
-    const revokeMutation = useMutation({
+    const revoke = useMutation({
         mutationFn: (clientID: string) => oauthApi.revokeAuthorization(clientID),
         onSuccess: (res) => {
-            // Quote the API's own caveat rather than saying "revocato" and
-            // leaving the user to discover the hour for themselves.
-            showApiSuccess(
-                t('connectedApps.revoked', { note: res.note }),
-            );
-            setToRevoke(null);
-            queryClient.invalidateQueries({ queryKey: ['oauth-authorizations'] });
+            // A token already handed out lives until it expires: said here, or
+            // the user finds out by himself.
+            const minutes = Math.ceil((res.access_token_ttl_seconds || 3600) / 60);
+            showApiSuccess(t('connectedApps.revoked'), t('connectedApps.revoked_note', { minutes }));
+            void queryClient.invalidateQueries({ queryKey: ['oauth-authorizations'] });
         },
         onError: (e) => showApiError(e, t('connectedApps.revoke_failed')),
     });
+    const askRevoke = async (a: OAuthAuthorization) => {
+        if (await confirmAction({
+            title: t('connectedApps.confirm_title', { name: a.client_name }),
+            description: `${t('connectedApps.confirm_desc1')} ${t('connectedApps.confirm_desc2')}`,
+            confirmLabel: t('connectedApps.revoke_action'),
+            destructive: true,
+        })) revoke.mutate(a.client_id);
+    };
 
-    const fmt = (iso: string) =>
-        new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+    const fmt = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+    const scopes = (scope: string) => scope.split(/\s+/).filter(Boolean).map((s) => (SCOPE_KEYS[s] ? t(SCOPE_KEYS[s]) : s));
 
     return (
         <div className="space-y-6">
-            <SettingsPageHeader
-                title={t('nav.connected_apps')}
-                icon={Plug}
-                description={t('connectedApps.subtitle')}
-            />
-
-            <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()}>
-                {items.length === 0 ? (
-                    <EmptyState icon={ShieldCheck} className="rounded-lg border bg-card"
-                        title={t('settingsUx.empty.apps_title')} description={t('settingsUx.empty.apps_desc')} />
-                ) : (
-                    <div className="rounded-lg border bg-card">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{t('connectedApps.col_app')}</TableHead>
-                                <TableHead>{t('connectedApps.col_scope')}</TableHead>
-                                <TableHead>{t('connectedApps.col_authorized')}</TableHead>
-                                <TableHead>{t('connectedApps.col_last_access')}</TableHead>
-                                <TableHead className="w-16" />
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {items.map((a) => (
-                                <TableRow key={a.client_id}>
-                                    <TableCell>
-                                        <div className="font-medium">{a.client_name}</div>
-                                        <code className="text-xs text-muted-foreground">{a.client_id.slice(0, 12)}…</code>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex flex-col gap-1">
-                                            {describeScope(a.scope).map((s) => (
-                                                <Badge key={s} variant="outline" className="w-fit font-normal">{s}</Badge>
-                                            ))}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="text-muted-foreground">{fmt(a.authorized_at)}</TableCell>
-                                    <TableCell className="text-muted-foreground">{fmt(a.last_issued_at)}</TableCell>
-                                    <TableCell>
-                                        <div className="flex justify-end">
-                                            <Button variant="ghost" size="icon" onClick={() => setToRevoke(a)} aria-label={t('connectedApps.revoke_action')}>
-                                                <Trash2 size={16} className="text-destructive" />
-                                            </Button>
-                                        </div>
-                                    </TableCell>
+            <SettingsPageHeader title={t('nav.connected_apps')} description={t('connectedApps.subtitle')} />
+            <QueryState isLoading={isLoading} error={data ? undefined : error} onRetry={() => void refetch()}>
+                <div className="overflow-hidden rounded-lg border bg-card">
+                    {items.length === 0 ? (
+                        <EmptyState icon={Plug} title={t('settingsUx.empty.apps_title')} description={t('settingsUx.empty.apps_desc')} />
+                    ) : (
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('connectedApps.col_app')}</TableHead>
+                                    <TableHead>{t('connectedApps.col_scope')}</TableHead>
+                                    <TableHead>{t('connectedApps.col_authorized')}</TableHead>
+                                    <TableHead>{t('connectedApps.col_last_access')}</TableHead>
+                                    <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                    </div>
-                )}
+                            </TableHeader>
+                            <TableBody>
+                                {items.map((a) => (
+                                    <TableRow key={a.client_id}>
+                                        <TableCell className="align-top">
+                                            <div className="min-w-0">
+                                                <p className="font-medium">{a.client_name}</p>
+                                                <p className="font-mono text-xs text-muted-foreground" title={a.client_id}>{a.client_id.slice(0, 12)}…</p>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="align-top"><div>{scopes(a.scope).map((s) => <p key={s}>{s}</p>)}</div></TableCell>
+                                        <TableCell className="align-top">{fmt(a.authorized_at)}</TableCell>
+                                        <TableCell className="align-top">{fmt(a.last_issued_at)}</TableCell>
+                                        <TableCell className="align-top">
+                                            <Button variant="outline" size="sm" disabled={revoke.isPending} onClick={() => void askRevoke(a)}>{t('connectedApps.revoke_action')}</Button>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    )}
+                </div>
             </QueryState>
-
-            <Dialog open={!!toRevoke} onOpenChange={(o) => !o && setToRevoke(null)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <AlertTriangle size={18} className="text-destructive" />
-                            {t('connectedApps.confirm_title', { name: toRevoke?.client_name })}
-                        </DialogTitle>
-                        <DialogDescription asChild>
-                            <div className="space-y-2">
-                                <p>
-                                    {t('connectedApps.confirm_desc1')}
-                                </p>
-                                <p>
-                                    {t('connectedApps.confirm_desc2')}
-                                </p>
-                            </div>
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setToRevoke(null)}>{t('common.cancel')}</Button>
-                        <Button variant="destructive" disabled={revokeMutation.isPending}
-                            onClick={() => toRevoke && revokeMutation.mutate(toRevoke.client_id)}>
-                            {t('connectedApps.revoke_action')}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </div>
     );
 };

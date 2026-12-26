@@ -114,12 +114,37 @@ essere negativa; i totali non scendono mai sotto zero). Due qualsiasi tra
 totale, buoni e scarti danno il terzo. Ogni avvio e ripresa prende il valore
 corrente dei contatori (la cache in tempo reale di core-api) come punto di
 partenza, così ciò che la macchina ha contato prima, o mentre l'ordine era
-in pausa, non appartiene all'ordine. Un contatore che scende è stato
-azzerato (un riavvio del PLC): ciò che mostra da quel momento viene contato.
-Con il valore massimo del contatore (`counter_max`, 65535 per un registro a
-16 bit) un calo di oltre metà del campo è un giro del contatore. Ogni
-lettura viene applicata sotto un lock di riga, così due core-api che leggono
-gli stessi valori contano ogni pezzo una sola volta.
+in pausa, non appartiene all'ordine. Ogni lettura viene applicata sotto un
+lock di riga, così due core-api che leggono gli stessi valori contano ogni
+pezzo una sola volta.
+
+Un contatore che **scende** resta in attesa della lettura successiva: se
+torna al valore di prima (una comunicazione caduta che ha letto zero) non è
+successo nulla; se riparte dal valore basso è stato azzerato (un riavvio del
+PLC) e ciò che mostra da lì in poi viene contato. Con il valore massimo del
+contatore (`counter_max`, 65535 per un registro a 16 bit) un calo di oltre
+metà del campo è un giro del contatore. Un calo fino a un decimo è un valore
+corretto sulla macchina: non conta nulla. Quando l'ordine va in pausa o
+finisce, un calo ancora in attesa viene deciso subito: è un giro solo se il
+contatore era vicino al fondo del campo, altrimenti un azzeramento. Se alla
+ripresa il contatore torna al valore che aveva prima del calo, quel calo era
+una lettura sbagliata e non si riconta nulla.
+
+Sulle **quantità inserite a mano**:
+
+- con il solo contatore del totale i pezzi sono già contati come buoni: uno
+  scarto inserito a mano li toglie dai buoni. Con gli altri contatori lo
+  scarto si aggiunge a ciò che la macchina conta;
+- `client_id` (facoltativo) dà un nome all'inserimento: rimandato con lo
+  stesso identificativo, perché la risposta si è persa, viene registrato una
+  volta sola, anche se intanto l'ordine è stato chiuso. Lo stesso
+  identificativo con altre quantità risponde 409. Il pannello operatore e la
+  pagina degli ordini lo usano: un inserimento a cui il server non ha
+  risposto viene rimandato da solo finché risponde, e intanto un avviso lo
+  dice e i pulsanti di quell'ordine (altri pezzi, pausa, completamento)
+  restano fermi, anche uscendo dalla pagina e tornandoci. Ricaricare il
+  browser fa perdere l'inserimento in attesa: prima di ripeterlo si guarda
+  se nello storico dell'ordine c'è già.
 
 **OEE di un ordine** (`GET /api/production-orders/:id`): sul tempo in cui è
 stato in corso (i suoi tratti di marcia, pause escluse), i fermi
@@ -152,7 +177,19 @@ sulla macchina dell'ordine che non ne ha legge quelli dell'ordine), e il
 numero di fase dell'ERP. I passi con lo stesso numero, o marcati
 `parallel`, formano uno **stadio** e vengono eseguiti affiancati. Il ciclo
 può cambiare finché l'ordine non viene avviato; poi viene eseguito e non può
-più cambiare.
+più cambiare. Cambiare l'ordine prima dell'avvio (la quantità, il ciclo)
+aggiorna le sue fasi sul posto: una fase che resta conserva la
+pianificazione, le macchine alternative, i campi personalizzati e la macchina
+scelta dal piano, salvo che il ciclo ne chieda un'altra: allora esce dal
+piano pubblicato e dalle bozze, perde le date che il piano le aveva dato e va
+pianificata di nuovo.
+
+I **contatori di una fase** sono, nell'ordine: i suoi (`good_tag_id`, …),
+finché resta sulla macchina a cui appartengono; quelli dell'ordine, sulla
+macchina dell'ordine; quelli **della macchina** (Pianificazione → Macchine,
+[SCHEDULING.md](SCHEDULING.md)). Una fase che il piano sposta su una macchina
+senza contatori non conta da sola: i pezzi si inseriscono a mano. Un tag
+cancellato nel frattempo viene ignorato.
 
 ```
 pending ──(previous stage completed)──▶ ready ──start──▶ running ◀──resume── paused
@@ -327,8 +364,54 @@ lo percorre **in avanti** (dove è andato un lotto: gli ordini che lo hanno
 usato e ciò che hanno prodotto, e così via) o **all'indietro** (di cosa è
 fatto un lotto), con un limite di profondità e i cicli interrotti. Ogni
 ordine raggiunto riporta i valori di processo della sua macchina durante
-l'esecuzione (i primi 50 ordini). Un collegamento può indicare un lotto per
-codice e crearlo strada facendo.
+l'esecuzione (i primi 50 ordini).
+
+La **quantità di un lotto** è quella ricevuta o prodotta in tutto: ciò che
+gli ordini ne consumano viene tolto da sé quando si controlla quanto ne
+resta. Zero vuol dire che non si sa quanta ce n'è.
+
+Un collegamento indica il lotto per `lot_id` o per codice. Un lotto
+**prodotto** con un codice nuovo viene creato e contiene ciò che vi è stato
+prodotto, anche in più volte. Se invece il lotto era già registrato con una
+quantità, ciò che si produce prima la riempie, poi la fa crescere. Quello che
+la qualità ha scartato, o una correzione al ribasso, non torna indietro,
+nemmeno se la produzione viene cancellata e registrata di nuovo. Un movimento
+conta nell'unità che il lotto aveva quando è stato registrato, anche se poi
+l'unità del lotto viene corretta. Un lotto **consumato** deve potersi usare:
+
+| `code` | Perché è rifiutato |
+|---|---|
+| `lot_not_found` (400) | nessun lotto con questo codice: di solito è un errore di battitura. `"create_lot": true` lo crea, per il materiale mai ricevuto a sistema, con la quantità ricevuta in `lot_quantity` se la si conosce |
+| `lot_not_available` (409) | in quarantena, bloccato, consumato, scartato o reso |
+| `lot_expired` (409) | scaduto (l'ultimo giorno è valido), secondo la data dell'organizzazione |
+| `lot_quantity` (409) | ne resta meno di quanto indicato: se ce n'è di più si corregge la quantità ricevuta o prodotta in tutto (**Modifica** nella pagina). Un lotto con quantità 0, cioè sconosciuta, o in un'altra unità, non viene confrontato |
+
+Un responsabile qualità o un amministratore può farlo consumare lo stesso
+indicando il motivo in `override` (non per un codice sconosciuto): il motivo
+resta sul collegamento e nell'audit.
+
+**Modificare un lotto.** `PUT /api/traceability/lots/:id` cambia solo i campi
+indicati: quelli assenti restano come sono (una data si toglie con `""`). Con
+`seen_status`, lo stato che si è letto, la modifica è rifiutata se nel
+frattempo è cambiato (`409`, `lot_moved`). Solo la qualità (il ruolo
+Responsabile qualità o un amministratore), altrimenti `403`, `code`
+`quality_role`:
+
+- porta un lotto fuori da quarantena, blocco, scarto o reso, e ne cambia
+  codice, articolo, tipo, quantità, unità e date finché è fermo;
+- dà altro tempo a un lotto scaduto, o gli cambia codice.
+
+Fornitore, note e campi personalizzati restano a tutti. Con il modulo
+`quality_nc` un lotto trattenuto da una non conformità aperta esce solo con
+la sua disposizione (`409`, `lot_in_nc`). L'audit registra stato, quantità,
+scadenza e codice prima e dopo.
+
+Cancellare un collegamento toglie al lotto prodotto ciò che gli aveva
+aggiunto, e così cancellare l'ordine che l'aveva prodotto. Un collegamento, o
+un lotto con i suoi collegamenti, resta leggibile nell'audit quando viene
+cancellato (lotto, ordine, quantità, chi lo aveva registrato); quelli
+registrati da un batch non si cancellano, né con il lotto né con l'ordine
+(`409`, `link_in_batch`).
 
 Il percorso legge solo i collegamenti che attraversa, un livello alla volta,
 e i lotti e gli ordini raggiunti con una query ciascuno. Senza `depth`
@@ -778,9 +861,9 @@ Cosa deve configurare il cliente, lato ERP:
 
 Ogni URL che un'organizzazione o un amministratore fornisce alla piattaforma
 — i connettori ERP REST, SAP, Dynamics 365 e Odoo, gli URL dei preset,
-l'URL del token OAuth, la lettura AODB
-(docs/modules/AIRPORT.md), i webhook, Slack, Teams, InfluxDB — segue
-un'unica policy (`internal/netguard`):
+l'URL del token OAuth, i connettori delle prenotazioni
+([RESOURCES.md](RESOURCES.md#i-connettori)), i webhook, Slack, Teams,
+InfluxDB — segue un'unica policy (`internal/netguard`):
 
 - **sempre rifiutati**: loopback (il server stesso), link-local
   (`169.254.0.0/16`, `fe80::/10`), i servizi di metadati del cloud
@@ -791,9 +874,10 @@ un'unica policy (`internal/netguard`):
   `outbound_block_private` è true (`PUT /api/system/settings`, o
   l'interruttore in Impostazioni › Sicurezza, accanto a quello degli
   inoltri MQTT); senza di essa decide `OPENEDGE_OUTBOUND_BLOCK_PRIVATE`:
-  **false on-prem** (l'ERP e l'AODB sono sulla LAN dell'impianto), **true**
-  in `docker-compose.vps.yml` e `docker-compose.coolify.yml` (un server
-  condiviso, dove la LAN che sta dietro non è di nessuno);
+  **false on-prem** (l'ERP e il sistema delle prenotazioni sono sulla LAN
+  dell'impianto), **true** in `docker-compose.vps.yml` e
+  `docker-compose.coolify.yml` (un server condiviso, dove la LAN che sta
+  dietro non è di nessuno);
 - **eccezioni**: `OPENEDGE_OUTBOUND_ALLOW`, dell'operatore del server (una
   variabile d'ambiente, mai di un'organizzazione): CIDR o `ip:port`,
   separati da virgola (un sidecar su questo host: `127.0.0.1:9000`). I
@@ -886,11 +970,11 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | GET | `/api/production-orders/current?asset_id=` | membri |
 | GET, PUT, DELETE | `/api/production-orders/:id` | membri, admin, admin |
 | POST | `/api/production-orders/:id/actions` `{"action","reason"}` | membri |
-| POST | `/api/production-orders/:id/quantities` `{"good","scrap","reason"}` | membri |
+| POST | `/api/production-orders/:id/quantities` `{"good","scrap","reason","client_id"}` | membri |
 | GET | `/api/production-orders/:id/events` | membri |
 | GET | `/api/production-orders/:id/operations` | membri |
 | POST | `/api/production-orders/:id/operations/:op/actions` `{"action","reason"}` | membri |
-| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","reason"}` | membri |
+| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","reason","client_id"}` | membri |
 | GET | `/api/production-orders/current-operation?asset_id=` | membri: la fase attiva della macchina e quelle pronte |
 | GET, POST | `/api/downtime/events` | membri |
 | GET | `/api/downtime/events/:id` | membri |
@@ -904,9 +988,9 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | POST | `/api/quality/characteristics/:id/samples` | membri |
 | POST | `/api/quality/characteristics/:id/baseline` | admin |
 | GET | `/api/quality/due?asset_id=` | membri |
-| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | membri (cancellazione: admin) |
+| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` (elenco: `?q=` un testo, `?code=` il codice esatto, `?kind=`) | membri (cancellazione: admin; lotti fermi o scaduti: qualità) |
 | GET | `/api/traceability/lots/:id/trace?direction=&depth=&values=` | membri |
-| POST, DELETE | `/api/traceability/links[/:id]` | membri (cancellazione: admin) |
+| POST, DELETE | `/api/traceability/links[/:id]` `{"kind","order_id","lot_code"\|"lot_id","quantity","uom","create_lot","lot_quantity","override"}` | membri (cancellazione: admin; `override`: qualità) |
 | GET | `/api/erp/fields`, `/api/erp/presets`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
 | POST, PUT, DELETE | `/api/erp/connectors[/:id]` | admin |
 | POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import` | admin |
@@ -921,7 +1005,7 @@ Ogni scrittura è registrata nell'audit (`mes.order.start`,
 openedge mes orders list [--status running,paused] [--machine 3]
 openedge mes orders create --code OP-1 --item ART-42 --qty 1200 --machine 3 --total-tag 41 --scrap-tag 42 --cycle 2.5
 openedge mes orders start|pause|resume|complete|close|release|reopen <id> [--reason …]
-openedge mes orders qty <id> --good 10 --scrap 2
+openedge mes orders qty <id> --good 10 --scrap 2 [--client-id turno-A-1]   # rimandato con lo stesso nome conta una volta sola
 openedge mes ops list <order-id>
 openedge mes ops start|pause|resume|complete <order-id> <operation-id>
 openedge mes ops qty <order-id> <operation-id> --good 10 --scrap 1
@@ -930,7 +1014,11 @@ openedge mes downtime justify <event-id> --reason <reason-id> [--comment …]
 openedge mes downtime pareto [--by reason|machine|shift|category|loss] [--from … --to …]
 openedge mes downtime reasons
 openedge mes spc list | chart <id> | sample <id> --values 10.02,9.98,10.01
-openedge mes trace <lot-id|lot-code> [--backward]
+openedge mes lots list [-q RESINA] [--kind raw|intermediate|finished]
+openedge mes lots consume <lot-code> --order <id> --qty 40 [--uom kg] [--create --received 500] [--override "…"]
+openedge mes lots produce <lot-code> --order <id> --qty 100 [--item ART-42] [--kind finished]
+openedge mes lots set <lot-code> [--qty 500] [--status quarantine] [--expiry 2027-03-31] [--seen-status available] …
+openedge mes trace <lot-code> [--backward]        # con --id, il lotto è indicato dal suo id
 openedge mes erp list | presets | run <id> | import <id> orders.csv | export <id> [--mark]
 openedge mes erp create -f connettore.json   # anche con "config": {"preset": …} e "preset_params"
 ```
@@ -941,7 +1029,9 @@ Strumenti MCP: `list_production_orders`, `get_production_order`,
 `add_operation_quantity`, `list_downtime`, `justify_downtime`,
 `get_downtime_pareto` (con MTBF/MTTR), `list_downtime_reasons`,
 `list_quality_characteristics`, `get_spc_chart`, `add_quality_sample`,
-`get_lot_trace`.
+`get_lot_trace`, `list_lots`, `record_lot_movement`, `update_lot` (il lotto si
+indica con il suo codice, `lot`, anche se è fatto di sole cifre, o con
+`lot_id`).
 
 ## Test
 
@@ -1016,8 +1106,9 @@ Strumenti MCP: `list_production_orders`, `get_production_order`,
 
 - Un solo ordine attivo (o fase di un ciclo) per macchina.
 - Un ordine eseguito da un batch non può essere completato o chiuso a mano
-  finché il suo batch non è terminato (409): si completa con il batch
-  ([BATCH.md](BATCH.md)).
+  finché il suo batch non è terminato (409). Quando i batch hanno prodotto la
+  sua quantità si completa da solo; altrimenti si completa a mano dopo
+  l'ultimo ([BATCH.md](BATCH.md)).
 - La sezione ordini di un report elenca i primi 1.000 ordini eseguiti nel
   periodo (con i totali e l'OEE di quelli), segnalandolo quando ce ne sono
   di più.

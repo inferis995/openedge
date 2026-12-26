@@ -88,6 +88,11 @@ func TestPlanLotEffect(t *testing.T) {
 		{"more than the lot", 10, []Line{{Decision: DecScrap, Qty: 30}}, false, "0 scrapped false"},
 		{"as is, another NC open: held", 100, []Line{{Decision: DecUseAsIs, Qty: 10}}, true, "100 quarantine true"},
 		{"repair holds", 100, []Line{{Decision: DecRepair, Qty: 10}}, false, "100 quarantine true"},
+		// Nobody said how much the lot holds: what is scrapped does not come back.
+		{"unknown quantity, scrapped", 0, []Line{{Decision: DecScrap, Qty: 10}}, false, "0 scrapped false"},
+		{"unknown quantity, returned", 0, []Line{{Decision: DecReturn, Qty: 10}}, false, "0 returned false"},
+		{"unknown quantity, part kept", 0, []Line{{Decision: DecScrap, Qty: 10}, {Decision: DecUseAsIs, Qty: 5}}, false, "0 released false"},
+		{"unknown quantity, part to rework", 0, []Line{{Decision: DecScrap, Qty: 10}, {Decision: DecRework, Qty: 5}}, false, "0 quarantine true"},
 	}
 	for _, c := range cases {
 		e := PlanLotEffect(c.qty, "quarantine", c.lines, c.other)
@@ -95,11 +100,15 @@ func TestPlanLotEffect(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.name, got, c.expect)
 		}
 	}
-	// A lot already consumed stays consumed, whatever the decision.
-	for _, d := range []string{DecUseAsIs, DecScrap, DecRework} {
-		e := PlanLotEffect(40, "consumed", []Line{{Decision: d, Qty: 40}}, false)
-		if got := fmt.Sprint(e.QtyAfter, " ", e.StatusAfter, " ", e.Held); got != "40 consumed false" {
-			t.Errorf("consumed lot, %s: %s", d, got)
+	// A lot that is not there any more stays as it is, whatever the decision.
+	for _, status := range []string{"consumed", "scrapped", "returned"} {
+		for _, d := range []string{DecUseAsIs, DecScrap, DecRework} {
+			for _, other := range []bool{false, true} {
+				e := PlanLotEffect(40, status, []Line{{Decision: d, Qty: 40}}, other)
+				if got := fmt.Sprint(e.QtyAfter, " ", e.StatusAfter, " ", e.Held); got != "40 "+status+" false" {
+					t.Errorf("%s lot, %s: %s", status, d, got)
+				}
+			}
 		}
 	}
 }

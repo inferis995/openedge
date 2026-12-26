@@ -2,11 +2,15 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Boxes, FileSpreadsheet, Network, Plus, RefreshCw, Download } from '@/components/icons';
-import { otApi, type AssetFilter } from '@/api/otAssets';
+import { ChevronDown, Network, Plus } from '@/components/icons';
+import { otApi, type AssetFilter, type OtAsset } from '@/api/otAssets';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DataTablePagination } from '@/components/ui/data-table';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Field } from '@/components/ui/field';
+import { FilterChip, SearchInput, Toolbar } from '@/components/ui/filters';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QueryState } from '@/components/ui/page-state';
 import { PageHeader } from '@/components/ui/page-header';
@@ -17,10 +21,15 @@ import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import { OrgPicker } from '@/components/assessment/common';
 import { ExposureBadge, KevBadge, ReportButton, SourceBadges } from '@/components/ot/common';
 import { CsvImportDialog, ZeekImportDialog } from '@/components/ot/ImportDialogs';
+import { usePagination } from '@/hooks/useDataTable';
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { fmtWhen } from '@/lib/mesFormat';
 import { download, ROLES } from '@/lib/otAssets';
 import { NativeSelect } from '@/components/ui/native-select';
+import { cn } from '@/lib/utils';
+
+const none = <span className="text-muted-foreground">–</span>;
 
 function NewAsset({ org, onClose }: { org: number; onClose: (id?: number) => void }) {
     const { t } = useTranslation();
@@ -39,20 +48,21 @@ function NewAsset({ org, onClose }: { org: number; onClose: (id?: number) => voi
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="max-w-lg">
                 <DialogHeader><DialogTitle>{t('ota.new')}</DialogTitle><DialogDescription>{t('ota.new_help')}</DialogDescription></DialogHeader>
-                <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-                    <div className="grid gap-1"><Label htmlFor="ota-n">{t('ota.field.name')}</Label><Input id="ota-n" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="grid gap-1"><Label htmlFor="ota-ip">{t('ota.field.ip')}</Label><Input id="ota-ip" value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.10.11" /></div>
-                        <div className="grid gap-1"><Label htmlFor="ota-r">{t('ota.field.role')}</Label>
-                            <NativeSelect id="ota-r" value={role} onChange={(e) => setRole(e.target.value)}>
+                <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
+                    <Field label={t('ota.field.name')} htmlFor="ota-n"><Input id="ota-n" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></Field>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label={t('ota.field.role')} htmlFor="ota-r">
+                            <NativeSelect id="ota-r" className="w-full" value={role} onChange={(e) => setRole(e.target.value)}>
                                 {ROLES.map((r) => <option key={r} value={r}>{t(`ota.role.${r}`)}</option>)}
-                            </NativeSelect></div>
-                        <div className="grid gap-1"><Label htmlFor="ota-v">{t('ota.field.vendor')}</Label><Input id="ota-v" value={vendor} onChange={(e) => setVendor(e.target.value)} /></div>
-                        <div className="grid gap-1"><Label htmlFor="ota-m">{t('ota.field.model')}</Label><Input id="ota-m" value={model} onChange={(e) => setModel(e.target.value)} /></div>
+                            </NativeSelect>
+                        </Field>
+                        <Field label={t('ota.field.ip')} htmlFor="ota-ip" optional><Input id="ota-ip" value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.10.11" /></Field>
+                        <Field label={t('ota.field.vendor')} htmlFor="ota-v" optional><Input id="ota-v" value={vendor} onChange={(e) => setVendor(e.target.value)} /></Field>
+                        <Field label={t('ota.field.model')} htmlFor="ota-m" optional><Input id="ota-m" value={model} onChange={(e) => setModel(e.target.value)} /></Field>
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onClose()}>{t('common.cancel')}</Button>
-                        <Button type="submit" disabled={!name.trim() || save.isPending}>{t('common.create')}</Button>
+                        <Button type="submit" disabled={!name.trim() || save.isPending}>{t('ota.create')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
@@ -80,95 +90,121 @@ export default function OtAssetsPage() {
         onSuccess: (s) => { void qc.invalidateQueries({ queryKey: ['ota'] }); showApiSuccess(t('ota.synced', { created: s.created, updated: s.updated })); },
         onError: (e) => showApiError(e, t('ota.sync_failed')),
     });
-    if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
     const rows = list.data?.assets ?? [];
+    const pager = usePagination(rows, 50);
+    if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
     const lang = i18n.language;
-    const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) : '—');
-    const set = (patch: Partial<AssetFilter>) => setF((x) => ({ ...x, ...patch }));
+    const set = (patch: Partial<AssetFilter>) => { setF((x) => ({ ...x, ...patch })); pager.setPage(0); };
+    const filtered = !!(f.q || f.role || f.zone_id || f.no_zone || f.lifecycle || f.vulnerable || f.pending);
+    const blank = list.data?.assets.length === 0 && !filtered;
+    // Not known yet is not zero.
+    const count = (is: (a: OtAsset) => boolean) => (list.data ? rows.filter(is).length.toLocaleString(lang) : none);
+    const kev = rows.filter((a) => a.kev).length;
+    const exportCsv = () => void otApi.exportCsv(org, lang.startsWith('en') ? 'en' : 'it').then((b) => download(b, 'ot-assets.csv')).catch((e) => showApiError(e, t('ota.report_failed')));
     return (
-        <div className="space-y-4">
-            <PageHeader title={t('ota.title')} icon={Boxes} description={t('ota.help')} secondaryActions={<>
+        <div className="space-y-6">
+            <PageHeader title={t('ota.title')} description={t('ota.help')} secondaryActions={<>
                 <OrgPicker />
-                <ReportButton org={org} />
-                <Button variant="outline" size="sm" onClick={() => void otApi.exportCsv(org, lang.startsWith('en') ? 'en' : 'it').then((b) => download(b, 'ot-assets.csv'))}>
-                    <Download className="size-4" aria-hidden />CSV</Button>
-                {writer && <>
-                    <Button variant="outline" size="sm" onClick={() => sync.mutate()} disabled={sync.isPending}>
-                        <RefreshCw className="size-4" aria-hidden />{t('ota.sync')}</Button>
-                    <Button variant="outline" size="sm" onClick={() => setDialog('csv')}><FileSpreadsheet className="size-4" aria-hidden />{t('ota.import_csv')}</Button>
-                    <Button variant="outline" size="sm" onClick={() => setDialog('zeek')}><Network className="size-4" aria-hidden />{t('ota.import_zeek')}</Button>
-                </>}
-            </>} actions={writer ? <Button size="sm" onClick={() => setDialog('new')}><Plus className="size-4" aria-hidden />{t('ota.new')}</Button> : undefined} />
-            <KpiGrid>
-                <KpiTile label={t('ota.kpi.assets')} value={String(list.data?.total ?? 0)} />
-                <KpiTile label={t('ota.kpi.vulnerable')} value={String(rows.filter((a) => a.vulnerabilities + a.suggested_vulnerabilities > 0).length)}
-                    tone={rows.some((a) => a.kev) ? 'critical' : undefined} help={t('ota.kpi.vulnerable_help')} />
-                <KpiTile label={t('ota.kpi.no_zone')} value={String(rows.filter((a) => !a.zone_id && a.lifecycle !== 'decommissioned').length)} help={t('ota.kpi.no_zone_help')} />
-                <KpiTile label={t('ota.kpi.pending')} value={String(rows.filter((a) => Object.keys(a.pending).length > 0).length)} help={t('ota.kpi.pending_help')} />
-            </KpiGrid>
-            <div className="flex flex-wrap items-end gap-2">
-                <Input className="w-64" placeholder={t('ota.search')} aria-label={t('ota.search')} value={f.q ?? ''} onChange={(e) => set({ q: e.target.value })} />
-                <NativeSelect aria-label={t('ota.field.role')} value={f.role ?? ''} onChange={(e) => set({ role: e.target.value })}>
-                    <option value="">{t('ota.all_roles')}</option>
-                    {ROLES.map((r) => <option key={r} value={r}>{t(`ota.role.${r}`)}</option>)}
-                </NativeSelect>
-                <NativeSelect aria-label={t('ota.field.zone')} 
-                    value={f.no_zone ? 'none' : String(f.zone_id ?? '')} onChange={(e) => set(e.target.value === 'none' ? { no_zone: true, zone_id: undefined } : { no_zone: false, zone_id: Number(e.target.value) || undefined })}>
-                    <option value="">{t('ota.all_zones')}</option>
-                    <option value="none">{t('ota.no_zone')}</option>
-                    {(zones.data?.zones ?? []).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-                </NativeSelect>
-                <NativeSelect aria-label={t('ota.field.lifecycle')} value={f.lifecycle ?? ''} onChange={(e) => set({ lifecycle: e.target.value })}>
-                    <option value="">{t('ota.all_lifecycles')}</option>
-                    {['in_service', 'spare', 'decommissioned'].map((l) => <option key={l} value={l}>{t(`ota.lifecycle.${l}`)}</option>)}
-                </NativeSelect>
-                <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={!!f.vulnerable} onChange={(e) => set({ vulnerable: e.target.checked })} />{t('ota.only_vulnerable')}</label>
-                <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={!!f.pending} onChange={(e) => set({ pending: e.target.checked })} />{t('ota.only_pending')}</label>
-            </div>
-            <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
-                {rows.length === 0 ? (
-                    <EmptyState icon={Boxes} title={t('ota.empty')} description={t('ota.empty_help')}
-                        action={writer ? <Button size="sm" onClick={() => sync.mutate()}><RefreshCw className="size-4" aria-hidden />{t('ota.sync')}</Button> : undefined} />
-                ) : (
-                    <div className="overflow-x-auto rounded-md border">
-                        <Table>
-                            <TableHeader><TableRow>
-                                <TableHead>{t('ota.field.name')}</TableHead><TableHead>{t('ota.field.role')}</TableHead>
-                                <TableHead>{t('ota.vendor_model')}</TableHead><TableHead className="hidden lg:table-cell">{t('ota.field.firmware_version')}</TableHead>
-                                <TableHead>{t('ota.address')}</TableHead><TableHead>{t('ota.field.zone')}</TableHead>
-                                <TableHead className="text-right">{t('ota.field.criticality')}</TableHead><TableHead>{t('ota.vulns')}</TableHead>
-                                <TableHead className="hidden xl:table-cell">{t('ota.sources')}</TableHead><TableHead className="hidden xl:table-cell">{t('ota.last_seen')}</TableHead>
-                            </TableRow></TableHeader>
-                            <TableBody>{rows.map((a) => (
-                                <TableRow key={a.id} className="cursor-pointer" onClick={() => navigate(`/ot/assets/${a.id}`)}>
-                                    <TableCell className="min-w-44">
-                                        <Link to={`/ot/assets/${a.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{a.name}</Link>
-                                        {a.lifecycle !== 'in_service' && <span className="ml-2 text-xs text-muted-foreground">{t(`ota.lifecycle.${a.lifecycle}`)}</span>}
-                                        {Object.keys(a.pending).length > 0 && <AlertTriangle className="ml-1 inline size-4 text-amber-600" aria-label={t('ota.has_pending')} />}
-                                    </TableCell>
-                                    <TableCell className="text-sm">{t(`ota.role.${a.role}`, { defaultValue: a.role })}</TableCell>
-                                    <TableCell className="text-sm">{[a.vendor, a.model].filter(Boolean).join(' · ') || '—'}</TableCell>
-                                    <TableCell className="hidden text-sm lg:table-cell">{a.firmware_version || '—'}</TableCell>
-                                    <TableCell className="font-mono text-xs">{a.ip || '—'}{a.mac && <div className="text-muted-foreground">{a.mac}</div>}</TableCell>
-                                    <TableCell className="text-sm">{a.zone_name || <span className="text-muted-foreground">—</span>}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{a.criticality}</TableCell>
-                                    <TableCell>
-                                        <div className="flex flex-wrap items-center gap-1">
-                                            {a.vulnerabilities + a.suggested_vulnerabilities > 0
-                                                ? <StatusBadge tone={a.vulnerabilities > 0 ? 'critical' : 'warning'}>{a.vulnerabilities + a.suggested_vulnerabilities}</StatusBadge>
-                                                : <span className="text-xs text-muted-foreground">—</span>}
-                                            {a.kev && <KevBadge />}
-                                            <ExposureBadge value={a.exposure} />
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="hidden xl:table-cell"><SourceBadges sources={a.sources} /></TableCell>
-                                    <TableCell className="hidden text-xs xl:table-cell">{fmtDate(a.last_seen)}</TableCell>
-                                </TableRow>
-                            ))}</TableBody>
-                        </Table>
-                    </div>
+                <ReportButton org={org} extra={[{ label: t('ota.export_csv'), onSelect: exportCsv }]} />
+                {writer && (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild><Button variant="outline" disabled={sync.isPending}>{t('ota.import_menu')}<ChevronDown className="size-4" aria-hidden /></Button></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => sync.mutate()}>{t('ota.sync')}</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setDialog('csv')}>{t('ota.import_csv')}</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setDialog('zeek')}>{t('ota.import_zeek')}</DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 )}
-            </QueryState>
+            </>} actions={writer ? <Button variant={blank ? 'outline' : 'default'} onClick={() => setDialog('new')}><Plus className="size-4" aria-hidden />{t('ota.new')}</Button> : undefined} />
+            <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
+                <KpiTile label={t('ota.kpi.assets')} value={list.data ? list.data.total.toLocaleString(lang) : none} />
+                <KpiTile label={t('ota.kpi.vulnerable')} value={count((a) => a.vulnerabilities + a.suggested_vulnerabilities > 0)} help={t('ota.kpi.vulnerable_help')}
+                    period={kev > 0 ? <span className="font-medium text-status-critical">{t('ota.kpi.kev', { count: kev })}</span> : undefined} />
+                <KpiTile label={t('ota.kpi.no_zone')} value={count((a) => !a.zone_id && a.lifecycle !== 'decommissioned')} help={t('ota.kpi.no_zone_help')} />
+                <KpiTile label={t('ota.kpi.pending')} value={count((a) => Object.keys(a.pending).length > 0)} help={t('ota.kpi.pending_help')} />
+            </KpiGrid>
+            <div className="space-y-4">
+                {!blank && <Toolbar>
+                    <SearchInput placeholder={t('ota.search')} value={f.q ?? ''} onValueChange={(q) => set({ q })} className="sm:w-72" />
+                    <NativeSelect aria-label={t('ota.field.role')} className="max-sm:flex-1" value={f.role ?? ''} onChange={(e) => set({ role: e.target.value })}>
+                        <option value="">{t('ota.all_roles')}</option>
+                        {ROLES.map((r) => <option key={r} value={r}>{t(`ota.role.${r}`)}</option>)}
+                    </NativeSelect>
+                    <NativeSelect aria-label={t('ota.field.zone')} className="max-sm:flex-1"
+                        value={f.no_zone ? 'none' : String(f.zone_id ?? '')} onChange={(e) => set(e.target.value === 'none' ? { no_zone: true, zone_id: undefined } : { no_zone: false, zone_id: Number(e.target.value) || undefined })}>
+                        <option value="">{t('ota.all_zones')}</option>
+                        <option value="none">{t('ota.no_zone')}</option>
+                        {(zones.data?.zones ?? []).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                    </NativeSelect>
+                    <NativeSelect aria-label={t('ota.field.lifecycle')} className="max-sm:flex-1" value={f.lifecycle ?? ''} onChange={(e) => set({ lifecycle: e.target.value })}>
+                        <option value="">{t('ota.all_lifecycles')}</option>
+                        {['in_service', 'spare', 'decommissioned'].map((l) => <option key={l} value={l}>{t(`ota.lifecycle.${l}`)}</option>)}
+                    </NativeSelect>
+                    <FilterChip pressed={!!f.vulnerable} onPressedChange={(vulnerable) => set({ vulnerable })}>{t('ota.only_vulnerable')}</FilterChip>
+                    <FilterChip pressed={!!f.pending} onPressedChange={(pending) => set({ pending })}>{t('ota.only_pending')}</FilterChip>
+                </Toolbar>}
+                <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
+                    {rows.length === 0 ? (
+                        <div className="rounded-lg border bg-card">
+                            {filtered
+                                ? <EmptyState icon={Network} title={t('empty.no_match')} action={<Button variant="outline" onClick={() => setF({ lifecycle: '' })}>{t('tagsPage.clear_filters')}</Button>} />
+                                : <EmptyState icon={Network} title={t('ota.empty')} description={t('ota.empty_help')} action={writer ? (
+                                    <div className="flex flex-wrap justify-center gap-2">
+                                        <Button onClick={() => sync.mutate()} disabled={sync.isPending}>{t('ota.start_sync')}</Button>
+                                        <Button variant="outline" onClick={() => setDialog('csv')}>{t('ota.start_file')}</Button>
+                                    </div>
+                                ) : undefined} />}
+                        </div>
+                    ) : (
+                        <div className="overflow-hidden rounded-lg border bg-card">
+                            <Table>
+                                <TableHeader><TableRow>
+                                    <TableHead>{t('ota.field.name')}</TableHead><TableHead>{t('ota.vendor_model')}</TableHead>
+                                    <TableHead>{t('ota.address')}</TableHead><TableHead className="hidden lg:table-cell">{t('ota.field.zone')}</TableHead>
+                                    <TableHead className="hidden lg:table-cell">{t('ota.field.criticality')}</TableHead><TableHead className="text-right">{t('ota.vulns')}</TableHead><TableHead>{t('ota.exposure')}</TableHead>
+                                    <TableHead className="hidden 2xl:table-cell">{t('ota.sources')}</TableHead><TableHead className="hidden xl:table-cell">{t('ota.last_seen')}</TableHead>
+                                </TableRow></TableHeader>
+                                <TableBody>{pager.visible.map((a) => {
+                                    const vulns = a.vulnerabilities + a.suggested_vulnerabilities;
+                                    return (
+                                        <TableRow key={a.id} className="cursor-pointer" onClick={() => navigate(`/ot/assets/${a.id}`)}>
+                                            <TableCell>
+                                                <div className="min-w-0">
+                                                    <Link to={`/ot/assets/${a.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{a.name}</Link>
+                                                    <span className="block text-xs text-muted-foreground">{t(`ota.role.${a.role}`, { defaultValue: a.role })}<span className="lg:hidden">{a.zone_name && `, ${a.zone_name}`}</span></span>
+                                                    {(a.lifecycle !== 'in_service' || Object.keys(a.pending).length > 0) && (
+                                                        <span className="mt-1 flex flex-wrap gap-1">
+                                                            {a.lifecycle !== 'in_service' && <Badge variant="muted">{t(`ota.lifecycle.${a.lifecycle}`)}</Badge>}
+                                                            {Object.keys(a.pending).length > 0 && <StatusBadge tone="info"><span title={t('ota.has_pending')}>{t('ota.pending_short')}</span></StatusBadge>}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className={cn(!a.vendor && !a.model && 'max-sm:hidden!')}>
+                                                <div>{[a.vendor, a.model].filter(Boolean).join(' ') || none}
+                                                    {a.firmware_version && <span className="block text-xs text-muted-foreground">{t('ota.firmware', { version: a.firmware_version })}</span>}</div>
+                                            </TableCell>
+                                            <TableCell><div className="font-mono text-xs">{a.ip || none}{a.mac && <span className="block text-muted-foreground sm:max-lg:hidden">{a.mac}</span>}</div></TableCell>
+                                            <TableCell className="hidden max-sm:hidden! lg:table-cell">{a.zone_name || none}</TableCell>
+                                            <TableCell className="hidden max-sm:hidden! lg:table-cell"><span className="inline-block first-letter:uppercase">{t(`ota.crit.${a.criticality}`, { defaultValue: String(a.criticality) })}</span></TableCell>
+                                            <TableCell className={cn('text-right', !vulns && 'max-sm:hidden!')}>
+                                                <span className="inline-flex items-center gap-2" title={vulns > 0 ? t('ota.vulns_split', { confirmed: a.vulnerabilities, suggested: a.suggested_vulnerabilities }) : undefined}>
+                                                    {a.kev && <KevBadge />}{vulns || none}
+                                                </span>
+                                            </TableCell>
+                                            <TableCell className={cn(!a.exposure && 'max-sm:hidden!')}><ExposureBadge value={a.exposure} /></TableCell>
+                                            <TableCell className="hidden max-sm:hidden! 2xl:table-cell"><SourceBadges sources={a.sources} /></TableCell>
+                                            <TableCell className="hidden whitespace-nowrap xl:table-cell">{a.last_seen ? fmtWhen(a.last_seen) : none}</TableCell>
+                                        </TableRow>
+                                    );
+                                })}</TableBody>
+                            </Table>
+                        </div>
+                    )}
+                </QueryState>
+                <DataTablePagination {...pager} />
+            </div>
             {dialog === 'new' && <NewAsset org={org} onClose={(id) => { setDialog(''); if (id) navigate(`/ot/assets/${id}`); }} />}
             {dialog === 'csv' && <CsvImportDialog org={org} onClose={() => setDialog('')} />}
             {dialog === 'zeek' && <ZeekImportDialog org={org} onClose={() => setDialog('')} />}

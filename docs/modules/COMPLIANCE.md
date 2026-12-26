@@ -511,7 +511,9 @@ prevista. Legge un tag, o viene letto a mano.
   allora la pagina HACCP e `GET /api/haccp/status` la elencano come "azione
   correttiva richiesta".
 - **Verifica**: revisioni delle registrazioni, tarature dei termometri,
-  osservazioni, con il loro esito.
+  osservazioni, con il loro esito. Si registrano in **HACCP → Registrazioni**
+  («Registra una verifica») o con `openedge compliance haccp check`; una non
+  superata chiede nella pagina che cosa non andava.
 - **Letture manuali** per i punti senza sensore: **HACCP → Lettura
   manuale** (`/haccp/reading`), un modulo pensato per il telefono (l'app
   installata): prima i punti da leggere, un solo campo grande, il limite a
@@ -526,7 +528,7 @@ prevista. Legge un tag, o viene letto a mano.
 di monitoraggio con il loro esito, deviazioni con le loro azioni correttive
 scritte per intero con destinazione del prodotto, esecutore e firma
 elettronica, verifiche, e le lacune di monitoraggio del periodo. Il modello
-fornito `haccp-daily-log` (Report → Report programmati) lo trasforma in un
+fornito `haccp-daily-log` (Report → Modelli) lo trasforma in un
 PDF giornaliero, pianificato e inviato via email come qualsiasi report. Il
 registro di un giorno può essere approvato con una firma
 (`record.approve` su `haccp_log`, id del record `YYYY-MM-DD`).
@@ -664,6 +666,8 @@ openedge compliance haccp ccp-save -f ccp.json
 openedge compliance haccp deviations --status open
 openedge compliance haccp records --ccp 2
 openedge compliance haccp reading 2 3.5 --note "sonda"
+openedge compliance haccp checks
+openedge compliance haccp check 2 --kind calibration --result ok
 ```
 
 Nulla nella CLI firma. Strumenti MCP, tutti in sola lettura:

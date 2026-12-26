@@ -946,11 +946,11 @@ func (h *AssessmentHandler) generate(c *gin.Context, org int, x *assessment.Asse
 	}
 	def, _ := assessment.TemplateFor(key, x, lang)
 	if key == assessment.TemplateExecutive {
-		def.Title = map[string]string{"it": "Assessment di sicurezza OT — sintesi per la direzione", "en": "OT security assessment — executive summary"}[lang]
+		def.Title = map[string]string{"it": "Assessment di sicurezza OT, sintesi per la direzione", "en": "OT security assessment, executive summary"}[lang]
 	} else {
-		def.Title = map[string]string{"it": "Assessment di sicurezza OT — rapporto tecnico", "en": "OT security assessment — technical report"}[lang]
+		def.Title = map[string]string{"it": "Assessment di sicurezza OT, rapporto tecnico", "en": "OT security assessment, technical report"}[lang]
 	}
-	def.Header.Subtitle = x.Number + " · " + x.Title
+	def.Header.Subtitle = x.Number + ", " + x.Title
 	svc := h.svc()
 	loc, err := svc.Zone(ctx, org, "", def)
 	if err != nil {
@@ -1063,7 +1063,7 @@ func (h *AssessmentHandler) ArchiveReport(c *gin.Context) {
 		return
 	}
 	svc := h.svc()
-	aid, err := svc.ArchiveRecord(ctx, org, g.Doc.Title+" · "+x.Number, g.Doc.From, g.Doc.To, g, a.Username)
+	aid, err := svc.ArchiveRecord(ctx, org, g.Doc.Title+", "+x.Number, g.Doc.From, g.Doc.To, g, a.Username)
 	if err != nil {
 		h.fail(c, err)
 		return

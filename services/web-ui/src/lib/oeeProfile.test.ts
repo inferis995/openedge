@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OEEProfile } from '@/api/dashboard';
-import { isBlocking, likelyTags, newProfile, profileForm, profileProblems, profileRequest, tagsFor } from './oeeProfile';
+import { isBlocking, likelyTags, newProfile, profileForm, profileProblems, profileRequest, recomputeSteps, switched, tagsFor } from './oeeProfile';
 
 const line: OEEProfile = {
     id: 4, org_id: 2, name: 'Linea 1', area_id: 7, gateway_id: 9, run_time_tag_id: 11, produced_tag_id: 12, good_tag_id: undefined,
@@ -30,6 +30,21 @@ describe('the form of a line', () => {
         expect(profileProblems({ ...f, run_from: 'x' }, 'it')).toEqual({ run: 'run_invalid' });
         expect(profileProblems({ ...f, run_from: '5', run_to: '4' }, 'it')).toEqual({ run: 'run_order' });
         expect(profileProblems({ ...f, run_from: '5' }, 'it')).toEqual({});
+    });
+});
+
+describe('a line turned on or off', () => {
+    it('keeps all the rest, null where there is nothing', () => {
+        expect(switched(line)).toEqual({ ...profileRequest(profileForm(line, 'it'), line, 'it'), enabled: false });
+        expect(switched({ ...line, enabled: false, run_from: undefined, area_id: undefined })).toMatchObject({ enabled: true, run_from: null, area_id: null, availability_mode: 'alarms' });
+    });
+});
+
+describe('the days to work out again', () => {
+    it('goes no further than 30 days at a time, without a gap, up to now', () => {
+        expect(recomputeSteps(90)).toEqual([{ from: 'today-89d', to: 'today-59d' }, { from: 'today-59d', to: 'today-29d' }, { from: 'today-29d', to: undefined }]);
+        expect(recomputeSteps(31)).toEqual([{ from: 'today-30d', to: undefined }]);
+        expect(recomputeSteps(1)).toEqual([{ from: 'today-0d', to: undefined }]);
     });
 });
 

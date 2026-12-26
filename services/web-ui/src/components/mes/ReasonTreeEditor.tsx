@@ -1,12 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, MoveVertical, Pencil, Plus, Trash2 } from '@/components/icons';
+import { GripVertical } from '@/components/icons';
 import type { Reason } from '@/api/mes';
-import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/ui/status-badge';
-import {
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { RowActions } from '@/components/table/RowActions';
 import { flattenTree, reasonTree } from '@/lib/mes';
 import { moveReason, nudgeReason, type DropPosition } from '@/lib/reasonTree';
 import { cn } from '@/lib/utils';
@@ -14,7 +10,7 @@ import { cn } from '@/lib/utils';
 /**
  * The stop reasons as a tree to rearrange: drag a reason onto another to
  * put it inside, or onto its top or bottom edge to put it before or after.
- * The "Sposta" menu does the same without a mouse (tablet, keyboard).
+ * The menu of the row does the same without a mouse (tablet, keyboard).
  */
 export default function ReasonTreeEditor({ reasons, canEdit, busy, onMove, onEdit, onDelete, onAddChild }: {
     reasons: Reason[];
@@ -52,7 +48,7 @@ export default function ReasonTreeEditor({ reasons, canEdit, busy, onMove, onEdi
     };
 
     return (
-        <ul role="tree" aria-label={t('mes.downtime.tab_reasons')} aria-busy={busy} className="divide-y rounded-md border bg-card" data-testid="reason-tree">
+        <ul role="tree" aria-label={t('mes.downtime.tab_reasons')} aria-busy={busy} className="divide-y overflow-hidden rounded-lg border bg-card" data-testid="reason-tree">
             {rows.map((r) => {
                 const isOver = over?.id === r.id && dragId !== null && dragId !== r.id;
                 return (
@@ -64,42 +60,32 @@ export default function ReasonTreeEditor({ reasons, canEdit, busy, onMove, onEdi
                         onDragOver={(e) => { if (dragId === null) return; e.preventDefault(); setOver({ id: r.id, pos: position(e) }); }}
                         onDragLeave={() => setOver((o) => (o?.id === r.id ? null : o))}
                         onDrop={(e) => { e.preventDefault(); drop(r.id, position(e), dragId ?? (Number(e.dataTransfer.getData('text/plain')) || null)); }}
-                        className={cn('relative flex min-h-12 items-center gap-2 py-1.5 pr-2', !r.active && 'opacity-60', dragId === r.id && 'opacity-40',
+                        className={cn('relative flex min-h-12 items-center gap-2 py-1.5 pr-2 text-sm hover:bg-accent', dragId === r.id && 'opacity-40',
                             isOver && over?.pos === 'inside' && 'bg-primary/10 ring-2 ring-inset ring-primary')}
-                        style={{ paddingLeft: 8 + r.depth * 24 }}>
+                        style={{ paddingLeft: 12 + r.depth * 24 }}>
                         {isOver && over?.pos === 'before' && <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-primary" />}
                         {isOver && over?.pos === 'after' && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-primary" />}
                         {canEdit && <GripVertical className="size-4 shrink-0 cursor-grab text-muted-foreground" aria-hidden />}
-                        <span className="size-3 shrink-0 rounded-sm border" style={{ background: r.color || 'transparent' }} aria-hidden />
-                        <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className={cn('truncate', r.children.length ? 'font-semibold' : 'font-medium')}>{r.name}</span>
+                        {r.color && <span className="size-3 shrink-0 rounded-[2px]" style={{ background: r.color }} aria-hidden />}
+                        <div className={cn('min-w-0 flex-1', !r.active && 'text-muted-foreground')}>
+                            <span className="flex flex-wrap items-baseline gap-x-2">
+                                <span className={r.children.length ? 'font-semibold' : 'font-medium'}>{r.name}</span>
                                 <span className="font-mono text-xs text-muted-foreground">{r.code}</span>
-                                {!r.active && <StatusBadge tone="neutral" dot={false}>{t('vx.reasons.inactive')}</StatusBadge>}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                                {r.children.length ? t('vx.reasons.group', { count: r.children.length }) : t('vx.reasons.leaf')}
-                                {r.oee_loss && <> · {t(`mes.loss.${r.oee_loss}`)}</>}
-                            </div>
+                                {!r.active && <span className="text-xs">({t('vx.reasons.inactive')})</span>}
+                            </span>
                         </div>
-                        <StatusBadge tone={r.category === 'planned' ? 'info' : 'warning'}>{t(`mes.category.${r.category}`)}</StatusBadge>
+                        <span className="w-60 shrink-0 truncate text-muted-foreground max-md:hidden">{r.oee_loss && t(`mes.loss.${r.oee_loss}`)}</span>
+                        <span className="w-28 shrink-0 text-muted-foreground max-sm:hidden">{t(`mes.category.${r.category}`)}</span>
                         {canEdit && (
-                            <div className="flex shrink-0 items-center">
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button size="icon" variant="ghost" aria-label={t('vx.reasons.move', { name: r.name })} disabled={busy}><MoveVertical size={16} /></Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'up')}><ArrowUp size={16} /> {t('vx.reasons.up')}</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'down')}><ArrowDown size={16} /> {t('vx.reasons.down')}</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'indent')}><ArrowRight size={16} /> {t('vx.reasons.indent')}</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => nudge(r.id, 'outdent')} disabled={r.depth === 0}><ArrowLeft size={16} /> {t('vx.reasons.outdent')}</DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                                <Button size="icon" variant="ghost" onClick={() => onAddChild(r)} aria-label={t('vx.reasons.add_child', { name: r.name })}><Plus size={16} /></Button>
-                                <Button size="icon" variant="ghost" onClick={() => onEdit(r)} aria-label={t('common.edit')}><Pencil size={16} /></Button>
-                                <Button size="icon" variant="ghost" onClick={() => onDelete(r)} aria-label={t('common.delete')}><Trash2 size={16} /></Button>
-                            </div>
+                            <RowActions label={r.name} actions={[
+                                { id: 'edit', label: t('common.edit'), onSelect: () => onEdit(r) },
+                                { id: 'child', label: t('vx.reasons.add_child'), onSelect: () => onAddChild(r) },
+                                { id: 'up', label: t('vx.reasons.up'), disabled: busy, separatorBefore: true, onSelect: () => nudge(r.id, 'up') },
+                                { id: 'down', label: t('vx.reasons.down'), disabled: busy, onSelect: () => nudge(r.id, 'down') },
+                                { id: 'indent', label: t('vx.reasons.indent'), disabled: busy, onSelect: () => nudge(r.id, 'indent') },
+                                { id: 'outdent', label: t('vx.reasons.outdent'), disabled: busy || r.depth === 0, onSelect: () => nudge(r.id, 'outdent') },
+                                { id: 'delete', label: t('common.delete'), destructive: true, separatorBefore: true, onSelect: () => onDelete(r) },
+                            ]} />
                         )}
                     </li>
                 );

@@ -1,5 +1,4 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertTriangle } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import i18n from '@/i18n';
 
@@ -11,6 +10,11 @@ interface State {
     hasError: boolean;
     error?: Error;
 }
+
+/** What the browser said, for whoever is asked for help. */
+const ErrorText = ({ error }: { error?: Error }) => (error?.message
+    ? <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted px-3 py-2 text-xs">{error.message}</pre>
+    : null);
 
 export class ErrorBoundary extends Component<Props, State> {
     state: State = { hasError: false };
@@ -26,25 +30,22 @@ export class ErrorBoundary extends Component<Props, State> {
     render() {
         if (this.state.hasError) {
             return (
-                <div className="flex h-screen w-full flex-col items-center justify-center gap-4 bg-background text-foreground">
-                    <AlertTriangle className="h-12 w-12 text-destructive" />
-                    <h1 className="text-xl font-semibold">{i18n.t('errorBoundary.title')}</h1>
-                    <p className="text-sm text-muted-foreground max-w-sm text-center">
-                        {i18n.t('errorBoundary.desc')}
-                    </p>
-                    {this.state.error && (
-                        <pre className="text-xs bg-muted rounded p-3 max-w-lg overflow-auto text-muted-foreground">
-                            {this.state.error.message}
-                        </pre>
-                    )}
-                    <div className="flex gap-2">
-                        <Button onClick={() => window.location.reload()}>{i18n.t('errorBoundary.reload')}</Button>
-                        <Button variant="outline" onClick={() => this.setState({ hasError: false })}>{i18n.t('common.retry')}</Button>
+                <main className="flex min-h-dvh w-full bg-background p-6 text-foreground">
+                    <div className="m-auto w-full max-w-lg space-y-5">
+                        <div className="space-y-2">
+                            <h1 className="text-2xl font-semibold">{i18n.t('errorBoundary.title')}</h1>
+                            <p className="text-sm text-muted-foreground">{i18n.t('errorBoundary.desc')}</p>
+                        </div>
+                        <ErrorText error={this.state.error} />
+                        <div className="flex flex-wrap gap-2">
+                            <Button onClick={() => window.location.reload()}>{i18n.t('errorBoundary.reload')}</Button>
+                            <Button variant="outline" onClick={() => this.setState({ hasError: false })}>{i18n.t('common.retry')}</Button>
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                            {i18n.t('errorBoundary.support')} <a href="mailto:support@openedge.io" className="text-primary underline underline-offset-4">support@openedge.io</a>
+                        </p>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-2">
-                        {i18n.t('errorBoundary.support')} <a href="mailto:support@openedge.io" className="underline">support@openedge.io</a>
-                    </p>
-                </div>
+                </main>
             );
         }
         return this.props.children;
@@ -94,20 +95,19 @@ export class PageErrorBoundary extends Component<PageProps, State> {
     render() {
         if (!this.state.hasError) return this.props.children;
         return (
-            <div role="alert" className="flex min-h-[50vh] w-full flex-col items-center justify-center gap-4 p-6 text-foreground">
-                <AlertTriangle className="h-10 w-10 text-destructive" aria-hidden />
-                <h1 className="text-lg font-semibold">{i18n.t('errorBoundary.pageTitle')}</h1>
-                <p className="max-w-md text-center text-sm text-muted-foreground">
-                    {i18n.t(this.props.retryEvery ? 'errorBoundary.pageAuto' : 'errorBoundary.pageDesc')}
-                </p>
-                {this.state.error?.message && (
-                    <pre className="max-w-lg overflow-auto rounded bg-muted p-3 text-xs text-muted-foreground">
-                        {this.state.error.message}
-                    </pre>
-                )}
-                <div className="flex gap-2">
-                    <Button onClick={this.retry}>{i18n.t('common.retry')}</Button>
-                    <Button variant="outline" onClick={() => window.location.reload()}>{i18n.t('errorBoundary.reload')}</Button>
+            <div role="alert" className="flex min-h-[50vh] w-full p-4 text-foreground sm:p-6">
+                <div className="m-auto w-full max-w-lg space-y-5">
+                    <div className="space-y-2">
+                        <h1 className="text-xl font-semibold">{i18n.t('errorBoundary.pageTitle')}</h1>
+                        <p className="text-sm text-muted-foreground">
+                            {i18n.t(this.props.retryEvery ? 'errorBoundary.pageAuto' : 'errorBoundary.pageDesc')}
+                        </p>
+                    </div>
+                    <ErrorText error={this.state.error} />
+                    <div className="flex flex-wrap gap-2">
+                        <Button onClick={this.retry}>{i18n.t('common.retry')}</Button>
+                        <Button variant="outline" onClick={() => window.location.reload()}>{i18n.t('errorBoundary.reload')}</Button>
+                    </div>
                 </div>
             </div>
         );

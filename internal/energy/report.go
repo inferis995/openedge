@@ -170,7 +170,7 @@ func tile(label string, v float64, dec int, unit, lang string) reports.TileValue
 // amountCell is a figure of an amount, a dash when nothing was measured.
 func amountCell(a *Amount, v float64, dec int, lang string) reports.Cell {
 	if a.Days == 0 {
-		return reports.Cell{Text: "—"}
+		return reports.Cell{Text: "–"}
 	}
 	return num(v, dec, lang)
 }
@@ -182,7 +182,7 @@ func partTile(label string, v float64, dec int, unit, lang string, c *Coverage) 
 	switch {
 	case c.Part == nil:
 	case c.KnownHours == 0:
-		t.Value, t.Num = "—", nil
+		t.Value, t.Num = "–", nil
 	case c.incomplete():
 		t.Note = reports.PartialText(*c.Part, lang)
 	}
@@ -203,7 +203,7 @@ const fewNotes = 5
 
 func (k *knownColumn) row(name string, c *Coverage) {
 	if c.Part == nil {
-		k.cells = append(k.cells, reports.Cell{Text: "—"})
+		k.cells = append(k.cells, reports.Cell{Text: "–"})
 		return
 	}
 	k.holes = k.holes || *c.Part < 0.999
@@ -277,7 +277,7 @@ func balanceBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Sec
 			if n.UnmeteredPct != nil {
 				row = append(row, num(*n.UnmeteredPct, 1, lang))
 			} else {
-				row = append(row, reports.Cell{Text: "—"})
+				row = append(row, reports.Cell{Text: "–"})
 			}
 		} else {
 			row = append(row, reports.Cell{Text: ""}, reports.Cell{Text: ""})
@@ -381,7 +381,7 @@ func co2Block(ctx context.Context, env *reports.SectionEnv, st *Store, p Section
 		r := &inv.Rows[i]
 		cell := func(v float64, dec int) reports.Cell {
 			if r.PeriodHours > 0 && r.KnownHours == 0 {
-				return reports.Cell{Text: "—"}
+				return reports.Cell{Text: "–"}
 			}
 			return num(v, dec, lang)
 		}
@@ -426,7 +426,7 @@ func yoyBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Section
 			continue
 		}
 		pa := prevBy[n.Meter.ID]
-		delta, pct := reports.Cell{Text: "—"}, reports.Cell{Text: "—"}
+		delta, pct := reports.Cell{Text: "–"}, reports.Cell{Text: "–"}
 		if n.Amount.Days > 0 && pa.Days > 0 {
 			d := n.Amount.Quantity - pa.Quantity
 			delta = num(d, 2, lang)
@@ -465,7 +465,7 @@ func peaksBlock(ctx context.Context, env *reports.SectionEnv, st *Store, p Secti
 	t := reports.Table{Columns: []string{env.Word("Contatore", "Meter"), env.Word("Quarto d'ora", "Quarter hour"),
 		env.Word("Potenza media kW", "Average kW"), env.Word("Soglia kW", "Threshold kW"), env.Word("Superata", "Exceeded")}}
 	for _, pk := range peaks {
-		th := reports.Cell{Text: "—"}
+		th := reports.Cell{Text: "–"}
 		if pk.ThresholdKW != nil {
 			th = num(*pk.ThresholdKW, 0, lang)
 		}

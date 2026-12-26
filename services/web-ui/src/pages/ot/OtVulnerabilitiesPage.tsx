@@ -2,26 +2,40 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { FileJson, RefreshCw, ShieldAlert, Trash2 } from '@/components/icons';
-import { otApi, type MatchStatus, type VulnMatch } from '@/api/otAssets';
+import { CheckCircle2, FileJson, Bug, Trash2 } from '@/components/icons';
+import { otApi, type Advisory, type VulnMatch } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FilterChip, Segmented, Toolbar } from '@/components/ui/filters';
+import { MoreActions } from '@/components/ui/more-actions';
 import { QueryState } from '@/components/ui/page-state';
 import { PageHeader } from '@/components/ui/page-header';
+import { PriorityMark } from '@/components/ui/priority-mark';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { NativeSelect } from '@/components/ui/native-select';
+import { ListDetail } from '@/components/buildings/common';
+import { RowActions } from '@/components/table/RowActions';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import { OrgPicker } from '@/components/assessment/common';
-import { ConfidenceBadge, ExposureBadge, KevBadge, ReportButton, SeverityBadge } from '@/components/ot/common';
+import { ExposureBadge, KevBadge, ReportButton } from '@/components/ot/common';
 import { AdvisoryImportDialog } from '@/components/ot/ImportDialogs';
+import { useVulnActions } from '@/components/ot/useVulnActions';
+import { VulnDetail, VulnStatus } from '@/components/ot/VulnDetail';
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
-import { exposureTone } from '@/lib/otAssets';
+import { fmtDay } from '@/lib/mesFormat';
+import { severityPriority } from '@/lib/status';
 import { cn } from '@/lib/utils';
-import { NativeSelect } from '@/components/ui/native-select';
 
 interface ZoneRow { id: number | null; name: string; sl: number | null; confirmed: number; suggested: number; kev: number; critical: number; maxExposure: number; assets: Set<number> }
+
+const OPEN = 'suggested,confirmed';
+const none = <span className="text-muted-foreground">–</span>;
+
+/** Exploited out there first, then the most exposed. */
+const worstFirst = (a: VulnMatch, b: VulnMatch) => Number(b.kev) - Number(a.kev) || b.exposure - a.exposure || (b.score ?? 0) - (a.score ?? 0);
 
 /**
  * The vulnerabilities of the inventory: CSAF advisories matched to the
@@ -32,28 +46,23 @@ export default function OtVulnerabilitiesPage() {
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const { org, writer } = useOtOrg();
-    const [status, setStatus] = useState('suggested,confirmed');
+    const [tab, setTab] = useState('matches');
+    const [status, setStatus] = useState(OPEN);
     const [zone, setZone] = useState<number | 'none' | ''>('');
     const [kev, setKev] = useState(false);
+    const [picked, setPicked] = useState<number | null>(null);
     const [importing, setImporting] = useState(false);
     const list = useQuery({ queryKey: ['ota', 'vulns', org, status, kev], queryFn: () => otApi.vulnerabilities(org as number, { status, kev }), enabled: !!org });
     const zones = useQuery({ queryKey: ['ota', 'zones', org], queryFn: () => otApi.zones(org as number), enabled: !!org, retry: false });
     const advs = useQuery({ queryKey: ['ota', 'advisories', org], queryFn: () => otApi.advisories(org as number), enabled: !!org });
     const refresh = () => void qc.invalidateQueries({ queryKey: ['ota'] });
-    const decide = useMutation({
-        mutationFn: ({ m, s }: { m: VulnMatch; s: MatchStatus }) => otApi.decide(org as number, m.id, s),
-        onSuccess: refresh, onError: (e) => showApiError(e, t('ota.vuln.decide_failed')),
-    });
-    const action = useMutation({
-        mutationFn: (m: VulnMatch) => otApi.action(org as number, m.id),
-        onSuccess: () => { refresh(); showApiSuccess(t('ota.vuln.action_made')); }, onError: (e) => showApiError(e, t('ota.vuln.action_failed')),
-    });
+    const actions = useVulnActions(org ?? 0);
     const rematch = useMutation({
         mutationFn: () => otApi.match(org as number),
         onSuccess: (r) => { refresh(); showApiSuccess(t('ota.vuln.rematched', { matches: r.matches, fresh: r.new, removed: r.removed })); },
         onError: (e) => showApiError(e, t('ota.vuln.decide_failed')),
     });
-    const rows = useMemo(() => (list.data ?? []).filter((m) => zone === '' || (zone === 'none' ? m.zone_id == null : m.zone_id === zone)), [list.data, zone]);
+    const rows = useMemo(() => (list.data ?? []).filter((m) => zone === '' || (zone === 'none' ? m.zone_id == null : m.zone_id === zone)).sort(worstFirst), [list.data, zone]);
     const byZone = useMemo(() => {
         const out = new Map<string, ZoneRow>();
         for (const z of zones.data ?? []) out.set(String(z.id), { id: z.id, name: z.name, sl: z.sl_target, confirmed: 0, suggested: 0, kev: 0, critical: 0, maxExposure: 0, assets: new Set() });
@@ -72,109 +81,139 @@ export default function OtVulnerabilitiesPage() {
     }, [list.data, zones.data, t]);
     if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
     const all = list.data ?? [];
+    // Not known yet is not zero.
+    const count = (is: (m: VulnMatch) => boolean) => (list.data ? all.filter(is).length : none);
     const lang = i18n.language;
+    const score = (v: number) => new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
+    // A match decided under the reader leaves the list: the panel goes back to the first.
+    const found = rows.find((m) => m.id === picked);
+    const shown = found ?? rows[0];
+    const advisories = advs.data?.advisories ?? [];
+    const filtered = status !== OPEN || zone !== '' || kev;
+    const importButton = (variant: 'default' | 'outline') => writer && <Button variant={variant} onClick={() => setImporting(true)}>{t('ota.adv.import')}</Button>;
+    const removeAdvisory = async (a: Advisory) => {
+        if (!(await confirmAction({ title: t('ota.adv.delete_q', { id: a.tracking_id }), destructive: true }))) return;
+        await otApi.removeAdvisory(org, a.id).catch((e) => showApiError(e, t('ota.adv.delete_failed')));
+        refresh();
+    };
     return (
-        <div className="space-y-4">
-            <PageHeader title={t('ota.vuln.title')} icon={ShieldAlert} description={t('ota.vuln.help')} secondaryActions={<>
+        <div className="space-y-6">
+            <PageHeader title={t('ota.vuln.title')} description={t('ota.vuln.help')} secondaryActions={<>
                 <OrgPicker />
                 <ReportButton org={org} />
-                {writer && <Button variant="outline" size="sm" onClick={() => rematch.mutate()} disabled={rematch.isPending}><RefreshCw className="size-4" aria-hidden />{t('ota.vuln.rematch')}</Button>}
-            </>} actions={writer ? <Button size="sm" onClick={() => setImporting(true)}><FileJson className="size-4" aria-hidden />{t('ota.adv.import')}</Button> : undefined} />
-            <KpiGrid>
-                <KpiTile label={t('ota.vuln.kpi_suggested')} value={String(all.filter((m) => m.status === 'suggested').length)} help={t('ota.vuln.kpi_suggested_help')} />
-                <KpiTile label={t('ota.vuln.kpi_confirmed')} value={String(all.filter((m) => m.status === 'confirmed').length)} />
-                <KpiTile label="KEV" value={String(all.filter((m) => m.kev).length)} tone={all.some((m) => m.kev) ? 'critical' : undefined} help={t('ota.kev_help')} />
-                <KpiTile label={t('ota.vuln.kpi_no_action')} value={String(all.filter((m) => m.status === 'confirmed' && !m.action_id).length)} help={t('ota.vuln.kpi_no_action_help')} />
+            </>} actions={<>
+                {importButton('default')}
+                {writer && <MoreActions actions={[{ id: 'rematch', label: t('ota.vuln.rematch'), disabled: rematch.isPending, onSelect: () => rematch.mutate() }]} />}
+            </>} />
+            <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
+                <KpiTile label={t('ota.vuln.kpi_kev')} value={count((m) => m.kev)} tone={all.some((m) => m.kev) ? 'critical' : undefined} help={t('ota.kev_help')} />
+                <KpiTile label={t('ota.vuln.kpi_suggested')} value={count((m) => m.status === 'suggested')} help={t('ota.vuln.kpi_suggested_help')} />
+                <KpiTile label={t('ota.vuln.kpi_confirmed')} value={count((m) => m.status === 'confirmed')} />
+                <KpiTile label={t('ota.vuln.kpi_no_action')} value={count((m) => m.status === 'confirmed' && !m.action_id)} help={t('ota.vuln.kpi_no_action_help')} />
             </KpiGrid>
-            <Tabs defaultValue="matches">
-                <TabsList><TabsTrigger value="matches">{t('ota.vuln.tab_matches')}</TabsTrigger><TabsTrigger value="zones">{t('ota.vuln.tab_zones')}</TabsTrigger>
-                    <TabsTrigger value="advisories">{t('ota.vuln.tab_advisories')}</TabsTrigger></TabsList>
-                <TabsContent value="matches" className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <NativeSelect aria-label={t('ota.vuln.status')} value={status} onChange={(e) => setStatus(e.target.value)}>
-                            <option value="suggested,confirmed">{t('ota.vuln.open')}</option>
-                            <option value="suggested">{t('ota.vuln.st.suggested')}</option>
-                            <option value="confirmed">{t('ota.vuln.st.confirmed')}</option>
-                            <option value="dismissed">{t('ota.vuln.st.dismissed')}</option>
-                            <option value="">{t('ota.vuln.every')}</option>
-                        </NativeSelect>
+            <Tabs value={tab} onValueChange={setTab}>
+                <TabsList>
+                    <TabsTrigger value="matches">{t('ota.vuln.tab_matches')}</TabsTrigger>
+                    <TabsTrigger value="zones">{t('ota.vuln.tab_zones')}</TabsTrigger>
+                    <TabsTrigger value="advisories">{t('ota.vuln.tab_advisories')} ({advisories.length})</TabsTrigger>
+                </TabsList>
+                <TabsContent value="matches" className="space-y-4">
+                    <Toolbar>
+                        <Segmented value={status} onValueChange={setStatus} label={t('ota.vuln.status')} options={[
+                            { value: OPEN, label: t('ota.vuln.open') },
+                            { value: 'suggested', label: t('ota.vuln.st.suggested') },
+                            { value: 'confirmed', label: t('ota.vuln.st_many.confirmed') },
+                            { value: 'dismissed', label: t('ota.vuln.st_many.dismissed') },
+                            { value: '', label: t('ota.vuln.every') },
+                        ]} />
                         <NativeSelect aria-label={t('ota.field.zone')} value={String(zone)}
                             onChange={(e) => setZone(e.target.value === '' ? '' : e.target.value === 'none' ? 'none' : Number(e.target.value))}>
                             <option value="">{t('ota.all_zones')}</option><option value="none">{t('ota.no_zone')}</option>
                             {(zones.data ?? []).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
                         </NativeSelect>
-                        <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={kev} onChange={(e) => setKev(e.target.checked)} />{t('ota.vuln.only_kev')}</label>
-                    </div>
-                    <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
-                        {rows.length === 0 ? <EmptyState icon={ShieldAlert} title={t('ota.vuln.empty')} description={t('ota.vuln.empty_help')} /> : (
-                            <div className="overflow-x-auto rounded-md border"><Table>
-                                <TableHeader><TableRow><TableHead>{t('ota.vuln.asset')}</TableHead><TableHead>CVE</TableHead><TableHead>{t('ota.vuln.severity')}</TableHead>
-                                    <TableHead>{t('ota.exposure')}</TableHead><TableHead>{t('ota.vuln.confidence')}</TableHead><TableHead className="hidden lg:table-cell">{t('ota.vuln.remediation')}</TableHead>
-                                    <TableHead>{t('ota.vuln.status')}</TableHead><TableHead /></TableRow></TableHeader>
-                                <TableBody>{rows.map((m) => (
-                                    <TableRow key={m.id} className={cn(m.status === 'dismissed' && 'opacity-60')}>
-                                        <TableCell className="min-w-44"><Link className="font-medium hover:underline" to={`/ot/assets/${m.asset_id}`}>{m.asset_name}</Link>
-                                            <div className="text-xs text-muted-foreground">{[m.vendor, m.model, m.firmware_version].filter(Boolean).join(' · ')}{m.zone_name ? ` · ${m.zone_name}` : ''}</div></TableCell>
-                                        <TableCell className="min-w-44"><div className="font-mono text-xs">{m.cve || '—'}</div><div className="text-xs text-muted-foreground">{m.tracking_id} · {m.title}</div></TableCell>
-                                        <TableCell><div className="flex flex-wrap gap-1"><SeverityBadge severity={m.severity} score={m.score} />{m.kev && <KevBadge />}</div></TableCell>
-                                        <TableCell><ExposureBadge value={m.exposure} /></TableCell>
-                                        <TableCell><ConfidenceBadge value={m.confidence} />
-                                            <div className="mt-1 max-w-48 text-xs text-muted-foreground">{m.reasons.map((r) => t(`ota.reason.${r.code}`, { defaultValue: r.code })).join(' · ')}</div></TableCell>
-                                        <TableCell className="hidden max-w-72 text-xs lg:table-cell">{m.remediations.slice(0, 2).map((r, i) => <div key={i}>{r.details}</div>)}</TableCell>
-                                        <TableCell className="text-xs">{t(`ota.vuln.st.${m.status}`)}{m.decided_by && <div className="text-muted-foreground">{m.decided_by}</div>}
-                                            {m.action_id && <div><Link className="hover:underline" to="/assessments/actions">{t('ota.vuln.has_action')}</Link></div>}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{writer && <div className="flex gap-1">
-                                            {m.status !== 'confirmed' && <Button size="sm" variant="outline" onClick={() => decide.mutate({ m, s: 'confirmed' })}>{t('ota.vuln.confirm')}</Button>}
-                                            {m.status !== 'dismissed' && <Button size="sm" variant="ghost" onClick={() => decide.mutate({ m, s: 'dismissed' })}>{t('ota.vuln.dismiss')}</Button>}
-                                            {m.status === 'confirmed' && !m.action_id && <Button size="sm" onClick={() => action.mutate(m)}>{t('ota.vuln.make_action')}</Button>}
-                                        </div>}</TableCell>
+                        <FilterChip pressed={kev} onPressedChange={setKev}>{t('ota.vuln.only_kev')}</FilterChip>
+                    </Toolbar>
+                    <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
+                        {!shown ? (
+                            <div className="rounded-lg border bg-card">
+                                {filtered || advisories.length > 0
+                                    ? <EmptyState icon={CheckCircle2} title={filtered ? t('empty.no_match') : t('ota.vuln.empty')} description={filtered ? undefined : t('ota.vuln.empty_matched')}
+                                        action={filtered ? <Button variant="outline" onClick={() => { setStatus(OPEN); setZone(''); setKev(false); }}>{t('tagsPage.clear_filters')}</Button> : undefined} />
+                                    : <EmptyState icon={Bug} title={t('ota.vuln.empty')} description={t('ota.vuln.empty_help')} action={importButton('outline')} />}
+                            </div>
+                        ) : (
+                            <ListDetail className="xl:grid-cols-[minmax(0,1fr)_25rem]" picked={found ? found.id : null} onBack={() => setPicked(null)} backLabel={t('ota.vuln.all')} list={(
+                                <div className="overflow-hidden rounded-lg border bg-card"><Table>
+                                    <TableHeader><TableRow>
+                                        <TableHead>{t('ota.vuln.one')}</TableHead><TableHead>{t('ota.vuln.asset')}</TableHead><TableHead className="text-right">CVSS</TableHead>
+                                        <TableHead>{t('ota.exposure')}</TableHead><TableHead>{t('ota.vuln.status')}</TableHead>
+                                    </TableRow></TableHeader>
+                                    <TableBody>{rows.map((m) => (
+                                        <TableRow key={m.id} className={cn('cursor-pointer', m.id === shown.id && 'xl:bg-primary/8 xl:hover:bg-primary/8')} onClick={() => setPicked(m.id)}>
+                                            <TableCell>
+                                                <div className="flex min-w-0 items-start gap-2.5 text-left">
+                                                    <PriorityMark level={severityPriority(m.severity)} active={m.status !== 'dismissed'} label={t(`ota.severity.${m.severity}`)} className="mt-0.5 size-[1.125rem]" />
+                                                    <div className="min-w-0">
+                                                        <button type="button" className="text-left font-medium hover:underline">{m.title || m.tracking_id}</button>
+                                                        <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="font-mono">{m.cve || m.tracking_id}</span>{m.kev && <KevBadge />}</span>
+                                                    </div>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell><div><Link className="hover:underline" to={`/ot/assets/${m.asset_id}`} onClick={(e) => e.stopPropagation()}>{m.asset_name}</Link>
+                                                <span className="block text-xs text-muted-foreground">{m.zone_name || t('ota.no_zone')}</span></div></TableCell>
+                                            <TableCell className="text-right">{m.score != null ? score(m.score) : none}</TableCell>
+                                            <TableCell><ExposureBadge value={m.exposure} plain /></TableCell>
+                                            <TableCell><div><VulnStatus m={m} />{m.status === 'confirmed' && <span className="block text-xs text-muted-foreground">{m.action_id ? t('ota.vuln.with_action') : t('ota.vuln.without_action')}</span>}</div></TableCell>
+                                        </TableRow>
+                                    ))}</TableBody>
+                                </Table></div>
+                            )}>
+                                <div className="rounded-lg border bg-card"><VulnDetail key={shown.id} m={shown} writer={writer} actions={actions} /></div>
+                            </ListDetail>
+                        )}
+                    </QueryState>
+                </TabsContent>
+                <TabsContent value="zones">
+                    <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
+                        {byZone.length === 0 ? <div className="rounded-lg border bg-card"><EmptyState icon={Bug} title={t('ota.vuln.empty')} description={t('ota.vuln.empty_help')} /></div> : (
+                            <div className="overflow-hidden rounded-lg border bg-card"><Table>
+                                <TableHeader><TableRow>
+                                    <TableHead>{t('ota.field.zone')}</TableHead><TableHead>{t('ota.sl.wanted')}</TableHead><TableHead>{t('ota.vuln.max_exposure')}</TableHead>
+                                    <TableHead className="text-right">{t('ota.vuln.critical_high')}</TableHead><TableHead className="text-right">{t('ota.vuln.kpi_suggested')}</TableHead>
+                                    <TableHead className="text-right">{t('ota.vuln.kpi_confirmed')}</TableHead><TableHead className="text-right">{t('ota.vuln.assets_hit')}</TableHead>
+                                </TableRow></TableHeader>
+                                <TableBody>{byZone.map((z) => (
+                                    <TableRow key={String(z.id)} className="cursor-pointer" onClick={() => { setZone(z.id ?? 'none'); setTab('matches'); }}>
+                                        <TableCell><span className="inline-flex flex-wrap items-center gap-2"><button type="button" className="text-left font-medium hover:underline">{z.name}</button>{z.kev > 0 && <KevBadge />}</span></TableCell>
+                                        <TableCell>{z.sl ? `SL ${z.sl}` : none}</TableCell>
+                                        <TableCell><ExposureBadge value={z.maxExposure} /></TableCell>
+                                        <TableCell className="text-right">{z.critical}</TableCell>
+                                        <TableCell className="text-right">{z.suggested}</TableCell>
+                                        <TableCell className="text-right">{z.confirmed}</TableCell>
+                                        <TableCell className="text-right">{z.assets.size}</TableCell>
                                     </TableRow>
                                 ))}</TableBody>
                             </Table></div>
                         )}
                     </QueryState>
                 </TabsContent>
-                <TabsContent value="zones">
-                    {byZone.length === 0 ? <EmptyState icon={ShieldAlert} title={t('ota.vuln.empty')} description={t('ota.vuln.empty_help')} /> : (
-                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{byZone.map((z) => (
-                            <button key={String(z.id)} type="button" onClick={() => setZone(z.id ?? 'none')}
-                                className={cn('rounded-lg border p-4 text-left hover:bg-muted/40', exposureTone(z.maxExposure) === 'critical' && 'border-red-300 dark:border-red-800')}>
-                                <div className="flex items-center justify-between gap-2"><span className="font-semibold">{z.name}</span>{z.sl && <span className="text-xs text-muted-foreground">SL-T {z.sl}</span>}</div>
-                                <div className="mt-2 grid grid-cols-3 gap-2 text-sm">
-                                    <div><div className="text-xs text-muted-foreground">{t('ota.vuln.kpi_confirmed')}</div><div className="tabular-nums">{z.confirmed}</div></div>
-                                    <div><div className="text-xs text-muted-foreground">{t('ota.vuln.kpi_suggested')}</div><div className="tabular-nums">{z.suggested}</div></div>
-                                    <div><div className="text-xs text-muted-foreground">{t('ota.kpi.assets')}</div><div className="tabular-nums">{z.assets.size}</div></div>
-                                </div>
-                                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                                    <span>{t('ota.vuln.max_exposure')}</span><ExposureBadge value={z.maxExposure} />
-                                    {z.kev > 0 && <KevBadge />}{z.critical > 0 && <span className="text-red-700 dark:text-red-400">{t('ota.vuln.critical_high', { count: z.critical })}</span>}
-                                </div>
-                            </button>
-                        ))}</div>
-                    )}
-                </TabsContent>
-                <TabsContent value="advisories">
-                    <p className="mb-2 text-sm text-muted-foreground">{t('ota.adv.help', { kev: advs.data?.kev ?? 0 })} <Link className="hover:underline" to="/settings/modules/ot-assets">{t('ota.adv.feeds_link')}</Link></p>
-                    <QueryState isLoading={advs.isLoading} error={advs.error} onRetry={() => void advs.refetch()}>
-                        {(advs.data?.advisories ?? []).length === 0 ? <EmptyState icon={FileJson} title={t('ota.adv.empty')} description={t('ota.adv.empty_help')} /> : (
-                            <div className="overflow-x-auto rounded-md border"><Table>
-                                <TableHeader><TableRow><TableHead>{t('ota.adv.id')}</TableHead><TableHead>{t('ota.adv.title')}</TableHead><TableHead>{t('ota.adv.publisher')}</TableHead>
-                                    <TableHead className="text-right">{t('ota.adv.vulns')}</TableHead><TableHead className="text-right">CVSS</TableHead><TableHead className="text-right">{t('ota.adv.matches')}</TableHead>
-                                    <TableHead>{t('ota.adv.released')}</TableHead><TableHead /></TableRow></TableHeader>
-                                <TableBody>{(advs.data?.advisories ?? []).map((a) => (
+                <TabsContent value="advisories" className="space-y-3">
+                    <p className="text-sm text-muted-foreground">{advs.data && (advs.data.kev > 0 ? t('ota.adv.kev_count', { count: advs.data.kev }) : t('ota.adv.no_kev'))} <Link className="font-medium text-primary hover:underline" to="/settings/modules/ot-assets">{t('ota.adv.feeds_link')}</Link></p>
+                    <QueryState isLoading={advs.isLoading} error={advs.data ? undefined : advs.error} onRetry={() => void advs.refetch()}>
+                        {advisories.length === 0 ? <div className="rounded-lg border bg-card"><EmptyState icon={FileJson} title={t('ota.adv.empty')} description={t('ota.adv.empty_help')} action={importButton('outline')} /></div> : (
+                            <div className="overflow-hidden rounded-lg border bg-card"><Table>
+                                <TableHeader><TableRow><TableHead>{t('ota.vuln.advisory')}</TableHead><TableHead>{t('ota.adv.publisher')}</TableHead><TableHead>{t('ota.adv.released')}</TableHead>
+                                    <TableHead className="text-right">CVE</TableHead><TableHead className="text-right">{t('ota.adv.max_cvss')}</TableHead><TableHead className="text-right">{t('ota.adv.matches')}</TableHead>
+                                    {writer && <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>}</TableRow></TableHeader>
+                                <TableBody>{advisories.map((a) => (
                                     <TableRow key={a.id}>
-                                        <TableCell className="font-mono text-xs">{a.tracking_id}</TableCell>
-                                        <TableCell className="min-w-64 text-sm">{a.title}</TableCell>
-                                        <TableCell className="text-xs">{a.publisher}{a.source === 'url' && <div className="text-muted-foreground">{t('ota.adv.from_feed')}</div>}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{a.vulnerability_count}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{a.max_score != null ? new Intl.NumberFormat(lang, { minimumFractionDigits: 1 }).format(a.max_score) : '—'}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{a.matches}{a.confirmed ? ` (${a.confirmed} ✓)` : ''}</TableCell>
-                                        <TableCell className="text-xs">{a.current_release ? new Date(a.current_release).toLocaleDateString(lang) : '—'}</TableCell>
-                                        <TableCell>{writer && <Button size="icon" variant="ghost" aria-label={t('common.delete')} onClick={() => void (async () => {
-                                            if (!(await confirmAction({ title: t('ota.adv.delete_q', { id: a.tracking_id }), destructive: true }))) return;
-                                            await otApi.removeAdvisory(org, a.id).catch((e) => showApiError(e, t('ota.adv.import_failed')));
-                                            refresh();
-                                        })()}><Trash2 className="size-4" /></Button>}</TableCell>
+                                        <TableCell className="sm:min-w-64"><div><span className="font-medium">{a.title}</span><span className="block font-mono text-xs text-muted-foreground">{a.tracking_id}</span></div></TableCell>
+                                        <TableCell><div>{a.publisher}{a.source === 'url' && <span className="block text-xs text-muted-foreground">{t('ota.adv.from_feed')}</span>}</div></TableCell>
+                                        <TableCell className="whitespace-nowrap">{fmtDay(a.current_release)}</TableCell>
+                                        <TableCell className="text-right max-sm:hidden!">{a.vulnerability_count}</TableCell>
+                                        <TableCell className="text-right">{a.max_score != null ? score(a.max_score) : none}</TableCell>
+                                        <TableCell className="text-right"><div>{a.matches}{a.confirmed > 0 && <span className="block text-xs text-muted-foreground">{t('ota.adv.confirmed', { count: a.confirmed })}</span>}</div></TableCell>
+                                        {writer && <TableCell><RowActions label={a.tracking_id} actions={[{ id: 'delete', label: t('ota.adv.delete'), icon: Trash2, destructive: true, onSelect: () => void removeAdvisory(a) }]} /></TableCell>}
                                     </TableRow>
                                 ))}</TableBody>
                             </Table></div>

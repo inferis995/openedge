@@ -230,7 +230,7 @@ func renderInventory(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 	for _, r := range keys {
 		parts = append(parts, fmt.Sprintf("%s %d", roleName(r, env), roles[r]))
 	}
-	b.Text = env.Word("Per ruolo: ", "By role: ") + strings.Join(parts, " · ") + ". " +
+	b.Text = env.Word("Per ruolo: ", "By role: ") + strings.Join(parts, ", ") + ". " +
 		env.Word("Fonti: OpenEdge (gateway e driver), identità lette dai dispositivi, file CSV/XLSX, log Zeek/ICSNPP; i valori corretti a mano non vengono sovrascritti.",
 			"Sources: OpenEdge (gateways and drivers), identities read from the devices, CSV/XLSX files, Zeek/ICSNPP logs; values corrected by hand are never overwritten.")
 	limit := p.Limit
@@ -252,7 +252,7 @@ func renderInventory(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 		}
 		zone := a.ZoneName
 		if zone == "" {
-			zone = "—"
+			zone = "–"
 		}
 		t.Rows = append(t.Rows, []reports.Cell{cell(a.Name), cell(roleName(a.Role, env)), cell(strings.TrimSpace(a.Vendor + " " + a.Model)),
 			cell(a.FirmwareVersion), cell(addr), cell(zone), cell(strconv.Itoa(a.Criticality)), cell(strings.Join(a.SourceNames, ", "))})
@@ -337,7 +337,7 @@ func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 	chart := &reports.Chart{Kind: "bar", Stacked: true, Series: []reports.ChartSeries{{Name: env.Word("Confermate", "Confirmed")},
 		{Name: env.Word("Da verificare", "To check")}}}
 	addRow := func(g *agg) {
-		sl := "—"
+		sl := "–"
 		if g.sl > 0 {
 			sl = strconv.Itoa(g.sl)
 		}
@@ -370,7 +370,7 @@ func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 		if i >= limit {
 			break
 		}
-		score := "—"
+		score := "–"
 		if m.Score != nil {
 			score = reports.FormatNumber(*m.Score, 1, env.Language)
 		}
@@ -388,7 +388,7 @@ func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 		}
 		zone := m.ZoneName
 		if zone == "" {
-			zone = "—"
+			zone = "–"
 		}
 		cve := m.CVE
 		if cve == "" {
@@ -455,10 +455,10 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 		z := &zones[iZ]
 		l := boxes[z.ID]
 		box := reports.DiagramBox{ID: strconv.FormatInt(z.ID, 10), X: l.X, Y: l.Y, W: l.W, H: l.H, Title: z.Name,
-			Subtitle: fmt.Sprintf("SL-T %d · %d %s", z.SLTarget, z.Assets, env.Word("asset", "assets")), Alert: alertZones[z.ID]}
+			Subtitle: fmt.Sprintf("SL-T %d, %d %s", z.SLTarget, z.Assets, env.Word("asset", "assets")), Alert: alertZones[z.ID]}
 		for _, a := range d.Assets {
 			if a.ZoneID != nil && *a.ZoneID == z.ID {
-				box.Items = append(box.Items, a.Name+" · "+roleName(a.Role, env))
+				box.Items = append(box.Items, a.Name+", "+roleName(a.Role, env))
 			}
 		}
 		dg.Boxes = append(dg.Boxes, box)
@@ -489,13 +489,13 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 			continue
 		}
 		dir := map[string]string{"a_to_b": c.ZoneAName + " → " + c.ZoneBName, "b_to_a": c.ZoneBName + " → " + c.ZoneAName, "both": "↔"}[c.Direction]
-		sl := "—"
+		sl := "–"
 		if c.SLTarget != nil {
 			sl = strconv.Itoa(*c.SLTarget)
 		}
 		by := c.EnforcedByName
 		if by == "" {
-			by = "—"
+			by = "–"
 		}
 		ct.Rows = append(ct.Rows, []reports.Cell{cell(c.Name), cell(c.ZoneAName + " – " + c.ZoneBName), cell(dir), cell(rulesText(c.Rules, env)), cell(by), cell(sl)})
 	}

@@ -3,18 +3,20 @@
 // drawn. A bar is dragged to another time or machine with the conflicts
 // shown while it moves (the server checks it again on drop), and the same
 // is done from the keyboard. Colours from the design tokens, both themes.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Lock, Pin } from '@/components/icons';
 
 import type { Band, Conflict, PlanView, SchedOp } from '@/api/scheduling';
 import { checkMove, makeScale, ms, snap, ticks, MINUTE, ZOOMS, type LiveCheck, type PlanIndex, type Zoom } from '@/lib/scheduling/gantt';
 import { cn } from '@/lib/utils';
+import { barStyle, hatch, setupStyle } from '@/components/scheduling/colors';
 
 const ROW_H = 40;
 const HEADER_H = 44;
-const LABEL_W = 208;
-const BAR_H = 26;
+const LABEL_WIDE = 208;
+const LABEL_NARROW = 124;
+const BAR_H = 28;
 const OVERSCAN_PX = 400;
 
 export type GanttMode = 'resource' | 'order';
@@ -51,16 +53,16 @@ export interface GanttProps {
 
 interface Preview { key: string; resource: number; start: number; check: LiveCheck; via: 'pointer' | 'keyboard' }
 
+const tint = (token: string, alpha: number) => `hsl(var(--${token}) / ${alpha})`;
+const MAINTENANCE = { cls: 'bg-status-warning/10', hatch: tint('status-warning', 0.3) };
 const BAND_STYLE: Record<Band['kind'], { cls: string; hatch: string }> = {
-    holiday: { cls: 'bg-muted-foreground/15', hatch: 'hsl(var(--muted-foreground) / 0.25)' },
-    maintenance: { cls: 'bg-status-warning/15', hatch: 'hsl(var(--status-warning) / 0.45)' },
-    block_maintenance: { cls: 'bg-status-warning/15', hatch: 'hsl(var(--status-warning) / 0.45)' },
-    cmms: { cls: 'bg-status-warning/15', hatch: 'hsl(var(--status-warning) / 0.45)' },
-    block: { cls: 'bg-status-neutral/15', hatch: 'hsl(var(--status-neutral) / 0.35)' },
-    downtime: { cls: 'bg-status-critical/15', hatch: 'hsl(var(--status-critical) / 0.45)' },
+    holiday: { cls: 'bg-muted-foreground/10', hatch: tint('muted-foreground', 0.2) },
+    maintenance: MAINTENANCE,
+    block_maintenance: MAINTENANCE,
+    cmms: MAINTENANCE,
+    block: { cls: 'bg-status-neutral/10', hatch: tint('status-neutral', 0.3) },
+    downtime: { cls: 'bg-status-critical/10', hatch: tint('status-critical', 0.35) },
 };
-
-const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c} 0 2px, transparent 2px 7px)`;
 
 export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSelect, onMove, onTogglePin, describe, nowSignal, height = 560 }: GanttProps) {
     const { t, i18n } = useTranslation();
@@ -84,7 +86,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
     const rows: Row[] = useMemo(() => {
         if (mode === 'resource') {
             return view.resources.map((r) => ({
-                id: `r${r.id}`, resource: r.id, label: r.name, sub: [r.line, r.work_center].filter(Boolean).join(' · '),
+                id: `r${r.id}`, resource: r.id, label: r.name, sub: [r.line, r.work_center].filter(Boolean).join(', '),
                 ops: idx.byResource.get(r.id) ?? [], stopped: !!r.stopped_since,
             }));
         }
@@ -106,6 +108,8 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         return list;
     }, [mode, view, idx]);
 
+    // On a phone the names leave more room to the time.
+    const labelW = port.w < 640 ? LABEL_NARROW : LABEL_WIDE;
     const rowOfResource = useMemo(() => new Map(rows.map((r, i) => [r.resource ?? -1, i])), [rows]);
 
     // The viewport, read on scroll and resize.
@@ -136,11 +140,17 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         readPort();
     }, [nowSignal, zoom, scale, now, readPort]);
 
-    const visFrom = scale.t(Math.max(0, port.left - LABEL_W - OVERSCAN_PX));
+    const visFrom = scale.t(Math.max(0, port.left - labelW - OVERSCAN_PX));
     const visTo = scale.t(port.left + port.w + OVERSCAN_PX);
     const firstRow = Math.max(0, Math.floor((port.top - HEADER_H) / ROW_H) - 3);
     const lastRow = Math.min(rows.length - 1, Math.ceil((port.top + port.h) / ROW_H) + 3);
     const visibleTicks = useMemo(() => ticks(visFrom, visTo, zoom, i18n.language || 'it'), [visFrom, visTo, zoom, i18n.language]);
+    // The days (or weeks) on screen, from the one it starts in: its name stays in sight while it scrolls.
+    const spans = useMemo(() => {
+        const major = ticks(Math.max(from, visFrom - (zoom === 'week' ? 7 : 1) * 24 * 60 * MINUTE), visTo, zoom, i18n.language || 'it').filter((k) => k.major);
+        return major.map((k, i) => ({ ...k, end: major[i + 1]?.t ?? visTo }));
+    }, [from, visFrom, visTo, zoom, i18n.language]);
+    const minorLabel = (tk: { t: number; label: string }) => (zoom === 'day' ? String(new Date(tk.t).getHours()).padStart(2, '0') : tk.label);
 
     const check = useCallback((key: string, resource: number, start: number) => checkMove(view, idx, key, resource, start), [view, idx]);
 
@@ -211,12 +221,12 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         const el = scrollRef.current;
         const op = idx.ops.get(key);
         if (!pos || !el || !op?.start) return;
-        const x = scale.x(Date.parse(op.start)) + LABEL_W;
+        const x = scale.x(Date.parse(op.start)) + labelW;
         const y = HEADER_H + pos.r * ROW_H;
-        if (x < el.scrollLeft + LABEL_W || x > el.scrollLeft + el.clientWidth - 80) el.scrollLeft = Math.max(0, x - LABEL_W - 120);
+        if (x < el.scrollLeft + labelW || x > el.scrollLeft + el.clientWidth - 80) el.scrollLeft = Math.max(0, x - labelW - 120);
         if (y < el.scrollTop + HEADER_H || y + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, y - HEADER_H - ROW_H * 2);
         readPort();
-    }, [locate, idx, scale, readPort]);
+    }, [locate, idx, scale, readPort, labelW]);
 
     const focusBar = useCallback((key: string) => {
         setFocusKey(key);
@@ -284,9 +294,13 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
     // ---- drawing ------------------------------------------------------------
 
     const fmt = useMemo(() => new Intl.DateTimeFormat(i18n.language || 'it', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }), [i18n.language]);
-    const barLabel = (op: SchedOp) => {
-        const order = idx.orders.get(op.order_id);
-        return mode === 'resource' ? `${order?.code ?? ''} · ${op.name}` : `${op.name}`;
+    // What fits: the order and the operation, the order, the end of its code.
+    const barLabel = (op: SchedOp, width: number) => {
+        if (mode === 'order') return width > 44 ? op.name : '';
+        const code = idx.orders.get(op.order_id)?.code ?? '';
+        if (width > 170) return `${code} ${op.name}`;
+        if (width > 110) return code;
+        return width > 40 ? code.split(/[-_/ ]/).pop() : '';
     };
     const ariaOf = (op: SchedOp) => {
         const order = idx.orders.get(op.order_id);
@@ -309,6 +323,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         const setupW = op.plan_setup_s > 0 ? Math.min(width, (op.plan_setup_s * 1000 / dur) * width) : 0;
         const isSel = selected === op.key;
         const moving = preview?.key === op.key;
+        const color = colorOf(op);
         const progress = op.status === 'running' || op.status === 'paused' ? Math.min(100, op.progress) : 0;
         return (
             <div
@@ -320,15 +335,14 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
                 aria-label={ariaOf(op)}
                 title={ariaOf(op)}
                 className={cn(
-                    'absolute flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-xs font-medium leading-none text-white select-none',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+                    'absolute flex items-center gap-1 overflow-hidden rounded-sm border border-l-4 px-1 text-xs font-medium leading-none text-foreground select-none',
+                    'focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     canEdit && !op.locked ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
-                    isSel && 'ring-2 ring-foreground ring-offset-1 ring-offset-background',
-                    op.late && !isSel && 'ring-2 ring-status-critical',
+                    isSel && 'z-10 ring-2 ring-foreground',
                     op.status === 'completed' && 'opacity-60',
                     moving && 'opacity-40',
                 )}
-                style={{ left, width, top: (ROW_H - BAR_H) / 2, height: BAR_H, background: colorOf(op), touchAction: 'none' }}
+                style={{ left, width, top: (ROW_H - BAR_H) / 2, height: BAR_H, ...barStyle(color, op.late), touchAction: 'none' }}
                 onPointerDown={(e) => onPointerDown(e, op, rowIndex)}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
@@ -337,13 +351,13 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
                 onFocus={() => setFocusKey(op.key)}
             >
                 {setupW > 2 && (
-                    <span aria-hidden className="absolute inset-y-0 left-0" style={{ width: setupW, backgroundImage: hatch('rgba(255,255,255,0.35)') }} />
+                    <span aria-hidden className="absolute inset-y-0 left-0" style={{ width: setupW, ...setupStyle(color) }} />
                 )}
-                {progress > 0 && <span aria-hidden className="absolute bottom-0 left-0 h-[3px] bg-white/80" style={{ width: `${progress}%` }} />}
-                {op.locked && <Lock aria-hidden className="relative size-3 shrink-0" />}
-                {op.pinned && !op.locked && <Pin aria-hidden className="relative size-3 shrink-0" />}
-                {op.late && <AlertTriangle aria-hidden className="relative size-3 shrink-0" />}
-                {width > 44 && <span className="relative truncate">{barLabel(op)}</span>}
+                {progress > 0 && <span aria-hidden className="absolute bottom-0 left-0 h-1" style={{ width: `${progress}%`, background: color }} />}
+                {op.locked && width > 28 && <Lock aria-hidden className="relative size-3 shrink-0" />}
+                {op.pinned && !op.locked && width > 28 && <Pin aria-hidden className="relative size-3 shrink-0" />}
+                {op.late && width > 28 && <AlertTriangle aria-hidden className="relative size-3.5 shrink-0 text-status-critical" />}
+                <span className="relative truncate">{barLabel(op, width)}</span>
             </div>
         );
     };
@@ -354,7 +368,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         const res = view.resources.find((r) => r.id === row.resource);
         const out = [];
         for (const [a, b] of cal?.offIn(visFrom, visTo) ?? []) {
-            out.push(<div key={`off${a}`} aria-hidden className="absolute inset-y-0 bg-muted/70" style={{ left: scale.x(a), width: scale.x(b) - scale.x(a) }} />);
+            out.push(<div key={`off${a}`} aria-hidden className="absolute inset-y-0 bg-muted" style={{ left: scale.x(a), width: scale.x(b) - scale.x(a) }} />);
         }
         for (const band of res?.bands ?? []) {
             const a = Date.parse(band.from);
@@ -374,23 +388,24 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         const op = idx.ops.get(preview.key);
         const r = mode === 'resource' ? rowOfResource.get(preview.resource) : rows.findIndex((x) => x.orderId === op?.order_id);
         if (!op || r === undefined || r < 0) return null;
-        const left = LABEL_W + scale.x(preview.check.start);
+        const left = labelW + scale.x(preview.check.start);
         const width = Math.max(4, scale.x(preview.check.end) - scale.x(preview.check.start));
         const top = HEADER_H + r * ROW_H + (ROW_H - BAR_H) / 2;
         const errors = preview.check.conflicts.filter((c) => c.severity === 'error');
         const warns = preview.check.conflicts.filter((c) => c.severity === 'warning');
         return (
             <>
-                <div aria-hidden className={cn('pointer-events-none absolute z-30 rounded-md border-2 border-dashed',
+                <div aria-hidden className={cn('pointer-events-none absolute z-30 rounded-sm border-2 border-dashed',
                     preview.check.ok ? 'border-status-good bg-status-good/25' : 'border-status-critical bg-status-critical/25')}
                     style={{ left, width, top, height: BAR_H }} />
-                <div className="pointer-events-none absolute z-40 max-w-xs rounded-md border bg-popover px-2 py-1.5 text-xs text-popover-foreground shadow-md"
-                    style={{ left: Math.max(LABEL_W, left), top: top + BAR_H + 6 }}>
-                    <div className="font-medium">{fmt.format(preview.check.start)} – {fmt.format(preview.check.end)}
-                        {mode === 'resource' && <> · {view.resources.find((x) => x.id === preview.resource)?.name}</>}</div>
-                    {errors.map((c, i) => <div key={`e${i}`} className="text-status-critical">✕ {describe(c)}</div>)}
-                    {warns.map((c, i) => <div key={`w${i}`} className="text-status-warning">! {describe(c)}</div>)}
-                    {preview.check.ok && errors.length === 0 && <div className="text-status-good">✓ {t('sched.move_ok')}{preview.via === 'keyboard' ? ` · ${t('sched.kb_commit')}` : ''}</div>}
+                <div className="pointer-events-none absolute z-40 max-w-xs rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
+                    style={{ left: Math.max(labelW, left), top: top + BAR_H + 6 }}>
+                    <div className="font-semibold">{fmt.format(preview.check.start)} – {fmt.format(preview.check.end)}</div>
+                    {mode === 'resource' && <div className="text-muted-foreground">{view.resources.find((x) => x.id === preview.resource)?.name}</div>}
+                    {errors.map((c, i) => <div key={`e${i}`} className="mt-1 text-status-critical">{describe(c)}</div>)}
+                    {warns.map((c, i) => <div key={`w${i}`} className="mt-1 text-status-warning">{describe(c)}</div>)}
+                    {preview.check.ok && errors.length === 0 && <div className="mt-1 text-status-good">{t('sched.move_ok')}</div>}
+                    {preview.check.ok && preview.via === 'keyboard' && <div className="text-muted-foreground">{t('sched.kb_commit')}</div>}
                 </div>
             </>
         );
@@ -403,7 +418,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
     const nowX = scale.x(now);
 
     return (
-        <div className="relative rounded-md border bg-card">
+        <div className="relative bg-card">
             <p id="gantt-help" className="sr-only">{t('sched.kb_help')}</p>
             <div aria-live="polite" className="sr-only">{live}</div>
             <div
@@ -416,44 +431,50 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
                 aria-describedby="gantt-help"
                 aria-busy={busy}
             >
-                <div className="relative" style={{ width: LABEL_W + scale.width, height: totalH }}>
+                <div className="relative" style={{ width: labelW + scale.width, height: totalH }}>
                     {/* The time scale. */}
-                    <div className="sticky top-0 z-20 flex" style={{ height: HEADER_H, width: LABEL_W + scale.width }}>
-                        <div className="sticky left-0 z-30 flex items-end border-b border-r bg-card px-3 pb-1.5 text-xs font-medium text-muted-foreground" style={{ width: LABEL_W, minWidth: LABEL_W }}>
+                    <div className="sticky top-0 z-30 flex" style={{ height: HEADER_H, width: labelW + scale.width }}>
+                        <div className="sticky left-0 z-20 flex items-end border-b border-r bg-card px-3 pb-1.5 text-xs font-medium text-muted-foreground" style={{ width: labelW, minWidth: labelW }}>
                             {mode === 'resource' ? t('sched.col_machine') : t('sched.col_order')}
                         </div>
                         <div className="relative border-b bg-card" style={{ width: scale.width }}>
-                            {visibleTicks.map((tk) => (
-                                <div key={tk.t} className={cn('absolute bottom-0 border-l pl-1 text-xs whitespace-nowrap',
-                                    tk.major ? 'top-1 border-border font-medium text-foreground' : 'top-6 border-border/60 text-muted-foreground')}
-                                    style={{ left: scale.x(tk.t) }}>
-                                    {tk.label}
+                            {spans.map((d) => (
+                                <div key={d.t} className="absolute top-0 border-l border-border" style={{ left: scale.x(d.t), width: scale.x(d.end) - scale.x(d.t), height: HEADER_H }}>
+                                    <span className="sticky inline-block max-w-full truncate px-2 pt-1 text-xs font-semibold" style={{ left: labelW }}>{d.label}</span>
                                 </div>
                             ))}
+                            {visibleTicks.filter((tk) => !tk.major).map((tk) => (
+                                <div key={tk.t} className="absolute bottom-0 top-6 whitespace-nowrap border-l border-border/60 pl-1 text-xs text-muted-foreground" style={{ left: scale.x(tk.t) }}>
+                                    {minorLabel(tk)}
+                                </div>
+                            ))}
+                            {nowX >= 0 && nowX <= scale.width && (
+                                <span className="absolute bottom-0.5 z-10 -translate-x-1/2 rounded-[2px] bg-primary px-1 text-xs font-medium leading-4 text-primary-foreground" style={{ left: nowX }}>{t('sched.legend.now')}</span>
+                            )}
                         </div>
                     </div>
                     {/* Grid lines of the major ticks. */}
-                    <div aria-hidden className="pointer-events-none absolute" style={{ left: LABEL_W, top: HEADER_H, height: rows.length * ROW_H, width: scale.width }}>
+                    <div aria-hidden className="pointer-events-none absolute" style={{ left: labelW, top: HEADER_H, height: rows.length * ROW_H, width: scale.width }}>
                         {visibleTicks.map((tk) => (
-                            <div key={tk.t} className={cn('absolute inset-y-0 border-l', tk.major ? 'border-border' : 'border-border/40')} style={{ left: scale.x(tk.t) }} />
+                            <div key={tk.t} className={cn('absolute inset-y-0 border-l', tk.major ? 'border-border' : 'border-border/30')} style={{ left: scale.x(tk.t) }} />
                         ))}
                     </div>
                     {rows.slice(firstRow, lastRow + 1).map((row, k) => {
                         const i = firstRow + k;
                         return (
-                            <div key={row.id} className="absolute left-0 flex border-b border-border/70" style={{ top: HEADER_H + i * ROW_H, height: ROW_H, width: LABEL_W + scale.width }}>
-                                <div className="sticky left-0 z-10 flex flex-col justify-center border-r bg-card px-3" style={{ width: LABEL_W, minWidth: LABEL_W }}>
-                                    <span className={cn('flex items-center gap-1.5 truncate text-sm font-medium', row.late && 'text-status-critical')}>
+                            <div key={row.id} className="group absolute left-0 flex border-b border-border/70" style={{ top: HEADER_H + i * ROW_H, height: ROW_H, width: labelW + scale.width }}>
+                                <div className="sticky left-0 z-20 flex flex-col justify-center border-r bg-card px-3 group-hover:bg-accent" style={{ width: labelW, minWidth: labelW }}>
+                                    <span className="flex items-center gap-1.5 text-sm font-medium leading-tight">
                                         {row.stopped && <span className="size-2 shrink-0 rounded-full bg-status-critical" title={t('sched.stopped')} />}
-                                        {row.late && <AlertTriangle aria-hidden className="size-4 shrink-0" />}
-                                        <span className="truncate">{row.label}</span>
+                                                                                <span className="truncate" title={row.label}>{row.label}</span>
+                                        {row.late && <AlertTriangle aria-label={t('sched.late')} className="size-3.5 shrink-0 text-status-critical" />}
                                     </span>
-                                    {row.sub && <span className="truncate text-xs text-muted-foreground">{row.sub}</span>}
+                                    {row.sub && <span className="truncate text-xs leading-tight text-muted-foreground">{row.sub}</span>}
                                 </div>
                                 <div className="relative" style={{ width: scale.width }}>
                                     {renderBands(row)}
                                     {row.due !== undefined && row.due > visFrom && row.due < visTo && (
-                                        <div className="absolute inset-y-0 border-l-2 border-dashed border-status-critical/70" style={{ left: scale.x(row.due) }} title={t('sched.due')} />
+                                        <div className={cn('absolute inset-y-0 border-l-2 border-dashed', row.late ? 'border-status-critical' : 'border-muted-foreground')} style={{ left: scale.x(row.due) }} title={t('sched.due')} />
                                     )}
                                     {row.ops.map((op) => renderBar(op, i))}
                                 </div>
@@ -462,9 +483,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
                     })}
                     {/* Now. */}
                     {nowX >= 0 && nowX <= scale.width && (
-                        <div aria-hidden className="pointer-events-none absolute z-10 w-0.5 bg-status-critical" style={{ left: LABEL_W + nowX, top: HEADER_H - 6, height: rows.length * ROW_H + 6 }}>
-                            <span className="absolute -top-0.5 -left-[3px] size-2 rounded-full bg-status-critical" />
-                        </div>
+                        <div aria-hidden className="pointer-events-none absolute z-10 w-0.5 -translate-x-1/2 bg-primary" style={{ left: labelW + nowX, top: HEADER_H, height: rows.length * ROW_H }} />
                     )}
                     {ghost}
                 </div>
@@ -476,19 +495,18 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
 /** The legend under the Gantt. */
 export function GanttLegend() {
     const { t } = useTranslation();
-    const sw = (cls: string, style?: CSSProperties) => <span aria-hidden className={cn('inline-block h-3 w-5 rounded-sm border', cls)} style={style} />;
+    const item = (mark: ReactNode, label: string) => <li className="inline-flex items-center gap-1.5">{mark}{t(label)}</li>;
+    const band = (cls: string, style?: CSSProperties) => <span aria-hidden className={cn('inline-block h-3 w-5 rounded-[2px] border', cls)} style={style} />;
     return (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">{sw('bg-muted/70')} {t('sched.legend.off')}</span>
-            <span className="inline-flex items-center gap-1.5">{sw('bg-status-warning/15', { backgroundImage: hatch('hsl(var(--status-warning) / 0.45)') })} {t('sched.legend.maintenance')}</span>
-            <span className="inline-flex items-center gap-1.5">{sw('bg-muted-foreground/15', { backgroundImage: hatch('hsl(var(--muted-foreground) / 0.25)') })} {t('sched.legend.holiday')}</span>
-            <span className="inline-flex items-center gap-1.5">{sw('bg-status-critical/15', { backgroundImage: hatch('hsl(var(--status-critical) / 0.45)') })} {t('sched.legend.stopped')}</span>
-            <span className="inline-flex items-center gap-1.5">{sw('bg-primary', { backgroundImage: hatch('rgba(255,255,255,0.35)') })} {t('sched.legend.setup')}</span>
-            <span className="inline-flex items-center gap-1.5"><Pin className="size-3" /> {t('sched.pinned')}</span>
-            <span className="inline-flex items-center gap-1.5"><Lock className="size-3" /> {t('sched.legend.running')}</span>
-            <span className="inline-flex items-center gap-1.5"><AlertTriangle className="size-3 text-status-critical" /> {t('sched.late')}</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-3 w-0.5 bg-status-critical" /> {t('sched.legend.now')}</span>
-        </div>
+        <ul className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t px-3 py-2 text-xs text-muted-foreground">
+            {item(<AlertTriangle aria-hidden className="size-3.5 text-status-critical" />, 'sched.late')}
+            {item(<Lock aria-hidden className="size-3.5" />, 'sched.legend.running')}
+            {item(<Pin aria-hidden className="size-3.5" />, 'sched.pinned')}
+            {item(band('', setupStyle('hsl(var(--foreground))')), 'sched.legend.setup')}
+            {item(band('bg-muted'), 'sched.legend.off')}
+            {item(band(MAINTENANCE.cls, { backgroundImage: hatch(MAINTENANCE.hatch) }), 'sched.legend.maintenance')}
+            {item(band(BAND_STYLE.holiday.cls, { backgroundImage: hatch(BAND_STYLE.holiday.hatch) }), 'sched.legend.holiday')}
+            {item(band(BAND_STYLE.downtime.cls, { backgroundImage: hatch(BAND_STYLE.downtime.hatch) }), 'sched.legend.stopped')}
+        </ul>
     );
 }
-

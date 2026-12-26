@@ -11,6 +11,17 @@ modello normalizzato dei sistemi speciali di un edificio:
 | `cctv` | TVCC / VMS |
 | `elevator` | ascensori |
 | `emergency_lighting` | illuminazione di emergenza |
+| `other` | altro impianto |
+
+`other` è per un impianto che nessuno dei tipi sopra descrive: una linea di
+trasporto, un circuito di illuminazione, una cella frigorifera. Ha lo stesso
+modello, gli stessi stati e lo stesso cruscotto degli altri. Per i circuiti di
+illuminazione e le linee di trasporto ci sono anche due modelli di
+apparecchiatura (`lighting_circuit`, `conveyor_line`) e due simboli dei
+sinottici (`lighting`, `conveyor`), che mostrano marcia, avviso e guasto. I
+valori di avviso e di guasto sono nella configurazione del widget (`warnValues`,
+`faultValues`): il modello `conveyor_line` mette 2 e 3; senza, il circuito di
+illuminazione usa 2 e 3, il nastro nessuno.
 
 > **Supervisione, non sistema certificato.** OpenEdge non è una centrale di
 > rivelazione incendi né la sostituisce: la conformità **EN 54 / UNI 9795**,
@@ -78,7 +89,7 @@ Uno stato che richiede attenzione apre un allarme ISA-18.2 (`alarm_type`
 notifiche, escalation, namespace ([ALARMS.md](ALARMS.md)). La gravità segue
 la regola **incendio > intrusione > guasto**:
 
-| Stato | incendio | intrusione | accessi, ascensori, TVCC | illuminazione di emergenza |
+| Stato | incendio | intrusione | accessi, ascensori, TVCC, altro impianto | illuminazione di emergenza |
 |---|---|---|---|---|
 | allarme | critical (P1) | high (P2) | medium (P3) | medium (P3) |
 | guasto | medium (P3) | low (P4) | low (P4) | medium (P3) |

@@ -208,55 +208,6 @@ func orderHasOperations(ctx context.Context, q querier, orderID int64) bool {
 	return q.QueryRowContext(ctx, `SELECT 1 FROM production_order_operations WHERE order_id = $1 LIMIT 1`, orderID).Scan(&one) == nil
 }
 
-// replaceOperations makes an order's operations from its routing (the
-// order has not started): the previous ones are dropped. An operation on
-// the order's machine without counter tags of its own reads the order's.
-func replaceOperations(ctx context.Context, q querier, o *Order, steps []RoutingStep) error {
-	// The custom values an operation was given since (the values routes)
-	// stay with its position when the step brings none.
-	kept := map[int][]byte{}
-	if rows, err := q.QueryContext(ctx, `SELECT position, custom FROM production_order_operations WHERE order_id = $1 AND custom <> '{}'`, o.ID); err == nil {
-		for rows.Next() {
-			var pos int
-			var raw []byte
-			if rows.Scan(&pos, &raw) == nil {
-				kept[pos] = raw
-			}
-		}
-		_ = rows.Close()
-	}
-	if _, err := q.ExecContext(ctx, `DELETE FROM production_order_operations WHERE order_id = $1`, o.ID); err != nil {
-		return err
-	}
-	stages := Stages(steps)
-	for i := range steps {
-		st := &steps[i]
-		qty := o.Quantity
-		if st.Quantity != nil {
-			qty = *st.Quantity
-		}
-		good, total, scrap, max := st.GoodTagID, st.TotalTagID, st.ScrapTagID, st.CounterMax
-		if good == nil && total == nil && scrap == nil && st.AssetID != nil && o.AssetID != nil && *st.AssetID == *o.AssetID {
-			good, total, scrap = o.GoodTagID, o.TotalTagID, o.ScrapTagID
-			if max == 0 {
-				max = o.CounterMax
-			}
-		}
-		custom := customfields.Encode(st.Custom)
-		if len(st.Custom) == 0 && kept[i+1] != nil {
-			custom = kept[i+1]
-		}
-		if _, err := q.ExecContext(ctx, `INSERT INTO production_order_operations (org_id, order_id, position, seq, stage, name, work_center,
-			asset_id, setup_time_s, run_time_s, quantity, good_tag_id, total_tag_id, scrap_tag_id, counter_max, external_ref, custom)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-			o.OrgID, o.ID, i+1, st.Step, stages[i], st.Operation, st.WorkCenter, nullInt(st.AssetID), st.SetupS, st.RunS, qty,
-			nullInt(good), nullInt(total), nullInt(scrap), max, st.ExternalRef, custom); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // opStates reads the stage logic's view of an order's operations.
 func opStates(ctx context.Context, q querier, orderID int64) ([]OpState, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, stage, status, good_qty, scrap_qty FROM production_order_operations
@@ -321,6 +272,9 @@ func syncOrderQuantities(ctx context.Context, q querier, orderID int64) error {
 // operationMachineFree refuses a second active operation, or an active
 // order without a routing, on an operation's machine.
 func operationMachineFree(ctx context.Context, tx *sql.Tx, org, asset int, orderID, opID int64) error {
+	if err := lockMachine(ctx, tx, asset); err != nil {
+		return err
+	}
 	var other string
 	err := tx.QueryRowContext(ctx, `SELECT o.code || ' ' || op.name FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
 		WHERE op.asset_id = $1 AND op.org_id = $2 AND op.id <> $3 AND op.status IN ('running','paused') LIMIT 1`, asset, org, opID).Scan(&other)
@@ -340,12 +294,6 @@ func operationMachineFree(ctx context.Context, tx *sql.Tx, org, asset int, order
 		return nil
 	}
 	return err
-}
-
-// baselineOpCounters sets where each counter of an operation starts
-// counting (its start and every resume), as for an order.
-func (s *Store) baselineOpCounters(ctx context.Context, tx *sql.Tx, opID int64) error {
-	return s.baseline(ctx, tx, "production_order_operations", "production_operation_counters", "operation_id", opID)
 }
 
 // ApplyOperationAction moves an operation: start (a ready one), pause,
@@ -395,12 +343,6 @@ func (s *Store) ApplyOperationAction(ctx context.Context, org int, orderID, opID
 // lockOperation locks an operation and its order and checks the action:
 // the state it leads to, a machine free for a start.
 func (s *Store) lockOperation(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64, action string) (orderStatus, from, to string, err error) {
-	notFound := func(e error) error {
-		if errors.Is(e, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		return e
-	}
 	if err = tx.QueryRowContext(ctx, `SELECT status FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`, orderID, org).
 		Scan(&orderStatus); err != nil {
 		return "", "", "", notFound(err)
@@ -442,7 +384,12 @@ func (s *Store) moveOperation(ctx context.Context, tx *sql.Tx, org int, orderID,
 		return err
 	}
 	if to == OpRunning {
-		if err := s.baselineOpCounters(ctx, tx, opID); err != nil {
+		if err := s.baseline(ctx, tx, countedOperation, opID); err != nil {
+			return err
+		}
+	}
+	if from == OpRunning {
+		if err := s.settle(ctx, tx, countedOperation, opID); err != nil {
 			return err
 		}
 	}
@@ -501,58 +448,14 @@ func (s *Store) afterOperations(ctx context.Context, org int, orderID int64, eve
 		}
 		if s.Hooks.OperationChanged != nil {
 			if op, err := s.GetOperation(ctx, org, orderID, ev.op); err == nil {
-				s.Hooks.OperationChanged(org, o, op, ev.event, ev.from)
+				from := ev.from
+				if from == "" {
+					from = op.Status // quantities: it did not move
+				}
+				s.Hooks.OperationChanged(org, o, op, ev.event, from)
 			}
 		}
 	}
-}
-
-// AddOperationQuantity records good and scrap pieces of an operation by
-// hand (negative to correct); the order's quantities follow.
-func (s *Store) AddOperationQuantity(ctx context.Context, org int, orderID, opID int64, good, scrap float64, reason, by string) (*Operation, error) {
-	if math.IsNaN(good) || math.IsNaN(scrap) || math.IsInf(good, 0) || math.IsInf(scrap, 0) || (good == 0 && scrap == 0) {
-		return nil, invalid("give good and/or scrap pieces")
-	}
-	op, err := s.GetOperation(ctx, org, orderID, opID)
-	if err != nil {
-		return nil, err
-	}
-	o, err := s.GetOrder(ctx, org, orderID)
-	if err != nil {
-		return nil, err
-	}
-	if o.Status == StatusClosed {
-		return nil, invalid("the order is closed: its quantities are final")
-	}
-	if op.Status == OpPending || op.Status == OpReady {
-		return nil, invalid("quantities are recorded on a running, paused or completed operation")
-	}
-	if op.Good+good < 0 || op.Scrap+scrap < 0 {
-		return nil, invalid("the correction would take the quantities below zero")
-	}
-	now := s.now()
-	shift, _ := s.shiftAt(ctx, org, now)
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, `UPDATE production_order_operations SET good_qty = good_qty + $2, scrap_qty = scrap_qty + $3, updated_at = NOW()
-		WHERE id = $1`, opID, good, scrap); err != nil {
-		return nil, err
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, operation_id, kind, good_delta, scrap_delta, source, reason, by_user, shift_id, at)
-		VALUES ($1, $2, $3, 'quantity', $4, $5, 'manual', $6, $7, $8, $9)`, org, orderID, opID, good, scrap, reason, by, nullInt(&shift), now); err != nil {
-		return nil, err
-	}
-	if err = syncOrderQuantities(ctx, tx, orderID); err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, err
-	}
-	s.afterOperations(ctx, org, orderID, []opTransitionEvent{{op: opID, from: op.Status, event: "quantity"}})
-	return s.GetOperation(ctx, org, orderID, opID)
 }
 
 // quantityTarget is the operation a quantity entered on a routed order goes
@@ -578,108 +481,6 @@ func (s *Store) quantityTarget(ctx context.Context, org int, o *Order) (int64, e
 		return last[0], nil
 	}
 	return 0, invalid("the order runs a routing: record the quantities on one of its operations")
-}
-
-// OperationCounterReading is a value of one of a running operation's
-// counter tags.
-type OperationCounterReading struct {
-	OperationID int64
-	Role        string
-	TagID       int
-	Value       float64
-}
-
-// ApplyOperationCounter adds what a counter advanced to its running
-// operation, under the operation's row lock (two core-api count each piece
-// once), and the order's quantities follow.
-func (s *Store) ApplyOperationCounter(ctx context.Context, r OperationCounterReading) (int64, bool, error) {
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, false, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	var orderID int64
-	var status string
-	var max float64
-	var good, total, scrap sql.NullInt64
-	if err = tx.QueryRowContext(ctx, `SELECT order_id, status, counter_max, good_tag_id, total_tag_id, scrap_tag_id
-		FROM production_order_operations WHERE id = $1 FOR UPDATE`, r.OperationID).Scan(&orderID, &status, &max, &good, &total, &scrap); err != nil {
-		return 0, false, err
-	}
-	tags := map[string]sql.NullInt64{"good": good, "total": total, "scrap": scrap}
-	role := tags[r.Role]
-	if status != OpRunning || !role.Valid || int(role.Int64) != r.TagID {
-		return orderID, false, nil
-	}
-	var last sql.NullFloat64
-	err = tx.QueryRowContext(ctx, `SELECT last_value FROM production_operation_counters WHERE operation_id = $1 AND role = $2`,
-		r.OperationID, r.Role).Scan(&last)
-	if errors.Is(err, sql.ErrNoRows) {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO production_operation_counters (operation_id, role, tag_id, last_value) VALUES ($1, $2, $3, $4)`,
-			r.OperationID, r.Role, r.TagID, r.Value); err != nil {
-			return orderID, false, err
-		}
-		return orderID, false, tx.Commit()
-	}
-	if err != nil {
-		return orderID, false, err
-	}
-	prev := math.NaN()
-	if last.Valid {
-		prev = last.Float64
-	}
-	delta, reset := CounterDelta(prev, r.Value, max)
-	resets := 0
-	if reset {
-		resets = 1
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE production_operation_counters SET last_value = $3, accumulated = accumulated + $4,
-		resets = resets + $5, tag_id = $6, updated_at = NOW() WHERE operation_id = $1 AND role = $2`,
-		r.OperationID, r.Role, r.Value, delta, resets, r.TagID); err != nil {
-		return orderID, false, err
-	}
-	if delta == 0 {
-		return orderID, false, tx.Commit()
-	}
-	if err = syncOperationQuantities(ctx, tx, r.OperationID, tags); err != nil {
-		return orderID, false, err
-	}
-	if err = syncOrderQuantities(ctx, tx, orderID); err != nil {
-		return orderID, false, err
-	}
-	return orderID, true, tx.Commit()
-}
-
-// syncOperationQuantities sets an operation's good and scrap from what its
-// counters accumulated (two give the third) and what was entered by hand.
-func syncOperationQuantities(ctx context.Context, tx *sql.Tx, opID int64, tags map[string]sql.NullInt64) error {
-	acc := map[string]*float64{}
-	rows, err := tx.QueryContext(ctx, `SELECT role, accumulated FROM production_operation_counters WHERE operation_id = $1`, opID)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var k string
-		var v float64
-		if rows.Scan(&k, &v) == nil {
-			v := v
-			acc[k] = &v
-		}
-	}
-	_ = rows.Close()
-	for k, v := range tags {
-		if v.Valid && acc[k] == nil {
-			zero := 0.0
-			acc[k] = &zero
-		}
-	}
-	q := FromCounters(acc["good"], acc["total"], acc["scrap"])
-	var manualGood, manualScrap float64
-	_ = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(good_delta), 0), COALESCE(SUM(scrap_delta), 0) FROM order_events
-		WHERE operation_id = $1 AND kind = 'quantity' AND source = 'manual'`, opID).Scan(&manualGood, &manualScrap)
-	_, err = tx.ExecContext(ctx, `UPDATE production_order_operations SET good_qty = $2, scrap_qty = $3, updated_at = NOW() WHERE id = $1`,
-		opID, q.Good+manualGood, q.Scrap+manualScrap)
-	return err
 }
 
 // OperationSummary is an operation with what happened while it ran.

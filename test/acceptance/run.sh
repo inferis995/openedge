@@ -126,6 +126,9 @@ audited() { # audited "condition on audit_logs"
 	return 0
 }
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
+# A REAL tag is a straight line between two values, unless its settings say
+# that a value holds until the next one: what is worked out by hand below.
+stairs() { api PUT /history/storage "{\"tag_ids\":[$(IFS=,; echo "$*")],\"trend_line\":\"step\"}"; } # stairs TAG...
 
 # A leftover run on these ports would answer instead of this one.
 for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18094 18025 18091 18092 44818 \
@@ -196,7 +199,7 @@ env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" 
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
 	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ OPENEDGE_ENERGY_PEAK_TICK_SECONDS=2 \
 	OPENEDGE_OUTBOUND_ALLOW=127.0.0.1:18093,127.0.0.1:18084,127.0.0.1:18071,127.0.0.1:18072 OPENEDGE_NIS2_TICK=2s OPENEDGE_SIEM_TICK=500ms \
-	OPENEDGE_AIRPORT_TICK=1s OPENEDGE_AIRPORT_SYSTEMS_TICK=1s OPENEDGE_AIRPORT_AODB_TICK=3s OPENEDGE_FDD_SUMMARY_INTERVAL=3s \
+	OPENEDGE_RESOURCES_TICK=1s OPENEDGE_RESOURCES_PULL_TICK=3s OPENEDGE_FDD_SUMMARY_INTERVAL=3s \
 	OPENEDGE_CMMS_PLAN_INTERVAL=3s OPENEDGE_FDD_LEARN_INTERVAL=1h \
 	OPENEDGE_QUALITY_DUE_TICK=2s OPENEDGE_LABOR_TICK=1s OPENEDGE_SCHED_STATUS_TTL=0 OPENEDGE_OEE_OVERVIEW_TTL=0 \
 	OPENEDGE_HACCP_TICK_SECONDS=2 OPENEDGE_AUDIT_ANCHOR_DIR="$WORK/anchors" \
@@ -764,7 +767,7 @@ aapi() { # as the acceptance organization's operator
 		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
 }
 mod_state() { python3 -c "import json; m={x['key']: x['enabled'] for x in json.load(open('$WORK/last.json'))['modules']}; print(' '.join(str(m[k]) for k in '$1'.split()))"; }
-check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd sequences building_automation engineering occupancy special_systems" \
+check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd sequences building_automation engineering occupancy resources special_systems" \
 	"$(rapi GET /modules/catalog) $(python3 -c "import json; d=json.load(open('$WORK/last.json')); print('buildings', ' '.join(m['key'] for m in d['modules'] if m['pack']=='buildings'))")"
 check "a new organization has every module on" "True True True" "$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules oee')"
 check "an organization's admin cannot switch its modules" 403 "$(rapi PUT "/organizations/$RIVAL/modules" '{"disable":["equipment"]}')"
@@ -1088,7 +1091,7 @@ psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
 # What the report must say, straight from the history.
 # By time: a value counts for as long as it lasted, and the day begins with
 # the one of the evening before.
-check "the tag of the report is a stair on trends" "200 1" "$(api PUT /history/storage '{"tag_ids":[13],"trend_line":"step"}') $(json '["updated"]')"
+check "the tag of the report is a stair on trends" "200 1" "$(stairs 13) $(json '["updated"]')"
 read -r EXP_AVG EXP_MIN EXP_MAX EXP_LAST EXP_DELTA < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' -c "
 	WITH day AS (SELECT TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' AS a, (TIMESTAMP '$YDAY' + INTERVAL '1 day') AT TIME ZONE '$RTZ' AS b),
 	held AS (SELECT greatest(time, a) AS since, lead(time, 1, b) OVER (ORDER BY time) AS until, value, a FROM tag_history, day WHERE tag_id = 13 AND time < b),
@@ -1607,7 +1610,7 @@ for _ in $(seq 40); do [ "$(pushlog "sum(1 for r in L if r['name'] in ('op-phone
 sleep 1
 check "the alarm reaches the operator's phone: VAPID verified, payload decrypted" "ok /alarms/$PUSH_AID high" \
 	"$(pushlog "' '.join(str(x) for r in L if r['name'] == 'op-phone' for x in (r['status'], r.get('payload', {}).get('url'), r['urgency']))")"
-check "what the lock screen shows" "CRITICAL · ua_flow|Portata alta (push) (77.5 / 50)" \
+check "what the lock screen shows" "CRITICAL: ua_flow|Portata alta (push) (77.5 / 50)" \
 	"$(pushlog "[r['payload']['title'] + '|' + r['payload']['body'] for r in L if r['name'] == 'op-phone'][0]")"
 check "org B's user gets nothing of org A's alarm" 0 "$(pushlog "sum(1 for r in L if r['name'] == 'rival')")"
 check "an expired subscription (410) is removed" "1 0" \
@@ -1658,7 +1661,7 @@ n = 0
 for p in sorted(glob.glob('$WORK/mail/*.eml')):
     m = email.message_from_binary_file(open(p, 'rb'))
     s = str(email.header.make_header(email.header.decode_header(m['Subject'] or '')))
-    if 'Escalation level $1 ' in s and 'mb_real' in s and '$2' in (m['X-Envelope-To'] or ''):
+    if 'Escalation level $1,' in s and 'mb_real' in s and '$2' in (m['X-Envelope-To'] or ''):
         n += 1
 print(n)"
 }
@@ -2043,6 +2046,7 @@ check "the inverter read through the Modbus driver at six-digit addresses, scale
 # 10:00 to 13:00: PR 0.8 on 100 kWp, specific yield 4.8, availability 75 %.
 api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1000\",\"alias\":\"meteo_poa\",\"data_type\":\"REAL\"}" > /dev/null
 POA=$(json '["id"]')
+check "the irradiance and the power are stairs: each value holds until the next" "200 2" "$(stairs "$POA" "$(sstid inv_103_w)") $(json '["updated"]')"
 DAY=2026-03-10
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
 	INSERT INTO tag_history (time, tag_id, value) VALUES
@@ -2068,6 +2072,7 @@ api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1010\",\"alias\":\"dist_in\",\"
 DIN=$(json '["id"]')
 api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1012\",\"alias\":\"dist_out\",\"data_type\":\"REAL\"}" > /dev/null
 DOUT=$(json '["id"]')
+check "so are the flows of the district" "200 2" "$(stairs "$DIN" "$DOUT") $(json '["updated"]')"
 NIGHT=2026-03-11
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
 	INSERT INTO tag_history (time, tag_id, value) VALUES
@@ -2133,6 +2138,7 @@ EN_GW2=$(json '["id"]')
 EN_BASE=$(en_tag "$EN_GW2" en_base)
 EN_TEMP=$(en_tag "$EN_GW2" en_temp)
 EN_PEAK=$(en_tag "$EN_GW2" en_peak_kw)
+check "the powers metersim publishes hold until the next one" "200 2" "$(stairs "$EN_HVAC" "$EN_PEAK") $(json '["updated"]')"
 LORA_NODE=uns/2/plant/line/_unassigned/lora
 SEDE_NODE=uns/2/sede/centrale/_unassigned/contatori
 check "an organization has the energy module on by default" "200 0" "$(aapi GET /energy/meters) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"

@@ -10,6 +10,7 @@ import { isState, type Trace } from '@/lib/trendData';
 import { newPen } from '@/lib/trendView';
 import { stateColor } from '../chart/paintStates';
 import type { ChartPen } from '../chart/scene';
+import { DRAWING_BOX } from './box';
 import { PenName } from './PenName';
 import type { ViewProps } from './StatsView';
 
@@ -20,7 +21,7 @@ export function StatesView({ report, color }: ViewProps) {
     if (tags.length === 0) {
         return <EmptyState icon={Layers} title={t('historyTools.analysis.states.none')} description={t('historyTools.analysis.states.none_help')} />;
     }
-    return <div className="grid gap-4 xl:grid-cols-2">{tags.map((a) => <States key={a.id} a={a} color={color(a.id)} />)}</div>;
+    return <div className="grid gap-4 in-data-panel:gap-x-8 xl:grid-cols-2">{tags.map((a) => <States key={a.id} a={a} color={color(a.id)} />)}</div>;
 }
 
 /** A state has the colour it has in the chart's band. A tag the chart draws as a curve has none there: its states take theirs in order. */
@@ -43,8 +44,8 @@ function States({ a, color }: { a: HistoryAnalysis; color?: string }) {
     const looks = states.map((s, i) => stateLook(a, s, i, color, c));
     const without = a.known_seconds > 0 ? 100 - (a.percent_good ?? 100) : 0;
     return (
-        <section className="rounded-lg border bg-card">
-            <div className="px-4 pt-4">
+        <section className={DRAWING_BOX}>
+            <div className="px-4 pt-4 in-data-panel:px-0">
                 <PenName tag={a} color={color} />
                 <div className="mt-3 flex h-6 w-full gap-px overflow-hidden rounded-sm" role="img"
                     aria-label={states.map((s) => `${name(s)} ${percent(s.percent)}`).join(', ')}>

@@ -80,7 +80,7 @@ type autoScheduleLine struct {
 
 func (s *autoScheduleLine) nextText() string {
 	if s.Next == nil {
-		return "—"
+		return "–"
 	}
 	return autoValue(s.Next.Value) + " at " + s.Next.At.Local().Format("Mon 02/01 15:04")
 }
@@ -94,14 +94,14 @@ func (s *autoScheduleLine) overrideText() string {
 
 func autoValue(v interface{}) string {
 	if v == nil {
-		return "—"
+		return "–"
 	}
 	return fmt.Sprint(v)
 }
 
 func autoTime(t *time.Time) string {
 	if t == nil {
-		return "—"
+		return "–"
 	}
 	return t.Local().Format("02/01 15:04")
 }
@@ -117,6 +117,15 @@ func autoParseValue(s string) interface{} {
 	}
 	if f, err := strconv.ParseFloat(s, 64); err == nil {
 		return f
+	}
+	return s
+}
+
+// untilArg is the end of an override: a time as given, or how long from now
+// (2h).
+func untilArg(s string) string {
+	if d, err := time.ParseDuration(s); err == nil {
+		return time.Now().Add(d).Format(time.RFC3339)
 	}
 	return s
 }
@@ -141,11 +150,7 @@ var autoOverrideCmd = &cobra.Command{
 		body := map[string]interface{}{"value": autoParseValue(args[1]), "reason": autoReason}
 		switch {
 		case autoUntil != "":
-			if d, err := time.ParseDuration(autoUntil); err == nil {
-				body["until"] = time.Now().Add(d).Format(time.RFC3339)
-			} else {
-				body["until"] = autoUntil
-			}
+			body["until"] = untilArg(autoUntil)
 		case autoMinutes > 0:
 			body["minutes"] = autoMinutes
 		default:

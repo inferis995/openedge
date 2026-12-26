@@ -1,15 +1,21 @@
 {
   "areas": {
-    "subtitle": "Reparti e linee dentro un sito (es. Linea 1, Magazzino). Clicca un'area per vederne i gateway.",
+    "subtitle": "I reparti e le linee di ogni sito: ogni gateway appartiene a un'area.",
     "add": "Nuova area",
     "create_title": "Nuova area",
     "name": "Nome dell'area",
     "name_placeholder": "es. Linea di assemblaggio 1",
     "edit_title": "Modifica area",
-    "edit_desc": "Cambia il nome dell'area.",
-    "boundary": "Perimetro (GeoJSON)",
+    "boundary": "Perimetro sulla mappa",
     "boundary_placeholder": "{\"type\": \"Polygon\", \"coordinates\": [[[16.51, 39.30], [16.55, 39.30], [16.55, 39.33], [16.51, 39.33], [16.51, 39.30]]]}",
     "boundary_invalid": "Il testo non è un GeoJSON valido (geometry o Feature).",
-    "boundary_hint": "Incolla una geometry o Feature GeoJSON; il poligono appare sulla Mappa. Vuoto = nessun perimetro."
+    "boundary_hint": "Incolla una geometry o una Feature GeoJSON: il poligono compare sulla mappa.",
+    "create_desc": "Un reparto o una linea del sito. Dentro ci andranno i gateway dei suoi PLC.",
+    "save_create": "Crea l'area",
+    "open_gateways": "Apri i gateway",
+    "all_sites": "Tutti i siti",
+    "boundary_short": "Perimetro",
+    "boundary_drawn": "Disegnato",
+    "boundary_none": "Nessun perimetro"
   }
 }

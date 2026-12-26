@@ -8,8 +8,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatInstant, formatSpan, NONE } from '@/lib/trendFormat';
 import { cn } from '@/lib/utils';
 import type { Mark } from './chart/types';
+import { MarkSign } from './MarkSign';
+import { BOX, BOX_LOADING } from './panels/box';
 
-const DOTS: Record<Mark['tone'], string> = { critical: 'bg-signal-critical', warning: 'bg-signal-warning', info: 'bg-signal-info', neutral: 'bg-signal-neutral' };
 const SHOWN = 300;
 
 /** Alarms, outages and notes of the period, newest first. */
@@ -24,15 +25,15 @@ export function EventsPanel({ marks, now, tz, loading, error, tooMany, onRetry, 
     const rows = useMemo(() => [...marks].sort((a, b) => b.from - a.from), [marks]);
     const kinds = { alarm: t('trendPage.kind_alarm'), outage: t('trendPage.kind_outage'), note: t('trendPage.kind_note') };
     return (
-        <div className="grid gap-3 p-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 py-3">
             <div className="flex items-center justify-between gap-3">
                 <p className="text-sm text-muted-foreground">{t(tooMany ? 'trendPage.events_too_many' : 'trendPage.events_hint')}</p>
                 <Button variant="outline" size="sm" onClick={onAdd}><Plus size={16} />{t('trendPage.note_add')}</Button>
             </div>
-            {error ? <ErrorState error={error} onRetry={onRetry} /> : loading ? <PageSkeleton rows={3} /> : !rows.length ? (
+            {error ? <ErrorState error={error} onRetry={onRetry} /> : loading ? <PageSkeleton rows={3} className={BOX_LOADING} /> : !rows.length ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">{t('trendPage.events_none')}</p>
             ) : (
-                <Table aria-label={t('trendPage.tab_events')}>
+                <div className={BOX}><Table aria-label={t('trendPage.tab_events')}>
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t('trendPage.col_when')}</TableHead>
@@ -50,11 +51,11 @@ export function EventsPanel({ marks, now, tz, loading, error, tooMany, onRetry, 
                                         {formatInstant(m.from, tz, i18n.language, 'second', now)}
                                     </button>
                                 </TableCell>
-                                <TableCell className="whitespace-nowrap py-1.5">
+                                <TableCell className={cn('whitespace-nowrap py-1.5', m.to === null && !m.open && 'text-muted-foreground')}>
                                     {m.to === null ? (m.open ? t('trendPage.still_on', { time: formatSpan(now - m.from, i18n.language) }) : NONE) : formatSpan(m.to - m.from, i18n.language)}
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap py-1.5">
-                                    <span className={cn('mr-2 inline-block size-2.5 rounded-sm', DOTS[m.tone])} />{kinds[m.kind]}
+                                    <span className="flex items-center gap-1.5"><MarkSign mark={m} />{kinds[m.kind]}</span>
                                 </TableCell>
                                 <TableCell className="py-1.5">
                                     <div>
@@ -68,7 +69,7 @@ export function EventsPanel({ marks, now, tz, loading, error, tooMany, onRetry, 
                             </TableRow>
                         ))}
                     </TableBody>
-                </Table>
+                </Table></div>
             )}
             {rows.length > SHOWN && <p className="text-xs text-muted-foreground">{t('trendPage.events_more', { count: rows.length - SHOWN })}</p>}
         </div>

@@ -31,10 +31,9 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 | Core | [Storico, trend ed esportazioni](modules/HISTORIAN.md) · [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) · [Server BACnet e OPC UA](modules/PROTOCOL_SERVERS.md) |
 | Produzione / MES | [MES-lite](modules/MES.md) · [OEE e KPI](modules/OEE.md) · [Schedulazione](modules/SCHEDULING.md) · [Batch (ISA-88)](modules/BATCH.md) · [Tempi di lavoro](modules/LABOR.md) · [Giornale di turno](modules/SHIFT_LOG.md) · [CMMS](modules/CMMS.md) · [GS1](modules/GS1.md) |
 | Qualità | [Non conformità e CAPA](modules/QUALITY_NC.md) · SPC e tracciabilità nel [MES](modules/MES.md) |
-| Edifici / BMS | [Diagnostica guasti HVAC](modules/BUILDINGS.md) · [Interblocchi e sequenze](modules/SEQUENCES.md) · [Programmi orari e scenari](modules/AUTOMATION.md) · [Ingegneria massiva (modelli, EDE, Haystack)](modules/ENGINEERING.md) · [Occupazione degli spazi](modules/OCCUPANCY.md) · [Sistemi speciali](modules/SPECIAL_SYSTEMS.md) |
+| Edifici / BMS | [Diagnostica guasti HVAC](modules/BUILDINGS.md) · [Interblocchi e sequenze](modules/SEQUENCES.md) · [Programmi orari e scenari](modules/AUTOMATION.md) · [Ingegneria massiva (modelli, EDE, Haystack)](modules/ENGINEERING.md) · [Occupazione degli spazi](modules/OCCUPANCY.md) · [Risorse e prenotazioni](modules/RESOURCES.md) · [Sistemi speciali](modules/SPECIAL_SYSTEMS.md) |
 | Energia | [Energia (ISO 50001)](modules/ENERGY.md) · [Ripartizione consumi e addebito inquilini](modules/TENANT_BILLING.md) |
 | Utility | [Telecontrollo, acqua, rinnovabili](modules/UTILITY.md) · [Sequenza eventi (SOE)](modules/SOE.md) |
-| Aeroporti | [Aeroporti](modules/AIRPORT.md) |
 | Analisi avanzata | [Previsioni](modules/FORECASTING.md) |
 | Compliance | [Audit trail, firme elettroniche, conservazione, HACCP](modules/COMPLIANCE.md) |
 | Sicurezza OT e NIS2 | [Assessment](modules/ASSESSMENT.md) · [Asset OT e zone](modules/OT_ASSETS.md) · [IDS passivo](modules/OT_IDS.md) · [Valutazione del rischio](modules/OT_RISK.md) · [Incidenti NIS2](modules/NIS2_INCIDENTS.md) · [Registri NIS2](modules/NIS2_REGISTERS.md) · [Esportazione SIEM](modules/SIEM.md) |

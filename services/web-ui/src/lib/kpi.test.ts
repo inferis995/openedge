@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatKpi, kpiChange, kpiPeriod, kpiRemark, onTarget } from './kpi';
+import { formatKpi, formatTarget, kpiChange, kpiPeriod, kpiRemark, onTarget } from './kpi';
 
 describe('the figure of a KPI', () => {
     it('is written with its decimals, or as many as it takes', () => {
@@ -9,6 +9,11 @@ describe('the figure of a KPI', () => {
         expect(formatKpi(12.34, undefined, 'en')).toBe('12.3');
         expect(formatKpi(null, 1, 'it')).toBe('–');
         expect(formatKpi(0, 0, 'it')).toBe('0');
+    });
+    it('has its target written as it was typed', () => {
+        expect(formatTarget(12.5, 'it')).toBe('12,5');
+        expect(formatTarget(0.125, 'en')).toBe('0.125');
+        expect(formatTarget(85, 'it')).toBe('85');
     });
     it('says why it is not there, or how much of its period is known', () => {
         expect(kpiRemark({ value: null, note: 'offline' })).toEqual({ key: 'offline' });
