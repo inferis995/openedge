@@ -1175,8 +1175,10 @@ subito, senza riavvii):
 | Dati rari: analisi, pesate, letture a turno, sensori a batteria | ogni messaggio | `openedge history storage set <tag>... --mode all` |
 | Segnali veloci: vibrazioni, correnti a 100 ms | un campione per intervallo | `openedge history storage set <tag>... --mode interval --min-interval 1s` |
 
-Una misura ferma viene salvata comunque ogni 10 minuti (`--max-interval`): è la
-prova che lo strumento era vivo, e costa poco. Un tag che trasmette ogni otto
+Una misura ferma viene salvata comunque ogni 10 minuti: è la prova che lo
+strumento era vivo, e costa poco. Il tempo si cambia per un tag con
+`--max-interval`, per tutta l'installazione con `openedge settings
+history-max-interval 30m`. Un tag che trasmette ogni otto
 ore non ha bisogno di niente: ogni suo messaggio viene salvato.
 
 ### Quanto spazio
@@ -1185,20 +1187,20 @@ Conta le **letture salvate al giorno per tag**, non i tag:
 
 | Letture salvate | Un tag, un anno |
 |---|---|
-| 1 al secondo | circa 500 MB |
-| 1 al minuto | circa 120 MB |
-| 1 ogni 5 minuti | circa 25 MB |
-| 1 ogni 10 minuti (valore fermo) | circa 12 MB |
+| 1 al secondo | circa 450 MB |
+| 1 al minuto | circa 40 MB |
+| 1 ogni 5 minuti | circa 10 MB |
+| 1 ogni 10 minuti (valore fermo) | circa 5 MB |
 | 3 al giorno | meno di 1 MB |
 
-Sotto: circa 180 byte per lettura nei primi 7 giorni, circa 10 dopo la
-compressione, e circa 200 byte per ogni minuto in cui c'è almeno una lettura
-(la sintesi al minuto, che TimescaleDB non comprime): per questo passare da
-una lettura al secondo a una al minuto risparmia quattro volte, non sessanta.
+Sotto: circa 180 byte per lettura nei primi 7 giorni e circa 10 dopo la
+compressione, più la sintesi di ogni minuto in cui c'è almeno una lettura
+(circa 200 byte, circa 50 dopo 7 giorni): per questo passare da una lettura al
+secondo a una al minuto risparmia dieci volte, non sessanta.
 
 Esempio: 300 tag, di cui 200 misure che cambiano ogni minuto, 20 segnali
-salvati ogni secondo e 80 stati → 200 × 120 MB + 20 × 500 MB + 80 × 12 MB ≈
-35 GB all'anno. Lascia libero almeno altrettanto per i backup, che contengono
+salvati ogni secondo e 80 stati → 200 × 40 MB + 20 × 450 MB + 80 × 5 MB ≈
+18 GB all'anno. Lascia libero almeno altrettanto per i backup, che contengono
 lo storico, e per il ripristino, che lo tiene due volte.
 
 Su un impianto già in funzione si misura:
@@ -1270,8 +1272,9 @@ sono in preparazione.
 3. `openedge history events --start today`: il gateway si è scollegato?
 4. `docker compose logs --since 1h engine-historian`: database o broker non
    raggiungibili (le letture aspettano su disco e vengono salvate dopo),
-   letture rifiutate, orologio sbagliato (`wrong_clock`: più di 5 minuti nel
-   futuro o prima del 2000, si usa l'ora di arrivo).
+   letture rifiutate, orologio sbagliato (più di 5 minuti nel futuro o una
+   data impossibile: si usa l'ora di arrivo, metrica `wrong_clock`), letture di
+   un registro più vecchie della conservazione (lasciate fuori, `too_old`).
 
 ---
 
@@ -1591,6 +1594,8 @@ openedge history stats 42 --start yesterday --end today
 openedge history export 42 43 --start 2026-12-01 --end 2027-01-01 --lang it -o dicembre.csv
 openedge history storage list --gateway 2      # come viene salvato ogni tag, letture al giorno, ultima lettura
 openedge settings history-retention            # giorni conservati (admin globale)
+openedge settings history-max-interval         # ogni quanto si salva un valore fermo (admin globale)
+openedge oee recompute --from 2026-12-01 --to 2026-12-15   # rifà lo storico OEE dopo una correzione
 
 # Allarmi
 openedge alarms list --active
@@ -1674,7 +1679,8 @@ curl -s https://app.miazienda.com/.well-known/oauth-authorization-server | jq .
 ```
 
 - Scope `openedge:read` / `openedge:write`. Un token read-only viene rifiutato
-  con 403 su ogni POST/PUT/PATCH/DELETE.
+  con 403 su ogni POST/PUT/PATCH/DELETE che modifica qualcosa; le POST che
+  leggono soltanto (storico, prove, anteprime) passano.
 - Access token 1 ora, refresh 30 giorni con rotazione.
 - La registrazione dei client è aperta (RFC 7591) e passa dal rate limiter del
   login. Un client registrato senza un utente che lo approva non accede a nulla.

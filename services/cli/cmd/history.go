@@ -567,9 +567,8 @@ func fixedPeriod(p period, now time.Time, loc *time.Location) (from, to time.Tim
 	return from, to, nil
 }
 
-// plantZone is the zone asked for, or the organization's. Questions that
-// name no tag need it said: without a tag the server has no plant to take it
-// from, and reads "today" in UTC.
+// plantZone is the zone asked for, the organization's, or the one its sites
+// have in common: what the server takes for a question that names no tag.
 func plantZone(ctx context.Context, client *api.Client, asked string) (*time.Location, error) {
 	if asked = strings.TrimSpace(asked); asked != "" {
 		loc, err := time.LoadLocation(asked)
@@ -597,8 +596,25 @@ func plantZone(ctx context.Context, client *api.Client, asked string) (*time.Loc
 	if _, err := fetchInto(ctx, client, "/api/organizations/"+strconv.Itoa(org), &o); err != nil {
 		return nil, err
 	}
-	if o.Timezone == "" {
-		return time.UTC, nil
+	if o.Timezone != "" {
+		return zoneOf(o.Timezone), nil
 	}
-	return zoneOf(o.Timezone), nil
+	var sites []struct {
+		OrgID    int    `json:"org_id"`
+		Timezone string `json:"timezone"`
+	}
+	if _, err := fetchInto(ctx, client, "/api/sites", &sites); err != nil {
+		return nil, err
+	}
+	common := ""
+	for _, s := range sites {
+		if s.OrgID != org || s.Timezone == "" || s.Timezone == common {
+			continue
+		}
+		if common != "" {
+			return time.UTC, nil
+		}
+		common = s.Timezone
+	}
+	return zoneOf(common), nil
 }

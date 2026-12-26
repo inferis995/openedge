@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
 // Every path the browser calls must be a path the server answers.
@@ -190,6 +192,31 @@ func TestEveryFrontendCallHasARoute(t *testing.T) {
 		t.Fatalf("%d call(s) from the web UI reach no route in core-api — each one is a 404 "+
 			"the user sees as a page that does not work:\n  %s",
 			len(orphans), strings.Join(orphans, "\n  "))
+	}
+}
+
+// The POST routes a read-only token may use, all of them: one that is renamed
+// must not stay behind in the list, and one that is added is looked at here.
+func TestPostRoutesOfAReadOnlyToken(t *testing.T) {
+	var got []string
+	for _, route := range backendRoutes(t, repoRoot(t))["POST"] {
+		if middleware.ReadsOnly("POST", route) {
+			got = append(got, route)
+		}
+	}
+	sort.Strings(got)
+	want := []string{
+		"/api/calculated-tags/test",
+		"/api/compliance/integrity/proofs/:id/verify",
+		"/api/engineering/bacnet/preview", "/api/engineering/delete/preview", "/api/engineering/ede/preview",
+		"/api/engineering/haystack/preview", "/api/engineering/preview", "/api/engineering/rename/preview",
+		"/api/history/analysis", "/api/history/export", "/api/history/query",
+		"/api/reports/archive/:id/link",
+		"/api/rules/test",
+		"/api/tenant-billing/preview",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("a read-only token may use\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 

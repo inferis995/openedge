@@ -79,8 +79,8 @@ func sides(above, below []float64) (out history.Limits) {
 	return out
 }
 
-// fetchReport asks for the analysis. Only limits of one's own need a POST,
-// which a read-only token may not make.
+// fetchReport asks for the analysis. Limits of one's own have no place in an
+// address: those need the POST.
 func fetchReport(ctx context.Context, client *api.Client, ids []int, p period, line string, limits history.Limits) ([]byte, *history.Report, error) {
 	var (
 		data []byte

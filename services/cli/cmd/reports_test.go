@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
@@ -75,4 +76,16 @@ func TestReportTools(t *testing.T) {
 	if _, err := s.executeTool("run_report", map[string]interface{}{}); err == nil {
 		t.Error("run_report with nothing to run accepted")
 	}
+}
+
+// The period of a report is days of its plant, not of UTC.
+func TestTheArchiveInTheZoneOfEachReport(t *testing.T) {
+	var list []archivedReport
+	if err := json.Unmarshal([]byte(`[{"id":1,"title":"Day","period_from":"2026-12-14T23:00:00Z","period_to":"2026-12-15T23:00:00Z",
+		"timezone":"Europe/Rome","created_at":"2026-12-16T05:00:07.9Z","delivery_status":"sent","files":[{"format":"pdf","size":24000}]}]`), &list); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	printArchive(&b, list)
+	wants(t, b.String(), "1  Day  2026-12-15 00:00 +01:00  2026-12-16 00:00 +01:00  2026-12-16 06:00 +01:00  sent  pdf 23KB")
 }

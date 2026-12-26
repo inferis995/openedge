@@ -640,6 +640,41 @@ func TestHistoryRetentionAsksBeforeDeleting(t *testing.T) {
 	}
 }
 
+func TestHowOftenASteadyValueIsStored(t *testing.T) {
+	core := newHistoryCore(t)
+	saved := map[string]string{}
+	core.reply["GET /api/system/settings"] = func(w http.ResponseWriter, r *http.Request) { answerJSON(saved)(w, r) }
+	core.reply["PUT /api/system/settings"] = answerJSON(map[string]string{"message": "saved"})
+	if out, err := try(t, newHistoryMaxIntervalCmd()); err != nil || !strings.Contains(out, "after 10 min.") {
+		t.Errorf("nobody changed it: %q %v", out, err)
+	}
+	if _, err := try(t, newHistoryMaxIntervalCmd(), "30m"); err == nil || !strings.Contains(err.Error(), "did not take it") {
+		t.Errorf("a server that leaves it aside: %v", err)
+	}
+	core.reply["PUT /api/system/settings"] = func(w http.ResponseWriter, _ *http.Request) {
+		var body map[string]int
+		_ = json.Unmarshal([]byte(core.sent[len(core.sent)-1]), &body)
+		saved["historian_max_interval_s"] = strconv.Itoa(body["historian_max_interval_s"])
+		_, _ = w.Write([]byte(`{}`))
+	}
+	for given, want := range map[string]string{"30m": "1800", "never": "0", "1h": "3600"} {
+		if _, err := try(t, newHistoryMaxIntervalCmd(), given); err != nil || saved["historian_max_interval_s"] != want {
+			t.Errorf("%s: saved %v, %v", given, saved, err)
+		}
+	}
+	for _, wrong := range []string{"default", "often", "1500ms"} {
+		if _, err := try(t, newHistoryMaxIntervalCmd(), wrong); err == nil {
+			t.Errorf("%s is accepted", wrong)
+		}
+	}
+	var got map[string]int
+	askTool(t, "set_history_max_interval", map[string]interface{}{"seconds": 0}, &got)
+	if saved["historian_max_interval_s"] != "0" {
+		t.Errorf("saved %v", saved)
+	}
+	toolError(t, "set_history_max_interval", nil)
+}
+
 func TestLengthsAndFiguresAsAPersonWritesThem(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		0: "0 s", 250 * time.Millisecond: "250 ms", 1001 * time.Millisecond: "1 s", 26300 * time.Millisecond: "26.3 s", 90 * time.Second: "1 min 30 s",
@@ -657,6 +692,32 @@ func TestLengthsAndFiguresAsAPersonWritesThem(t *testing.T) {
 	for v, want := range map[history.Number]string{20.123456: "20.123", 20: "20", 0.0000123: "1.23e-05", history.None: "-", 0: "0"} {
 		if got := figure(v, 1); got != want {
 			t.Errorf("%v: %q, want %q", v, got, want)
+		}
+	}
+}
+
+// Where no tag says which plant it is about, the days are the organization's,
+// or those its sites have in common, as on the server.
+func TestThePlantsZone(t *testing.T) {
+	type place struct {
+		OrgID    int    `json:"org_id"`
+		Timezone string `json:"timezone"`
+	}
+	for _, c := range []struct {
+		org   string
+		sites []place
+		want  string
+	}{
+		{"Europe/Rome", nil, "Europe/Rome"},
+		{"", nil, "UTC"},
+		{"", []place{{2, ""}, {2, "Asia/Tokyo"}, {2, "Asia/Tokyo"}, {3, "Europe/Rome"}}, "Asia/Tokyo"},
+		{"", []place{{2, "Asia/Tokyo"}, {2, "Europe/Rome"}}, "UTC"},
+	} {
+		core := newHistoryCore(t)
+		core.reply["/api/organizations/2"] = answerJSON(map[string]interface{}{"id": 2, "timezone": c.org})
+		core.reply["/api/sites"] = answerJSON(c.sites)
+		if loc, err := plantZone(t.Context(), historyClient(), ""); err != nil || loc.String() != c.want {
+			t.Errorf("%q %v: %v %v, want %s", c.org, c.sites, loc, err, c.want)
 		}
 	}
 }

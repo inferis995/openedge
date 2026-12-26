@@ -62,7 +62,8 @@ func storageAnswer(ctx context.Context, client *api.Client, q url.Values, offset
 	}
 	out := map[string]interface{}{"tags": tags, "total": ans.Total, "historized": ans.Historized, "readings_24h": ans.Readings24h,
 		"installation": map[string]interface{}{"default_max_interval_s": ans.DefaultMaxInterval, "retention_days": ans.RetentionDays,
-			"note": "retention_days 0: for ever. Only a person changes these two."}}
+			"note": "retention_days 0: for ever; only a person changes it, because fewer days delete readings. " +
+				"set_history_max_interval changes the other."}}
 	if next := offset + len(tags); next < ans.Total && !q.Has("tag_ids") {
 		out["next_offset"] = next
 	}
@@ -115,6 +116,17 @@ func toolSetStorage(ctx context.Context, client *api.Client, a askedArgs) (inter
 		return nil, err
 	}
 	return map[string]interface{}{"changed": len(ids), "result": after}, nil
+}
+
+func toolSetMaxInterval(_ context.Context, client *api.Client, a askedArgs) (interface{}, error) {
+	seconds, err := strconv.Atoi(a.str("seconds"))
+	if err != nil {
+		return nil, errors.New("seconds is required: a whole number, 0 to store only the changes")
+	}
+	if err := setHistoryMaxInterval(client, seconds); err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"default_max_interval_s": seconds}, nil
 }
 
 // ---- notes --------------------------------------------------------------------
@@ -273,6 +285,9 @@ func toolSaveView(ctx context.Context, client *api.Client, a askedArgs) (interfa
 	if name == "" {
 		return nil, errors.New("name is required")
 	}
+	if a.str("view") != "" {
+		return toolRenameView(ctx, client, a, name)
+	}
 	if query != "" && (a.namesTags() || a.str("range") != "" || a.period() != (period{}) || boolArg(a, "live")) {
 		return nil, errors.New("query says the tags and the period too: leave out the others")
 	}
@@ -299,6 +314,22 @@ func toolSaveView(ctx context.Context, client *api.Client, a askedArgs) (interfa
 		return nil, fmt.Errorf("unreadable answer: %w", err)
 	}
 	return map[string]interface{}{"id": done.ID, "name": name, "address": "/trend?" + query}, nil
+}
+
+func toolRenameView(ctx context.Context, client *api.Client, a askedArgs, name string) (interface{}, error) {
+	for given := range a {
+		if given != "view" && given != "name" && given != "org_id" {
+			return nil, fmt.Errorf("view gives a saved view another name and changes nothing else: leave out %s, or save under its name with replace", given)
+		}
+	}
+	row, _, err := toolView(ctx, client, a)
+	if err != nil {
+		return nil, err
+	}
+	if err := renameView(ctx, client, row, name); err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"id": row.ID, "name": name, "was": row.Name}, nil
 }
 
 func toolDeleteView(ctx context.Context, client *api.Client, a askedArgs) (interface{}, error) {

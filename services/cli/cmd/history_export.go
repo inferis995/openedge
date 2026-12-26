@@ -171,6 +171,8 @@ func exportFailed(err error) error {
 	switch api.ErrorCode(err) {
 	case "file_too_big":
 		return fmt.Errorf("%w. Ask for a shorter period, or for figures with --interval", err)
+	case "not_kept":
+		return fmt.Errorf("%w (--interval, --start)", err)
 	case "busy":
 		return fmt.Errorf("%w. Try again in half a minute", err)
 	}

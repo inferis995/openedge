@@ -337,6 +337,17 @@ const maxRecompute = 31 * 24 * time.Hour
 // Recompute POST /api/oee/recompute {"from": , "to": } — works out the
 // history of a period again, for readings that arrived later than the hourly
 // job looks back, or a profile that was changed. Admin only.
+//
+// @Summary Compute the OEE history again
+// @Description For readings that arrived more than two days late, or a profile that was changed: the hourly job goes back two days by itself. At most 31 days at a time; it answers when it is done, which can take minutes, and goes on when the caller leaves. Administrators only.
+// @Tags oee
+// @Accept json
+// @Produce json
+// @Param X-Organization-ID header int false "Organization"
+// @Param period body object{from=string,to=string} true "2026-12-01, now-7d, or with the offset; to is now when left out"
+// @Success 200 {object} object{tz=string,from=string,to=string,rows=integer}
+// @Failure 400 {object} map[string]string
+// @Router /api/oee/recompute [post]
 func (h *OEEHistoryHandler) Recompute(c *gin.Context) {
 	org, ok := middleware.GetOrganizationID(c)
 	if !ok {

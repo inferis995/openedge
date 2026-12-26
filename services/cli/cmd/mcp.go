@@ -168,7 +168,8 @@ func annotateTool(name string) *mcpToolAnnotations {
 // world: they must not be annotated read-only, and code mode treats them as
 // writes.
 var notReadOnly = map[string]bool{
-	"test_siem_destination": true, // sends an event to the SIEM
+	"test_siem_destination":     true, // sends an event to the SIEM
+	"get_nis2_registers_report": true, // puts the report in the archive
 }
 
 type mcpToolsListResult struct {
@@ -609,7 +610,7 @@ func buildClassicTools() []mcpTool {
 		},
 		{
 			Name: "get_tag_shadows",
-			Description: "Last value of many tags at once, with quality (good, uncertain, bad, none), time, age and source (live or historic), " +
+			Description: "Last value of many tags at once, with gateway, quality (good, uncertain, bad, none), time, age and source (live or historic), " +
 				"as get_tag_value answers for one.",
 			InputSchema: jsonSchema(map[string]interface{}{
 				"gateway_id": propInt("Only the tags of this gateway (optional)"),
@@ -1049,6 +1050,7 @@ func buildClassicTools() []mcpTool {
 	tools = append(tools, equipmentTools()...)
 	tools = append(tools, unsTools()...)
 	tools = append(tools, historyTools()...)
+	tools = append(tools, oeeWriteTools()...)
 	tools = append(tools, moduleTools()...)
 	tools = append(tools, calcTools()...)
 	tools = append(tools, reportTools()...)
@@ -1344,6 +1346,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 	if out, ok, err := s.unsTool(name, args); ok {
 		return out, err
 	}
+	if out, ok, err := s.oeeWriteTool(name, args); ok {
+		return out, err
+	}
 	if out, ok, err := s.historyTool(name, args); ok {
 		return out, err
 	}
@@ -1621,7 +1626,7 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return string(out), nil
 
 	case "get_oee_history", "get_oee_by_shift", "get_loss_tree", "get_oee_reliability":
-		path, query, err := oeeToolRequest(name, args, time.Now())
+		path, query, err := oeeToolRequest(name, args)
 		if err != nil {
 			return "", err
 		}

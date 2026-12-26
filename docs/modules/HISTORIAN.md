@@ -13,8 +13,8 @@ organizzazione.
   `internal/db/history.go` e `retention.go` (tabelle, sintesi, conservazione).
 - UI: **Trend** (`/trend`), **Storicizzazione** (`/history-storage`), la
   scheda *Storico* del singolo tag, **Impostazioni → Sistema** per la durata.
-- CLI: `openedge history`, `openedge trends`,
-  `openedge settings history-retention`. Strumenti MCP
+- CLI: `openedge history`, `openedge trends`, `openedge settings
+  history-retention` e `history-max-interval`. Strumenti MCP
   [più sotto](#cli-e-mcp).
 - Dove aspettano i valori quando il database o il broker si fermano:
   [HIGH_AVAILABILITY.md](../deploy/HIGH_AVAILABILITY.md).
@@ -44,7 +44,7 @@ senza riavviare niente, dalla prossima lettura.
 | Modo | `mode` | `change`, `all` o `interval` (sotto) |
 | Banda morta | `deadband` | nell'**unità del tag** (0,5 = mezzo grado). Un cambiamento conta quando è grande almeno così; 0 = ogni cambiamento |
 | Non più spesso di | `min_interval_ms` | tempo minimo tra due letture salvate, fino a un giorno; 0 = nessun limite |
-| Almeno ogni | `max_interval_s` | se il valore non cambia, una lettura viene salvata lo stesso dopo questo tempo. `null` = il valore dell'installazione, **600 secondi**; 0 = mai, solo i cambiamenti |
+| Almeno ogni | `max_interval_s` | se il valore non cambia, una lettura viene salvata lo stesso dopo questo tempo. `null` = il valore dell'installazione, **600 secondi** se nessuno l'ha cambiato ([sotto](#conservazione-e-spazio)); 0 = mai, solo i cambiamenti |
 | Linea | `trend_line` | come si va da una lettura all'altra: `auto`, `linear`, `step` (sotto) |
 
 I tre modi:
@@ -55,16 +55,37 @@ I tre modi:
 | `all` | ogni lettura che arriva, non più spesso del minimo | dati rari, analisi, pesate: ogni messaggio è un fatto |
 | `interval` | la prima lettura di ogni intervallo dell'orologio lungo `min_interval_ms` (obbligatorio): con 60 000, una al minuto | segnali veloci di cui basta un campione a passo fisso |
 
-Tre casi in cui una lettura che sembrava di troppo viene salvata lo stesso,
-perché senza di essa lo storico direbbe il falso:
+Una lettura che non aggiunge niente non viene salvata: il valore è ancora
+quello. Tre volte, però, una riga in più ci vuole, perché senza di essa lo
+storico direbbe il falso:
 
-- **la lettura prima di un salto.** Un livello fermo a 40 per un'ora che passa
-  a 80: si salvano 40 (l'ultima lettura prima) e 80. Altrimenti il grafico
-  mostrerebbe una salita lunga un'ora. Vale per i tag a linea retta;
+- **appena prima di un salto** (sotto);
 - **l'ultima di una raffica.** Un valore scartato solo perché arrivato troppo
   presto viene salvato appena il minimo è passato, se nel frattempo non ne è
   arrivato uno più nuovo;
 - **il cambio di qualità**, sempre.
+
+### La riga appena prima di un salto
+
+Un livello resta a 40 per nove minuti e poi passa a 80:
+
+| Arriva | Salvata | Perché |
+|---|---|---|
+| 10:00:00 → 40 | sì | è la prima |
+| 10:01:00 → 40 | no | è uguale |
+| 10:09:00 → 40 | sì, **quando arriva la successiva** | è il valore tenuto fino a quel momento |
+| 10:09:01 → 80 | sì | è cambiato |
+
+Con le sole righe delle 10:00:00 e delle 10:09:01 la retta tra le due
+mostrerebbe una salita lunga nove minuti che non c'è mai stata, e la media
+sarebbe 60 invece di 40. Per questo, quando un tag a linea retta cambia, lo
+storico salva anche l'ultima lettura prima del cambiamento, che fino a lì era
+di troppo. Per i tag a gradini non serve.
+
+Un driver che manda **solo i cambiamenti** quella lettura non l'ha mai
+mandata. Se tace da più di dieci secondi e poi il valore salta, lo storico
+scrive da sé il valore tenuto fino a una scansione prima: stessa qualità,
+`source` = `held`. Non è un doppione: è il valore che c'era.
 
 ### Un messaggio ogni otto ore
 
@@ -94,8 +115,9 @@ Meglio non spegnere il tempo massimo (0) su una misura: una lettura ogni
 dieci minuti costa pochissimo e dice che lo strumento era vivo.
 
 Le impostazioni si cambiano dalla pagina *Storicizzazione* (anche per molti
-tag insieme), dal modulo del tag, dal foglio Excel/CSV dei tag, dalla CLI o dalle API. Servono i permessi di amministratore; chiunque veda il
-tag può leggerle.
+tag insieme), dal modulo del tag, dal foglio Excel/CSV dei tag, dalla CLI o
+dalle API. Servono i permessi di amministratore; chiunque veda il tag può
+leggerle.
 
 ```bash
 openedge history storage list --gateway 1
@@ -144,36 +166,81 @@ Quello che lo storico scrive da sé si riconosce dall'origine della riga:
 |---|---|
 | letture cattive | una sola riga senza valore quando il periodo cattivo comincia, per quanto duri |
 | il gateway o il dispositivo non è più collegato | una riga senza valore da quel momento, `source` = `offline` |
-| il collegamento torna ma il dispositivo non manda subito una lettura nuova | dopo 15 secondi il valore di prima viene ripreso, **incerto**, `source` = `held`; la prima lettura vera lo sostituisce |
+| il collegamento torna ma il dispositivo non manda subito una lettura nuova | dopo 15 secondi il valore di prima viene ripreso dal momento del ritorno, **incerto**, `source` = `held`; vale fino alla prima lettura vera |
 | la storicizzazione viene spenta | una riga senza valore, `source` = `off`; riaccendendola si salva il valore corrente |
-
-Su una rete dove un tag arriva ogni otto ore, il terzo caso conta: senza,
-cinque minuti di gateway scollegato costerebbero otto ore di dati.
 
 Una media di un'ora con mezz'ora di buco è la media della mezz'ora nota, e
 `percent_good` dice 50. Se di un intervallo non si sa nulla il risultato è
 vuoto (`null`, un trattino, una cella vuota), **mai zero**.
 
+### Un gateway che si scollega e torna
+
+Il gateway cade alle 10:00 e torna alle 10:20. Dei suoi tag resta:
+
+- fino alle 10:00 l'ultimo valore, chiuso dalla riga `offline`;
+- dalle 10:00 alle 10:20 niente: un buco, fuori da medie e tempi;
+- dalle 10:20 la prima lettura nuova. Un tag che non la manda entro 15
+  secondi, perché arriva ogni otto ore o solo quando cambia, riprende il
+  valore di prima, segnato incerto. Senza questa riga, venti minuti di
+  collegamento perso costerebbero otto ore di dati.
+
+Se il gateway ha continuato a leggere e **conserva** ciò che non ha potuto
+mandare, le sue letture vanno al loro posto quando arrivano, il buco si
+riempie, e il valore ripreso diventa l'ultimo di quelli: un contatore passato
+da 100 a 130 nel frattempo riparte da 130.
+
 ## Orari, ritardi e correzioni
 
-- L'ora di una lettura è quella che porta con sé; se non ne ha, quella di
-  arrivo.
-- Un'ora **impossibile** (oltre 5 minuti nel futuro, prima del 2000, prima di
-  quanto lo storico conserva) viene sostituita con quella di arrivo. Vuol
-  dire che l'orologio del dispositivo è sbagliato: il log dell'historian dice
-  quale gateway, e
-  `openedge_historian_sample_faults_total{reason="wrong_clock"}` conta i
-  campioni.
-- Una lettura **in ritardo** (un edge rimasto isolato una notte, un logger che
-  scarica la memoria) va al suo posto. Trend, statistiche e report la contano
-  dalla lettura successiva; le sintesi orarie e giornaliere si aggiornano da
-  sole per ritardi **fino a 30 giorni**.
-- Una lettura con **lo stesso istante** di una già salvata la sostituisce: è
-  il modo di correggere un valore.
-- Gli orari sono salvati in UTC al millisecondo e mostrati nell'ora
-  dell'impianto (il fuso del sito, altrimenti quello dell'organizzazione).
-  Giorni, settimane e mesi sono quelli del calendario dell'impianto: il
-  giorno del cambio dell'ora dura 23 o 25 ore.
+L'ora di una lettura è quella che porta con sé; se non ne ha, quella di
+arrivo. Gli orari sono salvati in UTC al millisecondo e mostrati nell'ora
+dell'impianto (il fuso del sito, altrimenti quello dell'organizzazione).
+Giorni, settimane e mesi sono quelli del calendario dell'impianto: il giorno
+del cambio dell'ora dura 23 o 25 ore.
+
+| Che cosa arriva | Che cosa succede |
+|---|---|
+| una lettura **in ritardo** (un edge rimasto isolato una notte, un logger che scarica la memoria) | va al suo posto, anche se è uguale a quella prima. Il valore corrente resta il più recente |
+| una lettura con **lo stesso istante** di una già salvata | la sostituisce: è il modo di **correggere** un valore. Lo stesso valore con una qualità peggiore non corregge niente |
+| un'ora che **non può essere vera** (oltre 5 minuti nel futuro, prima del 2001 perché è da lì che ripartono gli orologi senza batteria, prima di quanto lo storico conserva) | l'orologio del dispositivo è sbagliato: la lettura viene salvata **all'ora di arrivo** e contata |
+| un **registro più vecchio della conservazione** (un logger che svuota due anni di memoria dove se ne conserva uno) | le letture troppo vecchie sono **lasciate fuori** e contate, le altre salvate. Quelle verrebbero cancellate il giorno stesso, e messe all'ora di arrivo sarebbero valori di adesso, falsi |
+
+**Orologio sbagliato o registro vecchio?** Si distinguono dal passo: un
+orologio sbagliato va avanti alla velocità del nostro, un registro attraversa
+giorni in pochi secondi. La prima lettura da sola non lo dice: se è più
+recente dell'ultima che si conosce del tag vale come registro, altrimenti come
+orologio sbagliato, e quella sola resta all'ora di arrivo.
+
+Un orologio tornato indietro, ma di un tempo che può essere vero, non si
+riconosce nello storico: le sue letture vanno dove dicono. Il valore corrente
+non resta fermo per questo: se vanno avanti alla velocità del nostro orologio,
+le segue all'ora di arrivo.
+
+Il log dell'historian dice quale gateway ha l'ora sbagliata (una volta
+all'ora) e di quale tag sono le letture troppo vecchie. Le conta la metrica
+`openedge_historian_sample_faults_total`, con `reason="wrong_clock"` e
+`reason="too_old"`.
+
+**Quanto in ritardo.** Trend, statistiche, report ed energia contano una
+lettura in ritardo dalla lettura successiva; le sintesi si aggiornano da sole
+per ritardi **fino a 30 giorni**. Lo storico dell'OEE si ricalcola da solo per
+le ultime 48 ore: per giorni più vecchi `openedge oee recompute --from
+2026-12-01 --to 2026-12-15` ([OEE.md](OEE.md#lo-storico)).
+
+### Due limiti da sapere
+
+- **Una lettura lasciata fuori non torna.** Un tag vale 40 alle 10:00, alle
+  10:01 e alle 10:02, e la seconda e la terza non sono state salvate perché
+  uguali. Alle 11:00 arriva in ritardo un 41 delle 10:00:30: viene salvato, ma
+  i 40 delle 10:01 e delle 10:02 non ci sono più, e per lo storico il valore è
+  41, o una retta che ne parte, fino alla riga dopo: al massimo il tempo di
+  *Almeno ogni* (10 minuti). Dove i
+  ritardi sono normali e conta ogni lettura, il modo è `all`.
+- **Se si spegne tutto il server insieme** (manca la corrente anche a
+  OpenEdge) nessuno può scrivere che i valori non sono più noti: fino alla
+  prima lettura dopo la ripartenza il trend tiene l'ultimo valore, e
+  `percent_good` lo conta come noto. Le letture che un gateway ha conservato
+  vanno comunque al loro posto; per il resto, una nota sul trend lo dice a chi
+  guarda.
 
 ## Come si calcola
 
@@ -237,12 +304,21 @@ salite: un numero esatto e inutile. È una funzione per contatori.
 
 Accanto alle letture, TimescaleDB tiene tre sintesi (`tag_history_1m`, `_1h`,
 `_1d`) con prima e ultima lettura, estremi, conteggi e somme di ogni minuto,
-ora e giorno. Per ogni richiesta il motore sceglie il livello più fine che
-basta a rispondere: le letture stesse finché sono poche o il risultato lo
-richiede, le sintesi per i periodi lunghi. I bordi del periodo e le ore con
-letture cattive sono sempre calcolati dalle letture. Il campo `source` della
-risposta dice che cosa è stato letto (`raw`, `1m`, `1h`, `1d`). Un picco non si
-perde: le sintesi ne conservano minimo e massimo.
+ora e giorno. Per ogni tag il motore sceglie il livello più fine che basta:
+
+| Il tag, nel periodo chiesto | Che cosa viene letto |
+|---|---|
+| fino a 20.000 letture per un grafico, 600.000 per un calcolo | le letture stesse |
+| di più, ma il periodo sta in un anno | i **minuti** |
+| periodi più lunghi | le **ore**, poi i giorni |
+| prima di quanto si conservano letture e minuti | le ore, poi i giorni |
+
+Una lettura ogni minuto o più rada, quindi, in un calcolo su un anno è sempre
+letta per intero. I bordi del periodo e le ore con letture cattive vengono
+comunque dalle letture, e un intervallo più corto della sintesi non la usa
+mai. Il campo `source` della risposta dice che cosa è stato letto (`raw`,
+`1m`, `1h`, `1d`). Un picco non si perde: le sintesi ne conservano minimo e
+massimo.
 
 Senza TimescaleDB lo storico funziona su tabelle ordinarie: stessi risultati,
 senza sintesi e senza compressione, quindi più lento sui periodi lunghi.
@@ -289,8 +365,8 @@ La pagina **Trend** mostra fino a 30 tag, di qualsiasi sito.
   due tag con il ritardo a cui si somigliano di più), *Letture* (con il tempo
   dalla precedente), *Note ed eventi*.
 - **Viste salvate**: penne, periodo e disposizione con un nome, per tutta
-  l'organizzazione. Le cambia chi le ha create o un amministratore; salvare
-  con un nome già usato chiede prima di sostituire.
+  l'organizzazione. Le cambia, anche nel nome, chi le ha create o un
+  amministratore; salvare con un nome già usato chiede prima di sostituire.
 - **Note**: che cosa è successo, a un istante o per un periodo, su un tag o
   su tutto l'impianto (fino a 2000 caratteri). Le cambia l'autore o un
   amministratore.
@@ -322,6 +398,9 @@ La pagina **Trend** mostra fino a 30 tag, di qualsiasi sito.
   file grandi passano minuti senza un byte: un proxy proprio davanti a
   OpenEdge deve aspettarli
   ([DEPLOYMENT.md](../deploy/DEPLOYMENT.md#esportazioni-lunghe-dietro-un-proxy)).
+- Un periodo che comincia dove le letture non si conservano più non dà un file
+  che comincia dopo: la risposta (`422`, `not_kept`) dice da quando ci sono e
+  con quale intervallo si può chiedere il resto.
 - Troppo grande: la risposta dice quante righe sarebbero e il massimo, prima
   di cominciare. Due file alla volta per installazione: il terzo aspetta 30
   secondi e poi riceve `503` con `Retry-After`.
@@ -335,9 +414,14 @@ openedge history export temperatura --start 2026-12-01 --interval 15m --function
 
 ## Conservazione e spazio
 
-**Impostazioni → Sistema → Durata dello storico**
-(`historian_retention_days`): 365 giorni, da 1 a 3650, 0 per sempre.
-Accorciarla cancella i dati più vecchi e chiede conferma.
+Due impostazioni valgono per tutta l'installazione e le cambia solo un
+amministratore globale, in **Impostazioni → Sistema**, con `openedge settings`
+o con `PUT /api/system/settings`:
+
+| Impostazione | API | CLI |
+|---|---|---|
+| Durata dello storico: 365 giorni, da 1 a 3650, 0 per sempre. Accorciarla cancella i dati più vecchi e chiede conferma | `historian_retention_days` | `history-retention` |
+| Ogni quanto salvare un valore che non cambia, per i tag che non hanno un tempo proprio: 600 secondi, 0 mai, fino a un anno. Vale subito | `historian_max_interval_s` | `history-max-interval` |
 
 | Che cosa | Quanto resta |
 |---|---|
@@ -355,15 +439,16 @@ Quanto spazio serve, misurato con TimescaleDB:
 |---|---|
 | lettura, primi 7 giorni | circa 180 byte, indici compresi |
 | lettura, dopo 7 giorni (compressa) | circa 10 byte per una misura che varia; meno se cambia poco |
-| sintesi al minuto | circa 200 byte per ogni minuto con almeno una lettura |
+| sintesi al minuto, primi 7 giorni | circa 200 byte per ogni minuto con almeno una lettura |
+| sintesi al minuto, dopo 7 giorni (compressa) | circa 50 byte per una misura che varia; meno se cambia poco |
 
 Per un anno, un tag:
 
 | Letture salvate | Righe | Spazio |
 |---|---|---|
-| 1 al secondo | 31,5 milioni | circa 500 MB |
-| 1 al minuto | 525 000 | circa 120 MB (quasi tutto sintesi) |
-| 1 ogni 10 minuti (valore fermo) | 52 000 | circa 12 MB |
+| 1 al secondo | 31,5 milioni | circa 450 MB |
+| 1 al minuto | 525 000 | circa 40 MB (quasi tutto sintesi) |
+| 1 ogni 10 minuti (valore fermo) | 52 000 | circa 5 MB |
 | 3 al giorno | 1 100 | meno di 1 MB |
 
 Il numero che conta è quindi **letture al giorno per tag**: `openedge history
@@ -386,7 +471,7 @@ codici di errore: [API.md](../reference/API.md#storico).
 | GET | `/api/history/events` | collegamenti e scollegamenti dei gateway |
 | GET, POST | `/api/history/notes` | note; `PUT` e `DELETE` su `/api/history/notes/{id}` |
 | GET, PUT | `/api/history/storage` | come viene salvato ogni tag; `PUT` per amministratori |
-| GET, POST | `/api/trend-views` | viste salvate; `DELETE /api/trend-views/{id}` |
+| GET, POST | `/api/trend-views` | viste salvate; con `id` una `POST` cambia il nome; `DELETE /api/trend-views/{id}` |
 
 ```bash
 # media, minimo e massimo per turno di 8 ore, nell'ora dell'impianto
@@ -408,13 +493,15 @@ openedge history events --start now-7d                                 # gateway
 openedge history notes add "Cambiato il filtro" --tag temperatura --at "2026-12-24 08:30"
 openedge trends list
 openedge trends data "Forno 1"                                         # i valori di una vista salvata
+openedge trends rename "Forno 1" "Forno A"
 openedge settings history-retention 730                                # due anni
+openedge settings history-max-interval 5m                              # un valore fermo salvato ogni 5 minuti
 ```
 
 Il server MCP offre le stesse cose: `query_history`, `analyze_history`,
 `export_history`, `get_history_range`, `list_history_events`,
-`get_storage_settings`, `set_storage_settings`, `list_trend_notes`,
-`save_trend_note`, `delete_trend_note`, `list_trend_views`,
+`get_storage_settings`, `set_storage_settings`, `set_history_max_interval`,
+`list_trend_notes`, `save_trend_note`, `delete_trend_note`, `list_trend_views`,
 `get_trend_view`, `save_trend_view`, `delete_trend_view`, `get_trend_data`.
 Le risposte hanno la qualità in parole, gli orari ISO con il fuso e una
 dimensione limitata; quando qualcosa è stato accorciato lo dicono e dicono

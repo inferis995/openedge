@@ -163,8 +163,10 @@ func newNotesAddCmd() *cobra.Command {
   openedge history notes add "Line stopped for cleaning" --at "2026-12-24 06:00" --until "2026-12-24 07:30"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if o.text = strings.TrimSpace(args[0]); o.text == "" {
+				return badUsage("a note needs a text")
+			}
 			ctx, client := cmd.Context(), historyClient()
-			o.text = args[0]
 			note, err := o.fill(ctx, client, noteBody{Start: time.Now().UnixMilli()})
 			if err != nil {
 				return err

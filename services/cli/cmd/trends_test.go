@@ -111,6 +111,12 @@ func TestTrendsCommands(t *testing.T) {
 	if _, err = try(t, newTrendsSaveCmd(), "Other", "1", "--range", "9h"); err == nil || !strings.Contains(err.Error(), "lastweek") {
 		t.Errorf("a period that is not there: %v", err)
 	}
+	if out, err = try(t, newTrendsRenameCmd(), "boiler room", "Boilers"); err != nil || !strings.Contains(out, `"Boiler room" is now "Boilers"`) {
+		t.Errorf("%q %v", out, err)
+	}
+	if last := core.sent[len(core.sent)-1]; last != `{"id":4,"name":"Boilers"}` {
+		t.Errorf("a new name sends %s", last)
+	}
 	core.reply["DELETE /api/trend-views/4"] = answerJSON(map[string]string{})
 	if out, err = try(t, newTrendsDeleteCmd(), "4"); err != nil || !strings.Contains(out, "Boiler room") {
 		t.Errorf("%q %v", out, err)
@@ -140,6 +146,41 @@ func TestViewsThatThePageCannotShow(t *testing.T) {
 		if r.Method != http.MethodGet {
 			t.Errorf("%s %s", r.Method, r.URL.Path)
 		}
+	}
+}
+
+// A tag that was deleted after the view was saved is left out and named: the
+// others are still what the view is for.
+func TestAViewWithATagThatIsGone(t *testing.T) {
+	core := newHistoryCore(t)
+	withViews(core, handlers.TrendView{ID: 4, Name: "v", Query: "pens=1,99&range=24h"}, handlers.TrendView{ID: 5, Name: "gone", Query: "pens=99&range=24h"})
+	core.reply["/api/history/query"] = func(w http.ResponseWriter, r *http.Request) {
+		if ids := r.URL.Query().Get("tag_ids"); ids != "1" {
+			w.WriteHeader(http.StatusForbidden)
+			answerJSON(map[string]interface{}{"error": "tags not found or access denied: [99]", "code": "tags_not_found", "tag_ids": []int{99}})(w, r)
+			return
+		}
+		answerJSON(historyAnswer{TZ: "Europe/Rome", Series: []*history.Series{{Tag: allTags[0], Mode: history.Raw, Times: []int64{1766500000000},
+			Columns: map[string]history.Column{"value": {1}}}}})(w, r)
+	}
+	out, err := try(t, newTrendsShowCmd(), "v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wants(t, out, "1  Sede / Reparto / plc1 / temperatura  °C  yes", "99  no longer there, or not yours to see  yes")
+
+	if out, err = try(t, newTrendsDataCmd(), "v"); err != nil {
+		t.Fatal(err)
+	}
+	wants(t, out, "temperatura  (tag 1, °C)", "Left out, no longer there or not yours to see: tag 99")
+	if _, err = try(t, newTrendsDataCmd(), "gone"); err == nil || !strings.Contains(err.Error(), "no longer there") {
+		t.Errorf("a view without a tag left: %v", err)
+	}
+
+	var got toolHistory
+	askTool(t, "get_trend_data", map[string]interface{}{"view": "v"}, &got)
+	if len(got.Series) != 1 || !slices.Equal(got.LeftOut, []int{99}) {
+		t.Errorf("answered %+v", got)
 	}
 }
 

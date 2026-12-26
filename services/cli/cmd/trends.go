@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -216,18 +217,27 @@ func findView(ctx context.Context, client *api.Client, ref string) (*trendViewRo
 
 // viewData answers a view's pens over its period, in the shape of the query
 // API. Pens drawn with a line that is not the tag's own are asked apart: the
-// API takes one line for all the tags of a question.
-func viewData(ctx context.Context, client *api.Client, v *trendView, params url.Values) ([]byte, error) {
+// API takes one line for all the tags of a question. Tags that were deleted
+// after the view was saved are left out, and named in gone.
+func viewData(ctx context.Context, client *api.Client, v *trendView, params url.Values) (data []byte, gone []int, err error) {
 	if len(v.pens) == 0 {
-		return nil, fmt.Errorf("the view has no tags")
+		return nil, nil, errors.New("the view has no tags")
 	}
 	_, loc, err := describeTags(ctx, client, v.ids())
+	if gone = missingTags(err); len(gone) > 0 {
+		there := slices.DeleteFunc(slices.Clone(v.pens), func(p viewPen) bool { return slices.Contains(gone, p.TagID) })
+		if len(there) == 0 {
+			return nil, nil, errors.New("the tags of this view are no longer there, or not yours to see")
+		}
+		v = &trendView{pens: there, values: v.values}
+		_, loc, err = describeTags(ctx, client, v.ids())
+	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	from, to, err := v.between(time.Now(), loc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	setAll(params, "start", iso(from.UnixMilli(), loc), "end", iso(to.UnixMilli(), loc), "tz", loc.String())
 	byLine := map[string][]int{}
@@ -247,14 +257,30 @@ func viewData(ctx context.Context, client *api.Client, v *trendView, params url.
 		setAll(q, "line", line)
 		data, _, err := client.Fetch(ctx, http.MethodGet, "/api/history/query?"+q.Encode(), nil)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		answers = append(answers, data)
 	}
 	if len(answers) == 1 {
-		return answers[0], nil
+		return answers[0], gone, nil
 	}
-	return joinAnswers(answers, v.ids())
+	data, err = joinAnswers(answers, v.ids())
+	return data, gone, err
+}
+
+// missingTags are the tags the API refused a question for.
+func missingTags(err error) []int {
+	var se *api.StatusError
+	if api.ErrorCode(err) != "tags_not_found" || !errors.As(err, &se) {
+		return nil
+	}
+	var body struct {
+		TagIDs []int `json:"tag_ids"`
+	}
+	if json.Unmarshal([]byte(se.Body), &body) != nil {
+		return nil
+	}
+	return body.TagIDs
 }
 
 // joinAnswers makes one answer of several over the same period, with the tags
@@ -299,12 +325,12 @@ func joinAnswers(answers [][]byte, ids []int) ([]byte, error) {
 func init() {
 	c := &cobra.Command{
 		Use:   "trends",
-		Short: "Saved trend views: list, show, save, delete, and their data",
+		Short: "Saved trend views: list, show, save, rename, delete, and their data",
 		Long: `The views saved on the trend page: some tags, a period, a comparison, scales.
-Everybody in the organization opens them; a view is replaced or deleted by who
-saved it, or by an administrator.`,
+Everybody in the organization opens them; a view is replaced, renamed or
+deleted by who saved it, or by an administrator.`,
 	}
-	c.AddCommand(newTrendsListCmd(), newTrendsShowCmd(), newTrendsSaveCmd(), newTrendsDeleteCmd(), newTrendsDataCmd())
+	c.AddCommand(newTrendsListCmd(), newTrendsShowCmd(), newTrendsSaveCmd(), newTrendsRenameCmd(), newTrendsDeleteCmd(), newTrendsDataCmd())
 	rootCmd.AddCommand(c)
 }
 
@@ -394,15 +420,14 @@ func printView(w io.Writer, row *trendViewRow, view *trendView, tags []*tagRow, 
 	}
 	t := newTable(">ID", "TAG", "UNIT", "ON THE CHART")
 	for _, p := range view.pens {
-		tag, ok := byID[p.TagID]
-		name, on := tag.Path+" / "+tag.Name, "yes"
-		if !ok {
-			name = "no longer there, or not yours to see"
+		name, unit, on := "no longer there, or not yours to see", "", "yes"
+		if tag := byID[p.TagID]; tag != nil {
+			name, unit = tag.Path+" / "+tag.Name, tag.Unit
 		}
 		if p.Hidden {
 			on = "switched off"
 		}
-		t.row(strconv.Itoa(p.TagID), name, tag.Unit, on)
+		t.row(strconv.Itoa(p.TagID), name, unit, on)
 	}
 	t.write(w, "")
 	_, _ = fmt.Fprintf(w, "Address: /trend?%s\n", row.Query)
@@ -520,6 +545,38 @@ func saveView(ctx context.Context, client *api.Client, name, query string, repla
 	return data, err
 }
 
+func newTrendsRenameCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "rename <name|id> <new name>",
+		Short:   "Give a view another name",
+		Example: "  openedge trends rename \"Boiler room\" \"Boilers\"",
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, client := cmd.Context(), historyClient()
+			row, err := findView(ctx, client, args[0])
+			if err != nil {
+				return err
+			}
+			if err = renameView(ctx, client, row, args[1]); err != nil {
+				return err
+			}
+			if flagJSON {
+				return rawJSON(cmd.OutOrStdout(), []byte(fmt.Sprintf(`{"id":%d}`, row.ID)))
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "View %q is now %q\n", row.Name, args[1])
+			return err
+		},
+	}
+}
+
+func renameView(ctx context.Context, client *api.Client, row *trendViewRow, name string) error {
+	_, _, err := client.Fetch(ctx, http.MethodPost, "/api/trend-views", map[string]interface{}{"id": row.ID, "name": name})
+	if api.ErrorCode(err) == "name_taken" {
+		return fmt.Errorf("there is a view named %q already: choose another name, or delete that one", name)
+	}
+	return err
+}
+
 func newTrendsDeleteCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "delete <name|id>",
@@ -567,11 +624,17 @@ too: what openedge history query answers, with the same options.`,
 			}
 			q := o.values(nil)
 			q.Del("tag_ids")
-			data, err := viewData(ctx, client, view, q)
+			data, gone, err := viewData(ctx, client, view, q)
 			if err != nil {
 				return err
 			}
+			leftOut := func(w io.Writer) {
+				if len(gone) > 0 {
+					_, _ = fmt.Fprintf(w, "\nLeft out, no longer there or not yours to see: tag %s\n", strings.ReplaceAll(joinIDs(gone), ",", ", "))
+				}
+			}
 			if flagJSON {
+				leftOut(cmd.ErrOrStderr())
 				return rawJSON(cmd.OutOrStdout(), data)
 			}
 			var ans historyAnswer
@@ -580,6 +643,7 @@ too: what openedge history query answers, with the same options.`,
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n", paint(ColorBold, row.Name))
 			printHistory(cmd.OutOrStdout(), &ans)
+			leftOut(cmd.OutOrStdout())
 			return nil
 		},
 	}

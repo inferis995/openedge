@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico pesato nel tempo (medie, statistiche, contatori, esportazioni CSV/Excel, viste del trend, note, impostazioni di salvataggio), anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 335 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), assessment di sicurezza OT NIS2 / IEC 62443 (cataloghi versionati, intervista, SL-A per zona, carenze e piano di rientro, firma con istantanea a catena di hash, rapporti; l'agente non firma), incidenti NIS2 (scadenze 24 h / 72 h / un mese dalla presa di conoscenza, avvisi ai referenti, aiuto alla significatività, bozze delle notifiche in italiano e inglese, incidente da allarme, azioni, esercitazioni, indicatori; l'agente non registra invii né decide la significatività), esportazione SIEM (syslog RFC 5424, CEF, LEEF, JSON, Splunk HEC, Elastic; coda persistente, stato per destinazione), inventario asset OT con vulnerabilità (scoperta da gateway e driver, identità lette dai dispositivi su richiesta, CSV/XLSX e log Zeek/ICSNPP, valori corretti a mano mai sovrascritti, advisory CSAF abbinati con conferma, KEV, esposizione, azioni di rientro) e zone e condotti IEC 62443-3-2 (diagramma, flussi non conformi, SL-T con gli assessment), monitoraggio passivo OT (sensore opzionale su porta mirror che non invia pacchetti, Modbus/S7/EtherNet-IP/BACnet/DNP3/IEC 104/OPC UA, comportamento atteso appreso, rilevamenti di nuovi dispositivi, comunicazioni, comandi di scrittura/arresto/firmware inattesi, flussi tra zone e scansioni come allarmi ISA-18.2, «aggiungi al comportamento atteso»), analisi del rischio IEC 62443-3-2 (minacce OT, probabilità e impatto, contromisure verificate, rischio residuo, SL-T suggerito, mappa di calore, accettazione solo da una persona), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), addebito dei consumi agli inquilini (regole per quota, superficie e consumi, contatori virtuali, F1/F2/F3, rendiconti bloccati e note; anteprima via MCP, l'agente non emette), occupazione degli spazi (stato, persone, prenotazioni, utilizzo e mappa di calore) e sistemi speciali (incendio, intrusione, accessi, TVCC, ascensori, emergenza: cruscotto ed eventi in sola lettura), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, interblocchi di supervisione e sequenze di avvio/arresto (l'agente avvia e interrompe una sequenza, non fa reset né bypass di un interblocco), giornale di turno (lettura, note e rettifiche scritte dall'agente e marcate come tali; consegna e presa visione solo degli operatori) e sequenza eventi SOE al millisecondo con l'ora del dispositivo e il first-out (sola lettura), Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico pesato nel tempo (medie, statistiche, contatori, esportazioni CSV/Excel, viste del trend, note, impostazioni di salvataggio), anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 337 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), assessment di sicurezza OT NIS2 / IEC 62443 (cataloghi versionati, intervista, SL-A per zona, carenze e piano di rientro, firma con istantanea a catena di hash, rapporti; l'agente non firma), incidenti NIS2 (scadenze 24 h / 72 h / un mese dalla presa di conoscenza, avvisi ai referenti, aiuto alla significatività, bozze delle notifiche in italiano e inglese, incidente da allarme, azioni, esercitazioni, indicatori; l'agente non registra invii né decide la significatività), esportazione SIEM (syslog RFC 5424, CEF, LEEF, JSON, Splunk HEC, Elastic; coda persistente, stato per destinazione), inventario asset OT con vulnerabilità (scoperta da gateway e driver, identità lette dai dispositivi su richiesta, CSV/XLSX e log Zeek/ICSNPP, valori corretti a mano mai sovrascritti, advisory CSAF abbinati con conferma, KEV, esposizione, azioni di rientro) e zone e condotti IEC 62443-3-2 (diagramma, flussi non conformi, SL-T con gli assessment), monitoraggio passivo OT (sensore opzionale su porta mirror che non invia pacchetti, Modbus/S7/EtherNet-IP/BACnet/DNP3/IEC 104/OPC UA, comportamento atteso appreso, rilevamenti di nuovi dispositivi, comunicazioni, comandi di scrittura/arresto/firmware inattesi, flussi tra zone e scansioni come allarmi ISA-18.2, «aggiungi al comportamento atteso»), analisi del rischio IEC 62443-3-2 (minacce OT, probabilità e impatto, contromisure verificate, rischio residuo, SL-T suggerito, mappa di calore, accettazione solo da una persona), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), addebito dei consumi agli inquilini (regole per quota, superficie e consumi, contatori virtuali, F1/F2/F3, rendiconti bloccati e note; anteprima via MCP, l'agente non emette), occupazione degli spazi (stato, persone, prenotazioni, utilizzo e mappa di calore) e sistemi speciali (incendio, intrusione, accessi, TVCC, ascensori, emergenza: cruscotto ed eventi in sola lettura), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, interblocchi di supervisione e sequenze di avvio/arresto (l'agente avvia e interrompe una sequenza, non fa reset né bypass di un interblocco), giornale di turno (lettura, note e rettifiche scritte dall'agente e marcate come tali; consegna e presa visione solo degli operatori) e sequenza eventi SOE al millisecondo con l'ora del dispositivo e il first-out (sola lettura), Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 8.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -435,6 +435,10 @@ metterlo a 0 su una misura: è la prova che lo strumento era vivo.
 `trend_line` = `step` per un setpoint REAL, `linear` per una misura che arriva
 come intero.
 
+Il valore dell'installazione lo cambia solo un amministratore globale, e vale
+per i tag che non ne hanno uno proprio: `PUT /api/system/settings` con
+`{"historian_max_interval_s": 300}` (secondi, 0 = mai, al massimo un anno).
+
 ### Viste salvate del trend
 
 ```bash
@@ -446,8 +450,9 @@ curl -s -X POST "$OPENEDGE_URL/api/trend-views" \
 ```
 
 `query` è l'indirizzo della pagina **Trend** dopo il `?`: `{OPENEDGE_URL}/trend?pens=1,9&range=8h`
-è anche il collegamento da dare a una persona. `DELETE /api/trend-views/{id}`:
-l'autore o un amministratore.
+è anche il collegamento da dare a una persona. Con `{"id": 7, "name": "Forno A"}`
+la vista cambia nome e tiene le sue penne. `DELETE /api/trend-views/{id}`: l'autore
+o un amministratore, come per il nome.
 
 ### Errori
 
@@ -464,17 +469,19 @@ Il corpo è `{"error": "…", "code": "…"}`. In `query`, `analysis`, `export`,
 | `tags_not_found` | 403 | tag inesistenti o di un'altra organizzazione, elencati in `tag_ids` |
 | `too_much` | 422 | troppi valori: meno tag, periodo più breve, un intervallo |
 | `file_too_big` | 422 | `rows` e `max` dicono quante righe: un intervallo, o meno tag |
+| `not_kept` | 422 | le letture di quel periodo non si conservano più, `since` dice da quando ci sono: chiedere il file con l'intervallo indicato in `interval`, o più lungo |
 | `busy` | 503 | altri file in preparazione: riprovare dopo `Retry-After` |
 
-Un token di sola lettura (`openedge:read`) usa solo le `GET`: `query`,
-`analysis` ed `export` le accettano tutte.
+Un token di sola lettura (`openedge:read`) basta per tutto ciò che legge:
+`query`, `analysis` ed `export` anche in `POST`.
 
 CLI: `openedge history query|stats|export|range|events|notes|storage`,
-`openedge trends list|show|save|delete|data`. Tool MCP: `query_history`,
+`openedge trends list|show|save|rename|delete|data`,
+`openedge settings history-max-interval`. Tool MCP: `query_history`,
 `analyze_history`, `export_history`, `get_history_range`,
 `list_history_events`, `list_trend_notes`, `save_trend_note`,
 `delete_trend_note`, `get_storage_settings`, `set_storage_settings`,
-`list_trend_views`, `get_trend_view`, `save_trend_view`, `delete_trend_view`,
+`set_history_max_interval`, `list_trend_views`, `get_trend_view`, `save_trend_view`, `delete_trend_view`,
 `get_trend_data`.
 
 ### Report programmati (PDF + Excel per email)
@@ -882,7 +889,12 @@ GET /api/oee/history-v2?profile_id=1&from=2026-12-01&to=2026-12-08&bucket=day   
 GET /api/oee/by-shift?profile_id=1&from=2026-12-01&to=2026-12-08
 GET /api/oee/loss-tree?profile_id=1&from=2026-12-01&to=2026-12-08               # le perdite, dalla più grande
 GET /api/oee/profiles/1/reliability?from=2026-12-01&to=2026-12-08               # MTBF, MTTR
+POST /api/oee/recompute {"from":"2026-11-01","to":"2026-12-01"}                 # rifà lo storico (admin, al massimo 31 giorni)
 ```
+
+Il server rifà da sé ogni ora le ultime 48 ore. Per i giorni più vecchi, dopo
+aver corretto un profilo, un turno o un fermo: `openedge oee recompute --from
+2026-11-01 --to 2026-12-01`, o il tool `recompute_oee_history`.
 
 ---
 
@@ -2002,7 +2014,9 @@ openedge history storage set temperatura --mode change --deadband 0.2 # (admin)
 openedge trends save "Forno 1" temperatura livello --range 8h --live
 openedge trends list
 openedge trends data "Forno 1"                                        # i valori delle penne della vista
+openedge trends rename "Forno 1" "Forno A"
 openedge settings history-retention                                   # giorni conservati (admin globale)
+openedge settings history-max-interval                                # ogni quanto si salva un valore fermo (admin globale)
 
 # Allarmi
 openedge alarms list [--active] [--severity critical]
@@ -2074,14 +2088,14 @@ la forma giusta.
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 335 tool su entrambi i trasporti.
+client remoto. Gli stessi 337 tool su entrambi i trasporti.
 
 Per default (code mode) il server offre solo due tool,
 `search` ed `execute`, invece di uno per operazione: l'agente cerca le operazioni che gli
 servono e le chiama da uno script JavaScript (`openedge.call(nome, args)`),
 che filtra i dati sul server. Pesa circa 650 token invece di 55.000.
 `execute` è in sola lettura, salvo `--code-allow-writes`. Con `--mode tools`
-(o `OPENEDGE_MCP_MODE=tools`) ci sono i 335 tool, uno per operazione.
+(o `OPENEDGE_MCP_MODE=tools`) ci sono i 337 tool, uno per operazione.
 Dettagli in `docs/reference/MCP.md`.
 
 ### Configurazione in Claude Code
@@ -2105,7 +2119,7 @@ Dettagli in `docs/reference/MCP.md`.
 
 Dopo la configurazione, Claude Code vede i due tool del code mode (`search`, `execute`) e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
-Con `"args": ["mcp", "--mode", "tools"]` vede invece i 335 tool nativi. I nomi qui sotto valgono in
+Con `"args": ["mcp", "--mode", "tools"]` vede invece i 337 tool nativi. I nomi qui sotto valgono in
 entrambi i casi: in code mode si chiamano da `execute` con `openedge.call(nome, argomenti)`.
 
 Uno script per `execute`: i tag di un gateway che nell'ultima ora sono stati
@@ -2196,7 +2210,8 @@ dicono (`note`) e dicono come avere il resto. Mai calcolare a mano ciò che
 | `list_trend_notes` / `save_trend_note` / `delete_trend_note` | GET / POST /api/history/notes, PUT / DELETE /api/history/notes/{id} |
 | `get_storage_settings` | GET /api/history/storage |
 | `set_storage_settings` (admin; `historize: false` solo dopo aver chiesto) | PUT /api/history/storage |
-| `list_trend_views` / `get_trend_view` / `save_trend_view` / `delete_trend_view` | GET / POST /api/trend-views, DELETE /api/trend-views/{id} |
+| `set_history_max_interval` (admin globale: ogni quanto si salva un valore fermo, per tutti i tag che non hanno un `max_interval_s`) | PUT /api/system/settings |
+| `list_trend_views` / `get_trend_view` / `save_trend_view` (con `view` cambia il nome di una che c'è) / `delete_trend_view` | GET / POST /api/trend-views, DELETE /api/trend-views/{id} |
 | `get_trend_data` (i valori delle penne di una vista nel suo periodo) | GET /api/trend-views + /api/history/query |
 
 **Tag calcolati e regole** (docs/modules/CALCULATED_TAGS.md) — un tag calcolato è
@@ -2240,7 +2255,7 @@ salvarla; un ciclo di dipendenze è rifiutato (400 `dependency_cycle`).
 Prompt guidati: `forecast-review` (tag che usciranno dalle soglie, tag in degrado),
 `forecast-setup` (configura passo per passo, chiede conferma prima di scrivere).
 
-**OEE e perdite** (sola lettura). Il periodo è sempre inviato: senza `from`/`to`
+**OEE e perdite**. Il periodo è sempre inviato: senza `from`/`to`
 le ultime 24 ore. Una data senza ora è la mezzanotte dell'impianto, quindi esclude quel
 giorno (per includere il 10 novembre: `to=2026-11-11`).
 
@@ -2250,6 +2265,7 @@ giorno (per includere il 10 novembre: `to=2026-11-11`).
 | `get_oee_by_shift` (`profile_id` facoltativo) | GET /api/oee/by-shift |
 | `get_loss_tree` (`profile_id` obbligatorio) | GET /api/oee/loss-tree |
 | `get_oee_reliability` (`profile_id` obbligatorio: MTBF, MTTR) | GET /api/oee/profiles/{id}/reliability |
+| `recompute_oee_history` (admin: rifà lo storico da `from` a `to`, al massimo 31 giorni per volta, dopo una correzione al profilo, ai turni o ai fermi) | POST /api/oee/recompute |
 
 **Calendario dell'impianto** — turni, manutenzioni, profili OEE (letti dalle
 previsioni e dalla pagina OEE). `save_*` senza `id` crea, con `id` cambia solo
@@ -2367,9 +2383,11 @@ quello che l'utente ha approvato.
 | `POST /oauth/revoke` | 7009 |
 
 - Scope: `openedge:read` e `openedge:write`. Il **write è applicato** in
-  `middleware.RequireAuth`: un token read-only prende 403 su POST/PUT/PATCH/DELETE,
-  anche dove la POST non scrive (prove di espressioni, anteprime). Lo storico si
-  legge tutto con le GET.
+  `middleware.RequireAuth`: un token read-only prende 403 su POST/PUT/PATCH/DELETE.
+  Passano solo le POST che non scrivono: `/api/history/query`, `analysis` ed
+  `export`, `/api/calculated-tags/test`, `/api/rules/test`, le anteprime di
+  `/api/engineering` e di `/api/tenant-billing`, il link di un report, la
+  verifica di una prova di integrità.
 - I token da login con password non hanno lo scope claim: valgono quanto i
   permessi dell'utente.
 - Access token 1 ora, refresh token 30 giorni con **rotazione**. Un codice o un

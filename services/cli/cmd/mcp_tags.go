@@ -19,6 +19,7 @@ import (
 type tagValue struct {
 	TagID      int         `json:"tag_id"`
 	Name       string      `json:"name,omitempty"`
+	GatewayID  int         `json:"gateway_id,omitempty"`
 	Value      interface{} `json:"value"`
 	State      string      `json:"state,omitempty"`
 	Unit       string      `json:"unit,omitempty"`
@@ -64,6 +65,9 @@ func (s *mcpServer) toolTagValue(args map[string]interface{}) (string, error) {
 		return "", err
 	}
 	t := tags[id]
+	if t == nil {
+		return "", fmt.Errorf("tag %d is not there any more", id)
+	}
 	return marshaled(lastValue(shadow, t.Name, t.Unit, t.ValueLabels, loc))
 }
 
@@ -95,6 +99,7 @@ func (s *mcpServer) toolTagValues(gateway int) (string, error) {
 			t = &tagInfo{}
 		}
 		out[i] = lastValue(&shadows[i], t.name(), t.Unit, t.ValueLabels, loc)
+		out[i].GatewayID = t.GatewayID // machines alike have tags of the same name
 	}
 	return marshaled(out)
 }
