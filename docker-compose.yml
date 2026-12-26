@@ -58,7 +58,7 @@ services:
       - openedge-net
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     mem_limit: ${REDIS_MEM_LIMIT:-512m}
     cpus: ${REDIS_CPUS:-1.0}
     pids_limit: 128
