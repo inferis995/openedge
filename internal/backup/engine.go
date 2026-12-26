@@ -365,7 +365,7 @@ func (e *Engine) Restore(src Source, identity, by string) (*Job, <-chan struct{}
 		if path, err = resolve(e.Dir, src.File); err != nil {
 			return nil, nil, err
 		}
-		if _, err := os.Stat(path); err != nil {
+		if _, err = os.Stat(path); err != nil {
 			return nil, nil, ErrNoBackup
 		}
 		name = src.File

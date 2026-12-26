@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -71,6 +72,54 @@ func TestDumpDoesNotStopThePlant(t *testing.T) {
 			t.Error("the job does not run once the dump is over")
 		}
 	})
+}
+
+// TimescaleDB empties a chunk it compresses with TRUNCATE, which every snapshot
+// sees: compressed between the snapshot of the dump and its lock, the chunk was
+// in the backup neither as it was nor as it became.
+func TestCompressionAtTheStartOfADumpLosesNothing(t *testing.T) {
+	for name, dump := range map[string]func(*rig, *testing.T, func()){
+		"engine": (*rig).whileDumping,
+		"scripts/backup.sh": func(r *rig, t *testing.T, fn func()) {
+			r.whileDumpingWith(t, func() (func(), error) {
+				cmd, out := r.script(t, "backup.sh")
+				return func() {
+					if err := cmd.Wait(); err != nil {
+						t.Errorf("%v\n%s", err, out)
+					}
+				}, cmd.Start()
+			}, fn)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			if !r.timescale {
+				t.Skip("this PostgreSQL has no TimescaleDB")
+			}
+			history := r.count(`SELECT count(*) FROM tag_history`)
+			d := r.session(t)
+			// The dump has begun, and waits for a table that comes before the chunks.
+			dump(r, t, func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				var n int
+				if err := d.QueryRowContext(ctx, `SELECT count(compress_chunk(c, if_not_compressed => true)) FROM show_chunks('tag_history',
+					older_than => INTERVAL '3 days', newer_than => INTERVAL '9 days') c`).Scan(&n); err != nil || n == 0 {
+					t.Errorf("%d chunks compressed (%v): the test shows nothing", n, err)
+				}
+			})
+			files, err := filepath.Glob(filepath.Join(r.e.Dir, "openedge_*.gz"))
+			if err != nil || len(files) != 1 {
+				t.Fatalf("backups: %v, %v", files, err)
+			}
+			if j := r.wait(r.e.Restore(Source{File: filepath.Base(files[0])}, "", "admin")); j.Status != StatusOK {
+				t.Fatalf("restore: %+v", j)
+			}
+			if n := r.count(`SELECT count(*) FROM tag_history`); n != history {
+				t.Errorf("the backup has %d values of the history, want %d", n, history)
+			}
+		})
+	}
 }
 
 // whileDumping runs fn while pg_dump holds its locks: it waits for a table
