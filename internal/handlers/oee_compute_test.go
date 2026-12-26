@@ -148,6 +148,8 @@ func TestNoPiecesIsNotNoCounter(t *testing.T) {
 
 // The gateway was away for an hour: whether the line ran is not known. The
 // hour is neither running nor a stop, and the answer says how much is known.
+// The pieces the counter shows when it is back were made, nobody knows how
+// fast.
 func TestTimeNothingIsKnownOf(t *testing.T) {
 	f := newOEE(t)
 	day := func(s string) time.Time { return rome(t, "2026-03-03 "+s) }
@@ -158,7 +160,7 @@ func TestTimeNothingIsKnownOf(t *testing.T) {
 	f.Put(runTag, day("10:00"), 0)
 	f.Put(runTag, day("11:00"), 1)
 	for at, pieces := range map[string]float64{"05:00": 0, "06:10": 8, "07:00": 60, "07:59": 120,
-		"09:00": 200, // 80 while it was away: nobody knows when
+		"09:00": 200, // 80 while it was away
 		"10:00": 260, "11:30": 300, "12:30": 360, "13:00": 400, "13:59": 440} {
 		f.Put(producedTag, day(at), pieces)
 	}
@@ -166,7 +168,7 @@ func TestTimeNothingIsKnownOf(t *testing.T) {
 	s := f.over(cfg, day("06:00"), day("14:00"))
 	near(t, "availability", s.Availability, 100*6/7.0)
 	near(t, "coverage", s.Coverage, 100*7/8.0)
-	near(t, "produced", s.PiecesProduced, 120+240)
+	near(t, "produced", s.PiecesProduced, 440)
 	near(t, "performance", s.Performance, 100)
 	// A tag that has never been read says nothing: no figure, not 100%.
 	s = f.over(oeeConfig{RunTimeTagID: goodTag, ProducedTagID: goodTag, TargetPPH: 60}, day("06:00"), day("14:00"))
@@ -186,6 +188,30 @@ func TestTimeNothingIsKnownOf(t *testing.T) {
 	if math.Abs(s.PlannedMinutes-60) > 1 {
 		t.Errorf("planned so far %v min, want 60", s.PlannedMinutes)
 	}
+}
+
+// The good pieces are counted by another gateway, which was away for the last
+// two hours of four: their quality is the one of the pieces of the first two.
+func TestQualityIsAboutTheSamePieces(t *testing.T) {
+	f := newOEE(t)
+	day := func(s string) time.Time { return rome(t, "2026-03-03 "+s) }
+	for at, pieces := range map[string]float64{"05:59": 0, "06:30": 25, "07:00": 50, "07:30": 75, "07:59": 100, "08:30": 125, "09:00": 150, "09:59": 200} {
+		f.Put(producedTag, day(at), pieces)
+	}
+	for at, pieces := range map[string]float64{"05:59": 0, "06:15": 12, "06:30": 24, "07:00": 48, "07:15": 60, "07:30": 73, "07:59": 98} {
+		f.Put(goodTag, day(at), pieces)
+	}
+	f.Bad(goodTag, day("08:00"))
+	s := f.over(oeeConfig{ProducedTagID: producedTag, GoodTagID: goodTag, TargetPPH: 60}, day("06:00"), day("10:00"))
+	near(t, "produced", s.PiecesProduced, 200)
+	near(t, "good", s.PiecesGood, 98)
+	near(t, "quality", s.Quality, 98)
+	// Back at eleven, the counter tells of all of them.
+	f.Put(goodTag, day("11:00"), 197)
+	f.Put(producedTag, day("11:00"), 200)
+	s = f.over(oeeConfig{ProducedTagID: producedTag, GoodTagID: goodTag, TargetPPH: 60}, day("06:00"), day("12:00"))
+	near(t, "good, when the counter is back", s.PiecesGood, 197)
+	near(t, "quality, when the counter is back", s.Quality, 98.5)
 }
 
 // The planned time is the window less the union of what is not planned: a

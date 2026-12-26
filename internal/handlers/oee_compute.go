@@ -224,11 +224,17 @@ func (cfg *oeeConfig) live(m *oeeMeasure) OEESnapshot {
 // stretch is a part of a window that was planned production time.
 type stretch struct {
 	history.Window
-	of int // the window
-	// what is known of it, in minutes
-	known, run            float64
-	counted, inspected    float64 // the counters have a value
-	produced, good, ideal float64
+	of             int     // the window
+	known, run     float64 // minutes it is known whether the line ran, and it did
+	produced, good pieceCount
+}
+
+// pieceCount is what a counter of pieces did in a stretch. While its gateway
+// is away it goes on counting: how many pieces it was is known when it is
+// back, how fast they were made is not.
+type pieceCount struct {
+	total, covered float64 // all of the pieces, and the minutes they are of
+	read, known    float64 // those counted while it was read
 }
 
 func (s *stretch) minutes() float64 { return s.To.Sub(s.From).Minutes() }
@@ -264,20 +270,23 @@ func (m *oeeMeasure) count(p *stretch, kind string, cfg *oeeConfig) {
 	m.Planned += p.minutes()
 	m.Known += p.known
 	m.Run += p.run
-	if p.counted > 0 {
-		addPieces(&m.Produced, &p.produced)
+	made, good := &p.produced, &p.good
+	if made.covered > 0 {
+		addPieces(&m.Produced, &made.total)
 	}
-	if p.inspected > 0 {
-		addPieces(&m.Good, &p.good)
+	if good.covered > 0 {
+		addPieces(&m.Good, &good.total)
 	}
-	if p.counted > 0 && p.inspected > 0 {
-		m.Judged, m.Passed = m.Judged+p.produced, m.Passed+p.good
+	// Pieces and good pieces have to be about the same time: of the counter
+	// known for longer only the share of the other one's time counts.
+	if made.covered > 0 && good.covered > 0 {
+		m.Judged += made.total * min(1, good.covered/made.covered)
+		m.Passed += good.total * min(1, made.covered/good.covered)
 	}
-	if p.counted <= 0 || cfg.TargetPPH <= 0 {
+	if made.known <= 0 || cfg.TargetPPH <= 0 {
 		return
 	}
-	// The pieces and the running time have to be about the same time: when
-	// one is known for longer than the other, only its share of it counts.
+	// And so do the pieces and the running time.
 	known, run := p.known, p.run
 	if kind == sourceNone {
 		known, run, m.Assumed = p.minutes(), p.minutes(), true
@@ -285,8 +294,8 @@ func (m *oeeMeasure) count(p *stretch, kind string, cfg *oeeConfig) {
 	if known <= 0 {
 		return
 	}
-	m.Timed += run * min(1, p.counted/known)
-	m.Ideal += 60 * p.produced / cfg.TargetPPH * min(1, known/p.counted)
+	m.Timed += run * min(1, made.known/known)
+	m.Ideal += 60 * made.read / cfg.TargetPPH * min(1, known/made.known)
 }
 
 // name says where the factors come from.
@@ -531,22 +540,22 @@ func (h *OEEHandler) bands(ctx context.Context, cfg *oeeConfig) ([]int, map[int]
 
 // pieces fills in what the counters of the pieces went up.
 func (h *OEEHandler) pieces(ctx context.Context, cfg *oeeConfig, parts []stretch) error {
-	if cfg.ProducedTagID > 0 {
-		b, err := h.counter(ctx, cfg.OrgID, cfg.ProducedTagID, parts)
+	for _, c := range []struct {
+		tag int
+		of  func(*stretch) *pieceCount
+	}{
+		{cfg.ProducedTagID, func(p *stretch) *pieceCount { return &p.produced }},
+		{cfg.GoodTagID, func(p *stretch) *pieceCount { return &p.good }},
+	} {
+		if c.tag <= 0 {
+			continue
+		}
+		counts, err := h.counter(ctx, cfg.OrgID, c.tag, parts)
 		if err != nil {
 			return err
 		}
-		for i := range b {
-			parts[i].counted, parts[i].produced = float64(b[i].GoodMs)/msPerMinute, b[i].Counter
-		}
-	}
-	if cfg.GoodTagID > 0 {
-		b, err := h.counter(ctx, cfg.OrgID, cfg.GoodTagID, parts)
-		if err != nil {
-			return err
-		}
-		for i := range b {
-			parts[i].inspected, parts[i].good = float64(b[i].GoodMs)/msPerMinute, b[i].Counter
+		for i := range counts {
+			*c.of(&parts[i]) = counts[i]
 		}
 	}
 	return nil
@@ -555,7 +564,7 @@ func (h *OEEHandler) pieces(ctx context.Context, cfg *oeeConfig, parts []stretch
 // counter reads a counter over the stretches. A held value goes up at the
 // instant of the reading; of a counter read less than once an hour what it
 // counted belongs to all the time since the one before.
-func (h *OEEHandler) counter(ctx context.Context, org, id int, parts []stretch) ([]history.Bucket, error) {
+func (h *OEEHandler) counter(ctx context.Context, org, id int, parts []stretch) ([]pieceCount, error) {
 	tag, err := h.tag(ctx, org, id)
 	if err != nil || tag == nil {
 		return nil, err
@@ -565,10 +574,11 @@ func (h *OEEHandler) counter(ctx context.Context, org, id int, parts []stretch) 
 	if err != nil {
 		return nil, err
 	}
-	var readings int64
+	var readings, away int64
 	var hours float64
 	for i := range b[0] {
 		readings += b[0][i].Count
+		away += b[0][i].BadMs
 		hours += parts[i].minutes() / 60
 	}
 	if tag.Line == history.Step && float64(readings) < hours {
@@ -577,7 +587,24 @@ func (h *OEEHandler) counter(ctx context.Context, org, id int, parts []stretch) 
 			return nil, err
 		}
 	}
-	return b[0], nil
+	out := make([]pieceCount, len(parts))
+	for i := range b[0] {
+		up, known := b[0][i].Counter, float64(b[0][i].GoodMs)/msPerMinute
+		out[i] = pieceCount{total: up, covered: known, read: up, known: known}
+	}
+	if away == 0 {
+		return out, nil
+	}
+	m, err := h.store.Meters(ctx, []*history.Tag{tag}, windows, nil)
+	if err != nil {
+		return nil, err
+	}
+	for i := range m[0] {
+		if covered := m[0][i].CoveredMs(); covered > 0 {
+			out[i].total, out[i].covered = m[0][i].Increase, float64(covered)/msPerMinute
+		}
+	}
+	return out, nil
 }
 
 // ── Planned production time ─────────────────────────────────────────────────
