@@ -68,12 +68,15 @@ func StartTagBandLearner(db *sql.DB) {
 
 // The values of the last month of tag $1, each with how many good readings it
 // is of: by the minute where there are rollups, because a month of a tag read
-// every second is millions of readings.
+// every second is millions of readings. The value of a minute that ends with a
+// bad reading ends there: the gateway may be away for days after it.
 const (
 	bandReadings = `SELECT time AS at, CASE WHEN quality < 2 THEN value END AS value, (quality < 2)::int AS good
 		FROM tag_history WHERE tag_id = $1 AND time > NOW() - $2 * INTERVAL '1 day' AND time <= NOW()`
-	bandMinutes = `SELECT first_time AS at, avg_value AS value, good_count AS good
-		FROM tag_history_1m WHERE tag_id = $1 AND bucket > NOW() - $2 * INTERVAL '1 day' AND first_time <= NOW()`
+	bandMinutes = `SELECT x.at, x.value, x.good
+		FROM tag_history_1m m, LATERAL (VALUES (m.first_time, m.avg_value, m.good_count), (m.last_time, NULL, 0)) x (at, value, good)
+		WHERE m.tag_id = $1 AND m.bucket > NOW() - $2 * INTERVAL '1 day' AND m.first_time <= NOW()
+		  AND (x.good > 0 OR m.last_value IS NULL)`
 )
 
 // bandQuery is the band's two ends, the average, how many good readings they

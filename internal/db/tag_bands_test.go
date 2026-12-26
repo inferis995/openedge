@@ -47,10 +47,12 @@ func TestTagBandsAreLearnedPerTag(t *testing.T) {
 				// 4: a counter, which had a band from before.
 				`INSERT INTO tag_history (time, tag_id, value) SELECT now() - interval '20 hours' + i * interval '1 minute', 4, i FROM generate_series(1, 1000) i`,
 				`INSERT INTO tag_bands (tag_id, band_low, band_high, learned_at) VALUES (4, 0, 1, now() - interval '2 days')`,
-				// 5: 50 for a day, then the gateway away for two and 0 since: a value
-				// of no worth does not last until the next one.
+				// 5: 50 for a day, 90 for half a minute, then the gateway away for
+				// two days and 0 since: a value of no worth does not last until the
+				// next one, nor does the one before it.
 				`INSERT INTO tag_history (time, tag_id, value) SELECT now() - interval '3 days' + i * interval '10 minutes', 5, 50 FROM generate_series(0, 143) i`,
-				`INSERT INTO tag_history (time, tag_id, quality) VALUES (now() - interval '2 days', 5, 2)`,
+				`INSERT INTO tag_history (time, tag_id, value) VALUES (date_trunc('minute', now()) - interval '2 days' + interval '1 second', 5, 90)`,
+				`INSERT INTO tag_history (time, tag_id, quality) VALUES (date_trunc('minute', now()) - interval '2 days' + interval '31 seconds', 5, 2)`,
 				`INSERT INTO tag_history (time, tag_id, value) VALUES (now() - interval '1 minute', 5, 0)`)
 			if timescale {
 				mustExec(t, db, `CALL refresh_continuous_aggregate('tag_history_1m', NULL, NULL)`)
