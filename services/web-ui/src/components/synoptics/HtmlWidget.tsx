@@ -170,7 +170,13 @@ const BRIDGE_JS = `
 const AVEVA_SCRIPT_RE = /<script[^>]+src=["'][^"']*resources\/apis\/[^"']*["'][^>]*>\s*<\/script>\s*/gi;
 
 export function sanitizeImportedHtml(raw: string): string {
-    return raw.replace(AVEVA_SCRIPT_RE, '');
+    // Again until nothing changes: what is left may join up into another one.
+    let html = raw, before;
+    do {
+        before = html;
+        html = before.replace(AVEVA_SCRIPT_RE, '');
+    } while (html !== before);
+    return html;
 }
 
 // Custom-property names the page expects. Declared first via
