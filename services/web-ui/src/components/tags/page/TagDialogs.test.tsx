@@ -9,6 +9,7 @@ import { tagsApi } from '@/api/tags';
 import type { Tag } from '@/types';
 import { TagAlarmsTab } from '../TagAlarmsTab';
 import { TagFormDialog } from './TagFormDialog';
+import { TagWriteDialog } from './TagWriteDialog';
 
 const show = (ui: ReactElement) => render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
@@ -61,4 +62,14 @@ describe('tag alarms', () => {
         expect(await screen.findByRole('alert')).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Salva allarmi' })).toBeNull();
     });
+});
+
+describe('writing a value by hand', () => {
+    it.each([[0.0034, 0.0034], [Math.fround(71.28873), 71.28873], [123456789, 123456789], [0.1 + 0.2, 0.1 + 0.2]])(
+        'confirming %f unchanged writes the same number', async (current, sent) => {
+            const write = vi.spyOn(tagsApi, 'writeTag').mockResolvedValue(undefined as never);
+            show(<TagWriteDialog onClose={() => {}} target={{ id: 7, alias: 'Setpoint', dataType: 'REAL', currentValue: current, tag: { ...SAVED, eu_decimals: 1 } as Tag }} />);
+            fireEvent.click(screen.getByRole('button', { name: i18n.t('tagsPage.write') }));
+            await waitFor(() => expect(write).toHaveBeenCalledWith(7, { value: sent }));
+        });
 });

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 import { profileApi } from '@/api/profile';
 import { AuthFrame } from '@/components/auth/AuthFrame';
 import { Button } from '@/components/ui/button';
@@ -23,6 +22,7 @@ export default function ForcedPasswordChange() {
     const [confirmPw, setConfirmPw] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [relogin, setRelogin] = useState(false);
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -36,8 +36,7 @@ export default function ForcedPasswordChange() {
                 login(res.token, { ...user, must_change_password: false });
             } else {
                 // No new token: the old one is still confined. Sign in again.
-                logout();
-                toast.success(t('forcedPassword.relogin'), { duration: 15_000 });
+                setRelogin(true);
             }
         } catch (err) {
             const ax = err as { response?: { data?: { error?: string } } };
@@ -46,6 +45,14 @@ export default function ForcedPasswordChange() {
             setBusy(false);
         }
     };
+
+    if (relogin) {
+        return (
+            <AuthFrame title={t('forcedPassword.title')} description={t('forcedPassword.relogin')}>
+                <Button type="button" className="min-h-11 w-full text-base" onClick={logout}>{t('login.sign_in')}</Button>
+            </AuthFrame>
+        );
+    }
 
     return (
         <AuthFrame title={t('forcedPassword.title')} description={t('forcedPassword.intro')}>

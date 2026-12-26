@@ -46,4 +46,15 @@ describe('the alarm console on a phone', () => {
         fireEvent.click(screen.getByRole('button', { name: /Shelved/ }));
         expect(screen.getByRole('listitem').textContent).toContain('Alarm 2');
     });
+
+    it('says the alarms were not read, never that there are none', async () => {
+        vi.spyOn(alarmWorkflowApi, 'console').mockRejectedValue(new Error('down'));
+        render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <MemoryRouter><MobileConsoleList orgId={2} empty={<p>none</p>} onAck={vi.fn()} /></MemoryRouter>
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByText('Could not load alarms')).toBeTruthy();
+        expect(screen.queryByText('none')).toBeNull();
+    });
 });
