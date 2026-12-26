@@ -270,7 +270,8 @@ type archivedReport struct {
 func printArchive(out io.Writer, list []archivedReport) {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, ColorBold+"ID\tTITLE\tFROM\tTO\tGENERATED\tDELIVERY\tFILES"+ColorReset)
-	for _, a := range list {
+	for i := range list {
+		a := &list[i]
 		var files []string
 		for _, f := range a.Files {
 			files = append(files, fmt.Sprintf("%s %dKB", f.Format, f.Size/1024))

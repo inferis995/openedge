@@ -59,7 +59,7 @@ readings are no longer kept stays as it is.
 				To   time.Time `json:"to"`
 				Rows int       `json:"rows"`
 			}
-			if err := json.Unmarshal(data, &done); err != nil {
+			if err = json.Unmarshal(data, &done); err != nil {
 				return fmt.Errorf("unreadable answer: %w", err)
 			}
 			w := cmd.OutOrStdout()

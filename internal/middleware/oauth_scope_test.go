@@ -183,7 +183,7 @@ func TestReadOnlyScopeCanAskWithAPost(t *testing.T) {
 		{"PUT", "/api/history/query", 403},
 		{"DELETE", "/api/rules/test", 403},
 	} {
-		w, req := httptest.NewRecorder(), httptest.NewRequest(tc.method, tc.path, nil)
+		w, req := httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 		req.Header.Set("Authorization", token)
 		r.ServeHTTP(w, req)
 		if w.Code != tc.want {
