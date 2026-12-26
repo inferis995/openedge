@@ -59,7 +59,7 @@ func (p *OEEProfile) config() oeeConfig {
 
 // profiles reads the profiles that match a condition on oee_profiles p.
 func (h *OEEHandler) profiles(ctx context.Context, where string, args ...any) ([]OEEProfile, error) {
-	//nolint:gosec // where is a constant of the callers; every value is an argument
+	//nolint:gosec // where is a constant of the callers, or a condition of numbers (profilesIn); every value is an argument
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT p.id, p.org_id, p.name, COALESCE(p.description,''),
 			p.area_id, COALESCE(a.name,''),
@@ -98,13 +98,13 @@ func (h *OEEHandler) profiles(ctx context.Context, where string, args ...any) ([
 }
 
 // enabledProfiles are the profiles in use of org, or of every organization
-// when org is nil; of those, the ones inside plant.
+// when org is nil; of those, the ones inside plant for an account limited to
+// some sites or areas.
 func (h *OEEHandler) enabledProfiles(ctx context.Context, org *int, plant *plantscope.Scope) ([]OEEProfile, error) {
 	return h.profiles(ctx, `p.enabled AND ($1::int IS NULL OR p.org_id = $1) AND `+profilesIn(plant), org)
 }
 
-// profilesIn is the condition on oee_profiles p for the lines that are all
-// inside plant.
+// profilesIn is the condition that a profile p names nothing outside plant.
 func profilesIn(plant *plantscope.Scope) string {
 	return plant.Row("p.area_id", "p.gateway_id", "p.run_time_tag_id", "p.produced_tag_id", "p.good_tag_id")
 }

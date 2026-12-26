@@ -113,6 +113,8 @@ var Routes = []Route{
 	{Method: "GET", Path: "/api/calculated-tags", Access: Part, Params: id("tags")},
 	{Method: "GET", Path: "/api/calculated-tags/dependencies", Access: Whole},
 	{Path: "/api/rules", Access: Whole},
+	// The tags are named, in the address or in the body, and the queries
+	// behind the lists are narrowed (history.Visible).
 	{Path: "/api/history", Access: Part},
 	{Path: "/api/history/export", Access: Part, Files: true},
 	{Path: "/api/history/notes", Access: Part, Params: id("trend_notes")},

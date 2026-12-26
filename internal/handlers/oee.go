@@ -187,47 +187,29 @@ type linesNow struct {
 
 // linesOf works out every line of an organization over its window ending
 // now, once for everyone asking at the same moment: not with the context of
-// the first one, who may leave.
-func (h *OEEHandler) linesOf(org *int) (*linesNow, error) {
+// the first one, who may leave. An account limited to a part of the plant has
+// its own: what is kept is of the whole organization.
+func (h *OEEHandler) linesOf(ctx context.Context, org *int, plant *plantscope.Scope) (*linesNow, error) {
+	if plant.Limited() {
+		return h.measureLines(ctx, org, plant, time.Now())
+	}
 	return h.current.Get(orgKey(org), func() (*linesNow, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		return h.measureLines(ctx, org, time.Now())
+		return h.measureLines(ctx, org, nil, time.Now())
 	})
 }
 
-// linesFor are those of them an account sees: an account limited to some sites
-// or areas has the lines that are all in there, and not the platform's figure.
-func (h *OEEHandler) linesFor(ctx context.Context, org *int, plant *plantscope.Scope) (*linesNow, error) {
-	now, err := h.linesOf(org)
-	if err != nil || !plant.Limited() {
-		return now, err
-	}
+func (h *OEEHandler) measureLines(ctx context.Context, org *int, plant *plantscope.Scope, now time.Time) (*linesNow, error) {
 	profiles, err := h.enabledProfiles(ctx, org, plant)
-	if err != nil {
-		return nil, err
-	}
-	mine := make(map[int]bool, len(profiles))
-	for i := range profiles {
-		mine[profiles[i].ID] = true
-	}
-	out := &linesNow{}
-	for i := range now.profiles {
-		if mine[now.profiles[i].ID] {
-			out.profiles = append(out.profiles, now.profiles[i])
-			out.measures = append(out.measures, now.measures[i])
-		}
-	}
-	return out, nil
-}
-
-func (h *OEEHandler) measureLines(ctx context.Context, org *int, now time.Time) (*linesNow, error) {
-	profiles, err := h.enabledProfiles(ctx, org, nil)
 	if err != nil {
 		return nil, err
 	}
 	out := &linesNow{profiles: profiles, measures: make([]oeeMeasure, len(profiles))}
 	if len(profiles) == 0 {
+		if plant.Limited() {
+			return out, nil // the platform's settings are of no area
+		}
 		cfg, legacyErr := h.legacyConfigFor(ctx, org)
 		if legacyErr != nil || cfg == nil {
 			return out, legacyErr
@@ -300,7 +282,7 @@ func (h *OEEHandler) Snapshot(c *gin.Context) {
 }
 
 func (h *OEEHandler) overviewFor(ctx context.Context, org *int, plant *plantscope.Scope) (OEEOverview, error) {
-	now, err := h.linesFor(ctx, org, plant)
+	now, err := h.linesOf(ctx, org, plant)
 	if err != nil {
 		return OEEOverview{}, err
 	}
@@ -341,48 +323,46 @@ const trendDays = 7
 // the lines together.
 func (h *OEEHandler) History(c *gin.Context) {
 	org, plant := oeeOrg(c), plantscope.From(c)
-	work := func() ([]OEEHistoryPoint, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		return h.trendOfAll(ctx, org, plant, time.Now())
+	week := func(ctx context.Context) ([]OEEHistoryPoint, error) {
+		profiles, err := h.enabledProfiles(ctx, org, plant)
+		if err != nil {
+			return nil, err
+		}
+		cfgs := make([]oeeConfig, 0, len(profiles)+1)
+		for i := range profiles {
+			cfgs = append(cfgs, profiles[i].config())
+		}
+		if len(cfgs) == 0 && !plant.Limited() {
+			cfg, err := h.legacyConfigFor(ctx, org)
+			if err != nil {
+				return nil, err
+			}
+			if cfg != nil {
+				cfgs = append(cfgs, *cfg)
+			}
+		}
+		zone := 0
+		if org != nil && *org > 0 {
+			zone = *org
+		}
+		return h.trend(ctx, cfgs, zone, time.Now())
 	}
 	var out []OEEHistoryPoint
 	var err error
-	if plant.Limited() { // not everybody's figure
-		out, err = work()
+	if plant.Limited() { // its own: what is kept is of the whole organization
+		out, err = week(c.Request.Context())
 	} else {
-		out, err = h.trends.Get([2]int{orgKey(org), 0}, work)
+		out, err = h.trends.Get([2]int{orgKey(org), 0}, func() ([]OEEHistoryPoint, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			return week(ctx)
+		})
 	}
 	if err != nil {
 		oeeFailed(c, "OEE trend", err)
 		return
 	}
 	c.JSON(http.StatusOK, out)
-}
-
-func (h *OEEHandler) trendOfAll(ctx context.Context, org *int, plant *plantscope.Scope, now time.Time) ([]OEEHistoryPoint, error) {
-	profiles, err := h.enabledProfiles(ctx, org, plant)
-	if err != nil {
-		return nil, err
-	}
-	cfgs := make([]oeeConfig, 0, len(profiles)+1)
-	for i := range profiles {
-		cfgs = append(cfgs, profiles[i].config())
-	}
-	if len(cfgs) == 0 && !plant.Limited() {
-		cfg, err := h.legacyConfigFor(ctx, org)
-		if err != nil {
-			return nil, err
-		}
-		if cfg != nil {
-			cfgs = append(cfgs, *cfg)
-		}
-	}
-	zone := 0
-	if org != nil && *org > 0 {
-		zone = *org
-	}
-	return h.trend(ctx, cfgs, zone, now)
 }
 
 // ProfileHistory GET /api/oee/profiles/:id/history — the same of one line.

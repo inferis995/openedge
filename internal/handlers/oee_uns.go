@@ -23,7 +23,7 @@ type ProfileNow struct {
 // OEE module on. OEE is a vertical module: an organization without it
 // publishes nothing.
 func (h *OEEHandler) SnapshotsNow(ctx context.Context) ([]ProfileNow, error) {
-	now, err := h.linesOf(nil)
+	now, err := h.linesOf(ctx, nil, nil)
 	if err != nil {
 		return nil, err
 	}

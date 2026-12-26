@@ -202,7 +202,11 @@ func (h *TrendViewsHandler) Save(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "not a trend view"})
 		return
 	}
-	if _, missing, err := h.store.Tags(ctx, history.Caller{Org: orgID}, pens); err != nil {
+	who, ok := historyCaller(c)
+	if !ok {
+		return
+	}
+	if _, missing, err := h.store.Tags(ctx, who, pens); err != nil {
 		log.Printf("[trend-views] tags: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the view"})
 		return
