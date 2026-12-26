@@ -106,8 +106,17 @@ func RequireAuth(c *gin.Context) {
 
 	// Add user info to context
 	c.Set(UserKey, claims)
+	if PlantGuard != nil {
+		PlantGuard(c) // goes on with the request, inside the account's limits
+		return
+	}
 	c.Next()
 }
+
+// PlantGuard, when set (core-api: plantscope.Guard), carries the request on
+// once the account is known: it keeps an account limited to some sites or
+// areas inside them, on every authenticated route. It calls c.Next.
+var PlantGuard gin.HandlerFunc
 
 // PasswordChangeRequired is the error code of a request refused because the
 // account must change its default password first; the UI keys on it.

@@ -43,6 +43,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
+	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 	"github.com/ralph/industrial-edge-middleware/internal/push"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
@@ -434,6 +435,9 @@ func main() {
 		}
 		return v, err
 	}
+	// An account limited to some sites or areas stays inside them, whatever
+	// the route: what it names is checked, what is elsewhere is left out.
+	middleware.PlantGuard = plantscope.Guard(database, middleware.GetUserID)
 	authService := auth.NewService(database)
 	// Report download links are signed with a key derived from the JWT
 	// secret (internal/reports/link.go).
