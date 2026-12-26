@@ -315,6 +315,8 @@
         "select_one": "Select {{name}}",
         "from_to": "from {{from}} to {{to}}",
         "stop_reason": {"acknowledged": "alarm acknowledged", "cleared": "alarm back to normal", "closed": "alarm closed", "completed": "every level notified", "alarm_gone": "the alarm is gone", "policy_deleted": "policy deleted", "policy_disabled": "policy switched off", "shlvd": "alarm shelved", "dsupr": "alarm suppressed", "oosrv": "alarm out of service"},
-        "by_process": "the plant"
+        "by_process": "the plant",
+        "system_comment": {"by_hand": "by hand", "expired": "time ran out"},
+        "by_system": "the system"
     }
 }

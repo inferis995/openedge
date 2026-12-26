@@ -56,12 +56,13 @@
       "machine_alarms_other": "{{count}} allarmi",
       "gateways": "Gateway",
       "gateways_ok": "Tutti in linea",
-      "gateways_offline_one": "{{count}} non in linea",
-      "gateways_offline_other": "{{count}} non in linea",
+      "gateways_offline_one": "{{count}} non risponde",
+      "gateways_offline_other": "{{count}} non rispondono",
       "gw_online": "In linea",
-      "gw_offline": "Non in linea",
+      "gw_offline": "Non risponde",
       "gw_disabled": "Disattivato",
-      "no_gateways": "Nessun gateway in questa organizzazione."
+      "no_gateways": "Nessun gateway in questa organizzazione.",
+      "alarms_failed": "Gli allarmi non sono stati caricati."
     },
     "favorites": {
       "title": "Preferiti",

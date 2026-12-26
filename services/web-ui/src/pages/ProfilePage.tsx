@@ -37,7 +37,8 @@ function AccountCard() {
     const { data: profile, isLoading, error, refetch } = useQuery({ queryKey: ['profile'], queryFn: profileApi.get });
     if (isLoading) return <PageSkeleton variant="form" rows={2} />;
     if (!profile) return <ErrorState error={error} onRetry={() => void refetch()} />;
-    const role = profile.role === 'admin' ? t('nav.admin_role') : profile.role === 'user' ? t('nav.user_role') : profile.role;
+    const role = profile.role === 'admin' ? t('nav.admin_role') : profile.role === 'user' ? t('nav.user_role')
+        : profile.role === 'assessor' ? t('asm.role_assessor') : profile.role;
     const notSet = <span className="font-normal text-muted-foreground">{t('profilePage.not_set')}</span>;
     return (
         <SettingsCard title={t('profilePage.account')} description={t('profilePage.account_desc')}>

@@ -21,8 +21,8 @@
       "status": {
         "ok": "Online",
         "degraded": "Degraded",
-        "down": "Down",
-        "unknown": "Unknown",
+        "down": "Not responding",
+        "unknown": "No data",
         "disabled": "Disabled"
       },
       "load_failed": "The remote sites were not loaded",

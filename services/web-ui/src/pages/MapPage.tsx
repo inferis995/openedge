@@ -97,7 +97,7 @@ interface TagLive {
 type PinState = 'online' | 'offline' | 'alarm' | 'never';
 const pinState = (status?: string): PinState =>
     status === 'online' || status === 'offline' || status === 'alarm' ? status : 'never';
-const STATE_TONE: Record<PinState, StatusTone> = { online: 'good', offline: 'neutral', alarm: 'critical', never: 'neutral' };
+const STATE_TONE: Record<PinState, StatusTone> = { online: 'good', offline: 'critical', alarm: 'critical', never: 'neutral' };
 const STATES: PinState[] = ['online', 'offline', 'alarm', 'never'];
 
 function extractBattery(cfg: Record<string, unknown> | undefined): number | null {
@@ -177,28 +177,37 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
     // cambiando org o sito la lista segue.
     const areaSiteIds = sites.map((st) => st.id);
     const [areas, setAreas] = useState<Area[]>([]);
+    // Until the areas are known no gateway can be told to be of this organization:
+    // the page waits, it does not say "no gateways".
+    const [areasReady, setAreasReady] = useState(false);
+    const [areasError, setAreasError] = useState<unknown>(null);
+    const [attempt, setAttempt] = useState(0);
+    const sitesLoading = sitesHook.isLoading;
     useEffect(() => {
         let cancelled = false;
-        if (areasOverride) { (async () => { if (!cancelled) setAreas(areasOverride); })(); return; }
+        if (areasOverride) { (async () => { if (!cancelled) { setAreas(areasOverride); setAreasReady(true); } })(); return; }
+        if (sitesLoading) return;
         (async () => {
             try {
                 const lists = await Promise.all(areaSiteIds.map((sid) => areasApi.getAll(sid)));
-                if (!cancelled) setAreas(lists.flat());
-            } catch { if (!cancelled) setAreas([]); }
+                if (!cancelled) { setAreas(lists.flat()); setAreasError(null); }
+            } catch (e) {
+                if (!cancelled) { setAreas([]); setAreasError(e); }
+            } finally { if (!cancelled) setAreasReady(true); }
         })();
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [JSON.stringify(areaSiteIds), areasOverride]);
+    }, [JSON.stringify(areaSiteIds), areasOverride, sitesLoading, attempt]);
 
     // Gateway: recuperati per area via query diretta quando servono (l'hook
     // useGateways richiede un area_id); il canale principale resta uno.
     const [gateways, setGateways] = useState<Gateway[]>([]);
     const [isLoadingGateways, setIsLoadingGateways] = useState(true);
     const [loadError, setLoadError] = useState<unknown>(null);
-    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
         let cancelled = false;
         if (gatewaysOverride) { (async () => { if (!cancelled) setGateways(gatewaysOverride); })(); return; }
+        if (!areasReady) return;
         (async () => {
             try {
                 const all = await gatewaysApi.getAll();
@@ -212,7 +221,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
             } finally { if (!cancelled) setIsLoadingGateways(false); }
         })();
         return () => { cancelled = true; };
-    }, [areas, gatewaysOverride, attempt]);
+    }, [areas, areasReady, gatewaysOverride, attempt]);
 
     // Ombre iniziali di tutti i tag (valore + quality + timestamp). Le pill poi
     // vivono di realtime: stesso canale MQTT/WS delle altre pagine, niente reload.
@@ -467,16 +476,11 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
         setEditLon(formatCoord(e.lngLat.lng));
     };
 
-    // Campi del pannello di editing: partono da ciò che è salvato.
+    // Campi del pannello di editing: chi lo apre (clic sulla mappa, trascinamento)
+    // ci scrive il punto indicato.
     const [editLat, setEditLat] = useState('');
     const [editLon, setEditLon] = useState('');
     const [savingPos, setSavingPos] = useState(false);
-    useEffect(() => {
-        if (editGw) {
-            setEditLat(formatCoord(editGw.latitude));
-            setEditLon(formatCoord(editGw.longitude));
-        }
-    }, [editGwId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const saveGatewayPos = async (id: number, lat: number, lon: number) => {
         setSavingPos(true);
@@ -512,6 +516,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
 
     if (isLoadingGateways) return <PageSkeleton variant="cards" rows={2} />;
 
+    const failure = loadError ?? areasError ?? sitesHook.error;
     const placingGw = gateways.find((g) => g.id === placingForId) ?? null;
     const stateLabel: Record<PinState, string> = {
         online: t('map.legend_online'), offline: t('map.legend_offline'), alarm: t('map.legend_alarm'), never: t('map.legend_never'),
@@ -608,8 +613,8 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                 )}
             </Toolbar>
 
-            {loadError !== null && gateways.length === 0 ? (
-                <ErrorState title={t('map.load_failed')} error={loadError} onRetry={() => setAttempt((n) => n + 1)} />
+            {failure && gateways.length === 0 ? (
+                <ErrorState title={t('map.load_failed')} error={failure} onRetry={() => { if (sitesHook.isError) void sitesHook.refetch(); setAttempt((n) => n + 1); }} />
             ) : (
             <div className="overflow-hidden rounded-lg border bg-card">
                 {/* What each mark means and how many there are: above the map, where no popup covers it. */}
@@ -803,11 +808,11 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                     {shownGateways.length === 0 && placingForId === null && (
                         <div className="pointer-events-none absolute inset-0 grid place-items-center p-4">
                             <div className="pointer-events-auto max-w-sm rounded-lg border bg-card p-4 text-center shadow-md">
-                                <p className="font-semibold">{t(gateways.length === 0 ? 'map.empty_title' : 'map.unplaced_title')}</p>
+                                <p className="font-semibold">{t(!selectedOrgId ? 'utility.select_org' : gateways.length === 0 ? 'map.empty_title' : 'map.unplaced_title')}</p>
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     {t(gateways.length === 0 ? 'map.empty_desc' : canEdit ? 'map.unplaced_desc' : 'map.unplaced_desc_viewer')}
                                 </p>
-                                {gateways.length === 0 && canEdit && (
+                                {!!selectedOrgId && gateways.length === 0 && canEdit && (
                                     <Button asChild variant="outline" className="mt-3"><Link to="/gateways">{t('map.go_gateways')}</Link></Button>
                                 )}
                             </div>
@@ -890,10 +895,10 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
 };
 
 const PIN_FILL: Record<PinState, string> = {
-    online: 'fill-signal-good', offline: 'fill-signal-neutral', alarm: 'fill-signal-critical', never: 'fill-card',
+    online: 'fill-signal-good', offline: 'fill-signal-critical', alarm: 'fill-signal-critical', never: 'fill-card',
 };
 const PIN_LINE: Record<PinState, string> = {
-    online: 'stroke-signal-good', offline: 'stroke-signal-neutral', alarm: 'stroke-signal-critical', never: 'stroke-signal-neutral',
+    online: 'stroke-signal-good', offline: 'stroke-signal-critical', alarm: 'stroke-signal-critical', never: 'stroke-signal-neutral',
 };
 
 /**

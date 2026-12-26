@@ -199,7 +199,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                         <ChevronDown size={16} aria-hidden className={cn("text-sidebar-muted transition-transform", !open && "-rotate-90", holdsCurrent && "opacity-0")} />
                                     </button>
                                 )}
-                                {open && <div id={listId} >{section.items.map(renderItem)}</div>}
+                                {open && <div id={listId}>{section.items.map(renderItem)}</div>}
                             </div>
                         );
                     })}

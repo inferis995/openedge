@@ -10,7 +10,9 @@ import { sitesApi } from '@/api/sites';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { severityPriority, type StatusTone } from '@/lib/status';
+import { gatewayName } from '@/lib/gatewayDrivers';
 import { cn } from '@/lib/utils';
+import type { Gateway } from '@/types';
 
 import {
     dashboardApi, oeeApi,
@@ -161,7 +163,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                 <div className="mt-1.5 flex h-5 items-center text-sm text-muted-foreground">
                     {gateways === 0 ? t('dashboardPage.no_gateways')
                         : g.offline > 0
-                            ? <StatusBadge tone="critical" className="min-w-0"><span className="truncate">{(g.offline_list ?? []).map((x) => x.name).join(', ') || t('dashboardPage.n_not_answering', { count: g.offline })}</span></StatusBadge>
+                            ? <StatusBadge tone="critical" className="min-w-0"><span className="truncate">{(g.offline_list ?? []).map((x) => gatewayName({ name: x.name, driver_type: x.driver_type as Gateway['driver_type'] })).join(', ') || t('dashboardPage.n_not_answering', { count: g.offline })}</span></StatusBadge>
                             : g.unknown > 0 ? <StatusBadge tone="neutral">{t('dashboardPage.n_no_data', { count: g.unknown })}</StatusBadge>
                                 : <StatusBadge tone="good">{t('dashboardPage.all_answering')}</StatusBadge>}
                 </div>
@@ -172,12 +174,13 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                         <>
                             <Figure>{shift.name}</Figure>
                             <RangeBar value={totalMin - shift.time_left_min} max={totalMin} className="mt-2.5 h-1.5" />
-                            <div className="mt-1.5 flex justify-between gap-2 text-xs text-muted-foreground">
+                            <div className="mt-1.5 flex flex-wrap justify-between gap-x-2 text-xs text-muted-foreground">
                                 <span className="whitespace-nowrap">{hhmm(shift.started_at)}–{hhmm(shift.ends_at)}</span>
-                                <span className="truncate" title={shift.operators.join(', ')}>
-                                    {shift.operators.length > 0 ? shift.operators.join(', ') : t('dashboardPage.no_operators')}
-                                </span>
+                                {shift.time_left_min > 0 && <span className="whitespace-nowrap">{t('dashboardPage.time_left', { value: formatDuration(shift.time_left_min * 60) })}</span>}
                             </div>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground" title={shift.operators.join(', ')}>
+                                {shift.operators.length > 0 ? shift.operators.join(', ') : t('dashboardPage.no_operators')}
+                            </p>
                         </>
                     ) : (
                         <>
@@ -288,7 +291,11 @@ const OEEPanel = ({ overview }: { overview: OEEOverview }) => {
                                             : (
                                                 <>
                                                     <TableCell className="whitespace-nowrap pr-0"><OEEFigure o={l.o} className={l.total ? 'text-2xl' : 'text-lg'} /></TableCell>
-                                                    <TableCell><RangeBar value={l.o.oee} target={l.o.target ?? WORLD_CLASS} tone={oeeTone(l.o)} label={`OEE ${l.name}`} className={l.total ? 'h-3' : undefined} /></TableCell>
+                                                    <TableCell title={l.o.target !== undefined ? t('dashboardPage.target', { value: `${decimal(l.o.target, 0)}%` }) : undefined}>
+                                                        <RangeBar value={l.o.oee} target={l.o.target ?? WORLD_CLASS} tone={oeeTone(l.o)} label={`OEE ${l.name}`} className={l.total ? 'h-3' : undefined} />
+                                                        {/* The note under the table says the target of the total: a line with its own says it here. */}
+                                                        {l.o.target !== undefined && l.o.target !== target && <span className="mt-1 block text-xs text-muted-foreground">{t('dashboardPage.target', { value: `${decimal(l.o.target, 0)}%` })}</span>}
+                                                    </TableCell>
                                                     {(['availability', 'performance', 'quality'] as const).map((k) => (
                                                         <TableCell key={k} className="text-right"><Factor value={l.o[k]} source={l.o[`${k}_source`]} worst={worst === k} /></TableCell>
                                                     ))}
@@ -317,6 +324,7 @@ const OEEPanel = ({ overview }: { overview: OEEOverview }) => {
                                         : (
                                             <>
                                                 <RangeBar value={l.o.oee} target={l.o.target ?? WORLD_CLASS} tone={oeeTone(l.o)} label={`OEE ${l.name}`} className="my-2.5" />
+                                                {l.o.target !== undefined && l.o.target !== target && <p className="mb-1.5 text-xs text-muted-foreground">{t('dashboardPage.target', { value: `${decimal(l.o.target, 0)}%` })}</p>}
                                                 <dl className="grid grid-cols-3 gap-2 text-sm">
                                                     {(['availability', 'performance', 'quality'] as const).map((k) => (
                                                         <div key={k}>

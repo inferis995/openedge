@@ -117,7 +117,8 @@
     "db_stats_failed": "The database figures did not load",
     "hist_retention_keep": "Keep the history for",
     "hist_retention_forever": "Without a limit the disk fills up sooner or later.",
-    "table_chunk": "History, one period"
+    "table_chunk": "History, one period",
+    "historian_space": "Space of the history"
   },
   "backup": {
     "sched_03": "Every day at 03:00 (recommended)",
@@ -546,7 +547,6 @@
     "title": "Audit log",
     "subtitle": "Who did what and when.",
     "all_actions": "All actions",
-    "failures_only": "Failures",
     "col_time": "Timestamp",
     "col_user": "User",
     "col_action": "Action",
@@ -571,7 +571,10 @@
     "limit": "These are the {{count}} most recent events: to see earlier ones shorten the period or choose an action.",
     "object_verb": "{{object}}, {{verb}}",
     "obj": {"assessment": "OT assessment", "calendar": "Holiday calendars", "scene": "Scenes", "schedule": "Schedules", "batch": "Batches", "master_recipe": "Master recipes", "certificate": "Certificates", "engineering": "Bulk engineering", "interlock": "Interlocks", "labor": "Operator hours", "machine": "Machines", "occupancy": "Space occupancy", "oee": "OEE", "ot_asset": "OT inventory", "ot_zone": "Zones and conduits", "ot_ids": "IDS sensors", "ot_risk": "Risk analysis", "quality": "Quality", "nc": "Nonconformities", "capa": "CAPA", "scheduling": "Scheduling", "sequence": "Sequences", "shiftlog": "Shift log", "soe": "Sequence of events", "special_systems": "Special systems", "system": "System", "tenant_billing": "Tenant billing"},
-    "verb": {"login": "Sign-in", "logout": "Sign-out", "create": "Creation", "update": "Change", "delete": "Deletion", "write": "Write", "load": "Load", "import": "Import", "export": "Export", "run": "Run", "generate": "Generation", "start": "Start", "stop": "Stop", "command": "Command", "state": "State change", "release": "Release", "confirm": "Confirmation", "approve": "Approval", "submit": "Submission", "sign": "Signature", "cancel": "Cancellation", "close": "Closing", "complete": "Completion", "hold": "Hold", "activate": "Activation", "apply": "Application", "override": "Override", "bypass": "Bypass", "enable": "Enabling", "publish": "Publication", "issue": "Issue", "sync": "Sync", "note": "Note", "handover": "Handover", "decide": "Decision", "assign": "Assignment", "unassign": "Assignment removed", "review": "Review", "accept": "Acceptance", "revoke": "Revocation", "answer": "Answer", "action": "Action", "evidence": "Evidence", "timeline": "Timeline", "significance": "Significance assessment", "investigate": "Investigation", "quantity": "Quantity", "file": "Attachment", "restore": "Restore", "reset": "Reset", "test": "Test", "reveal": "Password shown", "sso_login": "SSO sign-in", "mfa_enroll": "MFA setup", "mfa_verify": "MFA check", "mfa_recovery": "Sign-in with a recovery code", "sso_config_update": "SSO, update", "sso_config_delete": "SSO, delete"}
+    "verb": {"login": "Sign-in", "logout": "Sign-out", "create": "Creation", "update": "Change", "delete": "Deletion", "write": "Write", "load": "Load", "import": "Import", "export": "Export", "run": "Run", "generate": "Generation", "start": "Start", "stop": "Stop", "command": "Command", "state": "State change", "release": "Release", "confirm": "Confirmation", "approve": "Approval", "submit": "Submission", "sign": "Signature", "cancel": "Cancellation", "close": "Closing", "complete": "Completion", "hold": "Hold", "activate": "Activation", "apply": "Application", "override": "Override", "bypass": "Bypass", "enable": "Enabling", "publish": "Publication", "issue": "Issue", "sync": "Sync", "note": "Note", "handover": "Handover", "decide": "Decision", "assign": "Assignment", "unassign": "Assignment removed", "review": "Review", "accept": "Acceptance", "revoke": "Revocation", "answer": "Answer", "action": "Action", "evidence": "Evidence", "timeline": "Timeline", "significance": "Significance assessment", "investigate": "Investigation", "quantity": "Quantity", "file": "Attachment", "restore": "Restore", "reset": "Reset", "test": "Test", "reveal": "Password shown", "sso_login": "SSO sign-in", "mfa_enroll": "MFA setup", "mfa_verify": "MFA check", "mfa_recovery": "Sign-in with a recovery code", "sso_config_update": "SSO, update", "sso_config_delete": "SSO, delete"},
+    "outcome_all": "All results",
+    "outcome_done": "Done",
+    "outcome_failed": "Failed"
   },
   "fleetPage": {
     "restart_sent": "Restart command sent",
@@ -689,7 +692,8 @@
     "waiting_desc": "They appear here as soon as a gateway publishes a value.",
     "not_connected": "No connection to the broker",
     "not_connected_desc": "Check that an organization is chosen above. If the broker is down, the page reconnects by itself.",
-    "no_match": "No message with these filters"
+    "no_match": "No message with these filters",
+    "shown": "With the filters {{shown}} of {{total}}"
   },
   "updateBanner": {
     "approved_ok": "Update {{version}} approved: it will be installed at the edge's next check",

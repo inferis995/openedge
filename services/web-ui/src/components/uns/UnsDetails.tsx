@@ -142,7 +142,7 @@ function Machine({ data }: { data: Data }) {
             <Part title={t('uns.meta.section')}>
                 <DetailList>
                     {m.description && <DetailItem label={t('uns.meta.description')}>{m.description}</DetailItem>}
-                    <DetailItem label={t('uns.meta.type')}>{sentence(m.type)}</DetailItem>
+                    <DetailItem label={t('uns.meta.type')}>{t(`forecast.type_${m.type?.toLowerCase()}`, { defaultValue: sentence(m.type) })}</DetailItem>
                     <DetailItem label={t('uns.meta.points')}>{m.points.length}</DetailItem>
                     {s && <DetailItem label={t('uns.meta.state_from')}>{t(`uns.state_source.${s.source}`, { defaultValue: s.source })}</DetailItem>}
                     {s?.shift && <DetailItem label={t('uns.meta.shift')}>{s.shift.name}</DetailItem>}

@@ -70,8 +70,8 @@ export default function ResourceChargesPage() {
                 </FormField>
                 {kind === 'free' && (
                     <>
-                        <FormField id="ch-first" label={t('res.ch.first')} className="max-sm:flex-1"><Input id="ch-first" type="date" className="min-w-0 sm:w-40" max={day} value={first} onChange={(e) => setChosen({ ...chosen, first: e.target.value })} /></FormField>
-                        <FormField id="ch-last" label={t('res.ch.last')} className="max-sm:flex-1"><Input id="ch-last" type="date" className="min-w-0 sm:w-40" max={day} value={last} onChange={(e) => setChosen({ ...chosen, last: e.target.value })} /></FormField>
+                        <FormField id="ch-first" label={t('res.ch.first')} className="max-sm:flex-1"><Input id="ch-first" type="date" className="min-w-0 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0 sm:w-40" max={day} value={first} onChange={(e) => setChosen({ ...chosen, first: e.target.value })} /></FormField>
+                        <FormField id="ch-last" label={t('res.ch.last')} className="max-sm:flex-1"><Input id="ch-last" type="date" className="min-w-0 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0 sm:w-40" max={day} value={last} onChange={(e) => setChosen({ ...chosen, last: e.target.value })} /></FormField>
                     </>
                 )}
                 {zone && <p className="text-xs text-muted-foreground sm:pb-2">{t('res.ch.zone', { zone })}</p>}

@@ -56,12 +56,13 @@
       "machine_alarms_other": "{{count}} alarms",
       "gateways": "Gateways",
       "gateways_ok": "All online",
-      "gateways_offline_one": "{{count}} offline",
-      "gateways_offline_other": "{{count}} offline",
+      "gateways_offline_one": "{{count}} not responding",
+      "gateways_offline_other": "{{count}} not responding",
       "gw_online": "Online",
-      "gw_offline": "Offline",
+      "gw_offline": "Not responding",
       "gw_disabled": "Disabled",
-      "no_gateways": "No gateway in this organization."
+      "no_gateways": "No gateway in this organization.",
+      "alarms_failed": "The alarms could not be loaded."
     },
     "favorites": {
       "title": "Favorites",

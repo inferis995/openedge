@@ -100,9 +100,9 @@
     "inventoryPage": {
         "health_disabled": "Disabled",
         "health_online": "Online",
-        "health_offline": "Offline",
+        "health_offline": "Not responding",
         "health_error": "In error",
-        "health_unknown": "Never contacted",
+        "health_unknown": "No data",
         "never": "never",
         "load_failed": "The inventory was not loaded",
         "export_filename": "device-inventory",

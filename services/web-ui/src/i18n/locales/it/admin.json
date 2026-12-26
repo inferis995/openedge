@@ -117,7 +117,8 @@
     "db_stats_failed": "Le cifre del database non sono state caricate",
     "hist_retention_keep": "Tieni lo storico per",
     "hist_retention_forever": "Senza un limite il disco prima o poi si riempie.",
-    "table_chunk": "Storico, un periodo"
+    "table_chunk": "Storico, un periodo",
+    "historian_space": "Spazio dello storico"
   },
   "backup": {
     "sched_03": "Ogni giorno alle 03:00 (consigliato)",
@@ -546,7 +547,6 @@
     "title": "Log di audit",
     "subtitle": "Chi ha fatto cosa e quando.",
     "all_actions": "Tutte le azioni",
-    "failures_only": "Non riuscite",
     "col_time": "Data e ora",
     "col_user": "Utente",
     "col_action": "Azione",
@@ -571,7 +571,10 @@
     "limit": "Sono i {{count}} eventi più recenti: per vedere i precedenti accorcia il periodo o scegli un'azione.",
     "object_verb": "{{object}}, {{verb}}",
     "obj": {"assessment": "Assessment OT", "calendar": "Calendari festività", "scene": "Scenari", "schedule": "Programmi orari", "batch": "Batch", "master_recipe": "Ricette master", "certificate": "Certificati", "engineering": "Ingegneria massiva", "interlock": "Interblocchi", "labor": "Ore operatore", "machine": "Macchine", "occupancy": "Occupazione spazi", "oee": "OEE", "ot_asset": "Inventario OT", "ot_zone": "Zone e condotti", "ot_ids": "Sensori IDS", "ot_risk": "Analisi del rischio", "quality": "Qualità", "nc": "Non conformità", "capa": "CAPA", "scheduling": "Pianificazione", "sequence": "Sequenze", "shiftlog": "Giornale di turno", "soe": "Sequenza eventi", "special_systems": "Sistemi speciali", "system": "Sistema", "tenant_billing": "Addebiti inquilini"},
-    "verb": {"login": "Accesso", "logout": "Uscita", "create": "Creazione", "update": "Modifica", "delete": "Eliminazione", "write": "Scrittura", "load": "Caricamento", "import": "Importazione", "export": "Esportazione", "run": "Esecuzione", "generate": "Generazione", "start": "Avvio", "stop": "Arresto", "command": "Comando", "state": "Cambio di stato", "release": "Rilascio", "confirm": "Conferma", "approve": "Approvazione", "submit": "Invio in approvazione", "sign": "Firma", "cancel": "Annullamento", "close": "Chiusura", "complete": "Completamento", "hold": "Sospensione", "activate": "Attivazione", "apply": "Applicazione", "override": "Forzatura", "bypass": "Esclusione", "enable": "Abilitazione", "publish": "Pubblicazione", "issue": "Emissione", "sync": "Sincronizzazione", "note": "Annotazione", "handover": "Consegna", "decide": "Decisione", "assign": "Assegnazione", "unassign": "Assegnazione tolta", "review": "Riesame", "accept": "Accettazione", "revoke": "Revoca", "answer": "Risposta", "action": "Azione", "evidence": "Evidenza", "timeline": "Cronologia", "significance": "Valutazione di significatività", "investigate": "Indagine", "quantity": "Quantità", "file": "Allegato", "restore": "Ripristino", "reset": "Azzeramento", "test": "Prova", "reveal": "Lettura della password", "sso_login": "Accesso con SSO", "mfa_enroll": "Configurazione MFA", "mfa_verify": "Verifica MFA", "mfa_recovery": "Accesso con codice di recupero", "sso_config_update": "SSO, modifica", "sso_config_delete": "SSO, eliminazione"}
+    "verb": {"login": "Accesso", "logout": "Uscita", "create": "Creazione", "update": "Modifica", "delete": "Eliminazione", "write": "Scrittura", "load": "Caricamento", "import": "Importazione", "export": "Esportazione", "run": "Esecuzione", "generate": "Generazione", "start": "Avvio", "stop": "Arresto", "command": "Comando", "state": "Cambio di stato", "release": "Rilascio", "confirm": "Conferma", "approve": "Approvazione", "submit": "Invio in approvazione", "sign": "Firma", "cancel": "Annullamento", "close": "Chiusura", "complete": "Completamento", "hold": "Sospensione", "activate": "Attivazione", "apply": "Applicazione", "override": "Forzatura", "bypass": "Esclusione", "enable": "Abilitazione", "publish": "Pubblicazione", "issue": "Emissione", "sync": "Sincronizzazione", "note": "Annotazione", "handover": "Consegna", "decide": "Decisione", "assign": "Assegnazione", "unassign": "Assegnazione tolta", "review": "Riesame", "accept": "Accettazione", "revoke": "Revoca", "answer": "Risposta", "action": "Azione", "evidence": "Evidenza", "timeline": "Cronologia", "significance": "Valutazione di significatività", "investigate": "Indagine", "quantity": "Quantità", "file": "Allegato", "restore": "Ripristino", "reset": "Azzeramento", "test": "Prova", "reveal": "Lettura della password", "sso_login": "Accesso con SSO", "mfa_enroll": "Configurazione MFA", "mfa_verify": "Verifica MFA", "mfa_recovery": "Accesso con codice di recupero", "sso_config_update": "SSO, modifica", "sso_config_delete": "SSO, eliminazione"},
+    "outcome_all": "Tutti gli esiti",
+    "outcome_done": "Riuscite",
+    "outcome_failed": "Non riuscite"
   },
   "fleetPage": {
     "restart_sent": "Comando di riavvio inviato",
@@ -689,7 +692,8 @@
     "waiting_desc": "Compaiono qui appena un gateway pubblica un valore.",
     "not_connected": "Nessun collegamento con il broker",
     "not_connected_desc": "Controlla che in alto sia scelta un'organizzazione. Se il broker è fermo, la pagina si ricollega da sola.",
-    "no_match": "Nessun messaggio con questi filtri"
+    "no_match": "Nessun messaggio con questi filtri",
+    "shown": "Con i filtri {{shown}} su {{total}}"
   },
   "updateBanner": {
     "approved_ok": "Aggiornamento {{version}} approvato: verrà installato al prossimo controllo dell'edge",

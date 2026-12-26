@@ -112,9 +112,9 @@ export default function OccupancyAnalyticsPage() {
             <Toolbar>
                 <SiteSelect value={site} onChange={setSite} allowAll className="w-full sm:w-52" />
                 <div className="flex items-center gap-2 text-sm text-muted-foreground max-sm:w-full">
-                    <Input type="date" aria-label={t('tb.from')} className="w-40 text-foreground max-sm:min-w-0 max-sm:flex-1" value={from} onChange={(e) => setFrom(e.target.value)} />
+                    <Input type="date" aria-label={t('tb.from')} className="w-40 text-foreground max-sm:min-w-0 max-sm:flex-1 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0" value={from} onChange={(e) => setFrom(e.target.value)} />
                     <span>{t('occ.to')}</span>
-                    <Input type="date" aria-label={t('occ.to')} className="w-40 text-foreground max-sm:min-w-0 max-sm:flex-1" value={last} onChange={(e) => setLast(e.target.value)} />
+                    <Input type="date" aria-label={t('occ.to')} className="w-40 text-foreground max-sm:min-w-0 max-sm:flex-1 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0" value={last} onChange={(e) => setLast(e.target.value)} />
                 </div>
                 {from >= to && <p role="alert" className="text-sm font-medium text-status-critical">{t('occ.bad_period')}</p>}
             </Toolbar>

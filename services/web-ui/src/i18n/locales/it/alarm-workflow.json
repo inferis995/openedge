@@ -315,6 +315,8 @@
         "select_one": "Seleziona {{name}}",
         "from_to": "da {{from}} a {{to}}",
         "stop_reason": {"acknowledged": "allarme confermato", "cleared": "allarme rientrato", "closed": "allarme chiuso", "completed": "tutti i livelli avvisati", "alarm_gone": "l'allarme non c'è più", "policy_deleted": "politica eliminata", "policy_disabled": "politica spenta", "shlvd": "allarme accantonato", "dsupr": "allarme soppresso", "oosrv": "allarme fuori servizio"},
-        "by_process": "impianto"
+        "by_process": "impianto",
+        "system_comment": {"by_hand": "a mano", "expired": "tempo scaduto"},
+        "by_system": "sistema"
     }
 }

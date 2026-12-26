@@ -4,7 +4,7 @@
     "search_placeholder": "Search a place",
     "legend_online": "Online",
     "legend_offline": "Not responding",
-    "legend_never": "Never connected",
+    "legend_never": "No data",
     "battery": "Battery",
     "live_values": "Live values",
     "no_tags": "No tags on this gateway",

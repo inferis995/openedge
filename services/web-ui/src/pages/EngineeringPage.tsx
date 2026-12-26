@@ -240,6 +240,14 @@ export default function EngineeringPage() {
 
     const allGateways = gateways.data ?? [];
     const devices = allGateways.filter((g) => !isCalculated(g.driver_type));
+    const pickSource = (s: Source) => {
+        setSource(s);
+        setPreview(null);
+        // Each kind lists its own gateways: one that is not in the new list would
+        // stay chosen behind a field that shows none.
+        const offered = s === 'ede' || s === 'scan' ? bacnetGateways : s === 'rename' || s === 'delete' ? allGateways : devices;
+        if (gatewayId && !offered.some((g) => g.id === gatewayId)) setGatewayId('');
+    };
     const gatewayField = (label: string, list: typeof allGateways, empty: string, hint?: string) => (
         <Field label={t(label)} htmlFor="eng-gateway" hint={hint}>
             <NativeSelect id="eng-gateway" className="w-full" value={gatewayId} onChange={(e) => setGatewayId(e.target.value ? Number(e.target.value) : '')}>
@@ -285,7 +293,7 @@ export default function EngineeringPage() {
 
             {step === 0 && (
                 <>
-                    <Tabs value={source} orientation="vertical" onValueChange={(v) => { setSource(v as Source); setPreview(null); }}
+                    <Tabs value={source} orientation="vertical" onValueChange={(v) => pickSource(v as Source)}
                         className="overflow-hidden rounded-lg border bg-card lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
                         <TabsList className="max-lg:px-2 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-b-0 lg:border-r lg:pb-3">
                             {GROUPS.map((g) => [

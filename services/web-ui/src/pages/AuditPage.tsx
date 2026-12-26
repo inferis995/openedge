@@ -8,7 +8,7 @@ import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { DataTablePagination } from '@/components/ui/data-table';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
 import { EmptyState } from '@/components/ui/empty-state';
-import { FilterChip, SearchInput, Segmented, Toolbar } from '@/components/ui/filters';
+import { SearchInput, Segmented, Toolbar } from '@/components/ui/filters';
 import { IconButton } from '@/components/ui/icon-button';
 import { QueryState } from '@/components/ui/page-state';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -52,10 +52,9 @@ export default function AuditPage() {
     const { t, i18n } = useTranslation();
     const [rangeHours, setRangeHours] = useState<number>(24);
     const [actionFilter, setActionFilter] = useState('');
-    const [onlyFailed, setOnlyFailed] = useState(false);
+    const [successFilter, setSuccessFilter] = useState<'' | 'true' | 'false'>('');
     const [search, setSearch] = useState('');
     const [open, setOpen] = useState<number | null>(null);
-    const successFilter = onlyFailed ? 'false' : '';
 
     const { data, isLoading, isFetching, error, refetch } = useQuery<AuditLog[]>({
         queryKey: ['audit-logs', rangeHours, actionFilter, successFilter],
@@ -109,7 +108,11 @@ export default function AuditPage() {
                             {options.map((o) => <SelectItem key={o.code} value={o.code}>{o.twin ? `${o.name} (${o.code})` : o.name}</SelectItem>)}
                         </SelectContent>
                     </Select>
-                    <FilterChip pressed={onlyFailed} onPressedChange={setOnlyFailed} count={isLoading ? undefined : failed}>{t('auditPage.failures_only')}</FilterChip>
+                    <Segmented label={t('auditPage.col_result')} value={successFilter} onValueChange={setSuccessFilter} options={[
+                        { value: '', label: t('auditPage.outcome_all') },
+                        { value: 'true', label: t('auditPage.outcome_done') },
+                        { value: 'false', label: failed > 0 ? `${t('auditPage.outcome_failed')} (${failed})` : t('auditPage.outcome_failed') },
+                    ]} />
                     <IconButton icon={RefreshCw} variant="outline" label={t('common.refresh')} spin={isFetching} disabled={isFetching} onClick={() => void refetch()} className="ml-auto" />
                 </Toolbar>
 

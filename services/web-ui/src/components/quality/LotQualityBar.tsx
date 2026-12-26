@@ -10,6 +10,7 @@ import { useOrgModules } from '@/hooks/useOrgModules';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { rereadLots } from '@/lib/lots';
+import { upperFirst } from '@/lib/text';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { StatusTone } from '@/lib/status';
 
@@ -47,7 +48,7 @@ export default function LotQualityBar({ lot }: { lot: Lot }) {
     const inHold = status === 'quarantine' || status === 'blocked';
     return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card px-4 py-3 text-sm">
-            <ToneBadge tone={TONE[status] ?? 'neutral'}>{t(`customFields.state.${status}`, { defaultValue: status })}</ToneBadge>
+            <ToneBadge tone={TONE[status] ?? 'neutral'}>{upperFirst(t(`customFields.state.${status}`, { defaultValue: status }))}</ToneBadge>
             {(status === 'available' || status === 'released') && (
                 <Button size="sm" variant="outline" disabled={move.isPending} onClick={() => void quarantine()}>{t('qnc.lot.quarantine')}</Button>
             )}

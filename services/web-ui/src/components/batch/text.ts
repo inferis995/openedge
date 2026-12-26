@@ -1,5 +1,6 @@
 // What the batch pages say in words: limits, conditions, how a phase ends,
 // the events of the record, whether it exists. Pure functions, no component here.
+import { upperFirst } from '@/lib/text';
 import { isAxiosError } from 'axios';
 import type { TFunction } from 'i18next';
 import type { Batch, BatchEvent, Condition, Phase, PhaseRun, Procedure, RecordField, Write } from '@/api/batch';
@@ -78,7 +79,6 @@ export function sheetEnd(t: TFunction, ph: Phase, formula: Formula): string {
     return t('batch.sheet.end_download');
 }
 
-const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 export const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
 
 /** The value a phase recorded, with its unit, and whether it is out of its limits. */

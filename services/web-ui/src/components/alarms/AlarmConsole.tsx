@@ -349,6 +349,8 @@ function AlarmDetailDialog({ id, onClose, onChanged, isAdmin }: { id: number | n
     const { data: d } = useQuery({ queryKey: ['alarm-detail', id], queryFn: () => alarmWorkflowApi.get(id ?? 0), enabled: id !== null });
     const fmt = (s?: string) => (s ? new Date(s).toLocaleString(i18n.language) : '–');
     const stateText = (s: string) => t(`alarmwf.state.${s}`, { defaultValue: s });
+    // What the server itself writes, not a person.
+    const commentText = (c: string) => (c === 'by hand' ? t('alarmwf.system_comment.by_hand') : c === 'expired' ? t('alarmwf.system_comment.expired') : c);
     const stopText = (why: string) => t(`alarmwf.stop_reason.${why.toLowerCase().replace(/ /g, '_')}`, { defaultValue: why });
     const act = async (f: () => Promise<void>, ok: string) => {
         try {
@@ -392,8 +394,8 @@ function AlarmDetailDialog({ id, onClose, onChanged, isAdmin }: { id: number | n
                                     <span className="tabular-nums text-muted-foreground">{fmt(tr.at)}</span>{' '}
                                     <span className="font-medium">{t(`alarmwf.action.${tr.action}`, { defaultValue: tr.action })}</span>
                                     {tr.to && tr.from !== tr.to && <span className="text-muted-foreground"> {t('alarmwf.from_to', { from: stateText(tr.from), to: stateText(tr.to) })}</span>}
-                                    {tr.by && <span className="text-muted-foreground">, {tr.by === 'process' ? t('alarmwf.by_process') : tr.by}</span>}
-                                    {tr.comment && <div className="text-muted-foreground">“{tr.comment}”</div>}
+                                    {tr.by && <span className="text-muted-foreground">, {tr.by === 'process' ? t('alarmwf.by_process') : tr.by === 'system' ? t('alarmwf.by_system') : tr.by}</span>}
+                                    {tr.comment && <div className="text-muted-foreground">“{commentText(tr.comment)}”</div>}
                                 </li>
                             ))}
                         </ol>

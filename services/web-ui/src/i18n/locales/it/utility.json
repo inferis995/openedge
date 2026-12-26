@@ -21,8 +21,8 @@
       "status": {
         "ok": "In linea",
         "degraded": "Degradato",
-        "down": "Fuori linea",
-        "unknown": "Sconosciuto",
+        "down": "Non risponde",
+        "unknown": "Nessun dato",
         "disabled": "Disattivato"
       },
       "load_failed": "I siti remoti non sono stati caricati",

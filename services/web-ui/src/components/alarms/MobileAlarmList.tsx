@@ -48,7 +48,7 @@ function AlarmCard({ id, name, message, value, level, priorityLabel, active, ove
             <Link to={`/alarms/${id}`} className="flex min-h-16 min-w-0 flex-1 items-start gap-3 px-3 py-3 hover:bg-accent/60">
                 <PriorityMark level={level} active={active} label={priorityLabel} className="mt-px size-[1.375rem]" />
                 <span className="flex min-w-0 flex-1 flex-col">
-                    <span className={cn('line-clamp-2', over ? 'text-muted-foreground' : 'font-medium')}>{message || name}</span>
+                    <span className={cn('line-clamp-3', over ? 'text-muted-foreground' : 'font-medium')}>{message || name}</span>
                     <span className="truncate text-xs text-muted-foreground">
                         {message ? name : ''}{value != null && ` (${formatLiveValue(value, 2)})`}
                     </span>

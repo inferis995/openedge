@@ -342,7 +342,7 @@
     "n_not_answering_other": "{{count}} non rispondono",
     "n_no_data_one": "{{count}} senza dati",
     "n_no_data_other": "{{count}} senza dati",
-    "all_answering": "Rispondono tutti",
+    "all_answering": "Tutti in linea",
     "not_ready": "Servizi in avvio",
     "db_down": "Database non raggiungibile",
     "oee_plant": "Impianto",

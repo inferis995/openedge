@@ -62,8 +62,9 @@ export default function DatabaseSettings({ settings, orgId, onSaved }: {
                 {!stats && !loading && <ErrorState title={t('systemPage.db_stats_failed')} error={error} onRetry={load} />}
                 {stats && (
                     <div className="space-y-4">
-                        <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
+                        <KpiGrid className="md:grid-cols-3 xl:grid-cols-5">
                             <KpiTile label={t('systemPage.db_size')} value={n(stats.db_size_mb ?? 0, 1)} unit="MB" />
+                            <KpiTile label={t('systemPage.historian_space')} value={n(stats.historian_size_mb ?? 0, 1)} unit="MB" />
                             <KpiTile label={t('systemPage.historian_rows')} value={n(stats.historian_rows ?? 0)} />
                             <KpiTile label={t('systemPage.oldest')} value={day(stats.oldest_ts)} period={time(stats.oldest_ts)} />
                             <KpiTile label={t('systemPage.newest')} value={day(stats.newest_ts)} period={time(stats.newest_ts)} />

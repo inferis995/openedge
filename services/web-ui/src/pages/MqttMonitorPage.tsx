@@ -486,6 +486,7 @@ const Monitor = () => {
                         {live
                             ? t('mqttMonitor.counts', { count: stats.total, total: n(stats.total), uns: n(stats.legacy), sparkplug: n(stats.sparkplug) })
                             : t('mqttMonitor.topics', { count: lastByTopic.size })}
+                        {(filter.trim() || formatFilter !== 'all') && <>. {t('mqttMonitor.shown', { shown: n(shown.length), total: n(total) })}</>}
                         <InfoTip label={t('mqttMonitor.about')}>{live ? t('mqttMonitor.stream_desc', { max: MAX_MESSAGES }) : t('mqttMonitor.last_desc')}</InfoTip>
                     </p>
                     <div className="flex flex-wrap items-center gap-2">

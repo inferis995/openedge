@@ -7,7 +7,6 @@ import { AlertTriangle, Download, FileText } from '@/components/icons';
 
 import { tenantBillingApi, type Cycle, type MeterResult, type Statement } from '@/api/tenantBilling';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DetailItem, DetailList } from '@/components/ui/detail-list';
@@ -249,7 +248,7 @@ export default function TenantBillingPage() {
 
             <Section title={<span className="inline-flex items-center gap-1">{t('tb.period_title')}<InfoTip label={t('tb.not_einvoice_label')}>{t('tb.not_einvoice')}</InfoTip></span>}>
                 <Card className="divide-y">
-                    <div className="flex flex-wrap items-end gap-x-4 gap-y-3 p-4">
+                    <div className="flex flex-wrap items-end gap-x-4 gap-y-3 p-4 max-sm:px-3">
                         <Field label={t('tb.site')} className="max-sm:w-full"><SiteSelect value={site} onChange={setSite} className="w-full sm:w-52" /></Field>
                         <Field label={t('tb.cycle')} className="max-sm:w-full">
                             <Select value={cycle} onValueChange={(v) => pickCycle(v as Cycle)}>
@@ -257,12 +256,12 @@ export default function TenantBillingPage() {
                                 <SelectContent>{CYCLES.map((c) => <SelectItem key={c} value={c}>{t(`tb.cycle_${c}`)}</SelectItem>)}</SelectContent>
                             </Select>
                         </Field>
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-3 max-sm:w-full">
-                            <Field label={t('tb.from')} htmlFor="tb-from"><Input id="tb-from" type="date" className="min-w-0 sm:w-40" value={from} onChange={(e) => {
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-3 max-sm:w-full max-sm:gap-x-2">
+                            <Field label={t('tb.from')} htmlFor="tb-from"><Input id="tb-from" type="date" className="min-w-0 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0 sm:w-40" value={from} onChange={(e) => {
                                 setFrom(e.target.value);
                                 if (cycle !== 'custom' && e.target.value) setTo(periodOf(cycle, e.target.value).to);
                             }} /></Field>
-                            <Field label={t('tb.to')} htmlFor="tb-to"><Input id="tb-to" type="date" className="min-w-0 sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+                            <Field label={t('tb.to')} htmlFor="tb-to"><Input id="tb-to" type="date" className="min-w-0 max-sm:px-2 max-sm:[&::-webkit-calendar-picker-indicator]:ms-0 sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
                         </div>
                         <div className="flex flex-wrap gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2 xl:ml-auto">
                             <Button variant="outline" onClick={() => void csv()}><Download size={16} aria-hidden />{t('tb.csv')}</Button>
@@ -328,9 +327,7 @@ export default function TenantBillingPage() {
                                                 </div>
                                             </TableCell>
                                             <TableCell>{periodText(s)}</TableCell>
-                                            <TableCell>{s.status === 'draft'
-                                                ? <Badge variant="outline">{t('tb.status_draft')}</Badge>
-                                                : <StatusBadge tone={statementTone(s) === 'info' ? 'good' : statementTone(s)}>{t('tb.status_issued')}</StatusBadge>}</TableCell>
+                                            <TableCell><StatusBadge tone={statementTone({ status: s.status, kind: 'statement', estimated: false })}>{t(`tb.status_${s.status}`)}</StatusBadge></TableCell>
                                             <TableCell className="whitespace-nowrap text-right font-medium">{money(s.totals.total, s.currency, lang)}</TableCell>
                                             <TableCell className="text-right"><RowActions label={s.tenant_name} actions={rowActions(s)} /></TableCell>
                                         </TableRow>

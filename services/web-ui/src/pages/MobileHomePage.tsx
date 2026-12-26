@@ -27,8 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { useQueryHealth } from '@/hooks/useQueryHealth';
 import MyHoursLink from '@/components/labor/MyHoursLink';
-import { driverLabel } from '@/lib/gatewayDrivers';
-
+import { driverLabel, gatewayName } from '@/lib/gatewayDrivers';
 
 /** The technician's work orders (module cmms), when the module is on. */
 function MyWorkOrdersLink() {
@@ -96,7 +95,7 @@ export default function MobileHomePage() {
 
 function AlarmSummary() {
     const { t, i18n } = useTranslation();
-    const { data, isLoading } = useQuery({
+    const { data, isError } = useQuery({
         queryKey: ['alarms-active'],
         queryFn: alarmsApi.getActiveAlarms,
         refetchInterval: 30_000,
@@ -108,10 +107,11 @@ function AlarmSummary() {
     const critical = unacked.filter((a) => a.severity === 'critical').length;
     return (
         <Card className="overflow-hidden">
-            <div className={cn('flex items-center justify-between gap-3 border-l-4 px-3 py-2', critical > 0 ? 'border-l-signal-critical' : unacked.length > 0 ? 'border-l-signal-warning' : 'border-l-signal-good')}>
+            <div className={cn('flex items-center justify-between gap-3 border-l-4 px-3 py-2', critical > 0 ? 'border-l-signal-critical' : unacked.length > 0 ? 'border-l-signal-warning' : data ? 'border-l-signal-good' : 'border-l-signal-neutral')}>
                 <div className="min-w-0">
                     <h2 className="text-base font-semibold">{t('mobile.home.alarms')}</h2>
-                    {isLoading ? <Skeleton className="h-5 w-48" /> : (
+                    {/* Not read is not "none": without an answer the page does not say that all is well. */}
+                    {!data ? (isError ? <p className="text-sm text-muted-foreground">{t('mobile.home.alarms_failed')}</p> : <Skeleton className="h-5 w-48" />) : (
                         <p className={cn('text-sm', critical > 0 ? 'font-medium text-status-critical' : 'text-muted-foreground')} aria-live="polite">
                             {unacked.length === 0
                                 ? t('mobile.home.no_unacked')
@@ -230,20 +230,20 @@ function MachineCard({ fav, m }: { fav: Favorite; m: FavoriteMachine }) {
 function GatewayStatus() {
     const { t, i18n } = useTranslation();
     const orgId = useNavigationStore((s) => s.selectedOrgId);
-    const { data, isLoading } = useQuery({
+    const { data, isError } = useQuery({
         queryKey: ['gateways-status', orgId],
         queryFn: () => gatewaysApi.getAll(),
         enabled: !!orgId,
         refetchInterval: 30_000,
     });
     const gws = useMemo(() => [...(data ?? [])].sort((a, b) =>
-        Number(a.connection_status === 'online') - Number(b.connection_status === 'online') || a.name.localeCompare(b.name)), [data]);
+        Number(a.connection_status === 'online') - Number(b.connection_status === 'online') || gatewayName(a).localeCompare(gatewayName(b))), [data]);
     const offline = gws.filter((g) => g.enabled && g.connection_status !== 'online').length;
     return (
         <section aria-labelledby="gw-status" className="space-y-2">
             <div className="flex items-center justify-between">
                 <h2 id="gw-status" className="text-base font-semibold">{t('mobile.home.gateways')}</h2>
-                {!isLoading && <StatusBadge tone={offline > 0 ? 'critical' : 'good'}>
+                {gws.length > 0 && <StatusBadge tone={offline > 0 ? 'critical' : 'good'}>
                     {offline > 0 ? t('mobile.home.gateways_offline', { count: offline }) : t('mobile.home.gateways_ok')}
                 </StatusBadge>}
             </div>
@@ -254,7 +254,7 @@ function GatewayStatus() {
                         <li key={g.id} className="flex min-h-12 items-center gap-3 px-3 py-2">
                             <Gateway className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-medium">{g.name}</span>
+                                <span className="block truncate text-sm font-medium">{gatewayName(g)}</span>
                                 <span className="block text-xs text-muted-foreground">
                                     {driverLabel(g.driver_type)}{g.last_seen ? `, ${timeAgo(g.last_seen, i18n.language)}` : ''}
                                 </span>
@@ -265,7 +265,8 @@ function GatewayStatus() {
                         </li>
                     );
                 })}
-                {!isLoading && gws.length === 0 && <li className="px-3 py-3 text-sm text-muted-foreground">{t('mobile.home.no_gateways')}</li>}
+                {data?.length === 0 && <li className="px-3 py-3 text-sm text-muted-foreground">{t('mobile.home.no_gateways')}</li>}
+                {!data && <li className="px-3 py-3 text-sm text-muted-foreground">{isError ? t('coreTables.gw.load_error') : orgId ? <Skeleton className="h-5 w-48" /> : t('utility.select_org')}</li>}
             </ul>
         </section>
     );

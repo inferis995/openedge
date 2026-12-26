@@ -98,11 +98,11 @@
         "confirmed_hint": "Il dispositivo risponde quando lo riceve."
     },
     "inventoryPage": {
-        "health_disabled": "Disabilitato",
-        "health_online": "Online",
-        "health_offline": "Offline",
+        "health_disabled": "Disattivato",
+        "health_online": "In linea",
+        "health_offline": "Non risponde",
         "health_error": "In errore",
-        "health_unknown": "Mai contattato",
+        "health_unknown": "Nessun dato",
         "never": "mai",
         "load_failed": "L'inventario non è stato caricato",
         "export_filename": "inventario-dispositivi",
