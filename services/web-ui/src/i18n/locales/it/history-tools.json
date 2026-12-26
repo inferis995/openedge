@@ -305,6 +305,7 @@
         "none": "Nessuno dei tag scelti ha stati",
         "none_help": "Gli stati si contano per i tag sì/no, per quelli con nomi dei valori e per quelli con pochi valori.",
         "state": "Stato",
+        "empty": "(vuoto)",
         "partial": "Le percentuali sono del tempo con dati: per il {{percent}} del periodo non ce n'erano."
       },
       "limits": {

@@ -305,6 +305,7 @@
         "none": "None of the chosen tags has states",
         "none_help": "States are counted for yes/no tags, for those whose values have names and for those with few values.",
         "state": "State",
+        "empty": "(empty)",
         "partial": "Percentages are of the time with data: there was none for {{percent}} of the period."
       },
       "limits": {
