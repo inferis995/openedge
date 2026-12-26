@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Boxes, ChevronDown, Plus } from '@/components/icons';
-import { otApi, type AssetFilter } from '@/api/otAssets';
+import { ChevronDown, Network, Plus } from '@/components/icons';
+import { otApi, type AssetFilter, type OtAsset } from '@/api/otAssets';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTablePagination } from '@/components/ui/data-table';
@@ -96,6 +96,9 @@ export default function OtAssetsPage() {
     const lang = i18n.language;
     const set = (patch: Partial<AssetFilter>) => { setF((x) => ({ ...x, ...patch })); pager.setPage(0); };
     const filtered = !!(f.q || f.role || f.zone_id || f.no_zone || f.lifecycle || f.vulnerable || f.pending);
+    const blank = list.data?.assets.length === 0 && !filtered;
+    // Not known yet is not zero.
+    const count = (is: (a: OtAsset) => boolean) => (list.data ? rows.filter(is).length.toLocaleString(lang) : none);
     const kev = rows.filter((a) => a.kev).length;
     const exportCsv = () => void otApi.exportCsv(org, lang.startsWith('en') ? 'en' : 'it').then((b) => download(b, 'ot-assets.csv')).catch((e) => showApiError(e, t('ota.report_failed')));
     return (
@@ -113,16 +116,16 @@ export default function OtAssetsPage() {
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}
-            </>} actions={writer ? <Button onClick={() => setDialog('new')}><Plus className="size-4" aria-hidden />{t('ota.new')}</Button> : undefined} />
+            </>} actions={writer ? <Button variant={blank ? 'outline' : 'default'} onClick={() => setDialog('new')}><Plus className="size-4" aria-hidden />{t('ota.new')}</Button> : undefined} />
             <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
-                <KpiTile label={t('ota.kpi.assets')} value={(list.data?.total ?? 0).toLocaleString(lang)} />
-                <KpiTile label={t('ota.kpi.vulnerable')} value={rows.filter((a) => a.vulnerabilities + a.suggested_vulnerabilities > 0).length} help={t('ota.kpi.vulnerable_help')}
+                <KpiTile label={t('ota.kpi.assets')} value={list.data ? list.data.total.toLocaleString(lang) : none} />
+                <KpiTile label={t('ota.kpi.vulnerable')} value={count((a) => a.vulnerabilities + a.suggested_vulnerabilities > 0)} help={t('ota.kpi.vulnerable_help')}
                     period={kev > 0 ? <span className="font-medium text-status-critical">{t('ota.kpi.kev', { count: kev })}</span> : undefined} />
-                <KpiTile label={t('ota.kpi.no_zone')} value={rows.filter((a) => !a.zone_id && a.lifecycle !== 'decommissioned').length} help={t('ota.kpi.no_zone_help')} />
-                <KpiTile label={t('ota.kpi.pending')} value={rows.filter((a) => Object.keys(a.pending).length > 0).length} help={t('ota.kpi.pending_help')} />
+                <KpiTile label={t('ota.kpi.no_zone')} value={count((a) => !a.zone_id && a.lifecycle !== 'decommissioned')} help={t('ota.kpi.no_zone_help')} />
+                <KpiTile label={t('ota.kpi.pending')} value={count((a) => Object.keys(a.pending).length > 0)} help={t('ota.kpi.pending_help')} />
             </KpiGrid>
             <div className="space-y-4">
-                <Toolbar>
+                {!blank && <Toolbar>
                     <SearchInput placeholder={t('ota.search')} value={f.q ?? ''} onValueChange={(q) => set({ q })} className="sm:w-72" />
                     <NativeSelect aria-label={t('ota.field.role')} className="max-sm:flex-1" value={f.role ?? ''} onChange={(e) => set({ role: e.target.value })}>
                         <option value="">{t('ota.all_roles')}</option>
@@ -140,16 +143,16 @@ export default function OtAssetsPage() {
                     </NativeSelect>
                     <FilterChip pressed={!!f.vulnerable} onPressedChange={(vulnerable) => set({ vulnerable })}>{t('ota.only_vulnerable')}</FilterChip>
                     <FilterChip pressed={!!f.pending} onPressedChange={(pending) => set({ pending })}>{t('ota.only_pending')}</FilterChip>
-                </Toolbar>
+                </Toolbar>}
                 <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
                     {rows.length === 0 ? (
                         <div className="rounded-lg border bg-card">
                             {filtered
-                                ? <EmptyState icon={Boxes} title={t('empty.no_match')} action={<Button variant="outline" onClick={() => setF({ lifecycle: '' })}>{t('tagsPage.clear_filters')}</Button>} />
-                                : <EmptyState icon={Boxes} title={t('ota.empty')} description={t('ota.empty_help')} action={writer ? (
+                                ? <EmptyState icon={Network} title={t('empty.no_match')} action={<Button variant="outline" onClick={() => setF({ lifecycle: '' })}>{t('tagsPage.clear_filters')}</Button>} />
+                                : <EmptyState icon={Network} title={t('ota.empty')} description={t('ota.empty_help')} action={writer ? (
                                     <div className="flex flex-wrap justify-center gap-2">
-                                        <Button onClick={() => sync.mutate()} disabled={sync.isPending}>{t('ota.sync')}</Button>
-                                        <Button variant="outline" onClick={() => setDialog('csv')}>{t('ota.import_csv')}</Button>
+                                        <Button onClick={() => sync.mutate()} disabled={sync.isPending}>{t('ota.start_sync')}</Button>
+                                        <Button variant="outline" onClick={() => setDialog('csv')}>{t('ota.start_file')}</Button>
                                     </div>
                                 ) : undefined} />}
                         </div>
@@ -158,8 +161,8 @@ export default function OtAssetsPage() {
                             <Table>
                                 <TableHeader><TableRow>
                                     <TableHead>{t('ota.field.name')}</TableHead><TableHead>{t('ota.vendor_model')}</TableHead>
-                                    <TableHead>{t('ota.address')}</TableHead><TableHead>{t('ota.field.zone')}</TableHead>
-                                    <TableHead>{t('ota.field.criticality')}</TableHead><TableHead className="text-right">{t('ota.vulns')}</TableHead><TableHead>{t('ota.exposure')}</TableHead>
+                                    <TableHead>{t('ota.address')}</TableHead><TableHead className="hidden lg:table-cell">{t('ota.field.zone')}</TableHead>
+                                    <TableHead className="hidden lg:table-cell">{t('ota.field.criticality')}</TableHead><TableHead className="text-right">{t('ota.vulns')}</TableHead><TableHead>{t('ota.exposure')}</TableHead>
                                     <TableHead className="hidden 2xl:table-cell">{t('ota.sources')}</TableHead><TableHead className="hidden xl:table-cell">{t('ota.last_seen')}</TableHead>
                                 </TableRow></TableHeader>
                                 <TableBody>{pager.visible.map((a) => {
@@ -169,7 +172,7 @@ export default function OtAssetsPage() {
                                             <TableCell>
                                                 <div className="min-w-0">
                                                     <Link to={`/ot/assets/${a.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{a.name}</Link>
-                                                    <span className="block text-xs text-muted-foreground">{t(`ota.role.${a.role}`, { defaultValue: a.role })}<span className="sm:hidden">{a.zone_name && `, ${a.zone_name}`}</span></span>
+                                                    <span className="block text-xs text-muted-foreground">{t(`ota.role.${a.role}`, { defaultValue: a.role })}<span className="lg:hidden">{a.zone_name && `, ${a.zone_name}`}</span></span>
                                                     {(a.lifecycle !== 'in_service' || Object.keys(a.pending).length > 0) && (
                                                         <span className="mt-1 flex flex-wrap gap-1 max-sm:justify-end">
                                                             {a.lifecycle !== 'in_service' && <Badge variant="muted">{t(`ota.lifecycle.${a.lifecycle}`)}</Badge>}
@@ -183,8 +186,8 @@ export default function OtAssetsPage() {
                                                     {a.firmware_version && <span className="block text-xs text-muted-foreground">{t('ota.firmware', { version: a.firmware_version })}</span>}</div>
                                             </TableCell>
                                             <TableCell><div className="font-mono text-xs">{a.ip || none}{a.mac && <span className="block text-muted-foreground">{a.mac}</span>}</div></TableCell>
-                                            <TableCell className="max-sm:hidden!">{a.zone_name || none}</TableCell>
-                                            <TableCell className="max-sm:hidden!"><span className="inline-block first-letter:uppercase">{t(`ota.crit.${a.criticality}`, { defaultValue: String(a.criticality) })}</span></TableCell>
+                                            <TableCell className="hidden max-sm:hidden! lg:table-cell">{a.zone_name || none}</TableCell>
+                                            <TableCell className="hidden max-sm:hidden! lg:table-cell"><span className="inline-block first-letter:uppercase">{t(`ota.crit.${a.criticality}`, { defaultValue: String(a.criticality) })}</span></TableCell>
                                             <TableCell className={cn('text-right', !vulns && 'max-sm:hidden!')}>
                                                 <span className="inline-flex items-center gap-2" title={vulns > 0 ? t('ota.vulns_split', { confirmed: a.vulnerabilities, suggested: a.suggested_vulnerabilities }) : undefined}>
                                                     {a.kev && <KevBadge />}{vulns || none}

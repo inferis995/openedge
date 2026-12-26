@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Download, Flame, Plus, X } from '@/components/icons';
+import { otApi } from '@/api/otAssets';
 import { riskApi, type Risk } from '@/api/otIdsRisk';
 import { Button } from '@/components/ui/button';
 import { DataTablePagination } from '@/components/ui/data-table';
@@ -57,6 +58,7 @@ export default function OtRiskPage() {
     const scales = useQuery({ queryKey: ['otrisk', 'scales', org], queryFn: () => riskApi.settings(org as number), enabled: !!org });
     const threats = useQuery({ queryKey: ['otrisk', 'threats', org], queryFn: () => riskApi.threats(org as number), enabled: !!org });
     const heat = useQuery({ queryKey: ['otrisk', 'heat', org], queryFn: () => riskApi.heatmap(org as number), enabled: !!org });
+    const conduits = useQuery({ queryKey: ['ota', 'conduits', org], queryFn: () => otApi.conduits(org as number), enabled: !!org });
     const refresh = () => void qc.invalidateQueries({ queryKey: ['otrisk'] });
     const all = useMemo(() => list.data?.risks ?? [], [list.data]);
     const rows = useMemo(() => all.filter((r) => (!cell || inCell(r, cell)) && (!undecided || r.needs_decision)
@@ -69,6 +71,12 @@ export default function OtRiskPage() {
     const clear = () => { setQ(''); setCell(null); setUndecided(false); };
     const getReport = async (format: 'pdf' | 'xlsx', l: string) => {
         try { download(await riskApi.report(org, l, format), `ot-risk-${l}.${format}`); } catch (e) { showApiError(e, t('otrisk.report_failed')); }
+    };
+    // A conduit often has no name of its own: the two zones it joins say which it is.
+    const where = (r: Risk) => {
+        if (!r.conduit_id) return r.zone_name;
+        const c = (conduits.data ?? []).find((x) => x.id === r.conduit_id);
+        return t('otrisk.conduit_of', { name: r.conduit_name || (c ? t('otrisk.between', { a: c.zone_a_name, b: c.zone_b_name }) : `#${r.conduit_id}`) });
     };
     // Without the scales there is no form to fill: say so instead of a button that does nothing.
     const error = (list.data ? undefined : list.error) ?? (sc ? undefined : scales.error);
@@ -131,7 +139,19 @@ export default function OtRiskPage() {
                                         action={filtered ? <Button variant="outline" onClick={clear}>{t('tagsPage.clear_filters')}</Button> : undefined} /></div>
                                 ) : (
                                     <>
-                                        <div className="overflow-hidden rounded-lg border bg-card"><Table>
+                                        <ul className="divide-y rounded-lg border bg-card sm:hidden">{page.visible.map((r) => (
+                                            <li key={r.id}>
+                                                <button type="button" className="block w-full px-4 py-3 text-left" onClick={() => setEditing(r)}>
+                                                    <span className="block font-medium">{r.title}</span>
+                                                    <span className="block text-xs text-muted-foreground">{r.number}, {where(r)}</span>
+                                                    <span className="mt-1.5 flex items-center justify-between gap-3 text-sm">
+                                                        {sc && <span className="inline-flex items-center gap-2"><span className="text-muted-foreground">{t('otrisk.residual_short')}</span><RiskScore score={r.result.residual} scales={sc} /></span>}
+                                                        <RiskState r={r} />
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        ))}</ul>
+                                        <div className="overflow-hidden rounded-lg border bg-card max-sm:hidden"><Table>
                                             <TableHeader><TableRow>
                                                 <TableHead>{t('otrisk.number')}</TableHead><TableHead>{t('otrisk.risk')}</TableHead>
                                                 <TableHead>{t('otrisk.inherent')}</TableHead><TableHead>{t('otrisk.residual')}</TableHead>
@@ -141,8 +161,8 @@ export default function OtRiskPage() {
                                                 <TableRow key={r.id} className="cursor-pointer" onClick={() => setEditing(r)}>
                                                     <TableCell className="whitespace-nowrap text-muted-foreground">{r.number}</TableCell>
                                                     <TableCell><div>
-                                                        <button type="button" className="text-left font-medium hover:underline max-sm:text-right">{r.title}</button>
-                                                        <span className="block text-xs text-muted-foreground">{r.conduit_id ? t('otrisk.conduit_of', { name: r.conduit_name }) : r.zone_name}</span>
+                                                        <button type="button" className="text-left font-medium hover:underline">{r.title}</button>
+                                                        <span className="block text-xs text-muted-foreground">{where(r)}</span>
                                                     </div></TableCell>
                                                     <TableCell>{sc && <RiskScore score={r.result.inherent} scales={sc} />}</TableCell>
                                                     <TableCell>{sc && <RiskScore score={r.result.residual} scales={sc} />}</TableCell>

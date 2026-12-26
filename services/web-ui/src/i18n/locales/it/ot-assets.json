@@ -19,11 +19,11 @@
     "create_failed": "Impossibile creare l'asset",
     "save_failed": "Impossibile salvare",
     "file_failed": "Impossibile caricare il file",
-    "sync": "Ciò che OpenEdge conosce",
+    "sync": "Da OpenEdge: gateway e dispositivi",
     "synced": "Sincronizzato: {{created}} nuovi, {{updated}} aggiornati",
     "sync_failed": "Sincronizzazione non riuscita",
-    "import_csv": "File CSV o Excel",
-    "import_zeek": "Log Zeek",
+    "import_csv": "Da un file CSV o Excel",
+    "import_zeek": "Da log di rete Zeek",
     "report": "Rapporto",
     "report_failed": "Impossibile generare il rapporto",
     "search": "Cerca nome, indirizzo, produttore, modello, seriale",
@@ -34,7 +34,7 @@
     "only_vulnerable": "Vulnerabili",
     "only_pending": "Da verificare",
     "empty": "Inventario vuoto",
-    "empty_help": "Iniziate da ciò che OpenEdge già conosce (i gateway e i loro dispositivi), poi aggiungete un file CSV/XLSX o i log Zeek della rete.",
+    "empty_help": "Iniziate dai gateway e dai dispositivi che OpenEdge già conosce, poi aggiungete un file o i log Zeek della rete.",
     "vendor_model": "Prodotto",
     "address": "Indirizzo",
     "vulns": "Vulnerabilità",
@@ -149,7 +149,7 @@
       "go_other": "Importa {{count}} righe",
       "done": "Import completato",
       "failed": "Import non riuscito",
-      "result": "{{created}} nuovi, {{updated}} aggiornati, {{unchanged}} invariati",
+      "result": "Nuovi {{created}}, aggiornati {{updated}}, invariati {{unchanged}}",
       "conflicts_one": "{{count}} asset con valori da verificare",
       "conflicts_other": "{{count}} asset con valori da verificare",
       "row_errors_one": "{{count}} riga non importata del tutto",
@@ -238,7 +238,7 @@
       "pick": "Scegliete uno o più file JSON",
       "import_go": "Importa",
       "import_failed": "Import non riuscito",
-      "imported": "con {{vulns}} vulnerabilità e {{matches}} abbinamenti, di cui {{fresh}} nuovi",
+      "imported": "vulnerabilità {{vulns}}, abbinamenti {{matches}}, di cui nuovi {{fresh}}",
       "kev_imported": "Catalogo KEV: {{count}} CVE",
       "updated": "Ha aggiornato l'advisory già importato: le decisioni prese restano.",
       "feeds_link": "Configura le fonti automatiche",
@@ -345,7 +345,7 @@
       "more": "+{{count}} altri",
       "no_conduit": "Da {{from}} a {{to}} senza condotto: {{services}}",
       "tray": "Senza zona",
-      "tray_help": "Assegnate ognuno a una zona, o trascinatelo sul disegno.",
+      "tray_help": "Assegnate ognuno a una zona.",
       "tray_help_ro": "Asset in servizio non ancora assegnati a una zona.",
       "tray_empty": "Tutti gli asset hanno una zona.",
       "legend": "Legenda",
@@ -356,7 +356,8 @@
       "levels_help_label": "Come si legge il disegno",
       "levels_help": "I livelli sono quelli del modello Purdue, dedotti dai ruoli degli asset di ogni zona. Trascinate un asset in un'altra zona, o fuori da tutte per toglierlo; spostate una zona dal nome e ridimensionatela dall'angolo.",
       "put": "Assegna",
-      "put_in": "{{name}} nella zona"
+      "put_in": "{{name}} nella zona",
+      "tray_drag": "Potete anche trascinarlo sul disegno."
     },
     "set": {
       "title": "Inventario OT",
@@ -432,6 +433,8 @@
     "file_delete_q": "Eliminare {{name}}?",
     "file_delete_failed": "Impossibile eliminare il file",
     "file_get_failed": "Impossibile scaricare il file",
-    "identity_note": "Sotto ogni valore, da dove viene."
+    "identity_note": "Sotto ogni valore, da dove viene.",
+    "start_sync": "Importa da OpenEdge",
+    "start_file": "Importa un file"
   }
 }

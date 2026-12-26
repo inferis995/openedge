@@ -160,7 +160,7 @@ export function ConduitFacts({ conduit, writer, onSelect, onEdit, onDelete }: {
 }
 
 /** What is left to put right, when nothing is picked: where the zones fall short of the standard. */
-export function ZonesToFix({ diagram, reached, flows }: { diagram: Diagram; reached: Record<number, Reached>; flows: number }) {
+export function ZonesToFix({ diagram, reached, loading, flows }: { diagram: Diagram; reached: Record<number, Reached>; loading: boolean; flows: number }) {
     const { t } = useTranslation();
     const below = diagram.zones.filter((z) => reached[z.id] && reached[z.id].level < z.sl_target).length;
     const kev = diagram.assets.filter((a) => a.kev).length;
@@ -171,8 +171,8 @@ export function ZonesToFix({ diagram, reached, flows }: { diagram: Diagram; reac
             <DetailList className="mt-1">
                 <DetailItem label={t('ota.finding.title')}>{figure(flows, 'text-status-critical')}</DetailItem>
                 <DetailItem label={t('ota.fix.kev')}>{figure(kev, 'text-status-critical')}</DetailItem>
-                <DetailItem label={t('ota.fix.below')}>{figure(below, 'text-status-warning')}</DetailItem>
-                <DetailItem label={t('ota.fix.not_assessed')}>{figure(diagram.zones.filter((z) => !reached[z.id]).length, '')}</DetailItem>
+                <DetailItem label={t('ota.fix.below')}>{!loading && figure(below, 'text-status-warning')}</DetailItem>
+                <DetailItem label={t('ota.fix.not_assessed')}>{!loading && figure(diagram.zones.filter((z) => !reached[z.id]).length, '')}</DetailItem>
             </DetailList>
         </section>
     );
@@ -186,7 +186,7 @@ export function UnzonedAssets({ diagram, writer, onMoveAsset }: { diagram: Diagr
     return (
         <section className="p-4 text-sm" aria-label={t('ota.diagram.tray')}>
             <div className="flex items-baseline justify-between gap-2"><h2 className="font-semibold">{t('ota.diagram.tray')}</h2><span className="text-muted-foreground">{list.length}</span></div>
-            <p className="mt-1 text-muted-foreground">{list.length === 0 ? t('ota.diagram.tray_empty') : writer ? t('ota.diagram.tray_help') : t('ota.diagram.tray_help_ro')}</p>
+            <p className="mt-1 text-muted-foreground">{list.length === 0 ? t('ota.diagram.tray_empty') : writer ? <>{t('ota.diagram.tray_help')} <span className="max-md:hidden">{t('ota.diagram.tray_drag')}</span></> : t('ota.diagram.tray_help_ro')}</p>
             {list.length > 0 && (
                 <ul className="mt-3 max-h-[50vh] divide-y overflow-y-auto border-y">
                     {list.map((a) => (

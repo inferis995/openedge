@@ -1,27 +1,52 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Flame, Plus, Trash2 } from '@/components/icons';
-import { riskApi, type Scales, type Text, type Threat } from '@/api/otIdsRisk';
+import { riskApi, type HeatCell, type Level, type Scales, type Text } from '@/api/otIdsRisk';
+import { RiskMatrix } from '@/components/ot/risk/RiskMatrix';
+import { ThreatCatalog } from '@/components/ot/risk/ThreatCatalog';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { Section } from '@/components/verticals/kit';
 import { OrgPicker } from '@/components/assessment/common';
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
-import { confirmAction } from '@/lib/confirm';
+import { HEAT_CLASS, level4 } from '@/lib/otIdsRisk';
+import { cn } from '@/lib/utils';
 
 type Lang = 'it' | 'en';
 
+/** The five levels of a scale: number, name, what it means here. */
+function LevelRows({ of, levels, disabled, lang, onChange }: { of: string; levels: Level[]; disabled: boolean; lang: Lang; onChange: (i: number, l: Level) => void }) {
+    const { t } = useTranslation();
+    const txt = (x: Text) => x[lang] || x.it;
+    return (
+        <div className="space-y-2 max-sm:space-y-5">
+            <div aria-hidden className="grid grid-cols-[1.5rem_12rem_minmax(0,1fr)] gap-2 text-xs font-medium text-muted-foreground max-sm:hidden">
+                <span /><span>{t('otrisk.set.level_name')}</span><span>{t('otrisk.set.description')}</span>
+            </div>
+            {levels.map((l, i) => (
+                <div key={l.level} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[1.5rem_12rem_minmax(0,1fr)]">
+                    <span className="font-semibold">{l.level}</span>
+                    <Input aria-label={`${of} ${l.level}`} value={txt(l.name)} disabled={disabled} onChange={(e) => onChange(i, { ...l, name: { ...l.name, [lang]: e.target.value } })} />
+                    {/* One line where there is room, as many as it takes on a phone. */}
+                    <Textarea rows={1} className="min-h-9 resize-none py-1.5 field-sizing-content max-sm:col-start-2" aria-label={`${of} ${l.level} ${t('otrisk.set.description')}`} value={txt(l.description)} disabled={disabled}
+                        onChange={(e) => onChange(i, { ...l, description: { ...l.description, [lang]: e.target.value.replace(/\n/g, ' ') } })} />
+                </div>
+            ))}
+        </div>
+    );
+}
+
 /**
  * Impostazioni › Moduli › Analisi del rischio OT: the organization's
- * likelihood and impact scales in its own words, the bands of the score,
- * the tolerable level, the review period; the threat catalog and the
- * organization's own threats.
+ * likelihood and impact scales in its own words, the bands of the score and
+ * the tolerable level with the matrix they make, the review period; the
+ * threat catalog and the organization's own threats.
  */
 export default function OtRiskSettingsPage() {
     const { t, i18n } = useTranslation();
@@ -37,120 +62,72 @@ export default function OtRiskSettingsPage() {
         onSuccess: () => { setS(null); void qc.invalidateQueries({ queryKey: ['otrisk'] }); showApiSuccess(t('otrisk.set.saved')); },
         onError: (e) => showApiError(e, t('otrisk.save_failed')),
     });
+    const blank = useMemo((): HeatCell[][] => [5, 4, 3, 2, 1].map((l) => [1, 2, 3, 4, 5].map((i) => ({ likelihood: l, impact: i, score: l * i, band: '', count: 0, risks: [] }))), []);
     if (!org) return <p className="p-6 text-muted-foreground">{t('asm.pick_org')}</p>;
     const txt = (x: Text) => x[lang] || x.it;
-    const put = (x: Text, v: string): Text => ({ ...x, [lang]: v });
+    const swap = (levels: Level[], i: number, l: Level) => levels.map((x, j) => (j === i ? l : x));
     return (
         <div className="space-y-6">
-            <PageHeader title={t('otrisk.set.title')} icon={Flame} description={t('otrisk.set.help')} secondaryActions={<OrgPicker />} />
-            <QueryState isLoading={scales.isLoading} error={scales.error} onRetry={() => void scales.refetch()}>
+            <SettingsPageHeader title={t('otrisk.set.title')} description={t('otrisk.set.help')} secondaryActions={<OrgPicker />} />
+            <QueryState skeleton="form" isLoading={scales.isLoading} error={s ? undefined : scales.error} onRetry={() => void scales.refetch()}>
                 {s && (
-                    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); save.mutate(s); }}>
-                        <section className="space-y-2">
-                            <h2 className="text-base font-semibold">{t('otrisk.likelihood')}</h2>
-                            {s.likelihood.map((l, i) => (
-                                <div key={l.level} className="grid gap-2 sm:grid-cols-[2rem_12rem_1fr]">
-                                    <span className="self-center font-semibold tabular-nums">{l.level}</span>
-                                    <Input aria-label={`${t('otrisk.likelihood')} ${l.level}`} value={txt(l.name)} disabled={!writer}
-                                        onChange={(e) => setS({ ...s, likelihood: s.likelihood.map((x, j) => (j === i ? { ...x, name: put(x.name, e.target.value) } : x)) })} />
-                                    <Input aria-label={`${t('otrisk.set.description')} ${l.level}`} value={txt(l.description)} disabled={!writer}
-                                        onChange={(e) => setS({ ...s, likelihood: s.likelihood.map((x, j) => (j === i ? { ...x, description: put(x.description, e.target.value) } : x)) })} />
-                                </div>
-                            ))}
-                        </section>
-                        <section className="space-y-2">
-                            <h2 className="text-base font-semibold">{t('otrisk.set.impacts')}</h2>
-                            {s.impacts.map((c, ci) => (
-                                <details key={c.key} className="rounded-md border p-2">
-                                    <summary className="cursor-pointer text-sm font-medium">{txt(c.name)}</summary>
-                                    <div className="mt-2 space-y-1">{c.levels.map((l, li) => (
-                                        <div key={l.level} className="grid gap-2 sm:grid-cols-[2rem_12rem_1fr]">
-                                            <span className="self-center tabular-nums">{l.level}</span>
-                                            <Input aria-label={`${txt(c.name)} ${l.level}`} value={txt(l.name)} disabled={!writer} onChange={(e) => setS({
-                                                ...s, impacts: s.impacts.map((x, j) => (j !== ci ? x : { ...x, levels: x.levels.map((y, k) => (k === li ? { ...y, name: put(y.name, e.target.value) } : y)) })),
-                                            })} />
-                                            <Input aria-label={`${txt(c.name)} ${l.level} ${t('otrisk.set.description')}`} value={txt(l.description)} disabled={!writer} onChange={(e) => setS({
-                                                ...s, impacts: s.impacts.map((x, j) => (j !== ci ? x : { ...x, levels: x.levels.map((y, k) => (k === li ? { ...y, description: put(y.description, e.target.value) } : y)) })),
-                                            })} />
+                    <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); save.mutate(s); }}>
+                        <Section title={t('otrisk.set.scales')} description={t('otrisk.set.scales_help')}>
+                            <Tabs defaultValue="likelihood" className="rounded-lg border bg-card">
+                                <TabsList className="px-2">
+                                    <TabsTrigger value="likelihood">{t('otrisk.likelihood')}</TabsTrigger>
+                                    {s.impacts.map((c) => <TabsTrigger key={c.key} value={c.key}>{txt(c.name)}</TabsTrigger>)}
+                                </TabsList>
+                                <TabsContent value="likelihood" className="mt-0 p-4">
+                                    <LevelRows of={t('otrisk.likelihood')} levels={s.likelihood} disabled={!writer} lang={lang} onChange={(i, l) => setS({ ...s, likelihood: swap(s.likelihood, i, l) })} />
+                                </TabsContent>
+                                {s.impacts.map((c, ci) => (
+                                    <TabsContent key={c.key} value={c.key} className="mt-0 p-4">
+                                        <LevelRows of={txt(c.name)} levels={c.levels} disabled={!writer} lang={lang}
+                                            onChange={(i, l) => setS({ ...s, impacts: s.impacts.map((x, j) => (j !== ci ? x : { ...x, levels: swap(x.levels, i, l) })) })} />
+                                    </TabsContent>
+                                ))}
+                            </Tabs>
+                        </Section>
+                        <Section title={t('otrisk.set.bands')} description={t('otrisk.set.bands_help')}>
+                            <div className="grid gap-x-10 gap-y-6 rounded-lg border bg-card p-4 lg:grid-cols-2">
+                                <div className="space-y-6">
+                                    <div className="space-y-2">
+                                        <div aria-hidden className="grid grid-cols-[1.25rem_minmax(0,1fr)_5rem_5rem] gap-2 text-xs font-medium text-muted-foreground">
+                                            <span /><span>{t('otrisk.set.band_name')}</span><span className="text-right">{t('otrisk.set.from')}</span><span>{t('otrisk.set.up_to')}</span>
                                         </div>
-                                    ))}</div>
-                                </details>
-                            ))}
-                        </section>
-                        <section className="space-y-2">
-                            <h2 className="text-base font-semibold">{t('otrisk.set.bands')}</h2>
-                            <p className="text-sm text-muted-foreground">{t('otrisk.set.bands_help')}</p>
-                            {s.bands.map((b, i) => (
-                                <div key={b.key} className="flex flex-wrap items-center gap-2">
-                                    <Input className="w-48" aria-label={t('otrisk.set.band_name')} value={txt(b.name)} disabled={!writer}
-                                        onChange={(e) => setS({ ...s, bands: s.bands.map((x, j) => (j === i ? { ...x, name: put(x.name, e.target.value) } : x)) })} />
-                                    <Label htmlFor={`bmax-${i}`} className="text-xs">{t('otrisk.set.up_to')}</Label>
-                                    <Input id={`bmax-${i}`} type="number" min={1} max={25} className="w-20" value={b.max} disabled={!writer || i === s.bands.length - 1}
-                                        onChange={(e) => setS({ ...s, bands: s.bands.map((x, j) => (j === i ? { ...x, max: Number(e.target.value) } : x)) })} />
+                                        {s.bands.map((b, i) => (
+                                            <div key={b.key} className="grid grid-cols-[1.25rem_minmax(0,1fr)_5rem_5rem] items-center gap-2">
+                                                <span aria-hidden className={cn('size-4 rounded-[2px] border', HEAT_CLASS[level4(s, b.max)])} />
+                                                <Input aria-label={t('otrisk.set.band_name')} value={txt(b.name)} disabled={!writer}
+                                                    onChange={(e) => setS({ ...s, bands: s.bands.map((x, j) => (j === i ? { ...x, name: { ...x.name, [lang]: e.target.value } } : x)) })} />
+                                                <span className="text-right text-sm text-muted-foreground">{i === 0 ? 1 : s.bands[i - 1].max + 1}</span>
+                                                <Input aria-label={`${txt(b.name)} ${t('otrisk.set.up_to')}`} type="number" min={1} max={25} value={b.max} disabled={!writer || i === s.bands.length - 1}
+                                                    onChange={(e) => setS({ ...s, bands: s.bands.map((x, j) => (j === i ? { ...x, max: Number(e.target.value) } : x)) })} />
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="grid gap-4 border-t pt-5 sm:grid-cols-2">
+                                        <Field label={t('otrisk.set.tolerable')} htmlFor="tol" hint={t('otrisk.set.tolerable_help')}>
+                                            <Input id="tol" type="number" min={1} max={25} className="w-24" value={s.tolerable} disabled={!writer} onChange={(e) => setS({ ...s, tolerable: Number(e.target.value) })} /></Field>
+                                        <Field label={t('otrisk.set.review_months')} htmlFor="rev" hint={t('otrisk.set.review_help')}>
+                                            <div className="flex items-center gap-2 text-sm"><Input id="rev" type="number" min={1} max={60} className="w-24" value={s.review_months} disabled={!writer} onChange={(e) => setS({ ...s, review_months: Number(e.target.value) })} />
+                                                <span className="text-muted-foreground">{t('otrisk.set.months')}</span></div></Field>
+                                    </div>
                                 </div>
-                            ))}
-                            <div className="flex flex-wrap items-center gap-4">
-                                <Label htmlFor="tol">{t('otrisk.set.tolerable')}</Label>
-                                <Input id="tol" type="number" min={1} max={25} className="w-20" value={s.tolerable} disabled={!writer} onChange={(e) => setS({ ...s, tolerable: Number(e.target.value) })} />
-                                <Label htmlFor="rev">{t('otrisk.set.review_months')}</Label>
-                                <Input id="rev" type="number" min={1} max={60} className="w-20" value={s.review_months} disabled={!writer} onChange={(e) => setS({ ...s, review_months: Number(e.target.value) })} />
+                                <RiskMatrix view="residual" cells={blank} scales={s} title={t('otrisk.set.preview')} picked={null} onPick={() => { /* an example: there is nothing in the cells */ }} />
                             </div>
-                        </section>
-                        {writer && <Button type="submit" disabled={save.isPending}>{t('common.save')}</Button>}
+                        </Section>
+                        {writer && <div className="flex flex-wrap items-center justify-end gap-2">
+                            {draft && <Button type="button" variant="outline" onClick={() => setS(null)}>{t('common.cancel')}</Button>}
+                            <Button type="submit" disabled={!draft || save.isPending}>{t('otrisk.set.save')}</Button>
+                        </div>}
                     </form>
                 )}
             </QueryState>
-            <ThreatsSection org={org} writer={writer} threats={threats.data ?? []} impacts={s?.impacts.map((c) => ({ key: c.key, name: txt(c.name) })) ?? []} lang={lang} />
+            {s && <QueryState isLoading={threats.isLoading} error={threats.data ? undefined : threats.error} onRetry={() => void threats.refetch()}>
+                <ThreatCatalog org={org} writer={writer} threats={threats.data ?? []} scales={s} lang={lang} />
+            </QueryState>}
         </div>
-    );
-}
-
-function ThreatsSection({ org, writer, threats, impacts, lang }: { org: number; writer: boolean; threats: Threat[]; impacts: { key: string; name: string }[]; lang: Lang }) {
-    const { t } = useTranslation();
-    const qc = useQueryClient();
-    const empty = { name: '', description: '', likelihood: 3, attacker_sl: 2, impacts: {} as Record<string, number>, countermeasures: '', detectable: true };
-    const [f, setF] = useState(empty);
-    const save = useMutation({
-        mutationFn: () => riskApi.saveThreat(org, null, { ...f, countermeasures: f.countermeasures.split('\n').map((x) => x.trim()).filter(Boolean) }),
-        onSuccess: () => { setF(empty); void qc.invalidateQueries({ queryKey: ['otrisk'] }); }, onError: (e) => showApiError(e, t('otrisk.save_failed')),
-    });
-    return (
-        <section className="space-y-2">
-            <h2 className="text-base font-semibold">{t('otrisk.set.threats')}</h2>
-            <p className="text-sm text-muted-foreground">{t('otrisk.set.threats_help')}</p>
-            <div className="overflow-x-auto rounded-md border"><Table>
-                <TableHeader><TableRow><TableHead>{t('otrisk.set.key')}</TableHead><TableHead>{t('otrisk.threat')}</TableHead><TableHead className="text-center">P</TableHead>
-                    <TableHead>{t('otrisk.set.impacts')}</TableHead><TableHead className="text-center">{t('otrisk.set.attacker')}</TableHead><TableHead>FR</TableHead><TableHead /></TableRow></TableHeader>
-                <TableBody>{threats.map((x) => (
-                    <TableRow key={x.key}>
-                        <TableCell className="font-mono text-xs">{x.key}</TableCell>
-                        <TableCell className="max-w-lg text-sm">{x.name[lang] || x.name.it}<div className="text-xs text-muted-foreground">{x.description[lang] || x.description.it}</div></TableCell>
-                        <TableCell className="text-center tabular-nums">{x.likelihood}</TableCell>
-                        <TableCell className="text-xs">{Object.entries(x.impacts ?? {}).map(([k, v]) => `${impacts.find((c) => c.key === k)?.name ?? k} ${v}`).join(', ')}</TableCell>
-                        <TableCell className="text-center tabular-nums">{x.attacker_sl}</TableCell>
-                        <TableCell className="text-xs">{(x.frs ?? []).join(', ')}</TableCell>
-                        <TableCell>{writer && x.custom && x.id && <Button size="icon" variant="ghost" aria-label={t('common.delete')} onClick={() => void (async () => {
-                            if (!(await confirmAction({ title: t('otrisk.set.threat_delete_q'), destructive: true }))) return;
-                            try { await riskApi.removeThreat(org, x.id as number); void qc.invalidateQueries({ queryKey: ['otrisk'] }); } catch (e) { showApiError(e, t('otrisk.save_failed')); }
-                        })()}><Trash2 className="size-4" /></Button>}</TableCell>
-                    </TableRow>
-                ))}</TableBody>
-            </Table></div>
-            {writer && (
-                <form className="grid max-w-3xl gap-2 rounded-md border p-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (f.name.trim()) save.mutate(); }}>
-                    <h3 className="text-sm font-semibold sm:col-span-2">{t('otrisk.set.add_threat')}</h3>
-                    <Input className="sm:col-span-2" placeholder={t('otrisk.set.threat_name')} aria-label={t('otrisk.set.threat_name')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-                    <Textarea className="sm:col-span-2" rows={2} placeholder={t('otrisk.scenario')} aria-label={t('otrisk.scenario')} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
-                    <label className="text-sm">{t('otrisk.likelihood')} <Input type="number" min={1} max={5} value={f.likelihood} onChange={(e) => setF({ ...f, likelihood: Number(e.target.value) })} /></label>
-                    <label className="text-sm">{t('otrisk.set.attacker')} <Input type="number" min={1} max={4} value={f.attacker_sl} onChange={(e) => setF({ ...f, attacker_sl: Number(e.target.value) })} /></label>
-                    {impacts.map((c) => (
-                        <label key={c.key} className="text-sm">{c.name} <Input type="number" min={0} max={5} value={f.impacts[c.key] ?? 0}
-                            onChange={(e) => { const v = Number(e.target.value); const m = { ...f.impacts }; if (v) m[c.key] = v; else delete m[c.key]; setF({ ...f, impacts: m }); }} /></label>
-                    ))}
-                    <Textarea className="sm:col-span-2" rows={2} placeholder={t('otrisk.set.cm_lines')} aria-label={t('otrisk.set.cm_lines')} value={f.countermeasures} onChange={(e) => setF({ ...f, countermeasures: e.target.value })} />
-                    <div className="sm:col-span-2"><Button size="sm" type="submit" disabled={!f.name.trim() || save.isPending}><Plus className="size-4" aria-hidden />{t('common.add')}</Button></div>
-                </form>
-            )}
-        </section>
     );
 }

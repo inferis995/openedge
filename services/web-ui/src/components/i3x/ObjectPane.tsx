@@ -168,7 +168,7 @@ function Properties({ equipmentId, writeAllowed }: { equipmentId: string; writeA
                                             <TableCell className="text-muted-foreground">{p.dataType}</TableCell>
                                             <TableCell className="text-right">
                                                 {editing === p.id && writeAllowed ? (
-                                                    <div className="flex flex-wrap items-center justify-end gap-1">
+                                                    <div className="flex flex-wrap items-center justify-end gap-1 sm:flex-nowrap">
                                                         <Input autoFocus value={value} disabled={writing} aria-label={t('i3xPage.write_to', { name: p.name })}
                                                             placeholder={PLACEHOLDER[p.dataType] ?? t('i3xPage.text_placeholder')} className="h-8 w-28 text-right"
                                                             onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => onKey(e, p)} />

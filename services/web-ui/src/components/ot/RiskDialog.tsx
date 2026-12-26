@@ -130,7 +130,7 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                     <DialogTitle>{risk ? risk.title : t('otrisk.new')}</DialogTitle>
                     <DialogDescription>{risk ? t('otrisk.dialog_of', { number: risk.number }) : t('otrisk.dialog_help')}</DialogDescription>
                 </DialogHeader>
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
                     <div className="min-w-0 space-y-5">
                         <Part title={t('otrisk.part.what')}>
                             <div className="grid gap-4 sm:grid-cols-2">

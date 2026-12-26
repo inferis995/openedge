@@ -25,6 +25,8 @@ export function StatusTab({ onOpenSettings }: { onOpenSettings?: () => void }) {
     const st = d?.status;
     const bacnet = st?.bacnet;
     const opcua = st?.opcua;
+    const bacnetStats = bacnet?.stats;
+    const opcuaStats = opcua?.stats;
     return (
         <QueryState isLoading={q.isLoading} error={d ? undefined : q.error} onRetry={() => void q.refetch()}>
             <div className="space-y-6">
@@ -37,16 +39,16 @@ export function StatusTab({ onOpenSettings }: { onOpenSettings?: () => void }) {
                             <DetailItem label={t('protocolServers.status.address')}><span className="font-mono">{bacnet.address}</span></DetailItem>
                             <DetailItem label={t('protocolServers.status.device')}><span className="font-mono">{bacnet.device}</span></DetailItem>
                             <DetailItem label={t('protocolServers.status.objects')}>{fmtNum(bacnet.objects)}</DetailItem>
-                            {bacnet.stats && (['requests', 'errors', 'writes', 'writes_refused', 'cov_subscriptions', 'rate_limited'] as const).map((k) => (
-                                <DetailItem key={k} label={t(`protocolServers.status.${k}`)}>{fmtNum(bacnet.stats![k])}</DetailItem>
+                            {bacnetStats && (['requests', 'errors', 'writes', 'writes_refused', 'cov_subscriptions', 'rate_limited'] as const).map((k) => (
+                                <DetailItem key={k} label={t(`protocolServers.status.${k}`)}>{fmtNum(bacnetStats[k])}</DetailItem>
                             ))}
                         </DetailList>
                     )}
-                    {bacnet?.stats && (
+                    {bacnetStats && (
                         <>
-                            <Part title={t('protocolServers.status.clients')} empty={bacnet.stats.clients.length ? undefined : t('protocolServers.status.no_clients')}
+                            <Part title={t('protocolServers.status.clients')} empty={bacnetStats.clients.length ? undefined : t('protocolServers.status.no_clients')}
                                 head={[t('protocolServers.status.address'), t('protocolServers.status.last_seen'), t('protocolServers.status.requests')]}>
-                                {bacnet.stats.clients.slice(0, 10).map((c) => (
+                                {bacnetStats.clients.slice(0, 10).map((c) => (
                                     <TableRow key={c.address}>
                                         <TableCell className="font-mono">{c.address}</TableCell>
                                         <TableCell>{clock(c.last_seen)}</TableCell>
@@ -54,7 +56,7 @@ export function StatusTab({ onOpenSettings }: { onOpenSettings?: () => void }) {
                                     </TableRow>
                                 ))}
                             </Part>
-                            <Recent rows={bacnet.stats.recent} />
+                            <Recent rows={bacnetStats.recent} />
                         </>
                     )}
                 </ServerCard>
@@ -65,16 +67,16 @@ export function StatusTab({ onOpenSettings }: { onOpenSettings?: () => void }) {
                                 <div>{opcua.endpoints?.map((e) => <p key={e} className="break-all font-mono">{e}</p>)}</div>
                             </DetailItem>
                             <DetailItem label={t('protocolServers.status.variables')}>{fmtNum(opcua.variables)}</DetailItem>
-                            {opcua.stats && (['reads', 'writes', 'writes_refused', 'login_failures', 'rate_limited'] as const).map((k) => (
-                                <DetailItem key={k} label={t(`protocolServers.status.${k}`)}>{fmtNum(opcua.stats![k])}</DetailItem>
+                            {opcuaStats && (['reads', 'writes', 'writes_refused', 'login_failures', 'rate_limited'] as const).map((k) => (
+                                <DetailItem key={k} label={t(`protocolServers.status.${k}`)}>{fmtNum(opcuaStats[k])}</DetailItem>
                             ))}
                         </DetailList>
                     )}
-                    {opcua?.stats && (
+                    {opcuaStats && (
                         <>
-                            <Part title={t('protocolServers.status.sessions')} empty={opcua.stats.sessions.length ? undefined : t('protocolServers.status.no_sessions')}
+                            <Part title={t('protocolServers.status.sessions')} empty={opcuaStats.sessions.length ? undefined : t('protocolServers.status.no_sessions')}
                                 head={[t('protocolServers.users.username'), t('protocolServers.status.address'), t('protocolServers.users.rights'), t('protocolServers.status.requests')]}>
-                                {opcua.stats.sessions.map((s, i) => (
+                                {opcuaStats.sessions.map((s, i) => (
                                     <TableRow key={i}>
                                         <TableCell className="font-medium">{s.user}</TableCell>
                                         <TableCell className="font-mono">{s.remote}</TableCell>
@@ -83,7 +85,7 @@ export function StatusTab({ onOpenSettings }: { onOpenSettings?: () => void }) {
                                     </TableRow>
                                 ))}
                             </Part>
-                            <Recent rows={opcua.stats.recent} />
+                            <Recent rows={opcuaStats.recent} />
                         </>
                     )}
                 </ServerCard>

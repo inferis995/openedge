@@ -136,7 +136,7 @@ export function CsvImportDialog({ org, onClose }: { org: number; onClose: () => 
 
 /** Zeek, Malcolm and ICSNPP logs. */
 export function ZeekImportDialog({ org, onClose }: { org: number; onClose: () => void }) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const [files, setFiles] = useState<File[]>([]);
     const [pub, setPub] = useState(false);
@@ -172,7 +172,7 @@ export function ZeekImportDialog({ org, onClose }: { org: number; onClose: () =>
                             <TableBody>{result.files.map((f) => (
                                 <TableRow key={f.name}><TableCell><div>{f.name}{f.error && <span className="block text-xs text-status-critical">{f.error}</span>}</div></TableCell>
                                     <TableCell>{[f.kind, f.format].filter(Boolean).join(', ')}</TableCell>
-                                    <TableCell className="text-right">{f.records}</TableCell><TableCell className="text-right">{f.used}</TableCell></TableRow>
+                                    <TableCell className="text-right">{f.records.toLocaleString(i18n.language)}</TableCell><TableCell className="text-right">{f.used.toLocaleString(i18n.language)}</TableCell></TableRow>
                             ))}</TableBody>
                         </Table></div>
                     </div>

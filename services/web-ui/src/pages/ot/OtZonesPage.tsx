@@ -73,7 +73,7 @@ export default function OtZonesPage() {
     const d = useQuery({ queryKey: ['ota', 'diagram', org], queryFn: () => otApi.diagram(org as number), enabled: !!org });
     const findings = useQuery({ queryKey: ['ota', 'findings', org], queryFn: () => otApi.findings(org as number), enabled: !!org });
     const azs = useQuery({ queryKey: ['ota', 'assessment-zones', org], queryFn: () => otApi.assessmentZones(org as number), enabled: !!org && !!sel.zone });
-    const reached = useSlReached(org ?? 0, d.data?.zones ?? []);
+    const { reached, loading: slLoading } = useSlReached(org ?? 0, d.data?.zones ?? []);
     const refresh = () => void qc.invalidateQueries({ queryKey: ['ota'] });
     const move = useMutation({
         mutationFn: ({ asset, zone }: { asset: number; zone: number }) => otApi.moveAssets(org as number, [asset], zone),
@@ -141,7 +141,7 @@ export default function OtZonesPage() {
                                 {conduit && <ConduitFacts conduit={conduit} writer={writer} onSelect={setSel} onEdit={() => setForm('conduit')}
                                     onDelete={() => void remove('conduit', conduit.id, conduit.name || `${conduit.zone_a_name}, ${conduit.zone_b_name}`)} />}
                                 {!picked && <>
-                                    <ZonesToFix diagram={d.data} reached={reached} flows={findings.data?.length ?? 0} />
+                                    <ZonesToFix diagram={d.data} reached={reached} loading={slLoading} flows={findings.data?.length ?? 0} />
                                     <UnzonedAssets diagram={d.data} writer={writer} onMoveAsset={onMoveAsset} />
                                 </>}
                             </aside>

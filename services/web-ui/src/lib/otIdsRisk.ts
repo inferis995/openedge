@@ -38,7 +38,7 @@ export function bandOf(scales: Pick<Scales, 'bands'>, score: number): Band | und
 
 /** The matrix: one hue, darker as the risk grows. Red and amber stay for what needs a person. */
 export const HEAT_CLASS: Record<'low' | 'medium' | 'high' | 'critical', string> = {
-    low: 'bg-chart-1/8 text-foreground',
+    low: 'bg-chart-1/10 text-foreground',
     medium: 'bg-chart-1/25 text-foreground',
     high: 'bg-chart-1/50 text-foreground',
     critical: 'bg-chart-1 text-background',

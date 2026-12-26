@@ -60,7 +60,7 @@
     "accept_q": "Accettare il rischio residuo {{residual}}?",
     "accept_help": "L'accettazione vale per il residuo di oggi fino alla prossima revisione; se l'organizzazione lo richiede verrà chiesta la firma elettronica.",
     "accept": "Accetta il rischio", "revoke": "Revoca accettazione",
-    "actions": "Azioni di trattamento", "no_actions": "Nessuna azione aperta per questo rischio.",
+    "actions": "Azioni di trattamento", "no_actions": "Nessuna azione per questo rischio.",
     "ast": { "open": "aperta", "in_progress": "in corso", "done": "completata", "cancelled": "annullata" },
     "add_action": "Crea azione",
     "how": "Come è calcolato",
@@ -69,12 +69,12 @@
       "title": "Analisi del rischio OT",
       "help": "Le scale con le parole dell'organizzazione, le fasce del punteggio, la soglia di tollerabilità e il catalogo delle minacce.",
       "saved": "Scale salvate", "description": "Descrizione", "impacts": "Impatti",
-      "bands": "Fasce del rischio", "bands_help": "Il punteggio è probabilità × impatto (1–25). L'ultima fascia arriva a 25.",
-      "band_name": "Nome della fascia", "up_to": "fino a", "tolerable": "Soglia di tollerabilità", "review_months": "Revisione ogni (mesi)",
+      "bands": "Fasce e soglia", "bands_help": "Il punteggio di un rischio è probabilità per impatto, da 1 a 25.",
+      "band_name": "Fascia", "up_to": "Fino a", "tolerable": "Soglia di tollerabilità", "review_months": "Riesame ogni",
       "threats": "Catalogo delle minacce",
-      "threats_help": "Circa venti minacce OT con probabilità, impatti, livello dell'attaccante e contromisure tipiche; l'organizzazione aggiunge le proprie.",
-      "key": "Codice", "attacker": "Attaccante (SL)", "threat_delete_q": "Eliminare questa minaccia? I rischi creati da essa restano.",
-      "add_threat": "Aggiungi una minaccia dell'organizzazione", "threat_name": "Nome della minaccia", "cm_lines": "Contromisure tipiche, una per riga"
+      "threats_help": "Le minacce da cui parte un rischio, con stime e contromisure tipiche. Puoi aggiungere le tue.",
+      "key": "Codice", "attacker": "Attaccante", "threat_delete_q": "Eliminare questa minaccia?",
+      "add_threat": "Aggiungi minaccia", "threat_name": "Nome della minaccia", "cm_lines": "Una per riga.", "scales": "Scale di valutazione", "scales_help": "Cinque livelli di probabilità e di impatto, descritti con le parole dell'organizzazione.", "level_name": "Livello", "from": "Da", "tolerable_help": "Un residuo più alto va trattato o accettato.", "review_help": "Un'accettazione vale fino al riesame successivo.", "months": "mesi", "preview": "Come diventa la matrice", "save": "Salva scale", "search_threat": "Cerca una minaccia", "worst_impact": "Impatto più alto", "attacker_level": "Livello dell'attaccante", "sl_1": "SL 1, violazione casuale", "sl_2": "SL 2, mezzi semplici", "sl_3": "SL 3, mezzi sofisticati", "sl_4": "SL 4, risorse estese", "own": "Vostra", "typical": "Contromisure tipiche", "frs": "Requisiti IEC 62443 coinvolti: {{frs}}", "new_threat": "Nuova minaccia dell'organizzazione", "new_threat_help": "Le stime sono la proposta di partenza: ogni rischio le può correggere.", "threat_added": "Minaccia aggiunta", "threat_delete": "Elimina minaccia", "threat_delete_help": "I rischi creati da essa restano."
     },
     "report_other": "PDF in inglese",
     "matrix": "Matrice del rischio",
@@ -120,6 +120,7 @@
     "save": "Salva modifiche",
     "create": "Registra rischio",
     "missing": "Manca ancora: {{what}}.",
-    "need": {"where": "la zona o il condotto", "title": "il titolo", "impact": "almeno un impatto"}
+    "need": {"where": "la zona o il condotto", "title": "il titolo", "impact": "almeno un impatto"},
+    "residual_short": "Residuo"
   }
 }

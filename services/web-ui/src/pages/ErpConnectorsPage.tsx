@@ -45,7 +45,7 @@ const ErpConnectorsPage = () => {
         onError: (e) => showApiError(e, t('mes.erp.run_failed')),
     });
     const importCSV = useMutation({
-        mutationFn: (f: File) => mesApi.importCSV(importTo!, f),
+        mutationFn: ({ id, file }: { id: number; file: File }) => mesApi.importCSV(id, file),
         onSuccess: (r) => { refresh(); showApiSuccess(t('mes.erp.imported', { created: r.created, updated: r.updated, skipped: r.skipped, errors: r.errors }), r.messages?.join('; ')); },
         onError: (e) => showApiError(e, t('mes.erp.import_failed')),
     });
@@ -76,7 +76,7 @@ const ErpConnectorsPage = () => {
             <SettingsPageHeader title={t('mes.erp.title')} description={t('mes.erp.subtitle')} actions={list.length > 0 ? add : undefined} />
             <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) importCSV.mutate(f);
+                if (f && importTo !== null) importCSV.mutate({ id: importTo, file: f });
                 e.target.value = '';
             }} />
             <QueryState isLoading={isLoading} error={data ? undefined : error} onRetry={() => void refetch()}>
