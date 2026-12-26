@@ -12,8 +12,9 @@ export const outlookKeys = {
     questions: (org: number | null) => ['forecast-questions', org] as const,
 };
 
+/** The word says how far to trust it; colour is left for what asks for somebody. */
 export const TRUST_TONE: Record<OutlookTrust, StatusTone> = {
-    high: 'good', medium: 'neutral', low: 'warning',
+    high: 'good', medium: 'neutral', low: 'neutral',
 };
 
 /** An amount as a person says it: no more digits than it deserves. */
@@ -21,12 +22,12 @@ export function amount(v: number | undefined, unit: string | undefined, lang: st
     if (v === undefined || !Number.isFinite(v)) return '–';
     const a = Math.abs(v);
     const n = v.toLocaleString(lang, a > 0 && a < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: a >= 100 ? 0 : a >= 10 ? 1 : 2 });
-    return unit ? `${n} ${unit}` : n;
+    return unit ? `${n} ${unit === 'EUR' ? '€' : unit}` : n;
 }
 
 /** A target as it was asked: every digit of it. */
 export const exactly = (v: number, unit: string | undefined, lang: string) =>
-    `${v.toLocaleString(lang, { maximumFractionDigits: 6 })}${unit ? ` ${unit}` : ''}`;
+    `${v.toLocaleString(lang, { maximumFractionDigits: 6 })}${unit ? ` ${unit === 'EUR' ? '€' : unit}` : ''}`;
 
 /** An amount of money; the currency is free text in the tariffs ("€" as well as "EUR"). */
 export function money(v: number | undefined, currency: string, lang: string): string {

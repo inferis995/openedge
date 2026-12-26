@@ -56,3 +56,14 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
     { type: 'image', group: 'page', label: 'synopticWidget.type_image', needsTag: false, defaultW: 200, defaultH: 150 },
     { type: 'clock', group: 'page', label: 'synopticWidget.type_clock', needsTag: false, defaultW: 130, defaultH: 56 },
 ];
+
+/** Symbols of earlier releases, still in saved pages, and what draws them now. */
+const FORMER_TYPES: Record<string, SynopticWidget['type'] | undefined> = { agl: 'lighting', bhs: 'conveyor' };
+
+export function currentWidget(w: SynopticWidget): SynopticWidget {
+    const type = FORMER_TYPES[w.type];
+    if (!type) return w;
+    // The old belt had usual fault and warning values, today's has none.
+    const usual = type === 'conveyor' ? { faultValues: [3], warnValues: [2] } : {};
+    return { ...w, type, config: { ...usual, ...w.config } };
+}

@@ -39,7 +39,7 @@ function LevelSteps({ reached, wanted }: { reached: number; wanted: number }) {
 function LevelCell({ reached, wanted, answered, applicable, strong }: { reached: number; wanted: number; answered: number; applicable: number; strong?: boolean }) {
     const { t } = useTranslation();
     if (applicable === 0) return none;
-    if (answered === 0) return <span className="text-sm text-muted-foreground">{t('asm.value.none')}</span>;
+    if (answered === 0) return <span className="whitespace-nowrap text-sm font-normal text-muted-foreground">{strong ? t('asm.value.none') : <><span aria-hidden>–</span><span className="sr-only">{t('asm.value.none')}</span></>}</span>;
     const below = reached < wanted;
     return (
         <span className="inline-flex items-center gap-2.5 whitespace-nowrap" title={t('asm.kpi.answered', { done: answered, total: applicable })}>
@@ -78,8 +78,8 @@ export function ZoneLevelsTable({ zones }: { zones: ZoneScore[] }) {
     const answered = (z: ZoneScore) => z.frs.reduce((s, f) => s + given(f), 0);
     const applicable = (z: ZoneScore) => z.frs.reduce((s, f) => s + f.applicable, 0);
     return (
-        <div className="space-y-3">
-            <div className="overflow-hidden rounded-lg border bg-card max-md:hidden">
+        <div className="@container space-y-3">
+            <div className="hidden overflow-hidden rounded-lg border bg-card @xl:block">
                 <Table aria-label={t('asm.sl_chart')}>
                     <TableHeader><TableRow>
                         <TableHead className="w-10" /><TableHead className="min-w-48">{t('asm.fr')}</TableHead>
@@ -110,7 +110,7 @@ export function ZoneLevelsTable({ zones }: { zones: ZoneScore[] }) {
                     </TableBody>
                 </Table>
             </div>
-            <div className="space-y-3 md:hidden">
+            <div className="space-y-3 @xl:hidden">
                 {zones.length > 1 && (
                     <NativeSelect className="w-full" aria-label={t('asm.zone')} value={one.zone_id} onChange={(e) => setPicked(Number(e.target.value))}>
                         {zones.map((z) => <option key={z.zone_id} value={z.zone_id}>{z.name}, {t('asm.sl_wanted', { sl: z.sl_target })}</option>)}

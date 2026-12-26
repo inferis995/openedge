@@ -25,7 +25,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { SynopticWidgetView, LiveValue } from '@/components/synoptics/SynopticWidget';
-import { WIDGET_CATALOG } from '@/components/synoptics/widgetCatalog';
+import { currentWidget, WIDGET_CATALOG } from '@/components/synoptics/widgetCatalog';
 import { plantScreen } from '@/components/synoptics/plantColors';
 import { ReadingList } from '@/components/synoptics/ReadingList';
 import { PageProperties } from '@/components/synoptics/editor/PageProperties';
@@ -91,7 +91,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     const [saveStatus, setSaveStatus] = useState<'idle' | 'ok' | 'error'>('idle');
     // Held separately from saveStatus: a conflict must stay on screen until the
     // user acts on it, while the ok/error toasts auto-dismiss.
-    const [conflictMsg, setConflictMsg] = useState<string | null>(null);
+    const [conflict, setConflict] = useState<'conflict' | 'name_taken' | null>(null);
     // One "saved" notice at a time: the timer of an earlier save hid the
     // notice of the next one.
     const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -174,20 +174,32 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     // Unsaved changes. Leaving the editor — the back arrow, the menu, a
     // refresh, closing the tab — dropped them without a word.
     const [savedJson, setSavedJson] = useState('');
-    const dirty = useMemo(() => isEdit && synoptic != null && contentOf(synoptic, widgets) !== savedJson, [widgets, synoptic, isEdit, savedJson]);
-    const confirmLeave = useCallback(
-        () => !dirty || window.confirm(tr('synopticEditor.unsaved_confirm')),
-        [dirty, tr],
-    );
+    // The preview shows the drawing as it is, saved or not.
+    const dirty = useMemo(() => synoptic != null && savedJson !== '' && contentOf(synoptic, widgets) !== savedJson, [widgets, synoptic, savedJson]);
+    const askLeave = useCallback(() => confirmAction({
+        title: tr('synopticEditor.leave_title'), description: tr('synopticEditor.leave_desc'),
+        confirmLabel: tr('synopticEditor.leave'), destructive: true,
+    }), [tr]);
     useEffect(() => {
         if (!dirty) return;
         const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
         // Links elsewhere in the app (sidebar, breadcrumb): asked before the
         // router acts, in the capture phase.
+        let leaving = false;
         const onClick = (e: MouseEvent) => {
             const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-            if (!a || a.target === '_blank' || e.defaultPrevented) return;
-            if (!window.confirm(tr('synopticEditor.unsaved_confirm'))) { e.preventDefault(); e.stopPropagation(); }
+            if (leaving || !a || a.target === '_blank' || e.defaultPrevented) return;
+            e.preventDefault();
+            e.stopPropagation();
+            void askLeave().then(ok => {
+                if (!ok) return;
+                leaving = true;
+                // The click again, with all it does. A menu that closed for the
+                // question took its link away: only the address is left.
+                if (a.isConnected) a.click();
+                else navigate(a.pathname + a.search + a.hash);
+                leaving = false;
+            });
         };
         window.addEventListener('beforeunload', onBeforeUnload);
         window.addEventListener('click', onClick, true);
@@ -195,7 +207,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             window.removeEventListener('beforeunload', onBeforeUnload);
             window.removeEventListener('click', onClick, true);
         };
-    }, [dirty, tr]);
+    }, [dirty, askLeave, navigate]);
 
     const canvasTagIds = useMemo(() => {
         const ids = new Set<number>();
@@ -319,7 +331,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         setPageId(id);
         setIsLoading(true);
         setLoadError(null);
-        setConflictMsg(null);
+        setConflict(null);
         setSelectedIds([]);
     }
     useEffect(() => {
@@ -334,7 +346,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                 ]);
                 if (ignore) return;
                 setSynoptic(s);
-                const initial = Array.isArray(s.layout) ? s.layout : [];
+                const initial = Array.isArray(s.layout) ? s.layout.map(currentWidget) : [];
                 setWidgets(initial);
                 setSavedJson(contentOf(s, initial));
                 historyRef.current = [JSON.parse(JSON.stringify(initial))];
@@ -775,7 +787,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         if (!synoptic) return;
         setIsSaving(true);
         setSaveStatus('idle');
-        setConflictMsg(null);
+        setConflict(null);
         try {
             const res = await synopticsApi.update(synoptic.id, {
                 name: synoptic.name, description: synoptic.description,
@@ -801,10 +813,9 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             if (status === 409) {
                 // Deliberately sticky: no auto-dismiss, and the layout stays on
                 // screen so the work can be copied out before reloading.
-                setConflictMsg(
-                    (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-                    tr('synopticEditor.conflict')
-                );
+                // The other 409 is a name in use: reloading would only lose the work.
+                const reason = (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? '';
+                setConflict(reason.includes('already exists') ? 'name_taken' : 'conflict');
                 setSaveStatus('idle');
                 return;
             }
@@ -827,7 +838,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     }
 
     const patchPage = (patch: Partial<Synoptic>) => setSynoptic(s => (s ? { ...s, ...patch } : s));
-    const leave = () => { if (confirmLeave()) navigate('/synoptics'); };
+    const leave = async () => { if (!dirty || await askLeave()) navigate('/synoptics'); };
     // One place up or down among the widgets: the later one is drawn over.
     const move = (wid: string, by: -1 | 1) => setWidgets(prev => {
         const from = prev.findIndex(w => w.id === wid);
@@ -1018,10 +1029,10 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             </div>
 
             {/* Stays until it is acted on: the drawing on screen has not been saved. */}
-            {conflictMsg && (
+            {conflict && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-warning/40 bg-status-warning/10 px-4 py-2 text-sm">
-                    <span className="flex items-center gap-2"><AlertTriangle size={18} className="shrink-0 text-status-warning" aria-hidden /> {conflictMsg}</span>
-                    <Button variant="outline" size="sm" onClick={() => window.location.reload()}>{tr('synopticEditor.reload')}</Button>
+                    <span className="flex items-center gap-2"><AlertTriangle size={18} className="shrink-0 text-status-warning" aria-hidden /> {tr(`synopticEditor.${conflict}`)}</span>
+                    {conflict === 'conflict' && <Button variant="outline" size="sm" onClick={() => window.location.reload()}>{tr('synopticEditor.reload')}</Button>}
                 </div>
             )}
 

@@ -127,12 +127,12 @@ export default function AssessmentDetailPage() {
                 </div>
             </PageHeader>
             <KpiGrid>
-                <KpiTile label={t('asm.kpi.compliance')} value={fmtPct(s?.overall.compliance, lang)} unit="%" help={t('asm.kpi.compliance_help')} />
-                <KpiTile label={t('asm.kpi.maturity')} value={fmtPct(s?.overall.maturity, lang)} unit="/ 5" help={t('asm.kpi.maturity_help')} />
-                <KpiTile label={t('asm.kpi.coverage')} value={fmtPct(s?.overall.coverage, lang)} unit="%" period={s && t('asm.kpi.answered', { done: s.overall.applicable - s.unanswered, total: s.overall.applicable })} />
+                <KpiTile label={t('asm.kpi.compliance')} value={fmtPct(s?.overall.compliance, lang)} unit={s?.overall.compliance == null ? undefined : '%'} help={t('asm.kpi.compliance_help')} />
+                <KpiTile label={t('asm.kpi.maturity')} value={fmtPct(s?.overall.maturity, lang)} unit={s?.overall.maturity == null ? undefined : '/ 5'} help={t('asm.kpi.maturity_help')} />
+                <KpiTile label={t('asm.kpi.coverage')} value={fmtPct(s?.overall.coverage, lang)} unit={s ? '%' : undefined} period={s && t('asm.kpi.answered', { done: s.overall.applicable - s.unanswered, total: s.overall.applicable })} />
                 <KpiTile label={t('asm.kpi.open_gaps')} value={s ? (s.gaps?.length ?? 0) : '–'} />
                 <KpiTile label={t('asm.kpi.high_gaps')} value={s ? high : '–'} tone={high ? 'warning' : undefined} />
-                <KpiTile label={t('asm.kpi.effort')} value={fmtPct(s?.effort_days, lang)} unit={t('asm.person_days')} help={t('asm.kpi.effort_help')} />
+                <KpiTile label={t('asm.kpi.effort')} value={fmtPct(s?.effort_days, lang)} unit={s ? t('asm.person_days') : undefined} help={t('asm.kpi.effort_help')} />
             </KpiGrid>
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>

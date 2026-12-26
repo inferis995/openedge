@@ -131,7 +131,6 @@
     "unit_placeholder": "e.g. °C, bar, %",
     "send_backward": "Send backward",
     "bring_forward": "Bring forward",
-    "unsaved_confirm": "This synoptic has unsaved changes. Leave and lose them?",
     "html_source": "HTML page",
     "html_import": "Import an .html file",
     "html_loaded": "Loaded, {{kb}} KB.",
@@ -179,7 +178,11 @@
     "image_replace": "Replace the picture",
     "image_remove": "Remove the picture",
     "warn_values": "Warning values",
-    "fault_values": "Fault values"
+    "fault_values": "Fault values",
+    "leave_title": "Leave without saving?",
+    "leave_desc": "The changes to this synoptic will be lost.",
+    "leave": "Leave without saving",
+    "name_taken": "A synoptic with this name already exists. Change the name and save again."
   },
   "synopticsPage": {
     "all": "All synoptics",
@@ -479,6 +482,7 @@
   "tvSynoptics": {
     "empty": "No pinned drawing",
     "go_pin": "Choose the drawings",
-    "empty_desc": "Pin the drawings to show: here they follow one another."
+    "empty_desc": "Pin the drawings to show: here they follow one another.",
+    "page": "Page {{n}}"
   }
 }

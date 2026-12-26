@@ -131,7 +131,6 @@
     "unit_placeholder": "es. °C, bar, %",
     "send_backward": "Porta dietro",
     "bring_forward": "Porta avanti",
-    "unsaved_confirm": "Ci sono modifiche non salvate a questo sinottico. Uscire e perderle?",
     "html_source": "Pagina HTML",
     "html_import": "Importa un file .html",
     "html_loaded": "Caricata, {{kb}} KB.",
@@ -179,7 +178,11 @@
     "image_replace": "Sostituisci l'immagine",
     "image_remove": "Togli l'immagine",
     "warn_values": "Valori di avviso",
-    "fault_values": "Valori di guasto"
+    "fault_values": "Valori di guasto",
+    "leave_title": "Uscire senza salvare?",
+    "leave_desc": "Le modifiche a questo sinottico andranno perse.",
+    "leave": "Esci senza salvare",
+    "name_taken": "Esiste già un sinottico con questo nome. Cambia il nome e salva di nuovo."
   },
   "synopticsPage": {
     "all": "Tutti i sinottici",
@@ -479,6 +482,7 @@
   "tvSynoptics": {
     "empty": "Nessun sinottico fissato",
     "go_pin": "Scegli i sinottici",
-    "empty_desc": "Fissa i sinottici da mostrare: qui scorrono uno dopo l’altro."
+    "empty_desc": "Fissa i sinottici da mostrare: qui scorrono uno dopo l’altro.",
+    "page": "Pagina {{n}}"
   }
 }

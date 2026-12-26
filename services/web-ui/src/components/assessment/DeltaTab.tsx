@@ -48,10 +48,10 @@ export function DeltaTab({ org, a }: { org: number; a: Assessment }) {
         <QueryState isLoading={q.isLoading} error={d ? undefined : q.error} onRetry={() => void q.refetch()}>
             {d && (
                 <div className="space-y-6">
-                    <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
-                        <KpiTile label={t('asm.delta.before', { number: d.previous_number })} value={fmtPct(d.before, lang)} unit="%" />
-                        <KpiTile label={t('asm.delta.after')} value={fmtPct(d.after, lang)} unit="%" />
-                        <KpiTile label={t('asm.delta.change')} value={sign(d.change)} unit={t('asm.delta.points')} tone={d.change != null && d.change < 0 ? 'warning' : undefined} />
+                    <KpiGrid className="md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
+                        <KpiTile label={t('asm.delta.before', { number: d.previous_number })} value={fmtPct(d.before, lang)} unit={d.before == null ? undefined : '%'} />
+                        <KpiTile label={t('asm.delta.after')} value={fmtPct(d.after, lang)} unit={d.after == null ? undefined : '%'} />
+                        <KpiTile label={t('asm.delta.change')} value={sign(d.change)} unit={d.change == null ? undefined : t('asm.delta.points')} tone={d.change != null && d.change < 0 ? 'warning' : undefined} />
                         <KpiTile label={t('asm.delta.gaps')} value={d.gaps_after} period={t('asm.delta.gaps_before', { count: d.gaps_before })} />
                     </KpiGrid>
                     {domains.length > 0 && <Section title={t('asm.delta.by_domain')}>

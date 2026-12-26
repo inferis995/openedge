@@ -45,7 +45,10 @@ const TraceabilityPage = () => {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const [text, setText] = useState('');
-    const [selected, setSelected] = useState<Lot | null>(null);
+    // The lot opened is in the address: other pages link to it, back and reload find it again.
+    const [params, setParams] = useSearchParams();
+    const openId = Number(params.get('lot')) || 0;
+    const [picked, setPicked] = useState<Lot | null>(null);
     const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
     const [labelOf, setLabelOf] = useState<Lot | null>(null);
     const [editing, setEditing] = useState(false);
@@ -57,17 +60,23 @@ const TraceabilityPage = () => {
     const lotList = useCursorList(['mes-lots', text, custom.query], (cursor) => mesApi.lotsPage({ q: text }, custom.query, cursor));
     const { rows: lots, isLoading, error, refetch } = lotList;
     const { data: trace } = useQuery({
-        queryKey: ['mes-trace', selected?.id, direction],
-        queryFn: () => mesApi.trace(selected?.id ?? 0, direction),
-        enabled: !!selected,
+        queryKey: ['mes-trace', openId, direction],
+        queryFn: () => mesApi.trace(openId, direction),
+        enabled: openId > 0,
     });
     // The lot as it is: the list may not have it (scanned, or found with
     // another search), and somebody else may have moved it.
-    const { data: read } = useQuery({ queryKey: ['mes-lot', selected?.id], queryFn: () => mesApi.lot(selected?.id ?? 0), enabled: !!selected });
-    const lot = selected && (read?.lot ?? lots.find((l) => l.id === selected.id) ?? selected);
+    const read = useQuery({ queryKey: ['mes-lot', openId], queryFn: () => mesApi.lot(openId), enabled: openId > 0 });
+    const lot = openId > 0 ? read.data?.lot ?? lots.find((l) => l.id === openId) ?? (picked?.id === openId ? picked : undefined) : undefined;
+    const show = (id: number | null) => setParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set('lot', String(id)); else next.delete('lot');
+        return next;
+    }, { replace: !id || openId > 0 });
     // Opened again (a label scanned twice), it is read again.
     const open = (l: Lot) => {
-        setSelected(l);
+        setPicked(l);
+        show(l.id);
         for (const key of ['mes-lot', 'mes-trace']) void qc.invalidateQueries({ queryKey: [key, l.id] });
     };
     const [newLot, setNewLot] = useState<Partial<Lot> | null>(null);
@@ -89,7 +98,7 @@ const TraceabilityPage = () => {
             />
             <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
                 {/* On a phone the lot opened takes the place of the list. */}
-                <div className={cn('min-w-0 space-y-3', lot && 'max-lg:hidden')}>
+                <div className={cn('min-w-0 space-y-3', openId > 0 && 'max-lg:hidden')}>
                     <Gs1ScanBox onLot={open} />
                     <SearchInput className="sm:w-full sm:max-w-none" placeholder={t('mes.trace.search')} value={text} onValueChange={setText} />
                     {custom.defs.length > 0 && (
@@ -103,8 +112,8 @@ const TraceabilityPage = () => {
                         <div className="max-h-[70vh] divide-y overflow-y-auto rounded-lg border bg-card">
                             {lots.length === 0 && <EmptyState icon={Boxes} title={text ? t('vx.trace.no_match') : t('vx.trace.empty')} description={text ? undefined : t('vx.trace.empty_hint')} />}
                             {lots.map((l) => (
-                                <button key={l.id} type="button" onClick={() => open(l)} aria-pressed={selected?.id === l.id}
-                                    className={cn('block min-h-14 w-full px-4 py-2.5 text-left text-sm focus-visible:-outline-offset-2', selected?.id === l.id ? 'bg-accent shadow-[inset_3px_0_0_hsl(var(--primary))]' : 'hover:bg-accent')}>
+                                <button key={l.id} type="button" onClick={() => open(l)} aria-pressed={openId === l.id}
+                                    className={cn('block min-h-14 w-full px-4 py-2.5 text-left text-sm focus-visible:-outline-offset-2', openId === l.id ? 'bg-accent shadow-[inset_3px_0_0_hsl(var(--primary))]' : 'hover:bg-accent')}>
                                     <span className="flex items-baseline justify-between gap-3">
                                         <span className="truncate font-medium">{l.code}</span>
                                         <span className="shrink-0 text-xs text-muted-foreground">{t(`mes.trace.kind.${l.kind}`)}</span>
@@ -135,10 +144,15 @@ const TraceabilityPage = () => {
                     </QueryState>
                 </div>
                 <div className="min-w-0 space-y-6">
-                    {!lot ? <EmptyState icon={GitBranch} title={t('mes.trace.pick_lot')} description={t('vx.trace.pick_hint')} className="rounded-lg border bg-card max-lg:hidden" /> : (
+                    {!lot && openId > 0 ? (
+                        <>
+                            <Button variant="outline" size="sm" className="lg:hidden" onClick={() => show(null)}>{t('vx.trace.back_to_list')}</Button>
+                            <QueryState isLoading={read.isLoading} error={read.error} onRetry={() => void read.refetch()} errorTitle={t('vx.trace.lot_load_failed')}>{null}</QueryState>
+                        </>
+                    ) : !lot ? <EmptyState icon={GitBranch} title={t('mes.trace.pick_lot')} description={t('vx.trace.pick_hint')} className="rounded-lg border bg-card max-lg:hidden" /> : (
                         <>
                             <section className="space-y-4">
-                                <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setSelected(null)}>{t('vx.trace.back_to_list')}</Button>
+                                <Button variant="outline" size="sm" className="lg:hidden" onClick={() => show(null)}>{t('vx.trace.back_to_list')}</Button>
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <h2 className="text-xl font-semibold">{lot.code}</h2>
                                     <div className="flex flex-wrap gap-2">

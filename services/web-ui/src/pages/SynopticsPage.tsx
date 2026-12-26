@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import { SynopticWidgetView } from '@/components/synoptics/SynopticWidget';
 import { PLANT_BACKGROUND, plantScreen } from '@/components/synoptics/plantColors';
+import { currentWidget } from '@/components/synoptics/widgetCatalog';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
@@ -80,7 +81,7 @@ function SynopticThumb({ s }: { s: Synoptic }) {
         <div ref={box} aria-hidden inert className={cn('flex aspect-video w-full items-center justify-center overflow-hidden', plantScreen(s.background_color))} style={{ background: s.background_color }}>
             <div className="relative shrink-0" style={{ width: s.canvas_w * scale, height: s.canvas_h * scale }}>
                 <div className="absolute left-0 top-0 origin-top-left" style={{ width: s.canvas_w, height: s.canvas_h, transform: `scale(${scale})` }}>
-                    {scale > 0 && (s.layout || []).map(wdg => (
+                    {scale > 0 && (s.layout || []).map(currentWidget).map(wdg => (
                         <div key={wdg.id} className="absolute" style={{ left: wdg.x, top: wdg.y, width: wdg.w, height: wdg.h, transform: wdg.rotation ? `rotate(${wdg.rotation}deg)` : undefined }}>
                             <SynopticWidgetView widget={wdg} />
                         </div>
@@ -353,6 +354,7 @@ const SynopticsPage = () => {
                                     </label>
                                 ))}
                             </div>
+                            {template !== 'blank' && <p className="text-sm text-muted-foreground">{t('synopticTemplates.after')}</p>}
                         </fieldset>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="grid gap-2">
@@ -377,7 +379,10 @@ const SynopticsPage = () => {
                             </div>
                         </div>
                     </div>
-                    <DialogFooter><Button onClick={handleCreate} disabled={creating || !name.trim()}>{t('synopticsPage.create_open')}</Button></DialogFooter>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsOpen(false)}>{t('common.cancel')}</Button>
+                        <Button onClick={handleCreate} disabled={creating || !name.trim()}>{t('synopticsPage.create_open')}</Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </div>

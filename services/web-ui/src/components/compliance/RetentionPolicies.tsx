@@ -19,9 +19,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { fmtTime } from '@/lib/mesFormat';
+import { DATA_CLASSES } from './dataClasses';
 import TabIntro from './TabIntro';
-
-export const DATA_CLASSES: DataClass[] = ['history', 'audit', 'reports'];
 
 const unit = (n: number, name: 'day' | 'year', lang: string, digits = 0) => new Intl.NumberFormat(lang, { style: 'unit', unit: name, unitDisplay: 'long', maximumFractionDigits: digits }).format(n);
 

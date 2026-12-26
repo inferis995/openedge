@@ -39,11 +39,14 @@ export default function TvSynopticsPage() {
     const step = (d: number) => setIdx((safeIdx + d + pins.length) % pins.length);
 
     return (
-        <WallScreen title={t('nav.synoptics')} night exitTo="/synoptics"
+        <WallScreen title={t('nav.synoptics')} night exitTo="/"
             aside={pins.length > 1 && (
                 <div className="flex items-center gap-1">
                     <Button variant="ghost" size="icon" onClick={() => step(-1)} aria-label={t('common.previous')}><ChevronLeft size={20} /></Button>
-                    <span className="min-w-12 text-center text-muted-foreground">{safeIdx + 1} / {pins.length}</span>
+                    {pins.length <= 8 ? pins.map((id, i) => (
+                        <Button key={id} variant={i === safeIdx ? 'secondary' : 'ghost'} size="icon" onClick={() => setIdx(i)}
+                            aria-label={t('tvSynoptics.page', { n: i + 1 })} aria-current={i === safeIdx || undefined}>{i + 1}</Button>
+                    )) : <span className="min-w-12 text-center text-muted-foreground">{safeIdx + 1} / {pins.length}</span>}
                     <Button variant="ghost" size="icon" onClick={() => step(1)} aria-label={t('common.next')}><ChevronRight size={20} /></Button>
                 </div>
             )}>

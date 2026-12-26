@@ -21,9 +21,9 @@ export default function HaccpDeviations({ onAction }: { onAction: (d: Deviation)
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
     const [status, setStatus] = useState<(typeof FILTERS)[number]>('');
-    const { data: list = [], isLoading, error, refetch } = useQuery({ queryKey: ['haccp-deviations', status], queryFn: () => haccpApi.deviations(status || undefined), refetchInterval: 30_000 });
+    const { data: list = [], isLoading, error, refetch, dataUpdatedAt } = useQuery({ queryKey: ['haccp-deviations', status], queryFn: () => haccpApi.deviations(status || undefined), refetchInterval: 30_000 });
     const { data: ccps } = useQuery({ queryKey: ['haccp-ccps'], queryFn: haccpApi.ccps });
-    const lasted = (d: Deviation) => minutesSince(d.started_at, d.ended_at ? new Date(d.ended_at).getTime() : Date.now());
+    const lasted = (d: Deviation) => minutesSince(d.started_at, d.ended_at ? new Date(d.ended_at).getTime() : dataUpdatedAt);
     return (
         <div className="space-y-3">
             <Segmented label={t('compliance.status')} value={status} onValueChange={setStatus}

@@ -300,13 +300,13 @@ function OrderDetail({ id }: { id: number }) {
                 </div>
                 <div className="p-4">
                     <h2 className="flex items-center text-sm text-muted-foreground">OEE<InfoTip className="-my-1">{t('vx.oee_formula')}</InfoTip></h2>
-                    <p className="text-3xl font-semibold">{pct(oee.oee)}<span className="ml-1 text-base font-medium text-muted-foreground">%</span></p>
+                    <p className="text-3xl font-semibold">{pct(oee.oee)}{oee.oee != null && <span className="ml-1 text-base font-medium text-muted-foreground">%</span>}</p>
                     <dl className="mt-3 divide-y">
                         {([['availability', oee.availability], ['performance', oee.performance], ['quality', oee.quality]] as const).map(([k, v]) => (
                             <div key={k} className="grid grid-cols-[9rem_minmax(0,1fr)_4.5rem] items-center gap-3 py-2 text-sm">
                                 <dt className="flex items-center text-muted-foreground">{t(`mes.${k}`)}<InfoTip className="-my-1">{t(`vx.${k}_formula`)}</InfoTip></dt>
                                 <dd aria-hidden><Progress value={v ?? 0} /></dd>
-                                <dd className="text-right font-medium">{pct(v)}<span className="font-normal text-muted-foreground"> %</span></dd>
+                                <dd className="text-right font-medium">{pct(v)}{v != null && <span className="font-normal text-muted-foreground"> %</span>}</dd>
                             </div>
                         ))}
                     </dl>

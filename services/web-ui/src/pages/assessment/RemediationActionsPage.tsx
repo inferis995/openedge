@@ -103,7 +103,7 @@ export default function RemediationActionsPage() {
         <div className="space-y-6">
             {header}
             <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()} errorTitle={t('asm.act.load_failed')}>
-                <KpiGrid className="md:grid-cols-5 xl:grid-cols-5 max-md:*:last:col-span-2">
+                <KpiGrid className="lg:grid-cols-5 xl:grid-cols-5 max-lg:*:last:col-span-2">
                     <KpiTile label={t('asm.act.open')} value={open.length} />
                     <KpiTile label={t('asm.act.overdue')} value={overdue} tone={overdue ? 'critical' : undefined} />
                     <KpiTile label={t('asm.act.unowned')} value={unowned} tone={unowned ? 'warning' : undefined} />
@@ -125,11 +125,11 @@ export default function RemediationActionsPage() {
                                 action={<Button variant="outline" asChild><Link to={assessmentId ? `/assessments/${assessmentId}` : '/assessments'}>{t(assessmentId ? 'asm.act.to_assessment' : 'asm.act.to_assessments')}</Link></Button>} />}</div>
                     ) : (
                         <>
-                            <div className="overflow-hidden rounded-lg border bg-card max-md:hidden">
+                            <div className="overflow-hidden rounded-lg border bg-card max-lg:hidden">
                                 <Table>
                                     <TableHeader><TableRow>
                                         <TableHead className="w-[40%]">{t('asm.act.action')}</TableHead><TableHead>{t('asm.act.owner')}</TableHead><TableHead>{t('asm.act.due')}</TableHead>
-                                        <TableHead>{t('asm.act.status')}</TableHead><TableHead className="text-right">{t('asm.risk')}</TableHead><TableHead className="max-lg:hidden">{t('asm.horizon_label')}</TableHead>
+                                        <TableHead>{t('asm.act.status')}</TableHead><TableHead className="text-right">{t('asm.risk')}</TableHead><TableHead className="max-xl:hidden">{t('asm.horizon_label')}</TableHead>
                                     </TableRow></TableHeader>
                                     <TableBody>{page.visible.map((r) => (
                                         <TableRow key={r.id}>
@@ -158,12 +158,12 @@ export default function RemediationActionsPage() {
                                                 </NativeSelect>
                                             ) : t(`asm.action_status.${r.status}`)}</TableCell>
                                             <TableCell className="text-right">{fmtPct(r.risk, lang)}</TableCell>
-                                            <TableCell className="max-lg:hidden">{r.horizon ? t(`asm.horizon.${r.horizon}`) : <span className="text-muted-foreground">–</span>}</TableCell>
+                                            <TableCell className="max-xl:hidden">{r.horizon ? t(`asm.horizon.${r.horizon}`) : <span className="text-muted-foreground">–</span>}</TableCell>
                                         </TableRow>
                                     ))}</TableBody>
                                 </Table>
                             </div>
-                            <ul className="divide-y rounded-lg border bg-card md:hidden">{page.visible.map((r) => (
+                            <ul className="divide-y rounded-lg border bg-card lg:hidden">{page.visible.map((r) => (
                                 <li key={r.id}>
                                     <button type="button" className="block w-full px-4 py-3 text-left" onClick={() => setEditing(r.id)}>
                                         <span className="block font-medium">{r.title}</span>

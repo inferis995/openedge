@@ -85,7 +85,7 @@ export function GapsTab({ org, a, writer }: { org: number; a: Assessment; writer
                                 action={<Button variant="outline" onClick={() => { setHorizon(null); setHigh(false); setUndone(false); }}>{t('tagsPage.clear_filters')}</Button>} /></div>
                         ) : (
                             <>
-                                <div className="overflow-hidden rounded-lg border bg-card max-md:hidden">
+                                <div className="overflow-hidden rounded-lg border bg-card max-lg:hidden">
                                     <Table>
                                         <TableHeader><TableRow>
                                             {writer && <TableHead className="w-10"><span className="sr-only">{t('asm.select')}</span></TableHead>}
@@ -106,7 +106,7 @@ export function GapsTab({ org, a, writer }: { org: number; a: Assessment; writer
                                         ))}</TableBody>
                                     </Table>
                                 </div>
-                                <ul className="divide-y rounded-lg border bg-card md:hidden">{page.visible.map((g) => (
+                                <ul className="divide-y rounded-lg border bg-card lg:hidden">{page.visible.map((g) => (
                                     <li key={g.key} className="flex gap-3 px-4 py-3 text-sm">
                                         {writer && !g.action && <span className="-m-2 grid size-10 shrink-0 place-items-center">{check(g)}</span>}
                                         <div className="min-w-0 flex-1 space-y-1">

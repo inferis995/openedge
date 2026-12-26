@@ -7,6 +7,7 @@ import { useRealtime } from '@/hooks/useRealtime';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { cn } from '@/lib/utils';
 import { plantScreen } from './plantColors';
+import { currentWidget } from './widgetCatalog';
 
 // Every tag id a canvas reads: main tags, secondary bindings, html props.
 export function synopticTagIds(layout: SynopticWidget[] | undefined): Set<number> {
@@ -123,12 +124,13 @@ export default function PinnedSynopticCard({
                     transform: `scale(${scale})`, transformOrigin: 'top left',
                     pointerEvents: 'none',
                 }}>
-                    {(synoptic.layout || []).map(wdg => (
+                    {(synoptic.layout || []).map(currentWidget).map(wdg => (
                         <div key={wdg.id} className="absolute" style={{
                             left: wdg.x, top: wdg.y, width: wdg.w, height: wdg.h,
                             transform: wdg.rotation ? `rotate(${wdg.rotation}deg)` : undefined,
                         }}>
-                            <SynopticWidgetView widget={wdg} live={liveOf(wdg.tagId)} liveMap={liveMap} preview={false} />
+                            <SynopticWidgetView widget={wdg} live={liveOf(wdg.tagId)} liveMap={liveMap} preview={false}
+                                liveSecondary={liveOf(wdg.config?.tagSecondary ?? wdg.config?.tagFlow ?? wdg.config?.tagPosition ?? wdg.config?.tagBinding)} />
                         </div>
                     ))}
                 </div>

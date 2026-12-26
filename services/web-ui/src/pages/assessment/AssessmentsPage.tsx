@@ -24,7 +24,7 @@ const none = <span className="text-muted-foreground">–</span>;
 
 function Percent({ value }: { value: number | null | undefined }) {
     const { i18n } = useTranslation();
-    return value == null ? none : <>{fmtPct(value, i18n.language)}<span className="text-muted-foreground"> %</span></>;
+    return value == null ? none : <span>{fmtPct(value, i18n.language)}<span className="text-muted-foreground"> %</span></span>;
 }
 
 /** The assessments: how far each one is and what it found, across the customers for who follows several. */
@@ -98,9 +98,9 @@ export default function AssessmentsPage() {
                 </Section>
             )}
             {org && mine && mine.assessments > 0 && (
-                <KpiGrid className="md:grid-cols-4 xl:grid-cols-4">
-                    <KpiTile label={t('asm.kpi.compliance')} value={fmtPct(mine.latest?.summary.compliance, lang)} unit="%" period={mine.latest && t('asm.kpi.of_latest', { number: mine.latest.number })} help={t('asm.kpi.compliance_help')} />
-                    <KpiTile label={t('asm.kpi.maturity')} value={fmtPct(mine.latest?.summary.maturity, lang)} unit="/ 5" period={mine.latest && t('asm.kpi.of_latest', { number: mine.latest.number })} />
+                <KpiGrid className="md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
+                    <KpiTile label={t('asm.kpi.compliance')} value={fmtPct(mine.latest?.summary.compliance, lang)} unit={mine.latest?.summary.compliance == null ? undefined : '%'} period={mine.latest && t('asm.kpi.of_latest', { number: mine.latest.number })} help={t('asm.kpi.compliance_help')} />
+                    <KpiTile label={t('asm.kpi.maturity')} value={fmtPct(mine.latest?.summary.maturity, lang)} unit={mine.latest?.summary.maturity == null ? undefined : '/ 5'} period={mine.latest && t('asm.kpi.of_latest', { number: mine.latest.number })} />
                     <KpiTile label={t('asm.kpi.open_gaps')} value={mine.open_gaps} period={t('asm.kpi.high', { count: mine.high_gaps })} tone={mine.high_gaps ? 'warning' : undefined} />
                     <KpiTile label={t('asm.kpi.open_actions')} value={mine.open_actions} period={t('asm.kpi.overdue', { count: mine.overdue_actions })} tone={mine.overdue_actions ? 'critical' : undefined} />
                 </KpiGrid>
@@ -115,11 +115,11 @@ export default function AssessmentsPage() {
                                     action={writer ? <Button variant="outline" onClick={() => setCreating(true)}>{t('asm.new')}</Button> : undefined} />}</div>
                         ) : (
                             <>
-                                <div className="overflow-hidden rounded-lg border bg-card max-md:hidden">
+                                <div className="overflow-hidden rounded-lg border bg-card max-lg:hidden">
                                     <Table>
                                         <TableHeader><TableRow>
-                                            <TableHead className="w-[34%]">{t('asm.one')}</TableHead><TableHead>{t('asm.status_label')}</TableHead><TableHead className="w-[18%]">{t('asm.progress')}</TableHead>
-                                            <TableHead className="text-right">{t('asm.kpi.compliance')}</TableHead><TableHead className="text-right">{t('asm.kpi.open_gaps')}</TableHead><TableHead className="whitespace-nowrap text-right">{t('asm.kpi.high_gaps')}</TableHead>
+                                            <TableHead className="w-[34%]">{t('asm.one')}</TableHead><TableHead>{t('asm.status_label')}</TableHead><TableHead className="xl:w-[18%]">{t('asm.progress')}</TableHead>
+                                            <TableHead className="text-right">{t('asm.kpi.compliance')}</TableHead><TableHead className="text-right">{t('asm.kpi.open_gaps')}</TableHead><TableHead className="whitespace-nowrap text-right max-xl:hidden">{t('asm.kpi.high_gaps')}</TableHead>
                                             <TableHead><span className="sr-only">{t('asm.actions_col')}</span></TableHead>
                                         </TableRow></TableHeader>
                                         <TableBody>{rows.map((a) => (
@@ -127,16 +127,16 @@ export default function AssessmentsPage() {
                                                 <TableCell><Link to={`/assessments/${a.id}`} onClick={(e) => e.stopPropagation()} className="font-medium hover:underline">{a.title}</Link>
                                                     <span className="block text-xs text-muted-foreground">{a.number}, {names(a)}</span></TableCell>
                                                 <TableCell><StatusPill status={a.status} /></TableCell>
-                                                <TableCell>{a.summary.applicable ? <span className="flex items-center gap-3"><LevelBar value={a.summary.coverage} /><span className="w-12 shrink-0 text-right">{Math.round(a.summary.coverage)}<span className="text-muted-foreground"> %</span></span></span> : none}</TableCell>
+                                                <TableCell>{a.summary.applicable ? <span className="flex items-center gap-3"><LevelBar value={a.summary.coverage} className="max-xl:hidden" /><span className="shrink-0 xl:w-12 xl:text-right">{Math.round(a.summary.coverage)}<span className="text-muted-foreground"> %</span></span></span> : none}</TableCell>
                                                 <TableCell className="whitespace-nowrap text-right font-semibold"><Percent value={a.summary.compliance} /></TableCell>
                                                 <TableCell className="text-right">{a.summary.gaps}</TableCell>
-                                                <TableCell className="text-right">{a.summary.high_gaps}</TableCell>
+                                                <TableCell className="text-right max-xl:hidden">{a.summary.high_gaps}</TableCell>
                                                 <TableCell className="text-right">{canAnswer(a) && interview(a)}</TableCell>
                                             </TableRow>
                                         ))}</TableBody>
                                     </Table>
                                 </div>
-                                <ul className="divide-y rounded-lg border bg-card md:hidden">{rows.map((a) => (
+                                <ul className="divide-y rounded-lg border bg-card lg:hidden">{rows.map((a) => (
                                     <li key={a.id} className="space-y-3 px-4 py-3">
                                         <Link to={`/assessments/${a.id}`} className="block space-y-2">
                                             <span className="block"><span className="block font-medium">{a.title}</span><span className="block text-xs text-muted-foreground">{a.number}, {names(a)}</span></span>
@@ -144,7 +144,7 @@ export default function AssessmentsPage() {
                                                 <span>{t('asm.kpi.compliance')} <span className="font-semibold"><Percent value={a.summary.compliance} /></span></span></span>
                                             {a.summary.applicable > 0 && <span className="flex items-center gap-3 text-sm"><LevelBar value={a.summary.coverage} /><span className="shrink-0 text-muted-foreground">{t('asm.kpi.answered', { done: a.summary.applicable - a.summary.unanswered, total: a.summary.applicable })}</span></span>}
                                         </Link>
-                                        {canAnswer(a) && interview(a, 'w-full max-sm:min-h-11')}
+                                        {canAnswer(a) && interview(a, 'min-h-11 max-sm:w-full')}
                                     </li>
                                 ))}</ul>
                             </>

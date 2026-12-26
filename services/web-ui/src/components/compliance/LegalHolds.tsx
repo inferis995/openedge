@@ -20,7 +20,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { fmtTime, fmtWhen } from '@/lib/mesFormat';
 import { cn } from '@/lib/utils';
-import { DATA_CLASSES } from './RetentionPolicies';
+import { DATA_CLASSES } from './dataClasses';
 import TabIntro from './TabIntro';
 import TagNames from './TagNames';
 
