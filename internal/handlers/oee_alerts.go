@@ -1,17 +1,12 @@
 // Package handlers — OEE alert rules.
 //
-// Permette all'admin di definire regole "OEE Linea A < 70% per 60 min →
-// avviso warning via email/Telegram". Valutate dal cron worker ogni 5
-// minuti su oee_history (bucket=hour).
+// A rule is a figure of a line, or of all of them together, held to a limit
+// for some hours in a row: "line A, OEE under 70% for two hours". The rules
+// are looked at every five minutes against the hours on record (oee_history);
+// one that is violated is notified, and again every two hours while it lasts.
 //
-// Anti-spam: una regola scatta una sola volta finché resta violata. Solo
-// quando la condizione "si ripiega" (last_state diventa 'normal'), un
-// nuovo trigger può fare scattare un altro alert.
-//
-// La notifica usa il Dispatcher esistente (internal/notifications/notifier.go)
-// — la regola sintetizza un Event con Severity + Description e lo passa al
-// dispatcher, che applica i filtri solo-sopra-soglia / rate limit / fuori
-// maintenance. Niente nuovo channel da implementare.
+// What goes out is an event of the alarms' dispatcher (internal/notifications),
+// with its channels, minimum severity and rate limit.
 package handlers
 
 import (

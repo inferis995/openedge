@@ -69,11 +69,11 @@ function TagCheck({ tagId, role, band }: { tagId: number; role: TagRole; band?: 
 function Verdict({ r, role }: { r: OEETagTestResult; role: TagRole }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
-    const number = (v: number) => formatNumber(v, Number.isInteger(v) ? 0 : 1, lang);
+    const amount = (v: number) => [formatNumber(v, Number.isInteger(v) ? 0 : 1, lang), r.unit].filter(Boolean).join(' ');
     const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const facts = [
         r.run_percent != null && t('oeeProfiles.ran_for', { value: formatPercent(r.run_percent, 0, lang) }),
-        role === 'counter' && r.increase != null && t('oeeProfiles.went_up', { value: number(r.increase), unit: r.unit }),
+        role === 'counter' && r.increase != null && t('oeeProfiles.went_up', { value: amount(r.increase) }),
         r.coverage !== null && r.coverage < 95 && t('oee.remark_coverage', { value: formatPercent(r.coverage, 0, lang) }),
     ].filter(Boolean);
     return (
@@ -89,7 +89,7 @@ function Verdict({ r, role }: { r: OEETagTestResult; role: TagRole }) {
                 <p>
                     {r.current_value === null
                         ? t('oeeProfiles.last_bad', { when: onClock(r.current_at, mine, lang, { dateStyle: 'short', timeStyle: 'short' }) })
-                        : t('oeeProfiles.last_value', { value: number(r.current_value), unit: r.unit, when: onClock(r.current_at, mine, lang, { dateStyle: 'short', timeStyle: 'short' }) })}
+                        : t('oeeProfiles.last_value', { value: amount(r.current_value), when: onClock(r.current_at, mine, lang, { dateStyle: 'short', timeStyle: 'short' }) })}
                 </p>
             )}
         </div>

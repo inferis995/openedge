@@ -87,3 +87,29 @@ func TestTagBandsAreLearnedPerTag(t *testing.T) {
 		})
 	}
 }
+
+// The machines with the most alarms are the ones that need a band.
+func TestATagWithManyAlarmsGetsItsBand(t *testing.T) {
+	db := bandsDatabase(t, false)
+	limit := tagBandsTimeout
+	tagBandsTimeout = 5 * time.Second
+	t.Cleanup(func() { tagBandsTimeout = limit })
+	mustExec(t, db,
+		// Twenty days, a reading every 10 s; an alarm of a minute every 10,
+		// with the value at 0, and one open now.
+		`INSERT INTO tag_history (time, tag_id, value) SELECT now() - i * interval '10 seconds', 1, CASE WHEN i % 60 < 6 THEN 0 ELSE 10 END FROM generate_series(60, 172800) i`,
+		`INSERT INTO tag_history (time, tag_id, value) SELECT now() - i * interval '1 second', 1, 0 FROM generate_series(1, 200) i`,
+		`INSERT INTO alarm_events SELECT 1, now() - i * interval '10 minutes' - interval '55 seconds', now() - i * interval '10 minutes' + interval '1 second' FROM generate_series(1, 2880) i`,
+		`INSERT INTO alarm_events VALUES (1, now() - interval '5 minutes', NULL)`,
+		// Cleared before it was raised, by a clock that was set back: no time at all.
+		`INSERT INTO alarm_events VALUES (1, now(), now() - interval '1 day')`)
+	began := time.Now()
+	if err := learnTagBands(context.Background(), db, map[int]time.Time{}, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("learned in %s", time.Since(began))
+	var low float64
+	if err := db.QueryRowContext(t.Context(), `SELECT band_low FROM tag_bands WHERE tag_id = 1`).Scan(&low); err != nil || low < 9 {
+		t.Fatalf("band from %g (%v)", low, err)
+	}
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OEEProfile } from '@/api/dashboard';
-import { isBlocking, likelyTag, newProfile, profileForm, profileProblems, profileRequest, tagsFor } from './oeeProfile';
+import { isBlocking, likelyTags, newProfile, profileForm, profileProblems, profileRequest, tagsFor } from './oeeProfile';
 
 const line: OEEProfile = {
     id: 4, org_id: 2, name: 'Linea 1', area_id: 7, gateway_id: 9, run_time_tag_id: 11, produced_tag_id: 12, good_tag_id: undefined,
@@ -35,21 +35,27 @@ describe('the form of a line', () => {
 
 describe('the tags of a line', () => {
     const tags = [
-        { id: 1, code: 'DB1.DBX0.0', alias: 'Pressa in marcia', data_type: 'BOOL' },
-        { id: 2, code: 'DB1.DBD4', alias: 'Pezzi prodotti', data_type: 'DINT' },
-        { id: 3, code: 'DB1.DBD8', alias: 'Pezzi buoni', data_type: 'DINT' },
-        { id: 4, code: 'note', alias: 'Pezzi in lavorazione (testo)', data_type: 'STRING' },
-        { id: 5, code: 'net', alias: 'Protocollo di arresto', data_type: 'INT' },
+        { id: 1, code: 'DB1.DBX0.0', alias: 'Pressa in marcia', data_type: 'BOOL', gateway_id: 1 },
+        { id: 2, code: 'DB1.DBD4', alias: 'Pezzi prodotti', data_type: 'DINT', gateway_id: 1 },
+        { id: 3, code: 'DB1.DBD8', alias: 'Pezzi buoni', data_type: 'DINT', gateway_id: 1 },
+        { id: 4, code: 'note', alias: 'Pezzi in lavorazione (testo)', data_type: 'STRING', gateway_id: 1 },
+        { id: 5, code: 'net', alias: 'Protocollo di arresto', data_type: 'INT', gateway_id: 1 },
     ];
     it('lets a tag take only the roles it can have', () => {
         expect(tagsFor(tags, 'running').map((x) => x.id)).toEqual([1, 2, 3, 5]);
         expect(tagsFor(tags, 'counter').map((x) => x.id)).toEqual([2, 3, 5]);
     });
-    it('suggests by whole words, and never a tag already taken', () => {
-        expect(likelyTag(tags, 'running', [])?.id).toBe(1);
-        expect(likelyTag(tags, 'produced', [])?.id).toBe(2);
-        expect(likelyTag(tags, 'good', [2])?.id).toBe(3);
-        expect(likelyTag(tags, 'running', [1])).toBeUndefined();
+    const none = { run_time_tag_id: null, produced_tag_id: null, good_tag_id: null };
+    const ids = (l: ReturnType<typeof likelyTags>) => [l.running?.id, l.produced?.id, l.good?.id];
+    it('suggests by whole words, never a tag already taken, the good pieces after the produced ones', () => {
+        expect(ids(likelyTags(tags, none))).toEqual([1, 2, undefined]);
+        expect(ids(likelyTags(tags, { ...none, run_time_tag_id: 1, produced_tag_id: 2 }))).toEqual([undefined, undefined, 3]);
+        expect(ids(likelyTags([tags[4]], none))).toEqual([undefined, undefined, undefined]);
+    });
+    it('suggests the tags of one machine', () => {
+        const two = [{ id: 7, code: 'a', alias: 'linea2 pezzi prodotti', data_type: 'DINT', gateway_id: 2 }, ...tags];
+        expect(ids(likelyTags(two, none))).toEqual([1, 2, undefined]);
+        expect(ids(likelyTags(two, { ...none, produced_tag_id: 7 }))).toEqual([undefined, undefined, undefined]);
     });
     it('warns against a tag that says nothing, not against a line that never stops', () => {
         expect((['no_data', 'text', 'never_running', 'never_stopped', 'not_counting'] as const).filter(isBlocking)).toEqual(['no_data', 'text', 'never_running', 'not_counting']);

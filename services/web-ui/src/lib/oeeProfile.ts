@@ -75,7 +75,7 @@ export interface PickableTag {
     code: string;
     alias?: string;
     data_type: string;
-    area_id?: number;
+    gateway_id: number;
 }
 
 /** The tags that can take a role: a counter counts, anything but a text can say whether the line runs. */
@@ -90,15 +90,34 @@ const NAMES: Record<'running' | 'produced' | 'good', string[]> = {
     good: ['pezzi_buoni', 'buoni', 'good', 'good_pieces', 'conformi', 'pz_ok', 'ok_count', 'pass_count'],
 };
 
-/** A tag that by its name could be the one for a role; nobody but the user decides that it is. */
-export function likelyTag<T extends PickableTag>(tags: T[], what: 'running' | 'produced' | 'good', taken: (number | null)[]): T | undefined {
-    const free = tagsFor(tags, what === 'running' ? 'running' : 'counter').filter((t) => !taken.includes(t.id));
+/** A tag that by its name could be the one for a role. */
+function named<T extends PickableTag>(tags: T[], what: 'running' | 'produced' | 'good', taken: (number | null)[]): T | undefined {
     const words = (s: string | undefined) => `_${(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_')}_`;
+    const says = (s: string | undefined, name: string) => words(s).includes(`_${name}_`);
+    const free = tagsFor(tags, what === 'running' ? 'running' : 'counter')
+        // "Pezzi buoni" are pieces, but not all those produced.
+        .filter((t) => !taken.includes(t.id) && !(what === 'produced' && NAMES.good.some((name) => says(t.alias, name) || says(t.code, name))));
     for (const name of NAMES[what]) {
-        const hit = free.find((t) => words(t.alias).includes(`_${name}_`)) ?? free.find((t) => words(t.code).includes(`_${name}_`));
+        const hit = free.find((t) => says(t.alias, name)) ?? free.find((t) => says(t.code, name));
         if (hit) return hit;
     }
     return undefined;
+}
+
+/**
+ * The tags that by their names could be those of a line, to be offered and
+ * not chosen: all of one gateway, that of the tags the line has. Good pieces
+ * are nothing without the produced ones.
+ */
+export function likelyTags<T extends PickableTag>(tags: T[], f: Pick<ProfileForm, 'run_time_tag_id' | 'produced_tag_id' | 'good_tag_id'>): { running?: T; produced?: T; good?: T } {
+    const taken = [f.run_time_tag_id, f.produced_tag_id, f.good_tag_id];
+    const gateway = (tags.find((t) => taken.includes(t.id)) ?? named(tags, 'running', []) ?? named(tags, 'produced', []))?.gateway_id;
+    const near = tags.filter((t) => t.gateway_id === gateway);
+    return {
+        running: named(near, 'running', taken),
+        produced: named(near, 'produced', taken),
+        good: f.produced_tag_id === null ? undefined : named(near, 'good', taken),
+    };
 }
 
 /** Whether what was found out about a tag is a reason not to use it, or only something to know. */

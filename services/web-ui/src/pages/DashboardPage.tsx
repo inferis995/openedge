@@ -56,7 +56,7 @@ const kpiDestination = (key: string) => (key.startsWith('custom_') ? '/kpis' : K
 type Overview = NonNullable<ReturnType<typeof useDashboard>['data']>;
 
 const formatDuration = (sec: number): string => {
-    if (!sec || sec < 0) return '—';
+    if (!sec || sec < 0) return '–';
     const d = Math.floor(sec / 86400);
     const h = Math.floor((sec % 86400) / 3600);
     const m = Math.floor((sec % 3600) / 60);
@@ -155,7 +155,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                 </div>
             </Cell>
             <Cell to="/gateways" label={t('dashboardPage.gateways_connected')}>
-                <Figure>{gateways > 0 ? t('dashboardPage.n_of_m', { n: g.online, m: gateways }) : '—'}</Figure>
+                <Figure>{gateways > 0 ? t('dashboardPage.n_of_m', { n: g.online, m: gateways }) : '–'}</Figure>
                 <div className="mt-1.5 flex h-5 items-center text-sm text-muted-foreground">
                     {gateways === 0 ? t('dashboardPage.no_gateways')
                         : g.offline > 0
@@ -179,7 +179,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
                         </>
                     ) : (
                         <>
-                            <Figure className="text-muted-foreground">—</Figure>
+                            <Figure className="text-muted-foreground">–</Figure>
                             <p className="mt-1.5 text-sm text-muted-foreground">{t('dashboardPage.no_shift')}</p>
                         </>
                     )}

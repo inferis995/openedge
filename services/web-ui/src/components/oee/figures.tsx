@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { OEEFactor, OEESnapshot, OEESource } from '@/api/dashboard';
+import type { OEESnapshot, OEESource } from '@/api/dashboard';
 import { formatNumber, formatPercent, MISSING, oeeRemarks, whyNoOee } from '@/lib/oee';
 import { cn } from '@/lib/utils';
 
@@ -30,8 +30,6 @@ export function Factor({ value, source, worst = false, plain = false }: { value:
         </span>
     );
 }
-
-export const factorSource = (o: OEESnapshot, f: OEEFactor): OEESource => o[`${f}_source`];
 
 /** In place of the figures, when there are none: off shift, nothing set to measure them with, nothing read. */
 export function NoOEE({ o }: { o: OEESnapshot }) {

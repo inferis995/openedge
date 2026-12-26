@@ -330,7 +330,8 @@ func TestTheFilesAreOnThePlantsClock(t *testing.T) {
 	if len(rows) != 2 || rows[0]["Linea"] != "Tutte le linee" || rows[0]["Periodo"] != "giorno" {
 		t.Errorf("%v", rows)
 	}
-	if rows = f.csvRows("/api/oee/export/profiles.csv"); len(rows) != 1 || rows[0]["Tag di marcia"] != itoa(runTag) || rows[0]["Segue i turni"] != "sì" {
+	if rows = f.csvRows("/api/oee/export/profiles.csv"); len(rows) != 1 || rows[0]["Tag di marcia"] != itoa(runTag) || rows[0]["Segue i turni"] != "sì" ||
+		rows[0]["Senza tag di marcia, fermi da"] != "valori insoliti" {
 		t.Errorf("%v", rows)
 	}
 

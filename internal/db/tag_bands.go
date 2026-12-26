@@ -18,12 +18,14 @@ const tagBandsTable = `
 		learned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	)`
 
-// How often a tag's band is learned again, how long one tag may take, and how
-// often the learner looks for tags that are due.
+// tagBandsTimeout is how long one tag may take.
+var tagBandsTimeout = time.Minute
+
+// How often a tag's band is learned again, and how often the learner looks for
+// tags that are due.
 const (
-	tagBandsEvery   = 24 * time.Hour
-	tagBandsTimeout = time.Minute
-	tagBandsLook    = time.Hour
+	tagBandsEvery = 24 * time.Hour
+	tagBandsLook  = time.Hour
 	// tagBandsLock keeps two servers on one database from learning together.
 	tagBandsLock int64 = 0x0E_DB_5C_03
 )
@@ -76,34 +78,45 @@ const (
 
 // bandQuery is the band's two ends, the average, how many good readings they
 // are from, and how many times the value went up and down.
+//
+// The readings and the ends of the alarms are gone through once, in the order
+// of time: a month of a machine that trips all day is a million readings and
+// thousands of alarms, and each looked up in the other would take longer than
+// a tag is given.
 func bandQuery(values string) string {
 	return `
 	WITH h AS (` + values + `),
-	held AS (
-		SELECT at, value, good, LEAD(at, 1, NOW()) OVER w AS until, LEAD(value) OVER w AS next
-		FROM h WINDOW w AS (ORDER BY at)
-	),
 	alarms AS (
-		SELECT COALESCE(range_agg(tstzrange(trigger_time, clear_time)), '{}') AS open
+		SELECT unnest(range_agg(tstzrange(trigger_time, clear_time) * tstzrange(NULL, NOW()))) AS during
 		FROM alarm_events
 		WHERE tag_id = $1 AND COALESCE(clear_time, NOW()) > NOW() - $2 * INTERVAL '1 day'
 		  AND trigger_time < COALESCE(clear_time, 'infinity')
 	),
+	points AS (
+		SELECT at, value, good, 1 AS reading, 0 AS alarm FROM h
+		UNION ALL SELECT lower(during), NULL, NULL, 0, 1 FROM alarms
+		UNION ALL SELECT upper(during), NULL, NULL, 0, -1 FROM alarms
+	),
+	parts AS (
+		SELECT value, good, SUM(reading) OVER w AS n, SUM(alarm) OVER w AS alarms,
+		       EXTRACT(EPOCH FROM LEAD(at, 1, NOW()) OVER w - at)::float8 AS secs
+		FROM points WINDOW w AS (ORDER BY at ROWS UNBOUNDED PRECEDING)
+	),
+	held AS (
+		SELECT n, MAX(value) AS value, MAX(good) AS good, COALESCE(SUM(secs) FILTER (WHERE alarms = 0), 0) AS secs
+		FROM parts WHERE n > 0 GROUP BY n
+	),
 	weighted AS (
-		SELECT value, good, next, (
-			SELECT COALESCE(SUM(EXTRACT(EPOCH FROM upper(r) - lower(r))), 0)
-			FROM unnest(tstzmultirange(tstzrange(at, until)) - alarms.open) r
-		)::float8 AS secs
-		FROM held, alarms WHERE value IS NOT NULL
+		SELECT value, good, secs, LEAD(value) OVER (ORDER BY n) AS next FROM held
 	),
 	ranked AS (
 		SELECT value, SUM(secs) OVER (ORDER BY value) AS upto, SUM(secs) OVER () AS total
-		FROM weighted WHERE secs > 0
+		FROM weighted WHERE value IS NOT NULL AND secs > 0
 	)
 	SELECT (SELECT MIN(value) FROM ranked WHERE upto >= 0.05 * total),
 	       (SELECT MIN(value) FROM ranked WHERE upto >= 0.95 * total),
-	       (SELECT SUM(value * secs) / NULLIF(SUM(secs), 0) FROM weighted),
-	       COALESCE((SELECT SUM(good) FROM weighted WHERE secs > 0), 0),
+	       (SELECT SUM(value * secs) / NULLIF(SUM(secs), 0) FROM weighted WHERE value IS NOT NULL),
+	       COALESCE((SELECT SUM(good) FROM weighted WHERE value IS NOT NULL AND secs > 0), 0),
 	       (SELECT COUNT(*) FROM weighted WHERE next > value),
 	       (SELECT COUNT(*) FROM weighted WHERE next < value)`
 }

@@ -4,10 +4,10 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { oeeApi, type OEEProfileSnapshot, type OEESnapshot } from '@/api/dashboard';
 import { ArrowLeft } from '@/components/icons';
-import { Factor, factorSource, NoOEE, OEEFigure, OEERemarks } from '@/components/oee/figures';
+import { Factor, NoOEE, OEEFigure, OEERemarks } from '@/components/oee/figures';
 import { ErrorState } from '@/components/ui/page-state';
 import { RangeBar } from '@/components/ui/range-bar';
-import { formatPercent, OEE_FACTORS, OEE_REFERENCE, oeeTone, pagesOf, whyNoOee, worstFactor } from '@/lib/oee';
+import { factorSource, formatPercent, OEE_FACTORS, OEE_REFERENCE, oeeTone, pagesOf, whyNoOee, worstFactor } from '@/lib/oee';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 

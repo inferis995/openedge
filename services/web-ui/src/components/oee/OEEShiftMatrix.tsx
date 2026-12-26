@@ -71,7 +71,7 @@ function Shift({ r, target }: { r?: OEEHistoryRow; target?: number }) {
     if (why) return <span className="text-muted-foreground">{t(`oee.why_${why}`)}</span>;
     const partly = r.coverage !== null && r.coverage < 95;
     return (
-        <div className="min-w-0 max-w-64 max-sm:ml-auto max-sm:w-48">
+        <div className="min-w-0 max-w-64 text-left max-sm:ml-auto max-sm:w-48">
             <div className="flex items-baseline justify-between gap-2">
                 <OEEFigure value={r.oee} className="text-lg" />
                 {r.ongoing && <span className="text-xs text-muted-foreground">{t('oee.ongoing')}</span>}

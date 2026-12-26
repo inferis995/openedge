@@ -2,7 +2,6 @@ import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { oeeApi, type OEEAlertRule, type OEEAlertRuleRequest, type OEEProfile } from '@/api/dashboard';
-import { SeverityBadge } from '@/components/alarms/SeverityBadge';
 import { Bell, Pencil, Plus, Trash2 } from '@/components/icons';
 import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
@@ -14,12 +13,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { PriorityLabel } from '@/components/ui/priority-mark';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatApiError, showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { formatNumber } from '@/lib/oee';
+import { severityPriority } from '@/lib/status';
 import { numberText, typedNumber } from '@/lib/typedNumber';
 import { useAuthStore } from '@/stores/useAuthStore';
 
@@ -102,12 +103,14 @@ function Rules({ list, profiles, edit }: { list: OEEAlertRule[]; profiles: OEEPr
                     return (
                         <TableRow key={r.id}>
                             <TableCell>
-                                <p className="font-medium">{r.name}</p>
-                                {r.last_notified_at && (
-                                    <p className="text-xs text-muted-foreground">
-                                        {t('oee.last_notified', { when: new Date(r.last_notified_at).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) })}
-                                    </p>
-                                )}
+                                <div>
+                                    <p className="font-medium">{r.name}</p>
+                                    {r.last_notified_at && (
+                                        <p className="text-xs text-muted-foreground">
+                                            {t('oee.last_notified', { when: new Date(r.last_notified_at).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) })}
+                                        </p>
+                                    )}
+                                </div>
                             </TableCell>
                             <TableCell>{r.profile_id ? profiles.find((p) => p.id === r.profile_id)?.name ?? t('oee.line_n', { id: r.profile_id }) : t('oee.all_lines')}</TableCell>
                             <TableCell>
@@ -115,7 +118,7 @@ function Rules({ list, profiles, edit }: { list: OEEAlertRule[]; profiles: OEEPr
                                     metric: t(`oee.metric_${r.metric}`), value: formatNumber(r.threshold, Number.isInteger(r.threshold) ? 0 : 1, lang), count: hoursOf(r.sustained_minutes),
                                 })}
                             </TableCell>
-                            <TableCell><SeverityBadge severity={r.severity} active={r.enabled} /></TableCell>
+                            <TableCell><PriorityLabel level={severityPriority(r.severity)} active={r.enabled}>{t(`oee.severity_${r.severity}`)}</PriorityLabel></TableCell>
                             <TableCell>
                                 <StatusBadge tone={beyond ? 'warning' : r.enabled ? 'good' : 'neutral'}>{t(beyond ? 'oee.rule_beyond' : r.enabled ? 'oee.rule_on' : 'oee.rule_off')}</StatusBadge>
                             </TableCell>

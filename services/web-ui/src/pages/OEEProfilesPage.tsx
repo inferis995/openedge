@@ -135,7 +135,7 @@ function Profiles({ list, edit }: { list: OEEProfile[]; edit?: (p: OEEProfile | 
                     <TableRow>
                         <TableHead>{t('oee.line')}</TableHead>
                         <TableHead>{t('oeeProfiles.measured_with')}</TableHead>
-                        <TableHead>{t('oeeProfiles.window')}</TableHead>
+                        <TableHead>{t('oee.period')}</TableHead>
                         <TableHead className="text-right">{t('oeeProfiles.target')}</TableHead>
                         <TableHead>{t('oeeProfiles.status')}</TableHead>
                         {edit && <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>}
@@ -145,8 +145,10 @@ function Profiles({ list, edit }: { list: OEEProfile[]; edit?: (p: OEEProfile | 
                     {list.map((p) => (
                         <TableRow key={p.id}>
                             <TableCell>
-                                <p className="font-medium">{p.name}</p>
-                                {(p.area_name || p.description) && <p className="text-xs text-muted-foreground">{[p.area_name, p.description].filter(Boolean).join(', ')}</p>}
+                                <div>
+                                    <p className="font-medium">{p.name}</p>
+                                    {(p.area_name || p.description) && <p className="text-xs text-muted-foreground">{[p.area_name, p.description].filter(Boolean).join(', ')}</p>}
+                                </div>
                             </TableCell>
                             <TableCell>{measured(p)}</TableCell>
                             <TableCell className="whitespace-nowrap">{t('oeeProfiles.last_hours', { count: p.window_minutes / 60 })}</TableCell>

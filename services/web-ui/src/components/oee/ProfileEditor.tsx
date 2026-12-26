@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { formatApiError, showApiSuccess } from '@/lib/api-error-handler';
-import { likelyTag, newProfile, profileForm, profileProblems, profileRequest, type ProfileForm } from '@/lib/oeeProfile';
+import { likelyTags, newProfile, profileForm, profileProblems, profileRequest, type ProfileForm } from '@/lib/oeeProfile';
 import { typedNumber } from '@/lib/typedNumber';
 import { TagField } from './TagField';
 
@@ -109,11 +109,12 @@ function Tags({ f, set, id, wrong }: { f: ProfileForm; set: Setter; id: string; 
     const tags = here.length > 0 ? [...here, ...all.filter((x) => x.area_id !== f.area_id && f.area_id !== null && taken.includes(x.id))] : all;
     const from = typedNumber(f.run_from, i18n.language) ?? null, to = typedNumber(f.run_to, i18n.language) ?? null;
     const run = tags.find((x) => x.id === f.run_time_tag_id);
+    const likely = likelyTags(tags, f);
     return (
         <fieldset className="grid gap-4 border-t pt-4">
             <legend className="sr-only">{t('oeeProfiles.tags')}</legend>
             <TagField id={`${id}-run`} role="running" tags={tags} value={f.run_time_tag_id} onChange={(v) => set('run_time_tag_id', v)}
-                label={t('oeeProfiles.run_tag')} hint={t('oeeProfiles.run_tag_hint')} likely={likelyTag(here, 'running', taken)} band={{ from, to }}>
+                label={t('oeeProfiles.run_tag')} hint={t('oeeProfiles.run_tag_hint')} likely={likely.running} band={{ from, to }}>
                 {run?.data_type !== 'BOOL' && (
                     <div className="grid gap-1.5">
                         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -139,13 +140,13 @@ function Tags({ f, set, id, wrong }: { f: ProfileForm; set: Setter; id: string; 
             )}
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
                 <TagField id={`${id}-made`} role="counter" tags={tags} value={f.produced_tag_id} onChange={(v) => set('produced_tag_id', v)}
-                    label={t('oeeProfiles.produced_tag')} hint={t('oeeProfiles.produced_tag_hint')} likely={likelyTag(here, 'produced', taken)} />
+                    label={t('oeeProfiles.produced_tag')} hint={t('oeeProfiles.produced_tag_hint')} likely={likely.produced} />
                 <Field label={t('oeeProfiles.pieces_per_hour')} htmlFor={`${id}-pph`} error={wrong('pieces_per_hour')} hint={t('oeeProfiles.pieces_per_hour_hint')}>
                     <Input id={`${id}-pph`} inputMode="decimal" value={f.pieces_per_hour} onChange={(e) => set('pieces_per_hour', e.target.value)} />
                 </Field>
             </div>
             <TagField id={`${id}-good`} role="counter" tags={tags} value={f.good_tag_id} onChange={(v) => set('good_tag_id', v)}
-                label={t('oeeProfiles.good_tag')} hint={t('oeeProfiles.good_tag_hint')} likely={f.produced_tag_id === null ? undefined : likelyTag(here, 'good', taken)} />
+                label={t('oeeProfiles.good_tag')} hint={t('oeeProfiles.good_tag_hint')} likely={likely.good} />
         </fieldset>
     );
 }

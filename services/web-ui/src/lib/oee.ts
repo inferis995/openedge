@@ -128,6 +128,17 @@ export const dayOf = (date: string, lang: string, options: Intl.DateTimeFormatOp
 export const onClock = (at: number | string, tz: string, lang: string, options: Intl.DateTimeFormatOptions): string =>
     new Intl.DateTimeFormat(locale(lang), { timeZone: tz, hourCycle: 'h23', ...options }).format(new Date(at));
 
+/** Which hour, day or shift a row is, on the plant's clock. */
+export function rowTitle(r: OEEHistoryRow, tz: string, lang: string): string {
+    const day = dayOf(r.date, lang);
+    if (r.bucket_size === 'day' || !r.bucket_end) return day;
+    const clock = (at: string) => onClock(at, tz, lang, { hour: '2-digit', minute: '2-digit' });
+    return `${day}, ${clock(r.bucket_start)}–${clock(r.bucket_end)}`;
+}
+
+/** What a factor was worked out from. */
+export const factorSource = (o: OEESnapshot, f: OEEFactor): OEESource => o[`${f}_source`];
+
 /** Whether the plant's clock and that of whoever is looking show different times. */
 export function clocksDiffer(tz: string, at: number, mine = Intl.DateTimeFormat().resolvedOptions().timeZone): boolean {
     return JSON.stringify(toWall(at, tz)) !== JSON.stringify(toWall(at, mine || 'UTC'));

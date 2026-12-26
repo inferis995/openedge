@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/page-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useChartTheme } from '@/hooks/useChartTheme';
-import { dayOf, dayTicks, formatMinutes, formatNumber, formatPercent, OEE_FACTORS, OEE_PERIODS, onClock, standsAlone, trendPoints, whyNoOee, type OEEPeriodName, type OEETrendPoint } from '@/lib/oee';
+import { dayOf, dayTicks, formatMinutes, formatNumber, formatPercent, OEE_FACTORS, OEE_PERIODS, onClock, rowTitle, standsAlone, trendPoints, whyNoOee, type OEEPeriodName, type OEETrendPoint } from '@/lib/oee';
 import { cn } from '@/lib/utils';
 import { PlantClock } from './AnalysisBar';
 
@@ -17,7 +17,7 @@ const KEYS = ['oee', ...OEE_FACTORS] as const;
 
 /** The OEE and its factors over a period: by the hour for a week, by the day beyond. What is not known is a hole. */
 export function OEEHistoryChart({ line, period, target }: { line: number | null; period: OEEPeriodName; target?: number }) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const { from, bucket } = OEE_PERIODS[period];
     const { data, isPending, isError, error, refetch, isPlaceholderData } = useQuery({
         queryKey: ['oee-history-v2', line, period],
@@ -38,7 +38,9 @@ export function OEEHistoryChart({ line, period, target }: { line: number | null;
                                     <Curves data={data} target={target} />
                                 </div>
                             )}
-                <PlantClock tz={data?.tz} at={data?.to} />
+                <PlantClock tz={data?.tz} at={data?.to}>
+                    {known && target !== undefined && <p>{t('oee.target_line', { value: formatPercent(target, Number.isInteger(target) ? 0 : 1, i18n.language) })}</p>}
+                </PlantClock>
             </CardContent>
         </Card>
     );
@@ -70,10 +72,7 @@ function Curves({ data, target }: { data: OEEHistoryAnswer; target?: number }) {
                             return active && row ? <Told row={row} tz={data.tz} colours={theme.series} /> : null;
                         }} />
                     <Legend itemSorter={(item) => KEYS.findIndex((key) => key === item.dataKey)} iconType="plainline" wrapperStyle={{ fontSize: 14, paddingTop: 8 }} formatter={(name) => <span className="text-foreground">{name}</span>} />
-                    {target !== undefined && target > 0 && (
-                        <ReferenceLine y={target} stroke={theme.text} strokeDasharray="4 4"
-                            label={{ value: t('oee.target_line', { value: formatNumber(target, 0, lang) }), position: 'insideBottomLeft', fontSize: 13, fill: theme.text }} />
-                    )}
+                    {target !== undefined && <ReferenceLine y={target} stroke={theme.text} strokeDasharray="4 4" />}
                     {/* The OEE last: over the others. */}
                     {[...KEYS].reverse().map((key) => {
                         const i = KEYS.indexOf(key), colour = theme.series[i];
@@ -86,14 +85,6 @@ function Curves({ data, target }: { data: OEEHistoryAnswer; target?: number }) {
             </ResponsiveContainer>
         </div>
     );
-}
-
-/** Which hour, day or shift a row is, on the plant's clock. */
-export function rowTitle(r: OEEHistoryRow, tz: string, lang: string): string {
-    const day = dayOf(r.date, lang);
-    if (r.bucket_size === 'day' || !r.bucket_end) return day;
-    const clock = (at: string) => onClock(at, tz, lang, { hour: '2-digit', minute: '2-digit' });
-    return `${day}, ${clock(r.bucket_start)}–${clock(r.bucket_end)}`;
 }
 
 function Told({ row, tz, colours }: { row: OEEHistoryRow; tz: string; colours: string[] }) {

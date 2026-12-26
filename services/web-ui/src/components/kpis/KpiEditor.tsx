@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { useTranslation } from 'react-i18next';
 import { AGGREGATIONS, customKPIsApi, WINDOWS, type AggregationType, type CustomKPI, type CustomKPIRequest, type KPIPeriod } from '@/api/customKPIs';
 import { tagsApi } from '@/api/tags';
@@ -53,13 +54,15 @@ export function KpiEditor({ kpi, onClose }: { kpi: CustomKPI | null; onClose: ()
             };
             await (kpi ? customKPIsApi.update(kpi.id, body) : customKPIsApi.create(body));
         },
-        onSuccess: () => {
-            showApiSuccess(t(kpi ? 'customKpis.updated' : 'customKpis.created'));
-            void queries.invalidateQueries({ queryKey: ['custom-kpis'] });
+        // The dialog closes on a list that has the KPI and its value.
+        onSuccess: async () => {
             void queries.invalidateQueries({ queryKey: ['dashboard-overview'] });
+            await queries.invalidateQueries({ queryKey: ['custom-kpis'] });
+            showApiSuccess(t(kpi ? 'customKpis.updated' : 'customKpis.created'));
             onClose();
         },
     });
+    const taken = isAxiosError<{ code?: string }>(save.error) && save.error.response?.data?.code === 'name_taken';
     const pickTag = (tagId: number) => {
         const picked = tags.data?.find((x) => x.id === tagId);
         setK((was) => ({ ...was, tag_id: tagId, ...(picked?.data_type === 'STRING' && { aggregation: 'count' as const }) }));
@@ -86,8 +89,8 @@ export function KpiEditor({ kpi, onClose }: { kpi: CustomKPI | null; onClose: ()
                     <DialogDescription>{t('customKpis.dialog_desc')}</DialogDescription>
                 </DialogHeader>
                 <form id={id} className="grid gap-4 py-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-                    <Field label={t('common.name')} htmlFor={`${id}-name`} error={tried ? wrong.name : undefined} className="sm:col-span-2">
-                        <Input id={`${id}-name`} value={k.name} onChange={(e) => set('name', e.target.value)} placeholder={t('customKpis.name_placeholder')} />
+                    <Field label={t('common.name')} htmlFor={`${id}-name`} error={taken ? t('customKpis.name_taken') : tried ? wrong.name : undefined} className="sm:col-span-2">
+                        <Input id={`${id}-name`} value={k.name} onChange={(e) => { set('name', e.target.value); save.reset(); }} placeholder={t('customKpis.name_placeholder')} />
                     </Field>
                     <Field label={t('customKpis.tag')} htmlFor={`${id}-tag`} error={tried ? wrong.tag : undefined} className="sm:col-span-2">
                         <NativeSelect id={`${id}-tag`} className="w-full" value={k.tag_id || ''} onChange={(e) => pickTag(Number(e.target.value))}>
@@ -121,14 +124,14 @@ export function KpiEditor({ kpi, onClose }: { kpi: CustomKPI | null; onClose: ()
                             <option value="down">{t('customKpis.good_down')}</option>
                         </NativeSelect>
                     </Field>
-                    <Field label={t(k.good_when === 'up' ? 'customKpis.at_least' : 'customKpis.at_most')} htmlFor={`${id}-target`} optional error={wrong.target}>
+                    <Field label={t(k.good_when === 'up' ? 'customKpis.target_at_least' : 'customKpis.target_at_most')} htmlFor={`${id}-target`} optional error={wrong.target}>
                         <Input id={`${id}-target`} inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} />
                     </Field>
                     <div className="flex items-center gap-3 sm:col-span-2">
                         <Switch id={`${id}-on`} checked={k.active} onCheckedChange={(v) => set('active', v)} />
                         <Label htmlFor={`${id}-on`}>{t('customKpis.on_dashboard')}</Label>
                     </div>
-                    <FormError className="sm:col-span-2">{save.error ? formatApiError(save.error).message : undefined}</FormError>
+                    <FormError className="sm:col-span-2">{save.error && !taken ? formatApiError(save.error).message : undefined}</FormError>
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>

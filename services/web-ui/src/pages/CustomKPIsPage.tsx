@@ -67,7 +67,7 @@ function KpiTable({ kpis, onEdit, onDelete }: { kpis: CustomKPI[]; onEdit: (k: C
                     <TableHead className="text-right">{t('customKpis.now')}</TableHead>
                     <TableHead>{t('customKpis.target')}</TableHead>
                     <TableHead>{t('customKpis.period')}</TableHead>
-                    <TableHead>{t('customKpis.what')}</TableHead>
+                    <TableHead>{t('customKpis.calculation')}</TableHead>
                     <TableHead>{t('customKpis.status')}</TableHead>
                     <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                 </TableRow>
@@ -86,8 +86,10 @@ function KpiTable({ kpis, onEdit, onDelete }: { kpis: CustomKPI[]; onEdit: (k: C
                             </TableCell>
                             <TableCell>{k.aggregation === 'last' ? t('customKpis.period_last') : t(key, { count })}</TableCell>
                             <TableCell>
-                                <p>{t(`customKpis.agg_${k.aggregation}`)}</p>
-                                <p className="text-xs text-muted-foreground">{k.tag_alias || k.tag_id}</p>
+                                <div>
+                                    <p>{t(`customKpis.agg_${k.aggregation}`)}</p>
+                                    <p className="text-xs text-muted-foreground">{k.tag_alias || k.tag_id}</p>
+                                </div>
                             </TableCell>
                             <TableCell><StatusBadge tone={k.active ? 'good' : 'neutral'}>{t(k.active ? 'customKpis.shown' : 'customKpis.hidden')}</StatusBadge></TableCell>
                             <TableCell>
@@ -112,9 +114,9 @@ function Now({ k }: { k: CustomKPI }) {
     const remark = kpiRemark(c);
     const missed = onTarget(c.value, k.target_value, k.good_when) === false;
     return (
-        <>
+        <div>
             <p className={missed ? 'font-semibold text-status-warning' : 'font-semibold'}>{formatKpi(c.value, c.decimals, i18n.language)}{c.value !== null && c.unit && ` ${c.unit}`}</p>
             {remark && <p className="text-xs text-muted-foreground">{t(`dashboardPage.kpi_${remark.key}`, { value: formatPercent(c.coverage, 0, i18n.language) })}</p>}
-        </>
+        </div>
     );
 }

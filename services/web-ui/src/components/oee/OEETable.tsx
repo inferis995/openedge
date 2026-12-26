@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import type { OEESnapshot } from '@/api/dashboard';
 import { RangeBar } from '@/components/ui/range-bar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { OEE_FACTORS, OEE_REFERENCE, oeeTone, whyNoOee, worstFactor } from '@/lib/oee';
+import { factorSource, OEE_FACTORS, OEE_REFERENCE, oeeTone, whyNoOee, worstFactor } from '@/lib/oee';
 import { cn } from '@/lib/utils';
-import { Factor, factorSource, NoOEE, OEEFigure, OEERemarks } from './figures';
+import { Factor, NoOEE, OEEFigure, OEERemarks } from './figures';
 
 export interface OEELine {
     key: string;

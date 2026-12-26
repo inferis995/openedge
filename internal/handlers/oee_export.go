@@ -43,6 +43,7 @@ var oeeWords = map[string]map[string]string{
 		"id": "ID", "description": "Descrizione", "area": "Area", "enabled": "Attivo", "window": "Finestra (min)", "target": "Obiettivo OEE %",
 		"pph": "Pezzi/ora attesi", "respect_shifts": "Segue i turni", "respect_maintenance": "Esclude la manutenzione",
 		"run_tag": "Tag di marcia", "run_from": "In marcia da", "run_to": "In marcia fino a", "produced_tag": "Tag pezzi prodotti", "good_tag": "Tag pezzi buoni",
+		"stops_from": "Senza tag di marcia, fermi da", "values": "valori insoliti", "alarms": "allarmi",
 		"yes": "sì", "no": "no",
 	},
 	"en": {
@@ -57,6 +58,7 @@ var oeeWords = map[string]map[string]string{
 		"id": "ID", "description": "Description", "area": "Area", "enabled": "Enabled", "window": "Window (min)", "target": "OEE target %",
 		"pph": "Expected pieces/hour", "respect_shifts": "Follows the shifts", "respect_maintenance": "Leaves maintenance out",
 		"run_tag": "Run tag", "run_from": "Running from", "run_to": "Running to", "produced_tag": "Pieces produced tag", "good_tag": "Good pieces tag",
+		"stops_from": "Without a run tag, stops from", "values": "unusual values", "alarms": "alarms",
 		"yes": "yes", "no": "no",
 	},
 }
@@ -274,14 +276,14 @@ func (h *OEEExportHandler) ExportProfilesCSV(c *gin.Context) {
 	}
 	f := newOEECSV(c, "oee_profiles.csv", time.UTC)
 	f.word("id", "line", "description", "area", "enabled", "window", "target", "pph", "respect_shifts", "respect_maintenance",
-		"run_tag", "run_from", "run_to", "produced_tag", "good_tag").end()
+		"run_tag", "run_from", "run_to", "stops_from", "produced_tag", "good_tag").end()
 	yesNo := map[bool]string{true: "yes", false: "no"}
 	for i := range profiles {
 		p := &profiles[i]
 		f.whole(&p.ID).text(p.Name, p.Description, p.AreaName).word(yesNo[p.Enabled]).
 			whole(&p.WindowMinutes).number(&p.TargetOEE, -1).number(&p.TargetPiecesPerHour, -1).
 			word(yesNo[p.RespectShifts], yesNo[p.RespectMaintenance]).
-			whole(p.RunTimeTagID).number(p.RunFrom, -1).number(p.RunTo, -1).whole(p.ProducedTagID).whole(p.GoodTagID).end()
+			whole(p.RunTimeTagID).number(p.RunFrom, -1).number(p.RunTo, -1).word(p.AvailabilityMode).whole(p.ProducedTagID).whole(p.GoodTagID).end()
 	}
 	f.out.Flush()
 }
