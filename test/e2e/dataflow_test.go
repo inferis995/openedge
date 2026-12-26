@@ -135,7 +135,7 @@ func newFixture(t *testing.T, admin *apiClient) fixture {
 		"name":              "gw-" + suffix,
 		"area_id":           areaID,
 		"driver_type":       "MODBUS_TCP",
-		"connection_config": map[string]interface{}{"ip": "127.0.0.1", "port": 502},
+		"connection_config": map[string]interface{}{"host": "127.0.0.1", "port": 502},
 		"scan_rate_ms":      1000,
 	})
 

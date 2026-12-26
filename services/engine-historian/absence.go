@@ -233,14 +233,15 @@ func (s *HistorianService) wasOff(from, to time.Time) error {
 		from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339), len(gateways))
 	for _, k := range gateways {
 		s.recall(tags[k])
+		var quiet []TagInfo // stored nothing after
 		for i := range tags[k] {
-			t := &tags[k][i]
-			at := from
-			if l, ok := last[t.ID]; ok {
-				at = l.Add(time.Millisecond)
+			if l, ok := last[tags[k][i].ID]; ok {
+				s.addAll(s.endValues(tags[k][i:i+1], l.Add(time.Millisecond)))
+			} else {
+				quiet = append(quiet, tags[k][i])
 			}
-			s.addAll(s.endValue(t, at))
 		}
+		s.addAll(s.endValues(quiet, from))
 		// One that has not been heard of since is taken up when it is, unless
 		// it never says how it is: a program that publishes its values itself.
 		if silent[k] {

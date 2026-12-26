@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildSrcDoc, bridgePayload, valueLabel, resolveRequest, alarmSignature, extractProps } from './HtmlWidget';
+import { buildSrcDoc, bridgePayload, resolveRequest, alarmSignature, extractProps } from './HtmlWidget';
+import { valueLabel } from '@/lib/format';
 import type { LiveValue } from './SynopticWidget';
 
 // The bridge script as the page gets it, run against a fake window: what it

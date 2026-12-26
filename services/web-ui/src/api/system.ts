@@ -5,7 +5,6 @@ export interface GlobalSettings {
     /** "true"/"false": the connectors, webhooks and forwards may not reach private networks. */
     outbound_block_private?: string;
     mqtt_forward_block_private?: string;
-    retain_last_values?: string;
     rbe_heartbeat_seconds: string;
     rbe_deadband_percent: string;
     write_command_max_age_seconds?: string;
@@ -97,7 +96,6 @@ export interface UpdateSettingsRequest {
     publish_mode?: string;
     outbound_block_private?: boolean;
     mqtt_forward_block_private?: boolean;
-    retain_last_values?: boolean;
     rbe_heartbeat_seconds?: number;
     rbe_deadband_percent?: number;
     // Per quanti secondi un comando di scrittura verso un PLC resta valido.
@@ -185,12 +183,6 @@ export interface NotificationChannelStatus {
     failed_24h: number;
 }
 
-export interface PublishMetrics {
-    published: number;
-    skipped: number;
-    saved_percent: number;
-}
-
 export interface RepublishRetainedResult {
     published: number;
     skipped: number;
@@ -261,11 +253,6 @@ export const systemApi = {
     // Settando i tag id a 0 si torna in modalità fallback euristica.
     updateOEE: async (oee: Record<string, string>): Promise<void> => {
         await api.put('/system/settings', { oee });
-    },
-
-    getMetrics: async (): Promise<PublishMetrics> => {
-        const response = await api.get('/system/metrics');
-        return response.data;
     },
 
     exportConfig: async (): Promise<Blob> => {

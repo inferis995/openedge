@@ -22,12 +22,17 @@ type TypeID byte
 const (
 	MSpNa1 TypeID = 1  // single-point information
 	MDpNa1 TypeID = 3  // double-point information
+	MStNa1 TypeID = 5  // step position
+	MBoNa1 TypeID = 7  // bitstring of 32 bits
 	MMeNa1 TypeID = 9  // measured value, normalized
 	MMeNb1 TypeID = 11 // measured value, scaled
 	MMeNc1 TypeID = 13 // measured value, short floating point
 	MItNa1 TypeID = 15 // integrated totals
+	MMeNd1 TypeID = 21 // measured value, normalized, without quality
 	MSpTb1 TypeID = 30 // single-point with CP56Time2a
 	MDpTb1 TypeID = 31 // double-point with CP56Time2a
+	MStTb1 TypeID = 32 // step position with CP56Time2a
+	MBoTb1 TypeID = 33 // bitstring with CP56Time2a
 	MMeTd1 TypeID = 34 // normalized with CP56Time2a
 	MMeTe1 TypeID = 35 // scaled with CP56Time2a
 	MMeTf1 TypeID = 36 // short float with CP56Time2a
@@ -36,26 +41,41 @@ const (
 
 	CScNa1 TypeID = 45  // single command
 	CDcNa1 TypeID = 46  // double command
+	CRcNa1 TypeID = 47  // regulating step command
 	CSeNa1 TypeID = 48  // set point, normalized
 	CSeNb1 TypeID = 49  // set point, scaled
 	CSeNc1 TypeID = 50  // set point, short float
+	CBoNa1 TypeID = 51  // bitstring of 32 bits
 	CIcNa1 TypeID = 100 // interrogation
 	CCiNa1 TypeID = 101 // counter interrogation
 	CCsNa1 TypeID = 103 // clock synchronization
 )
 
-var typeNames = map[TypeID]string{
-	MSpNa1: "M_SP_NA_1", MDpNa1: "M_DP_NA_1", MMeNa1: "M_ME_NA_1", MMeNb1: "M_ME_NB_1",
-	MMeNc1: "M_ME_NC_1", MItNa1: "M_IT_NA_1", MSpTb1: "M_SP_TB_1", MDpTb1: "M_DP_TB_1",
-	MMeTd1: "M_ME_TD_1", MMeTe1: "M_ME_TE_1", MMeTf1: "M_ME_TF_1", MItTb1: "M_IT_TB_1",
-	MEiNa1: "M_EI_NA_1", CScNa1: "C_SC_NA_1", CDcNa1: "C_DC_NA_1", CSeNa1: "C_SE_NA_1",
-	CSeNb1: "C_SE_NB_1", CSeNc1: "C_SE_NC_1", CIcNa1: "C_IC_NA_1", CCiNa1: "C_CI_NA_1",
-	CCsNa1: "C_CS_NA_1",
+// typeInfo is what the client knows of a type: its name, the size of an
+// object's information elements without address and time tag, and, of a
+// time-tagged type, the same type without the time.
+type typeInfo struct {
+	name string
+	size int
+	base TypeID
+}
+
+var types = map[TypeID]typeInfo{
+	MSpNa1: {"M_SP_NA_1", 1, 0}, MDpNa1: {"M_DP_NA_1", 1, 0}, MStNa1: {"M_ST_NA_1", 2, 0}, MBoNa1: {"M_BO_NA_1", 5, 0},
+	MMeNa1: {"M_ME_NA_1", 3, 0}, MMeNb1: {"M_ME_NB_1", 3, 0}, MMeNc1: {"M_ME_NC_1", 5, 0}, MItNa1: {"M_IT_NA_1", 5, 0},
+	MMeNd1: {"M_ME_ND_1", 2, 0},
+	MSpTb1: {"M_SP_TB_1", 1, MSpNa1}, MDpTb1: {"M_DP_TB_1", 1, MDpNa1}, MStTb1: {"M_ST_TB_1", 2, MStNa1},
+	MBoTb1: {"M_BO_TB_1", 5, MBoNa1}, MMeTd1: {"M_ME_TD_1", 3, MMeNa1}, MMeTe1: {"M_ME_TE_1", 3, MMeNb1},
+	MMeTf1: {"M_ME_TF_1", 5, MMeNc1}, MItTb1: {"M_IT_TB_1", 5, MItNa1},
+	MEiNa1: {"M_EI_NA_1", 1, 0},
+	CScNa1: {"C_SC_NA_1", 1, 0}, CDcNa1: {"C_DC_NA_1", 1, 0}, CRcNa1: {"C_RC_NA_1", 1, 0},
+	CSeNa1: {"C_SE_NA_1", 3, 0}, CSeNb1: {"C_SE_NB_1", 3, 0}, CSeNc1: {"C_SE_NC_1", 5, 0}, CBoNa1: {"C_BO_NA_1", 4, 0},
+	CIcNa1: {"C_IC_NA_1", 1, 0}, CCiNa1: {"C_CI_NA_1", 1, 0}, CCsNa1: {"C_CS_NA_1", 7, 0},
 }
 
 func (t TypeID) String() string {
-	if n, ok := typeNames[t]; ok {
-		return n
+	if i, ok := types[t]; ok {
+		return i.name
 	}
 	return fmt.Sprintf("type %d", byte(t))
 }
@@ -63,30 +83,13 @@ func (t TypeID) String() string {
 // Monitor says the type carries process information (monitor direction).
 func (t TypeID) Monitor() bool { return t >= 1 && t <= 44 }
 
-// Timed says the type carries a CP56Time2a.
-func (t TypeID) Timed() bool {
-	switch t {
-	case MSpTb1, MDpTb1, MMeTd1, MMeTe1, MMeTf1, MItTb1:
-		return true
-	}
-	return false
-}
+// Timed says the type carries a CP56Time2a after its value.
+func (t TypeID) Timed() bool { return types[t].base != 0 }
 
 // Base is the type without its time tag (M_SP_TB_1 → M_SP_NA_1).
 func (t TypeID) Base() TypeID {
-	switch t {
-	case MSpTb1:
-		return MSpNa1
-	case MDpTb1:
-		return MDpNa1
-	case MMeTd1:
-		return MMeNa1
-	case MMeTe1:
-		return MMeNb1
-	case MMeTf1:
-		return MMeNc1
-	case MItTb1:
-		return MItNa1
+	if b := types[t].base; b != 0 {
+		return b
 	}
 	return t
 }
@@ -110,6 +113,7 @@ const (
 	CotRetLoc   COT = 12 // return information, local command
 	CotInrogen  COT = 20 // interrogated by station interrogation
 	CotReqcogen COT = 37 // requested by general counter request
+	cotReqco4   COT = 41 // requested by group 4 counter request
 	CotUnkType  COT = 44
 	CotUnkCOT   COT = 45
 	CotUnkCA    COT = 46
@@ -131,7 +135,7 @@ func (c COT) String() string {
 	if c >= 20 && c <= 36 {
 		return "interrogated"
 	}
-	if c >= 37 && c <= 41 {
+	if c >= CotReqcogen && c <= cotReqco4 {
 		return "counter interrogated"
 	}
 	return fmt.Sprintf("cause %d", byte(c))
@@ -154,22 +158,24 @@ const (
 type InfoObject struct {
 	IOA uint32
 	// Value: a single point 0/1, a double point's DPI 0-3 (1 off, 2 on, 0
-	// and 3 indeterminate), a measured value (a normalized one as a
-	// fraction, -1 to <1), a counter reading, a set point.
+	// and 3 neither), a step position -64 to 63, a bitstring as an unsigned
+	// number, a measured value (a normalized one as a fraction, -1 to <1), a
+	// counter reading, a set point.
 	Value float64
 	// Quality is the descriptor octet as sent (SIQ/DIQ/QDS, the BCR's
 	// flags for a counter); for a command the qualifier (SCO, DCO, QOS,
 	// QOI, QCC).
 	Quality byte
-	// Time is the CP56Time2a of a time-tagged type, zero otherwise.
+	// Time is the CP56Time2a of a time-tagged type, zero otherwise and when
+	// it is not a date. TimeInvalid: the station says not to believe it.
 	Time        time.Time
 	TimeInvalid bool
 	// Seq is a counter reading's sequence number (BCR bits 0-4).
 	Seq byte
+	// Moving is a step position's transient bit: the equipment is between
+	// two steps.
+	Moving bool
 }
-
-// HasTime says the object carried a time tag.
-func (o *InfoObject) HasTime() bool { return !o.Time.IsZero() }
 
 // ASDU is a decoded application service data unit.
 type ASDU struct {
@@ -191,34 +197,17 @@ func (a *ASDU) String() string {
 	return fmt.Sprintf("%s %s%s CA=%d (%d objects)", a.Type, a.COT, neg, a.CA, len(a.Objects))
 }
 
-// elementSize is the size of one object's information element(s), without
-// the address.
+// elementSize is the size of one object's information elements, without the
+// address.
 func elementSize(t TypeID) (int, error) {
-	switch t {
-	case MSpNa1, MDpNa1:
-		return 1, nil
-	case MMeNa1, MMeNb1:
-		return 3, nil
-	case MMeNc1, MItNa1:
-		return 5, nil
-	case MSpTb1, MDpTb1:
-		return 8, nil
-	case MMeTd1, MMeTe1:
-		return 10, nil
-	case MMeTf1, MItTb1:
-		return 12, nil
-	case MEiNa1:
-		return 1, nil
-	case CScNa1, CDcNa1, CIcNa1, CCiNa1:
-		return 1, nil
-	case CSeNa1, CSeNb1:
-		return 3, nil
-	case CSeNc1:
-		return 5, nil
-	case CCsNa1:
-		return 7, nil
+	i, ok := types[t]
+	if !ok {
+		return 0, fmt.Errorf("%s is not one of the types this driver reads", t)
 	}
-	return 0, fmt.Errorf("unsupported %s", t)
+	if i.base != 0 {
+		return i.size + cp56Size, nil
+	}
+	return i.size, nil
 }
 
 // DecodeASDU reads an ASDU (104 sizes). loc is the zone of its time tags.
@@ -275,6 +264,16 @@ func decodeElement(t TypeID, e []byte, o *InfoObject, loc *time.Location) error 
 	case MDpNa1:
 		o.Value, o.Quality = float64(e[0]&0x03), e[0]&0xf0
 		rest = e[1:]
+	case MStNa1:
+		o.Value, o.Moving = float64(int8(e[0]<<1)>>1), e[0]&0x80 != 0
+		o.Quality = e[1] & 0xf1
+		rest = e[2:]
+	case MBoNa1:
+		o.Value = float64(binary.LittleEndian.Uint32(e))
+		o.Quality = e[4] & 0xf1
+		rest = e[5:]
+	case MMeNd1:
+		o.Value = float64(int16(binary.LittleEndian.Uint16(e))) / 32768
 	case MMeNa1:
 		o.Value = float64(int16(binary.LittleEndian.Uint16(e))) / 32768
 		o.Quality = e[2] & 0xf1
@@ -291,14 +290,17 @@ func decodeElement(t TypeID, e []byte, o *InfoObject, loc *time.Location) error 
 		o.Value = float64(int32(binary.LittleEndian.Uint32(e)))
 		o.Quality, o.Seq = e[4]&0xe0, e[4]&0x1f
 		rest = e[5:]
-	case MEiNa1, CScNa1, CDcNa1, CIcNa1, CCiNa1:
+	case MEiNa1, CScNa1, CDcNa1, CRcNa1, CIcNa1, CCiNa1:
 		o.Quality = e[0]
 		switch t {
 		case CScNa1:
 			o.Value = float64(e[0] & 0x01)
-		case CDcNa1:
+		case CDcNa1, CRcNa1:
 			o.Value = float64(e[0] & 0x03)
 		}
+		return nil
+	case CBoNa1:
+		o.Value = float64(binary.LittleEndian.Uint32(e))
 		return nil
 	case CSeNa1:
 		o.Value = float64(int16(binary.LittleEndian.Uint16(e))) / 32768
@@ -320,11 +322,10 @@ func decodeElement(t TypeID, e []byte, o *InfoObject, loc *time.Location) error 
 		return fmt.Errorf("unsupported %s", t)
 	}
 	if t.Timed() {
-		tm, inv, err := DecodeCP56(rest, loc)
-		if err != nil {
-			return err
-		}
-		o.Time, o.TimeInvalid = tm, inv
+		// A tag that is not a date spoils the time, not the value.
+		var err error
+		o.Time, o.TimeInvalid, err = DecodeCP56(rest, loc)
+		o.TimeInvalid = o.TimeInvalid || err != nil
 	}
 	return nil
 }
@@ -345,7 +346,8 @@ func EncodeASDU(a *ASDU, loc *time.Location) ([]byte, error) {
 	if a.Test {
 		cot |= 0x80
 	}
-	b := []byte{byte(a.Type), byte(len(a.Objects)), cot, a.Originator, byte(a.CA), byte(a.CA >> 8)}
+	b := []byte{byte(a.Type), byte(len(a.Objects)), cot, a.Originator}
+	b = binary.LittleEndian.AppendUint16(b, a.CA)
 	for i := range a.Objects {
 		o := &a.Objects[i]
 		if o.IOA > 0xffffff {
@@ -367,6 +369,15 @@ func EncodeASDU(a *ASDU, loc *time.Location) ([]byte, error) {
 	return b, nil
 }
 
+// whole is the whole number a value stands for, from low to high.
+func whole(v float64, low, high float64) (int64, error) {
+	r := math.Round(v)
+	if r != v || r < low || r > high {
+		return 0, fmt.Errorf("%v is not a whole number from %.0f to %.0f", v, low, high)
+	}
+	return int64(r), nil
+}
+
 func clampInt16(v float64) (int16, error) {
 	r := math.Round(v)
 	if r < math.MinInt16 || r > math.MaxInt16 || math.IsNaN(v) {
@@ -375,13 +386,50 @@ func clampInt16(v float64) (int16, error) {
 	return int16(r), nil
 }
 
+//nolint:gocyclo // one type after the other
 func encodeElement(t TypeID, o *InfoObject, loc *time.Location) ([]byte, error) {
 	var e []byte
 	switch t.Base() {
-	case MSpNa1:
-		e = []byte{o.Quality&0xf0 | byte(o.Value)&0x01}
-	case MDpNa1:
-		e = []byte{o.Quality&0xf0 | byte(o.Value)&0x03}
+	case MSpNa1, CScNa1:
+		n, err := whole(o.Value, 0, 1)
+		if err != nil {
+			return nil, err
+		}
+		quality := o.Quality & 0xf0
+		if t.Base() == CScNa1 {
+			quality = o.Quality & 0xfe // the qualifier of the command
+		}
+		e = []byte{quality | byte(n)}
+	case MDpNa1, CDcNa1, CRcNa1:
+		n, err := whole(o.Value, 0, 3)
+		if err != nil {
+			return nil, err
+		}
+		quality := o.Quality & 0xf0
+		if t.Base() != MDpNa1 {
+			quality = o.Quality & 0xfc
+		}
+		e = []byte{quality | byte(n)}
+	case MStNa1:
+		n, err := whole(o.Value, -64, 63)
+		if err != nil {
+			return nil, err
+		}
+		e = []byte{byte(n) & 0x7f, o.Quality}
+		if o.Moving {
+			e[0] |= 0x80
+		}
+	case MBoNa1, CBoNa1:
+		n, err := whole(o.Value, 0, math.MaxUint32)
+		if err != nil {
+			return nil, err
+		}
+		e = binary.LittleEndian.AppendUint32(nil, uint32(n))
+		if t.Base() == MBoNa1 {
+			e = append(e, o.Quality)
+		}
+	case MMeNd1:
+		e = binary.LittleEndian.AppendUint16(nil, uint16(int16(o.Value*32768)))
 	case MMeNa1, CSeNa1:
 		if o.Value < -1 || o.Value >= 1 {
 			return nil, fmt.Errorf("a normalized value is -1 to <1, not %v", o.Value)
@@ -403,14 +451,14 @@ func encodeElement(t TypeID, o *InfoObject, loc *time.Location) ([]byte, error) 
 		e = binary.LittleEndian.AppendUint32(nil, math.Float32bits(float32(o.Value)))
 		e = append(e, o.Quality)
 	case MItNa1:
-		e = binary.LittleEndian.AppendUint32(nil, uint32(int32(o.Value)))
+		n, err := whole(o.Value, math.MinInt32, math.MaxInt32)
+		if err != nil {
+			return nil, err
+		}
+		e = binary.LittleEndian.AppendUint32(nil, uint32(int32(n)))
 		e = append(e, o.Quality&0xe0|o.Seq&0x1f)
 	case MEiNa1, CIcNa1, CCiNa1:
 		e = []byte{o.Quality}
-	case CScNa1:
-		e = []byte{o.Quality&0xfe | byte(o.Value)&0x01}
-	case CDcNa1:
-		e = []byte{o.Quality&0xfc | byte(o.Value)&0x03}
 	case CCsNa1:
 		return EncodeCP56(o.Time, loc), nil
 	default:
@@ -428,7 +476,7 @@ func encodeElement(t TypeID, o *InfoObject, loc *time.Location) ([]byte, error) 
 
 // Command qualifiers.
 const (
-	// SelectBit is S/E in SCO, DCO and QOS: 1 select, 0 execute.
+	// SelectBit is S/E in SCO, DCO, RCO and QOS: 1 select, 0 execute.
 	SelectBit byte = 0x80
 	// QOIStation is the qualifier of a station interrogation.
 	QOIStation byte = 20

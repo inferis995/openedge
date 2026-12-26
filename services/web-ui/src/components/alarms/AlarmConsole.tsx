@@ -83,7 +83,7 @@ export default function AlarmConsole() {
             void qc.invalidateQueries({ queryKey: ['alarm-detail'] });
         }, 500);
     }, [qc]);
-    const noTags = useMemo(() => new Set<number>([-1]), []);
+    const noTags = useMemo(() => new Set<number>(), []);
     const { connected } = useRealtime(orgId, noTags, undefined, onEvent);
     useEffect(() => () => { if (reloadTimer.current) clearTimeout(reloadTimer.current); }, []);
 

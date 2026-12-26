@@ -16,8 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Field } from '@/components/mes/common';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
-import { NumInput } from './NumInput';
-import { typed } from './text';
+import { NumInput, ValueText } from './NumInput';
 
 type Sel = { up: number; op?: number; ph?: number };
 
@@ -236,7 +235,7 @@ function PhaseForm({ ph, first, onChange, tagKeys, formula, phases }: {
                         </NativeSelect>
                     </Field>
                     <Field label={<>{t('batch.editor.timeout')}<span className="font-normal text-muted-foreground"> (s)</span></>} hint={t('batch.editor.timeout_hint')}>
-                        <NumInput value={ph.timeout_s} placeholder={t('batch.editor.none')} onChange={(v) => set({ timeout_s: v || undefined })} />
+                        <NumInput value={ph.timeout_s} placeholder={t('batch.editor.none')} onChange={(v) => set({ timeout_s: v ?? undefined })} />
                     </Field>
                     {c.mode === 'confirm' && <Field label={t('batch.editor.prompt')} className="sm:col-span-2"><Input value={c.prompt ?? ''} onChange={(e) => set({ complete: { ...c, prompt: e.target.value } })} /></Field>}
                     {c.mode === 'timer' && (
@@ -338,7 +337,7 @@ function ValueInput({ value, formula, onChange }: { value: string; formula: Form
                     {formula.map((f) => <option key={f.key} value={f.key}>{f.name || f.key}</option>)}
                 </optgroup>
             </NativeSelect>
-            {!ref && <Input className="w-28" value={value} onChange={(e) => onChange(typed(e.target.value))} aria-label={t('batch.value')} />}
+            {!ref && <ValueText className="w-28" value={value} onChange={onChange} aria-label={t('batch.value')} />}
         </>
     );
 }
@@ -441,7 +440,9 @@ export function FormulaEditor({ value, onChange }: { value: FormulaParam[]; onCh
                                             <option value="number">{t('batch.editor.number')}</option><option value="text">{t('batch.editor.text')}</option><option value="bool">{t('batch.editor.bool')}</option>
                                         </NativeSelect>
                                     </TableCell>
-                                    <TableCell><Input className="sm:w-28" value={f.default} aria-label={t('batch.default')} onChange={(e) => set(i, { default: f.type === 'number' ? typed(e.target.value) : e.target.value })} /></TableCell>
+                                    <TableCell>{f.type === 'number'
+                                        ? <ValueText className="sm:w-28" inputMode="decimal" value={f.default} aria-label={t('batch.default')} onChange={(v) => set(i, { default: v })} />
+                                        : <Input className="sm:w-28" value={f.default} aria-label={t('batch.default')} onChange={(e) => set(i, { default: e.target.value })} />}</TableCell>
                                     <TableCell><Input className="sm:w-24" value={f.unit ?? ''} aria-label={t('batch.unit_of_measure')} onChange={(e) => set(i, { unit: e.target.value })} /></TableCell>
                                     <TableCell><NumInput className="sm:w-20" value={f.min} aria-label={t('batch.editor.min')} disabled={f.type !== 'number'} onChange={(v) => set(i, { min: v })} /></TableCell>
                                     <TableCell><NumInput className="sm:w-20" value={f.max} aria-label={t('batch.editor.max')} disabled={f.type !== 'number'} onChange={(v) => set(i, { max: v })} /></TableCell>

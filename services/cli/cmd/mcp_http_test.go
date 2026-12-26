@@ -455,9 +455,9 @@ func TestMCPToolsCarryAnnotations(t *testing.T) {
 	if !ok || rd.Annotations == nil || rd.Annotations.ReadOnlyHint == nil || !*rd.Annotations.ReadOnlyHint {
 		t.Fatalf("list_tags should be annotated read-only")
 	}
-	del, ok := byName["delete_tag"]
+	del, ok := byName["delete_tags"]
 	if !ok || del.Annotations == nil || del.Annotations.DestructiveHint == nil || !*del.Annotations.DestructiveHint {
-		t.Fatalf("delete_tag should be annotated destructive")
+		t.Fatalf("delete_tags should be annotated destructive")
 	}
 	wr, ok := byName["write_tag_value"]
 	if !ok || wr.Annotations == nil || wr.Annotations.DestructiveHint == nil || !*wr.Annotations.DestructiveHint {

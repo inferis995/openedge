@@ -3,81 +3,27 @@ package engineering
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
-	"strings"
 	"testing"
-	"time"
 
-	_ "github.com/lib/pq"
-
-	edb "github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/dbtest"
 )
 
-// testDB makes, in a schema of its own on OPENEDGE_TEST_DSN, the core tables
-// engineering writes, and its own.
+// testDB is the real schema with two organizations, a BACnet gateway each.
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("OPENEDGE_TEST_DSN")
-	if dsn == "" {
-		t.Skip("OPENEDGE_TEST_DSN not set")
-	}
-	ctx := context.Background()
-	admin, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := fmt.Sprintf("eng_test_%d", time.Now().UnixNano())
-	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`)
-		_ = admin.Close()
-	})
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	db, err := sql.Open("postgres", dsn+sep+"search_path="+schema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := dbtest.Open(t)
 	for _, q := range []string{
-		`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
-		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
-		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
-		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT, connection_config JSONB)`,
-		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
-			code VARCHAR(500) NOT NULL, alias VARCHAR(100) NOT NULL, data_type VARCHAR(20) NOT NULL,
-			historize BOOLEAN DEFAULT FALSE, historize_deadband FLOAT DEFAULT 0, sort_order FLOAT DEFAULT 0, json_path TEXT,
-			scaling_enabled BOOLEAN NOT NULL DEFAULT false, scaling_raw_min DOUBLE PRECISION NOT NULL DEFAULT 0,
-			scaling_raw_max DOUBLE PRECISION NOT NULL DEFAULT 100, scaling_eu_min DOUBLE PRECISION NOT NULL DEFAULT 0,
-			scaling_eu_max DOUBLE PRECISION NOT NULL DEFAULT 100, scaling_clamp BOOLEAN NOT NULL DEFAULT true,
-			eu_unit TEXT NOT NULL DEFAULT '', eu_decimals INT NOT NULL DEFAULT 2, invert BOOLEAN NOT NULL DEFAULT false, value_labels JSONB,
-			historize_mode TEXT NOT NULL DEFAULT 'change', historize_min_interval_ms INT NOT NULL DEFAULT 0,
-			historize_max_interval_s INT, trend_line TEXT NOT NULL DEFAULT 'auto')`,
-		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-			area_id INT, line TEXT NOT NULL DEFAULT '', equipment_type TEXT NOT NULL DEFAULT '',
-			created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE (org_id, name))`,
-		`CREATE TABLE asset_tags (asset_id INT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
-			tag_id INT NOT NULL REFERENCES tags(id) ON DELETE CASCADE, PRIMARY KEY (asset_id, tag_id))`,
-		`CREATE TABLE alarm_definitions (id SERIAL PRIMARY KEY, tag_id INT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-			alarm_type VARCHAR(20) NOT NULL, threshold DOUBLE PRECISION, deadband DOUBLE PRECISION DEFAULT 0, delay_seconds INT DEFAULT 0,
-			severity VARCHAR(20) DEFAULT 'warning', message TEXT, enabled BOOLEAN DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT NOW(),
-			updated_at TIMESTAMPTZ DEFAULT NOW())`,
+		`TRUNCATE organizations RESTART IDENTITY CASCADE`,
 		`INSERT INTO organizations (name) VALUES ('Acme'), ('Rival')`,
 		`INSERT INTO sites (org_id, name) VALUES (1, 'HQ'), (2, 'Other')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'Piano 1'), (2, 'Elsewhere')`,
 		`INSERT INTO gateways (area_id, name, driver_type, connection_config) VALUES
 			(1, 'BMS', 'BACNET_IP', '{}'), (2, 'BMS', 'BACNET_IP', '{}')`,
 	} {
-		if _, err = db.ExecContext(ctx, q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	edb.MigrateEngineering(ctx, db)
 	return db
 }
 
@@ -155,6 +101,8 @@ func TestApplyIsIdempotentOnTheDatabase(t *testing.T) {
 	if s := again.Summary; s.Create+s.Update+s.MachinesCreate+s.MachinesUpdate+s.Alarms != 0 || s.Unchanged != 80 {
 		t.Fatalf("second plan is not empty: %+v %+v", s, again.Points[0])
 	}
+	// The history of the tags says who made them.
+	expectCounts(t, db, map[string]int{`SELECT count(*) FROM tag_revisions WHERE username = 'tester' AND source = 'engineering'`: 80})
 	// Another organization's gateway is unknown to this one.
 	r2 := &Range{From: 1, To: 1, Name: "X{n}", Gateway: "2", Vars: map[string]string{"device": "1", "offset": "0"}}
 	if p2 := plan(t, db, tpl, r2); !p2.Blocking() {

@@ -51,13 +51,9 @@ func hostNetworkEndpoints() (dbHost, dbPort, mqttHost, mqttPort string) {
 // (an M-Bus level converter on USB, /dev/ttyUSB0; a wireless M-Bus stick,
 // serial unless it says tcp; Modbus RTU), or "".
 func serialDevice(g *models.Gateway) string {
-	setting := func(keys ...string) string {
-		for _, k := range keys {
-			if v, _ := g.ConnectionConfig[k].(string); strings.TrimSpace(v) != "" {
-				return strings.TrimSpace(v)
-			}
-		}
-		return ""
+	setting := func(key string) string {
+		v, _ := g.ConnectionConfig[key].(string)
+		return strings.TrimSpace(v)
 	}
 	t := strings.ToLower(setting("transport"))
 	dev := setting("device")
@@ -71,11 +67,9 @@ func serialDevice(g *models.Gateway) string {
 			return ""
 		}
 	case "MODBUS_TCP":
-		// The names internal/modbus takes them by.
-		if strings.ToLower(setting("transport", "mode")) != "rtu" {
+		if t != "rtu" {
 			return ""
 		}
-		dev = setting("device", "serial_port", "port_name")
 	default:
 		return ""
 	}

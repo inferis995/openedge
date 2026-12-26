@@ -2,13 +2,15 @@ package dnp3
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 )
 
-// Application layer (clause 4): a request is AC FC objects, a response AC
-// FC IIN(2) objects. AC: FIR 0x80, FIN 0x40, CON 0x20, UNS 0x10, SEQ 0-15.
+// Application layer (IEEE 1815-2012 clause 4): a request is AC FC objects, a
+// response AC FC IIN(2) objects. AC: FIR, FIN, CON, UNS, and the sequence 0-15.
 
 // Application control bits.
 const (
@@ -16,626 +18,571 @@ const (
 	AppFIN = 0x40
 	AppCON = 0x20
 	AppUNS = 0x10
+	appSeq = 0x0f
 )
 
 // Function codes.
 const (
-	FcConfirm           = 0
-	FcRead              = 1
-	FcWrite             = 2
-	FcSelect            = 3
-	FcOperate           = 4
-	FcDirectOperate     = 5
-	FcEnableUnsolicited = 20
-	FcDisableUnsolicit  = 21
-	FcDelayMeasure      = 23
-	FcRecordCurrentTime = 24
-	FcResponse          = 129
-	FcUnsolicited       = 130
+	FcConfirm            = 0
+	FcRead               = 1
+	FcWrite              = 2
+	FcSelect             = 3
+	FcOperate            = 4
+	FcDirectOperate      = 5
+	FcEnableUnsolicited  = 20
+	FcDisableUnsolicited = 21
+	FcDelayMeasure       = 23
+	FcRecordCurrentTime  = 24
+	FcResponse           = 129
+	FcUnsolicited        = 130
 )
 
-// Qualifiers (object prefix and range specifier).
+// Qualifiers of the requests: the octet that says how the objects are
+// numbered.
 const (
-	Qual8Range   = 0x00 // 1-octet start and stop
-	Qual16Range  = 0x01 // 2-octet start and stop
-	QualAll      = 0x06 // all objects, no range
-	Qual8Count   = 0x07 // 1-octet count
-	Qual16Count  = 0x08 // 2-octet count
-	Qual8Index8  = 0x17 // 1-octet count, 1-octet index before each object
-	Qual16Idx16  = 0x28 // 2-octet count, 2-octet index before each object
-	Qual32Idx32  = 0x39 // 4-octet count, 4-octet index
-	Qual32Range  = 0x02
-	Qual32Count  = 0x09
-	Qual8Index16 = 0x18 // not used in practice; parsed for robustness
+	qual16Range = 0x01 // two-octet start and stop
+	qualAll     = 0x06 // every object
+	qual8Count  = 0x07 // one-octet count
+	qual16Index = 0x28 // two-octet count, two-octet index before each object
+	qual8Range  = 0x00 // one-octet start and stop
 )
 
-// IIN bits (clause 4.2.2.7): the first octet in the low byte.
+// IIN are the internal indications of a response, the first octet in the low
+// byte.
+type IIN uint16
+
+// The internal indications (clause 4.2.2.7).
 const (
-	IINAllStations    = 0x0001
-	IINClass1         = 0x0002
-	IINClass2         = 0x0004
-	IINClass3         = 0x0008
-	IINNeedTime       = 0x0010
-	IINLocalControl   = 0x0020
-	IINDeviceTrouble  = 0x0040
-	IINDeviceRestart  = 0x0080
-	IINNoFuncSupport  = 0x0100
-	IINObjectUnknown  = 0x0200
-	IINParameterError = 0x0400
-	IINEventOverflow  = 0x0800
-	IINAlreadyExec    = 0x1000
-	IINConfigCorrupt  = 0x2000
+	IINEvents         IIN = 0x000e // of class 1, 2 or 3
+	IINNeedTime       IIN = 0x0010
+	IINLocalControl   IIN = 0x0020
+	IINDeviceTrouble  IIN = 0x0040
+	IINDeviceRestart  IIN = 0x0080
+	IINNoFuncSupport  IIN = 0x0100
+	IINObjectUnknown  IIN = 0x0200
+	IINParameterError IIN = 0x0400
+	IINEventOverflow  IIN = 0x0800
+	IINAlreadyExec    IIN = 0x1000
+	IINConfigCorrupt  IIN = 0x2000
 )
 
-// Flags of a point (clause 11 tables): the low bits are common.
+// Refused says why the outstation did not do what it was asked, or nil.
+func (i IIN) Refused() error {
+	switch {
+	case i&IINNoFuncSupport != 0:
+		return errors.New("the outstation does not know this function (NO_FUNC_CODE_SUPPORT)")
+	case i&IINObjectUnknown != 0:
+		return errors.New("the outstation has no such object (OBJECT_UNKNOWN)")
+	case i&IINParameterError != 0:
+		return errors.New("the outstation says that the request is wrong (PARAMETER_ERROR)")
+	case i&IINAlreadyExec != 0:
+		return errors.New("the outstation is still doing it (ALREADY_EXECUTING)")
+	}
+	return nil
+}
+
+// Notice is what people should know of the state of the outstation.
+func (i IIN) Notice() string {
+	var s []string
+	for _, b := range []struct {
+		bit  IIN
+		what string
+	}{
+		{IINDeviceTrouble, "the outstation reports a fault of its own (DEVICE_TROUBLE)"},
+		{IINConfigCorrupt, "the configuration of the outstation is corrupt (CONFIG_CORRUPT)"},
+		{IINLocalControl, "outputs of the outstation are in local: their commands are not carried out (LOCAL_CONTROL)"},
+		{IINEventOverflow, "the outstation has lost events: more came than it can keep (EVENT_BUFFER_OVERFLOW)"},
+	} {
+		if i&b.bit != 0 {
+			s = append(s, b.what)
+		}
+	}
+	return strings.Join(s, "; ")
+}
+
+// Flags of a point (clause 11): the first five are common to all.
 const (
-	FlagOnline        = 0x01
-	FlagRestart       = 0x02
-	FlagCommLost      = 0x04
-	FlagRemoteForced  = 0x08
-	FlagLocalForced   = 0x10
-	FlagChatterOrOver = 0x20 // binary: chatter filter; counter: rollover; analog: over range
-	FlagDiscOrRefErr  = 0x40 // counter: discontinuity; analog: reference error
-	FlagState         = 0x80 // binary input/output state
+	FlagOnline       = 0x01
+	FlagRestart      = 0x02
+	FlagCommLost     = 0x04
+	FlagRemoteForced = 0x08
+	FlagLocalForced  = 0x10
+	FlagBit5         = 0x20 // input: chatter filter; counter: rollover; analog: over range
+	FlagBit6         = 0x40 // counter: discontinuity; analog: reference error
 )
 
 // Header is an application header.
 type Header struct {
 	Control  byte
 	Function byte
-	IIN      uint16 // responses only
+	IIN      IIN
 }
 
 // Seq is the header's sequence number.
-func (h Header) Seq() byte { return h.Control & 0x0f }
+func (h Header) Seq() byte { return h.Control & appSeq }
 
 // ParseResponse splits a response fragment into its header and objects.
 func ParseResponse(b []byte) (Header, []byte, error) {
 	if len(b) < 4 {
-		return Header{}, nil, fmt.Errorf("response of %d octets", len(b))
+		return Header{}, nil, fmt.Errorf("a response of %d octets", len(b))
 	}
-	h := Header{Control: b[0], Function: b[1], IIN: uint16(b[2]) | uint16(b[3])<<8}
+	h := Header{Control: b[0], Function: b[1], IIN: IIN(binary.LittleEndian.Uint16(b[2:]))}
 	if h.Function != FcResponse && h.Function != FcUnsolicited {
 		return h, nil, fmt.Errorf("function %d is not a response", h.Function)
 	}
 	return h, b[4:], nil
 }
 
-// PointType is what a tag reads: the static group of a point type.
-type PointType byte
-
-// Point types, by static group.
-const (
-	BinaryInput    PointType = 1
-	DoubleBitInput PointType = 3
-	BinaryOutput   PointType = 10
-	Counter        PointType = 20
-	FrozenCounter  PointType = 21
-	AnalogInput    PointType = 30
-	AnalogOutput   PointType = 40
-)
-
-func (p PointType) String() string {
-	switch p {
-	case BinaryInput:
-		return "binary input"
-	case DoubleBitInput:
-		return "double-bit input"
-	case BinaryOutput:
-		return "binary output"
-	case Counter:
-		return "counter"
-	case FrozenCounter:
-		return "frozen counter"
-	case AnalogInput:
-		return "analog input"
-	case AnalogOutput:
-		return "analog output"
-	}
-	return fmt.Sprintf("group %d", byte(p))
-}
-
-// PointTypeOf maps a group (static or event) to its point type.
-func PointTypeOf(group byte) (PointType, bool) {
-	switch group {
-	case 1, 2:
-		return BinaryInput, true
-	case 3, 4:
-		return DoubleBitInput, true
-	case 10, 11:
-		return BinaryOutput, true
-	case 20, 22:
-		return Counter, true
-	case 21, 23:
-		return FrozenCounter, true
-	case 30, 32:
-		return AnalogInput, true
-	case 40, 42:
-		return AnalogOutput, true
-	}
-	return 0, false
-}
-
-// Measurement is one point's value as received.
+// Measurement is one point as the outstation sent it.
 type Measurement struct {
-	Type    PointType
-	Index   uint32
-	Value   float64
-	Flags   byte
-	HasFlag bool // the variation carried flags (packed ones do not)
-	// Time is the event's time (absolute, or CTO plus a relative time),
-	// zero when the variation has none.
+	Type  PointType
+	Index uint16
+	Value float64
+	Text  string // of an octet string
+	Flags byte   // ONLINE for the variations that carry none: they are for points with nothing to say
 	Time  time.Time
-	Event bool // from an event group
+	Event bool // a change it recorded, not the present value
 	Group byte
 	Var   byte
+
+	short bool // sent as a short float
 }
 
-// ObjectHeader is one object header with what it carried.
-type ObjectHeader struct {
-	Group, Variation, Qualifier byte
-	Start, Stop                 uint32 // for range qualifiers
-	Count                       int
+// Key is the point a measurement is of.
+func (m *Measurement) Key() uint32 { return pointKey(m.Type, m.Index) }
+
+// value is how a number travels.
+type value struct {
+	size  int
+	read  func([]byte) float64
+	short bool // a short float
 }
 
-// ParseObjects walks a response's objects. It returns every measurement
-// it can read and the headers seen; an object it cannot size stops the walk
-// with an error (what was read before it is kept).
-func ParseObjects(b []byte) ([]Measurement, []ObjectHeader, error) {
+var (
+	inFlags = value{} // a state is in the flags
+	i32     = value{4, func(b []byte) float64 { return float64(int32(binary.LittleEndian.Uint32(b))) }, false}
+	i16     = value{2, func(b []byte) float64 { return float64(int16(binary.LittleEndian.Uint16(b))) }, false}
+	u32     = value{4, func(b []byte) float64 { return float64(binary.LittleEndian.Uint32(b)) }, false}
+	u16     = value{2, func(b []byte) float64 { return float64(binary.LittleEndian.Uint16(b)) }, false}
+	f32     = value{4, func(b []byte) float64 { return float64(math.Float32frombits(binary.LittleEndian.Uint32(b))) }, true}
+	f64     = value{8, func(b []byte) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(b)) }, false}
+)
+
+// layout is what an object is made of, in this order.
+type layout struct {
+	flags int
+	value value
+	time  int // 6 octets, or 2 for one relative to the common time
+}
+
+func (l layout) size() int { return l.flags + l.value.size + l.time }
+
+// layouts are the objects that carry a point (Annex A), by group and
+// variation. The packed ones, and the ones of any length, are not here.
+var layouts = func() map[[2]byte]layout {
+	m := map[[2]byte]layout{
+		{1, 2}: {1, inFlags, 0}, {3, 2}: {1, inFlags, 0}, {10, 2}: {1, inFlags, 0},
+		{20, 1}: {1, u32, 0}, {20, 2}: {1, u16, 0}, {20, 5}: {0, u32, 0}, {20, 6}: {0, u16, 0},
+		{21, 1}: {1, u32, 0}, {21, 2}: {1, u16, 0}, {21, 5}: {1, u32, 6}, {21, 6}: {1, u16, 6}, {21, 9}: {0, u32, 0}, {21, 10}: {0, u16, 0},
+		{30, 1}: {1, i32, 0}, {30, 2}: {1, i16, 0}, {30, 3}: {0, i32, 0}, {30, 4}: {0, i16, 0}, {30, 5}: {1, f32, 0}, {30, 6}: {1, f64, 0},
+		{40, 1}: {1, i32, 0}, {40, 2}: {1, i16, 0}, {40, 3}: {1, f32, 0}, {40, 4}: {1, f64, 0},
+	}
+	for _, g := range []byte{2, 4, 11} {
+		m[[2]byte{g, 1}], m[[2]byte{g, 2}] = layout{1, inFlags, 0}, layout{1, inFlags, 6}
+	}
+	m[[2]byte{2, 3}], m[[2]byte{4, 3}] = layout{1, inFlags, 2}, layout{1, inFlags, 2}
+	for _, g := range []byte{22, 23} {
+		m[[2]byte{g, 1}], m[[2]byte{g, 2}] = layout{1, u32, 0}, layout{1, u16, 0}
+		m[[2]byte{g, 5}], m[[2]byte{g, 6}] = layout{1, u32, 6}, layout{1, u16, 6}
+	}
+	for _, g := range []byte{32, 42} {
+		m[[2]byte{g, 1}], m[[2]byte{g, 2}], m[[2]byte{g, 5}], m[[2]byte{g, 6}] = layout{1, i32, 0}, layout{1, i16, 0}, layout{1, f32, 0}, layout{1, f64, 0}
+		m[[2]byte{g, 3}], m[[2]byte{g, 4}], m[[2]byte{g, 7}], m[[2]byte{g, 8}] = layout{1, i32, 6}, layout{1, i16, 6}, layout{1, f32, 6}, layout{1, f64, 6}
+	}
+	return m
+}()
+
+// sizes are the octets of the objects that carry no point that is read: an
+// outstation can send them among the others, and they are passed over.
+var sizes = map[[2]byte]int{
+	{12, 1}: 11, {12, 2}: 11, {13, 1}: 1, {13, 2}: 7,
+	{20, 3}: 5, {20, 4}: 3, {20, 7}: 4, {20, 8}: 2, {21, 3}: 5, {21, 4}: 3, {21, 7}: 11, {21, 8}: 9, {21, 11}: 4, {21, 12}: 2,
+	{22, 3}: 5, {22, 4}: 3, {22, 7}: 11, {22, 8}: 9, {23, 3}: 5, {23, 4}: 3, {23, 7}: 11, {23, 8}: 9,
+	{31, 1}: 5, {31, 2}: 3, {31, 3}: 11, {31, 4}: 9, {31, 5}: 4, {31, 6}: 2, {31, 7}: 5, {31, 8}: 9,
+	{33, 1}: 5, {33, 2}: 3, {33, 3}: 11, {33, 4}: 9, {33, 5}: 5, {33, 6}: 9, {33, 7}: 11, {33, 8}: 15,
+	{34, 1}: 2, {34, 2}: 4, {34, 3}: 4, {41, 1}: 5, {41, 2}: 3, {41, 3}: 5, {41, 4}: 9,
+	{43, 1}: 5, {43, 2}: 3, {43, 3}: 11, {43, 4}: 9, {43, 5}: 5, {43, 6}: 9, {43, 7}: 11, {43, 8}: 15,
+	{50, 1}: 6, {50, 2}: 10, {50, 3}: 6, {50, 4}: 11, {51, 1}: 6, {51, 2}: 6, {52, 1}: 2, {52, 2}: 2,
+	{101, 1}: 2, {101, 2}: 4, {101, 3}: 8, {102, 1}: 1, {121, 1}: 7, {122, 1}: 7, {122, 2}: 13,
+}
+
+// sizeOf is how many octets an object takes, 0 when that is not known.
+func sizeOf(group, variation byte) int {
+	k := [2]byte{group, variation}
+	if l, ok := layouts[k]; ok {
+		return l.size()
+	}
+	if group >= 110 && group <= 113 { // octet strings: the variation is the length
+		return int(variation)
+	}
+	return sizes[k]
+}
+
+// packed is how many bits a point takes where several share an octet, 0 for
+// the objects that have octets of their own.
+func packed(group, variation byte) int {
+	switch {
+	case variation != 1:
+	case group == 1, group == 10, group == 80:
+		return 1
+	case group == 3:
+		return 2
+	}
+	return 0
+}
+
+// object is one object of a response. A packed one has its state in an octet.
+type object struct {
+	group, variation byte
+	index            uint32
+	data             []byte
+}
+
+// objects walks through the objects of a fragment. The error says why the rest
+// cannot be read: what came before it was taken.
+func objects(b []byte, take func(o *object)) error {
+	for len(b) > 0 {
+		var err error
+		if b, err = objectsOf(b, take); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// littleEndian takes a number of so many octets.
+func littleEndian(b []byte, size int) (n uint32, rest []byte, err error) {
+	if len(b) < size {
+		return 0, nil, errors.New("cut in its header")
+	}
+	for i := range size {
+		n |= uint32(b[i]) << (8 * i)
+	}
+	return n, b[size:], nil
+}
+
+// which reads the low half of a qualifier: which objects follow, or how many.
+func which(qualifier byte, b []byte) (first uint32, count uint64, rest []byte, err error) {
+	switch size := 1 << (qualifier & 3); qualifier & 0x0f {
+	case 0, 1, 2:
+		var last uint32
+		if first, b, err = littleEndian(b, size); err == nil {
+			last, b, err = littleEndian(b, size)
+		}
+		if err == nil && last < first {
+			err = fmt.Errorf("the range is from %d to %d", first, last)
+		}
+		return first, uint64(last) - uint64(first) + 1, b, err
+	case 6:
+		return 0, 0, b, nil
+	case 7, 11:
+		first, b, err = littleEndian(b, 1)
+	case 8:
+		first, b, err = littleEndian(b, 2)
+	case 9:
+		first, b, err = littleEndian(b, 4)
+	default:
+		err = fmt.Errorf("the qualifier 0x%02x is not known", qualifier)
+	}
+	return 0, uint64(first), b, err
+}
+
+// objectsOf takes the objects of one header, and returns what follows them.
+func objectsOf(b []byte, take func(o *object)) (rest []byte, err error) {
+	if len(b) < 3 {
+		return nil, fmt.Errorf("an object header of %d octets", len(b))
+	}
+	o := object{group: b[0], variation: b[1]}
+	qualifier := b[2]
+	fail := func(err error) ([]byte, error) { return nil, fmt.Errorf("g%dv%d: %w", o.group, o.variation, err) }
+	first, count, b, err := which(qualifier, b[3:])
+	if err != nil {
+		return fail(err)
+	}
+	// The high half of the qualifier: what is written before each object, that
+	// is nothing, its index, or its size.
+	prefix := int(qualifier >> 4 & 7)
+	if prefix == 7 {
+		return fail(fmt.Errorf("the qualifier 0x%02x is not known", qualifier))
+	}
+	if bits := packed(o.group, o.variation); bits > 0 {
+		n := (count*uint64(bits) + 7) / 8
+		if prefix != 0 || n > uint64(len(b)) {
+			return fail(fmt.Errorf("%d points in %d octets", count, len(b)))
+		}
+		for i := range int(count) {
+			bit := i * bits
+			state := o
+			state.index, state.data = first+uint32(i), []byte{b[bit/8] >> (bit % 8) & (1<<bits - 1)}
+			take(&state)
+		}
+		return b[n:], nil
+	}
+	known := sizeOf(o.group, o.variation)
+	size := known
+	if size == 0 && prefix < 4 && count > 0 {
+		return fail(errors.New("this object is not known"))
+	}
+	for i := uint32(0); uint64(i) < count; i++ {
+		this := o
+		this.index = first + i
+		if prefix > 0 {
+			var n uint32
+			if n, b, err = littleEndian(b, 1<<((prefix-1)%3)); err != nil {
+				return fail(fmt.Errorf("cut after %d objects of %d", i, count))
+			}
+			if prefix < 4 {
+				this.index = n
+			} else {
+				size = int(n)
+			}
+		}
+		if len(b) < size {
+			return fail(fmt.Errorf("cut after %d objects of %d", i, count))
+		}
+		this.data, b = b[:size], b[size:]
+		if known > 0 && known == size {
+			take(&this)
+		}
+	}
+	return b, nil
+}
+
+// ParseObjects reads the points in the objects of a response. The error says
+// why the rest cannot be read: what came before it is returned.
+func ParseObjects(b []byte) ([]Measurement, error) {
 	var out []Measurement
-	var cto time.Time
-	headers, err := walkObjects(b, func(oh *ObjectHeader, idx uint32, obj []byte, packed int) {
-		if packed > 0 {
-			if pt, ok := PointTypeOf(oh.Group); ok {
-				out = append(out, Measurement{Type: pt, Index: idx, Value: float64(packed - 1), Flags: FlagOnline,
-					Group: oh.Group, Var: oh.Variation})
+	var common time.Time
+	err := objects(b, func(o *object) {
+		if o.group == 51 {
+			// The second variation says that the clock was never set: the
+			// times after it are worth nothing.
+			if common = time48(o.data); o.variation == 2 {
+				common = time.Time{}
 			}
 			return
 		}
-		if oh.Group == 51 { // common time of occurrence
-			cto = time48(obj)
-			return
-		}
-		if m, ok := decodeObject(oh.Group, oh.Variation, obj, cto); ok {
-			m.Index = idx
+		if m, ok := measure(o, common); ok {
 			out = append(out, m)
-		}
-	})
-	return out, headers, err
-}
-
-// Echo is a command object echoed back in a response: its index and status.
-type Echo struct {
-	Group, Variation byte
-	Index            uint32
-	Status           byte
-	Object           []byte
-}
-
-// ParseEchoes reads the CROBs (g12v1) and analog output blocks (g41) a
-// SELECT, OPERATE or DIRECT OPERATE response echoes.
-func ParseEchoes(b []byte) ([]Echo, error) {
-	var out []Echo
-	_, err := walkObjects(b, func(oh *ObjectHeader, idx uint32, obj []byte, packed int) {
-		if packed == 0 && (oh.Group == 12 || oh.Group == 41) && len(obj) > 0 {
-			out = append(out, Echo{Group: oh.Group, Variation: oh.Variation, Index: idx, Status: obj[len(obj)-1],
-				Object: append([]byte(nil), obj...)})
 		}
 	})
 	return out, err
 }
 
-// walkObjects calls fn for every object: obj is its octets, or, for a
-// packed variation, packed is its value plus one.
-//
-//nolint:gocyclo // the qualifiers of IEEE 1815 table 4-6, one case each
-func walkObjects(b []byte, fn func(oh *ObjectHeader, idx uint32, obj []byte, packed int)) ([]ObjectHeader, error) {
-	var headers []ObjectHeader
-	for len(b) > 0 {
-		if len(b) < 3 {
-			return headers, fmt.Errorf("object header of %d octets", len(b))
-		}
-		oh := ObjectHeader{Group: b[0], Variation: b[1], Qualifier: b[2]}
-		b = b[3:]
-		var indexes []uint32
-		prefix := 0
-		switch oh.Qualifier {
-		case Qual8Range, Qual16Range, Qual32Range:
-			w := map[byte]int{Qual8Range: 1, Qual16Range: 2, Qual32Range: 4}[oh.Qualifier]
-			if len(b) < 2*w {
-				return headers, fmt.Errorf("g%dv%d: short range", oh.Group, oh.Variation)
-			}
-			oh.Start, oh.Stop = readUint(b, w), readUint(b[w:], w)
-			b = b[2*w:]
-			if oh.Stop < oh.Start || oh.Stop-oh.Start > 65535 {
-				return headers, fmt.Errorf("g%dv%d: range %d-%d", oh.Group, oh.Variation, oh.Start, oh.Stop)
-			}
-			oh.Count = int(oh.Stop-oh.Start) + 1
-			for i := oh.Start; i <= oh.Stop; i++ {
-				indexes = append(indexes, i)
-			}
-		case QualAll:
-		case Qual8Count, Qual16Count, Qual32Count, Qual8Index8, Qual16Idx16, Qual32Idx32:
-			w := map[byte]int{Qual8Count: 1, Qual16Count: 2, Qual32Count: 4, Qual8Index8: 1, Qual16Idx16: 2, Qual32Idx32: 4}[oh.Qualifier]
-			if len(b) < w {
-				return headers, fmt.Errorf("g%dv%d: short count", oh.Group, oh.Variation)
-			}
-			oh.Count = int(readUint(b, w))
-			b = b[w:]
-			if oh.Qualifier == Qual8Index8 || oh.Qualifier == Qual16Idx16 || oh.Qualifier == Qual32Idx32 {
-				prefix = w
-			}
-		default:
-			return headers, fmt.Errorf("g%dv%d: qualifier 0x%02x", oh.Group, oh.Variation, oh.Qualifier)
-		}
-		headers = append(headers, oh)
-		if oh.Qualifier == QualAll {
-			continue
-		}
-		if bits := packedBits(oh.Group, oh.Variation); bits > 0 {
-			if prefix != 0 || indexes == nil {
-				return headers, fmt.Errorf("g%dv%d: packed objects need a range", oh.Group, oh.Variation)
-			}
-			n := (oh.Count*bits + 7) / 8
-			if len(b) < n {
-				return headers, fmt.Errorf("g%dv%d: %d octets for %d points", oh.Group, oh.Variation, len(b), oh.Count)
-			}
-			for i, idx := range indexes {
-				bit := i * bits
-				v := (b[bit/8] >> (bit % 8)) & byte(1<<bits-1)
-				fn(&oh, idx, nil, int(v)+1)
-			}
-			b = b[n:]
-			continue
-		}
-		size, ok := objectSize(oh.Group, oh.Variation)
-		if !ok {
-			return headers, fmt.Errorf("g%dv%d: not understood", oh.Group, oh.Variation)
-		}
-		for i := 0; i < oh.Count; i++ {
-			var idx uint32
-			if prefix > 0 {
-				if len(b) < prefix {
-					return headers, fmt.Errorf("g%dv%d: short index", oh.Group, oh.Variation)
-				}
-				idx = readUint(b, prefix)
-				b = b[prefix:]
-			} else if indexes != nil {
-				idx = indexes[i]
-			}
-			if len(b) < size {
-				return headers, fmt.Errorf("g%dv%d: object of %d octets, %d left", oh.Group, oh.Variation, size, len(b))
-			}
-			fn(&oh, idx, b[:size], 0)
-			b = b[size:]
-		}
+// measure reads an object that carries a point.
+func measure(o *object, common time.Time) (Measurement, bool) {
+	t := groups[o.group]
+	if t == 0 || o.index > math.MaxUint16 {
+		return Measurement{}, false
 	}
-	return headers, nil
-}
-
-func readUint(b []byte, w int) uint32 {
-	switch w {
-	case 1:
-		return uint32(b[0])
-	case 2:
-		return uint32(binary.LittleEndian.Uint16(b))
+	m := Measurement{Type: t, Index: uint16(o.index), Flags: FlagOnline, Event: o.group != byte(t), Group: o.group, Var: o.variation}
+	if t == OctetString {
+		m.Text = strings.ToValidUTF8(strings.TrimRight(string(o.data), "\x00"), "?")
+		return m, true
 	}
-	return binary.LittleEndian.Uint32(b)
-}
-
-// packedBits is the width of a packed variation's points.
-func packedBits(g, v byte) int {
-	switch {
-	case (g == 1 || g == 10) && v == 1:
-		return 1
-	case g == 3 && v == 1:
-		return 2
-	case g == 80 && v == 1:
-		return 1
+	if packed(o.group, o.variation) > 0 {
+		m.Value = float64(o.data[0])
+		return m, true
 	}
-	return 0
-}
-
-// objectSizes are the octets of one object of each group and variation
-// read (packed variations aside).
-var objectSizes = map[[2]byte]int{
-	{1, 2}: 1, {2, 1}: 1, {2, 2}: 7, {2, 3}: 3, {3, 2}: 1, {4, 1}: 1, {4, 2}: 7, {4, 3}: 3,
-	{10, 2}: 1, {11, 1}: 1, {11, 2}: 7, {12, 1}: 11,
-	{20, 1}: 5, {20, 2}: 3, {20, 5}: 4, {20, 6}: 2,
-	{21, 1}: 5, {21, 2}: 3, {21, 5}: 11, {21, 6}: 9, {21, 9}: 4, {21, 10}: 2,
-	{22, 1}: 5, {22, 2}: 3, {22, 5}: 11, {22, 6}: 9,
-	{23, 1}: 5, {23, 2}: 3, {23, 5}: 11, {23, 6}: 9,
-	{30, 1}: 5, {30, 2}: 3, {30, 3}: 4, {30, 4}: 2, {30, 5}: 5, {30, 6}: 9,
-	{32, 1}: 5, {32, 2}: 3, {32, 3}: 11, {32, 4}: 9, {32, 5}: 5, {32, 6}: 9, {32, 7}: 11, {32, 8}: 15,
-	{42, 1}: 5, {42, 2}: 3, {42, 3}: 11, {42, 4}: 9, {42, 5}: 5, {42, 6}: 9, {42, 7}: 11, {42, 8}: 15,
-	{40, 1}: 5, {40, 2}: 3, {40, 3}: 5, {40, 4}: 9,
-	{41, 1}: 5, {41, 2}: 3, {41, 3}: 5, {41, 4}: 9,
-	{50, 1}: 6, {50, 3}: 6, {51, 1}: 6, {51, 2}: 6, {52, 1}: 2, {52, 2}: 2,
-}
-
-// objectSize is the octets of one object of g/v.
-func objectSize(g, v byte) (int, bool) {
-	n, ok := objectSizes[[2]byte{g, v}]
-	return n, ok
-}
-
-// time48 reads a DNP3 absolute time: milliseconds since 1970-01-01 UTC in
-// six octets.
-func time48(b []byte) time.Time {
-	ms := uint64(b[0]) | uint64(b[1])<<8 | uint64(b[2])<<16 | uint64(b[3])<<24 | uint64(b[4])<<32 | uint64(b[5])<<40
-	return time.UnixMilli(int64(ms)).UTC()
-}
-
-// putTime48 writes t as a DNP3 absolute time.
-func putTime48(t time.Time) []byte {
-	ms := uint64(t.UnixMilli())
-	return []byte{byte(ms), byte(ms >> 8), byte(ms >> 16), byte(ms >> 24), byte(ms >> 32), byte(ms >> 40)}
-}
-
-func i32(b []byte) float64 { return float64(int32(binary.LittleEndian.Uint32(b))) }
-func i16(b []byte) float64 { return float64(int16(binary.LittleEndian.Uint16(b))) }
-func u32(b []byte) float64 { return float64(binary.LittleEndian.Uint32(b)) }
-func u16(b []byte) float64 { return float64(binary.LittleEndian.Uint16(b)) }
-func f32(b []byte) float64 { return float64(math.Float32frombits(binary.LittleEndian.Uint32(b))) }
-func f64(b []byte) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(b)) }
-
-// decodeObject reads one object of a measurement group.
-//
-//nolint:gocyclo // the object layouts of IEEE 1815 Annex A, one case each
-func decodeObject(g, v byte, o []byte, cto time.Time) (Measurement, bool) {
-	pt, ok := PointTypeOf(g)
+	l, ok := layouts[[2]byte{o.group, o.variation}]
 	if !ok {
-		return Measurement{}, false
+		return m, false
 	}
-	m := Measurement{Type: pt, Group: g, Var: v, Event: g == 2 || g == 4 || g == 11 || g == 22 || g == 23 || g == 32 || g == 42}
-	flags := func() { m.Flags, m.HasFlag = o[0], true }
-	rel := func(b []byte) {
-		if !cto.IsZero() {
-			m.Time = cto.Add(time.Duration(binary.LittleEndian.Uint16(b)) * time.Millisecond)
-		}
+	if l.flags > 0 {
+		m.Flags = o.data[0]
 	}
-	switch g {
-	case 1, 2, 10, 11:
-		flags()
-		m.Value = float64(o[0] >> 7)
-		switch {
-		case (g == 2 || g == 11) && v == 2:
-			m.Time = time48(o[1:])
-		case g == 2 && v == 3:
-			rel(o[1:])
-		}
-	case 3, 4:
-		flags()
-		m.Value = float64(o[0] >> 6)
-		switch {
-		case g == 4 && v == 2:
-			m.Time = time48(o[1:])
-		case g == 4 && v == 3:
-			rel(o[1:])
-		}
-	case 20, 21, 22, 23:
-		if g == 20 && (v == 5 || v == 6) { // static counters without flags
-			m.Flags = FlagOnline
-			if v == 5 {
-				m.Value = u32(o)
-			} else {
-				m.Value = u16(o)
-			}
-			break
-		}
-		switch v {
-		case 1, 5:
-			flags()
-			m.Value = u32(o[1:])
-			if v == 5 {
-				m.Time = time48(o[5:])
-			}
-		case 2, 6:
-			flags()
-			m.Value = u16(o[1:])
-			if v == 6 {
-				m.Time = time48(o[3:])
-			}
-		case 9:
-			m.Value, m.Flags = u32(o), FlagOnline
-		case 10:
-			m.Value, m.Flags = u16(o), FlagOnline
-		}
-	case 30:
-		switch v {
-		case 1:
-			flags()
-			m.Value = i32(o[1:])
-		case 2:
-			flags()
-			m.Value = i16(o[1:])
-		case 3:
-			m.Value, m.Flags = i32(o), FlagOnline
-		case 4:
-			m.Value, m.Flags = i16(o), FlagOnline
-		case 5:
-			flags()
-			m.Value = f32(o[1:])
-		case 6:
-			flags()
-			m.Value = f64(o[1:])
-		}
-	case 32, 42:
-		flags()
-		switch v {
-		case 1, 3:
-			m.Value = i32(o[1:])
-			if v == 3 {
-				m.Time = time48(o[5:])
-			}
-		case 2, 4:
-			m.Value = i16(o[1:])
-			if v == 4 {
-				m.Time = time48(o[3:])
-			}
-		case 5, 7:
-			m.Value = f32(o[1:])
-			if v == 7 {
-				m.Time = time48(o[5:])
-			}
-		case 6, 8:
-			m.Value = f64(o[1:])
-			if v == 8 {
-				m.Time = time48(o[9:])
-			}
-		}
-	case 40:
-		flags()
-		switch v {
-		case 1:
-			m.Value = i32(o[1:])
-		case 2:
-			m.Value = i16(o[1:])
-		case 3:
-			m.Value = f32(o[1:])
-		case 4:
-			m.Value = f64(o[1:])
-		}
+	data := o.data[l.flags:]
+	switch {
+	case l.value.read != nil:
+		m.Value, m.short = l.value.read(data), l.value.short
+	case t == DoubleBitInput:
+		m.Value = float64(m.Flags >> 6)
+		m.Flags &= 0x3f
 	default:
-		return Measurement{}, false
+		m.Value = float64(m.Flags >> 7)
+		m.Flags &= 0x7f
+	}
+	switch data = data[l.value.size:]; {
+	case l.time == 6:
+		m.Time = time48(data)
+	case l.time == 2 && !common.IsZero():
+		m.Time = common.Add(time.Duration(binary.LittleEndian.Uint16(data)) * time.Millisecond)
 	}
 	return m, true
+}
+
+// time48 reads a DNP3 time: the milliseconds since 1970, in UTC. Its six octets
+// go beyond the year 9999, where a time has no JSON: that is no time at all.
+func time48(b []byte) time.Time {
+	t := time.UnixMilli(int64(binary.LittleEndian.Uint32(b)) | int64(binary.LittleEndian.Uint16(b[4:]))<<32).UTC()
+	if t.Year() >= 9999 { // in another zone the last day of that year is of the next
+		return time.Time{}
+	}
+	return t
+}
+
+func putTime48(t time.Time) []byte {
+	return binary.LittleEndian.AppendUint64(nil, uint64(t.UnixMilli()))[:6]
 }
 
 // ---------------------------------------------------------------------------
 // Requests
 // ---------------------------------------------------------------------------
 
-// Request builds a request fragment.
-type Request struct {
-	Function byte
-	Seq      byte
-	UNS      bool // a confirmation of an unsolicited response
-	body     []byte
+// Item is something to read: a group, all of it or one index.
+type Item struct {
+	group, variation byte
+	one              bool
+	index            uint16
 }
 
-// Bytes is the fragment.
-func (r *Request) Bytes() []byte {
-	ac := byte(AppFIR|AppFIN) | r.Seq&0x0f
-	if r.UNS {
-		ac |= AppUNS
-	}
-	return append([]byte{ac, r.Function}, r.body...)
-}
-
-// AllObjects adds g/v with qualifier 0x06.
-func (r *Request) AllObjects(g, v byte) *Request {
-	r.body = append(r.body, g, v, QualAll)
-	return r
-}
-
-// Range8 adds g/v start-stop (one-octet range) followed by data.
-func (r *Request) Range8(g, v, start, stop byte, data []byte) *Request {
-	r.body = append(r.body, g, v, Qual8Range, start, stop)
-	r.body = append(r.body, data...)
-	return r
-}
-
-// Count8 adds g/v with a one-octet count of 1 and one object.
-func (r *Request) Count8(g, v byte, obj []byte) *Request {
-	r.body = append(r.body, g, v, Qual8Count, 1)
-	r.body = append(r.body, obj...)
-	return r
-}
-
-// Indexed16 adds one object prefixed by a two-octet index (qualifier 0x28).
-func (r *Request) Indexed16(g, v byte, index uint16, obj []byte) *Request {
-	r.body = append(r.body, g, v, Qual16Idx16, 1, 0, byte(index), byte(index>>8))
-	r.body = append(r.body, obj...)
-	return r
-}
-
-// CROB control codes (table 11-37): the operation type in bits 0-3, the
-// trip-close code in bits 6-7.
-const (
-	OpPulseOn  = 0x01
-	OpPulseOff = 0x02
-	OpLatchOn  = 0x03
-	OpLatchOff = 0x04
-	TccClose   = 0x40
-	TccTrip    = 0x80
+// Events are the events of the three classes; Integrity is them and then the
+// present values, that so are never older than an event read before them.
+var (
+	Events    = []Item{{group: 60, variation: 2}, {group: 60, variation: 3}, {group: 60, variation: 4}}
+	Integrity = []Item{Events[0], Events[1], Events[2], {group: 60, variation: 1}}
 )
 
-// CROB is a Control Relay Output Block (g12v1).
-type CROB struct {
-	Code   byte
-	Count  byte
-	OnMs   uint32
-	OffMs  uint32
-	Status byte
+// All are the present values of all the points of a type.
+func All(t PointType) Item { return Item{group: byte(t)} }
+
+// One is the present value of one point.
+func One(t PointType, index uint16) Item { return Item{group: byte(t), one: true, index: index} }
+
+func headers(items []Item) []byte {
+	var b []byte
+	for _, i := range items {
+		if !i.one {
+			b = append(b, i.group, i.variation, qualAll)
+			continue
+		}
+		b = append(b, i.group, i.variation, qual16Range)
+		b = binary.LittleEndian.AppendUint16(b, i.index)
+		b = binary.LittleEndian.AppendUint16(b, i.index)
+	}
+	return b
 }
 
-// Bytes encodes the CROB.
-func (c *CROB) Bytes() []byte {
-	b := []byte{c.Code, c.Count}
-	b = binary.LittleEndian.AppendUint32(b, c.OnMs)
-	b = binary.LittleEndian.AppendUint32(b, c.OffMs)
-	return append(b, c.Status)
+// timeObject is a g50 object: a time to write.
+func timeObject(variation byte, t time.Time) []byte {
+	return append([]byte{50, variation, qual8Count, 1}, putTime48(t)...)
 }
 
-// AnalogCommand encodes an analog output block (g41) of variation v:
-// 1 int32, 2 int16, 3 float32, 4 float64, followed by the status.
-func AnalogCommand(v byte, value float64) ([]byte, error) {
-	switch v {
+// restartOff clears the DEVICE_RESTART indication (g80v1, index 7).
+var restartOff = []byte{80, 1, qual8Range, 7, 7, 0}
+
+// Command is what a write sends to an output: a control relay output block
+// (g12v1) or an analog output block (g41), its status last.
+type Command struct {
+	Group, Variation byte
+	Index            uint16
+	Object           []byte
+}
+
+func (c *Command) header() []byte {
+	b := binary.LittleEndian.AppendUint16([]byte{c.Group, c.Variation, qual16Index, 1, 0}, c.Index)
+	return append(b, c.Object...)
+}
+
+// Control codes of a relay output block: the operation, and for a breaker which
+// of its two coils.
+const (
+	pulseOn  = 0x01
+	pulseOff = 0x02
+	latchOn  = 0x03
+	latchOff = 0x04
+	tccClose = 0x40
+	tccTrip  = 0x80
+)
+
+// relayCodes are the control codes of each option, for off and for on.
+var relayCodes = map[string][2]byte{
+	"latch": {latchOff, latchOn}, "pulse": {pulseOff, pulseOn}, "trip_close": {pulseOn | tccTrip, pulseOn | tccClose},
+}
+
+// relayBlock is a control relay output block: code, count, on and off times in
+// milliseconds, status.
+func relayBlock(option string, on bool, pulseMs uint32) []byte {
+	code := relayCodes[option][0]
+	if on {
+		code = relayCodes[option][1]
+	}
+	if option == "latch" {
+		pulseMs = 0
+	}
+	b := binary.LittleEndian.AppendUint32([]byte{code, 1}, pulseMs)
+	return append(b, 0, 0, 0, 0, 0)
+}
+
+// analogBlock is an analog output block of a variation: 1 a 32-bit integer, 2 a
+// 16-bit one, 3 a short float, 4 a double.
+func analogBlock(variation byte, v float64) ([]byte, error) {
+	var b []byte
+	switch variation {
 	case 1:
-		if value != math.Trunc(value) || value < math.MinInt32 || value > math.MaxInt32 {
-			return nil, fmt.Errorf("%v does not fit a 32-bit integer output", value)
+		n := math.Round(v)
+		if n != v || n < math.MinInt32 || n > math.MaxInt32 {
+			return nil, fmt.Errorf("%v is not a whole number from -2147483648 to 2147483647, that the output is sent (the option float or double sends any other)", v)
 		}
-		return append(binary.LittleEndian.AppendUint32(nil, uint32(int32(value))), 0), nil
+		b = binary.LittleEndian.AppendUint32(nil, uint32(int32(n)))
 	case 2:
-		if value != math.Trunc(value) || value < math.MinInt16 || value > math.MaxInt16 {
-			return nil, fmt.Errorf("%v does not fit a 16-bit integer output", value)
+		n := math.Round(v)
+		if n != v || n < math.MinInt16 || n > math.MaxInt16 {
+			return nil, fmt.Errorf("%v is not a whole number from -32768 to 32767, that the option int16 sends", v)
 		}
-		return append(binary.LittleEndian.AppendUint16(nil, uint16(int16(value))), 0), nil
+		b = binary.LittleEndian.AppendUint16(nil, uint16(int16(n)))
 	case 3:
-		if math.Abs(value) > math.MaxFloat32 || math.IsNaN(value) {
-			return nil, fmt.Errorf("%v does not fit a single-precision output", value)
+		if math.Abs(v) > math.MaxFloat32 {
+			return nil, fmt.Errorf("%v does not fit a short float: the option double sends it", v)
 		}
-		return append(binary.LittleEndian.AppendUint32(nil, math.Float32bits(float32(value))), 0), nil
-	case 4:
-		return append(binary.LittleEndian.AppendUint64(nil, math.Float64bits(value)), 0), nil
+		b = binary.LittleEndian.AppendUint32(nil, math.Float32bits(float32(v)))
+	default:
+		b = binary.LittleEndian.AppendUint64(nil, math.Float64bits(v))
 	}
-	return nil, fmt.Errorf("g41v%d is not an analog output block", v)
+	return append(b, 0), nil
 }
 
-// CommandStatus names a control status code (table 11-36).
-func CommandStatus(code byte) string {
-	names := []string{"SUCCESS", "TIMEOUT", "NO_SELECT", "FORMAT_ERROR", "NOT_SUPPORTED", "ALREADY_ACTIVE",
-		"HARDWARE_ERROR", "LOCAL", "TOO_MANY_OPS", "NOT_AUTHORIZED", "AUTOMATION_INHIBIT", "PROCESSING_LIMITED",
-		"OUT_OF_RANGE", "DOWNSTREAM_LOCAL", "ALREADY_COMPLETE", "BLOCKED", "CANCELLED", "BLOCKED_OTHER_MASTER", //nolint:misspell // the standard's name
-		"DOWNSTREAM_FAIL"}
-	c := code & 0x7f
-	if int(c) < len(names) {
-		return names[c]
-	}
-	return fmt.Sprintf("status %d", c)
+// StatusError is the outstation that does not carry a command out.
+type StatusError byte
+
+// statuses are the control status codes (table 11-36).
+var statuses = map[StatusError][2]string{
+	1:   {"TIMEOUT", "the operate came too late after the select"},
+	2:   {"NO_SELECT", "it wants a select before the operate"},
+	3:   {"FORMAT_ERROR", "the request is not made as it wants"},
+	4:   {"NOT_SUPPORTED", "this output does not take this operation"},
+	5:   {"ALREADY_ACTIVE", "the output is already doing something, or its queue is full"},
+	6:   {"HARDWARE_ERROR", "the hardware of the output has a fault"},
+	7:   {"LOCAL", "its selector is on local"},
+	8:   {"TOO_MANY_OPS", "too many operations in one request"},
+	9:   {"NOT_AUTHORIZED", "it does not take commands from this master"},
+	10:  {"AUTOMATION_INHIBIT", "its own automation holds the output"},
+	11:  {"PROCESSING_LIMITED", "it has too much to do"},
+	12:  {"OUT_OF_RANGE", "the value is outside what the output takes"},
+	13:  {"DOWNSTREAM_LOCAL", "a device behind it is on local"},
+	14:  {"ALREADY_COMPLETE", "the output is already as it was asked to be"},
+	15:  {"BLOCKED", "an interlock holds the output"},
+	16:  {"CANCELLED", "the operation was cancelled"}, //nolint:misspell // the standard's name
+	17:  {"BLOCKED_OTHER_MASTER", "another master holds the output"},
+	18:  {"DOWNSTREAM_FAIL", "a device behind it does not answer"},
+	126: {"NON_PARTICIPATING", "the output does not take part in commands"},
+	127: {"UNDEFINED", "it does not say why"},
 }
 
-// IINString spells out the IIN bits that matter.
-func IINString(iin uint16) string {
-	var s []string
-	for _, b := range []struct {
-		bit  uint16
-		name string
-	}{{IINDeviceRestart, "DEVICE_RESTART"}, {IINNeedTime, "NEED_TIME"}, {IINDeviceTrouble, "DEVICE_TROUBLE"},
-		{IINLocalControl, "LOCAL_CONTROL"}, {IINEventOverflow, "EVENT_BUFFER_OVERFLOW"}, {IINNoFuncSupport, "NO_FUNC_CODE_SUPPORT"},
-		{IINObjectUnknown, "OBJECT_UNKNOWN"}, {IINParameterError, "PARAMETER_ERROR"}, {IINAlreadyExec, "ALREADY_EXECUTING"},
-		{IINConfigCorrupt, "CONFIG_CORRUPT"}} {
-		if iin&b.bit != 0 {
-			s = append(s, b.name)
-		}
+func (e StatusError) Error() string {
+	s, ok := statuses[e]
+	if !ok {
+		return fmt.Sprintf("the outstation refuses the command with status %d", byte(e))
 	}
-	if len(s) == 0 {
-		return "-"
-	}
-	out := s[0]
-	for _, x := range s[1:] {
-		out += "," + x
-	}
-	return out
+	return fmt.Sprintf("the outstation refuses the command: %s (%s)", s[1], s[0])
 }

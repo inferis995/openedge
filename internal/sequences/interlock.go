@@ -53,6 +53,8 @@ type Effects struct {
 	// the trip's alarm to clear.
 	Cleared    bool
 	ClearAlarm int
+	// WriteAlarm is the alarm of a safe value not written, to clear with it.
+	WriteAlarm int
 	// BypassEnded: the bypass expired; BypassAlarm is its alarm to clear.
 	BypassEnded bool
 	BypassAlarm int
@@ -144,7 +146,7 @@ func (in *Interlock) Advance(st *InterlockState, perms, trips []CondResult, now 
 		}
 	case StatusTripped:
 		if !st.Latched && !anyTripActive(st) {
-			fx.Cleared, fx.ClearAlarm = true, st.TripAlarmID
+			fx.Cleared, fx.ClearAlarm, fx.WriteAlarm = true, st.TripAlarmID, st.WriteAlarmID
 			in.clear(st)
 			return fx
 		}
@@ -162,16 +164,24 @@ func (in *Interlock) Advance(st *InterlockState, perms, trips []CondResult, now 
 
 func (in *Interlock) clear(st *InterlockState) {
 	st.Status, st.TrippedAt, st.TrippedBy, st.Latched = StatusHealthy, nil, "", false
-	st.SafeWritten, st.WriteAttempts, st.LastWriteAt, st.LastWriteError, st.TripAlarmID = false, 0, nil, "", 0
+	st.SafeWritten, st.WriteAttempts, st.LastWriteAt, st.LastWriteError = false, 0, nil, ""
+	st.TripAlarmID, st.WriteAlarmID = 0, 0
 }
 
-// RecordWrite keeps the result of a write of the safe value.
-func (st *InterlockState) RecordWrite(err error) {
+// RecordWrite keeps the result of a write of the safe value: written means
+// that the device confirmed it. raise asks for an alarm, the first time that
+// the device does not take it; clear is that alarm, once it does.
+func (st *InterlockState) RecordWrite(err error) (raise bool, clear int) {
+	if st.Status != StatusTripped {
+		return false, 0 // cleared while the write was on its way
+	}
 	if err != nil {
 		st.SafeWritten, st.LastWriteError = false, err.Error()
-		return
+		return st.WriteAlarmID == 0, 0
 	}
-	st.SafeWritten, st.LastWriteError = true, ""
+	clear = st.WriteAlarmID
+	st.SafeWritten, st.LastWriteError, st.WriteAlarmID = true, "", 0
+	return false, clear
 }
 
 // Reset clears a tripped interlock, if no trip holds any more.
@@ -182,7 +192,7 @@ func (in *Interlock) Reset(st *InterlockState) (Effects, error) {
 	if anyTripActive(st) {
 		return Effects{}, ErrTripActive
 	}
-	fx := Effects{Cleared: true, ClearAlarm: st.TripAlarmID}
+	fx := Effects{Cleared: true, ClearAlarm: st.TripAlarmID, WriteAlarm: st.WriteAlarmID}
 	in.clear(st)
 	return fx, nil
 }

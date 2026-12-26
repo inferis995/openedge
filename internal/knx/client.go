@@ -4,516 +4,472 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net"
+	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
+)
+
+// The times of the specification (KNXnet/IP Core and Tunnelling). Variables
+// for the tests.
+var (
+	connectTimeout = 10 * time.Second
+	// heartbeatEvery is half of what the specification asks for, as ETS 6
+	// does: an interface that is gone is noticed in half the time.
+	heartbeatEvery = 30 * time.Second
+	stateTimeout   = 10 * time.Second
+	ackTimeout     = time.Second
+	// confirmTimeout is how long the interface can take to put a telegram on
+	// the bus.
+	confirmTimeout = 3 * time.Second
 )
 
 // Config is how to reach the bus.
 type Config struct {
-	// Mode is "tunnel" (a KNX IP interface, one connection) or "routing"
-	// (a KNX IP router, the multicast group).
-	Mode string
-	// Gateway is the interface's address, "192.168.1.10:3671" (tunnel).
-	Gateway string
-	// LocalAddr is the local address to send from, "" for any.
-	LocalAddr string
-	// RouteBack asks the interface to answer where the request came from
-	// (0.0.0.0:0 in the HPAI): for a driver behind NAT.
+	// Routing is the multicast group of the KNX IP routers; false: a tunnel to
+	// the interface at Address.
+	Routing bool
+	Address string // "192.168.1.10:3671"
+	// Local is the address of this machine to speak from, nil for any.
+	Local net.IP
+	// RouteBack asks the interface to answer where the request came from:
+	// there is a translation of addresses (NAT) in between.
 	RouteBack bool
-	// Multicast is the routing group, default 224.0.23.12:3671; Individual
-	// the address this client sends from when routing.
+	// Multicast is the routing group, and Individual the address this client
+	// has on the bus when routing. In a tunnel the interface gives it one.
 	Multicast  string
 	Individual IndividualAddress
-	// Timeout of a request (connect, acknowledgement, confirmation).
-	Timeout time.Duration
-	// MinGap is the least time between two telegrams sent: a twisted pair
-	// bus carries a few tens a second.
-	MinGap time.Duration
+	// Telegrams is how many a second the client may cause.
+	Telegrams float64
 }
 
-// ErrNotConnected is returned by Send while there is no connection.
-var ErrNotConnected = errors.New("knx: not connected to the bus")
-
-// Client is a connection to the bus that keeps itself up: Run connects,
-// and connects again whenever the interface or the network drops it.
-// Telegrams seen on the bus go to OnTelegram; connection changes to
-// OnState.
+// Client is one connection to the bus. When it is lost it is over: Done says
+// when, Err why, and another Dial makes a new one.
 type Client struct {
-	cfg        Config
-	OnTelegram func(Telegram)
-	OnState    func(up bool, err error)
+	cfg  Config
+	hear func(*Telegram)
 
-	mu      sync.Mutex
 	conn    *net.UDPConn
-	remote  *net.UDPAddr
-	local   *net.UDPAddr
-	channel byte
-	sendSeq byte
-	recvSeq byte
-	up      bool
-	addr    IndividualAddress // the tunnel's individual address
+	sender  *net.UDPConn // routing: the socket that sends
+	local   *net.UDPAddr // what the interface is told to answer to; nil: where the request came from
+	control netip.AddrPort
 
-	sendMu   sync.Mutex // one telegram in flight
-	lastSend time.Time
-	acks     chan ackEvent
-	cons     chan cemiFrame
-	ctrl     chan ctrlEvent
+	// Written by read when the tunnel opens, before opened says so.
+	tunnel  connection
+	receive byte // the sequence number of the next telegram received
+
+	opened        chan error
+	states        chan byte
+	acks          chan ack
+	confirmations chan cemiFrame
+
+	sending sync.Mutex // one telegram on its way
+	send    byte       // the sequence number of the next telegram sent
+	free    time.Time  // when the next telegram may go
+	busy    atomic.Int64
+
+	once    sync.Once
+	done    chan struct{}
+	err     error
+	running sync.WaitGroup
 }
 
-type ackEvent struct{ seq, status byte }
+type ack struct{ seq, status byte }
 
-type ctrlEvent struct {
-	service uint16
-	body    []byte
-}
-
-// NewClient prepares a client; Run starts it.
-func NewClient(cfg *Config) *Client {
-	c := &Client{cfg: *cfg}
-	if c.cfg.Timeout <= 0 {
-		c.cfg.Timeout = 2 * time.Second
-	}
-	if c.cfg.MinGap <= 0 {
-		c.cfg.MinGap = 50 * time.Millisecond
-	}
-	if c.cfg.Multicast == "" {
-		c.cfg.Multicast = "224.0.23.12:3671"
-	}
-	if c.cfg.Mode == "" {
-		c.cfg.Mode = "tunnel"
-	}
-	return c
-}
-
-// Connected reports whether the client is on the bus now.
-func (c *Client) Connected() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.up
-}
-
-// Address is the individual address the client sends from.
-func (c *Client) Address() IndividualAddress {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.addr
-}
-
-// Run connects and stays connected until ctx ends.
-func (c *Client) Run(ctx context.Context) {
-	failures := 0
-	for ctx.Err() == nil {
-		var err error
-		if c.cfg.Mode == "routing" {
-			err = c.runRouting(ctx)
-		} else {
-			err = c.runTunnel(ctx)
+// Dial connects to the bus. The group telegrams that the others on the bus
+// send go to hear, one at a time and in their order.
+func Dial(ctx context.Context, cfg *Config, hear func(*Telegram)) (*Client, error) {
+	c := &Client{cfg: *cfg, hear: hear, opened: make(chan error, 1), states: make(chan byte, 1), acks: make(chan ack, 8),
+		confirmations: make(chan cemiFrame, 8), done: make(chan struct{})}
+	if c.cfg.Routing {
+		if err := c.join(); err != nil {
+			return nil, err
 		}
-		c.setUp(false, err)
-		if ctx.Err() != nil {
-			return
-		}
-		failures++
-		wait := time.Duration(failures) * 2 * time.Second
-		if wait > 30*time.Second {
-			wait = 30 * time.Second
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
+		c.running.Go(c.read)
+		return c, nil
 	}
+	if err := c.open(ctx); err != nil {
+		return nil, err
+	}
+	c.running.Go(c.read)
+	c.write(connectRequest(c.local))
+	var err error
+	open := false
+	select {
+	case err = <-c.opened:
+		open = err == nil
+	case <-c.done:
+		err = c.err
+	case <-ctx.Done():
+		err = ctx.Err()
+	case <-time.After(connectTimeout):
+		err = fmt.Errorf("the KNX IP interface at %s does not answer", c.cfg.Address)
+	}
+	if open {
+		stop := context.AfterFunc(ctx, func() { c.finish(ctx.Err(), true) })
+		defer stop()
+		// An interface gives tunnels also when the bus is not connected to it:
+		// this answer says so.
+		err = c.alive()
+	}
+	if err != nil {
+		c.finish(err, open)
+		c.running.Wait()
+		return nil, c.err
+	}
+	c.running.Go(c.heartbeat)
+	return c, nil
 }
 
-func (c *Client) setUp(up bool, err error) {
-	c.mu.Lock()
-	changed := c.up != up
-	c.up = up
-	if !up {
-		c.conn = nil
+// open makes the socket of a tunnel. It is not connected to the interface's
+// address: an interface may send the telegrams from another one than the
+// answers.
+func (c *Client) open(ctx context.Context) error {
+	d := net.Dialer{}
+	if c.cfg.Local != nil {
+		d.LocalAddr = &net.UDPAddr{IP: c.cfg.Local}
 	}
-	c.mu.Unlock()
-	if changed && c.OnState != nil {
-		c.OnState(up, err)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Tunnelling
-// ---------------------------------------------------------------------------
-
-func (c *Client) runTunnel(ctx context.Context) error {
-	remote, err := net.ResolveUDPAddr("udp4", withPort(c.cfg.Gateway))
+	// It sends nothing: it finds the interface's address and ours towards it.
+	probe, err := d.DialContext(ctx, "udp4", c.cfg.Address)
 	if err != nil {
 		return err
 	}
-	var laddr *net.UDPAddr
-	if c.cfg.LocalAddr != "" {
-		if laddr, err = net.ResolveUDPAddr("udp4", withPort0(c.cfg.LocalAddr)); err != nil {
-			return err
-		}
-	}
-	conn, err := net.DialUDP("udp4", laddr, remote)
+	_ = probe.Close()
+	c.control = probe.RemoteAddr().(*net.UDPAddr).AddrPort()
+	c.conn, err = net.ListenUDP("udp4", &net.UDPAddr{IP: probe.LocalAddr().(*net.UDPAddr).IP})
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
-	local := conn.LocalAddr().(*net.UDPAddr)
-	if c.cfg.RouteBack {
-		local = nil
-	}
-	c.mu.Lock()
-	c.conn, c.remote, c.local = conn, remote, local
-	c.acks = make(chan ackEvent, 4)
-	c.cons = make(chan cemiFrame, 4)
-	c.ctrl = make(chan ctrlEvent, 4)
-	acks, cons, ctrl := c.acks, c.cons, c.ctrl
-	c.mu.Unlock()
-
-	readErr := make(chan error, 1)
-	go func() { readErr <- c.readLoop(conn, acks, cons, ctrl) }()
-
-	if err := c.connect(conn, local, ctrl); err != nil {
-		return err
-	}
-	c.setUp(true, nil)
-	defer func() {
-		// Leave politely: the interface frees the tunnel at once.
-		c.mu.Lock()
-		ch := c.channel
-		c.mu.Unlock()
-		_, _ = conn.Write(channelRequest(svcDisconnectRequest, ch, local))
-	}()
-
-	heartbeat := time.NewTicker(60 * time.Second)
-	defer heartbeat.Stop()
-	misses := 0
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case err := <-readErr:
-			return err
-		case ev := <-ctrl:
-			if ev.service == svcDisconnectRequest {
-				c.mu.Lock()
-				ch := c.channel
-				c.mu.Unlock()
-				_, _ = conn.Write(knxipFrame(svcDisconnectResponse, []byte{ch, 0}))
-				return errors.New("knx: the interface closed the tunnel")
-			}
-		case <-heartbeat.C:
-			if err := c.heartbeat(conn, local, ctrl); err != nil {
-				misses++
-				if misses >= 3 {
-					return fmt.Errorf("knx: the interface stopped answering: %w", err)
-				}
-				continue
-			}
-			misses = 0
-		}
-	}
-}
-
-func (c *Client) connect(conn *net.UDPConn, local *net.UDPAddr, ctrl chan ctrlEvent) error {
-	if _, err := conn.Write(connectRequest(local)); err != nil {
-		return err
-	}
-	ev, err := waitCtrl(ctrl, svcConnectResponse, c.cfg.Timeout*2)
-	if err != nil {
-		return fmt.Errorf("knx: no answer from the interface at %s: %w", c.cfg.Gateway, err)
-	}
-	ch, status, addr, err := parseConnectResponse(ev.body)
-	if err != nil {
-		return err
-	}
-	if status != 0 {
-		return fmt.Errorf("knx: connection refused: %s", connectStatus(status))
-	}
-	c.mu.Lock()
-	c.channel, c.addr, c.sendSeq, c.recvSeq = ch, addr, 0, 0
-	c.mu.Unlock()
-	return nil
-}
-
-func (c *Client) heartbeat(conn *net.UDPConn, local *net.UDPAddr, ctrl chan ctrlEvent) error {
-	c.mu.Lock()
-	ch := c.channel
-	c.mu.Unlock()
-	if _, err := conn.Write(channelRequest(svcConnectionStateRequest, ch, local)); err != nil {
-		return err
-	}
-	ev, err := waitCtrl(ctrl, svcConnectionStateResp, 10*time.Second)
-	if err != nil {
-		return err
-	}
-	if len(ev.body) < 2 || ev.body[1] != 0 {
-		return fmt.Errorf("knx: connection state: %s", connectStatus(ev.body[1]))
+	if !c.cfg.RouteBack {
+		c.local = c.conn.LocalAddr().(*net.UDPAddr)
 	}
 	return nil
 }
 
-// waitCtrl waits for a control answer, dropping others.
-func waitCtrl(ctrl chan ctrlEvent, service uint16, timeout time.Duration) (ctrlEvent, error) {
-	deadline := time.After(timeout)
-	for {
-		select {
-		case ev := <-ctrl:
-			if ev.service == service {
-				return ev, nil
-			}
-		case <-deadline:
-			return ctrlEvent{}, errors.New("timeout")
-		}
-	}
-}
-
-// readLoop takes every datagram from the interface.
-func (c *Client) readLoop(conn *net.UDPConn, acks chan ackEvent, cons chan cemiFrame, ctrl chan ctrlEvent) error {
-	buf := make([]byte, 1024)
-	for {
-		n, err := conn.Read(buf)
-		if err != nil {
-			return err
-		}
-		svc, body, err := parseKNXIP(append([]byte(nil), buf[:n]...))
-		if err != nil {
-			continue
-		}
-		switch svc {
-		case svcTunnellingRequest:
-			c.onTunnellingRequest(conn, body, cons)
-		case svcTunnellingAck:
-			if _, seq, st, _, err := parseTunnelHeader(body); err == nil {
-				select {
-				case acks <- ackEvent{seq: seq, status: st}:
-				default:
-				}
-			}
-		case svcConnectResponse, svcConnectionStateResp, svcDisconnectRequest, svcDisconnectResponse:
-			select {
-			case ctrl <- ctrlEvent{service: svc, body: body}:
-			default:
-			}
-		}
-	}
-}
-
-func (c *Client) onTunnellingRequest(conn *net.UDPConn, body []byte, cons chan cemiFrame) {
-	ch, seq, _, cemi, err := parseTunnelHeader(body)
-	if err != nil {
-		return
-	}
-	c.mu.Lock()
-	if ch != c.channel {
-		c.mu.Unlock()
-		return
-	}
-	expected := c.recvSeq
-	switch seq {
-	case expected:
-		c.recvSeq++
-	case expected - 1:
-		// A repeat of the last one (our ack was lost): ack it again, once.
-		c.mu.Unlock()
-		_, _ = conn.Write(tunnellingAck(ch, seq, 0))
-		return
-	default:
-		c.mu.Unlock()
-		return // out of sequence: no ack, the interface repeats it
-	}
-	c.mu.Unlock()
-	_, _ = conn.Write(tunnellingAck(ch, seq, 0))
-	f, ok, err := decodeCEMI(cemi)
-	if err != nil {
-		return
-	}
-	if f.Code == cemiLDataCon {
-		select {
-		case cons <- f:
-		default:
-		}
-		return
-	}
-	if ok && f.Code == cemiLDataInd && c.OnTelegram != nil {
-		c.OnTelegram(f.Telegram)
-	}
-}
-
-// Send puts a group telegram on the bus and waits until the interface
-// confirms the bus took it.
-func (c *Client) Send(ctx context.Context, t Telegram) error {
-	c.sendMu.Lock()
-	defer c.sendMu.Unlock()
-	if gap := c.cfg.MinGap - time.Since(c.lastSend); gap > 0 {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(gap):
-		}
-	}
-	defer func() { c.lastSend = time.Now() }()
-	c.mu.Lock()
-	conn, up, mode := c.conn, c.up, c.cfg.Mode
-	c.mu.Unlock()
-	if conn == nil || !up {
-		return ErrNotConnected
-	}
-	if mode == "routing" {
-		return c.sendRouting(conn, &t)
-	}
-	return c.sendTunnel(ctx, conn, &t)
-}
-
-func (c *Client) sendTunnel(ctx context.Context, conn *net.UDPConn, t *Telegram) error {
-	c.mu.Lock()
-	ch, seq := c.channel, c.sendSeq
-	t.Src = 0 // the interface puts its own
-	cons, acks := c.cons, c.acks
-	c.mu.Unlock()
-	frame := tunnellingRequest(ch, seq, encodeCEMI(cemiLDataReq, t))
-	// Stale confirmations of an earlier telegram are of no use.
-	for len(cons) > 0 {
-		<-cons
-	}
-	acked := false
-	for attempt := 0; attempt < 2 && !acked; attempt++ {
-		if _, err := conn.Write(frame); err != nil {
-			return err
-		}
-		deadline := time.After(c.cfg.Timeout / 2)
-	wait:
-		for {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case a := <-acks:
-				if a.seq != seq {
-					continue
-				}
-				if a.status != 0 {
-					return fmt.Errorf("knx: the interface refused the telegram (status 0x%02x)", a.status)
-				}
-				acked = true
-				break wait
-			case <-deadline:
-				break wait
-			}
-		}
-	}
-	if !acked {
-		return errors.New("knx: the interface did not acknowledge the telegram")
-	}
-	c.mu.Lock()
-	c.sendSeq++
-	c.mu.Unlock()
-	deadline := time.After(c.cfg.Timeout * 2)
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case f := <-cons:
-			if f.Telegram.Dst != t.Dst {
-				continue
-			}
-			if f.Failed {
-				return fmt.Errorf("knx: the bus did not take the telegram to %s (no device acknowledged it)", t.Dst)
-			}
-			return nil
-		case <-deadline:
-			return fmt.Errorf("knx: no confirmation from the bus for %s", t.Dst)
-		}
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Routing
-// ---------------------------------------------------------------------------
-
-func (c *Client) runRouting(ctx context.Context) error {
+// join enters the multicast group of the KNX IP routers.
+func (c *Client) join() error {
 	group, err := net.ResolveUDPAddr("udp4", c.cfg.Multicast)
 	if err != nil {
 		return err
 	}
 	var ifi *net.Interface
-	if c.cfg.LocalAddr != "" {
-		ifi = interfaceOf(c.cfg.LocalAddr)
+	var from *net.UDPAddr
+	if c.cfg.Local != nil {
+		if ifi = interfaceOf(c.cfg.Local); ifi == nil {
+			return fmt.Errorf("this machine has no network interface with the address %s (local_ip)", c.cfg.Local)
+		}
+		from = &net.UDPAddr{IP: c.cfg.Local}
 	}
-	listen, err := net.ListenMulticastUDP("udp4", ifi, group)
-	if err != nil {
+	if c.conn, err = net.ListenMulticastUDP("udp4", ifi, group); err != nil {
 		return err
 	}
-	defer func() { _ = listen.Close() }()
-	send, err := net.DialUDP("udp4", nil, group)
-	if err != nil {
-		return err
+	if c.sender, err = net.DialUDP("udp4", from, group); err != nil {
+		_ = c.conn.Close()
 	}
-	defer func() { _ = send.Close() }()
-	c.mu.Lock()
-	c.conn, c.remote, c.addr = send, group, c.cfg.Individual
-	c.mu.Unlock()
-	c.setUp(true, nil)
-	go func() {
-		<-ctx.Done()
-		_ = listen.Close()
-	}()
-	buf := make([]byte, 1024)
-	for {
-		n, _, err := listen.ReadFromUDP(buf)
-		if err != nil {
-			return err
-		}
-		svc, body, err := parseKNXIP(append([]byte(nil), buf[:n]...))
-		if err != nil || svc != svcRoutingIndication {
-			continue
-		}
-		f, ok, err := decodeCEMI(body)
-		if err != nil || !ok || f.Telegram.Src == c.cfg.Individual {
-			continue // our own, looped back
-		}
-		if c.OnTelegram != nil {
-			c.OnTelegram(f.Telegram)
-		}
-	}
-}
-
-func (c *Client) sendRouting(conn *net.UDPConn, t *Telegram) error {
-	t.Src = c.cfg.Individual
-	_, err := conn.Write(routingIndication(encodeCEMI(cemiLDataInd, t)))
 	return err
 }
 
-// interfaceOf is the network interface holding addr, or nil.
-func interfaceOf(addr string) *net.Interface {
-	host := addr
-	if h, _, err := net.SplitHostPort(addr); err == nil {
-		host = h
-	}
-	ip := net.ParseIP(host)
-	ifs, _ := net.Interfaces()
-	for i := range ifs {
-		addrs, _ := ifs[i].Addrs()
+func interfaceOf(ip net.IP) *net.Interface {
+	all, _ := net.Interfaces()
+	for i := range all {
+		addrs, _ := all[i].Addrs()
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
-				return &ifs[i]
+				return &all[i]
 			}
 		}
 	}
 	return nil
 }
 
-func withPort(s string) string {
-	if _, _, err := net.SplitHostPort(s); err == nil {
-		return s
+// Done is closed when the connection is over.
+func (c *Client) Done() <-chan struct{} { return c.done }
+
+// Err is why the connection is over, nil while it is not.
+func (c *Client) Err() error {
+	select {
+	case <-c.done:
+		return c.err
+	default:
+		return nil
 	}
-	return net.JoinHostPort(s, "3671")
 }
 
-func withPort0(s string) string {
-	if _, _, err := net.SplitHostPort(s); err == nil {
-		return s
+// Close leaves the bus, and returns when nothing more will be heard.
+func (c *Client) Close() {
+	c.finish(net.ErrClosed, true)
+	c.running.Wait()
+}
+
+// finish ends the connection. goodbye tells the interface, that frees the
+// tunnel at once instead of after two minutes of silence.
+func (c *Client) finish(err error, goodbye bool) {
+	c.once.Do(func() {
+		c.err = err
+		close(c.done)
+		if goodbye && !c.cfg.Routing {
+			c.write(channelRequest(svcDisconnectRequest, c.tunnel.channel, c.local))
+		}
+		_ = c.conn.Close()
+		if c.sender != nil {
+			_ = c.sender.Close()
+		}
+	})
+}
+
+// write sends a frame to the interface's control endpoint. What gets lost is
+// noticed by who waits for the answer.
+func (c *Client) write(frame []byte) { _, _ = c.conn.WriteToUDPAddrPort(frame, c.control) }
+
+// writeData sends a frame to the endpoint of the tunnel's telegrams.
+func (c *Client) writeData(frame []byte) { _, _ = c.conn.WriteToUDPAddrPort(frame, c.tunnel.data) }
+
+// read takes every datagram until the connection is over.
+func (c *Client) read() {
+	buf := make([]byte, 1500)
+	for {
+		n, from, err := c.conn.ReadFromUDPAddrPort(buf)
+		if err != nil {
+			c.finish(err, false)
+			return
+		}
+		service, body, err := parseKNXIP(buf[:n])
+		if err != nil {
+			continue
+		}
+		if c.cfg.Routing {
+			c.routed(service, body)
+			continue
+		}
+		if ip := from.Addr(); ip != c.control.Addr() && ip != c.tunnel.data.Addr() {
+			continue
+		}
+		c.tunneled(service, body)
 	}
-	return net.JoinHostPort(s, "0")
+}
+
+func (c *Client) tunneled(service uint16, body []byte) {
+	if service == svcConnectResponse {
+		if c.tunnel.data.IsValid() {
+			return // the tunnel is open already
+		}
+		t, err := parseConnectResponse(body)
+		// Behind a translation of addresses the interface's own is not one to
+		// send to.
+		if !t.data.IsValid() || c.cfg.RouteBack {
+			t.data = c.control
+		}
+		if err == nil {
+			c.tunnel = t
+		}
+		offer(c.opened, err)
+		return
+	}
+	if !c.tunnel.data.IsValid() || len(body) < 2 {
+		return
+	}
+	switch service {
+	case svcTunnellingRequest:
+		c.request(body)
+	case svcTunnellingAck:
+		if channel, seq, status, _, err := parseTunnelHeader(body); err == nil && channel == c.tunnel.channel {
+			offer(c.acks, ack{seq, status})
+		}
+	case svcConnectionStateResponse:
+		if body[0] == c.tunnel.channel {
+			offer(c.states, body[1])
+		}
+	case svcDisconnectRequest:
+		if body[0] == c.tunnel.channel {
+			c.write(knxipFrame(svcDisconnectResponse, []byte{body[0], 0}))
+			c.finish(errors.New("the KNX IP interface closed the tunnel"), false)
+		}
+	}
+}
+
+// request takes a telegram from the interface. The expected one is
+// acknowledged and used; the one before it is a repetition whose
+// acknowledgement was lost, and is only acknowledged; any other is left alone,
+// and the interface repeats it or closes the tunnel.
+func (c *Client) request(body []byte) {
+	channel, seq, _, cemi, err := parseTunnelHeader(body)
+	if err != nil || channel != c.tunnel.channel || (seq != c.receive && seq != c.receive-1) {
+		return
+	}
+	c.writeData(tunnellingAck(channel, seq, 0))
+	if seq != c.receive {
+		return
+	}
+	c.receive++
+	f, ok, err := decodeCEMI(cemi)
+	switch {
+	case err != nil || !ok:
+	case f.Code == cemiLDataCon:
+		offer(c.confirmations, f)
+	case f.Code == cemiLDataInd:
+		c.hear(&f.Telegram)
+	}
+}
+
+func (c *Client) routed(service uint16, body []byte) {
+	switch service {
+	case svcRoutingIndication:
+		f, ok, err := decodeCEMI(body)
+		if err == nil && ok && f.Code == cemiLDataInd && f.Telegram.Src != c.cfg.Individual { // else our own, come back
+			c.hear(&f.Telegram)
+		}
+	case svcRoutingBusy:
+		// A router whose queue is full asks everybody to be silent for a while.
+		// All would start again together: each adds something of its own.
+		if len(body) >= 6 {
+			wait := time.Duration(int(body[2])<<8|int(body[3]))*time.Millisecond + rand.N(50*time.Millisecond)
+			c.busy.Store(time.Now().Add(wait).UnixNano())
+		}
+	}
+}
+
+// offer puts a value in a channel if there is room: whoever wants an answer
+// empties it before asking.
+func offer[T any](ch chan T, v T) {
+	select {
+	case ch <- v:
+	default:
+	}
+}
+
+func empty[T any](ch chan T) {
+	for len(ch) > 0 {
+		<-ch
+	}
+}
+
+// heartbeat asks the interface whether the tunnel is still there. No answer is
+// asked for again three times.
+func (c *Client) heartbeat() {
+	t := time.NewTicker(heartbeatEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-t.C:
+		}
+		var err error
+		for range 4 {
+			if err = c.alive(); err == nil || c.Err() != nil {
+				break
+			}
+		}
+		if err != nil {
+			c.finish(err, true)
+			return
+		}
+	}
+}
+
+func (c *Client) alive() error {
+	empty(c.states)
+	c.write(channelRequest(svcConnectionStateRequest, c.tunnel.channel, c.local))
+	select {
+	case s := <-c.states:
+		if s != 0 {
+			return statusError(s)
+		}
+		return nil
+	case <-c.done:
+		return c.err
+	case <-time.After(stateTimeout):
+		return fmt.Errorf("the KNX IP interface at %s does not answer any more", c.cfg.Address)
+	}
+}
+
+// Send puts a group telegram on the bus. In a tunnel it returns when the
+// interface confirms that it went out and that a device took it; routing has
+// no confirmation.
+func (c *Client) Send(ctx context.Context, t *Telegram) error {
+	c.sending.Lock()
+	defer c.sending.Unlock()
+	start := c.free
+	if busy := time.Unix(0, c.busy.Load()); busy.After(start) {
+		start = busy
+	}
+	select {
+	case <-c.done:
+		return c.err
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Until(start)):
+	}
+	telegrams := 1.0
+	if t.APCI == APCIRead {
+		telegrams = 2 // the answer is on the bus too
+	}
+	c.free = time.Now().Add(time.Duration(telegrams / c.cfg.Telegrams * float64(time.Second)))
+	if c.cfg.Routing {
+		out := *t
+		out.Src = c.cfg.Individual
+		_, err := c.sender.Write(routingIndication(encodeCEMI(cemiLDataInd, &out)))
+		return err
+	}
+	return c.sendTunneled(ctx, t)
+}
+
+func (c *Client) sendTunneled(ctx context.Context, t *Telegram) error {
+	empty(c.acks)
+	empty(c.confirmations)
+	frame := tunnellingRequest(c.tunnel.channel, c.send, encodeCEMI(cemiLDataReq, t))
+	// A request without its acknowledgement is repeated once, with the same
+	// number. After that nobody knows which number the interface expects, and
+	// the tunnel is made again.
+	err := c.acknowledged(frame)
+	if err != nil && c.Err() == nil {
+		err = c.acknowledged(frame)
+	}
+	if err != nil {
+		c.finish(err, true)
+		return c.err
+	}
+	c.send++
+	timeout := time.After(confirmTimeout)
+	for {
+		select {
+		case f := <-c.confirmations:
+			if f.Telegram.Dst != t.Dst || f.Telegram.APCI != t.APCI {
+				continue // of a telegram given up before
+			}
+			if f.Failed {
+				return fmt.Errorf("no device on the bus took the telegram to %s", t.Dst)
+			}
+			return nil
+		case <-c.done:
+			return c.err
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timeout:
+			return fmt.Errorf("the interface does not confirm that the telegram to %s went out on the bus", t.Dst)
+		}
+	}
+}
+
+func (c *Client) acknowledged(frame []byte) error {
+	c.writeData(frame)
+	timeout := time.After(ackTimeout)
+	for {
+		select {
+		case a := <-c.acks:
+			if a.seq != c.send {
+				continue
+			}
+			if a.status != 0 {
+				return statusError(a.status)
+			}
+			return nil
+		case <-c.done:
+			return c.err
+		case <-timeout:
+			return errors.New("the KNX IP interface does not acknowledge the telegrams")
+		}
+	}
 }

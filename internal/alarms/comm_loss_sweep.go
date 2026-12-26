@@ -69,17 +69,17 @@ type commLossRule struct {
 	tagID, defID int
 	sev, msg     string
 	delay        time.Duration
-	enabled      bool
+	enabled      bool // the rule, and the tag and the gateway it listens to
 	open         bool
 	created      sql.NullTime
 }
 
 func (s *CommLossSweep) rules(ctx context.Context) ([]commLossRule, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT d.tag_id, d.id, d.severity, COALESCE(d.message, ''), COALESCE(d.delay_seconds, 0), COALESCE(d.enabled, true), t.created_at,
+		SELECT d.tag_id, d.id, d.severity, COALESCE(d.message, ''), COALESCE(d.delay_seconds, 0), COALESCE(d.enabled, true) AND t.enabled AND g.enabled, t.created_at,
 		       EXISTS (SELECT 1 FROM alarm_events e WHERE e.tag_id = d.tag_id AND e.definition_id = d.id
 		               AND e.status IN ('ACTIVE','ACKNOWLEDGED') AND e.clear_time IS NULL)
-		FROM alarm_definitions d JOIN tags t ON t.id = d.tag_id
+		FROM alarm_definitions d JOIN tags t ON t.id = d.tag_id JOIN gateways g ON g.id = t.gateway_id
 		WHERE d.alarm_type = 'comm_loss' AND d.delay_seconds > 0`)
 	if err != nil {
 		return nil, err
@@ -165,11 +165,12 @@ func (s *CommLossSweep) lastGood(ctx context.Context, r *commLossRule, now time.
 	if ok && now.Sub(heard) < r.delay {
 		return heard, true, nil
 	}
-	// What was held through an interruption ('held') is not a reading.
+	// What was held through an interruption ('held') is not a reading, nor is
+	// what a person put in the device's place ('manual').
 	var stored sql.NullTime
 	if err := s.DB.QueryRowContext(ctx, `
 		SELECT MAX(time) FROM tag_history
-		WHERE tag_id = $1 AND value IS NOT NULL AND COALESCE(quality, 0) = 0 AND source IS DISTINCT FROM 'held'`,
+		WHERE tag_id = $1 AND value IS NOT NULL AND COALESCE(quality, 0) = 0 AND COALESCE(source, '') NOT IN ('held', 'manual')`,
 		r.tagID).Scan(&stored); err != nil {
 		return time.Time{}, false, err
 	}

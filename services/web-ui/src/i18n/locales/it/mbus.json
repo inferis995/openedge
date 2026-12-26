@@ -1,18 +1,9 @@
 {
     "mbus": {
-        "code_help": "Contatore/record: indirizzo primario e indice del record, es. 5/0 (energia del contatore 5), o indirizzo secondario a 8 cifre, es. 12345678/0.",
         "config": {
             "hint_bus": "Il bus si raggiunge con un convertitore M-Bus di rete, di solito sulla porta 10001, o con la porta seriale USB della macchina.",
             "hint_code": "Il codice del tag è contatore/record, ad esempio:",
             "hint_scan": "I contatori si trovano con una scansione e si importano dal pannello Contatori.",
-            "transport": "Tipo di collegamento",
-            "transport_tcp": "Convertitore di rete",
-            "transport_serial": "Porta seriale",
-            "host": "Indirizzo del convertitore",
-            "port": "Porta",
-            "device": "Porta seriale",
-            "baud": "Velocità (baud)",
-            "timeout_ms": "Attesa risposta",
             "scan_rate_hint": "La lettura non scende sotto i 10 secondi. I contatori a batteria contano le letture: conviene ogni 15 minuti (900000 ms) o più."
         },
         "panel": {
@@ -36,12 +27,26 @@
             "search": "Cerca matricola, marca o tipo",
             "no_records": "Il contatore non ha ancora dato valori.",
             "values_one": "{{count}} valore",
-            "values_other": "{{count}} valori"
+            "values_other": "{{count}} valori",
+            "col_key": "DIF e VIF"
         },
         "storage": "memoria {{n}}",
         "tariff": "tariffa {{n}}",
         "function": {"maximum": "massimo", "minimum": "minimo", "error": "in errore"},
-        "quantity": {"energy": "Energia", "volume": "Volume", "mass": "Massa", "power": "Potenza", "volume_flow": "Portata", "mass_flow": "Portata in massa", "flow_temperature": "Temperatura di mandata", "return_temperature": "Temperatura di ritorno", "temperature_difference": "Differenza di temperatura", "external_temperature": "Temperatura esterna", "temperature_limit": "Limite di temperatura", "pressure": "Pressione", "voltage": "Tensione", "current": "Corrente", "hca": "Unità di ripartizione calore", "on_time": "Tempo di accensione", "operating_time": "Tempo di funzionamento", "date": "Data", "datetime": "Data e ora", "fabrication_number": "Matricola", "bus_address": "Indirizzo sul bus", "error_flags": "Segnalazioni di errore", "battery_days": "Durata residua della batteria", "firmware_version": "Versione firmware", "software_version": "Versione software", "access_number": "Numero di accesso", "reset_counter": "Contatore degli azzeramenti"},
+        "quantity": {"energy": "Energia", "volume": "Volume", "mass": "Massa", "power": "Potenza", "volume_flow": "Portata", "mass_flow": "Portata in massa", "flow_temperature": "Temperatura di mandata", "return_temperature": "Temperatura di ritorno", "temperature_difference": "Differenza di temperatura", "external_temperature": "Temperatura esterna", "temperature_limit": "Limite di temperatura", "pressure": "Pressione", "voltage": "Tensione", "current": "Corrente", "hca": "Unità di ripartizione calore", "on_time": "Tempo di accensione", "operating_time": "Tempo di funzionamento", "date": "Data", "datetime": "Data e ora", "fabrication_number": "Matricola", "bus_address": "Indirizzo sul bus", "error_flags": "Segnalazioni di errore", "battery_days": "Durata residua della batteria", "firmware_version": "Versione firmware", "software_version": "Versione software", "access_number": "Numero di accesso", "reset_counter": "Contatore degli azzeramenti",
+        "reactive_energy": "Energia reattiva",
+        "apparent_energy": "Energia apparente",
+        "reactive_power": "Potenza reattiva",
+        "apparent_power": "Potenza apparente",
+        "maximum_power": "Potenza massima accumulata",
+        "frequency": "Frequenza",
+        "phase_voltage": "Angolo tra le tensioni",
+        "phase_current": "Angolo tra tensione e corrente",
+        "humidity": "Umidità relativa",
+        "rf_level": "Livello del segnale radio",
+        "battery_change": "Cambio della batteria",
+        "battery_time": "Tempo di funzionamento della batteria",
+        "enhanced_id": "Identificativo"},
         "medium": {"other": "altro", "oil": "gasolio", "electricity": "elettricità", "gas": "gas", "heat_outlet": "calore, sul ritorno", "heat_inlet": "calore, sulla mandata", "steam": "vapore", "warm_water": "acqua tiepida", "hot_water": "acqua calda", "cold_water": "acqua fredda", "water": "acqua", "dual_water": "acqua doppia", "heat_cost_allocator": "ripartitore di calore", "compressed_air": "aria compressa", "cooling_outlet": "freddo, sul ritorno", "cooling_inlet": "freddo, sulla mandata", "heat_cooling": "caldo e freddo", "pressure": "pressione"}
     }
 }

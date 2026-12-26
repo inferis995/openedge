@@ -508,7 +508,7 @@ groups:
   # an ordinary afternoon for a data logger sending one frame every eight
   # hours — on such a site it paged almost all the time, and an alert that
   # always fires is one nobody reads. A gateway counts as offline when no
-  # data arrived within its stale_after_minutes (the dashboard's own rule)
+  # data arrived within its stale_after_s (the dashboard's own rule)
   # or its driver stopped sending heartbeats.
   - name: openedge.plant
     rules:

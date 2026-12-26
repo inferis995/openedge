@@ -178,8 +178,7 @@ func runAutoMigrations(db Execer) {
 		('oee_run_time_tag',           '0',   'tag_id del segnale "macchina in marcia" (BOOL/0-1). 0 = fallback su uptime allarmi.'),
 		('oee_produced_tag',           '0',   'tag_id del contatore pezzi prodotti (monotono crescente). 0 = fallback su quality samples.'),
 		('oee_good_tag',               '0',   'tag_id del contatore pezzi buoni (monotono crescente). 0 = fallback.'),
-		('oee_target_pieces_per_hour', '0',   'Rate target di produzione (pezzi/ora) — usato per il calcolo Performance.'),
-		('retain_last_values', 'true', 'Quando true, i driver pubblicano i dati legacy con flag retained: un iscritto tardivo (app esterna, tab Ultimi valori) legge subito l ultimo valore noto. Il payload porta il timestamp, quindi si capisce quanto e vecchio.')
+		('oee_target_pieces_per_hour', '0',   'Rate target di produzione (pezzi/ora) — usato per il calcolo Performance.')
 	ON CONFLICT (key) DO NOTHING;`
 	// Per-organization forwarding of tag values to an external broker
 	// (engine-historian's forwards.go): only that organization's values, an
@@ -887,17 +886,18 @@ func runAutoMigrations(db Execer) {
 	// NOTE: the admin bootstrap deliberately does NOT run here. See BootstrapAdmin.
 
 	// Migration: the valid driver types (LORAWAN, BACNET_IP, KNX_IP, MBUS,
-	// CALCULATED, then SNMP, ETHERNET_IP and WMBUS, then IEC_104 and DNP3).
+	// CALCULATED, then SNMP, ETHERNET_IP and WMBUS, then IEC_104 and DNP3,
+	// then REDIS).
 	// A CHECK constraint can only be replaced, which locks the table and reads
 	// all of it: only when the installed one lacks the last type added.
 	var driverTypes string
 	_ = db.QueryRowContext(context.Background(), `SELECT COALESCE(pg_get_constraintdef(oid), '') FROM pg_constraint
 		WHERE conrelid = 'gateways'::regclass AND conname = 'gateways_driver_type_check'`).Scan(&driverTypes)
-	if !strings.Contains(driverTypes, "'DNP3'") {
+	if !strings.Contains(driverTypes, "'REDIS'") {
 		if _, err := db.ExecContext(context.Background(),
 			`ALTER TABLE gateways DROP CONSTRAINT IF EXISTS gateways_driver_type_check, ADD CONSTRAINT gateways_driver_type_check
 			 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS','CALCULATED',
-			                        'SNMP','ETHERNET_IP','WMBUS','IEC_104','DNP3'))`); err != nil {
+			                        'SNMP','ETHERNET_IP','WMBUS','IEC_104','DNP3','REDIS'))`); err != nil {
 			log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
 		}
 	}
@@ -1912,6 +1912,8 @@ func runAutoMigrations(db Execer) {
 	MigrateTenantBilling(context.Background(), db)
 	MigrateOccupancy(context.Background(), db)
 	MigrateSpecialSystems(context.Background(), db)
+	MigrateTags(context.Background(), db) // a complete tag, and the history of its configuration (docs/modules/TAGS.md)
+	migrateDriverSettings(context.Background(), db)
 	// Questions and predictions weeks ahead (docs/modules/FORECASTING.md); after
 	// the energy meters, the CMMS and the MES they are about.
 	MigrateForecastOutlook(context.Background(), db)
@@ -2000,7 +2002,6 @@ func migrateCalc(ctx context.Context, db Execer) {
 			trigger     TEXT NOT NULL DEFAULT 'on_change' CHECK (trigger IN ('on_change','periodic')),
 			period_ms   INT NOT NULL DEFAULT 0 CHECK (period_ms >= 0),
 			enabled     BOOLEAN NOT NULL DEFAULT TRUE,
-			description TEXT NOT NULL DEFAULT '',
 			created_by  INT REFERENCES users(id) ON DELETE SET NULL,
 			created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()

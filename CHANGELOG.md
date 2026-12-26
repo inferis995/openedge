@@ -34,8 +34,8 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **A driver can do only what a driver does.** It signs in to the database with
   a role of its own, made by itself at the first start, which sees no users,
-  passwords or tokens; the encryption key goes only to the two drivers that
-  read an encrypted secret; and its container runs without root, without Linux
+  passwords or tokens; the only key it is given opens the secrets of its own
+  gateway; and its container runs without root, without Linux
   capabilities and with a read-only disk, its queue aside. `DRIVER_DB_CREDENTIALS`
   goes back to the server's login
   ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#che-cosa-può-fare-un-driver)).
@@ -46,8 +46,9 @@ How this file is kept (docs/development/RELEASES.md):
   there is the same image as everywhere else, and its volume can be emptied if
   it does not start (it holds current values only).
 
-- **Passwords in the database are encrypted.** The organizations' MQTT logins,
-  the secrets of two-step verification and of webhooks were stored as they are:
+- **Passwords in the database are encrypted.** The passwords of the devices in
+  the gateways' connections, the organizations' MQTT logins, the secrets of
+  two-step verification and of webhooks were stored as they are:
   they are now encrypted with `ENCRYPTION_KEY`, those already there at the first
   start; of an invitation's link only the digest is kept. What each of them
   does if that key is lost is in
@@ -120,6 +121,28 @@ How this file is kept (docs/development/RELEASES.md):
   the logs or in the errors of a notification.
 
 ### Fixed
+
+- **A write is done when the device has the value.** A command used to be
+  "done" when it left the server. Now the driver reads the value back, and the
+  answer says which of three things happened: the device has it, it was sent
+  and nobody confirmed in time (`202`), or it was not written and why. A command
+  that waited too long, or that a restart left behind, is not given later, and
+  none is given twice. One audit record per command.
+
+- **A bad reading is no longer a zero.** A device that does not answer, a
+  broken wire, a wrong address or a silent source could leave a zero, or the
+  last value as if it were good. Every value now carries its quality and the
+  reason, and a bad one keeps the last good value beside it.
+
+- **Changing a tag no longer restarts its gateway.** The driver takes the
+  change at once and keeps its connection to the device. Readings keep to the
+  clock, and those that do not fit in their time are counted.
+
+- **A tag is saved whole**, whichever way it is written: the import, the
+  templates and the edge box each dropped some of its settings.
+
+- **A tag under a legal hold cannot be deleted**, alone or with its gateway,
+  area, site or organization, until the hold is released.
 
 - **The history's own jobs always find a process to run in.** Rollups,
   compression and retention shared 8 processes with the parallel queries and
@@ -202,10 +225,6 @@ How this file is kept (docs/development/RELEASES.md):
 - `scripts/backup.sh` no longer fails, now and then, with "the tables could not
   be locked for the dump: ended" when a table is made in the moment it starts
   (a new chunk of the history, an update): it starts over, as it was meant to.
-- **A setpoint that is signed is released with a signature too.** Where the
-  Compliance pack asks for a signature on a tag's writes, giving back a BACnet
-  command (`POST /api/tags/:id/release`) asks for it as well, and the audit
-  trail names it.
 
 - **Seen while the pages were made again.** A site can be deleted. An alarm
   raised by a rule carries the tag's value, and a rule keeps its template when
@@ -235,6 +254,11 @@ How this file is kept (docs/development/RELEASES.md):
   `override_schedule`, `set_bacnet_schedule`, `set_resource_mode` and
   `confirm_batch_phase` lacked the destructive hint clients ask a confirmation
   for.
+- **A setpoint that is signed is released with a signature too.** Where the
+  Compliance pack asks for a signature on a tag's writes, giving back a BACnet
+  command (`POST /api/tags/:id/release`) asks for it as well, and the audit
+  trail names it.
+
 - **A disabled gateway is no longer left in error.** Where its driver had
   never started, disabling it said nothing to the broker, which kept the last
   status: the gateway stayed "error" for good and every restart of the
@@ -400,6 +424,10 @@ How this file is kept (docs/development/RELEASES.md):
   for alarms, settings, permissions and exports. Gateways show as unknown,
   not offline, while Redis is away.
 
+- **PDF report tables no longer cut a name or a header when there is room.**
+  Every column after the first had the same width; when something would be
+  cut, each column now takes what its words need.
+
 - **History is no longer cut to 90 days by mistake.** Two settings drove the
   same clean-up of `tag_history`. The **System** page sent the older one
   (`db_retention_days`, 90 days by default) on every save, whatever had been
@@ -505,6 +533,22 @@ How this file is kept (docs/development/RELEASES.md):
 - **An export of readings that are no longer kept is refused** (`422`,
   `not_kept`) instead of being written short: ask for an interval, or for the
   part that is there.
+
+- **Gateways: one name for each connection setting.** `host`, `port`,
+  `username`, `password`, `tls` and `stale_after_s` on every driver. A setting
+  the driver does not know, or an address it cannot read, is refused when it is
+  saved, with the names it has. Scripts that create gateways or tags may need
+  the present names ([docs/drivers](docs/drivers/README.md)).
+
+- **Tags: the type is the device's, the conversion is one.** `data_type` is
+  what the device holds, with `UINT`, `UDINT`, `LINT`, `ULINT` and `LREAL` too;
+  scaling is linear, square root or by breakpoints, and says what happens
+  beyond its limits ([docs/reference/EU_SCALING.md](docs/reference/EU_SCALING.md)).
+  The sheet for the import has more columns, named in Italian or in English.
+
+- **CLI: `openedge tags values`** takes the place of `tags shadows`, and a
+  write exits with 3 when it was sent but not confirmed, with 4 when it was not
+  written.
 
 - **Automatic backups are on after the update**, even if they never ran
   before. They use the `backups` Docker volume: check the time and how many
@@ -715,6 +759,38 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **Every driver has the same abilities.** All fourteen share one foundation:
+  a reading rate for each tag, dead band and filter, a limit to silence, values
+  kept on disk while the broker is away, a second device to turn to when the
+  first stops answering, a simulation to prepare the pages before the plant is
+  there, the device's own time for the events that have one, and Sparkplug B.
+  S7 reads every area and type, strings too, in requests as large as the
+  controller accepts; Modbus has strings, 64 bits and several units behind one
+  converter; OPC UA works by subscription and shows the certificate to trust;
+  Redis can be created from the pages like the others
+  ([docs/drivers](docs/drivers/README.md)).
+
+- **A page for each gateway** says how its device is: since when it answers,
+  or does not and why, how long the readings take, the tags with a problem and
+  their reason, the writes that failed. Also `openedge gateways diagnostics` and
+  the `get_gateway` tool.
+
+- **Ten machines alike.** A gateway is copied with its tags, their alarms and
+  its connection, saying only what differs (names, addresses, host), or moved to
+  another area with its history.
+
+- **Many tags at once.** An Excel or CSV sheet that says row by row what it
+  will do before it does it, one change to thousands of tags, templates that
+  hold the whole tag.
+
+- **Tags: where one is used, who changed it, a value by hand.** Before a tag
+  is deleted you see the pages, alarms, recipes and rules that name it; of
+  many tags deleted together the ones in use stay, listed with what uses them
+  (`POST /api/tags/bulk-delete`, `openedge tags delete`, `delete_tags`). Every
+  change leaves a revision to go back to. A sensor under maintenance can have a
+  value set by hand, with a reason and an end. Each tag has its write limits
+  and who may write it.
+
 - **A new trend page.** Up to 30 tags of any site, in lanes or overlaid, live
   or on any period in the plant's time. Two cursors with the difference and
   the slope between them; minimum, average and maximum of every pen, the time
@@ -866,7 +942,7 @@ How this file is kept (docs/development/RELEASES.md):
 - **MES: the lots and the machines' counters from the CLI and the MCP server.**
   `openedge mes lots list|consume|produce|set` and `openedge mes schedule
   machines|counters`; MCP tools `list_lots`, `record_lot_movement`,
-  `update_lot`, `list_schedule_machines` and `set_machine_counters` (334 tools
+  `update_lot`, `list_schedule_machines` and `set_machine_counters` (332 tools
   in all). `--client-id`, or `client_id`, names the pieces entered by hand:
   sent again, they are recorded once.
 

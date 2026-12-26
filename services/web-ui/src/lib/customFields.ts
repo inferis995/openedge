@@ -4,6 +4,7 @@
 // (internal/customfields); these mirror its rules so a form says what is
 // wrong before it is sent.
 import type { CustomEntity, CustomFieldDef, CustomOption, CustomRole, CustomValues } from '@/api/customFields';
+import { numberOrNull } from '@/lib/numbers';
 
 /** The entities members write (an operator's lot, stop, sample, operation, a technician's work order). */
 export const MEMBER_WRITES: CustomEntity[] = ['order_operation', 'lot', 'work_order', 'downtime_event', 'quality_sample', 'nonconformity'];
@@ -129,16 +130,11 @@ export function fromLocalDateTime(s: string): string | null {
     return Number.isNaN(t.getTime()) ? null : t.toISOString();
 }
 
-/** Reads 1234.5, 1234,5 and 1.234,5. */
+/** Reads 1234.5, 1234,5 and 1.234,5: with both separators, the first one is of the thousands. */
 export function parseNumber(s: string): number | null {
-    let t = s.trim().replace(/\s/g, '');
-    if (t === '') return null;
-    if (t.includes(',')) {
-        if (t.includes('.')) t = t.replace(/\./g, '');
-        t = t.replace(',', '.');
-    }
-    const n = Number(t);
-    return Number.isFinite(n) ? n : null;
+    const t = s.replace(/\s/g, '');
+    const [dot, comma] = [t.indexOf('.'), t.indexOf(',')];
+    return numberOrNull(dot < 0 || comma < 0 ? t : dot < comma ? t.replace(/\./g, '') : t.replace(/,/g, ''));
 }
 
 export type ClientError = { code: 'required' | 'type' | 'min' | 'max' | 'regex'; param?: string };

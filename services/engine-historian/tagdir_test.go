@@ -46,7 +46,7 @@ func testSchema(t *testing.T) *sql.DB {
 		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
 		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
 		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT DEFAULT 'MODBUS_TCP', scan_rate_ms INT DEFAULT 1000)`,
-		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, eu_unit TEXT, data_type TEXT DEFAULT 'REAL',
+		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, eu_unit TEXT, data_type TEXT DEFAULT 'REAL', scan_rate_ms INT, publish_deadband FLOAT8,
 			historize BOOL DEFAULT true, historize_deadband FLOAT8 DEFAULT 0, historize_mode TEXT DEFAULT 'change', historize_min_interval_ms INT DEFAULT 0,
 			historize_max_interval_s INT, trend_line TEXT DEFAULT 'auto', value_labels JSONB,
 			code TEXT DEFAULT '', scaling_enabled BOOL, scaling_eu_min FLOAT8, scaling_eu_max FLOAT8, eu_decimals INT)`,

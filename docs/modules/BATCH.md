@@ -168,10 +168,10 @@ LOCKED`): con più core-api
 lavorato da uno solo alla volta e ogni download viene **preso in carico**
 una sola volta prima di essere inviato. I valori sono scritti fuori dalla
 transazione tramite lo stesso percorso del caricamento di una ricetta
-(controllo del gateway, scalatura in unità ingegneristiche, tipo, la
-conferma del driver entro 5 s), poi registrati. Un download rifiutato
+(permessi e limiti del tag, unità ingegneristiche, tipo, interblocchi, la
+conferma del dispositivo entro 20 s), poi registrati. Un download rifiutato
 dall'unità, o che non riceve risposta, mette in hold la fase e il batch con
-una **deviazione critica**; una presa in carico più vecchia di un minuto (il
+una **deviazione critica**; una presa in carico più vecchia di tre minuti (il
 server che la inviava si è fermato) viene abbandonata allo stesso modo. Le
 condizioni sui tag leggono i valori correnti di core-api (il namespace).
 

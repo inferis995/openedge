@@ -6,13 +6,31 @@ import type { TFunction } from 'i18next';
 import type { Batch, BatchEvent, Condition, Phase, PhaseRun, Procedure, RecordField, Write } from '@/api/batch';
 import { formatDuration } from '@/lib/mes';
 import { fmtNum } from '@/lib/mesFormat';
+import { readNumber } from '@/lib/numbers';
 
 export const isMissing = (e: unknown) => isAxiosError(e) && e.response?.status === 404;
 /** The usual three tries, but none for what does not exist: it can be said at once. */
 export const retryUnlessMissing = (failures: number, e: Error) => failures < 3 && !isMissing(e);
 
-/** "4,2", as an Italian keypad writes it, with the dot the server reads. */
-export const typed = (s: string) => (/^\s*-?\d*,\d*$/.test(s) ? s.replace(',', '.') : s);
+/** What typed gives for a figure that can be read as two: it never goes to the server. */
+export const UNREADABLE = 'NaN';
+
+/**
+ * A value as the server reads it, from what is typed: "4,2" with the dot, a
+ * text as it is. A figure with the thousands separated is none of the two: the
+ * server would read 1.500 as one and a half.
+ */
+export function typed(s: string): string {
+    const n = readNumber(s);
+    if (n === null) return '';
+    const dotted = s.trim().replace(',', '.');
+    if (!Number.isNaN(n)) return dotted;
+    return dotted === UNREADABLE || !Number.isNaN(Number(dotted)) ? UNREADABLE : s;
+}
+
+/** Whether something typed in there is not the number it should be: nothing of it is sent then. */
+export const unreadable = (x: unknown): boolean =>
+    typeof x === 'object' && x !== null ? Object.values(x).some(unreadable) : x === UNREADABLE || Number.isNaN(x);
 
 /** A value kept as text ("1.5"), written as the language does; anything else as it is. */
 export function shown(v: string): string {
@@ -26,7 +44,7 @@ const has = (n?: number | null): n is number => n !== undefined && n !== null;
 
 /** Whether a figure is outside its limits (a text is not a figure). */
 export function outOf(v: string, min?: number | null, max?: number | null): boolean {
-    const n = Number(typed(v));
+    const n = Number(v);
     return v.trim() !== '' && !Number.isNaN(n) && ((has(min) && n < min) || (has(max) && n > max));
 }
 

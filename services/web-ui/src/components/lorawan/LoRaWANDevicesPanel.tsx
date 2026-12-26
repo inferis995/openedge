@@ -17,20 +17,14 @@ import { Switch } from '@/components/ui/switch';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { timeAgo } from '@/lib/relativeTime';
 import { errorMessage } from '@/lib/waterForm';
+import { TAG_DATA_TYPES } from '@/types';
 
 type FieldChoice = Omit<ImportField, 'name'> & { selected: boolean };
 
-const TYPES = ['REAL', 'INT', 'BOOL', 'STRING'] as const;
-
-const guessType = (value: string, fieldName: string): ImportField['data_type'] => {
-  const lc = fieldName.toLowerCase();
-  if (lc === 'rssi' || lc === 'snr' || lc === 'f_port') return 'REAL';
-  if (lc.includes('bool') || lc.includes('digital') || lc.includes('alarm') || lc.includes('status')) return 'BOOL';
-  if (lc.includes('count') || lc.includes('pulse') || lc.includes('index')) return 'INT';
-  const num = parseFloat(value);
-  if (!isNaN(num)) return Number.isInteger(num) && !lc.includes('temp') && !lc.includes('press') && !lc.includes('hum') ? 'INT' : 'REAL';
-  return 'STRING';
-};
+/** The name of a field about the radio, which every device has whatever it measures. */
+const radioField = (field: string) => (field.startsWith('@') ? field.slice(1) : null);
+/** What the device measures first. */
+const fieldsOf = (dev: LoRaWANDevice) => Object.keys(dev.available_fields).sort((a, b) => Number(a.startsWith('@')) - Number(b.startsWith('@')) || a.localeCompare(b));
 
 const isTag = (dev: LoRaWANDevice, field: string) => dev.existing_tags.includes(`${dev.device_id}/${field}`);
 
@@ -55,7 +49,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
 
   const choice = (dev: LoRaWANDevice, field: string): FieldChoice => {
     const c = {
-      selected: true, alias: `${dev.device_id} ${field}`, data_type: guessType(dev.available_fields[field], field), historize: true,
+      selected: !radioField(field), alias: `${dev.device_id} ${radioField(field) ?? field}`, data_type: dev.field_types[field] ?? 'REAL', historize: true,
       ...changed[dev.device_id]?.[field],
     };
     return isTag(dev, field) ? { ...c, selected: false } : c;
@@ -64,7 +58,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
     setChanged((s) => ({ ...s, [dev.device_id]: { ...s[dev.device_id], [field]: { ...s[dev.device_id]?.[field], ...patch } } }));
   const picked = devices.map((dev) => ({
     device_id: dev.device_id,
-    fields: Object.keys(dev.available_fields).map((name) => ({ name, ...choice(dev, name) })).filter((f) => f.selected)
+    fields: fieldsOf(dev).map((name) => ({ name, ...choice(dev, name) })).filter((f) => f.selected)
       .map(({ name, alias, data_type, historize }): ImportField => ({ name, alias, data_type, historize })),
   })).filter((d) => d.fields.length > 0);
   const total = picked.reduce((n, d) => n + d.fields.length, 0);
@@ -92,7 +86,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
         text={{ summary: t('lorawan.devices', { count: devices.length }), note: t('lorawan.subtitle'), never: t('lorawan.empty_title'), hint: t('lorawan.empty_desc') }}>
         <SourceList items={devices} idOf={(d) => d.device_id} textOf={(d) => `${d.device_id} ${d.dev_eui}`} search={t('lorawan.search')} initiallyOpen>
           {(dev, row) => {
-            const fields = Object.keys(dev.available_fields);
+            const fields = fieldsOf(dev);
             return (
               <SourceRow {...row} name={dev.device_id} code
                 detail={[dev.dev_eui && `DevEUI ${dev.dev_eui}`, t('lorawan.uplinks', { count: dev.uplink_count }),
@@ -114,7 +108,10 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                           <TableCell>
                             <label className="inline-flex items-center gap-3 font-mono max-sm:min-h-9">
                               <Checkbox checked={c.selected || done} disabled={done} onCheckedChange={(v) => change(dev, field, { selected: v })} />
-                              {field}
+                              <span>
+                                {field}
+                                {radioField(field) && <span className="block font-sans text-xs text-muted-foreground">{t(`lorawan.radio.${radioField(field)}`)}</span>}
+                              </span>
                             </label>
                           </TableCell>
                           <TableCell className="text-right"><Reading value={numeric(dev.available_fields[field])} /></TableCell>
@@ -129,7 +126,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                               <TableCell>
                                 <NativeSelect value={c.data_type} onChange={(e) => change(dev, field, { data_type: e.target.value as ImportField['data_type'] })}
                                   disabled={!c.selected} aria-label={t('lorawan.type_of', { field: at })} className="-my-1 w-28">
-                                  {TYPES.map((x) => <option key={x} value={x}>{x}</option>)}
+                                  {TAG_DATA_TYPES.map((x) => <option key={x} value={x}>{x}</option>)}
                                 </NativeSelect>
                               </TableCell>
                               <TableCell>

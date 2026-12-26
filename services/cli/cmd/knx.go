@@ -85,18 +85,21 @@ func knxImportBody(files, points []string, preview, historize bool) (map[string]
 
 // ---- MCP ---------------------------------------------------------------------
 
+// knxTypes are the main datapoint types internal/knx reads.
+const knxTypes = "1-3, 5-14, 16-22, 29, 232"
+
 func knxTools() []mcpTool {
 	return []mcpTool{
 		{
 			Name: "import_knx_group_addresses",
-			Description: "Make tags of a KNX gateway's group addresses. Either an ETS export (path to the file ETS " +
-				"writes with Group Addresses → Export, CSV or XML; names, groups and datapoint types come from it) or " +
+			Description: "Make tags of a KNX gateway's group addresses. Either an ETS export (ets, the text of the file " +
+				"ETS writes with Group Addresses → Export, CSV or XML; names, groups and datapoint types come from it; a large file " +
+				"goes better through `openedge gateways knx import GATEWAY FILE`) or " +
 				"points [{address:'1/2/3', dpt:'9.001', name, write_address}] (write_address when commands go to " +
-				"another address than the status). preview parses without creating. Supported types: 1, 5, 6, 7, 8, " +
-				"9, 12, 13, 14, 17, 20.",
+				"another address than the status). preview parses without creating. Main types supported: " + knxTypes + ".",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"gateway_id": propInt("The KNX gateway ID"),
-				"path":       propStr("Path of the ETS export file (CSV or XML)"),
+				"ets":        propStr("The text of the ETS export file (CSV or XML)"),
 				"points":     propAny("Addresses to import: [{address, dpt, name?, write_address?}]"),
 				"preview":    propBool("Only parse and show what would be created"),
 				"historize":  propBool("Record the values (default true)"),
@@ -129,12 +132,8 @@ func (s *mcpServer) knxTool(name string, args map[string]interface{}) (string, b
 		}
 		body := map[string]interface{}{"preview": preview, "historize": historize}
 		switch {
-		case strArg(args, "path") != "":
-			b, err := os.ReadFile(strArg(args, "path"))
-			if err != nil {
-				return "", true, err
-			}
-			body["ets_base64"] = base64.StdEncoding.EncodeToString(b)
+		case strArg(args, "ets") != "":
+			body["ets_base64"] = base64.StdEncoding.EncodeToString([]byte(strArg(args, "ets")))
 		case args["points"] != nil:
 			raw, _ := json.Marshal(args["points"])
 			var points []map[string]interface{}
@@ -143,7 +142,7 @@ func (s *mcpServer) knxTool(name string, args map[string]interface{}) (string, b
 			}
 			body["points"] = points
 		default:
-			return "", true, fmt.Errorf("give path (the ETS export) or points")
+			return "", true, fmt.Errorf("give ets (the text of the ETS export) or points")
 		}
 		out, err := s.toolPost(fmt.Sprintf("/api/gateways/%d/knx/import", gw), body)
 		return out, true, err

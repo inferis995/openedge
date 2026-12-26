@@ -127,6 +127,10 @@ func (r *Recorder) decide(s Sample, retained bool) (row, bool) {
 	if !ok {
 		return row{}, false
 	}
+	if s.Past {
+		// It happened, and it is not the state to compare the next with.
+		return row{org: org, s: s}, s.Value != ""
+	}
 	prev, seen := r.last[s.TagID]
 	r.last[s.TagID] = s.Value
 	if retained || s.Value == "" {

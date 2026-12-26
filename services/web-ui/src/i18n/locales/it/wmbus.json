@@ -1,24 +1,10 @@
 {
     "wmbus": {
-        "code_help": "Contatore/record: l'id a 8 cifre del contatore e l'indice del record, es. 12345678/0.",
         "config": {
             "hint_stick": "Il ricevitore è un IMST iM871A sulla porta USB della macchina, o dietro un server seriale di rete.",
             "hint_code": "Il codice del tag è contatore/record, ad esempio:",
             "hint_keys": "I contatori cifrati si leggono con la loro chiave: si scrive nel pannello Contatori e resta cifrata.",
-            "transport": "Tipo di collegamento",
-            "transport_serial": "Porta seriale",
-            "transport_tcp": "Server seriale di rete",
-            "device": "Porta seriale",
-            "host": "Indirizzo",
-            "port": "Porta",
-            "stick": "Ricevitore",
-            "mode": "Modo radio",
-            "stale_s": "Contatore silenzioso dopo",
-            "mode_hint": "T1 va bene per quasi tutti i contatori d'acqua e di calore OMS, C1 per quelli che trasmettono in modo compatto, S1 per quelli fissi.",
-            "mode_T1": "T1, acqua e calore",
-            "mode_C1": "C1, compatto",
-            "mode_S1": "S1, contatori fissi",
-            "stale_hint": "Dopo questo tempo senza trasmissioni i suoi valori sono segnati come non validi."
+            "mode_hint": "T1 va bene per quasi tutti i contatori d'acqua e di calore OMS, C1 per quelli che trasmettono in modo compatto, S1 per quelli fissi."
         },
         "panel": {
             "button": "Contatori",

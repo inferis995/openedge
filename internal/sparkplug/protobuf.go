@@ -9,7 +9,6 @@ package sparkplug
 import (
 	"fmt"
 	"math"
-	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
 )
@@ -154,13 +153,7 @@ func encodeMetric(metric *Metric) ([]byte, error) {
 
 	// Encode is_transient (field 6, bool) - skip, not used
 	// Encode is_null (field 7, bool)
-	// A value that its type cannot hold leaves nothing to send: said as such,
-	// a receiver does not take the last one for good.
-	var value []byte
-	if !metric.IsNull && metric.Value != nil {
-		value = encodeMetricValue(nil, metric.DataType, metric.Value)
-	}
-	if len(value) == 0 {
+	if metric.IsNull {
 		data = protowire.AppendTag(data, metricIsNullField, protowire.VarintType)
 		data = protowire.AppendVarint(data, 1)
 	}
@@ -174,7 +167,11 @@ func encodeMetric(metric *Metric) ([]byte, error) {
 	data = protowire.AppendBytes(data, propertiesData)
 
 	// Encode value based on data type (fields 10-16)
-	return append(data, value...), nil
+	if !metric.IsNull {
+		data = appendValue(data, metric.DataType, metric.Value)
+	}
+
+	return data, nil
 }
 
 // encodeProperties is a metric's PropertySet: the quality first, then the
@@ -235,78 +232,6 @@ func encodePropertyValue(dataType uint32, value interface{}) []byte {
 	case string:
 		data = protowire.AppendTag(data, propertyValueStringField, protowire.BytesType)
 		data = protowire.AppendString(data, v)
-	}
-
-	return data
-}
-
-// encodeMetricValue encodes the metric value based on its data type
-func encodeMetricValue(data []byte, dataType MetricDataType, value interface{}) []byte {
-	switch dataType {
-	case DataTypeBoolean:
-		if v, ok := toBoolValue(value); ok {
-			data = protowire.AppendTag(data, metricBooleanValueField, protowire.VarintType)
-			if v {
-				data = protowire.AppendVarint(data, 1)
-			} else {
-				data = protowire.AppendVarint(data, 0)
-			}
-		}
-
-	case DataTypeInt8, DataTypeInt16, DataTypeInt32:
-		if v, ok := toInt32Value(value); ok {
-			data = protowire.AppendTag(data, metricIntValueField, protowire.VarintType)
-			data = protowire.AppendVarint(data, uint64(int32(v)))
-		}
-
-	case DataTypeInt64:
-		if v, ok := toInt64Value(value); ok {
-			data = protowire.AppendTag(data, metricLongValueField, protowire.VarintType)
-			data = protowire.AppendVarint(data, uint64(v))
-		}
-
-	case DataTypeUInt8, DataTypeUInt16, DataTypeUInt32:
-		if v, ok := toUInt32Value(value); ok {
-			data = protowire.AppendTag(data, metricIntValueField, protowire.VarintType)
-			data = protowire.AppendVarint(data, uint64(v))
-		}
-
-	case DataTypeUInt64:
-		if v, ok := toUInt64Value(value); ok {
-			data = protowire.AppendTag(data, metricLongValueField, protowire.VarintType)
-			data = protowire.AppendVarint(data, v)
-		}
-
-	case DataTypeFloat:
-		if v, ok := toFloat32Value(value); ok {
-			data = protowire.AppendTag(data, metricFloatValueField, protowire.Fixed32Type)
-			data = protowire.AppendFixed32(data, math.Float32bits(v))
-		}
-
-	case DataTypeDouble:
-		if v, ok := toFloat64Value(value); ok {
-			data = protowire.AppendTag(data, metricDoubleValueField, protowire.Fixed64Type)
-			data = protowire.AppendFixed64(data, math.Float64bits(v))
-		}
-
-	case DataTypeString, DataTypeText:
-		if v, ok := toStringValue(value); ok {
-			data = protowire.AppendTag(data, metricStringValueField, protowire.BytesType)
-			data = protowire.AppendString(data, v)
-		}
-
-	case DataTypeBytes:
-		if v, ok := toBytesValue(value); ok {
-			data = protowire.AppendTag(data, metricBytesValueField, protowire.BytesType)
-			data = protowire.AppendBytes(data, v)
-		}
-
-	default:
-		// For unknown types, try to encode as string
-		if v := fmt.Sprintf("%v", value); v != "" {
-			data = protowire.AppendTag(data, metricStringValueField, protowire.BytesType)
-			data = protowire.AppendString(data, v)
-		}
 	}
 
 	return data
@@ -522,7 +447,6 @@ func decodeMetric(data []byte) (*Metric, error) {
 				return nil, fmt.Errorf("failed to read int_value")
 			}
 			offset += n
-			// Decode as signed int32 (zigzag not used in proto2)
 			metric.Value = int32(v)
 
 		case metricLongValueField:
@@ -582,24 +506,8 @@ func decodeMetric(data []byte) (*Metric, error) {
 		}
 	}
 
-	metric.Value = ofType(metric.Value, metric.DataType)
+	metric.Value = signed(metric.DataType, metric.Value)
 	return metric, nil
-}
-
-// ofType gives an integer the sign its type says, whatever the order of the
-// fields: on the wire a UInt32 above 2147483647 looks like a negative Int32.
-func ofType(v interface{}, dt MetricDataType) interface{} {
-	switch n := v.(type) {
-	case int32:
-		if dt == DataTypeUInt8 || dt == DataTypeUInt16 || dt == DataTypeUInt32 {
-			return uint32(n)
-		}
-	case int64:
-		if dt == DataTypeUInt64 {
-			return uint64(n)
-		}
-	}
-	return v
 }
 
 // decodeQualityFromProperties extracts quality from PropertySet
@@ -712,243 +620,6 @@ func decodePropertyValue(data []byte) int32 {
 
 	_ = propType // type info available if needed
 	return result
-}
-
-// CreateProtoPayload creates a Protobuf-encoded Sparkplug B payload from tag data.
-// seq comes from the publishing edge node's own counter (EdgeNode).
-func CreateProtoPayload(tags []TagData, seq uint64) ([]byte, error) {
-	payload := CreatePayload(tags, seq)
-	return EncodePayload(payload)
-}
-
-// CreateProtoDDATAPayload creates a Protobuf-encoded DDATA payload
-func CreateProtoDDATAPayload(deviceID string, tags []TagData, seq uint64) ([]byte, error) {
-	payload := CreateDDATAPayload(deviceID, tags, seq)
-	return EncodePayload(payload)
-}
-
-// CreateProtoDBIRTHPayload creates a Protobuf-encoded DBIRTH payload
-func CreateProtoDBIRTHPayload(deviceID string, tags []TagData, seq uint64) ([]byte, error) {
-	payload := CreateDBIRTHPayload(deviceID, tags, seq)
-	return EncodePayload(payload)
-}
-
-// CreateProtoNDEATHPayload creates a Protobuf-encoded NDEATH payload.
-//
-// The spec requires the NDEATH to carry the bdSeq of the session it closes, so
-// a host can tell it apart from a stale death left over from an earlier one.
-// The payload used to be empty, which gave the host nothing to correlate.
-// NDEATH does not consume a sequence number.
-func CreateProtoNDEATHPayload(bdSeq uint64) ([]byte, error) {
-	now := time.Now().UnixMilli()
-	payload := &Payload{
-		Timestamp: now,
-		Seq:       0,
-		Metrics: []Metric{
-			{
-				Name:      "bdSeq",
-				DataType:  DataTypeUInt64,
-				Timestamp: now,
-				// Explicit: the encoder always writes the quality property and
-				// the zero value would be read back as BAD.
-				Quality: QualityGood,
-				Value:   bdSeq,
-			},
-		},
-	}
-	return EncodePayload(payload)
-}
-
-// CreateProtoDDEATHPayload creates a Protobuf-encoded DDEATH payload.
-// A DDEATH is part of the node's sequence stream, so it carries the caller's seq
-// (it used to be hard-coded to 0, which looked to a host like the node had
-// re-birthed and left a gap in the stream).
-func CreateProtoDDEATHPayload(deviceID string, seq uint64) ([]byte, error) {
-	payload := &Payload{
-		Timestamp: time.Now().UnixMilli(),
-		Seq:       seq,
-		Metrics:   []Metric{},
-	}
-	return EncodePayload(payload)
-}
-
-// ============================================================================
-// Value conversion helpers
-// ============================================================================
-
-func toBoolValue(v interface{}) (bool, bool) {
-	switch val := v.(type) {
-	case bool:
-		return val, true
-	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
-		return val != 0, true
-	case float32, float64:
-		return val != 0, true
-	case string:
-		return val == "true" || val == "1" || val == "on", true
-	default:
-		return false, false
-	}
-}
-
-// The integer types: a value that does not fit is no value, not another one
-// with the bits that were left.
-
-func toInt32Value(v interface{}) (int32, bool) {
-	n, ok := toInt64Value(v)
-	if !ok || n < math.MinInt32 || n > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(n), true
-}
-
-func toUInt32Value(v interface{}) (uint32, bool) {
-	n, ok := toUInt64Value(v)
-	if !ok || n > math.MaxUint32 {
-		return 0, false
-	}
-	return uint32(n), true
-}
-
-func toInt64Value(v interface{}) (int64, bool) {
-	switch val := v.(type) {
-	case int:
-		return int64(val), true
-	case int8:
-		return int64(val), true
-	case int16:
-		return int64(val), true
-	case int32:
-		return int64(val), true
-	case int64:
-		return val, true
-	case float32:
-		return toInt64Value(float64(val))
-	case float64:
-		// The first float64 past the largest int64; NaN is neither.
-		if val >= math.MinInt64 && val < 1<<63 {
-			return int64(val), true
-		}
-		return 0, false
-	default:
-		n, ok := toUInt64Value(v)
-		if !ok || n > math.MaxInt64 {
-			return 0, false
-		}
-		return int64(n), true
-	}
-}
-
-func toUInt64Value(v interface{}) (uint64, bool) {
-	switch val := v.(type) {
-	case uint:
-		return uint64(val), true
-	case uint8:
-		return uint64(val), true
-	case uint16:
-		return uint64(val), true
-	case uint32:
-		return uint64(val), true
-	case uint64:
-		return val, true
-	case float32:
-		return toUInt64Value(float64(val))
-	case float64:
-		if val > -1 && val < 1<<64 {
-			return uint64(val), true
-		}
-		return 0, false
-	case int, int8, int16, int32, int64:
-		n, _ := toInt64Value(v)
-		if n < 0 {
-			return 0, false
-		}
-		return uint64(n), true
-	default:
-		return 0, false
-	}
-}
-
-func toFloat32Value(v interface{}) (float32, bool) {
-	switch val := v.(type) {
-	case float32:
-		return val, true
-	case float64:
-		return float32(val), true
-	case int:
-		return float32(val), true
-	case int8:
-		return float32(val), true
-	case int16:
-		return float32(val), true
-	case int32:
-		return float32(val), true
-	case int64:
-		return float32(val), true
-	case uint:
-		return float32(val), true
-	case uint8:
-		return float32(val), true
-	case uint16:
-		return float32(val), true
-	case uint32:
-		return float32(val), true
-	case uint64:
-		return float32(val), true
-	default:
-		return 0, false
-	}
-}
-
-func toFloat64Value(v interface{}) (float64, bool) {
-	switch val := v.(type) {
-	case float64:
-		return val, true
-	case float32:
-		return float64(val), true
-	case int:
-		return float64(val), true
-	case int8:
-		return float64(val), true
-	case int16:
-		return float64(val), true
-	case int32:
-		return float64(val), true
-	case int64:
-		return float64(val), true
-	case uint:
-		return float64(val), true
-	case uint8:
-		return float64(val), true
-	case uint16:
-		return float64(val), true
-	case uint32:
-		return float64(val), true
-	case uint64:
-		return float64(val), true
-	default:
-		return 0, false
-	}
-}
-
-func toStringValue(v interface{}) (string, bool) {
-	switch val := v.(type) {
-	case string:
-		return val, true
-	default:
-		return fmt.Sprintf("%v", v), true
-	}
-}
-
-func toBytesValue(v interface{}) ([]byte, bool) {
-	switch val := v.(type) {
-	case []byte:
-		return val, true
-	case string:
-		return []byte(val), true
-	default:
-		return nil, false
-	}
 }
 
 // decodeProperties reads a PropertySet's keys and values, the quality

@@ -16,11 +16,12 @@ import (
 //
 // The time carries no zone: it is the station's local time, or UTC, as the
 // station is set up. loc says which (the gateway's time_zone).
+const cp56Size = 7
 
 // DecodeCP56 reads a CP56Time2a. invalid is the IV bit: the station says
 // its clock is not to be trusted (not synchronized).
 func DecodeCP56(b []byte, loc *time.Location) (t time.Time, invalid bool, err error) {
-	if len(b) < 7 {
+	if len(b) < cp56Size {
 		return time.Time{}, false, fmt.Errorf("CP56Time2a: %d bytes, want 7", len(b))
 	}
 	if loc == nil {
@@ -37,6 +38,18 @@ func DecodeCP56(b []byte, loc *time.Location) (t time.Time, invalid bool, err er
 		return time.Time{}, invalid, fmt.Errorf("CP56Time2a out of range: %02d-%02d %02d:%02d %dms", month, day, hour, minute, ms)
 	}
 	t = time.Date(year, time.Month(month), day, hour, minute, ms/1000, (ms%1000)*int(time.Millisecond), loc)
+	if t.Day() != day {
+		return time.Time{}, invalid, fmt.Errorf("CP56Time2a: there is no %d-%02d-%02d", year, month, day)
+	}
+	// When summer time ends one hour of the clock comes twice, and the summer
+	// bit says which of the two it is.
+	if summer := b[3]&0x80 != 0; summer != t.IsDST() {
+		for _, other := range []time.Time{t.Add(-time.Hour), t.Add(time.Hour)} {
+			if other.Hour() == hour && other.IsDST() == summer {
+				return other, invalid, nil
+			}
+		}
+	}
 	return t, invalid, nil
 }
 
@@ -47,7 +60,7 @@ func EncodeCP56(t time.Time, loc *time.Location) []byte {
 	}
 	t = t.In(loc)
 	ms := t.Second()*1000 + t.Nanosecond()/int(time.Millisecond)
-	b := make([]byte, 7)
+	b := make([]byte, cp56Size)
 	b[0], b[1] = byte(ms), byte(ms>>8)
 	b[2] = byte(t.Minute())
 	b[3] = byte(t.Hour())

@@ -1,0 +1,11 @@
+{
+ "applicationID": "123",
+ "applicationName": "plant",
+ "deviceName": "garden-sensor",
+ "devEUI": "JOEkE2tQIhc=",
+ "type": "UPLINK_CODEC",
+ "error": "codec: invalid length",
+ "fCnt": 10,
+ "tags": {},
+ "publishedAt": "2026-03-02T08:15:30.482913Z"
+}

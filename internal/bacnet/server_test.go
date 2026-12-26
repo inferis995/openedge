@@ -3,6 +3,7 @@ package bacnet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"sync"
 	"testing"
@@ -216,6 +217,15 @@ func serverWrites(t *testing.T, c *Client, dev Device, be *fakeBackend) {
 	err = c.WriteProperty(ctx, dev.Addr, srvMSV, PropPresentValue, nil, uint64(3), 8)
 	if !errors.As(err, &berr) || berr.Code != codeWriteAccessDenied {
 		t.Errorf("refused write: %v", err)
+	}
+	// Nobody answers the platform: the client is told that the time ran out,
+	// not that nothing was written, and the next try is sent again.
+	be.mu.Lock()
+	be.refuse = fmt.Errorf("the device did not answer: %w", context.DeadlineExceeded)
+	be.mu.Unlock()
+	err = c.WriteProperty(ctx, dev.Addr, srvMSV, PropPresentValue, nil, uint64(3), 8)
+	if !errors.As(err, &berr) || berr.Class != errorClassCommunication || berr.Code != codeTimeout {
+		t.Errorf("unconfirmed write: %v", err)
 	}
 	be.mu.Lock()
 	be.refuse = nil

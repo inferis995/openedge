@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 const serviceWriteProperty = 15
@@ -24,16 +26,23 @@ func IsCommandable(t uint16) bool {
 	switch t {
 	case ObjectAnalogOutput, ObjectAnalogValue, ObjectBinaryOutput, ObjectBinaryValue,
 		ObjectMultiStateOutput, ObjectMultiStateValue, ObjectIntegerValue,
-		ObjectPositiveIntValue, ObjectLargeAnalogValue:
+		ObjectPositiveIntValue, ObjectLargeAnalogValue, ObjectCharacterString:
 		return true
 	}
 	return false
 }
 
-// PresentValueFor converts a value as OpenEdge holds it (a number or a bool)
-// into the type the object's present-value has: REAL for analog, ENUMERATED
-// inactive/active for binary, Unsigned state number (from 1) for multi-state.
+// PresentValueFor converts a value as OpenEdge holds it (a number, a bool or a
+// text) into the type the object's present-value has: REAL for analog,
+// ENUMERATED inactive/active for binary, Unsigned state number (from 1) for
+// multi-state.
 func PresentValueFor(t uint16, v interface{}) (interface{}, error) {
+	if t == ObjectCharacterString {
+		if s, ok := v.(string); ok {
+			return s, nil
+		}
+		return nil, fmt.Errorf("a character-string point takes a text, not %v", v)
+	}
 	f, err := commandNumber(v)
 	if err != nil {
 		return nil, err
@@ -47,10 +56,13 @@ func PresentValueFor(t uint16, v interface{}) (interface{}, error) {
 	case ObjectLargeAnalogValue:
 		return f, nil
 	case ObjectBinaryOutput, ObjectBinaryValue:
-		if f != 0 && f != 1 {
-			return nil, fmt.Errorf("a binary point takes 0 or 1, not %v", f)
+		switch f {
+		case 0:
+			return Enumerated(0), nil
+		case 1:
+			return Enumerated(1), nil
 		}
-		return Enumerated(f), nil
+		return nil, fmt.Errorf("a binary point takes 0 or 1, not %v", f)
 	case ObjectMultiStateOutput, ObjectMultiStateValue, ObjectPositiveIntValue:
 		if f != math.Trunc(f) || f < 0 || f > math.MaxUint32 {
 			return nil, fmt.Errorf("%v is not a state number", f)
@@ -70,24 +82,9 @@ func PresentValueFor(t uint16, v interface{}) (interface{}, error) {
 
 // commandNumber reads a commanded value as a finite number.
 func commandNumber(v interface{}) (float64, error) {
-	var f float64
-	switch x := v.(type) {
-	case bool:
-		if x {
-			f = 1
-		}
-	case float64:
-		f = x
-	case float32:
-		f = float64(x)
-	case int:
-		f = float64(x)
-	case int64:
-		f = float64(x)
-	case uint64:
-		f = float64(x)
-	default:
-		return 0, fmt.Errorf("a %T cannot be written to a BACnet point", v)
+	f, ok := models.Number(v)
+	if _, text := v.(string); text || !ok {
+		return 0, fmt.Errorf("a %T cannot be written to a BACnet point that holds a number", v)
 	}
 	if math.IsNaN(f) || math.IsInf(f, 0) {
 		return 0, fmt.Errorf("%v is not a number a point can hold", f)

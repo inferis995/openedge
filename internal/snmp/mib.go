@@ -1,23 +1,29 @@
 package snmp
 
 import (
+	"errors"
 	"math"
 	"strings"
+
+	"github.com/gosnmp/gosnmp"
 )
 
-// The MIB objects the driver knows by name: what a walk finds is shown and
-// imported with a name, a unit and the factor the MIB's unit needs. Only
-// the standard MIBs of the presets (no MIB files are loaded): SNMPv2-MIB
-// system, IF-MIB ifTable, UPS-MIB (RFC 1628), ENTITY-SENSOR-MIB (RFC 3433).
+// The objects known by name: a walk shows and imports them with a name, a unit,
+// the factor that the MIB's unit needs and the names of their states. They are
+// of the standard MIBs of the presets, and no MIB file is loaded: SNMPv2-MIB
+// system, IF-MIB, UPS-MIB (RFC 1628), ENTITY-SENSOR-MIB (RFC 3433).
 
-// Object is a known object (a scalar's OID without .0, or a table column).
+// Object is a known object: a scalar, whose value is at .0, or a column of a
+// table.
 type Object struct {
 	Name     string
 	Unit     string
 	Factor   float64
-	DataType string // the tag type: REAL, INT, DINT, BOOL, STRING
-	Import   bool   // part of the preset's "import everything useful"
-	Column   bool   // a table column: instances are rows
+	DataType string
+	Import   bool // it goes with its preset
+	Column   bool
+	// Labels are the names of the numbers of a state.
+	Labels map[string]string
 }
 
 // Preset is a set of subtrees a discovery walks.
@@ -30,7 +36,7 @@ type Preset struct {
 // Presets are the walks a discovery can ask for.
 var Presets = []Preset{
 	{Key: "system", Name: "System (SNMPv2-MIB)", Roots: []string{".1.3.6.1.2.1.1"}},
-	{Key: "interfaces", Name: "Interfaces (IF-MIB ifTable)", Roots: []string{".1.3.6.1.2.1.2.2"}},
+	{Key: "interfaces", Name: "Interfaces (IF-MIB)", Roots: []string{".1.3.6.1.2.1.2.2", ".1.3.6.1.2.1.31.1.1"}},
 	{Key: "ups", Name: "UPS (UPS-MIB, RFC 1628)", Roots: []string{".1.3.6.1.2.1.33.1"}},
 	{Key: "entity_sensor", Name: "Sensors (ENTITY-SENSOR-MIB)", Roots: []string{".1.3.6.1.2.1.99.1.1", ".1.3.6.1.2.1.47.1.1.1.1.7"}},
 }
@@ -48,6 +54,7 @@ func PresetByKey(k string) (Preset, bool) {
 const (
 	upsMIB      = ".1.3.6.1.2.1.33"
 	ifEntry     = ".1.3.6.1.2.1.2.2.1"
+	ifXEntry    = ".1.3.6.1.2.1.31.1.1.1"
 	entSensor   = ".1.3.6.1.2.1.99.1.1.1"
 	entPhysName = ".1.3.6.1.2.1.47.1.1.1.1.7"
 )
@@ -70,19 +77,25 @@ var Known = map[string]Object{
 	ifEntry + ".2":  obj("ifDescr", "", 1, "STRING", false, true),
 	ifEntry + ".3":  obj("ifType", "", 1, "INT", false, true),
 	ifEntry + ".4":  obj("ifMtu", "B", 1, "DINT", false, true),
-	ifEntry + ".5":  obj("ifSpeed", "bit/s", 1, "REAL", false, true),
+	ifEntry + ".5":  obj("ifSpeed", "bit/s", 1, "UDINT", false, true),
 	ifEntry + ".6":  obj("ifPhysAddress", "", 1, "STRING", false, true),
 	ifEntry + ".7":  obj("ifAdminStatus", "", 1, "BOOL", false, true),
 	ifEntry + ".8":  obj("ifOperStatus", "", 1, "BOOL", true, true),
 	ifEntry + ".9":  obj("ifLastChange", "s", 0.01, "REAL", false, true),
-	ifEntry + ".10": obj("ifInOctets", "B", 1, "REAL", true, true),
-	ifEntry + ".11": obj("ifInUcastPkts", "", 1, "REAL", false, true),
-	ifEntry + ".13": obj("ifInDiscards", "", 1, "REAL", false, true),
-	ifEntry + ".14": obj("ifInErrors", "", 1, "REAL", true, true),
-	ifEntry + ".16": obj("ifOutOctets", "B", 1, "REAL", true, true),
-	ifEntry + ".17": obj("ifOutUcastPkts", "", 1, "REAL", false, true),
-	ifEntry + ".19": obj("ifOutDiscards", "", 1, "REAL", false, true),
-	ifEntry + ".20": obj("ifOutErrors", "", 1, "REAL", true, true),
+	ifEntry + ".10": obj("ifInOctets", "B", 1, "UDINT", true, true),
+	ifEntry + ".11": obj("ifInUcastPkts", "", 1, "UDINT", false, true),
+	ifEntry + ".13": obj("ifInDiscards", "", 1, "UDINT", false, true),
+	ifEntry + ".14": obj("ifInErrors", "", 1, "UDINT", true, true),
+	ifEntry + ".16": obj("ifOutOctets", "B", 1, "UDINT", true, true),
+	ifEntry + ".17": obj("ifOutUcastPkts", "", 1, "UDINT", false, true),
+	ifEntry + ".19": obj("ifOutDiscards", "", 1, "UDINT", false, true),
+	ifEntry + ".20": obj("ifOutErrors", "", 1, "UDINT", true, true),
+	// IF-MIB ifXTable: the counters of a fast interface, of 64 bits
+	ifXEntry + ".1":  obj("ifName", "", 1, "STRING", false, true),
+	ifXEntry + ".6":  obj("ifHCInOctets", "B", 1, "ULINT", false, true),
+	ifXEntry + ".10": obj("ifHCOutOctets", "B", 1, "ULINT", false, true),
+	ifXEntry + ".15": obj("ifHighSpeed", "Mbit/s", 1, "UDINT", false, true),
+	ifXEntry + ".18": obj("ifAlias", "", 1, "STRING", false, true),
 	// UPS-MIB upsIdent
 	upsMIB + ".1.1.1": obj("upsIdentManufacturer", "", 1, "STRING", false, false),
 	upsMIB + ".1.1.2": obj("upsIdentModel", "", 1, "STRING", false, false),
@@ -99,7 +112,7 @@ var Known = map[string]Object{
 	upsMIB + ".1.2.6": obj("upsBatteryCurrent", "A", 0.1, "REAL", true, false),
 	upsMIB + ".1.2.7": obj("upsBatteryTemperature", "°C", 1, "REAL", true, false),
 	// upsInput
-	upsMIB + ".1.3.1":     obj("upsInputLineBads", "", 1, "DINT", true, false),
+	upsMIB + ".1.3.1":     obj("upsInputLineBads", "", 1, "UDINT", true, false),
 	upsMIB + ".1.3.2":     obj("upsInputNumLines", "", 1, "INT", false, false),
 	upsMIB + ".1.3.3.1.2": obj("upsInputFrequency", "Hz", 0.1, "REAL", true, true),
 	upsMIB + ".1.3.3.1.3": obj("upsInputVoltage", "V", 1, "REAL", true, true),
@@ -140,6 +153,12 @@ var Known = map[string]Object{
 	entPhysName:      obj("entPhysicalName", "", 1, "STRING", false, true),
 }
 
+var labels = map[string]map[string]string{
+	upsMIB + ".1.2.1": {"1": "unknown", "2": "normal", "3": "low", "4": "depleted"},
+	upsMIB + ".1.4.1": {"1": "other", "2": "none", "3": "normal", "4": "bypass", "5": "battery", "6": "booster", "7": "reducer"},
+	entSensor + ".5":  {"1": "ok", "2": "unavailable", "3": "nonoperational"},
+}
+
 // UPSAlarms are the well-known alarms of UPS-MIB (upsWellKnownAlarms), by
 // the last number of their OID, with the severity an operator expects.
 var UPSAlarms = map[string]struct{ Name, Severity string }{
@@ -169,6 +188,7 @@ func Lookup(oid string) (Object, string, bool) {
 		}
 		p = p[:i]
 		if o, ok := Known[p]; ok {
+			o.Labels = labels[p]
 			suffix := strings.TrimPrefix(oid[len(p):], ".")
 			if !o.Column && suffix == "0" {
 				suffix = ""
@@ -226,4 +246,28 @@ func SensorUnit(sensorType int) (unit, dataType string) {
 		return "", "BOOL"
 	}
 	return "", "REAL"
+}
+
+// sensorState is the object that says whether the value of a sensor of
+// ENTITY-SENSOR-MIB is good, "" for any other object.
+func sensorState(oid string) string {
+	if row, ok := strings.CutPrefix(oid, entSensor+".4."); ok {
+		return entSensor + ".5." + row
+	}
+	return ""
+}
+
+// sensorFault is what a sensor says is wrong with its value. An agent without
+// the state of its sensors says nothing.
+func sensorFault(state answer, value *gosnmp.SnmpPDU) error {
+	if v := gosnmp.ToBigInt(value.Value).Int64(); v == -1000000000 || v == 1000000000 {
+		return ErrSensorRange
+	}
+	switch gosnmp.ToBigInt(state.pdu.Value).Int64() {
+	case 2:
+		return errors.New("the agent cannot get the value of the sensor now")
+	case 3:
+		return ErrSensorFailed
+	}
+	return nil
 }

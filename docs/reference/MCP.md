@@ -2,11 +2,12 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **350 tool**, uno per operazione, che per default l'agente
-raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, storico
+agire su di essi. **361 tool**, uno per operazione, che per default l'agente
+raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag e
+gateway ([sotto](#tag-e-gateway)), storico
 (letture, medie e statistiche pesate nel tempo, file, note, impostazioni di
 salvataggio) e viste salvate del trend, allarmi
-(console per stato, conferma, shelving, KPI, reperibilità), gateway, siti,
+(console per stato, conferma, shelving, KPI, reperibilità), siti,
 aree, sinottici e widget HTML, modelli di equipment (il sinottico di un'unità
 disegnato dai suoi punti), flotta, LoRaWAN, BACnet (scansione, importazione,
 allarmi, comandi, calendari e schedule, trend log), KNX (importazione ETS, bus
@@ -76,7 +77,7 @@ Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
 | Modalità | Tool offerti | Peso di `tools/list` |
 |---|---|---|
 | `code` (predefinita) | `search` ed `execute` | circa 2,6 KB, 650 token |
-| `tools` | un tool per operazione, 350 tool | circa 220 KB, 55.000 token |
+| `tools` | un tool per operazione, 361 tool | circa 250 KB, 62.000 token |
 | `all` | entrambi | la somma |
 
 **Code mode** segue l'approccio descritto da
@@ -120,6 +121,26 @@ conferma per ogni esecuzione.
 Per avere un tool per operazione (per esempio con un client che non esegue
 bene gli script): `openedge mcp --mode tools`.
 
+## Tag e gateway
+
+| Tool | |
+|---|---|
+| `list_tags`, `get_tag` | cercare i tag; uno con le sue impostazioni e il valore, e a richiesta chi lo usa, le revisioni, gli allarmi |
+| `get_tag_values` | valori correnti con unità, qualità e motivo, ora ed età; `not_good` dà solo quelli da guardare |
+| `write_tag_value` | scrive e aspetta il dispositivo: la risposta dice se il valore è stato riletto, se manca la conferma o perché è stato rifiutato |
+| `force_tag_value` | un valore al posto di quello letto, con un motivo e una scadenza; `lift` lo toglie |
+| `create_tag`, `update_tags`, `restore_tag_revision`, `set_tag_alarms` | un tag; le stesse impostazioni su molti, tutti o nessuno; il ritorno a una revisione; gli allarmi |
+| `get_tag_sheet`, `import_tags` | molti tag con un foglio: prima l'anteprima riga per riga, poi `apply` |
+| `delete_tags` | cancella uno o più tag; lascia quelli in uso e dice da chi, finché `force` non è vero, e quelli sotto un blocco legale |
+| `list_gateways`, `get_gateway`, `test_gateway` | lo stato, le impostazioni con la diagnostica del driver, la prova della connessione |
+| `create_gateway`, `update_gateway`, `copy_gateway`, `delete_gateway` | della connessione si dà solo quello che cambia; la copia porta con sé tag e allarmi |
+| `browse_opcua_nodes`, `get_opcua_certificate`, `list_lorawan_devices`, `import_lorawan_tags`, `send_lorawan_downlink` | quello che è proprio di OPC UA e LoRaWAN |
+
+Un tag si indica per numero, nome o percorso. Gli schemi portano i campi, i
+valori ammessi e i limiti di ogni impostazione.
+Scrivere, forzare, cancellare e mandare un downlink sono annunciati come
+distruttivi: il client chiede conferma.
+
 ## Risposte dei tool
 
 - JSON compatto, senza indentazione (circa un terzo di byte in meno).
@@ -131,9 +152,10 @@ bene gli script): `openedge mcp --mode tools`.
 - Le stesse parole ovunque: la qualità è `good`, `uncertain`, `bad`; gli
   orari di valori e storico sono ISO 8601 con il fuso dell'impianto
   (`2026-12-24T08:30:00+01:00`); un valore che non è noto è `null`, mai 0.
-- Un errore (API che rifiuta, argomento sbagliato) ha `isError: true`, così
-  il modello lo riconosce e si corregge. Gli strumenti dello storico e del
-  trend rifiutano anche un argomento che non hanno, e dicono quali hanno.
+- Un errore (API che rifiuta, argomento sbagliato) ha `isError: true` e la
+  risposta delle API, così il modello lo riconosce e si corregge. Gli
+  strumenti dello storico e del trend rifiutano anche un argomento che non
+  hanno, e dicono quali hanno.
 - Il significato di `org_id`, comune a tutti i tool di un'organizzazione, è
   spiegato una volta nelle `instructions` del server invece che in ogni tool.
 
@@ -141,8 +163,6 @@ bene gli script): `openedge mcp --mode tools`.
 
 | Tool | |
 |---|---|
-| `get_tag_value` | l'ultimo valore di un tag con unità, qualità, ora ed età |
-| `get_tag_shadows` | lo stesso di tutti i tag |
 | `query_history` | letture (`mode: "raw"`) o valori a intervalli di uno o più tag; senza `interval` sceglie da sé che cosa serve per vedere l'andamento |
 | `analyze_history` | statistiche del periodo, tempo in ogni stato e oltre le soglie, correlazioni |
 | `export_history` | un CSV piccolo come testo, o il comando e l'indirizzo per scaricare quello grande |
@@ -196,7 +216,7 @@ un token già ruotato revoca l'intera famiglia. Due scope:
 
 | Scope | Concede |
 |---|---|
-| `openedge:read` | tutto ciò che si legge: valori, storico, statistiche, esportazioni, allarmi, report, configurazione. Anche le domande che passano da una `POST` senza salvare niente: storico, analisi ed esportazioni, la prova di un'espressione o di una regola, le anteprime dell'ingegneria massiva e dei rendiconti degli inquilini, il link di un report, la verifica di una prova di integrità |
+| `openedge:read` | tutto ciò che si legge: valori, storico, statistiche, esportazioni, allarmi, report, configurazione. Anche le domande che passano da una `POST` senza salvare niente: storico, analisi ed esportazioni, la prova di un'espressione o di una regola, le anteprime dell'ingegneria massiva e dei rendiconti degli inquilini, il link di un report, la verifica di una prova di integrità, la prova della connessione di un gateway, i nodi di un server OPC UA |
 | `openedge:write` | scrittura dei valori dei tag, conferma degli allarmi, creazione, modifica ed eliminazione di oggetti. Lo chiedono anche `verify_audit_chain`, che annota la verifica nell'audit trail, e `list_bacnet_schedules` con `refresh`, che interroga di nuovo il controllore |
 
 Un token senza `openedge:write` riceve `403 insufficient_scope` su qualsiasi

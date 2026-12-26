@@ -88,7 +88,12 @@ func protocolServerWrite(c *gin.Context, database *sql.DB, mqttClient *mqtt.Clie
 	}
 	if err := sendWrite(database, mqttClient, writeTarget{ID: target.TagID, GatewayID: target.GatewayID, Code: target.Code,
 		DataType: target.DataType}, req.Value, 0, via, req.OrgID, req.Client); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		status, code, message := handlers.WriteProblem(err)
+		if errors.Is(err, handlers.ErrNotConfirmed) {
+			// The client must not hear that nothing was written.
+			status = http.StatusGatewayTimeout
+		}
+		c.JSON(status, gin.H{"error": message, "code": code})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"written": true})

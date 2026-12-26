@@ -133,13 +133,6 @@ func (p *Publisher) Edge() *EdgeNode {
 	return p.edge
 }
 
-// SpoolPending is the edge node's store-and-forward backlog, 0 when
-// Sparkplug is off. A driver adds it to its own connection's: with Sparkplug
-// on, the values travel on the edge node's connection.
-func (p *Publisher) SpoolPending() int64 {
-	return p.Edge().SpoolPending()
-}
-
 // Topic is a tag's namespace topic, "" when the tag is not this gateway's.
 func (p *Publisher) Topic(tagID int) string {
 	p.mu.RLock()
@@ -157,22 +150,20 @@ func (p *Publisher) SetTopics(t map[int]string) {
 
 // Publish publishes one value of one tag, as the publish mode says: on the
 // namespace (always, unless the mode is sparkplug_only with Sparkplug on),
-// and as Sparkplug (unless the mode is legacy_only). euScaled says the value
-// is in engineering units already. A number that is not finite goes out as no
-// value, of bad quality.
-func (p *Publisher) Publish(tagID int, value interface{}, quality int, ts int64, euScaled bool) error {
-	return p.PublishSource(tagID, value, quality, ts, euScaled, 0)
+// and as Sparkplug (unless the mode is legacy_only). A number that is not
+// finite goes out as no value, of bad quality.
+func (p *Publisher) Publish(tagID int, value interface{}, quality int, ts int64) error {
+	return p.Send(models.TagPayload{TagID: tagID, Value: value, Quality: quality, Timestamp: ts})
 }
 
-// PublishSource is Publish with the device's own time stamp of the value,
-// in microseconds (0: the device gave none). It travels on the namespace as
-// the payload's optional sts field (models.TagPayload.SourceUs).
-func (p *Publisher) PublishSource(tagID int, value interface{}, quality int, ts int64, euScaled bool, sourceUs int64) error {
+// Send publishes one value as the publish mode says (see Publish). The
+// organization is the gateway's.
+func (p *Publisher) Send(v models.TagPayload) error { //nolint:gocritic // hugeParam: it is kept
 	if p == nil {
 		return fmt.Errorf("no publisher")
 	}
-	if !finite(value) {
-		value, quality = nil, legacyBad
+	if !finite(v.Value) {
+		v.Value, v.Quality, v.Reason = nil, models.QualityBad, models.ReasonSensor
 	}
 	mode := models.PublishModeDual
 	if p.mode != nil {
@@ -181,24 +172,31 @@ func (p *Publisher) PublishSource(tagID int, value interface{}, quality int, ts 
 		}
 	}
 	p.mu.RLock()
-	edge, topic, org := p.edge, p.topics[tagID], p.orgID
+	edge, topic, org := p.edge, p.topics[v.TagID], p.orgID
 	p.mu.RUnlock()
+	sent := false
 	if edge != nil && mode != models.PublishModeLegacyOnly {
-		edge.Publish(tagID, value, quality, ts)
+		if v.Past {
+			sent = edge.PublishPast(v.TagID, v.Value, v.Quality, v.Timestamp)
+		} else {
+			sent = edge.Publish(v.TagID, v.Value, v.Quality, v.Timestamp)
+		}
 	}
 	if edge != nil && mode == models.PublishModeSparkplugOnly {
-		return nil
+		if sent {
+			return nil
+		}
+		// Sparkplug has no store-and-forward: while the edge node has no
+		// session the value goes the other way, waits on disk with the
+		// driver's, and reaches the history. The node's birth says the last.
+		v.Past = true
 	}
 	if topic == "" {
-		return fmt.Errorf("tag %d has no namespace topic yet", tagID)
+		return fmt.Errorf("tag %d has no namespace topic yet", v.TagID)
 	}
-	return uns.PublishValue(p.mqtt, topic, models.TagPayload{
-		TagID: tagID, OrgID: org, Value: value, Timestamp: ts, Quality: quality, EUScaled: euScaled, SourceUs: sourceUs,
-	})
+	v.OrgID = org
+	return uns.PublishValue(p.mqtt, topic, v)
 }
-
-// legacyBad is a bad value in the payload's scale (0 good, 1 uncertain, 2 bad).
-const legacyBad = 2
 
 // finite says that a value is a reading: a float register of a transmitter in
 // fault holds a NaN or an infinity, which JSON cannot write.

@@ -15,7 +15,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // SunS is the marker at the base register: 0x5375 0x6e53.
@@ -127,7 +130,7 @@ func meter(id int, name string) ModelDef {
 	}}
 }
 
-var models = func() map[int]ModelDef {
+var layouts = func() map[int]ModelDef {
 	m := map[int]ModelDef{1: common}
 	for id, n := range map[int]string{101: "Inverter (single phase)", 102: "Inverter (split phase)", 103: "Inverter (three phase)"} {
 		m[id] = intInverter(id, n)
@@ -167,7 +170,7 @@ var models = func() map[int]ModelDef {
 
 // Model returns a model's layout.
 func Model(id int) (ModelDef, bool) {
-	m, ok := models[id]
+	m, ok := layouts[id]
 	return m, ok
 }
 
@@ -180,29 +183,8 @@ type Found struct {
 	Registers []uint16 `json:"registers"`
 }
 
-// Reader reads holding registers (PDU addresses).
+// Reader reads holding registers (PDU addresses), as many as they are.
 type Reader func(addr, count uint16) ([]uint16, error)
-
-// maxRead is the registers one request asks for.
-const maxRead = 120
-
-func readAll(read Reader, addr uint16, n int) ([]uint16, error) {
-	out := make([]uint16, 0, n)
-	for n > 0 {
-		k := min(n, maxRead)
-		regs, err := read(addr, uint16(k))
-		if err != nil {
-			return nil, err
-		}
-		if len(regs) != k {
-			return nil, fmt.Errorf("%d registers at %d, asked %d", len(regs), addr, k)
-		}
-		out = append(out, regs...)
-		addr += uint16(k)
-		n -= k
-	}
-	return out, nil
-}
 
 // WalkChain finds the "SunS" marker at base and reads every model to the
 // end marker (at most 50 models).
@@ -221,6 +203,9 @@ func WalkChain(read Reader, base uint16) ([]Found, error) {
 			return out, fmt.Errorf("the chain runs past register 65535")
 		}
 		h, err := read(uint16(addr), 2)
+		if err == nil && len(h) != 2 {
+			err = fmt.Errorf("%d registers instead of 2", len(h))
+		}
 		if err != nil {
 			return out, fmt.Errorf("model header at %d: %w", addr, err)
 		}
@@ -231,7 +216,10 @@ func WalkChain(read Reader, base uint16) ([]Found, error) {
 		if addr+2+length > 65536 {
 			return out, fmt.Errorf("model %d at %d: length %d runs past register 65535", id, addr, length)
 		}
-		regs, err := readAll(read, uint16(addr+2), length)
+		regs, err := read(uint16(addr+2), uint16(length))
+		if err == nil && len(regs) != length {
+			err = fmt.Errorf("%d registers instead of %d", len(regs), length)
+		}
 		if err != nil {
 			return out, fmt.Errorf("model %d at %d: %w", id, addr, err)
 		}
@@ -260,7 +248,7 @@ type Value struct {
 
 // Decode reads a model's known points; scale factors are applied.
 func Decode(f *Found) ([]Value, error) {
-	def, ok := models[f.ID]
+	def, ok := layouts[f.ID]
 	if !ok {
 		return nil, fmt.Errorf("model %d is not one this package reads", f.ID)
 	}
@@ -335,27 +323,61 @@ func minLength(def *ModelDef) int {
 	return n
 }
 
-// TagFor is the Modbus tag that reads a point: its code (six-digit
-// holding register address, as the gateway counts: zero-based or not),
-// OpenEdge data type, and the factor its scaling multiplies by. Strings and
-// bit fields make no tag. A uint16 is read as an INT: values above 32767
-// (rare for these points) read negative.
-func TagFor(v *Value, zeroBased bool) (code, dataType string, factor float64, ok bool) {
-	base := 400001
+// types are what the points are as a tag, and the raw value that says that the
+// device does not have the point: past it the tag is bad. Strings and bit
+// fields make no tag.
+var types = map[string]struct {
+	tag       string
+	low, high float64
+}{
+	"int16":   {"INT", math.MinInt16 + 1, 0},
+	"uint16":  {"UINT", 0, math.MaxUint16 - 1},
+	"enum16":  {"UINT", 0, math.MaxUint16 - 1},
+	"uint32":  {"UDINT", 0, math.MaxUint32 - 1},
+	"acc32":   {"UDINT", 0, 0},
+	"float32": {"REAL", 0, 0}, // a NaN, which is bad by itself
+}
+
+// settable are the models whose points are settings and commands; the others
+// are measurements and nameplates, and a write to them is refused.
+var settable = map[int]bool{121: true, 123: true, 124: true}
+
+// TagFor is the Modbus tag that reads a point: its six-digit address, as the
+// gateway counts (zero-based or not), its type, its unit and its scale factor,
+// which is a conversion of the whole range of the type. The caller gives it a
+// gateway and a name.
+func TagFor(v *Value, zeroBased bool) (models.Tag, bool) {
+	first := 400001
 	if zeroBased {
-		base = 400000
+		first = 400000
 	}
-	code = fmt.Sprint(base + v.Address)
-	factor = math.Pow10(v.SF)
-	switch v.Type {
-	case "int16", "uint16", "enum16":
-		return code, "INT", factor, true
-	case "acc32", "uint32":
-		return code, "DINT", factor, true
-	case "float32":
-		return code, "REAL", 1, true
+	typ, ok := types[v.Type]
+	if !ok {
+		return models.Tag{}, false
 	}
-	return "", "", 0, false
+	t := models.NewTag(0, strconv.Itoa(first+v.Address), "", typ.tag)
+	t.Description, t.EuUnit = v.Label, v.Units
+	t.ByteOrder = "ABCD" // of every SunSpec device, whatever the gateway's is
+	if typ.low != 0 {
+		t.RawFaultLow = &typ.low
+	}
+	if typ.high != 0 {
+		t.RawFaultHigh = &typ.high
+	}
+	if v.SF != 0 {
+		dt, _ := models.ParseDataType(typ.tag)
+		factor := math.Pow10(v.SF)
+		t.ScalingEnabled, t.ScalingClamp = true, false
+		t.ScalingRawMin, t.ScalingRawMax = dt.Min, dt.Max
+		t.ScalingEuMin, t.ScalingEuMax = dt.Min*factor, dt.Max*factor
+	}
+	if v.Type != "float32" {
+		t.EuDecimals = max(0, -v.SF)
+	}
+	if !settable[v.Model] {
+		t.WriteAccess = models.WriteAccessNone
+	}
+	return t, true
 }
 
 // Summary describes a device from its chain: the common model's identity

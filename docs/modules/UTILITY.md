@@ -138,12 +138,11 @@ letti dal driver Modbus; il rilevamento legge la loro catena di modelli:
    un contatore potenze, frequenza, tensione, energia esportata e importata),
    oppure `{"points": [{"model": 103, "point": "W"}]}`. Ogni tag legge
    l'holding register del punto al suo indirizzo a sei cifre (`440084`), con
-   il tipo del punto (`int16`, `uint16`, `enum16` come INT; `acc32`, `uint32`
-   come DINT; `float32` come REAL) e il suo fattore di scala, letto al
+   il tipo del punto (`int16` INT; `uint16` ed `enum16` UINT; `acc32` e
+   `uint32` UDINT; `float32` REAL) e il suo fattore di scala, letto al
    rilevamento, come scalatura del tag: il valore è nell'unità del punto (W,
    Wh, A, V, Hz). Un dispositivo che cambia un fattore di scala richiede un
-   nuovo rilevamento. Un punto `uint16` sopra 32767 viene letto negativo
-   (nessuno dei punti importati ci arriva in pratica).
+   nuovo rilevamento.
 
 **Stazione meteo.** Un modello di apparecchiatura
 (`/api/utility/pv/templates`): irraggiamento sul piano dei moduli e
@@ -226,10 +225,9 @@ Strumenti MCP: `list_remote_sites`; `list_water_districts`,
 
 ## Verifiche
 
-Test unitari: `internal/iec104` (APCI, ASDU di ogni tipo, CP56Time2a, l'SBO
-del client, ridondanza, t1), `internal/dnp3` (CRC, trame di link, trasporto,
-oggetti, CROB e uscita analogica, l'avvio del master, conferma degli
-unsolicited, SBO), `internal/sunspec` (catena di modelli, fattori di scala,
+Test unitari: `internal/iec104` e `internal/dnp3` (i protocolli, ciascuno
+contro una stazione simulata; [DRIVERS.md](../drivers/DRIVERS.md) dice con
+quali altre), `internal/sunspec` (catena di modelli, fattori di scala,
 tag), `internal/utility` (integrali, intervalli, bilancio, MNF, PR,
 disponibilità). `test/acceptance/run.sh`: la stazione IEC 104 (c104) e
 l'outstation DNP3 (dnp3py) lette, i loro eventi nello storico al proprio

@@ -86,26 +86,6 @@ type Config struct {
 	EnableLegacy bool // Also publish to legacy topics (default: true)
 }
 
-// TagData represents a tag value to be published
-type TagData struct {
-	TagID int
-	// DeviceID is the tag ALIAS and becomes the Sparkplug METRIC NAME.
-	// It is NOT the device_id of the topic: a tag is a metric of a device, and
-	// the device is the gateway announced by DBIRTH. Publishing each tag as its
-	// own device_id (the old behaviour) named devices no DBIRTH ever declared,
-	// so compliant hosts dropped every value. The name is kept to avoid a
-	// sweeping rename across five drivers.
-	DeviceID  string
-	Value     interface{} // The actual value
-	DataType  string      // Ralph data type: BOOL, INT, UINT, DINT, REAL, STRING
-	Timestamp int64       // Unix timestamp in milliseconds
-	Quality   int         // 0 = Good, 1 = Uncertain, 2 = Bad (legacy format)
-	OrgID     int         // Organization ID
-	// EUScaled says the publisher already converted Value to engineering
-	// units, so no consumer should convert it again. See models.TagPayload.
-	EUScaled bool
-}
-
 // Metric represents a single Sparkplug B metric
 type Metric struct {
 	Name string `json:"name"`
@@ -148,18 +128,6 @@ type TopicInfo struct {
 	MessageType string // DDATA, DBIRTH, etc.
 	EdgeNodeID  string // Area-Gateway
 	DeviceID    string // Tag alias
-}
-
-// DataTypeMapping maps Ralph data types to Sparkplug B data types
-var DataTypeMapping = map[string]MetricDataType{
-	"BOOL":    DataTypeBoolean,
-	"INT":     DataTypeInt16,
-	"UINT":    DataTypeUInt16,
-	"DINT":    DataTypeInt32,
-	"REAL":    DataTypeFloat,
-	"STRING":  DataTypeString,
-	"FLOAT32": DataTypeFloat,
-	"FLOAT64": DataTypeDouble,
 }
 
 // ConvertLegacyQualityToSparkplug converts legacy quality (0,1,2) to Sparkplug quality

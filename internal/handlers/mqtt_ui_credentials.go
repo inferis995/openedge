@@ -115,7 +115,7 @@ func (h *MQTTUICredentialsHandler) Get(c *gin.Context) {
 	}
 	newUsername := mqtt.OrgViewerUsername(orgID)
 
-	// The org's sites and gateways pin every grant — see uiViewerACLs.
+	// The organization's gateways pin the grants: see uiViewerACLs.
 	scope, scopeErr := orgMQTTScope(ctx, h.db, orgID)
 	if scopeErr != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the organization"})

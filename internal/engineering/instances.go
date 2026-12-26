@@ -8,7 +8,6 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
 )
 
@@ -363,7 +362,7 @@ func (s *Snapshot) place(t *Template, in *Instance, def Defaults, m *Machine, mp
 // false for an optional point whose variables the instance leaves empty.
 func instancePoint(p *Point, vars map[string]string, line, machine, gw int) (DPoint, bool) {
 	dp := DPoint{Line: line, Machine: machine, Role: p.Role, GatewayID: gw, Writable: p.Writable,
-		Alarms: p.Alarms, States: p.States, Haystack: p.Haystack}
+		Alarms: p.Alarms, Haystack: p.Haystack}
 	prob := func(field, code, value string) {
 		dp.Problems = append(dp.Problems, Problem{Line: line, Field: field, Code: code, Value: value})
 	}
@@ -377,48 +376,25 @@ func instancePoint(p *Point, vars map[string]string, line, machine, gw int) (DPo
 			}
 		}
 	}
-	r := tagsheet.Row{Line: line, DataType: p.DataType}
-	var err error
-	if r.Alias, err = Expand(p.Name, vars); err != nil {
+	r, err := p.row(line)
+	if err != nil {
+		bad := refusal(line, err)
+		bad.Field = first(bad.Field, "properties")
+		dp.Problems = append(dp.Problems, bad)
+	}
+	if r.Tag.Alias, err = Expand(p.Name, vars); err != nil {
 		prob("alias", errCode(err), err.Error())
 	}
-	if r.Address, err = Expand(p.Address, vars); err != nil {
-		prob("address", errCode(err), err.Error())
+	if r.Tag.Code, err = Expand(p.Address, vars); err != nil {
+		prob("code", errCode(err), err.Error())
 	}
 	if p.JSONPath != "" {
 		jp, jerr := Expand(p.JSONPath, vars)
 		if jerr != nil {
 			prob("json_path", errCode(jerr), jerr.Error())
 		}
-		r.JSONPath = &jp
-	}
-	r.Historize, r.Deadband, r.MinIntervalMs = p.Historize, p.Deadband, p.MinIntervalMs
-	r.MaxIntervalS = models.OptionalInt{Set: p.MaxIntervalS != nil, Value: p.MaxIntervalS}
-	if p.HistorizeMode != "" {
-		mode := p.HistorizeMode
-		r.Mode = &mode
-	}
-	if p.TrendLine != "" {
-		line := p.TrendLine
-		r.TrendLine = &line
-	}
-	if p.Unit != "" {
-		unit := p.Unit
-		r.Unit = &unit
-	}
-	if p.Decimals != nil {
-		dec := *p.Decimals
-		r.Decimals = &dec
-	}
-	if p.Scaling != nil {
-		s, scaling := *p.Scaling, true
-		r.Scaling = &scaling
-		r.RawMin, r.RawMax, r.EuMin, r.EuMax = &s.RawMin, &s.RawMax, &s.EuMin, &s.EuMax
-		clamp := true
-		if s.Clamp != nil {
-			clamp = *s.Clamp
-		}
-		r.Clamp = &clamp
+		r.Tag.JsonPath = &jp
+		r.Give(tagsheet.FJSONPath)
 	}
 	dp.Row = r
 	return dp, true

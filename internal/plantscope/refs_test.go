@@ -135,7 +135,8 @@ func TestRule(t *testing.T) {
 	}{
 		{"GET", "/api/tags", Part, true},
 		{"DELETE", "/api/tags/:id", Part, true},
-		{"GET", "/api/tags/export", Whole, true},
+		{"GET", "/api/tags/export", Part, true},
+		{"POST", "/api/oee/recompute", Whole, true},
 		{"POST", "/api/sites", Whole, true},
 		{"GET", "/api/sites/:id", Part, true},
 		{"DELETE", "/api/sites/:id", Whole, true},

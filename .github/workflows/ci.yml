@@ -154,12 +154,13 @@ jobs:
       # drivers (gosnmp, gologix and internal/wmbus). c104 (lib60870-C) plays
       # the IEC 104 station of iec104sim.py and dnp3py (pure Python) the DNP3
       # outstation of dnp3sim.py: internal/iec104 and internal/dnp3 are
-      # checked against them, not against themselves.
-      - name: Install BACpypes3, xknx, pyMeterBus, pysparkplug, pypdf, pysnmp, cpppo, pycryptodome, c104 and dnp3py
+      # checked against them, not against themselves. asyncua plays the OPC UA
+      # server of internal/opcua/opcuasim.
+      - name: Install BACpypes3, xknx, pyMeterBus, pysparkplug, pypdf, pysnmp, cpppo, pycryptodome, c104, dnp3py and asyncua
         run: |
           python3 -m venv "$RUNNER_TEMP/bacnet"
           "$RUNNER_TEMP/bacnet/bin/pip" install -q bacpypes3==0.1.1 xknx==4.1.1 pyMeterBus==0.8.5 pysparkplug==0.6.1 pypdf==7.3.0 \
-            http_ece==1.2.1 cryptography==51.0.1 pysnmp==7.1.35 cpppo==5.8.0 pycryptodome==3.24.1 c104==2.2.1 dnp3py==0.6.0
+            http_ece==1.2.1 cryptography==51.0.1 pysnmp==7.1.35 cpppo==5.8.0 pycryptodome==3.24.1 c104==2.2.1 dnp3py==0.6.0 asyncua==3.0.1
           echo "OPENEDGE_BACNET_PYTHON=$RUNNER_TEMP/bacnet/bin/python" >> "$GITHUB_ENV"
 
       - name: Tests against Postgres
@@ -168,11 +169,14 @@ jobs:
           OPENEDGE_TEST_MQTT: 127.0.0.1:18839
         # One package at a time: they share the database and wipe their tables.
         # A copy of the broker's binary: the runner's AppArmor profile confines
-        # /usr/sbin/mosquitto to files under /etc/mosquitto.
+        # /usr/sbin/mosquitto to files under /etc/mosquitto. First in PATH, it is
+        # also the one that the tests of the drivers start.
         run: |
           printf 'listener 18839 127.0.0.1\nallow_anonymous true\n' > "$RUNNER_TEMP/test-broker.conf"
-          cp "$(command -v mosquitto)" "$RUNNER_TEMP/test-broker"
-          "$RUNNER_TEMP/test-broker" -d -c "$RUNNER_TEMP/test-broker.conf"
+          mkdir "$RUNNER_TEMP/broker"
+          cp "$(command -v mosquitto)" "$RUNNER_TEMP/broker/mosquitto"
+          export PATH="$RUNNER_TEMP/broker:$PATH"
+          mosquitto -d -c "$RUNNER_TEMP/test-broker.conf"
           go test -p 1 ./internal/... ./services/...
 
       # Postgres stopped, the broker restarted, the historian killed, under

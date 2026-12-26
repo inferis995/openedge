@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 )
 
 // The runs of the sequences: started by an operator or a rule, worked by the
@@ -62,6 +63,9 @@ func (e *Engine) StepRun(ctx context.Context, org int, id int64) error {
 	if r.Status != RunRunning || e.ownerAlive(ctx, tx, r.Owner) {
 		return nil // another engine works it
 	}
+	if r.Phase == PhaseWriting && e.isWriting(r.ID) {
+		return nil // waiting for the devices
+	}
 	now := e.now()
 	p := &Plan{}
 	if r.Owner != "" && r.Owner != e.ID {
@@ -106,34 +110,71 @@ func (e *Engine) execute(ctx context.Context, r *Run, p *Plan, by *int) {
 	if len(p.Writes) == 0 {
 		return
 	}
-	results := e.write(ctx, r, p)
-	if p.WritesFor != WritesStep {
-		_ = addRunEvents(ctx, e.DB, r, []RunEvent{{Kind: "abort_writes", Step: r.Step, Detail: resultsText(results)}}, by)
-		return
+	if p.WritesFor == WritesStep {
+		e.setWriting(r.ID, true)
 	}
-	next, err := e.recordWrites(ctx, r.OrgID, r.ID, results)
-	if err != nil {
-		log.Printf("[SEQUENCES] run %d: recording the writes: %v", r.ID, err)
-		return
-	}
-	if next != nil {
-		e.execute(ctx, next.run, next.plan, nil)
-	}
+	e.aside("sequence writes", time.Duration(len(p.Writes)+1)*writeLimit, func(ctx context.Context) {
+		defer e.Kick()
+		if p.WritesFor != WritesStep {
+			results := e.write(ctx, r, p)
+			_ = addRunEvents(ctx, e.DB, r, []RunEvent{{Kind: "abort_writes", Step: r.Step, Detail: resultsText(results)}}, by)
+			return
+		}
+		defer e.setWriting(r.ID, false)
+		next, err := e.recordWrites(ctx, r.OrgID, r.ID, e.write(ctx, r, p))
+		if err != nil {
+			log.Printf("[SEQUENCES] run %d: recording the writes: %v", r.ID, err)
+			return
+		}
+		if next != nil {
+			e.execute(ctx, next.run, next.plan, nil)
+		}
+	})
 }
 
+func (e *Engine) isWriting(run int64) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.writing[run]
+}
+
+func (e *Engine) setWriting(run int64, on bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !on {
+		delete(e.writing, run)
+		return
+	}
+	if e.writing == nil {
+		e.writing = map[int64]bool{}
+	}
+	e.writing[run] = true
+}
+
+// write carries out a plan's writes, in order, each confirmed by its device
+// before the next. A step stops at the first that fails: what follows was
+// meant for a plant where it had worked. The writes of an abort are all
+// tried: each brings its part to safety.
 func (e *Engine) write(ctx context.Context, r *Run, p *Plan) []WriteResult {
 	out := make([]WriteResult, 0, len(p.Writes))
 	detail := fmt.Sprintf("sequence %d (%s) run %d", r.SequenceID, r.Def.Name, r.ID)
 	if p.WritesFor == WritesStep && r.Step < len(r.Def.Steps) {
 		detail += fmt.Sprintf(" step %d (%s)", r.Step+1, r.Def.Steps[r.Step].Name)
 	}
+	failed := false
 	for _, w := range p.Writes {
 		res := WriteResult{TagID: w.TagID, Value: w.Value, OK: true}
-		if e.Hooks.Write == nil {
+		switch {
+		case failed && p.WritesFor == WritesStep:
+			res.OK, res.Error = false, "not written: a write before it failed"
+		case e.Hooks.Write == nil:
 			res.OK, res.Error = false, "the write path is not ready"
-		} else if err := e.Hooks.Write(ctx, r.OrgID, w.TagID, w.Value, "sequence", detail); err != nil {
-			res.OK, res.Error = false, err.Error()
+		default:
+			if err := e.Hooks.Write(ctx, r.OrgID, w.TagID, w.Value, "sequence", detail); err != nil {
+				res.OK, res.Error = false, err.Error()
+			}
 		}
+		failed = failed || !res.OK
 		out = append(out, res)
 	}
 	return out

@@ -1,119 +1,103 @@
-// Package enip is what driver-enip and core-api share about EtherNet/IP
-// (CIP): a gateway's settings, tag codes (Logix symbolic names and generic
-// CIP attributes), the CIP services the driver speaks (Read Tag, Write Tag,
-// Read-Modify-Write, Multiple Service Packet, Get/Set_Attribute_Single),
-// their encoding and decoding, and the client. The session, the Forward
-// Open (connected messaging) and the controller's tag list come from
-// gologix; the services above are encoded here, so every type the driver
-// reads is decoded the same way whatever the controller.
+// Package enip speaks EtherNet/IP (CIP) with controllers and devices: the
+// tags of a Rockwell Logix or Micro800 controller by name, the attributes of
+// any CIP device by number.
 package enip
 
 import (
+	"encoding/binary"
 	"fmt"
 	"net"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/connconfig"
 )
 
-// GatewayConfig is an ETHERNET_IP gateway's connection_config:
-//
-//	host, port      the controller or the adapter (44818)
-//	path            the route to the CPU, "1,0" (backplane, slot 0) by
-//	                default; "" for a device that is not in a chassis
-//	                (CompactLogix 5380 integrated port, Micro800, a drive)
-//	slot            shorthand for path "1,<slot>"
-//	timeout_ms      per request (default 3000)
-//	writes_enabled  writes allowed (default false)
+// GatewayConfig is how to reach a controller.
 type GatewayConfig struct {
-	Host          string
-	Port          int
+	Host string
+	Port int
+	// Path is the way from the network port to the CPU, as port,link pairs:
+	// "1,0" is the backplane, slot 0. Empty for a device that is not in a
+	// chassis.
 	Path          string
 	Timeout       time.Duration
 	WritesEnabled bool
+
+	route []byte
 }
 
-func cfgStr(m map[string]interface{}, k string) string {
-	switch v := m[k].(type) {
-	case string:
-		return strings.TrimSpace(v)
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	return ""
-}
-
-func cfgNum(m map[string]interface{}, k string) (float64, bool) {
-	switch v := m[k].(type) {
-	case float64:
-		return v, true
-	case int:
-		return float64(v), true
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		return f, err == nil && strings.TrimSpace(v) != ""
-	}
-	return 0, false
-}
-
-func cfgFlag(m map[string]interface{}, k string, def bool) bool {
-	switch v := m[k].(type) {
-	case bool:
-		return v
-	case string:
-		if b, err := strconv.ParseBool(v); err == nil {
-			return b
-		}
-	case float64:
-		return v != 0
-	}
-	return def
-}
-
-var pathRE = regexp.MustCompile(`^\s*(\d{1,3}\s*,\s*(\d{1,3}|[0-9.]+)\s*)(,\s*\d{1,3}\s*,\s*(\d{1,3}|[0-9.]+)\s*)*$`)
-
-// ParseGatewayConfig reads and checks an ETHERNET_IP gateway's settings.
+// ParseGatewayConfig reads a gateway's connection_config.
 func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
-	c := GatewayConfig{Port: 44818, Path: "1,0", Timeout: 3 * time.Second}
-	c.Host = cfgStr(m, "host")
-	if c.Host == "" {
-		c.Host = cfgStr(m, "ip")
+	r := connconfig.Reader{Map: m}
+	c := GatewayConfig{Host: strings.TrimSpace(r.Text("host")), Port: r.Number("port", 44818, 1, 65535), Path: "1,0",
+		Timeout: time.Duration(r.Number("timeout_ms", 3000, 200, 60000)) * time.Millisecond, WritesEnabled: r.Flag("writes_enabled")}
+	if m["path"] != nil {
+		c.Path = strings.ReplaceAll(r.Text("path"), " ", "")
 	}
-	if c.Host == "" {
-		c.Host = cfgStr(m, "ip_address")
+	if slot := r.Number("slot", -1, 0, 31); slot >= 0 {
+		c.Path = "1," + strconv.Itoa(slot)
+	}
+	if r.Err != nil {
+		return c, r.Err
 	}
 	if c.Host == "" || strings.ContainsAny(c.Host, " /") {
-		return c, fmt.Errorf("host is required: the controller's address")
+		return c, fmt.Errorf("the controller's address is missing (host), as 192.168.1.50")
 	}
-	if v, ok := cfgNum(m, "port"); ok {
-		if v < 1 || v > 65535 || v != float64(int(v)) {
-			return c, fmt.Errorf("port %v: 1-65535", v)
-		}
-		c.Port = int(v)
+	var err error
+	c.route, err = parseRoute(c.Path)
+	return c, err
+}
+
+// parseRoute writes a path as CIP port segments: 1,0 is the backplane, slot 0;
+// 2,192.168.1.9 goes on from a module's network port to an address.
+func parseRoute(path string) ([]byte, error) {
+	if path == "" {
+		return nil, nil
 	}
-	if _, ok := m["path"]; ok {
-		c.Path = cfgStr(m, "path")
-		if c.Path != "" && !pathRE.MatchString(c.Path) {
-			return c, fmt.Errorf("path %q: port,link pairs, e.g. 1,0 (backplane, slot 0), or empty", c.Path)
-		}
-	} else if v, ok := cfgNum(m, "slot"); ok {
-		if v < 0 || v > 31 || v != float64(int(v)) {
-			return c, fmt.Errorf("slot %v: 0-31", v)
-		}
-		c.Path = fmt.Sprintf("1,%d", int(v))
+	bad := fmt.Errorf(`path %q is not a way to a controller: write it as port,link pairs, "1,0" for the CPU in slot 0, or leave it empty for a device that is not in a chassis`, path)
+	parts := strings.Split(path, ",")
+	if len(parts)%2 != 0 {
+		return nil, bad
 	}
-	if v, ok := cfgNum(m, "timeout_ms"); ok {
-		if v < 200 || v > 60000 {
-			return c, fmt.Errorf("timeout_ms %v: 200-60000", v)
+	var b []byte
+	for i := 0; i < len(parts); i += 2 {
+		port, err := strconv.ParseUint(parts[i], 10, 16)
+		if err != nil || port == 0 {
+			return nil, bad
 		}
-		c.Timeout = time.Duration(v) * time.Millisecond
+		link := parts[i+1]
+		n, err := strconv.ParseUint(link, 10, 8)
+		named := err != nil
+		if named && net.ParseIP(link) == nil {
+			return nil, bad
+		}
+		head := byte(0x0F) // the number of the port follows
+		if port <= 14 {
+			head = byte(port)
+		}
+		if named {
+			head |= 0x10
+		}
+		b = append(b, head)
+		if named {
+			b = append(b, byte(len(link)))
+		}
+		if port > 14 {
+			b = binary.LittleEndian.AppendUint16(b, uint16(port))
+		}
+		if named {
+			b = append(b, link...)
+		} else {
+			b = append(b, byte(n))
+		}
+		if len(b)%2 == 1 {
+			b = append(b, 0)
+		}
 	}
-	c.WritesEnabled = cfgFlag(m, "writes_enabled", false)
-	return c, nil
+	return b, nil
 }
 
 // Address is host:port.
-func (c *GatewayConfig) Address() string {
-	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
-}
+func (c *GatewayConfig) Address() string { return net.JoinHostPort(c.Host, strconv.Itoa(c.Port)) }

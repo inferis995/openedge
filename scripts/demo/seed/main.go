@@ -209,7 +209,7 @@ var machines = []*machineSpec{
 
 var gateways = []*gwSpec{
 	{name: "PLC Linea 1", area: areaProd, driver: "S7",
-		conn: map[string]interface{}{"ip_address": "10.10.1.10", "port": 102, "rack": 0, "slot": 1},
+		conn: map[string]interface{}{"host": "10.10.1.10", "port": 102, "rack": 0, "slot": 1},
 		tags: []*tagSpec{
 			{alias: "Temperatura ingresso", code: "DB10.DBD0", dataType: "REAL", unit: "°C", machine: "Pastorizzatore", base: 6, amp: 1.5, noise: 0.3},
 			{alias: "Temperatura pastorizzazione", code: "DB10.DBD4", dataType: "REAL", unit: "°C", machine: "Pastorizzatore", base: 74.5, amp: 0.8, noise: 0.25},
@@ -224,14 +224,14 @@ var gateways = []*gwSpec{
 			{alias: "Velocità confezionatrice", code: "DB30.DBD10", dataType: "REAL", unit: "pz/min", machine: "Confezionatrice", base: 52, amp: 4, noise: 1.5},
 		}},
 	{name: "PLC Serbatoi", area: areaProd, driver: "MODBUS_TCP",
-		conn: map[string]interface{}{"transport": "tcp", "ip_address": "10.10.1.20", "port": 502, "slave_id": 1},
+		conn: map[string]interface{}{"transport": "tcp", "host": "10.10.1.20", "port": 502, "slave_id": 1},
 		tags: []*tagSpec{
 			{alias: "Livello silo latte crudo", code: "40001", dataType: "REAL", unit: "%", base: 64, amp: 22, noise: 0.6},
 			{alias: "Livello serbatoio pastorizzato", code: "40003", dataType: "REAL", unit: "%", base: 48, amp: 18, noise: 0.6},
 			{alias: "Temperatura cella frigo", code: "40005", dataType: "REAL", unit: "°C", base: 3.2, amp: 0.6, noise: 0.15},
 		}},
 	{name: "Contatori energia", area: areaUtility, driver: "MODBUS_TCP",
-		conn: map[string]interface{}{"transport": "tcp", "ip_address": "10.10.5.30", "port": 502, "slave_id": 1},
+		conn: map[string]interface{}{"transport": "tcp", "host": "10.10.5.30", "port": 502, "slave_id": 1},
 		tags: []*tagSpec{
 			{alias: "Energia generale", code: "40101", dataType: "REAL", unit: "kWh", rate: 7.2},
 			{alias: "Energia linea 1", code: "40103", dataType: "REAL", unit: "kWh", rate: 3.9},
@@ -240,7 +240,7 @@ var gateways = []*gwSpec{
 			{alias: "Potenza attiva generale", code: "40109", dataType: "REAL", unit: "kW", base: 430, amp: 90, noise: 18},
 		}},
 	{name: "BMS Uffici", area: areaOffice, driver: "BACNET_IP",
-		conn: map[string]interface{}{"ip_address": "10.10.8.40", "port": 47808, "device_instance": 3001},
+		conn: map[string]interface{}{"host": "10.10.8.40", "device_instance": 3001},
 		tags: []*tagSpec{
 			{alias: "Temperatura mandata", code: "analogInput:1", dataType: "REAL", unit: "°C", machine: "UTA 01", base: 19.5, amp: 1.2, noise: 0.2},
 			{alias: "Setpoint mandata", code: "analogValue:1", dataType: "REAL", unit: "°C", machine: "UTA 01", base: 19},

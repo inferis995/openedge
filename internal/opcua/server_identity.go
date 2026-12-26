@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 )
 
 // The other side: OpenEdge as an OPC UA server (internal/opcuaserver,
@@ -42,11 +44,15 @@ func LoadOrCreateServerIdentity(ctx context.Context, db *sql.DB, orgID int, host
 	if err != nil {
 		return nil, err
 	}
+	key, err := crypto.Seal(string(id.KeyPEM()))
+	if err != nil {
+		return nil, fmt.Errorf("the server certificate's key: %w", err)
+	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO opcua_server_identities (org_id, application_uri, cert_pem, key_pem, thumbprint)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (org_id) DO NOTHING`,
-		orgID, uri, string(id.CertPEM()), sealKey(id.KeyPEM()), id.Thumbprint()); err != nil {
+		orgID, uri, string(id.CertPEM()), key, id.Thumbprint()); err != nil {
 		return nil, fmt.Errorf("storing the server certificate: %w", err)
 	}
 	return LoadServerIdentity(ctx, db, orgID)
@@ -60,11 +66,11 @@ func LoadServerIdentity(ctx context.Context, db *sql.DB, orgID int) (*Identity, 
 		orgID).Scan(&certPEM, &keyPEM); err != nil {
 		return nil, err
 	}
-	plain, _, err := openKey(keyPEM)
+	plain, err := crypto.Open(keyPEM)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the key of the OPC UA server's certificate cannot be read, have a new one made: %w", err)
 	}
-	return ParseIdentityPEM([]byte(certPEM), plain)
+	return ParseIdentityPEM([]byte(certPEM), []byte(plain))
 }
 
 // ServerCertificate is the organization's server certificate in PEM and its

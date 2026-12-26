@@ -78,10 +78,6 @@ func etsEntry(ga, name, path, desc, dpt string) (ETSAddress, bool) {
 	// ETS may list several types ("DPST-1-1,DPST-1-8"): the first.
 	first, _, _ := strings.Cut(e.RawDPT, ",")
 	if d, err := ParseDPT(first); err == nil {
-		if d.Sub == 0 && d.Main != 1 {
-			// A main type alone: its first subtype.
-			d.Sub = 1
-		}
 		e.DPT, e.DataType, e.Unit = d.String(), d.DataType(), d.Unit()
 	}
 	return e, true
@@ -122,11 +118,19 @@ func parseETSCSV(text string) ([]ETSAddress, error) {
 		}
 		return ""
 	}
-	var out []ETSAddress
 	if !header {
-		// 3/1 format without a header: main, middle, sub, address, ...
-		return csvByPosition(rows), nil
+		// The 3/1 format: main, middle, sub, address, central, unfiltered,
+		// description, type.
+		return csvByLevel(rows, 3), nil
 	}
+	if named := []string{"group name", "name", "nome", "nome gruppo"}; get(rows[0], named...) == "" {
+		at, ok := col["address"]
+		if !ok {
+			at = col["indirizzo"]
+		}
+		return csvByLevel(rows[1:], at), nil
+	}
+	var out []ETSAddress
 	var mainName, midName string
 	for _, row := range rows[1:] {
 		ga := get(row, "address", "indirizzo")
@@ -148,31 +152,32 @@ func parseETSCSV(text string) ([]ETSAddress, error) {
 	return out, nil
 }
 
-// csvByPosition reads the 3/1 export without a header: main group, middle
-// group, sub group (one of them filled per row), address, central,
-// unfiltered, description, DPT.
-func csvByPosition(rows [][]string) []ETSAddress {
+// csvByLevel reads the exports with one column of names for each level of the
+// groups, whatever its header calls them: main, middle and sub group before the
+// address, which is at a position, and after it central, unfiltered,
+// description and type. A group has a row of its own, or its name is repeated
+// in those of its addresses.
+func csvByLevel(rows [][]string, address int) []ETSAddress {
+	if address == 0 {
+		return nil
+	}
 	var out []ETSAddress
-	var mainName, midName string
+	path := make([]string, address-1)
 	for _, row := range rows {
-		if len(row) < 4 {
-			continue
-		}
 		at := func(i int) string {
 			if i < len(row) {
-				return row[i]
+				return strings.TrimSpace(row[i])
 			}
 			return ""
 		}
-		switch {
-		case strings.TrimSpace(row[0]) != "":
-			mainName, midName = strings.TrimSpace(row[0]), ""
-		case strings.TrimSpace(row[1]) != "":
-			midName = strings.TrimSpace(row[1])
-		default:
-			if e, ok := etsEntry(at(3), at(2), joinPath(mainName, midName), at(6), at(7)); ok {
-				out = append(out, e)
+		for level := range path {
+			if at(level) != "" {
+				path[level] = at(level)
+				clear(path[level+1:])
 			}
+		}
+		if e, ok := etsEntry(at(address), at(address-1), joinPath(path...), at(address+3), at(address+4)); ok {
+			out = append(out, e)
 		}
 	}
 	return out

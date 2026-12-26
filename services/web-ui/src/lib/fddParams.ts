@@ -2,6 +2,7 @@
 // library gives each one a default and a unit; the unit stores only the
 // values that differ from it.
 import type { FddParam } from '@/api/buildings';
+import { numberOrNull } from '@/lib/numbers';
 
 /** The value the rule uses: the unit's own, else the library's default. */
 export function effectiveParams(defs: FddParam[], overrides: Record<string, number> | undefined): Record<string, number> {
@@ -15,9 +16,8 @@ export function paramOverrides(defs: FddParam[], values: Record<string, string |
     const out: Record<string, number> = {};
     for (const d of defs) {
         const raw = values[d.key];
-        const v = typeof raw === 'number' ? raw : Number(String(raw ?? '').replace(',', '.'));
-        if (raw === '' || raw === undefined || !Number.isFinite(v)) continue;
-        if (v !== d.default) out[d.key] = v;
+        const v = typeof raw === 'number' ? raw : numberOrNull(raw ?? '');
+        if (v !== null && v !== d.default) out[d.key] = v;
     }
     return out;
 }

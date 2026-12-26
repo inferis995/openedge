@@ -282,32 +282,6 @@ non interroga nulla finché non le viene assegnato qualcosa.
       cliente si aspetta.
 
 
-### Scalatura in unità ingegneristiche
-
-Conta solo se qualche tag ha `scaling_enabled`. Gli allarmi ora sono
-confrontati con le unità ingegneristiche invece che con i conteggi grezzi,
-`historize_deadband` filtra in unità ingegneristiche, e il trend mostra un
-gradino nel momento dell'aggiornamento.
-
-- [ ] Prima di aggiornare, eseguire la revisione in sola lettura e
-      conservarne l'output:
-
-      psql "$DATABASE_URL" -f scripts/eu-scaling-alarm-review.sql
-
-- [ ] Esaminare con il cliente la sezione 1 dell'output. Le righe marcate
-      "era SEMPRE attivo" o "interveniva quasi sempre" rientreranno; le righe
-      marcate "non scattava MAI" o "comincia a scattare" cominceranno a
-      scattare. **Guardare anche "la soglia effettiva si sposta"**: una
-      soglia che diventa dieci volte più sensibile è quella che nessuno si
-      aspetta.
-- [ ] La sezione 2 elenca gli allarmi booleani sui tag con `invert`: il loro
-      stato si inverte.
-- [ ] Concordare se convertire lo storico salvato (irreversibile: l'SQL e le
-      sue avvertenze sono in `docs/reference/EU_SCALING.md`) o convivere con
-      il gradino.
-- [ ] Dopo l'aggiornamento, confermare che un tag scalato mostri lo stesso
-      numero su un indicatore e sul suo trend.
-
 ### Booleani di driver-mqtt
 
 Un tag BOOL che riceveva una parola diversa da `true/1/on/yes/t/y`,

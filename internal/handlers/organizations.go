@@ -61,11 +61,6 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 		return
 	}
 
-	if err := checkTopicNames(c.Request.Context(), h.db, 0, req.Name, nil); err != nil {
-		respondTopicNameError(c, err)
-		return
-	}
-
 	tx, err := h.db.BeginTx(c.Request.Context(), nil)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to begin transaction"})
@@ -78,6 +73,10 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 		"INSERT INTO organizations (name) VALUES ($1) RETURNING id, name, created_at",
 		req.Name,
 	).Scan(&org.ID, &org.Name, &org.CreatedAt); err != nil {
+		if seqDuplicate(err) {
+			c.JSON(http.StatusConflict, gin.H{"error": "there is already an organization with this name"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create organization"})
 		return
 	}
@@ -106,7 +105,7 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 		// The credentials are stored whether or not the broker takes them now:
 		// an organization created while the broker is down gets its logins from
 		// the MQTTRoleReconciler as soon as it is back.
-		scope := mqtt.TenantScope{OrgID: org.ID, OrgName: org.Name}
+		scope := mqtt.TenantScope{OrgID: org.ID}
 		if dynsecErr := h.dynsecClient.CreateOrgUser(scope, mqttUser, mqttPass); dynsecErr != nil {
 			log.Printf("[ORG] MQTT login of organization %d not on the broker yet: %v", org.ID, dynsecErr)
 		} else if viewerErr := h.dynsecClient.EnsureOrgViewer(scope, uiUser, uiPass); viewerErr != nil {
@@ -310,17 +309,6 @@ func (h *OrganizationsHandler) Update(c *gin.Context) {
 		timezone = tz
 	}
 
-	if orgIDInt, convErr := strconv.Atoi(id); convErr == nil {
-		sites, siteErr := orgSiteNames(c.Request.Context(), h.db, orgIDInt)
-		if siteErr == nil {
-			siteErr = checkTopicNames(c.Request.Context(), h.db, orgIDInt, req.Name, sites)
-		}
-		if siteErr != nil {
-			respondTopicNameError(c, siteErr)
-			return
-		}
-	}
-
 	var org models.Organization
 	err := h.db.QueryRow(
 		`UPDATE organizations SET name = $1,
@@ -335,17 +323,13 @@ func (h *OrganizationsHandler) Update(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Organization not found"})
 			return
 		}
+		if seqDuplicate(err) {
+			c.JSON(http.StatusConflict, gin.H{"error": "there is already an organization with this name"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update organization"})
 		return
 	}
-
-	// Update MQTT ACL topic prefix to match the new org name.
-	//
-	// Through refreshOrgMQTTRoles, so the org's sites are loaded and the
-	// Sparkplug group level stays pinned. Calling UpdateOrgRole directly — which
-	// is what this did — rebuilt the grant with no sites and quietly widened it
-	// back to the cross-tenant wildcard on every rename.
-	refreshOrgMQTTRoles(c.Request.Context(), h.db, h.dynsecClient, org.ID)
 
 	// Trigger reload for all gateways in this organization to update topic names
 	if h.mqttClient != nil {
@@ -503,7 +487,9 @@ func (h *OrganizationsHandler) Delete(c *gin.Context) {
 			WHERE s.org_id = $1
 		)`, id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		if !heldBack(c, err) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		}
 		return
 	}
 

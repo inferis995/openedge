@@ -441,7 +441,9 @@ una classe di dati per N giorni:
 
 Un **blocco legale** (un nome, una classe o tutte, facoltativamente dei tag,
 un intervallo di tempo) impedisce a qualsiasi politica di cancellare ciò che
-copre finché non viene rilasciato.
+copre finché non viene rilasciato. Vale anche per le persone: un tag con dello
+storico sotto blocco non si elimina, né da solo né con il suo gateway, la sua
+area, il suo sito o la sua organizzazione (`409`, codice `legal_hold`).
 
 Ogni esecuzione (una volta al giorno per politica, o *Applica ora*) crea
 l'archivio **prima** di cancellare — per storico e report le righe vengono

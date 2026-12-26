@@ -266,7 +266,7 @@ func (h *CalcHandler) checkAction(ctx context.Context, org int, set *calc.TagSet
 			return fmt.Errorf("tag %d is not a tag of this organization", a.TagID)
 		}
 		if a.Type == calc.ActionWrite {
-			return h.checkWritable(ctx, a)
+			return CheckWritable(ctx, h.db, a.TagID, a.Value)
 		}
 	case calc.ActionSequence:
 		var o int
@@ -283,24 +283,6 @@ func (h *CalcHandler) checkAction(ctx context.Context, org int, set *calc.TagSet
 			if err := h.db.QueryRowContext(ctx, `SELECT org_id FROM webhooks WHERE id = $1`, a.WebhookID).Scan(&o); err != nil || o != org {
 				return fmt.Errorf("webhook %d is not a webhook of this organization", a.WebhookID)
 			}
-		}
-	}
-	return nil
-}
-
-// checkWritable: the tag's gateway accepts writes and the value fits it.
-func (h *CalcHandler) checkWritable(ctx context.Context, a *calc.Action) error {
-	var gw int
-	var code string
-	if err := h.db.QueryRowContext(ctx, `SELECT gateway_id, code FROM tags WHERE id = $1`, a.TagID).Scan(&gw, &code); err != nil {
-		return fmt.Errorf("tag %d: %v", a.TagID, err)
-	}
-	if err := GatewayAcceptsWrites(ctx, h.db, gw, code); err != nil {
-		return fmt.Errorf("tag %d cannot be written: %v", a.TagID, err)
-	}
-	if v, ok := a.Value.(float64); ok {
-		if _, err := ToDeviceValue(ctx, h.db, a.TagID, v); err != nil {
-			return err
 		}
 	}
 	return nil

@@ -1,563 +1,244 @@
-// driver-knx reads a KNX building bus through a KNX IP interface (tunnel)
-// or router (multicast routing): lighting, blinds, heating valves, room
-// thermostats, meters. A tag is a group address in a datapoint type
-// ("1/1/1:9.001"); its value comes from the bus whenever a device sends it,
-// and is asked for (GroupValueRead) when the driver connects. Commands are
-// GroupValueWrite, off unless the gateway allows them.
+// driver-knx reads and writes a KNX building bus (docs/modules/BUILDINGS.md)
+// through a KNX IP interface or the KNX IP routers: one gateway, one bus. What
+// it shares with the other drivers is internal/fielddriver; the protocol is
+// internal/knx.
+//
+// The bus is not scanned: a device sends a value when it changes, and a group
+// address is worth the last one sent to it. addresses.go keeps them, and asks
+// for the values that nobody has sent yet.
 package main
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"log"
-	"os"
-	"os/signal"
-	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
-	"github.com/ralph/industrial-edge-middleware/internal/alarms"
-	"github.com/ralph/industrial-edge-middleware/internal/configwatch"
-	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/fielddriver"
 	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
-	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
-	"github.com/ralph/industrial-edge-middleware/internal/naming"
-	"github.com/ralph/industrial-edge-middleware/internal/scaling"
-	"github.com/ralph/industrial-edge-middleware/internal/settings"
-	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
-	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
-const logPrefix = "[DRIVER-KNX]"
+func main() { fielddriver.Main("knx", newProtocol) }
 
-// Quality, as every driver publishes it: 0 good, 2 bad.
+func newProtocol(r *fielddriver.Runtime) fielddriver.Protocol {
+	return &protocol{r: r, monitor: newMonitor(r.DB, r.GatewayID), addresses: addresses{
+		heard: map[knx.GroupAddress]knx.Payload{}, lost: map[knx.GroupAddress]knx.Payload{}, wake: make(chan struct{}, 1)}}
+}
+
 const (
-	qualityGood = 0
-	qualityBad  = 2
+	// firstPause and maxPause bound the wait before the bus is tried again.
+	firstPause = time.Second
+	maxPause   = 30 * time.Second
+	// answerWait is how long a device can take to answer a read, and
+	// statusWait how long an actuator to report by itself what it did.
+	answerWait = 3 * time.Second
+	statusWait = time.Second
 )
 
-// GatewayConfig is the gateway as loaded from the database.
-type GatewayConfig struct {
-	Gateway models.Gateway
-	Tags    []models.Tag
-	KNX     knx.GatewayConfig
-	OrgName string
-	Site    string
-	Area    string
-	OrgID   int
-	// Topics is where each tag is published, by tag id: its place in the
-	// Unified Namespace (internal/uns), which depends on the machine the tag
-	// belongs to and not only on this gateway.
-	Topics map[int]string
+type protocol struct {
+	r       *fielddriver.Runtime
+	cfg     knx.GatewayConfig
+	monitor *monitor
+	stop    context.CancelFunc // of the connection, nil when there is none
+	running sync.WaitGroup
+
+	// mu is never held while waiting for the bus.
+	mu sync.Mutex
+	addresses
+	client *knx.Client // nil while the bus is not reached
+	// status has what is sent to the address watched, while a command waits
+	// for its effect.
+	status  chan knx.Payload
+	watched knx.GroupAddress
 }
 
-type point struct {
-	tag *models.Tag
-	ref knx.PointRef
-}
-
-// Driver runs one KNX gateway.
-type Driver struct {
-	gatewayID int
-	orgID     int
-	database  *sql.DB
-	mqtt      *mqtt.Client
-
-	configMu sync.RWMutex
-	config   *GatewayConfig
-	byGA     map[knx.GroupAddress][]point
-
-	clientMu     sync.Mutex
-	client       *knx.Client
-	clientKey    string
-	clientCancel context.CancelFunc
-
-	stopChan   chan struct{}
-	reloadChan chan struct{}
-
-	prevMu   sync.Mutex
-	previous map[int]sample
-
-	connMu    sync.Mutex
-	connected bool
-
-	waitMu  sync.Mutex
-	waiters map[knx.GroupAddress][]chan knx.Telegram
-
-	monitor *busMonitor
-	writeMu sync.Mutex
-
-	// pub publishes every value: its namespace topic and, with Sparkplug B
-	// on (the default), this gateway's edge node.
-	pub *sparkplug.Publisher
-
-	settingsManager *settings.Manager
-	alarmManager    *alarms.Manager
-}
-
-type sample struct {
-	value   interface{}
-	quality int
-}
-
-func main() {
-	log.Println(logPrefix, "starting")
-	if err := run(); err != nil {
-		log.Fatalf("%s %v", logPrefix, err)
-	}
-}
-
-func run() error {
-	gatewayID, err := strconv.Atoi(getEnv("GATEWAY_ID", ""))
-	if err != nil {
-		return fmt.Errorf("GATEWAY_ID is required")
-	}
-	orgID := getEnvInt("ORG_ID", 0)
-	dbCfg := db.Config{
-		Host:     getEnv("DB_HOST", "postgres"),
-		Port:     getEnvInt("DB_PORT", 5432),
-		User:     getEnv("DB_USER", "postgres"),
-		Password: getEnv("DB_PASSWORD", "postgres"),
-		Database: getEnv("DB_NAME", "industrial_edge"),
-	}
-	var database *sql.DB
-	for attempt := 1; ; attempt++ {
-		database, err = db.Connect(db.ForDriver(&dbCfg))
-		if err == nil {
-			break
+// Configure takes the way to the bus and the tags' addresses.
+func (p *protocol) Configure(_ context.Context, cfg *fielddriver.Config) error {
+	if cfg.ConnectionChanged || p.stop == nil {
+		p.Close()
+		c, err := knx.ParseGatewayConfig(cfg.Connection())
+		if err != nil {
+			return err
 		}
-		if attempt == 30 {
-			return fmt.Errorf("database: %w", err)
-		}
-		time.Sleep(2 * time.Second)
+		p.cfg = c
 	}
-	defer func() { _ = database.Close() }()
-
-	mqttCfg := mqtt.Config{
-		Host:          getEnv("MQTT_HOST", "localhost"),
-		Port:          getEnvInt("MQTT_PORT", 1883),
-		ClientID:      fmt.Sprintf("driver-knx-%d", gatewayID),
-		Username:      getEnv("MQTT_USERNAME", ""),
-		Password:      getEnv("MQTT_PASSWORD", ""),
-		CleanSession:  true,
-		AutoReconnect: true,
-		KeepAlive:     30 * time.Second,
-		LWTTopic:      topics.Health(orgID, gatewayID),
-		LWTPayload:    "offline",
-		LWTRetained:   true,
-		SpoolPath:     fmt.Sprintf("%s/driver-knx-%d.jsonl", getEnv("SPOOL_DIR", "/var/lib/openedge/spool"), gatewayID),
-		SpoolMaxBytes: int64(getEnvInt("SPOOL_MAX_BYTES", 64<<20)),
+	p.take(cfg)
+	if p.stop == nil {
+		p.start()
 	}
-	mqttClient := mqtt.NewClient(mqttCfg)
-	if err = mqttClient.Connect(); err != nil {
-		return fmt.Errorf("MQTT: %w", err)
-	}
-	defer mqttClient.Disconnect(1000)
-
-	d := &Driver{
-		gatewayID:       gatewayID,
-		orgID:           orgID,
-		database:        database,
-		mqtt:            mqttClient,
-		stopChan:        make(chan struct{}),
-		reloadChan:      make(chan struct{}, 1),
-		previous:        map[int]sample{},
-		waiters:         map[knx.GroupAddress][]chan knx.Telegram{},
-		settingsManager: settings.NewManager(database),
-	}
-	d.monitor = newBusMonitor(d)
-	d.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: d.publishMode})
-	if err = d.settingsManager.Load(); err != nil {
-		log.Printf("%s settings: %v", logPrefix, err)
-	}
-	watch := configwatch.New(database, gatewayID)
-	if err = d.loadConfig(); err != nil {
-		return fmt.Errorf("configuration: %w", err)
-	}
-	if err = mqttClient.Subscribe(fmt.Sprintf("sys/command/reload/%d", gatewayID), watch.Start(d.handleReload, d.settingsManager.Load)); err != nil {
-		return fmt.Errorf("subscribe reload: %w", err)
-	}
-	if err = mqttClient.Subscribe(fmt.Sprintf("cmd/write/%d", gatewayID), d.handleWriteCommand); err != nil {
-		return fmt.Errorf("subscribe commands: %w", err)
-	}
-	d.alarmManager = alarms.NewManager(database, mqttClient, gatewayID)
-	d.alarmManager.OnAlarmEvent = d.publishAlarmEvent
-	go d.alarmManager.StartTicker(context.Background())
-	go d.monitor.run(d.stopChan)
-	go d.loop()
-
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-	<-sig
-	log.Println(logPrefix, "shutting down")
-	// Announce the edge node's death to Sparkplug hosts before we go.
-	d.pub.Close()
-	close(d.stopChan)
-	d.clientMu.Lock()
-	if d.clientCancel != nil {
-		d.clientCancel()
-	}
-	d.clientMu.Unlock()
-	time.Sleep(200 * time.Millisecond) // the tunnel's disconnect goes out
 	return nil
 }
 
-func (d *Driver) loadConfig() error {
-	var gw models.Gateway
-	var raw []byte
-	var orgID int
-	var orgName, siteName, areaName string
-	err := d.database.QueryRowContext(context.Background(), `
-		SELECT g.id, g.area_id, g.name, g.driver_type, g.connection_config, g.scan_rate_ms, g.enabled,
-		       o.id, o.name, s.name, a.name
-		FROM gateways g
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		JOIN organizations o ON s.org_id = o.id
-		WHERE g.id = $1`, d.gatewayID).Scan(
-		&gw.ID, &gw.AreaID, &gw.Name, &gw.DriverType, &raw, &gw.ScanRateMs, &gw.Enabled,
-		&orgID, &orgName, &siteName, &areaName)
-	if err != nil {
-		return fmt.Errorf("gateway %d: %w", d.gatewayID, err)
-	}
-	if err = json.Unmarshal(raw, &gw.ConnectionConfig); err != nil {
-		return fmt.Errorf("connection_config: %w", err)
-	}
-	kc, err := knx.ParseGatewayConfig(gw.ConnectionConfig)
-	if err != nil {
-		return fmt.Errorf("connection_config: %w", err)
-	}
-	rows, err := d.database.QueryContext(context.Background(),
-		`SELECT `+models.DriverTagColumns+` FROM tags WHERE gateway_id = $1 ORDER BY id`, d.gatewayID)
-	if err != nil {
-		return fmt.Errorf("tags: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var tags []models.Tag
-	for rows.Next() {
-		var t models.Tag
-		if err := models.ScanDriverTag(rows, &t); err != nil {
-			return fmt.Errorf("tag: %w", err)
-		}
-		tags = append(tags, t)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	unsTopics, unsErr := d.pub.Load(context.Background(), d.database, d.gatewayID)
-	if unsErr != nil {
-		// Keep the previous configuration rather than publish nowhere.
-		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
-	}
-	cfg := &GatewayConfig{Topics: unsTopics, Gateway: gw, Tags: tags, KNX: kc, OrgID: orgID,
-		OrgName: naming.Slug(orgName), Site: naming.Slug(siteName), Area: naming.Slug(areaName)}
-	byGA := map[knx.GroupAddress][]point{}
-	for i := range cfg.Tags {
-		t := &cfg.Tags[i]
-		ref, perr := knx.ParsePointRef(t.Code)
-		if perr != nil {
-			log.Printf("%s tag %q: %v", logPrefix, t.Alias, perr)
-			continue
-		}
-		byGA[ref.Status] = append(byGA[ref.Status], point{tag: t, ref: ref})
-	}
-	d.configMu.Lock()
-	d.config, d.byGA = cfg, byGA
-	d.configMu.Unlock()
-	d.ensureClient(cfg)
-	log.Printf("%s gateway %q: %d tags, %s %s", logPrefix, gw.Name, len(tags), kc.Mode, kc.Gateway)
-	return nil
-}
-
-func (d *Driver) cfg() *GatewayConfig {
-	d.configMu.RLock()
-	defer d.configMu.RUnlock()
-	return d.config
-}
-
-func (d *Driver) points(ga knx.GroupAddress) []point {
-	d.configMu.RLock()
-	defer d.configMu.RUnlock()
-	return d.byGA[ga]
-}
-
-// ensureClient starts the bus connection, or starts it again when the
-// connection settings changed (a change of tags only reads them).
-func (d *Driver) ensureClient(cfg *GatewayConfig) {
-	cc := cfg.KNX.ClientConfig()
-	key := fmt.Sprintf("%v|%+v", cfg.Gateway.Enabled, cc)
-	d.clientMu.Lock()
-	defer d.clientMu.Unlock()
-	if key == d.clientKey && d.client != nil {
-		if d.client.Connected() && cfg.KNX.ReadOnStart {
-			go d.readAll()
-		}
-		return
-	}
-	if d.clientCancel != nil {
-		d.clientCancel()
-		d.client, d.clientCancel = nil, nil
-	}
-	d.clientKey = key
-	if !cfg.Gateway.Enabled {
-		return
-	}
-	c := knx.NewClient(&cc)
-	c.OnTelegram = d.onTelegram
-	c.OnState = d.onState
+func (p *protocol) start() {
 	ctx, cancel := context.WithCancel(context.Background())
-	d.client, d.clientCancel = c, cancel
-	go c.Run(ctx)
-}
-
-func (d *Driver) currentClient() *knx.Client {
-	d.clientMu.Lock()
-	defer d.clientMu.Unlock()
-	return d.client
-}
-
-func (d *Driver) onState(up bool, err error) {
-	if up {
-		log.Printf("%s on the bus", logPrefix)
-	} else {
-		log.Printf("%s off the bus: %v", logPrefix, err)
+	p.stop = cancel
+	cfg := p.cfg
+	p.running.Go(func() {
+		for ctx.Err() == nil && bg.Guard("the KNX bus", func() { p.run(ctx, &cfg) }) {
+			time.Sleep(firstPause)
+		}
+	})
+	if cfg.Monitor {
+		p.running.Go(func() { p.monitor.run(ctx) })
 	}
-	d.setConnected(up)
-	if !up {
-		cfg := d.cfg()
-		if cfg == nil {
+}
+
+// Close leaves the bus. What was heard stays, as something that was true: the
+// same bus may be reached again another way.
+func (p *protocol) Close() {
+	if p.stop == nil {
+		return
+	}
+	p.stop()
+	p.running.Wait()
+	p.stop = nil
+}
+
+// run stays on the bus until ctx ends.
+func (p *protocol) run(ctx context.Context, cfg *knx.GatewayConfig) {
+	for pause := firstPause; ; pause = min(pause*2, maxPause) {
+		reached, err := p.speak(ctx, cfg)
+		if ctx.Err() != nil {
 			return
 		}
-		for i := range cfg.Tags {
-			d.report(&cfg.Tags[i], nil, qualityBad, time.Now())
+		p.r.SetConnected(false, err)
+		if reached {
+			pause = firstPause
 		}
-		return
-	}
-	if cfg := d.cfg(); cfg != nil && cfg.KNX.ReadOnStart {
-		go d.readAll()
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
 	}
 }
 
-// onTelegram takes every group telegram seen on the bus.
-func (d *Driver) onTelegram(t knx.Telegram) {
-	if cfg := d.cfg(); cfg != nil && cfg.KNX.Monitor {
-		d.monitor.seen(&t)
+// speak is one connection, from its beginning to its end.
+func (p *protocol) speak(ctx context.Context, cfg *knx.GatewayConfig) (reached bool, err error) {
+	// Whatever way it ends: a telegram can be heard before Dial gives up.
+	defer p.disconnected()
+	client, err := knx.Dial(ctx, &cfg.Config, func(t *knx.Telegram) {
+		bg.Guard("a KNX telegram", func() { p.hear(t, cfg.Monitor) })
+	})
+	if err != nil {
+		return false, err
+	}
+	defer client.Close()
+	p.connected(client)
+	p.r.SetConnected(true, nil)
+	p.ask(ctx, client)
+	return true, client.Err()
+}
+
+// hear takes a telegram another device sent.
+func (p *protocol) hear(t *knx.Telegram, monitored bool) {
+	if monitored {
+		p.monitor.seen(t)
 	}
 	if t.APCI == knx.APCIRead {
 		return
 	}
-	now := time.Now()
-	for _, p := range d.points(t.Dst) {
-		v, err := p.ref.DPT.Decode(t.Payload)
-		if err != nil {
-			log.Printf("%s %s (%s): %v", logPrefix, p.tag.Alias, p.ref, err)
-			continue
-		}
-		d.report(p.tag, v, qualityGood, now)
-	}
-	d.waitMu.Lock()
-	ws := d.waiters[t.Dst]
-	delete(d.waiters, t.Dst)
-	d.waitMu.Unlock()
-	for _, w := range ws {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.status != nil && t.Dst == p.watched {
 		select {
-		case w <- t:
+		case p.status <- t.Payload:
 		default:
 		}
 	}
+	p.value(t.Dst, t.Payload)
 }
 
-// waitFor returns a channel that gets the next value telegram to ga.
-func (d *Driver) waitFor(ga knx.GroupAddress) chan knx.Telegram {
-	ch := make(chan knx.Telegram, 1)
-	d.waitMu.Lock()
-	d.waiters[ga] = append(d.waiters[ga], ch)
-	d.waitMu.Unlock()
-	return ch
+// Write sends a value to the tag's command address, and waits for its status
+// address to say it: by itself, as an actuator does, or asked.
+func (p *protocol) Write(ctx context.Context, w *fielddriver.Write) (fielddriver.Written, error) {
+	var no fielddriver.Written
+	if !p.cfg.WritesEnabled {
+		return no, errors.New("commands are off for this gateway (writes_enabled)")
+	}
+	if w.Release {
+		return no, errors.New("a KNX address has no priority to release: write the value it must have")
+	}
+	p.mu.Lock()
+	client, ref := p.client, p.points[w.Tag.ID].ref
+	status := make(chan knx.Payload, 16)
+	p.status, p.watched = status, ref.Status
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.status = nil
+		p.mu.Unlock()
+	}()
+	if client == nil {
+		return no, errors.New("the KNX bus is not reached")
+	}
+	payload, err := ref.DPT.Encode(w.Value)
+	if err != nil {
+		return no, err
+	}
+	// What the type can carry of the value: 21.53 °C travels as 21.52.
+	if w.Value, err = ref.DPT.Decode(payload); err != nil {
+		return no, err
+	}
+	if err := client.Send(ctx, &knx.Telegram{Dst: ref.Write, APCI: knx.APCIWrite, Payload: payload}); err != nil {
+		return no, err
+	}
+	// It is the value of the address for whoever listens to it. The interface
+	// does not repeat to a client its own telegrams.
+	p.mu.Lock()
+	p.value(ref.Write, payload)
+	p.mu.Unlock()
+	return p.confirm(ctx, client, ref, w.Value, status), nil
 }
 
-// readAll asks the value of every tag's group address, once each.
-func (d *Driver) readAll() {
-	c := d.currentClient()
-	if c == nil {
-		return
+// confirm waits for the status address to say what was commanded.
+func (p *protocol) confirm(ctx context.Context, client *knx.Client, ref knx.PointRef, want interface{}, status <-chan knx.Payload) fielddriver.Written {
+	message, wait := fmt.Sprintf("written to %s and read back", ref.Write), time.Duration(0)
+	if ref.Status != ref.Write {
+		message, wait = fmt.Sprintf("written to %s and confirmed by %s", ref.Write, ref.Status), statusWait
 	}
-	d.configMu.RLock()
-	gas := make([]knx.GroupAddress, 0, len(d.byGA))
-	for ga := range d.byGA {
-		gas = append(gas, ga)
-	}
-	d.configMu.RUnlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	for _, ga := range gas {
-		if err := c.Send(ctx, knx.Telegram{Dst: ga, APCI: knx.APCIRead}); err != nil {
-			log.Printf("%s read %s: %v", logPrefix, ga, err)
-			if err == knx.ErrNotConnected {
-				return
-			}
-		}
-	}
-}
-
-func (d *Driver) loop() {
-	health := time.NewTicker(30 * time.Second)
-	defer health.Stop()
+	ask, end := time.After(wait), time.After(wait+answerWait)
+	var said interface{}
+	var failed error
 	for {
 		select {
-		case <-d.stopChan:
-			return
-		case <-d.reloadChan:
-			if err := d.loadConfig(); err != nil {
-				log.Printf("%s reload: %v", logPrefix, err)
+		case v := <-status:
+			if said, failed = ref.DPT.Decode(v); failed == nil && said == want {
+				return fielddriver.Written{Read: said, Message: message}
+			}
+			continue
+		case <-ask:
+			if err := client.Send(ctx, &knx.Telegram{Dst: ref.Status, APCI: knx.APCIRead}); err == nil {
 				continue
 			}
-		case <-health.C:
-			status := "online"
-			if !d.isConnected() {
-				status = "error"
-			}
-			_ = d.mqtt.PublishWithQoS(topics.Health(d.orgID, d.gatewayID), status, 1, true)
+		case <-end:
+		case <-client.Done():
+		case <-ctx.Done():
 		}
+		break
 	}
+	switch {
+	case failed != nil:
+		return fielddriver.Written{ReadErr: failed}
+	case said == nil:
+		return fielddriver.Written{Message: fmt.Sprintf("written to %s; no device answers a read of %s", ref.Write, ref.Status)}
+	case ref.DPT.Main == 5 && ref.Status != ref.Write:
+		// A blind or a dimmer takes its time, and reports on the way.
+		return fielddriver.Written{Later: true, Message: fmt.Sprintf("written to %s; %s still says %v", ref.Write, ref.Status, said)}
+	}
+	return fielddriver.Written{Read: said}
 }
 
-func (d *Driver) handleReload(_ string, _ []byte) {
-	if d.alarmManager != nil {
-		d.alarmManager.LoadDefinitions()
+// fault says whose fault a value that is not one is.
+func fault(err error) error {
+	switch {
+	case errors.Is(err, knx.ErrNoValue):
+		return fielddriver.Fault{Reason: models.ReasonSensor, Err: err}
+	case errors.Is(err, knx.ErrOtherType):
+		return fielddriver.Fault{Reason: models.ReasonConfig, Err: err}
 	}
-	select {
-	case d.reloadChan <- struct{}{}:
-	default:
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Connection state, Sparkplug, publishing (as every driver)
-// ---------------------------------------------------------------------------
-
-func (d *Driver) isConnected() bool {
-	d.connMu.Lock()
-	defer d.connMu.Unlock()
-	return d.connected
-}
-
-func (d *Driver) setConnected(up bool) {
-	d.connMu.Lock()
-	was := d.connected
-	d.connected = up
-	d.connMu.Unlock()
-	if up == was {
-		return
-	}
-	status := "online"
-	if !up {
-		status = "error"
-	}
-	_ = d.mqtt.PublishWithQoS(topics.Health(d.orgID, d.gatewayID), status, 1, true)
-	// The edge node's devices die (DDEATH) and are born again (DBIRTH).
-	d.pub.SetOnline(up)
-}
-
-// report publishes a tag's value when it changed (or its quality did), and
-// runs the tag's alarms on it.
-func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time.Time) {
-	d.prevMu.Lock()
-	prev, seen := d.previous[tag.ID]
-	if value == nil {
-		value = prev.value
-	}
-	publish := !seen || prev.quality != quality
-	if !publish {
-		if d.settingsManager != nil {
-			publish = d.settingsManager.ShouldPublish(tag.ID, value, prev.value, quality, prev.quality)
-		} else {
-			publish = prev.value != value
-		}
-	}
-	if publish {
-		d.previous[tag.ID] = sample{value: value, quality: quality}
-	}
-	d.prevMu.Unlock()
-	if d.alarmManager != nil && value != nil {
-		opcQuality := 192
-		if quality == qualityBad {
-			opcQuality = 0
-		}
-		d.alarmManager.EvaluateTag(tag.ID, tag.Alias, scaling.Apply(value, scaling.FromTag(tag)), opcQuality)
-	}
-	if publish {
-		d.publish(tag, value, quality, ts.UnixMilli())
-	}
-}
-
-func (d *Driver) publish(tag *models.Tag, value interface{}, quality int, ts int64) {
-	sc := scaling.FromTag(tag)
-	if err := d.pub.Publish(tag.ID, scaling.Apply(value, sc), quality, ts, sc.Enabled); err != nil {
-		log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
-	}
-}
-
-// publishMode is the platform's publish mode (System → MQTT).
-func (d *Driver) publishMode() models.PublishMode {
-	if d.settingsManager == nil {
-		return models.PublishModeDual
-	}
-	return d.settingsManager.Get().PublishMode
-}
-
-// AlarmEventPayload is the sys/alarms message core-api turns into
-// notifications; the same shape every driver sends.
-type AlarmEventPayload struct {
-	EventID        int     `json:"event_id"`
-	TagID          int     `json:"tag_id"`
-	DefinitionID   int     `json:"definition_id"`
-	Status         string  `json:"status"`
-	AlarmType      string  `json:"alarm_type"`
-	Severity       string  `json:"severity"`
-	Message        string  `json:"message"`
-	ValueAtTrigger float64 `json:"value_at_trigger"`
-	Threshold      float64 `json:"threshold"`
-	TagAlias       string  `json:"tag_alias"`
-	Timestamp      int64   `json:"timestamp"`
-}
-
-//nolint:gocritic // hugeParam: the signature is alarms.Manager's OnAlarmEvent
-func (d *Driver) publishAlarmEvent(eventID, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
-	cfg := d.cfg()
-	if cfg == nil {
-		return
-	}
-	var threshold float64
-	if def.Threshold != nil {
-		threshold = *def.Threshold
-	}
-	topic := fmt.Sprintf("sys/alarms/%d/%s/%s/%s/%s", cfg.OrgID, cfg.Site, cfg.Area, naming.Slug(cfg.Gateway.Name), naming.Slug(alias))
-	payload, err := json.Marshal(AlarmEventPayload{EventID: eventID, TagID: tagID, DefinitionID: def.ID,
-		Status: status, AlarmType: def.AlarmType, Severity: def.Severity, Message: def.Message,
-		ValueAtTrigger: val, Threshold: threshold, TagAlias: alias, Timestamp: time.Now().UnixMilli()})
-	if err != nil {
-		return
-	}
-	if err := d.mqtt.PublishWithQoS(topic, string(payload), 1, false); err != nil {
-		log.Printf("%s alarm %s: %v", logPrefix, alias, err)
-	}
-}
-
-func getEnv(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
-
-func getEnvInt(key string, def int) int {
-	if v, err := strconv.Atoi(os.Getenv(key)); err == nil {
-		return v
-	}
-	return def
+	return err
 }

@@ -35,7 +35,6 @@ const (
 	propAPDUTimeout            = 11
 	propCOVIncrement           = 22
 	propDeviceAddressBinding   = 30
-	propLocation               = 58
 	propNumberOfAPDURetries    = 73
 	propPolarity               = 84
 	propProtocolObjectTypes    = 96
@@ -57,6 +56,8 @@ const (
 	codeInvalidDataType        = 9
 	codeServiceRequestDenied   = 29
 	codeOther                  = 0
+	codeTimeout                = 30
+	errorClassCommunication    = 7
 	codeCOVSubscriptionFailed  = 43
 	codeOptionalNotSupported   = 45
 	rejectUnrecognizedService  = 9
@@ -100,7 +101,9 @@ type ServerBackend interface {
 	PresentValue(id ObjectID) (v float64, reliable, ok bool)
 	// Command writes the value to the platform; from names the BACnet
 	// client, for the audit trail. An error refuses the write: the client is
-	// told write-access-denied.
+	// told write-access-denied. An error that is a
+	// context.DeadlineExceeded says that nobody knows whether the plant's
+	// device took the value: the client is told that the time ran out.
 	Command(ctx context.Context, id ObjectID, v float64, from string) error
 }
 
@@ -154,7 +157,8 @@ type Server struct {
 
 type serverObject struct {
 	ServerObject
-	priority [MaxPriority]*float64
+	priority   [MaxPriority]*float64
+	commanding sync.Mutex // one command at a time
 }
 
 type covKey struct {
@@ -176,16 +180,18 @@ type covSub struct {
 
 // ServerStats is what the device has done since it started.
 type ServerStats struct {
-	Started          time.Time    `json:"started"`
-	Requests         uint64       `json:"requests"`
-	Errors           uint64       `json:"errors"`
-	Writes           uint64       `json:"writes"`
-	WritesRefused    uint64       `json:"writes_refused"`
-	RateLimited      uint64       `json:"rate_limited"`
-	COVSubscriptions int          `json:"cov_subscriptions"`
-	Notifications    uint64       `json:"notifications"`
-	Clients          []ClientStat `json:"clients"`
-	Recent           []RequestLog `json:"recent"`
+	Started       time.Time `json:"started"`
+	Requests      uint64    `json:"requests"`
+	Errors        uint64    `json:"errors"`
+	Writes        uint64    `json:"writes"`
+	WritesRefused uint64    `json:"writes_refused"`
+	// WritesUnconfirmed were sent, and the plant's device did not answer.
+	WritesUnconfirmed uint64       `json:"writes_unconfirmed"`
+	RateLimited       uint64       `json:"rate_limited"`
+	COVSubscriptions  int          `json:"cov_subscriptions"`
+	Notifications     uint64       `json:"notifications"`
+	Clients           []ClientStat `json:"clients"`
+	Recent            []RequestLog `json:"recent"`
 }
 
 // ClientStat is one BACnet client the device has heard from.
@@ -558,8 +564,15 @@ func (s *Server) confirmed(src Address, a *apdu) {
 		name = "read-property-multiple"
 		ack, err = s.readPropertyMultipleService(a.data)
 	case serviceWriteProperty:
-		name = "write-property"
-		obj, err = s.writePropertyService(src, a.data)
+		// The platform waits for the device behind the point: the other
+		// clients' requests must not wait with it.
+		w := *a
+		w.data = append([]byte(nil), a.data...)
+		go func() {
+			written, werr := s.writePropertyService(src, w.data)
+			s.answer(src, &w, "write-property", written, nil, werr)
+		}()
+		return
 	case serviceSubscribeCOV:
 		name = "subscribe-cov"
 		obj, err = s.subscribeCOVService(src, a.data)
@@ -568,6 +581,11 @@ func (s *Server) confirmed(src Address, a *apdu) {
 		s.logRequest(src, fmt.Sprintf("service-%d", a.service), nil, "rejected: unrecognized service")
 		return
 	}
+	s.answer(src, a, name, obj, ack, err)
+}
+
+// answer sends the answer to a confirmed request, and logs it.
+func (s *Server) answer(src Address, a *apdu, name string, obj *ObjectID, ack []byte, err error) {
 	var se *svcError
 	switch {
 	case errors.As(err, &se):
@@ -757,7 +775,7 @@ func (s *Server) propertyList(obj ObjectID, identity bool) ([]uint32, bool) {
 			PropFirmwareRevision, PropApplicationSoftware, propProtocolVersion, propProtocolRevision,
 			propProtocolServices, propProtocolObjectTypes, PropObjectList, propMaxAPDULengthAccepted,
 			propSegmentationSupported, propAPDUTimeout, propNumberOfAPDURetries, propDeviceAddressBinding,
-			propDatabaseRevision, PropDescription, propLocation, propPropertyList), true
+			propDatabaseRevision, PropDescription, PropLocation, propPropertyList), true
 	}
 	s.mu.Lock()
 	o, ok := s.objects[obj]
@@ -792,15 +810,13 @@ func (s *Server) readProperty(obj ObjectID, prop uint32, index *uint32) ([]byte,
 	}
 	s.mu.Lock()
 	o, ok := s.objects[obj]
-	var snapshot serverObject
-	if ok {
-		snapshot = *o
-	}
-	s.mu.Unlock()
 	if !ok {
+		s.mu.Unlock()
 		return nil, errObject(CodeUnknownObject)
 	}
-	return s.readObjectProperty(&snapshot, prop, index)
+	snapshot := &serverObject{ServerObject: o.ServerObject, priority: o.priority}
+	s.mu.Unlock()
+	return s.readObjectProperty(snapshot, prop, index)
 }
 
 func notArray(index *uint32) *svcError {
@@ -884,7 +900,7 @@ func (s *Server) deviceScalar(prop uint32) (interface{}, bool) {
 		return uint64(1), true
 	case PropDescription:
 		return s.cfg.Description, true
-	case propLocation:
+	case PropLocation:
 		return s.cfg.Location, true
 	}
 	return nil, false
@@ -1199,9 +1215,17 @@ func (s *Server) writePropertyService(src Address, data []byte) (*ObjectID, erro
 	return &obj, s.command(src, o, &w)
 }
 
+// commandTimeout is how long the platform has to carry out a command: more
+// than it gives the device to confirm (handlers.WriteTimeout).
+const commandTimeout = 22 * time.Second
+
 // command applies a write to the priority array and, when the value in
-// force changes, writes it to the platform.
+// force changes, writes it to the platform. One at a time for each object: a
+// client that repeats a request while the first is still on its way must hear
+// what became of that one.
 func (s *Server) command(src Address, o *serverObject, w *writeRequest) error {
+	o.commanding.Lock()
+	defer o.commanding.Unlock()
 	var slot *float64
 	if w.value != nil {
 		f, verr := writeValue(o, w.value)
@@ -1227,11 +1251,17 @@ func (s *Server) command(src Address, o *serverObject, w *writeRequest) error {
 		s.countWrite(true)
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 	defer cancel()
 	if err := s.cfg.Backend.Command(ctx, o.ID, after, "bacnet:"+src.String()); err != nil {
 		s.mu.Lock()
 		o.priority[w.priority-1] = prev
+		if errors.Is(err, context.DeadlineExceeded) {
+			s.stats.WritesUnconfirmed++
+			s.mu.Unlock()
+			s.cfg.Logf("[BACNET-SERVER] write of %s from %s not confirmed: %v", o.ID, src, err)
+			return &svcError{class: errorClassCommunication, code: codeTimeout}
+		}
 		s.mu.Unlock()
 		s.countWrite(false)
 		s.cfg.Logf("[BACNET-SERVER] write of %s from %s refused: %v", o.ID, src, err)

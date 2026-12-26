@@ -2,17 +2,15 @@ package specialsys
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	_ "github.com/lib/pq"
 
-	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/dbtest"
 )
 
 func TestNormalize(t *testing.T) {
@@ -151,50 +149,19 @@ func (f *fakeAlarms) Clear(_ context.Context, id int, _ string, _ time.Time) err
 
 //nolint:gocyclo // one scenario against Postgres, step by step
 func TestIngestAndWatch(t *testing.T) {
-	dsn := os.Getenv("OPENEDGE_TEST_DSN")
-	if dsn == "" {
-		t.Skip("OPENEDGE_TEST_DSN not set")
-	}
 	ctx := context.Background()
-	admin, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := fmt.Sprintf("special_test_%d", time.Now().UnixNano())
-	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_, _ = admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`)
-		_ = admin.Close()
-	}()
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	conn, err := sql.Open("postgres", dsn+sep+"search_path="+schema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = conn.Close() }()
+	conn := dbtest.Empty(t)
 	for _, q := range []string{
-		`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
-		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
-		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
-		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT, connection_config TEXT, scan_rate_ms INT, enabled BOOLEAN)`,
-		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, code TEXT, data_type TEXT, historize BOOLEAN)`,
 		`INSERT INTO organizations (name) VALUES ('A'), ('B')`,
 		`INSERT INTO sites (org_id, name) VALUES (1, 'HQ'), (2, 'R')`,
 		`INSERT INTO areas (site_id, name) VALUES (1, 'a'), (2, 'b')`,
-		`INSERT INTO gateways (area_id, name, driver_type) VALUES (1, 'modbus', 'MODBUS'), (2, 'r', 'MODBUS')`,
+		`INSERT INTO gateways (area_id, name, driver_type, connection_config) VALUES (1, 'modbus', 'MODBUS_TCP', '{}'), (2, 'r', 'MODBUS_TCP', '{}')`,
 		`INSERT INTO tags (gateway_id, alias, code, data_type) VALUES (1, 'zona_1_stato', '40001', 'INT'), (2, 'rival', 'x', 'INT')`,
 	} {
-		if _, err = conn.ExecContext(ctx, q); err != nil {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	db.MigrateSpecialSystems(ctx, conn)
-	db.MigrateSpecialSystems(ctx, conn)
 	al := &fakeAlarms{}
 	st := &Store{DB: conn, Alarms: al}
 	fire, err := st.SaveSystem(ctx, 1, &System{SiteID: 1, Kind: KindFire, Name: "Centrale incendio", Enabled: true, IngestKey: "notifier-1",

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -6,7 +7,8 @@ import i18n from '@/i18n';
 import { batchApi, type Batch, type PhaseRun, type Procedure } from '@/api/batch';
 import { changeValue, groupChanges, groupPhases, keyOf, move, newUnitProcedure, orderedCommands, stagesOf, timerProgress } from '@/lib/batch';
 import { BatchStateBadge, CommandBar, ConfirmDialog, ProcedureView } from './BatchParts';
-import { problemText } from './text';
+import { NumInput, ValueText } from './NumInput';
+import { problemText, typed, unreadable, UNREADABLE } from './text';
 
 const phase = (key: string, seq: number, state: PhaseRun['state'], extra: Partial<PhaseRun> = {}): PhaseRun => ({
     id: seq, key, name: key.toUpperCase(), up_key: 'up1', up_name: 'Reattore', op_key: seq < 3 ? 'prep' : 'keep', op_name: seq < 3 ? 'Preparazione' : 'Mantenimento',
@@ -138,5 +140,46 @@ describe('batch components', () => {
         await waitFor(() => expect(spy).toHaveBeenCalledWith(9, 'heat', { ph: '9.1' }, ''));
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         spy.mockRestore();
+    });
+});
+
+describe('the figures of a batch', () => {
+    it('are read as the language of the page writes them, never as two', async () => {
+        await i18n.changeLanguage('it');
+        expect(['4,2', ' 0,5 ', '4.25', '', 'rosso', '007', '-'].map(typed)).toEqual(['4.2', '0.5', '4.25', '', 'rosso', '007', '-']);
+        expect(['1.500', '-12.000', 'NaN'].map(typed)).toEqual([UNREADABLE, UNREADABLE, UNREADABLE]);
+        expect(typed('1,500')).toBe('1.500');
+        await i18n.changeLanguage('en');
+        expect([typed('1,500'), typed('1.500')]).toEqual([UNREADABLE, '1.500']);
+        await i18n.changeLanguage('it');
+        expect(unreadable({ a: [{ quantity: 2 }], b: '1.5' })).toBe(false);
+        expect(unreadable({ a: [{ quantity: NaN }] }) && unreadable([{ v: UNREADABLE }])).toBe(true);
+    });
+
+    it('keep the text while it is typed, and say what is wrong with it', async () => {
+        await i18n.changeLanguage('it');
+        const Both = () => {
+            const [n, setN] = useState<number | null>(1.5);
+            const [v, setV] = useState('2.50');
+            return <><NumInput aria-label="n" value={n} onChange={setN} /><ValueText aria-label="v" value={v} onChange={setV} /><p>{`${n}|${v}`}</p></>;
+        };
+        render(<Both />);
+        const [n, v] = [screen.getByLabelText<HTMLInputElement>('n'), screen.getByLabelText<HTMLInputElement>('v')];
+        expect([n.value, v.value]).toEqual(['1,5', '2,5']);
+        const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+        type(n, '0,');
+        type(v, '0,');
+        expect([n.value, v.value]).toEqual(['0,', '0,']);
+        type(n, '0,60');
+        type(v, '0,60');
+        expect([n.value, v.value]).toEqual(['0,60', '0,60']);
+        expect(screen.getByText('0.6|0.60')).toBeTruthy();
+        type(n, '1.500');
+        type(v, '1.500');
+        for (const el of [n, v]) {
+            expect([el.value, el.getAttribute('aria-invalid')]).toEqual(['1.500', 'true']);
+            expect(el.title).toContain('senza separare le migliaia');
+        }
+        expect(screen.getByText('NaN|NaN')).toBeTruthy();
     });
 });

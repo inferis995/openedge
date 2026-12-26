@@ -3,6 +3,7 @@ package opcua
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -81,6 +82,9 @@ func TestTrustOnFirstUseAgainstPostgres(t *testing.T) {
 			t.Fatalf("%s: %v", q, qerr)
 		}
 	}
+	if err := checkTrusted(db, 1, "CCCC"); err != nil {
+		t.Fatalf("a look before the first connection: %v", err)
+	}
 	trust := TrustOnFirstUse(db, 1)
 	if err := trust("AAAA"); err != nil {
 		t.Fatalf("first: %v", err)
@@ -90,6 +94,9 @@ func TestTrustOnFirstUseAgainstPostgres(t *testing.T) {
 	}
 	if err := trust("BBBB"); err == nil {
 		t.Fatal("a changed certificate was trusted")
+	}
+	if err := checkTrusted(db, 1, "BBBB"); !errors.Is(err, ErrServerCertificate) {
+		t.Errorf("a look at a server that is not the trusted one: %v", err)
 	}
 	if thumb, _, _ := TrustedServer(ctx, db, 1); thumb != "AAAA" {
 		t.Errorf("trusted %q", thumb)

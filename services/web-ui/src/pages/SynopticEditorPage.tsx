@@ -7,7 +7,8 @@ import { synopticsApi, Synoptic, SynopticWidget } from '@/api/synoptics';
 import { tagsApi } from '@/api/tags';
 import { alarmsApi } from '@/api/alarms';
 import { TagWithHierarchy } from '@/types/trend';
-import { valueLabel, type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest } from '@/components/synoptics/HtmlWidget';
+import { valueLabel } from '@/lib/format';
+import { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest } from '@/components/synoptics/HtmlWidget';
 import { makeHtmlRequestHandler } from '@/components/synoptics/htmlRequests';
 import { alarmWorkflowApi, isAlarmEvent } from '@/api/alarmWorkflow';
 import { historyApi } from '@/api/history';
@@ -32,6 +33,7 @@ import { PageProperties } from '@/components/synoptics/editor/PageProperties';
 import { SelectionTools } from '@/components/synoptics/editor/SelectionTools';
 import { WidgetPalette } from '@/components/synoptics/editor/WidgetPalette';
 import { WidgetProperties } from '@/components/synoptics/editor/WidgetProperties';
+import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 
@@ -262,14 +264,14 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     useEffect(() => {
         if (isEdit || canvasTagIds.size === 0) return;
         let ignore = false;
-        tagsApi.getShadowBatch().then(shadows => {
+        tagsApi.getShadows([...canvasTagIds]).then(shadows => {
             if (ignore) return;
             const m = new Map<number, LiveValue>();
-            shadows.forEach(s => { m.set(s.tag_id, { value: s.value, quality: s.quality, timestamp: s.ts }); });
+            shadows.forEach(s => { m.set(s.tag_id, { value: s.value, quality: s.quality, reason: s.reason, timestamp: s.ts }); });
             setShadowValues(m);
-        }).catch(() => { /* old server without org-wide batch: live only */ });
+        }).catch(() => { /* live only */ });
         return () => { ignore = true; };
-    }, [isEdit, id, canvasTagIds.size]);
+    }, [isEdit, canvasTagIds]);
 
     // Fetch active alarms for tags on this canvas (view mode only)
     const [activeAlarmTagIds, setAlarmTagIds] = useState<Set<number>>(new Set());
@@ -443,7 +445,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         // With the socket down the last values stay on screen; they are no
         // longer live, and showing them as good made a frozen page look fine.
         const quality = wsConnected ? v.quality : Math.max(v.quality, 1);
-        return { value: v.value, quality, timestamp: v.timestamp };
+        return { ...v, quality };
     }, [liveValues, shadowValues, mode, wsConnected]);
 
     // Multi-tag live map for html widgets: every bound id resolved through
@@ -468,21 +470,25 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     // again: 50 bar on a 0..27648 ↔ 0..100 tag left as 13824 "bar" and was
     // refused as out of range. And i3X wants the i3x_write flag, not the write
     // permission an operator is given.
-    const onWrite = useCallback(async (tagId: number, value: number): Promise<void> => {
-        if (mode !== 'view') return;
-        await tagsApi.writeTag(tagId, { value });
-    }, [mode]);
+    const onWrite = useCallback(async (tagId: number, value: number): Promise<boolean> => {
+        if (mode !== 'view') return false;
+        const { confirmed } = await tagsApi.writeTag(tagId, value);
+        if (!confirmed) toast.warning(tr('tagWrite.unconfirmed_title'), { description: tr('tagWrite.unconfirmed_text') });
+        return confirmed;
+    }, [mode, tr]);
 
     // BACnet tags: their commands stay in the point's priority array until
     // released, so their setpoints offer Release.
     const bacnetTagIds = useMemo(() => new Set(tags.filter(t => t.driver_type === 'BACNET_IP').map(t => t.id)), [tags]);
-    const onRelease = useCallback(async (tagId: number): Promise<void> => {
-        if (mode !== 'view') return;
+    const onRelease = useCallback(async (tagId: number): Promise<boolean> => {
+        if (mode !== 'view') return false;
         const tag = tags.find(t => t.id === tagId);
         const name = tag?.alias || tag?.code || `#${tagId}`;
         const ok = await confirmAction({ title: tr('synopticEditor.html_cmd_release_title', { name }), description: tr('synopticEditor.html_cmd_release_desc'), confirmLabel: tr('synopticEditor.html_cmd_confirm') });
         if (!ok) throw new Error(tr('common.cancel'));
-        await tagsApi.releaseTag(tagId);
+        const { confirmed } = await tagsApi.releaseTag(tagId);
+        if (!confirmed) toast.warning(tr('tagWrite.unconfirmed_title'), { description: tr('tagWrite.unconfirmed_text') });
+        return confirmed;
     }, [mode, tags, tr]);
 
     // Value labels by tag, for html pages (cwidget.text).
@@ -519,9 +525,9 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             : { title: tr('synopticEditor.html_cmd_release_title', { name }), description: tr('synopticEditor.html_cmd_release_desc'), confirmLabel: tr('synopticEditor.html_cmd_confirm') });
         if (!ok) return { ok: false, message: 'cancelled by the operator' };
         try {
-            if (command.kind === 'write') await tagsApi.writeTag(binding.tagId, { value: value as number | boolean | string });
-            else await tagsApi.releaseTag(binding.tagId);
-            return { ok: true, message: command.kind === 'write' ? 'sent' : 'release sent' };
+            const { confirmed } = command.kind === 'write'
+                ? await tagsApi.writeTag(binding.tagId, value as number | boolean | string) : await tagsApi.releaseTag(binding.tagId);
+            return { ok: true, message: confirmed ? 'confirmed' : 'sent, not confirmed' };
         } catch (err) {
             const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? String(err);
             return { ok: false, message: msg };

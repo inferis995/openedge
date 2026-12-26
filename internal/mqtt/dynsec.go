@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/logging"
-	"github.com/ralph/industrial-edge-middleware/internal/naming"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
@@ -232,16 +231,8 @@ var sparkplugEdgeOriginated = []string{"NBIRTH", "NDEATH", "NDATA", "DBIRTH", "D
 // sparkplugCommands are the Sparkplug B message types an edge may only *receive*.
 var sparkplugCommands = []string{"NCMD", "DCMD"}
 
-// slugifyTopic reduces a name to the canonical topic form. The reduction itself
-// lives in internal/naming so the drivers, the ACL builder and the
-// historian's SQL cannot drift apart; see the package comment there.
-func slugifyTopic(s string) string {
-	return naming.Slug(s)
-}
-
 // aclSet accumulates Mosquitto dynamic-security ACL entries, de-duplicating
-// identical (acltype, topic) pairs.  Duplicates are common because an org name
-// that is already slug-shaped ("acme") yields the same topic as its slug.
+// identical (acltype, topic) pairs.
 type aclSet struct {
 	entries []map[string]interface{}
 	seen    map[string]bool
@@ -356,31 +347,7 @@ func (a *aclSet) sendReceive(topics ...string) {
 // topic keyed by gateway id is granted only for this organization's gateways.
 type TenantScope struct {
 	OrgID      int
-	OrgName    string
-	SiteNames  []string
 	GatewayIDs []int
-}
-
-// TopicSafe reports whether a name can stand as one topic level: not empty,
-// no MQTT wildcard, no level separator, no NUL, not a $-topic. A name that is
-// not would, put into a grant verbatim, cover other tenants' topics ("+" is
-// every organization, "a/b" is organization a's site b).
-func TopicSafe(name string) bool {
-	return name != "" && !strings.ContainsAny(name, "+#/\x00") && !strings.HasPrefix(name, "$")
-}
-
-// nameVariants returns the distinct spellings of the org name that appear in
-// the cmd/ topics at runtime, those safe to grant: the name as configured and
-// its slug. (The Unified Namespace is keyed by the organization's id and needs
-// neither.)
-func (s TenantScope) nameVariants() []string {
-	var out []string
-	for _, n := range []string{s.OrgName, slugifyTopic(s.OrgName)} {
-		if TopicSafe(n) && (len(out) == 0 || out[0] != n) {
-			out = append(out, n)
-		}
-	}
-	return out
 }
 
 // SparkplugGroup is the organization's Sparkplug group: org-{id}
@@ -479,8 +446,6 @@ func orgRoleACLs(s TenantScope) []map[string]interface{} {
 	for _, id := range s.GatewayIDs {
 		a.receive(
 			fmt.Sprintf("sys/command/reload/%d", id),
-			fmt.Sprintf("sys/command/write/%d", id),
-			fmt.Sprintf("sys/command/settings-reload/%d", id),
 			fmt.Sprintf("sys/lorawan/down/%d", id),
 			fmt.Sprintf("sys/bacnet/discover/%d", id),
 			fmt.Sprintf("sys/bacnet/ack/%d", id),
@@ -496,20 +461,11 @@ func orgRoleACLs(s TenantScope) []map[string]interface{} {
 		)
 		a.sendReceive(fmt.Sprintf("cmd/write/result/%d", id))
 	}
+	a.subscribe("cmd/write/#")
 	// Broadcasts with no tenant data in them (a reload or restore notice).
 	a.receive("sys/command/reload", "sys/command/settings-reload", "sys/command/restore-complete")
 	a.subscribe("sys/command/#", "sys/lorawan/#", "sys/bacnet/#", "sys/mbus/#", "sys/snmp/#", "sys/enip/#", "sys/iec104/#", "sys/dnp3/#", "sys/sunspec/#",
 		"sys/identify/#")
-
-	// --- cmd/ legacy write-command topics, keyed by org name --------------------
-	// cmd/{org}/{site}/{area}/{gateway}/{alias}         core-api -> driver: receive
-	// cmd/result/{org}/{site}/{area}/{gateway}/{alias}  driver -> core-api (ack)
-	for _, n := range s.nameVariants() {
-		a.receive("cmd/" + n + "/#")
-		a.sendReceive("cmd/result/" + n + "/#")
-	}
-	// engine-historian's cloud bridge subscribes to the literal filter "cmd/#".
-	a.subscribe("cmd/#")
 
 	// --- NOT granted, on purpose ------------------------------------------------
 	// engine-historian's cloud forwarder can prepend an operator-chosen prefix

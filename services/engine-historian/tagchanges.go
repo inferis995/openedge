@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 )
 
 // What a change of the tags means here (topics.TagsChanged, from core-api):
@@ -156,7 +158,7 @@ func (s *HistorianService) switchHistory(org int) error {
 // is for one that has been given a bad quality for its gateway's link: it has
 // the value that was lost.
 func (s *HistorianService) liveReading(t *TagInfo) (r reading, lost, ok bool) {
-	raw, err := s.cacheOrRedis().Get(liveKey(t.ID))
+	raw, err := s.cacheOrRedis().Get(livevalue.Key(t.ID))
 	var v struct {
 		MQTTPayload
 		Lost bool `json:"lost"`

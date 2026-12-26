@@ -8,6 +8,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
@@ -77,7 +78,7 @@ func sweepRuleEvents(db *sql.DB, mqttClient *mqtt.Client) {
 	_, _ = db.ExecContext(ctx, `
 		UPDATE rule_events SET handled_at = now(), outcome = '[{"type":"expired","ok":false,"detail":"not acted on in time"}]'
 		WHERE handled_at IS NULL AND created_at < now() - $1::interval`, fmt.Sprintf("%d seconds", int(ruleActionMaxAge.Seconds())))
-	rows, err := db.QueryContext(ctx, `SELECT id, org_id FROM rule_events WHERE handled_at IS NULL
+	rows, err := db.QueryContext(ctx, `SELECT id, org_id, rule_id FROM rule_events WHERE handled_at IS NULL
 		AND created_at < now() - interval '5 seconds' ORDER BY id LIMIT 500`)
 	if err != nil {
 		return
@@ -86,22 +87,41 @@ func sweepRuleEvents(db *sql.DB, mqttClient *mqtt.Client) {
 		id  int64
 		org int
 	}
-	var evs []ev
+	var rules []int
+	byRule := map[int][]ev{}
 	for rows.Next() {
 		var e ev
-		if rows.Scan(&e.id, &e.org) == nil {
-			evs = append(evs, e)
+		var rule int
+		if rows.Scan(&e.id, &e.org, &rule) == nil {
+			if byRule[rule] == nil {
+				rules = append(rules, rule)
+			}
+			byRule[rule] = append(byRule[rule], e)
 		}
 	}
 	_ = rows.Close()
-	for _, e := range evs {
-		runRuleEvent(db, mqttClient, e.org, e.id)
+	// Several rules at a time, for one that writes waits for its device; the
+	// transitions of one in their order, or its alarm would be cleared before
+	// it is opened, and a pump switched off before it is switched on.
+	var wg sync.WaitGroup
+	free := make(chan struct{}, 16)
+	for _, rule := range rules {
+		free <- struct{}{}
+		wg.Add(1)
+		bg.Go("rule action", func() {
+			defer func() { <-free; wg.Done() }()
+			for _, e := range byRule[rule] {
+				runRuleEvent(db, mqttClient, e.org, e.id)
+			}
+		})
 	}
+	wg.Wait()
 }
 
 // runRuleEvent claims a transition and carries out its rule's actions.
 func runRuleEvent(db *sql.DB, mqttClient *mqtt.Client, org int, eventID int64) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// Each write waits for its device (handlers.WriteTimeout).
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	var ruleID int
 	var to string
@@ -141,7 +161,7 @@ func runRuleEvent(db *sql.DB, mqttClient *mqtt.Client, org int, eventID int64) {
 		}
 	}
 	b, _ := json.Marshal(outcomes)
-	_, _ = db.ExecContext(ctx, `UPDATE rule_events SET outcome = $2 WHERE id = $1`, eventID, b)
+	_, _ = db.ExecContext(context.WithoutCancel(ctx), `UPDATE rule_events SET outcome = $2 WHERE id = $1`, eventID, b)
 	log.Printf("[RULES] rule %d (%s, org %d) %s: %s", ruleID, name, org, to, b)
 }
 

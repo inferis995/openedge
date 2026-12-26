@@ -3,6 +3,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { numberOrNull, numberText, readNumber } from '@/lib/numbers';
 import { cn } from '@/lib/utils';
 
 // The fields of the properties panel: compact for the mouse, a finger tall on
@@ -68,20 +69,32 @@ export function NumberField({ label, value, onChange, optional, onLeave, min, ma
     const id = useId();
     const [draft, setDraft] = useState<string | null>(null);
     const pass = (raw: string) => {
-        if (raw === '') { if (optional) onChange(undefined); return; }
-        const n = parseFloat(raw);
-        if (Number.isFinite(n)) onChange(n);
+        if (!raw.trim()) { if (optional) onChange(undefined); return; }
+        const n = numberOrNull(raw);
+        if (n !== null) onChange(n);
     };
     const leave = () => {
         if (onLeave && draft !== null) pass(draft);
         setDraft(null);
     };
+    const typed = draft === null ? value : readNumber(draft);
+    const wrong = typed != null && !(typed >= (min ?? -Infinity) && typed <= (max ?? Infinity));
+    // The arrow keys move the number, as they do in a number field of the browser.
+    const move = (by: number) => {
+        const to = Number((((Number.isNaN(typed) ? value : typed) ?? 0) + by * (typeof step === 'number' ? step : 1)).toPrecision(12));
+        const text = numberText(Math.min(max ?? to, Math.max(min ?? to, to)));
+        setDraft(text);
+        if (!onLeave) pass(text);
+    };
     return (
         <PropertyField label={label} htmlFor={id}>
-            <Input id={id} type="number" className={cn(CONTROL, 'tabular-nums')} min={min} max={max} step={step ?? 'any'} placeholder={placeholder}
-                value={draft ?? (value ?? '')}
+            <Input id={id} inputMode="decimal" autoComplete="off" className={cn(CONTROL, 'tabular-nums')} placeholder={placeholder}
+                value={draft ?? (value == null ? '' : numberText(value))} aria-invalid={wrong || undefined}
                 onChange={(e) => { setDraft(e.target.value); if (!onLeave) pass(e.target.value); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') leave(); }}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter') leave();
+                    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); move(e.key === 'ArrowUp' ? 1 : -1); }
+                }}
                 onBlur={leave} />
         </PropertyField>
     );

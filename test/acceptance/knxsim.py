@@ -14,9 +14,16 @@ requests with acknowledgements and L_Data confirmations) and plays the bus:
 
     python knxsim.py --address 127.0.0.1:3671 --control 18096
 
+--points and --follows give it other devices, as JSON: {"1/1/1": ["9.001", 21.5]}
+and {"1/2/0": "1/2/1"}.
+
 The control port takes GET /set?ga=1/1/1&value=22.5 (the device sends a
-GroupValueWrite, as a sensor does on change), GET /state (the values the
-bus holds, and the writes received).
+GroupValueWrite, as a sensor does on change; the value is JSON), GET
+/send?ga=1/1/1&hex=7fff (it sends these bytes; bits=1 for a value of up to six
+bits), GET /mute?ga=1/1/1 (from now on it answers no read), GET /close (the
+interface closes the tunnel) and GET /state (the values the bus holds, the
+writes received, how many reads of every address, how many tunnels were
+opened).
 """
 
 import argparse
@@ -28,7 +35,7 @@ from xknx.cemi import CEMIFrame, CEMILData, CEMIMessageCode
 from xknx.cemi.flags import CEMIFlags
 from xknx.dpt import DPTArray, DPTBase, DPTBinary
 from xknx.knxip import (
-    HPAI, ConnectionStateResponse, ConnectResponse, DisconnectResponse, KNXIPFrame,
+    HPAI, ConnectionStateResponse, ConnectResponse, DisconnectRequest, DisconnectResponse, KNXIPFrame,
     TunnellingAck, TunnellingRequest,
 )
 from xknx.knxip.connect_response import ConnectResponseData
@@ -51,9 +58,13 @@ TUNNEL = IndividualAddress("1.1.250")
 
 
 class Bus:
-    def __init__(self):
+    def __init__(self, address):
+        self.address = address
         self.values = {ga: v for ga, (_, v) in POINTS.items()}
         self.writes = []
+        self.reads = {}
+        self.mute = set()
+        self.tunnels = 0
         self.transport = None
         self.client = None  # address of the tunnel's client
         self.channel = 1
@@ -67,13 +78,15 @@ class Bus:
     def value_of(self, ga, payload):
         dpt, _ = POINTS[ga]
         v = DPTBase.parse_transcoder(dpt).from_knx(payload)
-        return getattr(v, "value", v)
+        return v.as_dict() if hasattr(v, "as_dict") else getattr(v, "value", v)
 
     def indicate(self, ga, apci_cls):
-        """A device on the bus sends a telegram to the tunnel's client."""
+        """A device on the bus sends the value of an address."""
+        self.telegram(ga, apci_cls(self.payload(ga)))
+
+    def telegram(self, ga, payload):
         if not self.connected or self.client is None:
             return
-        payload = apci_cls(self.payload(ga))
         cemi = CEMIFrame(code=CEMIMessageCode.L_DATA_IND, data=CEMILData(
             src_addr=DEVICE, dst_addr=GroupAddress(ga), tpci=TDataGroup(), payload=payload))
         self.send(TunnellingRequest(communication_channel_id=self.channel,
@@ -103,7 +116,8 @@ class Protocol(asyncio.DatagramProtocol):
             ep = body.data_endpoint
             bus.client = addr if ep.ip_addr == "0.0.0.0" else (ep.ip_addr, ep.port)
             bus.connected, bus.send_seq = True, 0
-            bus.send(ConnectResponse(communication_channel=bus.channel, data_endpoint=HPAI("127.0.0.1", 3671),
+            bus.tunnels += 1
+            bus.send(ConnectResponse(communication_channel=bus.channel, data_endpoint=HPAI(*bus.address),
                                      crd=ConnectResponseData(individual_address=TUNNEL)))
         elif st == KNXIPServiceType.CONNECTIONSTATE_REQUEST:
             bus.send(ConnectionStateResponse(communication_channel_id=bus.channel))
@@ -128,7 +142,9 @@ class Protocol(asyncio.DatagramProtocol):
         if ga not in POINTS:
             return
         if isinstance(ldata.payload, GroupValueRead):
-            bus.indicate(ga, GroupValueResponse)
+            bus.reads[ga] = bus.reads.get(ga, 0) + 1
+            if ga not in bus.mute:
+                bus.indicate(ga, GroupValueResponse)
         elif isinstance(ldata.payload, GroupValueWrite):
             value = bus.value_of(ga, ldata.payload.value)
             bus.values[ga] = value
@@ -147,15 +163,24 @@ async def control(bus, port):
         try:
             _, target, _ = line.split(" ", 2)
             url = urlparse(target)
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
             if url.path == "/state":
-                status, body = "200 OK", json.dumps({"values": bus.values, "writes": bus.writes,
-                                                     "connected": bus.connected}) + "\n"
+                status, body = "200 OK", json.dumps({"values": bus.values, "writes": bus.writes, "reads": bus.reads,
+                                                     "tunnels": bus.tunnels, "connected": bus.connected}) + "\n"
             elif url.path == "/set":
-                q = {k: v[0] for k, v in parse_qs(url.query).items()}
-                dpt, _ = POINTS[q["ga"]]
-                v = q["value"]
-                bus.values[q["ga"]] = (v.lower() == "true") if dpt.startswith("1.") else float(v)
+                bus.values[q["ga"]] = json.loads(q["value"])
                 bus.indicate(q["ga"], GroupValueWrite)
+                status, body = "200 OK", "ok\n"
+            elif url.path == "/send":
+                raw = DPTBinary(int(q["bits"])) if "bits" in q else DPTArray(tuple(bytes.fromhex(q["hex"])))
+                bus.telegram(q["ga"], GroupValueWrite(raw))
+                status, body = "200 OK", "ok\n"
+            elif url.path == "/mute":
+                bus.mute.add(q["ga"])
+                status, body = "200 OK", "ok\n"
+            elif url.path == "/close":
+                bus.send(DisconnectRequest(communication_channel_id=bus.channel, control_endpoint=HPAI(*bus.address)))
+                bus.connected = False
                 status, body = "200 OK", "ok\n"
         except Exception as exc:  # report, keep serving
             status, body = "400 Bad Request", f"{exc}\n"
@@ -169,12 +194,16 @@ async def control(bus, port):
 
 
 async def main():
+    global POINTS, FOLLOWS
     p = argparse.ArgumentParser()
     p.add_argument("--address", default="127.0.0.1:3671")
     p.add_argument("--control", type=int, default=0)
+    p.add_argument("--points", type=json.loads, default=POINTS)
+    p.add_argument("--follows", type=json.loads, default=FOLLOWS)
     args = p.parse_args()
+    POINTS, FOLLOWS = args.points, args.follows
     host, port = args.address.rsplit(":", 1)
-    bus = Bus()
+    bus = Bus((host, int(port)))
     loop = asyncio.get_running_loop()
     await loop.create_datagram_endpoint(lambda: Protocol(bus), local_addr=(host, int(port)))
     print(f"knxsim: KNX IP interface at {args.address}", flush=True)

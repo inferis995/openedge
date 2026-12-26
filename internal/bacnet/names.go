@@ -26,6 +26,8 @@ const (
 	ObjectLifeSafetyPoint   = 21
 	ObjectLifeSafetyZone    = 22
 	ObjectNotificationClass = 15
+	ObjectLoop              = 12
+	ObjectPulseConverter    = 24
 )
 
 // Property identifiers the driver uses.
@@ -54,6 +56,11 @@ const (
 	PropNumberOfStates      = 74
 	PropFirmwareRevision    = 44
 	PropApplicationSoftware = 12
+	PropLocation            = 58
+	PropSerialNumber        = 372
+	PropDeviceType          = 31
+	PropLocalDate           = 56
+	PropLocalTime           = 57
 )
 
 // Short names in use on building sites (and in Siemens Desigo point lists).
@@ -138,7 +145,12 @@ var unitSymbols = map[string]string{
 	"cubic-meters": "m³", "liters": "l", "meters-per-second": "m/s", "revolutions-per-minute": "rpm",
 	"seconds": "s", "minutes": "min", "hours": "h", "days": "d", "parts-per-million": "ppm",
 	"luxes": "lx", "kilograms": "kg", "meters": "m", "millimeters": "mm", "power-factor": "cos φ",
-	"kilojoules": "kJ", "megajoules": "MJ", "degrees-angular": "°",
+	"pounds-force-per-square-inch": "psi", "pounds-force-per-square-inch-gauge": "psig", "pounds-force-per-square-inch-absolute": "psia",
+	"grams-of-water-per-kilogram-dry-air": "g/kg", "grains-of-water-per-pound-dry-air": "gr/lb",
+	"watts-per-square-meter-per-kelvin": "W/m²K", "coefficient-of-performance-seasonal": "SCOP",
+	"thousand-standard-cubic-feet-per-day": "MSCFD", "million-standard-cubic-feet-per-day": "MMSCFD",
+	"million-standard-cubic-feet-per-minute": "MMSCFM",
+	"kilojoules":                             "kJ", "megajoules": "MJ", "degrees-angular": "°",
 }
 
 // UnitSymbol is the display symbol for a unit, its name when it has none, or
@@ -200,117 +212,4 @@ func kebab(s string) string {
 		}
 	}
 	return b.String()
-}
-
-// PointRef is what a tag reads: a property of an object in a device.
-type PointRef struct {
-	Device   uint32 // device instance; MaxInstance+1 when the tag does not say
-	Object   ObjectID
-	Property uint32
-	Index    *uint32 // array index, when the property is an array
-}
-
-// NoDevice marks a PointRef that names no device.
-const NoDevice = MaxInstance + 1
-
-// ParsePointRef reads a tag code:
-//
-//	[<device>/]<object-type>:<instance>[/<property>[[<index>]]]
-//
-// for example "1001/AI:3", "1001/analog-value:12/present-value" or
-// "BV:7". The property defaults to present-value. Without a device the
-// gateway's default device applies.
-func ParsePointRef(code string) (PointRef, error) {
-	ref := PointRef{Device: NoDevice, Property: PropPresentValue}
-	parts := strings.Split(strings.TrimSpace(code), "/")
-	if len(parts) > 3 || parts[0] == "" {
-		return ref, fmt.Errorf("BACnet point %q: expected [device/]type:instance[/property]", code)
-	}
-	if !strings.Contains(parts[0], ":") {
-		dev, err := strconv.ParseUint(strings.TrimSpace(parts[0]), 10, 32)
-		if err != nil || dev > MaxInstance-1 {
-			return ref, fmt.Errorf("BACnet point %q: device %q is not an instance number", code, parts[0])
-		}
-		ref.Device = uint32(dev)
-		parts = parts[1:]
-	}
-	if len(parts) == 0 || len(parts) > 2 {
-		return ref, fmt.Errorf("BACnet point %q: expected [device/]type:instance[/property]", code)
-	}
-	typ, inst, ok := strings.Cut(parts[0], ":")
-	if !ok {
-		return ref, fmt.Errorf("BACnet point %q: object %q has no instance (type:instance)", code, parts[0])
-	}
-	t, err := ParseObjectType(typ)
-	if err != nil {
-		return ref, fmt.Errorf("BACnet point %q: %w", code, err)
-	}
-	n, err := strconv.ParseUint(strings.TrimSpace(inst), 10, 32)
-	if err != nil || n > MaxInstance {
-		return ref, fmt.Errorf("BACnet point %q: instance %q out of range", code, inst)
-	}
-	ref.Object = ObjectID{Type: t, Instance: uint32(n)}
-	if len(parts) == 2 {
-		prop := parts[1]
-		if i := strings.IndexByte(prop, '['); i >= 0 && strings.HasSuffix(prop, "]") {
-			idx, err := strconv.ParseUint(prop[i+1:len(prop)-1], 10, 32)
-			if err != nil {
-				return ref, fmt.Errorf("BACnet point %q: bad array index", code)
-			}
-			v := uint32(idx)
-			ref.Index = &v
-			prop = prop[:i]
-		}
-		p, err := ParseProperty(prop)
-		if err != nil {
-			return ref, fmt.Errorf("BACnet point %q: %w", code, err)
-		}
-		ref.Property = p
-	}
-	return ref, nil
-}
-
-// Code is the canonical tag code for a point: "1001/AI:3", with the property
-// only when it is not present-value.
-func (r PointRef) Code() string {
-	s := fmt.Sprintf("%s:%d", ObjectTypeAbbrev(r.Object.Type), r.Object.Instance)
-	if r.Device != NoDevice {
-		s = fmt.Sprintf("%d/%s", r.Device, s)
-	}
-	if r.Property != PropPresentValue || r.Index != nil {
-		s += "/" + PropertyName(r.Property)
-		if r.Index != nil {
-			s += fmt.Sprintf("[%d]", *r.Index)
-		}
-	}
-	return s
-}
-
-// DataTypeFor is the OpenEdge data type for an object's present-value.
-func DataTypeFor(t uint16) string {
-	switch t {
-	case ObjectBinaryInput, ObjectBinaryOutput, ObjectBinaryValue:
-		return "BOOL"
-	case ObjectMultiStateInput, ObjectMultiStateOutput, ObjectMultiStateValue,
-		ObjectIntegerValue, ObjectPositiveIntValue, ObjectLifeSafetyPoint, ObjectLifeSafetyZone:
-		return "DINT"
-	case ObjectCharacterString:
-		return "STRING"
-	}
-	return "REAL"
-}
-
-// HasPresentValue reports whether points of this type are worth importing as
-// tags: the objects that carry a measured or commanded value.
-func HasPresentValue(t uint16) bool {
-	switch t {
-	case ObjectAnalogInput, ObjectAnalogOutput, ObjectAnalogValue,
-		ObjectBinaryInput, ObjectBinaryOutput, ObjectBinaryValue,
-		ObjectMultiStateInput, ObjectMultiStateOutput, ObjectMultiStateValue,
-		ObjectAccumulator, ObjectIntegerValue, ObjectLargeAnalogValue, ObjectPositiveIntValue,
-		ObjectCharacterString, ObjectLifeSafetyPoint, ObjectLifeSafetyZone,
-		24 /* pulse-converter */, 12 /* loop */ :
-		return true
-	}
-	return false
 }

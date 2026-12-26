@@ -3,6 +3,7 @@ package decoder
 import (
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
@@ -30,9 +31,17 @@ func mido(t *testing.T) *Decoder {
 	return d
 }
 
+func lookup(values map[string]interface{}, path string) (interface{}, bool) {
+	p, err := ParsePath(path)
+	if err != nil {
+		return nil, false
+	}
+	return p.Lookup(values)
+}
+
 func num(t *testing.T, values map[string]interface{}, key string) float64 {
 	t.Helper()
-	v, ok := Lookup(values, key)
+	v, ok := lookup(values, key)
 	if !ok {
 		t.Fatalf("%s missing", key)
 	}
@@ -72,7 +81,7 @@ func TestMidoUPFrame(t *testing.T) {
 	if s := num(t, dev, "seriale"); s != 202400444 {
 		t.Errorf("seriale %v", s)
 	}
-	if v, ok := Lookup(dev, "stato_bit.batteria_bassa"); !ok || v != false {
+	if v, ok := lookup(dev, "stato_bit.batteria_bassa"); !ok || v != false {
 		t.Errorf("stato_bit.batteria_bassa = %v %v", v, ok)
 	}
 	r := res.Samples[0].Values
@@ -82,7 +91,7 @@ func TestMidoUPFrame(t *testing.T) {
 	if v := num(t, r, "in7"); v != 0 {
 		t.Errorf("in7 (AN1) = %v, want 0", v)
 	}
-	if v, ok := Lookup(r, "in7_allarmi.sopra_soglia"); !ok || v != false {
+	if v, ok := lookup(r, "in7_allarmi.sopra_soglia"); !ok || v != false {
 		t.Errorf("in7_allarmi.sopra_soglia = %v %v", v, ok)
 	}
 }
@@ -96,13 +105,13 @@ func TestMidoANFrame(t *testing.T) {
 		t.Fatalf("%d samples, want 1", len(res.Samples))
 	}
 	v := res.Samples[0].Values
-	if imei, _ := Lookup(v, "imei"); imei != "863266053558519" {
+	if imei, _ := lookup(v, "imei"); imei != "863266053558519" {
 		t.Errorf("imei %v", imei)
 	}
-	if lbl, _ := Lookup(v, "ingressi.7.etichetta"); lbl != "AN1" {
+	if lbl, _ := lookup(v, "ingressi[7].etichetta"); lbl != "AN1" {
 		t.Errorf("input 7 label %v, want AN1", lbl)
 	}
-	if k, _ := Lookup(v, "ingressi.7.chiave"); k != "in7" {
+	if k, _ := lookup(v, "ingressi.7.chiave"); k != "in7" {
 		t.Errorf("input 7 key %v, want in7", k)
 	}
 }
@@ -156,10 +165,10 @@ func TestMidoEveryDataType(t *testing.T) {
 			t.Errorf("%s = %v, want %v", k, got, w)
 		}
 	}
-	if v, _ := Lookup(r, "in6_allarmi.sopra_soglia"); v != true {
+	if v, _ := lookup(r, "in6_allarmi.sopra_soglia"); v != true {
 		t.Errorf("in6 sopra_soglia = %v", v)
 	}
-	if v, _ := Lookup(res.Samples[1].Values, "stato_bit.batteria_bassa"); v != true {
+	if v, _ := lookup(res.Samples[1].Values, "stato_bit.batteria_bassa"); v != true {
 		t.Errorf("batteria_bassa = %v", v)
 	}
 }
@@ -183,6 +192,9 @@ func runContract(t *testing.T, cases map[string]contractCase) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			d, err := Compile(c.src)
+			if err == nil {
+				err = d.Check()
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -198,7 +210,7 @@ func TestGenericContractShapes(t *testing.T) {
 		"plain object at arrival time": {
 			`function decode(m){ return {temp: 21.5, ok: true}; }`,
 			func(t *testing.T, r Result, err error) {
-				if err != nil || len(r.Samples) != 1 || !r.Samples[0].Time.Equal(now) {
+				if err != nil || len(r.Samples) != 1 || !r.Samples[0].Time.Equal(now) || r.Samples[0].Timed {
 					t.Fatalf("%v %+v", err, r)
 				}
 				if v := num(t, r.Samples[0].Values, "temp"); v != 21.5 {
@@ -208,15 +220,15 @@ func TestGenericContractShapes(t *testing.T) {
 		"seconds and milliseconds": {
 			`function decode(m){ return [{ts: 1774862100, values:{a:1}}, {ts: 1774862100000, values:{a:2}}]; }`,
 			func(t *testing.T, r Result, err error) {
-				if err != nil || !r.Samples[0].Time.Equal(r.Samples[1].Time) {
+				if err != nil || !r.Samples[0].Time.Equal(r.Samples[1].Time) || !r.Samples[0].Timed {
 					t.Fatalf("%v %+v", err, r.Samples)
 				}
 			}},
-		"far future refused": {
-			`function decode(m){ return {ts: Date.now() + 864e5*30, values:{a:1}}; }`,
+		"a time that is not one": {
+			`function decode(m){ return {ts: "yesterday", values:{a:1}}; }`,
 			func(t *testing.T, r Result, err error) {
 				if err == nil {
-					t.Fatal("a sample a month in the future was accepted")
+					t.Fatal("accepted")
 				}
 			}},
 		"endless loop stopped": {
@@ -236,6 +248,20 @@ func TestGenericContractSafety(t *testing.T) {
 			`function decode(m){ throw new Error("bad frame"); }`,
 			func(t *testing.T, r Result, err error) {
 				if err == nil || !strings.Contains(err.Error(), "bad frame") {
+					t.Fatalf("err %v", err)
+				}
+			}},
+		"error in a getter": {
+			`function decode(m){ return {get temp(){ throw new Error("no such field") }}; }`,
+			func(t *testing.T, r Result, err error) {
+				if err == nil || !strings.Contains(err.Error(), "no such field") {
+					t.Fatalf("err %v", err)
+				}
+			}},
+		"endless getter": {
+			`function decode(m){ return {values: {get temp(){ for(;;){} }}}; }`,
+			func(t *testing.T, r Result, err error) {
+				if err == nil || !strings.Contains(err.Error(), "stopped") {
 					t.Fatalf("err %v", err)
 				}
 			}},
@@ -260,7 +286,7 @@ func TestGenericContractSafety(t *testing.T) {
 			`function decode(m){ return {r: typeof require, p: typeof process, f: typeof fetch}; }`,
 			func(t *testing.T, r Result, err error) {
 				for _, k := range []string{"r", "p", "f"} {
-					if v, _ := Lookup(r.Samples[0].Values, k); v != "undefined" {
+					if v, _ := lookup(r.Samples[0].Values, k); v != "undefined" {
 						t.Errorf("%s is %v inside the sandbox", k, v)
 					}
 				}
@@ -269,9 +295,25 @@ func TestGenericContractSafety(t *testing.T) {
 	runContract(t, cases)
 }
 
+func TestParseTime(t *testing.T) {
+	want := time.Date(2026, 3, 30, 9, 15, 0, 0, time.UTC)
+	for _, v := range []interface{}{int64(1774862100), 1774862100.0, 1774862100000.0, 1774862100000000.0, 1.7748621e18,
+		"1774862100", json.Number("1774862100000"), "2026-03-30T09:15:00Z", "2026-03-30T11:15:00+02:00", "2026-03-30 09:15:00", want,
+		"2026-03-30T11:15:00+0200", "2026-03-30T11:15:00.000+02", "2026-03-30T11:15+02:00", "2026-03-30T09:15", "2026-03-30 09:15Z", "2026-03-30 09:15:00 +0000"} {
+		if got, err := ParseTime(v); err != nil || !got.Equal(want) {
+			t.Errorf("%v (%T): %v, %v", v, v, got, err)
+		}
+	}
+	for _, v := range []interface{}{"", "noon", "2026-03-30", "09:15", -1.0, math.NaN(), true, nil} {
+		if got, err := ParseTime(v); err == nil {
+			t.Errorf("%v was read as %v", v, got)
+		}
+	}
+}
+
 func TestCompileRefusesScriptsWithoutDecode(t *testing.T) {
-	if _, err := Compile(`var x = 1;`); err == nil {
-		t.Error("a script without decode() compiled")
+	if d, err := Compile(`var x = 1;`); err != nil || d.Check() == nil {
+		t.Errorf("a script without decode() is good: %v", err)
 	}
 	if _, err := Compile(`function decode( {`); err == nil {
 		t.Error("a syntax error compiled")

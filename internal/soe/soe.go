@@ -111,6 +111,7 @@ type Sample struct {
 	TsSource bool
 	Value    string
 	Quality  int
+	Past     bool // recorded by the device before the value it has now
 }
 
 // ParsePayload reads a namespace value payload. A payload without sts (an
@@ -121,7 +122,7 @@ func ParsePayload(raw []byte, received time.Time) (Sample, bool) {
 	if err := json.Unmarshal(raw, &p); err != nil || p.TagID <= 0 {
 		return Sample{}, false
 	}
-	s := Sample{TagID: p.TagID, Value: ValueText(p.Value), Quality: p.Quality}
+	s := Sample{TagID: p.TagID, Value: ValueText(p.Value), Quality: p.Quality, Past: p.Past}
 	switch {
 	case p.SourceUs > 0:
 		s.Ts, s.TsSource = time.UnixMicro(p.SourceUs).UTC(), true

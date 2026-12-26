@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/dnp3"
 	"github.com/ralph/industrial-edge-middleware/internal/iec104"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagaddr"
 	"github.com/ralph/industrial-edge-middleware/internal/telecontrol"
 )
 
@@ -164,10 +167,8 @@ type TelecontrolImportRequest struct {
 	Historize *bool                    `json:"historize"`
 }
 
-// Import makes tags.
+// Import makes tags: all of them, or none.
 // POST /api/gateways/:id/telecontrol/import.
-//
-//nolint:gocyclo // reported addresses and codes of two protocols, each refused with its reason
 func (h *TelecontrolHandler) Import(c *gin.Context) {
 	gw, dt, ok := h.gateway(c)
 	if !ok {
@@ -188,81 +189,67 @@ func (h *TelecontrolHandler) Import(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the points"})
 		return
 	}
-	byAddr := map[string]telecontrol.Point{}
-	for i := range pts {
-		byAddr[pts[i].Address] = pts[i]
-	}
 	var wanted []importTag
-	var errs []string
-	mk := func(p *telecontrol.Point, name, dataType string) {
-		code := p.Address
-		if dt == "IEC_104" && p.Kind != "" {
-			code += ":" + p.Kind
-		}
+	errs := []string{}
+	add := func(code, name, dataType string) {
 		if dataType == "" {
-			dataType = p.DataType
+			dataType = telecontrolType(dt, code)
 		}
-		if name == "" {
-			name = strings.ReplaceAll(strings.ReplaceAll(p.Address, "/", "_"), ":", "_")
-			if dt == "IEC_104" {
-				name = "ioa_" + name
-			} else {
-				name = p.Kind + "_" + name
-			}
+		if wrong := tagaddr.Check(tagaddr.Gateway{Driver: dt}, &models.Tag{Code: code, DataType: dataType}); wrong != nil {
+			errs = append(errs, wrong.Error())
+			return
 		}
 		wanted = append(wanted, importTag{code: code, alias: name, dataType: dataType})
 	}
-	if req.All {
-		for i := range pts {
-			mk(&pts[i], "", "")
+	reported := func(p *telecontrol.Point, name, dataType string) {
+		code, prefix := p.Address, p.Kind
+		if dt == "IEC_104" {
+			prefix = "ioa"
+			if p.Kind != "" {
+				code += ":" + p.Kind
+			}
+		}
+		add(code, cmp.Or(name, prefix+"_"+strings.ReplaceAll(p.Address, "/", "_")), dataType)
+	}
+	byAddr := map[string]*telecontrol.Point{}
+	for i := range pts {
+		byAddr[pts[i].Address] = &pts[i]
+		if req.All {
+			reported(&pts[i], "", "")
 		}
 	}
 	for _, ip := range req.Points {
-		dtype := strings.ToUpper(strings.TrimSpace(ip.DataType))
-		if dtype != "" && !snmpDataTypes[dtype] {
-			errs = append(errs, fmt.Sprintf("%s: data_type %q", ip.Address+ip.Code, ip.DataType))
-			continue
-		}
-		if ip.Code != "" {
-			var perr error
-			if dt == "DNP3" {
-				_, perr = dnp3.ParsePointRef(ip.Code)
-			} else {
-				_, perr = iec104.ParsePointRef(ip.Code)
-			}
-			if perr != nil {
-				errs = append(errs, perr.Error())
-				continue
-			}
-			if dtype == "" {
-				dtype = "REAL"
-			}
-			name := ip.Name
-			if name == "" {
-				name = ip.Code
-			}
-			wanted = append(wanted, importTag{code: ip.Code, alias: name, dataType: dtype})
-			continue
-		}
-		p, found := byAddr[strings.TrimSpace(ip.Address)]
-		if !found {
+		name, dataType, code := strings.TrimSpace(ip.Name), strings.ToUpper(strings.TrimSpace(ip.DataType)), strings.TrimSpace(ip.Code)
+		p := byAddr[strings.TrimSpace(ip.Address)]
+		switch {
+		case code != "":
+			add(code, cmp.Or(name, code), dataType)
+		case p == nil:
 			errs = append(errs, fmt.Sprintf("%s was not reported by the station", ip.Address))
-			continue
+		default:
+			reported(p, name, dataType)
 		}
-		mk(&p, strings.TrimSpace(ip.Name), dtype)
 	}
 	historize := req.Historize == nil || *req.Historize
-	created, skipped, err := createImportedTags(ctx, h.db, gw, wanted, historize, "[TELECONTROL]",
+	created, skipped, err := createImportedTags(c, h.db, gw, wanted, historize,
 		func(code string) string { return telecontrolKey(dt, code) })
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error(), "created": created})
+		tagError(c, err)
 		return
 	}
-	if created > 0 && h.mqtt != nil {
-		_ = h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload")
-	}
-	if errs == nil {
-		errs = []string{}
+	if created > 0 {
+		reloadGateway(h.mqtt, gw)
 	}
 	c.JSON(http.StatusOK, gin.H{"created": created, "skipped": skipped, "errors": errs})
+}
+
+// telecontrolType is the data type of a tag for an address, when nobody chose
+// one.
+func telecontrolType(dt, code string) string {
+	if dt == "DNP3" {
+		r, _ := dnp3.ParsePointRef(code)
+		return r.DataType()
+	}
+	r, _ := iec104.ParsePointRef(code)
+	return iec104.DataTypeFor(r.Kind)
 }

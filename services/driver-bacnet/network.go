@@ -1,579 +1,598 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log"
-	"sort"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/fielddriver"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
-// covSafetyPoll is how often a point that reports by change of value is read
-// all the same: a lost notification (UDP) must not leave a value stale for
-// longer than this.
-const covSafetyPoll = 5 * time.Minute
+const (
+	// A device that does not answer is looked for again after a pause that
+	// doubles from the first to the last.
+	firstPause = 5 * time.Second
+	lastPause  = time.Minute
+	// scanLimit is how long a reading waits for the slowest device: the others
+	// are due again, and it goes on by itself.
+	scanLimit = 2 * time.Second
+	// firstAnswer is how long the first reading waits for some device.
+	firstAnswer = 10 * time.Second
+	// Of the points that report their changes some are read every checkEvery:
+	// it finds a device that died, and in checkAll each of the values a lost
+	// notification left behind.
+	checkEvery = 20 * time.Second
+	checkAll   = 5 * time.Minute
+	// A device's clock is looked at this often: it changes with the season, or
+	// when somebody sets it.
+	clockEvery = 15 * time.Minute
+	// A point the device is silent about, and only about it, holds back the
+	// others each time it is asked for: not more often than this.
+	silentPause = 5 * time.Minute
+)
 
-// devicePollers is how many devices are read at once.
-const devicePollers = 8
+var errOff = errors.New("the gateway is switched off, or is not configured properly")
 
-type point struct {
-	tag      *models.Tag
-	ref      bacnet.PointRef
-	err      error // the tag code does not name a point
-	reported bool  // err already reported
-
-	lastRead time.Time // last value, by poll or by notification
-}
-
-type objKey struct {
-	device uint32
-	obj    bacnet.ObjectID
-}
-
-type deviceState struct {
-	dev         bacnet.Device
-	known       bool // dev.Addr is good
-	static      bool // the address is configured, not discovered
-	rpm         bool // ReadPropertyMultiple works
-	failures    int
-	up          bool // answered the last poll
-	nextResolve time.Time
-	lastErr     string
-}
-
-// network is the BACnet side of a gateway: the client, what is known of the
-// devices on the network, the points the tags read, and the change-of-value
-// subscriptions.
+// network is the BACnet network of a gateway: the client, the devices, the
+// points the tags read.
 type network struct {
-	d *Driver
+	r      *fielddriver.Runtime
+	cfg    bacnet.GatewayConfig
+	ctx    context.Context
+	cancel context.CancelFunc
+	work   sync.WaitGroup
+	alarms *alarms // nil when the gateway does not take them
 
-	mu        sync.Mutex
-	client    *bacnet.Client
-	clientKey string
-	clientErr error
-	cfg       bacnetConfig
-	byDevice  map[uint32][]*point
-	byObject  map[objKey][]*point
-	devices   map[uint32]*deviceState
-	covUntil  map[objKey]time.Time
-	covBroken map[objKey]bool
+	// out is held while values are reported, so that they go out in the order
+	// they were read in and none of a previous configuration after it. It is
+	// taken before mu.
+	out sync.Mutex
+
+	opening sync.Mutex // before mu
+
+	mu      sync.Mutex
+	client  *bacnet.Client
+	devices map[uint32]*device
+	view    *view
+	news    chan struct{} // closed, and replaced, when a device answers or stops
+	kick    chan struct{}
+	failed  bool // the last reading was an error: the runtime made every tag bad
+
+	discovering atomic.Bool
+	schedules   sync.Mutex // one schedule job at a time
 }
 
-func newNetwork(d *Driver) *network {
-	return &network{d: d, devices: map[uint32]*deviceState{}, covUntil: map[objKey]time.Time{}, covBroken: map[objKey]bool{}}
+// view is the points of one configuration.
+type view struct {
+	since    time.Time
+	ctx      context.Context
+	cancel   context.CancelFunc
+	points   map[int]*point // by tag
+	byDevice map[uint32][]*point
+	byObject map[object][]*point
 }
 
-func clientKey(c *bacnetConfig) string {
-	return fmt.Sprintf("%s|%s|%s|%s|%s|%d", c.LocalAddr, c.Broadcast, c.BBMD, c.BBMDTTL, c.Timeout, c.Retries)
+type object struct {
+	device uint32
+	bacnet.ObjectID
 }
 
-// configure takes a newly loaded gateway: the points its tags name, the
-// devices it knows, and a new client when the network settings changed.
-func (n *network) configure(cfg *GatewayConfig) error {
-	byDevice := map[uint32][]*point{}
-	byObject := map[objKey][]*point{}
-	var bad []*point
-	for i := range cfg.Tags {
-		t := &cfg.Tags[i]
-		p := &point{tag: t}
-		p.ref, p.err = bacnet.ParsePointRef(t.Code)
-		if p.err == nil && p.ref.Device == bacnet.NoDevice {
-			p.ref.Device = cfg.BACnet.DefaultDevice
-			if p.ref.Device == bacnet.NoDevice {
-				p.err = fmt.Errorf("tag %q names no device and the gateway has no device_instance", t.Code)
-			}
-		}
-		if p.err != nil {
-			bad = append(bad, p)
-			continue
-		}
-		byDevice[p.ref.Device] = append(byDevice[p.ref.Device], p)
-		k := objKey{p.ref.Device, p.ref.Object}
-		byObject[k] = append(byObject[k], p)
-	}
-	known := n.d.knownAddresses()
-
-	n.mu.Lock()
-	old := n.client
-	key := clientKey(&cfg.BACnet)
-	recreate := key != n.clientKey || n.client == nil
-	n.cfg = cfg.BACnet
-	n.byDevice, n.byObject = byDevice, byObject
-	for inst := range byDevice {
-		if _, ok := n.devices[inst]; !ok {
-			n.devices[inst] = &deviceState{dev: bacnet.Device{Instance: inst}, rpm: true}
-		}
-	}
-	// Every device this gateway has found, not only those with tags: their
-	// alarms are watched too.
-	for inst, dev := range known {
-		if _, ok := n.devices[inst]; !ok {
-			n.devices[inst] = &deviceState{dev: dev, known: true, rpm: true}
-		}
-	}
-	for inst, st := range n.devices {
-		if a, ok := cfg.BACnet.Static[inst]; ok {
-			st.dev.Addr, st.known, st.static = a, true, true
-		} else if st.static {
-			st.known, st.static = false, false
-		}
-		if !st.known {
-			if k, ok := known[inst]; ok {
-				st.dev, st.known = k, true
-			}
-		}
-	}
-	if recreate {
-		n.client, n.clientKey, n.clientErr = nil, "", nil
-	}
-	n.mu.Unlock()
-
-	for _, p := range bad {
-		log.Printf("%s tag %d (%s): %v", logPrefix, p.tag.ID, p.tag.Alias, p.err)
-		n.d.report(p.tag, nil, qualityBad, time.Now())
-	}
-	if recreate {
-		if old != nil {
-			_ = old.Close()
-		}
-		return n.ensureClient()
-	}
-	return nil
+// point is what a tag reads. What changes in it is held by network.out.
+type point struct {
+	tag     *models.Tag
+	ref     bacnet.PointRef
+	noFlags bool      // the object has no status flags
+	read    time.Time // when it was last asked for
+	told    time.Time // when the device last gave its value without being asked
+	notYet  time.Time // the device was silent about it: not asked before then
+	value   interface{}
+	fault   error // while the object says it is in fault
 }
 
-// ensureClient opens the client if it is not open: the port may have been
-// busy at the last attempt.
-func (n *network) ensureClient() error {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.client != nil {
-		return nil
-	}
-	c, err := bacnet.NewClient(&bacnet.Config{
-		LocalAddr:     n.cfg.LocalAddr,
-		BroadcastAddr: n.cfg.Broadcast,
-		BBMD:          n.cfg.BBMD,
-		BBMDTTL:       n.cfg.BBMDTTL,
-		Timeout:       n.cfg.Timeout,
-		Retries:       n.cfg.Retries,
-		Logf: func(f string, a ...interface{}) {
-			log.Printf(logPrefix+" "+f, a...)
-		},
-	})
-	if err != nil {
-		n.clientErr = err
-		return err
-	}
-	c.OnCOV(n.onCOV)
-	if n.d.alarms != nil {
-		c.OnEvent(n.d.alarms.onNotification)
-	}
-	n.client, n.clientKey, n.clientErr = c, clientKey(&n.cfg), nil
-	log.Printf("%s listening on %s", logPrefix, c.LocalAddr())
-	return nil
+// device is a device of the network. All but id and fixed is held by
+// network.mu.
+type device struct {
+	id    uint32
+	fixed bool // its address is in the configuration
+
+	dev      bacnet.Device // without an address while it is not known
+	zone     *time.Location
+	clockAt  time.Time // when to look at its clock
+	up       bool
+	tried    bool // it has been up or down
+	err      error
+	failures int
+	retryAt  time.Time
+	tending  bool
+
+	subs    map[bacnet.ObjectID]subscription
+	subsAt  time.Time
+	noCOV   bool
+	refused int // subscriptions
+	checkAt time.Time
+
+	fill     bool // what it recorded while it was not read is still there
+	trends   []trendLog
+	trendsAt time.Time
 }
 
-func (n *network) currentClient() (*bacnet.Client, bacnetConfig) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.client, n.cfg
+// subscription is one to the changes of an object.
+type subscription struct {
+	until   time.Time
+	refused bool
 }
 
-func (n *network) close() {
-	n.mu.Lock()
-	c := n.client
-	n.client = nil
-	n.mu.Unlock()
-	if c != nil {
-		_ = c.Close()
+func newNetwork(r *fielddriver.Runtime, cfg *bacnet.GatewayConfig) *network {
+	n := &network{r: r, cfg: *cfg, devices: map[uint32]*device{}, news: make(chan struct{}), kick: make(chan struct{}, 1)}
+	n.ctx, n.cancel = context.WithCancel(context.Background())
+	if cfg.Alarms && r.DB != nil {
+		n.alarms = newAlarms(n)
 	}
+	for id := range cfg.Static {
+		n.device(id)
+	}
+	return n
 }
 
-// learn records a device's address, as an I-Am gave it.
-func (n *network) learn(dev bacnet.Device) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	st, ok := n.devices[dev.Instance]
-	if !ok {
-		st = &deviceState{rpm: true}
-		n.devices[dev.Instance] = st
-	}
-	if st.static {
-		st.dev.MaxAPDU, st.dev.Segmentation, st.dev.VendorID = dev.MaxAPDU, dev.Segmentation, dev.VendorID
-		return
-	}
-	st.dev, st.known = dev, true
-}
-
-// poll reads every device that has tags, a few devices at a time.
-func (n *network) poll(ctx context.Context) {
-	if err := n.ensureClient(); err != nil {
-		n.mu.Lock()
-		var all []*point
-		for _, ps := range n.byDevice {
-			all = append(all, ps...)
-		}
-		n.mu.Unlock()
-		log.Printf("%s %v", logPrefix, err)
-		for _, p := range all {
-			n.d.report(p.tag, nil, qualityBad, time.Now())
-		}
-		n.d.setConnected(false)
-		return
-	}
-	n.mu.Lock()
-	insts := make([]uint32, 0, len(n.byDevice))
-	for inst := range n.byDevice {
-		insts = append(insts, inst)
-	}
-	n.mu.Unlock()
-	sort.Slice(insts, func(i, j int) bool { return insts[i] < insts[j] })
-	if len(insts) == 0 {
-		n.d.setConnected(true)
-		return
-	}
-
-	var wg sync.WaitGroup
-	var answered sync.Map
-	sem := make(chan struct{}, devicePollers)
-	for _, inst := range insts {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(inst uint32) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			if n.pollDevice(ctx, inst) {
-				answered.Store(inst, true)
-			}
-		}(inst)
-	}
-	wg.Wait()
-	any := false
-	answered.Range(func(_, _ interface{}) bool { any = true; return false })
-	n.d.setConnected(any)
-}
-
-// resolve finds a device's address with a Who-Is for it alone, sent to the
-// broadcast and to every configured target.
-func (n *network) resolve(ctx context.Context, c *bacnet.Client, inst uint32) (*deviceState, error) {
-	n.mu.Lock()
-	st := n.devices[inst]
-	cfg := n.cfg
-	if st == nil {
-		st = &deviceState{dev: bacnet.Device{Instance: inst}, rpm: true}
-		n.devices[inst] = st
-	}
-	if st.known {
-		n.mu.Unlock()
-		return st, nil
-	}
-	if time.Now().Before(st.nextResolve) {
-		err := errors.New(st.lastErr)
-		n.mu.Unlock()
-		return nil, err
-	}
-	n.mu.Unlock()
-
-	devs, err := c.WhoIs(ctx, int64(inst), int64(inst), cfg.Targets, cfg.Timeout)
-	if err == nil && len(devs) == 0 {
-		err = fmt.Errorf("device %d does not answer Who-Is", inst)
-	}
-	if err != nil {
-		n.mu.Lock()
-		st.failures++
-		st.lastErr = err.Error()
-		st.nextResolve = time.Now().Add(backoff(st.failures))
-		n.mu.Unlock()
-		return nil, err
-	}
-	n.learn(devs[0])
-	n.mu.Lock()
-	st = n.devices[inst]
-	n.mu.Unlock()
-	go n.d.rememberDevice(devs[0])
-	return st, nil
-}
-
-func backoff(failures int) time.Duration {
-	d := time.Duration(failures) * 10 * time.Second
-	if d > 5*time.Minute {
-		d = 5 * time.Minute
+// device finds or makes a device; the caller holds mu, or is alone.
+func (n *network) device(id uint32) *device {
+	d := n.devices[id]
+	if d == nil {
+		addr, fixed := n.cfg.Static[id]
+		d = &device{id: id, fixed: fixed, dev: bacnet.Device{Instance: id, Addr: addr}, zone: time.Local}
+		n.devices[id] = d
 	}
 	return d
 }
 
-type readKey struct {
-	obj   bacnet.ObjectID
-	prop  uint32
-	index int64
-}
-
-func keyOf(obj bacnet.ObjectID, prop uint32, idx *uint32) readKey {
-	k := readKey{obj: obj, prop: prop, index: -1}
-	if idx != nil {
-		k.index = int64(*idx)
-	}
-	return k
-}
-
-// pollDevice reads one device's points and reports them. It returns whether
-// the device answered.
-func (n *network) pollDevice(ctx context.Context, inst uint32) bool {
-	c, cfg := n.currentClient()
-	if c == nil {
-		return false
-	}
-	// The moment the device is asked: what it answers is stamped from here
-	// on, what its trend logs kept before here can fill a hole.
-	asked := time.Now()
-	points, due := n.duePoints(inst, &cfg)
-	st, err := n.resolve(ctx, c, inst)
-	if err != nil {
-		n.markDown(inst)
-		n.fail(points, err)
-		return false
-	}
-	if cfg.COV {
-		n.subscribe(ctx, c, st, points, &cfg)
-	}
-	if len(due) == 0 {
-		return true
-	}
-	n.mu.Lock()
-	dev, rpm := st.dev, st.rpm
-	n.mu.Unlock()
-	results, rpm, err := c.ReadMany(ctx, dev, readRequests(due), rpm)
-	n.mu.Lock()
-	st.rpm = rpm
-	n.mu.Unlock()
-	if err != nil && len(results) == 0 {
-		n.mu.Lock()
-		st.failures++
-		st.lastErr = err.Error()
-		if st.failures >= 3 && !st.static {
-			// It may have moved: find it again, not before the backoff.
-			st.known = false
-			st.nextResolve = time.Now().Add(backoff(st.failures))
-		}
-		st.up = false
-		n.mu.Unlock()
-		n.fail(due, err)
-		return false
-	}
-	n.mu.Lock()
-	st.failures = 0
-	back := !st.up
-	st.up = true
-	n.mu.Unlock()
-	n.reportResults(due, results, err)
-	if back {
-		n.d.trends.deviceBack(inst, asked)
-	}
-	return true
-}
-
-// markDown records that the device did not answer.
-func (n *network) markDown(inst uint32) {
-	n.mu.Lock()
-	if st := n.devices[inst]; st != nil {
-		st.up = false
-	}
-	n.mu.Unlock()
-}
-
-// duePoints are a device's points, and those of them to read now: a point
-// that reports by change of value is read only every covSafetyPoll.
-func (n *network) duePoints(inst uint32, cfg *bacnetConfig) (points, due []*point) {
+// spawn does something of the network's in the background, until it is closed.
+func (n *network) spawn(what string, fn func()) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	points = n.byDevice[inst]
-	now := time.Now()
-	for _, p := range points {
-		k := objKey{inst, p.ref.Object}
-		viaCOV := cfg.COV && p.ref.Property == bacnet.PropPresentValue && p.ref.Index == nil &&
-			n.covUntil[k].After(now) && !n.covBroken[k]
-		if viaCOV && now.Sub(p.lastRead) < covSafetyPoll {
-			continue
-		}
-		due = append(due, p)
+	if n.ctx.Err() == nil {
+		n.work.Go(func() { bg.Guard(what, fn) })
 	}
-	return points, due
 }
 
-// readRequests is one request entry per object: the properties its tags
-// read, and the status flags with a present value.
-func readRequests(due []*point) []bacnet.ReadRequest {
-	var reqs []bacnet.ReadRequest
-	index := map[bacnet.ObjectID]int{}
-	seen := map[readKey]bool{}
-	add := func(i int, obj bacnet.ObjectID, prop uint32, idx *uint32) {
-		k := keyOf(obj, prop, idx)
-		if !seen[k] {
-			seen[k] = true
-			reqs[i].Properties = append(reqs[i].Properties, bacnet.PropertyRef{Property: prop, Index: idx})
-		}
+func (n *network) close() {
+	n.mu.Lock()
+	n.cancel()
+	c := n.client
+	n.mu.Unlock()
+	if c != nil {
+		_ = c.Close()
 	}
-	for _, p := range due {
-		i, ok := index[p.ref.Object]
-		if !ok {
-			i = len(reqs)
-			index[p.ref.Object] = i
-			reqs = append(reqs, bacnet.ReadRequest{Object: p.ref.Object})
-		}
-		add(i, p.ref.Object, p.ref.Property, p.ref.Index)
-		if p.ref.Property == bacnet.PropPresentValue {
-			add(i, p.ref.Object, bacnet.PropStatusFlags, nil)
-		}
-	}
-	return reqs
+	n.work.Wait()
 }
 
-// reportResults publishes what was read for each point; a point the answer
-// does not cover is bad, with the request's error.
-func (n *network) reportResults(due []*point, results []bacnet.PropertyResult, reqErr error) {
-	got := make(map[readKey]*bacnet.PropertyResult, len(results))
-	for i := range results {
-		r := &results[i]
-		got[keyOf(r.Object, r.Property, r.Index)] = r
+// configure takes the tags of a configuration.
+func (n *network) configure(cfg *fielddriver.Config) {
+	v := &view{since: time.Now(), points: map[int]*point{}, byDevice: map[uint32][]*point{}, byObject: map[object][]*point{}}
+	v.ctx, v.cancel = context.WithCancel(n.ctx)
+	for i := range cfg.Tags {
+		t := &cfg.Tags[i]
+		ref, err := n.pointOf(t)
+		if err != nil {
+			cfg.Reject(t.ID, err)
+			continue
+		}
+		p := &point{tag: t, ref: ref}
+		v.points[t.ID] = p
+		v.byDevice[ref.Device] = append(v.byDevice[ref.Device], p)
+		o := object{ref.Device, ref.Object}
+		v.byObject[o] = append(v.byObject[o], p)
 	}
-	ts := time.Now()
-	for _, p := range due {
-		r, ok := got[keyOf(p.ref.Object, p.ref.Property, p.ref.Index)]
-		switch {
-		case !ok:
-			n.reportErr(p, reqErr)
-			continue
-		case r.Err != nil:
-			n.reportErr(p, r.Err)
-			continue
+	if len(v.points) == 0 && n.cfg.DefaultDevice != bacnet.NoDevice {
+		v.byDevice[n.cfg.DefaultDevice] = nil // without tags, whether it is there is all there is to say
+	}
+	n.out.Lock()
+	defer n.out.Unlock()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.view != nil {
+		n.view.cancel()
+	}
+	n.view = v
+	for id := range v.byDevice {
+		n.device(id).checkAt = time.Time{}
+	}
+	n.wake()
+}
+
+// pointOf reads a tag's address.
+func (n *network) pointOf(t *models.Tag) (bacnet.PointRef, error) {
+	ref, err := n.refOf(t.Code)
+	if err != nil {
+		return ref, err
+	}
+	dt, _ := models.ParseDataType(t.DataType)
+	return ref, ref.Check(dt)
+}
+
+func (n *network) refOf(code string) (bacnet.PointRef, error) {
+	ref, err := bacnet.ParsePointRef(code)
+	if err == nil && ref.Device == bacnet.NoDevice {
+		if ref.Device = n.cfg.DefaultDevice; ref.Device == bacnet.NoDevice {
+			err = fmt.Errorf("the address %q does not say which device: write it as 1001/%s, or give the gateway a device_instance", code, code)
 		}
-		v, cerr := tagValue(r.Value, p.tag.DataType)
-		if cerr != nil {
-			n.reportErr(p, cerr)
-			continue
+	}
+	return ref, err
+}
+
+// open joins the network, if it has not yet.
+func (n *network) open() (*bacnet.Client, error) {
+	n.opening.Lock()
+	defer n.opening.Unlock()
+	if n.client != nil { // it is set here only
+		return n.client, nil
+	}
+	cfg := n.cfg.Config
+	cfg.Logf = log.Printf
+	c, err := bacnet.NewClient(&cfg)
+	if err != nil {
+		return nil, err
+	}
+	c.OnCOV(n.onChange)
+	c.OnIAm(n.onIAm)
+	if n.alarms != nil {
+		c.OnEvent(n.alarms.onNotification)
+	}
+	known := n.knownDevices()
+	n.mu.Lock()
+	if n.ctx.Err() != nil {
+		n.mu.Unlock()
+		_ = c.Close()
+		return nil, n.ctx.Err()
+	}
+	n.client = c
+	for id := range known {
+		if d := n.device(id); d.dev.Addr.IP == nil {
+			d.dev = known[id]
 		}
-		q := qualityGood
-		if p.ref.Property == bacnet.PropPresentValue {
-			if f, ok := got[keyOf(p.ref.Object, bacnet.PropStatusFlags, nil)]; ok && f.Err == nil {
-				q = qualityOf(f.Value)
+	}
+	n.mu.Unlock()
+	log.Printf("on the BACnet network at %s", c.LocalAddr())
+	n.spawn("the devices", n.keep)
+	if n.alarms != nil {
+		n.spawn("the alarms", n.alarms.run)
+	}
+	return c, nil
+}
+
+// wake has keep look at the devices now.
+func (n *network) wake() {
+	select {
+	case n.kick <- struct{}{}:
+	default:
+	}
+}
+
+// keep looks after the devices, whatever the rate their points are read at: it
+// finds those that do not answer, and keeps the subscriptions of the others.
+func (n *network) keep() {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		for _, d := range n.toTend(time.Now()) {
+			n.spawn("a device", func() {
+				defer func() {
+					n.mu.Lock()
+					d.tending = false
+					n.mu.Unlock()
+				}()
+				n.tend(d)
+			})
+		}
+		select {
+		case <-n.ctx.Done():
+			return
+		case <-tick.C:
+		case <-n.kick:
+		}
+	}
+}
+
+func (n *network) toTend(now time.Time) []*device {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var out []*device
+	for id, d := range n.devices {
+		points, read := n.view.byDevice[id]
+		due := d.retryAt
+		if d.up {
+			due = d.checkAt
+			if read = len(points) > 0 && (n.cfg.COV || d.fill); d.clockAt.Before(due) || !read {
+				read, due = true, d.clockAt
 			}
 		}
-		n.mu.Lock()
-		p.lastRead, p.reported = ts, false
-		n.mu.Unlock()
-		n.d.report(p.tag, v, q, ts)
-	}
-}
-
-func (n *network) fail(points []*point, err error) {
-	for _, p := range points {
-		n.reportErr(p, err)
-	}
-}
-
-// reportErr publishes a point as bad, logging the reason once.
-func (n *network) reportErr(p *point, err error) {
-	n.mu.Lock()
-	first := !p.reported
-	p.reported = true
-	n.mu.Unlock()
-	if first && err != nil {
-		log.Printf("%s tag %d (%s, %s): %v", logPrefix, p.tag.ID, p.tag.Alias, p.tag.Code, err)
-	}
-	n.d.report(p.tag, nil, qualityBad, time.Now())
-}
-
-// subscribe keeps a change-of-value subscription on every object whose
-// present value a tag reads, renewing it at half its lifetime. An object
-// that refuses is polled.
-func (n *network) subscribe(ctx context.Context, c *bacnet.Client, st *deviceState, points []*point, cfg *bacnetConfig) {
-	now := time.Now()
-	var want []objKey
-	n.mu.Lock()
-	dev := st.dev
-	for _, p := range points {
-		if p.ref.Property != bacnet.PropPresentValue || p.ref.Index != nil {
+		if !read {
 			continue
 		}
-		k := objKey{dev.Instance, p.ref.Object}
-		if n.covBroken[k] || n.covUntil[k].Sub(now) > cfg.COVLifetime/2 {
-			continue
+		if !d.tending && !now.Before(due) {
+			d.tending = true
+			out = append(out, d)
 		}
-		n.covUntil[k] = now.Add(time.Second) // claimed: not asked twice at once
-		want = append(want, k)
 	}
+	return out
+}
+
+// tend finds a device that does not answer and reads all its points; of one
+// that does, it renews the subscriptions and reads the points it has not heard
+// of for the longest time.
+func (n *network) tend(d *device) {
+	n.mu.Lock()
+	v, up := n.view, d.up
 	n.mu.Unlock()
-	for _, k := range want {
-		err := c.SubscribeCOV(ctx, dev.Addr, uint32(n.d.gatewayID), k.obj, cfg.COVLifetime)
-		n.mu.Lock()
-		switch {
-		case err == nil:
-			n.covUntil[k] = now.Add(cfg.COVLifetime)
-		case bacnet.IsUnsupported(err) || isRefusal(err):
-			n.covBroken[k] = true
-			delete(n.covUntil, k)
-			log.Printf("%s device %d %s: no change of value (%v), polled instead", logPrefix, k.device, k.obj, err)
-		default:
-			delete(n.covUntil, k)
+	points := v.byDevice[d.id]
+	until := v.since // its first points: they are read since then
+	if !up {
+		until = time.Now()
+		err := n.reach(d)
+		if err == nil && len(points) > 0 {
+			err = n.read(v, &job{d: d}, points)
 		}
-		n.mu.Unlock()
+		if err != nil {
+			n.down(d, err, false)
+			return
+		}
+		n.found(d)
+		n.r.SetConnected(true, nil)
+	} else {
+		n.lookAtClock(d)
 	}
-}
-
-func isRefusal(err error) bool {
-	var e *bacnet.Error
-	return errors.As(err, &e)
-}
-
-// onCOV takes a notification: the values it carries go to the tags that read
-// them.
-func (n *network) onCOV(note bacnet.COVNotification) {
-	if note.ProcessID != uint32(n.d.gatewayID) {
+	n.mu.Lock()
+	fill := d.fill && len(points) > 0
+	d.fill = d.fill && !fill
+	n.mu.Unlock()
+	if fill {
+		n.fillHole(d, until)
+	}
+	if !n.cfg.COV || len(points) == 0 {
 		return
 	}
+	err := n.subscribe(v, d, points)
+	if err == nil && up {
+		err = n.check(v, d, points)
+	}
+	if err != nil {
+		n.down(d, err, true)
+	}
 	n.mu.Lock()
-	points := n.byObject[objKey{note.Device, note.Object}]
+	d.checkAt = time.Now().Add(checkEvery)
 	n.mu.Unlock()
-	q := qualityGood
-	if f, ok := note.Values[bacnet.PropStatusFlags]; ok {
-		q = qualityOf(f)
-	}
-	ts := time.Now()
-	for _, p := range points {
-		if p.ref.Index != nil {
-			continue
-		}
-		raw, ok := note.Values[p.ref.Property]
-		if !ok {
-			continue
-		}
-		v, err := tagValue(raw, p.tag.DataType)
-		if err != nil {
-			n.reportErr(p, err)
-			continue
-		}
-		n.mu.Lock()
-		p.lastRead, p.reported = ts, false
-		n.mu.Unlock()
-		n.d.report(p.tag, v, q, ts)
-	}
 }
 
-// deviceInstances are the devices this gateway reads or has found.
-func (n *network) deviceInstances() []uint32 {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	out := make([]uint32, 0, len(n.devices))
-	for inst, st := range n.devices {
-		if st.known || len(n.byDevice[inst]) > 0 {
-			out = append(out, inst)
+// reach finds a device: at the address it had, or by asking the network who it
+// is.
+func (n *network) reach(d *device) error {
+	c, dev := n.clientAnd(d)
+	if dev.Addr.IP != nil {
+		if err := n.probe(c, d, dev); err == nil || d.fixed || n.ctx.Err() != nil {
+			return err
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
+	found, err := c.WhoIs(n.ctx, int64(d.id), int64(d.id), n.cfg.Targets, n.cfg.Timeout)
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		return fmt.Errorf("device %d does not answer: no device on the network says it has this number", d.id)
+	}
+	n.remember(&found[0])
+	return n.probe(c, d, found[0])
+}
+
+// probe asks a device how long a message it takes and what time it has.
+func (n *network) probe(c *bacnet.Client, d *device, dev bacnet.Device) error {
+	obj := bacnet.ObjectID{Type: bacnet.ObjectDevice, Instance: d.id}
+	res, err := c.Read(n.ctx, dev, bacnet.NewPlan(dev, []bacnet.PointRef{{Object: obj, Property: bacnet.PropMaxAPDULength},
+		{Object: obj, Property: bacnet.PropLocalDate}, {Object: obj, Property: bacnet.PropLocalTime}}))
+	if err != nil {
+		return fmt.Errorf("device %d at %s: %w", d.id, dev.Addr, err)
+	}
+	var e *bacnet.Error
+	if errors.As(res[0].Err, &e) && e.Code == bacnet.CodeUnknownObject {
+		return fielddriver.ConfigFault("the device at %s is not number %d: correct its address or its number", dev.Addr, d.id)
+	}
+	if size, ok := res[0].Value.(uint64); ok {
+		dev.MaxAPDU = uint32(size)
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	d.dev, d.zone, d.clockAt = dev, zoneOf(res[1].Value, res[2].Value, time.Now()), time.Now().Add(clockEvery)
+	return nil
+}
+
+// lookAtClock looks at the clock of a device that answers, when it is time.
+func (n *network) lookAtClock(d *device) {
+	c, dev := n.clientAnd(d)
+	n.mu.Lock()
+	due := !time.Now().Before(d.clockAt)
+	if due {
+		d.clockAt = time.Now().Add(clockEvery)
+	}
+	n.mu.Unlock()
+	if !due {
+		return
+	}
+	obj := bacnet.ObjectID{Type: bacnet.ObjectDevice, Instance: d.id}
+	res, err := c.Read(n.ctx, dev, bacnet.NewPlan(dev, []bacnet.PointRef{{Object: obj, Property: bacnet.PropLocalDate}, {Object: obj, Property: bacnet.PropLocalTime}}))
+	if err != nil || res[0].Err != nil || res[1].Err != nil {
+		return // the points say whether it answers
+	}
+	n.mu.Lock()
+	d.zone = zoneOf(res[0].Value, res[1].Value, time.Now())
+	n.mu.Unlock()
+}
+
+// zoneOf is the time zone of a device's clock, from what it shows now: a device
+// writes its times without one. A quarter of an hour is what zones differ by at
+// least; the rest is the clock's own error.
+func zoneOf(date, clock interface{}, now time.Time) *time.Location {
+	day, ok1 := date.(bacnet.Date)
+	tod, ok2 := clock.(bacnet.Time)
+	if !ok1 || !ok2 {
+		return time.Local
+	}
+	stamp := bacnet.TimeStamp{Kind: 2, Date: day, Time: tod}
+	shown := stamp.Go(time.UTC)
+	offset := shown.Sub(now).Round(15 * time.Minute)
+	_, here := now.In(time.Local).Zone()
+	if shown.IsZero() || offset.Abs() > 14*time.Hour || offset == time.Duration(here)*time.Second {
+		return time.Local
+	}
+	return time.FixedZone("device", int(offset/time.Second))
+}
+
+// found makes a device one that answers.
+func (n *network) found(d *device) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if d.up {
+		return
+	}
+	d.up, d.tried, d.fill, d.err, d.failures = true, true, true, nil, 0
+	log.Printf("device %d answers at %s", d.id, d.dev.Addr)
+	n.changed()
+}
+
+// down makes a device one that does not, and its points with it. was is
+// whether it answered for the caller: of two that find it silent, one says so.
+func (n *network) down(d *device, err error, was bool) {
+	n.mu.Lock()
+	if d.up != was || n.ctx.Err() != nil {
+		n.mu.Unlock()
+		return
+	}
+	if was || !d.tried {
+		log.Printf("device %d: %v", d.id, err)
+	}
+	d.up, d.tried, d.err = false, true, err
+	d.subs, d.noCOV = nil, false
+	d.retryAt = time.Now().Add(min(firstPause<<min(d.failures, 8), lastPause))
+	d.failures++
+	v := n.view
+	n.changed()
+	n.mu.Unlock()
+	n.fail(v, d, v.byDevice[d.id])
+}
+
+// changed tells who waits that a device answers or stopped; the caller holds
+// mu.
+func (n *network) changed() {
+	close(n.news)
+	n.news = make(chan struct{})
+}
+
+// onIAm hears a device that announces itself. One that had stopped is back; one
+// that answered and speaks unasked has restarted, and forgotten the
+// subscriptions.
+func (n *network) onIAm(dev bacnet.Device, asked bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	d := n.devices[dev.Instance]
+	switch {
+	case d == nil:
+		return
+	case !d.up:
+		if !d.fixed {
+			d.dev = dev
+		}
+		d.retryAt = time.Time{}
+	case !asked && time.Since(d.subsAt) > time.Minute:
+		d.subs, d.noCOV, d.checkAt = nil, false, time.Time{}
+	default:
+		return
+	}
+	n.wake()
+}
+
+// clientAnd is the client and a device's address.
+func (n *network) clientAnd(d *device) (*bacnet.Client, bacnet.Device) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.client, d.dev
+}
+
+func (n *network) zone(id uint32) *time.Location {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.device(id).zone
+}
+
+// speak is a device to speak with now, which maybe no tag reads: nobody looks
+// after such a one, and it is looked for here.
+func (n *network) speak(id uint32) (*bacnet.Client, bacnet.Device, error) {
+	c, err := n.open()
+	if err != nil {
+		return nil, bacnet.Device{}, err
+	}
+	n.mu.Lock()
+	d := n.device(id)
+	_, read := n.view.byDevice[id]
+	n.mu.Unlock()
+	if read {
+		return n.answering(id)
+	}
+	err = n.reach(d)
+	_, dev := n.clientAnd(d)
+	return c, dev, err
+}
+
+// answering is a device some tag reads, to speak with now.
+func (n *network) answering(id uint32) (*bacnet.Client, bacnet.Device, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	d := n.devices[id]
+	switch {
+	case !d.up && d.err != nil:
+		return nil, bacnet.Device{}, d.err
+	case !d.up:
+		return nil, bacnet.Device{}, fmt.Errorf("device %d has not answered yet", id)
+	}
+	return n.client, d.dev, nil
+}
+
+// verdict is nil when some device answers, or none is read. While it is not
+// known yet, it waits.
+func (n *network) verdict(ctx context.Context) error {
+	limit := time.NewTimer(firstAnswer)
+	defer limit.Stop()
+	for {
+		n.mu.Lock()
+		news, waiting, silent := n.news, false, []*device{}
+		up := len(n.view.byDevice) == 0
+		for id := range n.view.byDevice {
+			d := n.devices[id]
+			up, waiting = up || d.up, waiting || !d.tried
+			silent = append(silent, d)
+		}
+		var err error
+		if !up && !waiting {
+			slices.SortFunc(silent, func(a, b *device) int { return cmp.Compare(a.id, b.id) })
+			if err = silent[0].err; len(silent) > 1 {
+				err = fmt.Errorf("none of the %d devices answers; the first: %w", len(silent), err)
+			}
+		}
+		n.mu.Unlock()
+		if up || err != nil {
+			return err
+		}
+		select {
+		case <-news:
+		case <-limit.C:
+			return errors.New("no device has answered yet")
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }

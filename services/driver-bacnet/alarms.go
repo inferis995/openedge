@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -12,207 +13,223 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/fielddriver"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
-// The devices' own alarms. A controller that detects a high temperature, a
-// fan failure or a filter alarm reports it as a BACnet event: in a
-// notification to the recipients its notification class lists, and in the
-// active events it gives to GetEventInformation. Both are taken here and
-// kept as OpenEdge alarms, one per occurrence: raised when the object leaves
-// normal, cleared when it returns, acknowledged when the device says so —
-// and an acknowledgement given in OpenEdge is sent to the device
-// (AcknowledgeAlarm), which is where a building operator expects it.
+// alarms keeps the devices' own alarms as alarms of the platform, one for each
+// occurrence: raised when an object leaves normal, cleared when it returns,
+// acknowledged when the device says so; and it sends the device what an
+// operator acknowledges here. A device tells them in notifications, to the
+// recipients its notification class lists, and in the active events it gives
+// to GetEventInformation: both are taken.
 //
-// One goroutine owns the state; notifications, polls and acknowledgements
-// reach it as jobs.
+// One goroutine has the state; what arrives reaches it as jobs.
+type alarms struct {
+	n    *network
+	jobs chan func()
 
-type alarmKey struct {
-	device uint32
-	obj    bacnet.ObjectID
+	open   map[object]*openAlarm
+	told   map[object]time.Time // when a notification last spoke of it
+	asking map[uint32]bool
+	lists  map[uint32]bool // whether a device has GetEventInformation, once it is known
 }
 
 type openAlarm struct {
-	eventID     int
-	state       uint32
-	stamp       bacnet.TimeStamp
-	ackRequired bool
-	acked       bool
+	eventID int
+	state   uint32
+	stamp   []byte
+	acked   bool // in the device
 }
 
-type alarmSync struct {
-	d     *Driver
-	jobs  chan func()
-	open  map[alarmKey]*openAlarm
-	noGEI map[uint32]bool // devices without GetEventInformation
+// event is the state an object of a device says it is in.
+type event struct {
+	state    uint32
+	stamp    bacnet.TimeStamp
+	priority uint32
+	acked    bool // or needs no acknowledgement
+	text     string
 }
 
-func newAlarmSync(d *Driver) *alarmSync {
-	return &alarmSync{d: d, jobs: make(chan func(), 256), open: map[alarmKey]*openAlarm{}, noGEI: map[uint32]bool{}}
+// dbLimit is how long the database can take for one thing.
+const dbLimit = 10 * time.Second
+
+func newAlarms(n *network) *alarms {
+	return &alarms{n: n, jobs: make(chan func(), 256), open: map[object]*openAlarm{}, told: map[object]time.Time{},
+		asking: map[uint32]bool{}, lists: map[uint32]bool{}}
 }
 
-// submit queues a job; a full queue drops it with a log line rather than
-// blocking the receive goroutine.
-func (a *alarmSync) submit(job func()) {
-	select {
-	case a.jobs <- job:
-	default:
-		log.Printf("%s alarm queue full: an event was dropped (the next poll picks it up)", logPrefix)
-	}
-}
-
-func (a *alarmSync) run(stop <-chan struct{}) {
-	// Without them, an alarm already filed would be filed again, and its
-	// first row never cleared: nothing is taken from the devices before.
-	for !a.loadOpen() {
+func (a *alarms) run() {
+	// Without those already open, they would be raised again and the first
+	// ones never cleared.
+	for {
+		err := a.load()
+		if err == nil {
+			break
+		}
+		log.Printf("the open alarms: %v", err)
 		select {
-		case <-stop:
+		case <-a.n.ctx.Done():
 			return
 		case <-time.After(5 * time.Second):
 		}
 	}
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
 	var last time.Time
 	for {
 		select {
-		case <-stop:
+		case <-a.n.ctx.Done():
 			return
 		case job := <-a.jobs:
-			job()
-		case now := <-ticker.C:
-			cfg := a.d.cfg()
-			if cfg == nil || !cfg.BACnet.Alarms || cfg.BACnet.AlarmPoll == 0 || now.Sub(last) < cfg.BACnet.AlarmPoll {
-				continue
+			bg.Guard("an alarm", job)
+		case now := <-tick.C:
+			if every := a.n.cfg.AlarmPoll; every > 0 && now.Sub(last) >= every {
+				last = now
+				a.poll()
 			}
-			last = now
-			a.poll()
 		}
 	}
 }
 
-// loadOpen takes back the alarms still open from before a restart.
-func (a *alarmSync) loadOpen() bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+// load takes back the alarms that were open.
+func (a *alarms) load() error {
+	ctx, cancel := context.WithTimeout(a.n.ctx, dbLimit)
 	defer cancel()
-	rows, err := a.d.database.QueryContext(ctx, `
-		SELECT b.alarm_event_id, b.device_instance, b.object_type, b.object_instance, b.event_state,
-		       b.event_stamp, b.ack_required, b.acked_in_device
+	rows, err := a.n.r.DB.QueryContext(ctx, `
+		SELECT b.alarm_event_id, b.device_instance, b.object_type, b.object_instance, b.event_state, b.event_stamp, b.acked_in_device
 		FROM bacnet_alarms b JOIN alarm_events e ON e.id = b.alarm_event_id
-		WHERE b.gateway_id = $1 AND e.clear_time IS NULL`, a.d.gatewayID)
+		WHERE b.gateway_id = $1 AND e.clear_time IS NULL`, a.n.r.GatewayID)
 	if err != nil {
-		log.Printf("%s open alarms: %v", logPrefix, err)
-		return false
+		return err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var o openAlarm
-		var dev, inst int64
-		var typ int
-		if rows.Scan(&o.eventID, &dev, &typ, &inst, &o.state, &o.stamp.Raw, &o.ackRequired, &o.acked) != nil {
-			continue
+		var of object
+		if err := rows.Scan(&o.eventID, &of.device, &of.Type, &of.Instance, &o.state, &o.stamp, &o.acked); err != nil {
+			return err
 		}
-		a.open[alarmKey{uint32(dev), bacnet.ObjectID{Type: uint16(typ), Instance: uint32(inst)}}] = &o
+		a.open[of] = &o
 	}
-	if err := rows.Err(); err != nil {
-		log.Printf("%s open alarms: %v", logPrefix, err)
-		return false
-	}
-	return true
+	return rows.Err()
 }
 
-// onNotification takes an event notification (from the client goroutine).
-func (a *alarmSync) onNotification(note *bacnet.EventNotification, _ bacnet.Address) {
-	n := *note
-	cfg := a.d.cfg()
-	if cfg == nil || !cfg.BACnet.Alarms {
-		return
+// submit queues a job. The goroutine that receives from the network does not
+// wait for the database.
+func (a *alarms) submit(job func()) {
+	select {
+	case a.jobs <- job:
+	default:
+		log.Print("too many alarms at once: one was left for the next time the devices are asked")
 	}
+}
+
+// onNotification takes an event a device reports.
+func (a *alarms) onNotification(note *bacnet.EventNotification, _ bacnet.Address) {
 	a.submit(func() {
-		key := alarmKey{n.Device, n.Object}
-		if n.NotifyType == bacnet.NotifyAckNotification {
-			a.deviceAcked(key, "BACnet device")
+		of := object{note.Device, note.Object}
+		a.told[of] = time.Now()
+		if note.NotifyType == bacnet.NotifyAckNotification {
+			a.deviceAcked(of)
 			return
 		}
-		a.apply(key, n.ToState, &n.TimeStamp, n.Priority, !n.AckRequired, n.AckRequired, n.MessageText)
+		a.apply(of, &event{note.ToState, note.TimeStamp, note.Priority, !note.AckRequired, strings.TrimSpace(note.MessageText)})
 	})
 }
 
-// poll asks every device with points on this gateway for its active events.
-func (a *alarmSync) poll() {
-	c, _ := a.d.net.currentClient()
-	if c == nil {
-		return
+// poll asks the devices that answer for their active events.
+func (a *alarms) poll() {
+	n := a.n
+	var ask []*device
+	n.mu.Lock()
+	for id := range n.view.byDevice {
+		has, known := a.lists[id]
+		if d := n.devices[id]; d.up && !a.asking[id] && (has || !known) {
+			ask = append(ask, d)
+		}
 	}
-	for _, inst := range a.d.net.deviceInstances() {
-		if a.noGEI[inst] {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		st, err := a.d.net.resolve(ctx, c, inst)
-		if err != nil {
-			cancel()
-			continue
-		}
-		a.d.net.mu.Lock()
-		addr := st.dev.Addr
-		a.d.net.mu.Unlock()
-		list, err := c.GetEventInformation(ctx, addr)
-		cancel()
-		if err != nil {
-			if bacnet.IsUnsupported(err) {
-				a.noGEI[inst] = true
-				log.Printf("%s device %d has no GetEventInformation: its alarms come only by notification", logPrefix, inst)
-			}
-			continue
-		}
-		a.reconcile(inst, list)
+	n.mu.Unlock()
+	for _, d := range ask {
+		a.asking[d.id] = true
+		n.spawn("asking a device for its alarms", func() { a.ask(d) })
 	}
 }
 
-// reconcile applies a device's active events, and returns to normal the
-// open alarms it no longer lists.
-func (a *alarmSync) reconcile(inst uint32, list []bacnet.EventSummary) {
-	listed := map[bacnet.ObjectID]bool{}
+func (a *alarms) ask(d *device) {
+	n := a.n
+	start := time.Now()
+	c, dev := n.clientAnd(d)
+	list, err := c.GetEventInformation(n.ctx, dev.Addr)
+	silent := errors.Is(err, bacnet.ErrTimeout)
+	if silent && !c.Answers(n.ctx, dev) {
+		n.down(d, fmt.Errorf("device %d at %s: %w", d.id, dev.Addr, err), true)
+		silent = false
+	}
+	result := func() {
+		delete(a.asking, d.id)
+		switch {
+		case err == nil:
+			a.lists[d.id] = true
+			a.reconcile(d.id, list, start)
+		case bacnet.IsUnsupported(err), silent && !a.lists[d.id]:
+			a.lists[d.id] = false
+			log.Printf("device %d does not list its active events (%v): its alarms come with its notifications alone", d.id, err)
+		default:
+			log.Printf("the active events of device %d: %v", d.id, err)
+		}
+	}
+	select {
+	case a.jobs <- result:
+	case <-n.ctx.Done():
+	}
+}
+
+// reconcile applies the active events a device listed when it was asked at
+// start: an open alarm it does not list is back to normal. What a notification
+// has said since is newer.
+func (a *alarms) reconcile(id uint32, list []bacnet.EventSummary, start time.Time) {
+	listed := map[object]bool{}
 	for i := range list {
 		s := &list[i]
-		listed[s.Object] = true
-		tr := bacnet.TransitionOf(s.State)
-		a.apply(alarmKey{inst, s.Object}, s.State, &s.Stamps[tr], s.Priorities[tr], s.Acked[tr], !s.Acked[tr], "")
+		of, tr := object{id, s.Object}, bacnet.TransitionOf(s.State)
+		listed[of] = true
+		if a.told[of].Before(start) {
+			a.apply(of, &event{state: s.State, stamp: s.Stamps[tr], priority: s.Priorities[tr], acked: s.Acked[tr]})
+		}
 	}
-	for key := range a.open {
-		if key.device == inst && !listed[key.obj] {
-			a.apply(key, bacnet.EventStateNormal, &bacnet.TimeStamp{}, 0, true, false, "")
+	for of := range a.open {
+		if of.device == id && !listed[of] && a.told[of].Before(start) {
+			a.apply(of, &event{state: bacnet.EventStateNormal})
 		}
 	}
 }
 
-func sameStamp(x, y *bacnet.TimeStamp) bool { return bytes.Equal(x.Raw, y.Raw) }
-
-// apply brings an object's alarm to the state the device reports.
-func (a *alarmSync) apply(key alarmKey, state uint32, stamp *bacnet.TimeStamp, priority uint32, acked, ackRequired bool, text string) {
-	cur := a.open[key]
-	if state == bacnet.EventStateNormal {
-		if cur != nil {
-			a.clear(key, cur)
+// apply brings an object's alarm to the state the device says.
+func (a *alarms) apply(of object, e *event) {
+	cur := a.open[of]
+	if cur != nil && cur.state == e.state && (len(e.stamp.Raw) == 0 || bytes.Equal(cur.stamp, e.stamp.Raw)) {
+		if e.acked {
+			a.deviceAcked(of)
 		}
 		return
 	}
-	if cur != nil && cur.state == state && (len(stamp.Raw) == 0 || sameStamp(&cur.stamp, stamp)) {
-		if acked && !cur.acked {
-			a.deviceAcked(key, "BACnet device")
-		}
+	// Normal, another state, or the same once more.
+	if cur != nil && !a.clear(of, cur) {
 		return
 	}
-	if cur != nil {
-		a.clear(key, cur) // a new occurrence, or another state
+	if e.state != bacnet.EventStateNormal {
+		if err := a.raise(of, e); err != nil {
+			log.Printf("the alarm of device %d %s was not kept: %v", of.device, of.ObjectID, err)
+		}
 	}
-	a.raise(key, state, stamp, priority, acked, ackRequired, text)
 }
 
-// severityFor maps a BACnet event priority (0 most urgent) to OpenEdge's
-// three: the standard's ranges for life and property safety (0–63) are
-// critical, supervisory and trouble (64–127) warning, the rest info.
+// severityFor is the severity of a BACnet event priority, 0 the most urgent:
+// the standard gives 0 to 63 to life and property safety, up to 127 to
+// supervisory and trouble.
 func severityFor(priority uint32) string {
 	switch {
 	case priority <= 63:
@@ -223,243 +240,228 @@ func severityFor(priority uint32) string {
 	return "info"
 }
 
-func (a *alarmSync) raise(key alarmKey, state uint32, stamp *bacnet.TimeStamp, priority uint32, acked, ackRequired bool, text string) {
-	tag, err := a.d.alarmTag(key)
-	if err != nil || tag == nil {
-		if err != nil {
-			log.Printf("%s alarm on device %d %s: %v", logPrefix, key.device, key.obj, err)
-		}
-		return
+func (a *alarms) raise(of object, e *event) error {
+	ctx, cancel := context.WithTimeout(a.n.ctx, dbLimit)
+	defer cancel()
+	tag, err := a.tagFor(ctx, of)
+	if err != nil {
+		return err
 	}
-	at := stamp.Go(time.Local)
+	state := bacnet.EventStateName(e.state)
+	message := fmt.Sprintf("BACnet %s: %s", state, tag.Alias)
+	if e.text != "" {
+		message += " — " + e.text
+	}
+	def := models.AlarmDefinition{AlarmType: "BACNET_" + strings.ToUpper(strings.ReplaceAll(state, "-", "_")),
+		Severity: severityFor(e.priority), Message: message}
+	at := e.stamp.Go(a.n.zone(of.device))
 	if at.IsZero() || at.After(time.Now().Add(time.Minute)) {
 		at = time.Now()
 	}
-	msg := fmt.Sprintf("BACnet %s: %s", bacnet.EventStateName(state), tag.Alias)
-	if strings.TrimSpace(text) != "" {
-		msg += " — " + strings.TrimSpace(text)
-	}
-	value := 0.0
-	a.d.prevMu.Lock()
-	if f, ok := toFloat(a.d.previous[tag.ID].value); ok {
-		value = f
-	}
-	a.d.prevMu.Unlock()
-	def := models.AlarmDefinition{AlarmType: "BACNET_" + strings.ToUpper(strings.ReplaceAll(bacnet.EventStateName(state), "-", "_")),
-		Severity: severityFor(priority), Message: msg}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	tx, err := a.d.database.BeginTx(ctx, nil)
+	value := a.n.lastValue(tag)
+	tx, err := a.n.r.DB.BeginTx(ctx, nil)
 	if err != nil {
-		log.Printf("%s raising alarm: %v", logPrefix, err)
-		return
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var id int
-	if err = tx.QueryRowContext(ctx, `
+	cur := &openAlarm{state: e.state, stamp: e.stamp.Raw}
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
 		VALUES ($1, 'ACTIVE', $2, $3, $4, $5, $6) RETURNING id`,
-		tag.ID, def.AlarmType, def.Severity, msg, value, at).Scan(&id); err != nil {
-		log.Printf("%s raising alarm: %v", logPrefix, err)
-		return
+		tag.ID, def.AlarmType, def.Severity, message, value, at).Scan(&cur.eventID); err != nil {
+		return err
 	}
-	if _, err = tx.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO bacnet_alarms (alarm_event_id, gateway_id, device_instance, object_type, object_instance,
 		                           event_state, event_stamp, ack_required, acked_in_device)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		id, a.d.gatewayID, int64(key.device), int(key.obj.Type), int64(key.obj.Instance), int64(state), stamp.Raw, ackRequired, acked); err != nil {
-		log.Printf("%s raising alarm: %v", logPrefix, err)
-		return
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)`,
+		cur.eventID, a.n.r.GatewayID, of.device, of.Type, of.Instance, e.state, e.stamp.Raw, !e.acked); err != nil {
+		return err
 	}
-	if err = tx.Commit(); err != nil {
-		log.Printf("%s raising alarm: %v", logPrefix, err)
-		return
+	if err := tx.Commit(); err != nil {
+		return err
 	}
-	a.open[key] = &openAlarm{eventID: id, state: state, stamp: *stamp, ackRequired: ackRequired, acked: acked}
-	log.Printf("%s alarm %d raised: %s (device %d %s, priority %d)", logPrefix, id, msg, key.device, key.obj, priority)
-	a.d.publishAlarmEvent(id, tag.ID, tag.Alias, def, value, "ACTIVE")
-	if acked || !ackRequired {
-		a.markAcked(id, "BACnet device")
+	a.open[of] = cur
+	log.Printf("alarm %d: %s (device %d %s, priority %d)", cur.eventID, message, of.device, of.ObjectID, e.priority)
+	a.n.r.PublishAlarm(cur.eventID, tag.ID, tag.Alias, def, value, "ACTIVE")
+	if e.acked {
+		a.deviceAcked(of)
 	}
+	return nil
 }
 
-func (a *alarmSync) clear(key alarmKey, cur *openAlarm) {
-	delete(a.open, key)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+func (a *alarms) clear(of object, cur *openAlarm) bool {
+	ctx, cancel := context.WithTimeout(a.n.ctx, dbLimit)
 	defer cancel()
 	var tagID int
-	var alias, typ, sev, msg string
-	err := a.d.database.QueryRowContext(ctx, `
+	var alias string
+	var def models.AlarmDefinition
+	err := a.n.r.DB.QueryRowContext(ctx, `
 		UPDATE alarm_events e SET status = 'CLEARED', clear_time = now()
 		FROM tags t WHERE e.id = $1 AND e.clear_time IS NULL AND t.id = e.tag_id
 		RETURNING e.tag_id, t.alias, e.alarm_type, e.severity, COALESCE(e.message, '')`, cur.eventID).
-		Scan(&tagID, &alias, &typ, &sev, &msg)
-	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("%s clearing alarm %d: %v", logPrefix, cur.eventID, err)
-		}
-		return
+		Scan(&tagID, &alias, &def.AlarmType, &def.Severity, &def.Message)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		log.Printf("alarm %d was not cleared: %v", cur.eventID, err)
+		return false
 	}
-	log.Printf("%s alarm %d cleared (device %d %s back to normal)", logPrefix, cur.eventID, key.device, key.obj)
-	a.d.publishAlarmEvent(cur.eventID, tagID, alias, models.AlarmDefinition{AlarmType: typ, Severity: sev, Message: msg}, 0, "CLEARED")
+	delete(a.open, of)
+	if err == nil {
+		log.Printf("alarm %d cleared: device %d %s", cur.eventID, of.device, of.ObjectID)
+		a.n.r.PublishAlarm(cur.eventID, tagID, alias, def, 0, "CLEARED")
+	}
+	return true
 }
 
-// deviceAcked records an acknowledgement the device reports.
-func (a *alarmSync) deviceAcked(key alarmKey, who string) {
-	cur := a.open[key]
+// deviceAcked keeps that an alarm was acknowledged in the device: here too,
+// unless an operator already has.
+func (a *alarms) deviceAcked(of object) {
+	cur := a.open[of]
 	if cur == nil || cur.acked {
 		return
 	}
+	ctx, cancel := context.WithTimeout(a.n.ctx, dbLimit)
+	defer cancel()
+	if _, err := a.n.r.DB.ExecContext(ctx, `
+		WITH device AS (UPDATE bacnet_alarms SET acked_in_device = true WHERE alarm_event_id = $1)
+		UPDATE alarm_events SET status = 'ACKNOWLEDGED', bg_ack_user = 'BACnet device', ack_time = now()
+		WHERE id = $1 AND ack_time IS NULL AND clear_time IS NULL`, cur.eventID); err != nil {
+		log.Printf("alarm %d: %v", cur.eventID, err)
+		return
+	}
 	cur.acked = true
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if _, err := a.d.database.ExecContext(ctx, `UPDATE bacnet_alarms SET acked_in_device = true WHERE alarm_event_id = $1`, cur.eventID); err != nil {
-		log.Printf("%s alarm %d: %v", logPrefix, cur.eventID, err)
-	}
-	a.markAcked(cur.eventID, who)
 }
 
-// markAcked acknowledges the OpenEdge alarm, unless an operator already did.
-func (a *alarmSync) markAcked(eventID int, who string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if _, err := a.d.database.ExecContext(ctx, `
-		UPDATE alarm_events SET status = 'ACKNOWLEDGED', bg_ack_user = $2, ack_time = now()
-		WHERE id = $1 AND ack_time IS NULL AND clear_time IS NULL`, eventID, who); err != nil {
-		log.Printf("%s alarm %d: %v", logPrefix, eventID, err)
-	}
-}
-
-// ackRequest is core-api asking, on sys/bacnet/ack/{gateway}, to send an
-// operator's acknowledgement to the device.
+// ackRequest is an operator's acknowledgement to send to the device, on
+// sys/bacnet/ack/{gateway}.
 type ackRequest struct {
 	AlarmEventID int    `json:"alarm_event_id"`
 	User         string `json:"user"`
 }
 
-func (a *alarmSync) onAckRequest(_ string, payload []byte) {
+func (p *protocol) onAcknowledge(_ string, payload []byte) {
 	var req ackRequest
 	if json.Unmarshal(payload, &req) != nil || req.AlarmEventID <= 0 {
 		return
 	}
-	a.submit(func() { a.acknowledgeInDevice(req) })
+	if n := p.network(); n != nil && n.alarms != nil {
+		n.alarms.submit(func() { n.alarms.acknowledge(&req) })
+	}
 }
 
-func (a *alarmSync) acknowledgeInDevice(req ackRequest) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func (a *alarms) acknowledge(req *ackRequest) {
+	ctx, cancel := context.WithTimeout(a.n.ctx, time.Minute)
 	defer cancel()
-	var dev, inst int64
-	var typ int
+	var of object
 	var state uint32
-	var stamp []byte
-	var ackRequired, acked bool
-	err := a.d.database.QueryRowContext(ctx, `
-		SELECT device_instance, object_type, object_instance, event_state, event_stamp, ack_required, acked_in_device
-		FROM bacnet_alarms WHERE alarm_event_id = $1 AND gateway_id = $2`, req.AlarmEventID, a.d.gatewayID).
-		Scan(&dev, &typ, &inst, &state, &stamp, &ackRequired, &acked)
+	var stamp bacnet.TimeStamp
+	var pending bool
+	err := a.n.r.DB.QueryRowContext(ctx, `
+		SELECT device_instance, object_type, object_instance, event_state, event_stamp, ack_required AND NOT acked_in_device
+		FROM bacnet_alarms WHERE alarm_event_id = $1 AND gateway_id = $2`, req.AlarmEventID, a.n.r.GatewayID).
+		Scan(&of.device, &of.Type, &of.Instance, &state, &stamp.Raw, &pending)
 	if err != nil {
-		log.Printf("%s acknowledging alarm %d: %v", logPrefix, req.AlarmEventID, err)
+		log.Printf("acknowledging alarm %d: %v", req.AlarmEventID, err)
 		return
 	}
-	if acked || !ackRequired {
+	if !pending {
 		return
 	}
-	result := func(errText string) {
-		if _, uerr := a.d.database.ExecContext(ctx, `
-			UPDATE bacnet_alarms SET device_ack_at = now(), device_ack_error = NULLIF($2, ''),
-			       acked_in_device = acked_in_device OR $2 = ''
-			WHERE alarm_event_id = $1`, req.AlarmEventID, errText); uerr != nil {
-			log.Printf("%s alarm %d: %v", logPrefix, req.AlarmEventID, uerr)
-		}
-	}
-	c, _ := a.d.net.currentClient()
-	if c == nil {
-		result("the BACnet client is not running")
-		return
-	}
-	st, err := a.d.net.resolve(ctx, c, uint32(dev))
-	if err != nil {
-		result(err.Error())
-		return
-	}
-	a.d.net.mu.Lock()
-	addr := st.dev.Addr
-	a.d.net.mu.Unlock()
-	obj := bacnet.ObjectID{Type: uint16(typ), Instance: uint32(inst)}
-	source := "OpenEdge"
+	source, result := "OpenEdge", ""
 	if req.User != "" {
 		source += ": " + req.User
 	}
-	if err := c.AcknowledgeAlarm(ctx, addr, uint32(a.d.gatewayID), obj, state, &bacnet.TimeStamp{Raw: stamp}, source, time.Now()); err != nil {
-		log.Printf("%s device %d refused the acknowledgement of %s: %v", logPrefix, dev, obj, err)
-		result(err.Error())
-		return
+	c, dev, err := a.n.speak(of.device)
+	if err == nil {
+		err = c.AcknowledgeAlarm(ctx, dev.Addr, uint32(a.n.r.GatewayID), of.ObjectID, state, &stamp, source, time.Now().In(a.n.zone(of.device)))
 	}
-	log.Printf("%s alarm %d acknowledged in device %d by %s", logPrefix, req.AlarmEventID, dev, source)
-	result("")
-	if cur := a.open[alarmKey{uint32(dev), obj}]; cur != nil {
+	if err != nil {
+		result = err.Error()
+	} else if cur := a.open[of]; cur != nil && cur.eventID == req.AlarmEventID {
 		cur.acked = true
+	}
+	log.Printf("alarm %d acknowledged in device %d by %q: %s", req.AlarmEventID, of.device, source, cmp.Or(result, "done"))
+	if _, err := a.n.r.DB.ExecContext(ctx, `
+		UPDATE bacnet_alarms SET device_ack_at = now(), device_ack_error = NULLIF($2, ''), acked_in_device = $2 = ''
+		WHERE alarm_event_id = $1`, req.AlarmEventID, result); err != nil {
+		log.Printf("alarm %d: %v", req.AlarmEventID, err)
 	}
 }
 
-// alarmTag is the tag an object's alarm is kept on: the tag that reads its
-// present value, or one made for it (alarm_auto_tags).
-func (d *Driver) alarmTag(key alarmKey) (*models.Tag, error) {
-	cfg := d.cfg()
-	if cfg == nil {
-		return nil, nil
-	}
-	want := bacnet.PointRef{Device: key.device, Object: key.obj, Property: bacnet.PropPresentValue}.Code()
-	for i := range cfg.Tags {
-		ref, err := bacnet.ParsePointRef(cfg.Tags[i].Code)
-		if err != nil {
-			continue
-		}
-		if ref.Device == bacnet.NoDevice {
-			ref.Device = cfg.BACnet.DefaultDevice
-		}
-		if ref.Property == bacnet.PropPresentValue && ref.Index == nil && ref.Code() == want {
-			return &cfg.Tags[i], nil
+// tagFor is the tag an object's alarms are of: the one that reads its present
+// value, or one made for them.
+func (a *alarms) tagFor(ctx context.Context, of object) (*models.Tag, error) {
+	n := a.n
+	n.mu.Lock()
+	points := n.view.byObject[of]
+	n.mu.Unlock()
+	for _, p := range points {
+		if reportable(p) {
+			return p.tag, nil
 		}
 	}
-	if !cfg.BACnet.AlarmAutoTags {
-		return nil, fmt.Errorf("no tag reads %s and alarm_auto_tags is off: the alarm is not kept", want)
+	// One that is switched off, or was made a moment ago.
+	ref := bacnet.PointRef{Device: of.device, Object: of.ObjectID, Property: bacnet.PropPresentValue}
+	tags, err := tagstore.List(ctx, n.r.DB, `WHERE t.gateway_id = $1 AND t.code LIKE $2 ORDER BY t.id`, n.r.GatewayID, fmt.Sprintf("%%:%%%d%%", of.Instance))
+	if err != nil {
+		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	alias := want
-	_ = d.database.QueryRowContext(ctx, `SELECT name FROM bacnet_objects WHERE gateway_id = $1 AND device_instance = $2
-		AND object_type = $3 AND object_instance = $4 AND name <> ''`,
-		d.gatewayID, int64(key.device), int(key.obj.Type), int64(key.obj.Instance)).Scan(&alias)
-	if r := []rune(alias); len(r) > 100 {
-		alias = string(r[:100])
+	for i := range tags {
+		if r, err := n.refOf(tags[i].Code); err == nil && r == ref {
+			return &tags[i], nil
+		}
 	}
-	t := models.Tag{GatewayID: d.gatewayID, Code: want, Alias: alias, DataType: bacnet.DataTypeFor(key.obj.Type), Historize: true}
-	if err := d.database.QueryRowContext(ctx, `
-		INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order)
-		VALUES ($1, $2, $3, $4, true, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM tags WHERE gateway_id = $1))
-		RETURNING id`, d.gatewayID, want, alias, t.DataType).Scan(&t.ID); err != nil {
-		return nil, fmt.Errorf("making a tag for the alarm: %w", err)
+	if !n.cfg.AlarmAutoTags {
+		return nil, fmt.Errorf("no tag reads %s, and alarm_auto_tags is off", ref.Code())
 	}
-	log.Printf("%s tag %d made for the alarms of %s (%s)", logPrefix, t.ID, want, alias)
-	select {
-	case d.reloadChan <- struct{}{}:
-	default:
+	return n.makeTag(ctx, ref)
+}
+
+// makeTag makes a tag for the alarms of a point, with the name the scan of the
+// network found.
+func (n *network) makeTag(ctx context.Context, ref bacnet.PointRef) (*models.Tag, error) {
+	code, name := ref.Code(), ""
+	if err := n.r.DB.QueryRowContext(ctx, `SELECT left(name, 100) FROM bacnet_objects WHERE gateway_id = $1 AND device_instance = $2
+		AND object_type = $3 AND object_instance = $4`, n.r.GatewayID, ref.Device, ref.Object.Type, ref.Object.Instance).
+		Scan(&name); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	}
+	t := models.NewTag(n.r.GatewayID, code, cmp.Or(strings.TrimSpace(name), code), bacnet.DataTypeFor(ref.Object.Type))
+	t.Historize = true
+	tx, err := n.r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := tagstore.As(ctx, tx, n.source(), "driver"); err != nil {
+		return nil, err
+	}
+	var taken tagstore.InvalidError
+	if err = tagstore.Insert(ctx, tx, &t); errors.As(err, &taken) {
+		t.Alias = code // another point has the name
+		err = tagstore.Insert(ctx, tx, &t)
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("making a tag for it: %w", err)
+	}
+	log.Printf("tag %d, %q, made for the alarms of %s", t.ID, t.Alias, code)
+	n.r.Reload()
 	return &t, nil
 }
 
-func toFloat(v interface{}) (float64, bool) {
-	switch x := v.(type) {
-	case float64:
-		return x, true
-	case int64:
-		return float64(x), true
-	case bool:
-		if x {
-			return 1, true
-		}
-		return 0, true
+// lastValue is what a tag was last read as, 0 when it is not a number.
+func (n *network) lastValue(tag *models.Tag) float64 {
+	n.out.Lock()
+	defer n.out.Unlock()
+	n.mu.Lock()
+	p := n.view.points[tag.ID]
+	n.mu.Unlock()
+	if p == nil {
+		return 0
 	}
-	return 0, false
+	v, _ := fielddriver.Number(p.value, p.tag)
+	return v
 }

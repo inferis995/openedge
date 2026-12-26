@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -17,12 +17,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/decoder"
+	"github.com/ralph/industrial-edge-middleware/internal/fielddriver"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	opcuaclient "github.com/ralph/industrial-edge-middleware/internal/opcua"
-	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/tagaddr"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
@@ -78,7 +81,10 @@ type CreateGatewayRequest struct {
 	ConnectionConfig models.ConnectionConfig `json:"connection_config"` // Optional for MQTT
 	ScanRateMs       int                     `json:"scan_rate_ms"`
 	ZeroBased        *bool                   `json:"zero_based"` // Optional, default should be true
-	Enabled          *bool                   `json:"enabled"`    // Optional, default true: false stores it switched off
+	// Enabled false creates it switched off: it is not read until it is
+	// switched on.
+	Enabled *bool `json:"enabled"`
+	placement
 	// EdgeAgentID gives the new gateway to one of the organization's boxes; 0
 	// or absent leaves it to the server. It was accepted only on update, so a
 	// gateway created with a box chosen in the form went to the server.
@@ -87,6 +93,9 @@ type CreateGatewayRequest struct {
 
 // UpdateGatewayRequest represents the request body for updating a gateway
 type UpdateGatewayRequest struct {
+	// AreaID moves the gateway, with its tags and their history, to another
+	// area of the organization.
+	AreaID           *int                     `json:"area_id"`
 	Name             *string                  `json:"name"`
 	DriverType       *string                  `json:"driver_type"`
 	ConnectionConfig *models.ConnectionConfig `json:"connection_config"`
@@ -94,10 +103,7 @@ type UpdateGatewayRequest struct {
 	Enabled          *bool                    `json:"enabled"`
 	ZeroBased        *bool                    `json:"zero_based"`
 
-	// Map placement. Nil leaves the coordinates alone; both must arrive
-	// together — one without the other would put the gateway in the sea.
-	Latitude  *float64 `json:"latitude"`
-	Longitude *float64 `json:"longitude"`
+	placement
 
 	// EdgeAgentID assigns this gateway to one of the organization's boxes.
 	// Zero unassigns it: a nil pointer already means "leave it alone", so
@@ -106,10 +112,34 @@ type UpdateGatewayRequest struct {
 	EdgeAgentID *int `json:"edge_agent_id"`
 }
 
-// GatewayHealthStatus represents the health status from Redis
-type GatewayHealthStatus struct {
-	Status   string `json:"status"`    // "online" or "offline"
-	LastSeen int64  `json:"last_seen"` // Unix timestamp in milliseconds
+// placement is where a gateway is on the map. A field that is not sent leaves
+// the position as it is, null takes the gateway off the map; the two go
+// together, because one without the other would put it in the sea.
+type placement struct {
+	Latitude  coordinate `json:"latitude" swaggertype:"number"`
+	Longitude coordinate `json:"longitude" swaggertype:"number"`
+}
+
+type coordinate struct {
+	sent bool
+	v    *float64
+}
+
+// UnmarshalJSON tells a null from a field that is not there.
+func (c *coordinate) UnmarshalJSON(b []byte) error {
+	c.sent = true
+	return json.Unmarshal(b, &c.v)
+}
+
+// check says whether a position was sent, and what is wrong with it.
+func (p *placement) check() (sent bool, err error) {
+	if p.Latitude.sent != p.Longitude.sent || (p.Latitude.v == nil) != (p.Longitude.v == nil) {
+		return false, errors.New("latitude and longitude go together")
+	}
+	if p.Latitude.v != nil && (math.Abs(*p.Latitude.v) > 90 || math.Abs(*p.Longitude.v) > 180) {
+		return false, errors.New("latitude goes from -90 to 90 and longitude from -180 to 180")
+	}
+	return p.Latitude.sent, nil
 }
 
 // GatewayWithHealth represents a gateway with health status
@@ -123,8 +153,15 @@ type GatewayWithHealth struct {
 	Enabled          bool                    `json:"enabled"`
 	ZeroBased        bool                    `json:"zero_based"`
 	CreatedAt        time.Time               `json:"created_at"`
-	ConnectionStatus string                  `json:"connection_status,omitempty"` // "online" or "offline"
+	ConnectionStatus string                  `json:"connection_status,omitempty"` // online, error, offline or unknown
 	LastSeen         *int64                  `json:"last_seen,omitempty"`         // Unix timestamp in milliseconds
+	// What the driver says of itself while it runs (fielddriver.Status); all
+	// of it is at GET /api/gateways/{id}/diagnostics.
+	State      string                 `json:"state,omitempty"`
+	StateError string                 `json:"state_error,omitempty"`
+	StateSince *time.Time             `json:"state_since,omitempty"`
+	Device     string                 `json:"device,omitempty"` // primary or backup, on a redundant pair
+	TagCounts  *fielddriver.TagCounts `json:"tag_counts,omitempty"`
 	// EdgeAgentID is the box that polls this gateway; absent means the server.
 	// It was read from the database and then dropped here, so the UI showed
 	// every gateway as the server's and an edit could not show the assignment.
@@ -132,58 +169,6 @@ type GatewayWithHealth struct {
 	// Map placement, decimal degrees. Omitted when the gateway has none.
 	Latitude  *float64 `json:"latitude,omitempty"`
 	Longitude *float64 `json:"longitude,omitempty"`
-}
-
-// getGatewayHealth retrieves the health status for a gateway from Redis
-func (h *GatewaysHandler) getGatewayHealth(gatewayID int) (string, *int64) {
-	if h.redisClient == nil {
-		log.Printf("[GATEWAY_HEALTH] Redis client is nil for gateway %d", gatewayID)
-		return "offline", nil
-	}
-
-	key := fmt.Sprintf("gateway_health:%d", gatewayID)
-	healthJSON, err := h.redisClient.Get(key)
-	if errors.Is(err, redis.ErrUnavailable) {
-		return "unknown", nil // nothing can be said of the gateway
-	}
-	if err != nil {
-		// No health status found - assume offline
-		log.Printf("[GATEWAY_HEALTH] No Redis key found for gateway %d (key: %s), error: %v", gatewayID, key, err)
-		return "offline", nil
-	}
-
-	log.Printf("[GATEWAY_HEALTH] Found Redis data for gateway %d: %s", gatewayID, healthJSON)
-
-	var health GatewayHealthStatus
-	if err := json.Unmarshal([]byte(healthJSON), &health); err != nil {
-		log.Printf("[GATEWAY_HEALTH] Failed to parse JSON for gateway %d: %v", gatewayID, err)
-		return "offline", nil
-	}
-
-	log.Printf("[GATEWAY_HEALTH] Gateway %d status: %s", gatewayID, health.Status)
-	return health.Status, &health.LastSeen
-}
-
-// enrichGatewayWithHealth adds health status to a gateway
-func (h *GatewaysHandler) enrichGatewayWithHealth(gateway models.Gateway) GatewayWithHealth {
-	status, lastSeen := h.getGatewayHealth(gateway.ID)
-
-	return GatewayWithHealth{
-		ID:               gateway.ID,
-		AreaID:           gateway.AreaID,
-		Name:             gateway.Name,
-		DriverType:       gateway.DriverType,
-		ConnectionConfig: gateway.ConnectionConfig.Masked(),
-		ScanRateMs:       gateway.ScanRateMs,
-		Enabled:          gateway.Enabled,
-		ZeroBased:        gateway.ZeroBased,
-		CreatedAt:        gateway.CreatedAt,
-		ConnectionStatus: status,
-		LastSeen:         lastSeen,
-		EdgeAgentID:      gateway.EdgeAgentID,
-		Latitude:         gateway.Latitude,
-		Longitude:        gateway.Longitude,
-	}
 }
 
 // Create handles POST /api/gateways
@@ -214,18 +199,8 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 		return
 	}
 
-	// Validate driver_type
-	validDriverTypes := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true, "IEC_104": true, "DNP3": true}
-	if !validDriverTypes[req.DriverType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP', 'WMBUS', 'IEC_104' or 'DNP3'"})
-		return
-	}
-
-	// For non-MQTT/non-OPC_UA/non-LORAWAN drivers, connection_config with IP is required.
-	// A BACnet gateway is a network, found by broadcast: it needs no address.
-	noIPDrivers := map[string]bool{"MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true, "IEC_104": true, "DNP3": true}
-	if !noIPDrivers[req.DriverType] && len(req.ConnectionConfig) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "connection_config is required for this driver type"})
+	if err := models.CheckDriverType(req.DriverType); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -234,17 +209,13 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 		req.ConnectionConfig = models.ConnectionConfig{}
 	}
 	// A configuration copied from another gateway carries masks, not secrets.
-	config, missing := req.ConnectionConfig.Unmask(nil)
+	connection, missing := req.ConnectionConfig.Unmask(nil)
 	if len(missing) > 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": maskedSecretsError(missing)})
 		return
 	}
-	req.ConnectionConfig = config
-	if err := validateDecoderConfig(req.ConnectionConfig); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if err := validateDriverConfig(req.DriverType, req.ConnectionConfig); err != nil {
+	req.ConnectionConfig = connection
+	if err := checkConnection(c.Request.Context(), req.DriverType, req.ConnectionConfig); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -290,6 +261,11 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 		zeroBased = *req.ZeroBased
 	}
 
+	if _, err = req.check(); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	var agentArg interface{}
 	if req.EdgeAgentID != nil && *req.EdgeAgentID != 0 {
 		if status, msg := h.checkAgentBelongs(c, *req.EdgeAgentID, orgID); status != 0 {
@@ -301,18 +277,30 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 
 	var gateway models.Gateway
 	var agent sql.NullInt64
+	id, err := newGatewayID(c.Request.Context(), h.db)
+	if err == nil {
+		req.ConnectionConfig, err = req.ConnectionConfig.Seal(crypto.GatewayKey(id), nil)
+	}
+	if err != nil {
+		log.Printf("[GATEWAY] a new gateway: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create gateway"})
+		return
+	}
 	err = h.db.QueryRow(
-		`INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled, zero_based, edge_agent_id)
-		 VALUES ($1, $2, $3, $4, $5, $8, $6, $7)
+		`INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled, zero_based, edge_agent_id, latitude, longitude, id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		 RETURNING id, area_id, name, driver_type, connection_config, scan_rate_ms, enabled, zero_based, created_at, edge_agent_id, latitude, longitude`,
 		req.AreaID,
 		req.Name,
 		req.DriverType,
 		req.ConnectionConfig,
 		scanRateMs,
+		req.Enabled == nil || *req.Enabled,
 		zeroBased,
 		agentArg,
-		req.Enabled == nil || *req.Enabled,
+		req.Latitude.v,
+		req.Longitude.v,
+		id,
 	).Scan(&gateway.ID, &gateway.AreaID, &gateway.Name, &gateway.DriverType, &gateway.ConnectionConfig, &gateway.ScanRateMs, &gateway.Enabled, &gateway.ZeroBased, &gateway.CreatedAt, &agent, &gateway.Latitude, &gateway.Longitude)
 	gateway.EdgeAgentID = nullableInt(agent)
 
@@ -415,11 +403,8 @@ func (h *GatewaysHandler) List(c *gin.Context) {
 	}
 	defer rows.Close()
 
-	// Empty (non-nil) slice: with zero rows a nil slice would serialize as
-	// JSON `null`, and the frontend maps over this response directly
-	// (e.g. UDTInstancesPage gateways.map) — "Cannot read properties of
-	// null (reading 'map')" on a fresh install.
-	gatewaysWithHealth := []GatewayWithHealth{}
+	gateways := []models.Gateway{}
+	ids := []int{}
 	for rows.Next() {
 		var gateway models.Gateway
 		var agent sql.NullInt64
@@ -430,8 +415,8 @@ func (h *GatewaysHandler) List(c *gin.Context) {
 		// Which box polls it. It was never returned, so the web UI showed every
 		// gateway as unassigned and an edit could not show what it was.
 		gateway.EdgeAgentID = nullableInt(agent)
-		// Enrich with health status from Redis
-		gatewaysWithHealth = append(gatewaysWithHealth, h.enrichGatewayWithHealth(gateway))
+		gateways = append(gateways, gateway)
+		ids = append(ids, gateway.ID)
 	}
 
 	if err := rows.Err(); err != nil {
@@ -439,7 +424,12 @@ func (h *GatewaysHandler) List(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gatewaysWithHealth)
+	reports := gatewayReports(h.redisClient, ids...)
+	out := make([]GatewayWithHealth, len(gateways))
+	for i := range gateways {
+		out[i] = reports[gateways[i].ID].withHealth(&gateways[i])
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 // Get handles GET /api/gateways/{id}
@@ -503,7 +493,7 @@ func (h *GatewaysHandler) Get(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, h.enrichGatewayWithHealth(gateway))
+	c.JSON(http.StatusOK, h.enrichGatewayWithHealth(&gateway))
 }
 
 // Delete handles DELETE /api/gateways/{id}
@@ -572,7 +562,9 @@ func (h *GatewaysHandler) Delete(c *gin.Context) {
 	// 1. Delete Tags
 	_, err = tx.Exec("DELETE FROM tags WHERE gateway_id = $1", id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		if !heldBack(c, err) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		}
 		return
 	}
 
@@ -590,9 +582,12 @@ func (h *GatewaysHandler) Delete(c *gin.Context) {
 
 	// Publish reload command and clear health status
 	if h.mqttClient != nil {
-		// Clear retained health status message by sending empty payload with retained=true
-		// This prevents "ghost" gateways from appearing in logs after deletion
-		h.mqttClient.PublishWithQoS(fmt.Sprintf("sys/health/%s", id), "", 1, true)
+		// What the gateway last said of itself is retained: an empty message
+		// takes it off the broker.
+		if n, err := strconv.Atoi(id); err == nil {
+			_ = h.mqttClient.PublishWithQoS(topics.Health(orgID, n), "", 1, true)
+			_ = h.mqttClient.PublishWithQoS(topics.GatewayStatus(orgID, n), "", 1, true)
+		}
 
 		// Send final reload command (optional, mostly for driver manager if it's still listening)
 		h.mqttClient.Publish(fmt.Sprintf("sys/command/reload/%s", id), "deleted")
@@ -633,15 +628,20 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 	}
 
 	// Verify gateway ownership first
-	var gatewayOrgID int
-	err = h.db.QueryRow(
-		`SELECT s.org_id
+	var (
+		gatewayOrgID int
+		area         int
+		current      string // the driver
+		stored       models.ConnectionConfig
+	)
+	err = h.db.QueryRowContext(c.Request.Context(),
+		`SELECT s.org_id, g.area_id, g.driver_type, g.connection_config
 		 FROM gateways g
 		 JOIN areas a ON g.area_id = a.id
 		 JOIN sites s ON a.site_id = s.id
 		 WHERE g.id = $1`,
 		id,
-	).Scan(&gatewayOrgID)
+	).Scan(&gatewayOrgID, &area, &current, &stored)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
@@ -664,44 +664,11 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if req.ConnectionConfig != nil {
-		// The secrets the caller did not change come back masked: they keep
-		// their stored value.
-		var stored models.ConnectionConfig
-		if sErr := h.db.QueryRowContext(c.Request.Context(),
-			`SELECT connection_config FROM gateways WHERE id = $1`, id).Scan(&stored); sErr != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the gateway"})
-			return
-		}
-		config, missing := req.ConnectionConfig.Unmask(stored)
-		if len(missing) > 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": maskedSecretsError(missing)})
-			return
-		}
-		req.ConnectionConfig = &config
-		if vErr := validateDecoderConfig(*req.ConnectionConfig); vErr != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": vErr.Error()})
-			return
-		}
-		driverType := ""
-		if req.DriverType != nil {
-			driverType = *req.DriverType
-		} else {
-			_ = h.db.QueryRowContext(c.Request.Context(), `SELECT driver_type FROM gateways WHERE id = $1`, id).Scan(&driverType)
-		}
-		if vErr := validateDriverConfig(driverType, *req.ConnectionConfig); vErr != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": vErr.Error()})
-			return
-		}
-	}
 
-	// Validate driver_type if provided
-	validDriverTypesUpdate := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true, "IEC_104": true, "DNP3": true}
 	// A gateway of calculated tags (internal/calc) keeps its type, and no
 	// gateway becomes one: the API of the calculated tags makes them.
+	driver := current
 	if req.DriverType != nil {
-		var current string
-		_ = h.db.QueryRowContext(c.Request.Context(), `SELECT driver_type FROM gateways WHERE id = $1`, id).Scan(&current)
 		if current == calc.DriverType || *req.DriverType == calc.DriverType {
 			if *req.DriverType != current {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "a gateway of calculated tags keeps its type, and no gateway becomes one"})
@@ -710,9 +677,29 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 			req.DriverType = nil
 		}
 	}
-	if req.DriverType != nil && !validDriverTypesUpdate[*req.DriverType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP', 'WMBUS', 'IEC_104' or 'DNP3'"})
-		return
+	if req.DriverType != nil {
+		if err = models.CheckDriverType(*req.DriverType); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		driver = *req.DriverType
+	}
+	key := crypto.GatewayKey(id)
+	connection, _ := stored.Open(key) // one that is lost stays, and the driver says so
+	if req.ConnectionConfig != nil {
+		// The secrets the caller did not change come back masked: they keep
+		// their stored value.
+		var missing []string
+		if connection, missing = req.ConnectionConfig.Unmask(connection); len(missing) > 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": maskedSecretsError(missing)})
+			return
+		}
+	}
+	if req.ConnectionConfig != nil || driver != current {
+		if err = checkConnection(c.Request.Context(), driver, connection); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 	}
 
 	// Build dynamic update query
@@ -720,6 +707,18 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 	args := []interface{}{}
 	argPos := 1
 
+	if req.AreaID != nil && *req.AreaID != area {
+		if err = sameOrganization(c.Request.Context(), h.db, area, *req.AreaID); errors.Is(err, errOtherArea) {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		} else if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to verify area ownership"})
+			return
+		}
+		updates = append(updates, "area_id = $"+strconv.Itoa(argPos))
+		args = append(args, *req.AreaID)
+		argPos++
+	}
 	if req.Name != nil {
 		updates = append(updates, "name = $"+strconv.Itoa(argPos))
 		args = append(args, *req.Name)
@@ -733,7 +732,10 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 	if req.ConnectionConfig != nil {
 		updates = append(updates, "connection_config = $"+strconv.Itoa(argPos))
 		// Convert to JSON to ensure proper serialization for PostgreSQL JSONB
-		configJSON, err := json.Marshal(*req.ConnectionConfig)
+		var configJSON []byte
+		if connection, err = connection.Seal(key, stored); err == nil {
+			configJSON, err = json.Marshal(connection)
+		}
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to serialize connection config"})
 			return
@@ -762,15 +764,15 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 		args = append(args, *req.ZeroBased)
 		argPos++
 	}
-	// Map placement. One without the other would put the gateway in the sea,
-	// so both must arrive together; a nil pointer leaves what is stored alone.
-	if req.Latitude != nil && req.Longitude != nil {
-		updates = append(updates, "latitude = $"+strconv.Itoa(argPos))
-		args = append(args, *req.Latitude)
-		argPos++
-		updates = append(updates, "longitude = $"+strconv.Itoa(argPos))
-		args = append(args, *req.Longitude)
-		argPos++
+	placed, err := req.check()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if placed {
+		updates = append(updates, "latitude = $"+strconv.Itoa(argPos), "longitude = $"+strconv.Itoa(argPos+1))
+		args = append(args, req.Latitude.v, req.Longitude.v)
+		argPos += 2
 	}
 
 	if req.EdgeAgentID != nil {
@@ -841,26 +843,24 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 	}
 
 	// Enrich with health status from Redis
-	gatewayWithHealth := h.enrichGatewayWithHealth(gateway)
+	gatewayWithHealth := h.enrichGatewayWithHealth(&gateway)
 
 	c.JSON(http.StatusOK, gatewayWithHealth)
 }
 
 // TestConnection handles POST /api/gateways/{id}/test
-// Checks basic TCP connectivity to the gateway
 // @Summary Test gateway connection
-// @Description Test TCP connection to the gateway
+// @Description Reach the gateway's device from the server: a session on an OPC UA server, a TCP connection to the devices that take one. For the others (serial lines, UDP protocols, devices that publish on the platform's broker) the answer says to look at the gateway's diagnostics
 // @Tags gateways
 // @Accept json
 // @Produce json
 // @Param X-Organization-ID header int true "Organization ID"
 // @Param id path int true "Gateway ID"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} reached
 // @Failure 404 {object} map[string]string "Gateway not found"
 // @Router /api/gateways/{id}/test [post]
 func (h *GatewaysHandler) TestConnection(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid gateway ID"})
 		return
@@ -868,140 +868,85 @@ func (h *GatewaysHandler) TestConnection(c *gin.Context) {
 	if !h.gatewayVisible(c, id) {
 		return
 	}
-
-	// Fetch gateway config
-	var ipAddress string
-	var driverType string
-	var connectionConfig []byte // JSONB
-
-	err = h.db.QueryRow(
-		"SELECT connection_config, driver_type FROM gateways WHERE id = $1",
-		id,
-	).Scan(&connectionConfig, &driverType)
-
-	if err != nil {
+	var driver string
+	var connection models.ConnectionConfig
+	if err = h.db.QueryRowContext(c.Request.Context(), `SELECT driver_type, connection_config FROM gateways WHERE id = $1`, id).
+		Scan(&driver, &connection); err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
 		return
 	}
-
-	// Parse config to get IP/Port
-	// This uses a generic map because schema depends on driver
-	var config map[string]interface{}
-	if err := json.Unmarshal(connectionConfig, &config); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Invalid connection config"})
-		return
+	var found reached
+	if connection, err = openConnection(id, connection); err == nil {
+		found, err = h.reach(c.Request.Context(), id, driver, connection)
 	}
-
-	// Basic TCP dial check
-	target := ""
-
-	// Handle OPC_UA separately — uses endpoint URL, not ip_address
-	if driverType == "OPC_UA" {
-		endpoint, _ := config["endpoint"].(string)
-		if endpoint == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "No OPC UA endpoint configured"})
-			return
-		}
-		// Parse host:port from opc.tcp://host:port/path
-		clean := strings.TrimPrefix(endpoint, "opc.tcp://")
-		parts := strings.SplitN(clean, "/", 2)
-		hostPort := parts[0]
-		if !strings.Contains(hostPort, ":") {
-			hostPort += ":4840" // default OPC UA port
-		}
-		if err := deviceReachable(c.Request.Context(), hostPort); err != nil {
-			log.Printf("[GATEWAY] OPC UA connection test failed for %s: %v", hostPort, err)
-			c.JSON(http.StatusOK, gin.H{"success": false, "message": unreachableMessage("OPC UA connection failed to "+hostPort, err)})
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Successfully connected to OPC UA server at %s", hostPort)})
-		return
-	}
-
-	if driverType == "MQTT" {
-		// MQTT driver doesn't need TCP test to PLC IP - the PLC connects to our broker
-		c.JSON(http.StatusOK, gin.H{"success": true, "message": "MQTT driver: PLC publishes to the system broker. No direct connection to test."})
-		return
-	}
-
-	if driverType == "LORAWAN" {
-		// LoRaWAN devices connect to the Network Server (TTN/ChirpStack), not to us directly.
-		// The driver subscribes to the LNS MQTT broker; no point-to-point test is possible here.
-		host, _ := config["server_host"].(string)
-		app, _ := config["application_id"].(string)
-		c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("LoRaWAN driver configured for LNS %s (app: %s). Uplinks arrive via MQTT integration — no direct TCP test available.", host, app)})
-		return
-	}
-
-	// A Modbus gateway on a serial line has no address to dial, and saying "No
-	// IP address configured" about one is not a failed test — it is this
-	// endpoint describing its own assumption as the operator's mistake.
-	//
-	// Nor can the serial port be probed from here: it is wired to the machine
-	// running the DRIVER container, and this handler runs in core-api. A check
-	// that opened /dev/ttyUSB0 in this process would report on the wrong
-	// computer. So say what is true, the way the MQTT and LoRaWAN branches
-	// above already do, and leave the verdict to the gateway's health.
-	if driverType == "MODBUS_TCP" {
-		transport, _ := config["transport"].(string)
-		if transport == "" {
-			transport, _ = config["mode"].(string)
-		}
-		if strings.EqualFold(strings.TrimSpace(transport), "rtu") {
-			device, _ := config["device"].(string)
-			if device == "" {
-				device, _ = config["serial_port"].(string)
-			}
-			if strings.TrimSpace(device) == "" {
-				c.JSON(http.StatusBadRequest, gin.H{
-					"success": false,
-					"message": "Modbus RTU: no serial device configured (e.g. /dev/ttyUSB0 or COM3)",
-				})
-				return
-			}
-			c.JSON(http.StatusOK, gin.H{
-				"success": true,
-				"message": fmt.Sprintf("Modbus RTU on %s. A serial port is opened by the driver "+
-					"container on the machine it is wired to, so it cannot be reached from here — "+
-					"start the gateway and read its health status.", device),
-			})
-			return
+	if err != nil {
+		log.Printf("[GATEWAY] connection test of gateway %d: %v", id, err)
+		found.Message = unreachableMessage(err.Error(), err)
+		if netguard.IsBlocked(err) {
+			found.Code = "blocked"
 		}
 	}
+	found.Success = err == nil
+	c.JSON(http.StatusOK, found)
+}
 
-	if val, ok := config["ip_address"].(string); ok {
-		ipAddress = val
-	} else {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "No IP address configured"})
-		return
+// reached is what the test of a gateway's connection found: Code for a page
+// to say it in the language of who reads, empty for a connection that is not
+// configured well, and Message in English.
+type reached struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	Code    string `json:"code,omitempty"` // answers, opcua_session, simulated, only_driver, own_broker; no_answer, opcua_failed, blocked
+	Address string `json:"address,omitempty"`
+}
+
+// checkConnection checks a connection before it is saved: as its driver reads
+// it, and the script it has, if any, by loading it.
+func checkConnection(ctx context.Context, driver string, connection models.ConnectionConfig) error {
+	if err := tagaddr.CheckConnection(driver, connection); err != nil {
+		return err
 	}
+	if script, _ := connection["decoder_script"].(string); strings.TrimSpace(script) != "" {
+		return decoder.CheckApart(ctx, script)
+	}
+	return nil
+}
 
-	port := 0
-	if driverType == "S7" {
-		port = 102
-	} else if driverType == "MODBUS_TCP" {
-		if val, ok := config["port"].(float64); ok { // JSON numbers are float64
-			port = int(val)
-		} else {
-			port = 502
+// reach tries a gateway's connection from this server, and says what it found.
+// What only the driver can try, wired to the device or listening on the
+// plant's network, is left to the driver's diagnostics.
+func (h *GatewaysHandler) reach(ctx context.Context, id int, driver string, connection models.ConnectionConfig) (reached, error) {
+	const look = ": start the gateway and read its diagnostics"
+	if err := tagaddr.CheckConnection(driver, connection); err != nil {
+		return reached{}, err
+	}
+	if on, _ := connection["simulation"].(bool); on {
+		return reached{Code: "simulated", Message: "The gateway is simulated: there is no device to reach"}, nil
+	}
+	if driver == "OPC_UA" {
+		// With a session, as the driver opens it: a port that answers says
+		// nothing of the security, the user and the certificates.
+		client, err := h.openOPCUA(ctx, id, connection)
+		if err != nil {
+			return reached{Code: "opcua_failed"}, fmt.Errorf("OPC UA connection failed: %w", err)
 		}
+		client.Close()
+		return reached{Code: "opcua_session", Message: "Connected to the OPC UA server"}, nil
 	}
-
-	if port == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Invalid port"})
-		return
+	at, err := tagaddr.Locate(driver, models.DeviceConnection(connection, false))
+	switch {
+	case err != nil:
+		return reached{}, err
+	case at.Network != "tcp":
+		return reached{Code: "only_driver", Message: "This server cannot try a serial line or a UDP protocol" + look}, nil
+	case at.Address == "":
+		return reached{Code: "own_broker", Message: "The devices publish on the platform's own broker: there is nothing to reach"}, nil
 	}
-
-	target = fmt.Sprintf("%s:%d", ipAddress, port)
-
-	// Try to connect (timeout 2s)
-	if err := deviceReachable(c.Request.Context(), target); err != nil {
-		log.Printf("[GATEWAY] Connection test failed for %s: %v", target, err)
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": unreachableMessage("Connection failed to "+target, err)})
-		return
+	if err := deviceReachable(ctx, at.Address); err != nil {
+		return reached{Code: "no_answer", Address: at.Address}, fmt.Errorf("no answer from %s: %w", at.Address, err)
 	}
-
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Successfully connected to %s", target)})
+	return reached{Code: "answers", Address: at.Address,
+		Message: at.Address + " answers. Whether the driver can read it is in the gateway's diagnostics"}, nil
 }
 
 // deviceReachable opens and closes a TCP connection to a device whose address an
@@ -1061,14 +1006,9 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 
 	// Fetch gateway config
 	var driverType string
-	var connectionConfig []byte
-
-	err = h.db.QueryRow(
-		"SELECT driver_type, connection_config FROM gateways WHERE id = $1",
-		id,
-	).Scan(&driverType, &connectionConfig)
-
-	if err != nil {
+	var config models.ConnectionConfig
+	if err = h.db.QueryRowContext(c.Request.Context(), "SELECT driver_type, connection_config FROM gateways WHERE id = $1", id).
+		Scan(&driverType, &config); err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
 		return
 	}
@@ -1077,64 +1017,39 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Browse is only supported for OPC_UA gateways"})
 		return
 	}
-
-	// Parse connection config
-	var config map[string]interface{}
-	if err := json.Unmarshal(connectionConfig, &config); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Invalid connection config"})
+	if config, err = openConnection(id, config); err != nil {
+		c.JSON(http.StatusOK, gin.H{"error": err.Error(), "nodes": []interface{}{}})
 		return
 	}
 
-	endpoint, _ := config["endpoint"].(string)
-	if endpoint == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "No OPC UA endpoint configured"})
-		return
-	}
-
-	browseHost := strings.SplitN(strings.TrimPrefix(endpoint, "opc.tcp://"), "/", 2)[0]
-	if _, _, splitErr := net.SplitHostPort(browseHost); splitErr != nil {
-		browseHost += ":4840"
-	}
-	if dialErr := deviceReachable(c.Request.Context(), browseHost); dialErr != nil {
-		log.Printf("[GATEWAY] OPC UA browse: %s not reachable: %v", browseHost, dialErr)
+	client, err := h.openOPCUA(c.Request.Context(), id, config)
+	if err != nil {
+		log.Printf("[GATEWAY] OPC UA browse of gateway %d: %v", id, err)
 		c.JSON(http.StatusOK, gin.H{
-			"error": unreachableMessage("Failed to connect to OPC UA server at "+browseHost, dialErr), "nodes": []interface{}{}})
+			"error": unreachableMessage("Failed to connect to the OPC UA server: "+err.Error(), err), "nodes": []interface{}{}})
 		return
 	}
+	defer client.Close()
 
-	// A temporary client connected as the driver is: the same security, user
-	// and client certificate. Browse used to connect anonymously without
-	// security, so a secured server could be read by the driver and not here.
-	conn := opcuaclient.ConfigFromConnection(config)
-	if conn.NeedsIdentity() && conn.CertFile == "" {
-		identity, uri, idErr := opcuaclient.LoadOrCreateIdentity(c.Request.Context(), h.db, id,
-			[]string{opcuaclient.EndpointHost(endpoint), "localhost"})
-		if idErr != nil {
-			log.Printf("[GATEWAY] OPC UA client certificate for gateway %d: %v", id, idErr)
-			c.JSON(http.StatusOK, gin.H{"error": "OPC UA client certificate unavailable", "nodes": []interface{}{}})
-			return
-		}
-		conn.Identity, conn.ApplicationURI = identity, uri
-	}
-	conn.TrustServer = opcuaclient.TrustOnFirstUse(h.db, id)
-	conn.Dialer = netguard.Default.Dialer(5 * time.Second)
-	client := opcuaclient.NewClient(conn)
-
-	if err := client.Connect(); err != nil {
-		log.Printf("[GATEWAY] OPC UA connect failed for %s: %v", endpoint, err)
-		c.JSON(http.StatusOK, gin.H{"error": "Failed to connect to OPC UA server: " + err.Error(), "nodes": []interface{}{}})
-		return
-	}
-	defer client.Disconnect()
-
-	nodes, err := client.Browse(req.NodeID)
+	nodes, err := client.Browse(c.Request.Context(), req.NodeID)
 	if err != nil {
 		log.Printf("[GATEWAY] OPC UA browse failed for node %s: %v", req.NodeID, err)
-		c.JSON(http.StatusOK, gin.H{"error": "OPC UA browse failed", "nodes": []interface{}{}})
+		c.JSON(http.StatusOK, gin.H{"error": "OPC UA browse failed: " + err.Error(), "nodes": []interface{}{}})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"nodes": nodes})
+}
+
+// openOPCUA opens a session with a gateway's server as its driver does: the
+// same security, user and client certificate.
+func (h *GatewaysHandler) openOPCUA(ctx context.Context, id int, config map[string]interface{}) (*opcuaclient.Client, error) {
+	conn, err := opcuaclient.ParseConfig(config)
+	if err != nil {
+		return nil, err
+	}
+	conn.Dialer = netguard.Default.Dialer(conn.Timeout)
+	return opcuaclient.Look(ctx, h.db, id, &conn)
 }
 
 func nullableInt(n sql.NullInt64) *int {

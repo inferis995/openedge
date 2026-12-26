@@ -15,8 +15,8 @@ import (
 // way with no conversion at all: the number an operator typed reached the
 // device register verbatim.
 //
-// The round-trip test below is the one that makes it undeniable. Before Reverse
-// existed, writing the value a gauge was displaying produced a completely
+// The round-trip test below is the one that makes it undeniable. Before the
+// conversion existed, writing the value a gauge was displaying produced a completely
 // different reading a moment later.
 
 // A pressure transmitter: 0..27648 raw (the S7 analog range) to 0..100 bar.
@@ -26,18 +26,18 @@ var pressure = scaling.Config{
 	EuMin: 0, EuMax: 100,
 }
 
-func TestReverseIsTheInverseOfApply(t *testing.T) {
+func TestToDeviceIsTheInverseOfApply(t *testing.T) {
 	for _, raw := range []float64{0, 1, 6912, 13824, 20736, 27648} {
 		eu := scaling.Apply(raw, pressure)
 
-		back, err := scaling.Reverse(eu, pressure)
+		back, err := scaling.ToDevice(eu, "REAL", &pressure)
 		if err != nil {
-			t.Fatalf("Reverse(%v) returned an error: %v", eu, err)
+			t.Fatalf("ToDevice(%v) returned an error: %v", eu, err)
 		}
 
 		got, ok := back.(float64)
 		if !ok {
-			t.Fatalf("Reverse returned %T, want float64", back)
+			t.Fatalf("ToDevice returned %T, want float64", back)
 		}
 		if math.Abs(got-raw) > 1e-6 {
 			t.Errorf("round trip lost the value: raw %g → eu %v → raw %g", raw, eu, got)
@@ -49,7 +49,7 @@ func TestReverseIsTheInverseOfApply(t *testing.T) {
 // the same units, press write. The device must receive the raw equivalent.
 func TestSetpointInEngineeringUnitsReachesTheDeviceAsRaw(t *testing.T) {
 	// The operator asks for 50 bar.
-	raw, err := scaling.Reverse(50.0, pressure)
+	raw, err := scaling.ToDevice(50.0, "REAL", &pressure)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -72,21 +72,21 @@ func TestSetpointInEngineeringUnitsReachesTheDeviceAsRaw(t *testing.T) {
 		t.Fatal("this test no longer demonstrates anything: the unconverted path " +
 			"now happens to agree with the converted one, so the scaling config is wrong")
 	}
-	t.Logf("without Reverse, a 50 bar setpoint would have read back as %.3f bar",
+	t.Logf("without the conversion, a 50 bar setpoint would have read back as %.3f bar",
 		unconverted.(float64))
 }
 
 // A setpoint the range cannot express is refused, not quietly clamped.
 func TestOutOfRangeSetpointIsRefused(t *testing.T) {
 	for _, v := range []float64{-1, 100.5, 5000} {
-		_, err := scaling.Reverse(v, pressure)
+		_, err := scaling.ToDevice(v, "REAL", &pressure)
 		if err == nil {
-			t.Errorf("Reverse(%g) was accepted; a value outside 0..100 must be refused", v)
+			t.Errorf("ToDevice(%g) was accepted; a value outside 0..100 must be refused", v)
 			continue
 		}
-		var oor scaling.ErrOutOfRange
+		var oor scaling.OutOfRangeError
 		if !errors.As(err, &oor) {
-			t.Errorf("Reverse(%g) returned %v, want ErrOutOfRange", v, err)
+			t.Errorf("ToDevice(%g) returned %v, want OutOfRangeError", v, err)
 		}
 	}
 }
@@ -94,8 +94,8 @@ func TestOutOfRangeSetpointIsRefused(t *testing.T) {
 // Both ends of the range are valid setpoints.
 func TestRangeBoundsAreAccepted(t *testing.T) {
 	for _, v := range []float64{0, 100} {
-		if _, err := scaling.Reverse(v, pressure); err != nil {
-			t.Errorf("Reverse(%g) was refused: %v — the bounds are inside the range", v, err)
+		if _, err := scaling.ToDevice(v, "REAL", &pressure); err != nil {
+			t.Errorf("ToDevice(%g) was refused: %v — the bounds are inside the range", v, err)
 		}
 	}
 }
@@ -109,7 +109,7 @@ func TestInvertedScaleRoundTrips(t *testing.T) {
 		EuMin: 100, EuMax: 0,
 	}
 
-	raw, err := scaling.Reverse(75.0, reverseActing)
+	raw, err := scaling.ToDevice(75.0, "REAL", &reverseActing)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestInvertedScaleRoundTrips(t *testing.T) {
 		t.Fatalf("75%% became %v raw which reads back as %v", raw, eu)
 	}
 
-	if _, err := scaling.Reverse(101.0, reverseActing); err == nil {
+	if _, err := scaling.ToDevice(101.0, "REAL", &reverseActing); err == nil {
 		t.Error("101% was accepted on a 0..100 range")
 	}
 }
@@ -126,7 +126,7 @@ func TestInvertedScaleRoundTrips(t *testing.T) {
 func TestBooleanInversionRoundTrips(t *testing.T) {
 	inverted := scaling.Config{Enabled: true, Invert: true}
 
-	back, err := scaling.Reverse(scaling.Apply(true, inverted), inverted)
+	back, err := scaling.ToDevice(scaling.Apply(true, inverted), "BOOL", &inverted)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestBooleanInversionRoundTrips(t *testing.T) {
 // Scaling off means the value passes through untouched, which is what a plant
 // working in raw counts relies on.
 func TestDisabledScalingPassesThrough(t *testing.T) {
-	v, err := scaling.Reverse(1234.0, scaling.Config{Enabled: false})
+	v, err := scaling.ToDevice(1234.0, "DINT", &scaling.Config{Enabled: false})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -147,14 +147,63 @@ func TestDisabledScalingPassesThrough(t *testing.T) {
 	}
 }
 
-// A zero engineering span defines no conversion; passing the value through is
-// the only honest option, and it must not divide by zero doing it.
-func TestZeroSpanDoesNotPanic(t *testing.T) {
-	v, err := scaling.Reverse(7.0, scaling.Config{Enabled: true, EuMin: 5, EuMax: 5, RawMin: 0, RawMax: 100})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+// A zero engineering span defines no conversion. The value used to be passed
+// through, which wrote the engineering number into the register as it was.
+func TestAnEmptyRangeCannotBeWritten(t *testing.T) {
+	cfg := scaling.Config{Enabled: true, EuMin: 5, EuMax: 5, RawMin: 0, RawMax: 100}
+	if v, err := scaling.ToDevice(7.0, "REAL", &cfg); err == nil {
+		t.Fatalf("wrote %v through a conversion that does not exist", v)
 	}
-	if v != 7.0 {
-		t.Fatalf("got %v, want the value unchanged", v)
+}
+
+// A setpoint that arrives as text ("50", from a script or a form) skipped the
+// conversion and reached the register as 50 counts.
+func TestATextSetpointIsConvertedLikeANumber(t *testing.T) {
+	raw, err := scaling.ToDevice("50", "INT", &pressure)
+	if err != nil || raw != 13824.0 {
+		t.Fatalf(`"50" bar became %v (%v), want 13824`, raw, err)
+	}
+	if _, err := scaling.ToDevice("fifty", "INT", &pressure); err == nil {
+		t.Error("a word was accepted for a number")
+	}
+}
+
+// 1, "true" and true are the same command, inverted or not.
+func TestEveryFormOfABooleanIsInverted(t *testing.T) {
+	nc := scaling.Config{Invert: true}
+	for _, v := range []interface{}{true, 1.0, "true", "1"} {
+		raw, err := scaling.ToDevice(v, "BOOL", &nc)
+		if err != nil || raw != false {
+			t.Errorf("%T %v on an inverted contact became %v (%v), want false", v, v, raw, err)
+		}
+	}
+}
+
+// A text setpoint is the text: a lot number is not a number.
+func TestATextTagKeepsItsText(t *testing.T) {
+	raw, err := scaling.ToDevice("00123", "STRING", &scaling.Config{})
+	if err != nil || raw != "00123" {
+		t.Fatalf("got %v (%v), want 00123", raw, err)
+	}
+}
+
+func f64(v float64) *float64 { return &v }
+
+func TestWriteLimitsAreInEngineeringUnits(t *testing.T) {
+	cfg := pressure
+	cfg.WriteMin, cfg.WriteMax = f64(10), f64(60)
+	if _, err := scaling.ToDevice(60.0, "INT", &cfg); err != nil {
+		t.Errorf("the limit itself was refused: %v", err)
+	}
+	for _, v := range []interface{}{61.0, "9.9"} {
+		_, err := scaling.ToDevice(v, "INT", &cfg)
+		var oor scaling.OutOfRangeError
+		if !errors.As(err, &oor) || !oor.Limits {
+			t.Errorf("%v was not refused by the write limits: %v", v, err)
+		}
+	}
+	// They hold without a conversion too.
+	if _, err := scaling.ToDevice(200.0, "INT", &scaling.Config{WriteMax: f64(100)}); err == nil {
+		t.Error("the write limit was ignored on a tag without scaling")
 	}
 }

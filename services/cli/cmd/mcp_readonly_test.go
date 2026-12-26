@@ -72,7 +72,7 @@ func TestReadOnlyToolsWorkWithAReadOnlyToken(t *testing.T) {
 			prop, _ := p.(map[string]interface{})
 			args[name] = sampleArg(name, prop)
 		}
-		delete(args, "refresh") // has the controller asked again, which is an action
+		delete(args, "refresh")                 // has the controller asked again, which is an action
 		if tool == "get_forecast_suggestions" { // about a tag or a meter, not both
 			delete(args, "meter_id")
 		}

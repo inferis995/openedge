@@ -203,6 +203,7 @@ HFROM=$(python3 -c "import datetime as d; print((d.datetime.now(d.timezone.utc) 
 HTO=$(python3 -c "import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(days=39.5)).isoformat())")
 check "a legal hold on six of its days" 201 \
 	"$(api POST /compliance/retention/holds "{\"name\":\"Ispezione AIFA\",\"data_class\":\"history\",\"tag_ids\":[$T_OLD],\"from\":\"$HFROM\",\"to\":\"$HTO\",\"reason\":\"accettazione\"}")"
+HOLD=$(json '["id"]')
 check "a history policy: 30 days" 201 \
 	"$(api POST /compliance/retention/policies "{\"name\":\"Storico GxP 30 giorni\",\"data_class\":\"history\",\"tag_group_id\":$GRP,\"retain_days\":30,\"enabled\":true}")"
 POL=$(json '["id"]')

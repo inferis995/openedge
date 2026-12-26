@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { limitsProblem } from '@/lib/haccp';
 import CcpForm from './CcpForm';
 import { fmtLimits, fmtSpan } from './haccpText';
 
@@ -33,9 +34,7 @@ export default function HaccpPoints({ edit, setEdit, onNew }: { edit: Partial<CC
             { id: 'delete', label: t('common.delete'), icon: Trash2, onSelect: () => void remove(c), destructive: true, separatorBefore: true },
         ]} />
     );
-    const noLimit = !!edit && edit.limit_min == null && edit.limit_max == null;
-    const crossed = !!edit && edit.limit_min != null && edit.limit_max != null && edit.limit_min > edit.limit_max;
-    const problem = !edit ? '' : !edit.name ? t('haccp.need_name') : noLimit ? t('vx.ccp.need_limit') : crossed ? t('vx.ccp.range_invalid') : '';
+    const problem = edit && (edit.name ? limitsProblem(edit) : 'haccp.need_name');
     return (
         <div className="space-y-3">
             <p className="max-w-[80ch] text-sm text-muted-foreground">{t('vx.ccp.help')}</p>
@@ -96,7 +95,7 @@ export default function HaccpPoints({ edit, setEdit, onNew }: { edit: Partial<CC
                     </DialogHeader>
                     {edit && <CcpForm value={edit} onChange={setEdit} />}
                     <DialogFooter className="sm:items-center">
-                        {problem && <p className="text-xs text-muted-foreground max-sm:order-last sm:mr-auto">{problem}</p>}
+                        {problem && <p className="text-xs text-muted-foreground max-sm:order-last sm:mr-auto">{t(problem)}</p>}
                         <Button variant="outline" onClick={() => setEdit(null)}>{t('common.cancel')}</Button>
                         <Button disabled={save.isPending || !!problem} onClick={() => save.mutate()}>{t('common.save')}</Button>
                     </DialogFooter>

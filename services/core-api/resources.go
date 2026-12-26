@@ -3,13 +3,14 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
@@ -121,19 +122,76 @@ func (b *bookedResources) run(ctx context.Context) {
 			log.Printf("[RESOURCES] organization %d: %v", org, err)
 			continue
 		}
+		due := []*resources.Status{}
 		for i := range list {
 			if r := &list[i]; r.Enabled && r.CommandTagID != nil && r.Desired != r.State {
-				b.command(ctx, org, r, now)
+				due = append(due, r)
 			}
 		}
+		b.commandAll(ctx, org, due, now)
 	}
+}
+
+// commandAll commands the resources of an organization, one after the other
+// on each gateway and the gateways side by side: a command waits for its
+// device, and the bookings of a whole site begin at the same hour. A gateway
+// that does not answer is left for the next round.
+func (b *bookedResources) commandAll(ctx context.Context, org int, due []*resources.Status, now time.Time) {
+	byGateway, err := b.byGateway(ctx, due)
+	if err != nil {
+		log.Printf("[RESOURCES] organization %d: %v", org, err)
+		return
+	}
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for _, group := range byGateway {
+		wg.Add(1)
+		slots <- struct{}{}
+		bg.Go("resources", func() {
+			defer func() { <-slots; wg.Done() }()
+			for _, r := range group {
+				if errors.Is(b.command(ctx, org, r, now), handlers.ErrNotConfirmed) {
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// byGateway groups resources by the gateway of their command tag (0 when the
+// tag is gone, which is said when the command is tried).
+func (b *bookedResources) byGateway(ctx context.Context, due []*resources.Status) (map[int][]*resources.Status, error) {
+	tags := make([]int64, 0, len(due))
+	for _, r := range due {
+		tags = append(tags, int64(*r.CommandTagID))
+	}
+	rows, err := b.db.QueryContext(ctx, `SELECT id, gateway_id FROM tags WHERE id = ANY($1)`, pq.Array(tags))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	gateway := map[int]int{}
+	for rows.Next() {
+		var tag, gw int
+		if err := rows.Scan(&tag, &gw); err != nil {
+			return nil, err
+		}
+		gateway[tag] = gw
+	}
+	out := map[int][]*resources.Status{}
+	for _, r := range due {
+		gw := gateway[*r.CommandTagID]
+		out[gw] = append(out[gw], r)
+	}
+	return out, rows.Err()
 }
 
 // command sends one resource's command: a write of its on value, or of its
 // off value (or a release), audited as resources:org-{id} and logged in
 // resource_actions. A failure is audited when it begins, not at every round
-// it repeats.
-func (b *bookedResources) command(ctx context.Context, org int, r *resources.Status, now time.Time) {
+// it repeats. It answers why the command failed.
+func (b *bookedResources) command(ctx context.Context, org int, r *resources.Status, now time.Time) error {
 	on := r.Desired == resources.ModeOn
 	a := &resources.Action{Action: r.Desired, Reason: "booking", At: now}
 	switch {
@@ -144,7 +202,11 @@ func (b *bookedResources) command(ctx context.Context, org int, r *resources.Sta
 	}
 	what := fmt.Sprintf("resource %s %s (%s)", r.Code, r.Desired, a.Reason)
 	a.Detail = what
-	fresh, err := b.store.Command(ctx, org, &r.Resource, a, func() error { return b.send(ctx, org, &r.Resource, on, now, what) })
+	var failure error
+	fresh, err := b.store.Command(ctx, org, &r.Resource, a, func() error {
+		failure = b.send(ctx, org, &r.Resource, on, now, what)
+		return failure
+	})
 	if err != nil {
 		log.Printf("[RESOURCES] %s: %v", r.Code, err)
 	}
@@ -156,6 +218,7 @@ func (b *bookedResources) command(ctx context.Context, org int, r *resources.Sta
 		audit.LogSystem(b.db, fmt.Sprintf("resources:org-%d", org), audit.Entry{Action: action, Success: false, Details: map[string]interface{}{
 			"org_id": org, "tag_id": *r.CommandTagID, "via": "resources", "topic": what, "error": a.Detail}})
 	}
+	return failure
 }
 
 func (b *bookedResources) send(ctx context.Context, org int, r *resources.Resource, on bool, now time.Time, detail string) error {
@@ -223,28 +286,4 @@ func (b *bookedResources) pullOne(ctx context.Context, c *resources.Connector) (
 		}
 	}()
 	return b.store.Pull(ctx, c.OrgID, c)
-}
-
-// sendRelease gives back the command the platform holds on a BACnet point
-// (the point returns to its schedule or relinquish default), with the same
-// checks as a write; a failure is the caller's to audit.
-func sendRelease(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, via string, orgID int, detail string) error {
-	if err := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID, tag.Code); err != nil {
-		return err
-	}
-	// Giving a point back changes what the device does, as a write does: a
-	// tag whose writes need a signature is refused here too.
-	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
-		log.Printf("[WRITE CMD] REJECTED release of tag %d: it needs a signature", tag.ID)
-		return errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
-	}
-	cmd := models.NewWriteCommand(tag.ID, tag.Code, nil, tag.DataType)
-	cmd.Release = true
-	payload, _ := json.Marshal(cmd)
-	if err := mqttClient.Publish(fmt.Sprintf("cmd/write/%d", tag.GatewayID), string(payload)); err != nil {
-		return err
-	}
-	audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.release", Success: true, Details: map[string]interface{}{
-		"tag_id": tag.ID, "code": tag.Code, "gateway_id": tag.GatewayID, "via": via, "topic": detail}})
-	return nil
 }

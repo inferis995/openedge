@@ -43,8 +43,7 @@ ripetuto è scritto una volta (indice unico su tag, ora, valore).
 Il payload dei valori sul namespace (`models.TagPayload`) ha un campo
 **facoltativo** `sts`: l'ora del dispositivo in **microsecondi** dall'epoch
 Unix. `ts` resta quello di sempre, in millisecondi. Chi non conosce `sts` lo
-ignora; un payload senza `sts` (un driver non aggiornato, un protocollo senza
-ora del dispositivo) si legge come prima.
+ignora; senza `sts` (un protocollo senza ora del dispositivo) vale `ts`.
 
 ```json
 {"tag_id": 812, "org_id": 3, "v": false, "ts": 1797069600123, "q": 0, "sts": 1797069600123000}
@@ -56,8 +55,11 @@ ora del dispositivo) si legge come prima.
 | DNP3 | tempo degli eventi (varianti con tempo) | ms | `sts` |
 | OPC UA | `SourceTimestamp` del valore letto | 100 ns, conservato al µs | `sts` |
 | BACnet | nessuna per i valori (COV e letture); le notifiche di evento hanno un timestamp ma diventano allarmi | — | ora di arrivo |
+| M-Bus, wireless M-Bus | l'ora che il contatore dà ai suoi record, se la dà | quella del contatore | `sts` |
+| MQTT | quella nel messaggio, se `time_path` dice dove | quella del messaggio | `sts` |
+| LoRaWAN | l'ora in cui la rete ha ricevuto il messaggio | ms | `sts` |
 | Sparkplug B | timestamp delle metriche in ms, non distinto dall'ora del gateway | ms | ora di arrivo |
-| Modbus, S7, EtherNet/IP, KNX, M-Bus, SNMP, MQTT, LoRaWAN | nessuna | — | ora di arrivo |
+| Modbus, S7, EtherNet/IP, KNX, SNMP, Redis | nessuna | — | ora di arrivo |
 
 L'evento porta `ts_source`: `true` se `ts` è l'ora del dispositivo, `false` se
 è l'ora in cui l'edge l'ha ricevuto (il `ts` del payload, in ms; in mancanza

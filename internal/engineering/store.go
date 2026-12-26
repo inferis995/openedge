@@ -13,7 +13,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
-	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
+	"github.com/ralph/industrial-edge-middleware/internal/tagstore"
 )
 
 // The tables are in internal/db/engineering.go: eng_templates (the
@@ -75,7 +75,7 @@ func (s *Snapshot) loadPlaces(ctx context.Context, db *sql.DB, org int) error {
 		return err
 	}
 	rows, err = db.QueryContext(ctx, `
-		SELECT g.id, g.name, a.id, a.name, s.id, s.name, g.driver_type, COALESCE(g.connection_config::text, '{}')
+		SELECT g.id, g.name, a.id, a.name, s.id, s.name, g.driver_type, COALESCE(g.zero_based, false), COALESCE(g.connection_config::text, '{}')
 		FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
 		WHERE s.org_id = $1`, org)
 	if err != nil {
@@ -85,7 +85,7 @@ func (s *Snapshot) loadPlaces(ctx context.Context, db *sql.DB, org int) error {
 	for rows.Next() {
 		g := &Gateway{DefaultDevice: bacnet.NoDevice}
 		var cfg string
-		if err = rows.Scan(&g.ID, &g.Name, &g.AreaID, &g.AreaName, &g.SiteID, &g.SiteName, &g.Driver, &cfg); err != nil {
+		if err = rows.Scan(&g.ID, &g.Name, &g.AreaID, &g.AreaName, &g.SiteID, &g.SiteName, &g.Driver, &g.ZeroBased, &cfg); err != nil {
 			return err
 		}
 		if strings.EqualFold(g.Driver, "BACNET_IP") {
@@ -124,11 +124,8 @@ func (s *Snapshot) loadMachines(ctx context.Context, db *sql.DB, org int) error 
 func (s *Snapshot) loadTags(ctx context.Context, db *sql.DB, ids []int) error {
 	byID := map[int]*ExistingTag{}
 	rows, err := db.QueryContext(ctx, `
-		SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, COALESCE(t.historize, false), COALESCE(t.historize_deadband, 0),
-		       t.historize_mode, t.historize_min_interval_ms, t.historize_max_interval_s, t.trend_line,
-		       t.eu_unit, t.eu_decimals, t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max,
-		       t.scaling_eu_min, t.scaling_eu_max, t.scaling_clamp, t.invert, COALESCE(t.json_path, ''), t.value_labels,
-		       COALESCE(p.role, ''), COALESCE(p.writable, false), COALESCE(p.haystack, '{}'), p.tag_id IS NOT NULL
+		SELECT `+models.TagColumns("t")+`,
+		       COALESCE(p.role, ''), COALESCE(p.template, ''), COALESCE(p.writable, false), COALESCE(p.haystack, '{}'), p.tag_id IS NOT NULL
 		FROM tags t LEFT JOIN eng_points p ON p.tag_id = t.id
 		WHERE t.gateway_id = ANY($1)`, pq.Array(ids))
 	if err != nil {
@@ -136,19 +133,12 @@ func (s *Snapshot) loadTags(ctx context.Context, db *sql.DB, ids []int) error {
 	}
 	for rows.Next() {
 		e := &ExistingTag{}
-		t := &e.Tag
-		var labels models.ValueLabels
-		if err = rows.Scan(&e.ID, &e.GatewayID, &t.Address, &t.Alias, &t.DataType, &t.Historize, &t.Deadband,
-			&t.Mode, &t.MinIntervalMs, &t.MaxIntervalS, &t.TrendLine,
-			&t.Unit, &t.Decimals, &t.Scaling, &t.RawMin, &t.RawMax, &t.EuMin, &t.EuMax, &t.Clamp, &t.Invert,
-			&t.JSONPath, &labels, &e.Role, &e.Writable, pq.Array(&e.Haystack), &e.HasMeta); err != nil {
+		if err = models.ScanTag(rows, &e.Tag, &e.Role, &e.Template, &e.Writable, pq.Array(&e.Haystack), &e.HasMeta); err != nil {
 			_ = rows.Close()
 			return err
 		}
-		e.Labels = labels
-		byID[e.ID] = e
-		g := s.Gateways[e.GatewayID]
-		s.Tags[e.GatewayID][g.Key(t.Address, t.JSONPath)] = e
+		byID[e.Tag.ID] = e
+		s.Tags[e.Tag.GatewayID][s.Gateways[e.Tag.GatewayID].key(&e.Tag)] = e
 	}
 	_ = rows.Close()
 	if err = rows.Err(); err != nil {
@@ -239,6 +229,10 @@ func Apply(ctx context.Context, db *sql.DB, org int, p *Plan, user string) (*Res
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err = tagstore.As(ctx, tx, user, "engineering"); err != nil {
+		return nil, err
+	}
+	tags := tagstore.NewBatch(tx)
 	res := &Result{}
 	machineIDs := make([]int, len(d.Machines))
 	for i := range d.Machines {
@@ -260,9 +254,9 @@ func Apply(ctx context.Context, db *sql.DB, org int, p *Plan, user string) (*Res
 		if dp.Machine >= 0 {
 			machine = machineIDs[dp.Machine]
 		}
-		n, werr := writePoint(ctx, tx, org, d, dp, pp, machine)
+		n, werr := writePoint(ctx, tx, tags, org, d, dp, pp, machine)
 		if werr != nil {
-			return nil, fmt.Errorf("line %d (%s): %w", dp.Line, dp.Row.Address, werr)
+			return nil, fmt.Errorf("line %d (%s): %w", dp.Line, pp.Address, werr)
 		}
 		res.Alarms += n
 		if pp.Action == ActCreate {
@@ -270,6 +264,9 @@ func Apply(ctx context.Context, db *sql.DB, org int, p *Plan, user string) (*Res
 		} else {
 			res.Updated++
 		}
+	}
+	if err = tags.Done(ctx); err != nil {
+		return nil, err
 	}
 	summary, _ := json.Marshal(p.Summary)
 	if err = tx.QueryRowContext(ctx, `INSERT INTO eng_runs (org_id, kind, source, template, summary, username)
@@ -329,44 +326,32 @@ func orEmpty(s []string) []string {
 	return s
 }
 
-// writePoint writes one tag, its labels, its machine, its metadata and its
+// writePoint writes one tag, its machine, its metadata and its
 // alarms; it returns the alarms written.
-func writePoint(ctx context.Context, tx *sql.Tx, org int, d *Desired, dp *DPoint, pp *PointPlan, machine int) (int, error) {
-	row := dp.Row
-	row.DataType = pp.DataType // settled by the plan
-	id := pp.TagID
+func writePoint(ctx context.Context, tx *sql.Tx, tags *tagstore.Batch, org int, d *Desired, dp *DPoint, pp *PointPlan, machine int) (int, error) {
 	var err error
-	if pp.Action == ActCreate {
-		if row.Historize == nil {
-			// A point engineered for a building is worth keeping.
-			yes := true
-			row.Historize = &yes
-		}
-		if id, err = tagsheet.InsertRow(ctx, tx, dp.GatewayID, &row); err != nil {
-			return 0, err
-		}
-		pp.TagID = id
-	} else if err = tagsheet.UpdateRow(ctx, tx, id, &row, map[tagsheet.Field]bool{tagsheet.FJSONPath: row.JSONPath != nil}); err != nil {
+	if pp.old == nil {
+		err = tags.Insert(ctx, pp.tag)
+	} else {
+		err = tags.Update(ctx, pp.old, pp.tag)
+	}
+	if err != nil {
 		return 0, err
 	}
-	if dp.States != nil {
-		if _, err = tx.ExecContext(ctx, `UPDATE tags SET value_labels = $1 WHERE id = $2`, models.ValueLabels(dp.States), id); err != nil {
-			return 0, err
-		}
-	}
+	id := pp.tag.ID
+	pp.TagID = id
 	if machine != 0 {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO asset_tags (asset_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, machine, id); err != nil {
 			return 0, err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO eng_points (tag_id, org_id, role, template, source, writable, description, haystack)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO eng_points (tag_id, org_id, role, template, source, writable, haystack)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (tag_id) DO UPDATE SET role = CASE WHEN EXCLUDED.role = '' THEN eng_points.role ELSE EXCLUDED.role END,
 			template = CASE WHEN EXCLUDED.template = '' THEN eng_points.template ELSE EXCLUDED.template END,
 			source = EXCLUDED.source, writable = EXCLUDED.writable,
-			description = CASE WHEN EXCLUDED.description = '' THEN eng_points.description ELSE EXCLUDED.description END,
-			haystack = CASE WHEN $9 THEN EXCLUDED.haystack ELSE eng_points.haystack END, updated_at = NOW()`,
-		id, org, dp.Role, d.Template, d.Source, dp.Writable, dp.Description, pq.Array(orEmpty(dp.Haystack)), dp.Haystack != nil); err != nil {
+			haystack = CASE WHEN $8 THEN EXCLUDED.haystack ELSE eng_points.haystack END, updated_at = NOW()`,
+		id, org, dp.Role, d.Template, d.Source, dp.Writable, pq.Array(orEmpty(dp.Haystack)), dp.Haystack != nil); err != nil {
 		return 0, err
 	}
 	return writeAlarms(ctx, tx, id, dp.Alarms)

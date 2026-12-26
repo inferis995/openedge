@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // System status lists (SZL): the read-only way an S7 CPU says what it is.
@@ -38,31 +37,25 @@ type ModuleIdentity struct {
 
 // ReadSZL reads one system status list (a single data unit: the lists the
 // identity needs fit in one).
-func (c *Client) ReadSZL(id, index uint16) (*SZL, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.connected {
-		return nil, fmt.Errorf("not connected to PLC")
-	}
-	_ = c.conn.SetDeadline(time.Now().Add(c.config.Timeout))
-	defer func() { _ = c.conn.SetDeadline(time.Time{}) }()
-	c.sequenceNum++
-	req := szlRequest(c.sequenceNum, id, index)
-	if _, err := c.conn.Write(req); err != nil {
-		c.handleConnectionError(err)
-		return nil, err
-	}
-	resp, err := c.readTPKTFrame()
-	if err != nil {
-		c.handleConnectionError(err)
-		return nil, err
-	}
-	return ParseSZLResponse(resp)
+func (c *Client) ReadSZL(id, index uint16) (list *SZL, err error) {
+	err = c.locked(func() error {
+		c.seq++
+		if _, err = c.conn.Write(szlRequest(c.seq, id, index)); err != nil {
+			return err
+		}
+		resp, rerr := c.frame()
+		if rerr != nil {
+			return rerr
+		}
+		list, err = ParseSZLResponse(resp)
+		return err
+	})
+	return list, err
 }
 
 func szlRequest(seq, id, index uint16) []byte {
 	r := make([]byte, 33)
-	r[0], r[1] = tpktVersion, tpktReserved
+	r[0] = tpktVersion
 	binary.BigEndian.PutUint16(r[2:], 33)
 	r[4], r[5], r[6] = 0x02, cotpDataTransfer, 0x80
 	r[7], r[8] = 0x32, s7PDUUserData
@@ -92,7 +85,7 @@ func ParseSZLResponse(f []byte) (*SZL, error) {
 		return nil, fmt.Errorf("%w: SZL answer cut short", errProtocol)
 	}
 	if code := binary.BigEndian.Uint16(f[p+10:]); code != 0 {
-		return nil, fmt.Errorf("SZL not available (error 0x%04X)", code)
+		return nil, fmt.Errorf("system status list not available: %w", PLCError{byte(code >> 8), byte(code)})
 	}
 	d := f[p+pl : p+pl+dl]
 	if len(d) < 4 || d[0] != 0xFF {
@@ -100,7 +93,7 @@ func ParseSZLResponse(f []byte) (*SZL, error) {
 		if len(d) > 0 {
 			code = d[0]
 		}
-		return nil, fmt.Errorf("SZL not available (return code 0x%02X)", code)
+		return nil, fmt.Errorf("system status list not available: %w", ItemError{code})
 	}
 	n := int(binary.BigEndian.Uint16(d[2:]))
 	d = d[4:]

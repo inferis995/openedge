@@ -1,13 +1,17 @@
 package handlers
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,7 +57,10 @@ func (h *MBusHandler) Discover(c *gin.Context) {
 		return
 	}
 	var req MBusDiscoverRequest
-	_ = c.ShouldBindJSON(&req)
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) { // no body: the whole bus
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if req.Mode == "" {
 		req.Mode = "both"
 	}
@@ -67,18 +74,31 @@ func (h *MBusHandler) Discover(c *gin.Context) {
 			return
 		}
 	}
+	if req.Low != nil && req.High != nil && *req.Low > *req.High {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "low is above high"})
+		return
+	}
 	if h.mqtt == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT client not available"})
 		return
 	}
+	// Written before the driver hears of it: what it writes comes after.
+	ctx := c.Request.Context()
+	if _, err := h.db.ExecContext(ctx, `
+		INSERT INTO mbus_discovery (gateway_id, status, started_at) VALUES ($1, 'requested', now())
+		ON CONFLICT (gateway_id) DO UPDATE SET status = 'requested', started_at = now(), finished_at = NULL, error = NULL`, gw); err != nil {
+		log.Printf("[MBUS] discovery on gateway %d: %v", gw, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start the search"})
+		return
+	}
 	payload, _ := json.Marshal(req)
 	if err := h.mqtt.Publish(fmt.Sprintf("sys/mbus/discover/%d", gw), string(payload)); err != nil {
+		_, _ = h.db.ExecContext(ctx, `
+			UPDATE mbus_discovery SET status = 'error', finished_at = now(), error = 'the driver was not reached'
+			WHERE gateway_id = $1`, gw)
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "failed to reach the driver"})
 		return
 	}
-	_, _ = h.db.ExecContext(c.Request.Context(), `
-		INSERT INTO mbus_discovery (gateway_id, status, started_at) VALUES ($1, 'requested', now())
-		ON CONFLICT (gateway_id) DO UPDATE SET status = 'requested', started_at = now(), finished_at = NULL, error = NULL`, gw)
 	c.JSON(http.StatusAccepted, gin.H{"status": "requested"})
 }
 
@@ -118,9 +138,17 @@ func (h *MBusHandler) Meters(c *gin.Context) {
 		discovery = disc
 	}
 	meters, err := h.meters(ctx, gw)
+	var imported map[string][]int
+	if err == nil {
+		imported, err = mbusCatalog(meters).imported(ctx, h.db, gw)
+	}
 	if err != nil {
+		log.Printf("[MBUS] meters of gateway %d: %v", gw, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the meters"})
 		return
+	}
+	for i := range meters {
+		meters[i].Imported = imported[meters[i].Address]
 	}
 	c.JSON(http.StatusOK, gin.H{"discovery": discovery, "meters": meters})
 }
@@ -133,7 +161,6 @@ func (h *MBusHandler) meters(ctx context.Context, gw int) ([]MBusMeter, error) {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	imported := h.importedRecords(ctx, gw)
 	out := []MBusMeter{}
 	for rows.Next() {
 		var m MBusMeter
@@ -142,36 +169,78 @@ func (h *MBusHandler) meters(ctx context.Context, gw int) ([]MBusMeter, error) {
 			&raw, &m.ReadAt, &m.Error); err != nil {
 			return nil, err
 		}
-		if len(raw) > 0 {
-			_ = json.Unmarshal(raw, &m.Records)
-		}
-		m.Imported = imported[m.Address]
-		if m.Imported == nil {
-			m.Imported = []int{}
+		if m.Records, err = meterRecords(raw); err != nil {
+			return nil, err
 		}
 		out = append(out, m)
 	}
 	return out, rows.Err()
 }
 
-// importedRecords maps meter -> record indexes that are tags.
-func (h *MBusHandler) importedRecords(ctx context.Context, gw int) map[string][]int {
-	out := map[string][]int{}
-	rows, err := h.db.QueryContext(ctx, `SELECT code FROM tags WHERE gateway_id = $1`, gw)
-	if err != nil {
-		return out
+// meterRecords reads the records a driver stored, every digit of them.
+func meterRecords(raw []byte) (records []mbus.Record, err error) {
+	if len(raw) == 0 {
+		return nil, nil
 	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var code string
-		if rows.Scan(&code) != nil {
-			continue
-		}
-		if ref, err := mbus.ParsePointRef(code); err == nil {
-			out[ref.Meter()] = append(out[ref.Meter()], ref.Record)
-		}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	err = dec.Decode(&records)
+	return records, err
+}
+
+// catalog is the records of a gateway's meters, by the meter's address.
+type catalog map[string][]mbus.Record
+
+func mbusCatalog(meters []MBusMeter) catalog {
+	out := catalog{}
+	for i := range meters {
+		out[meters[i].Address] = meters[i].Records
 	}
 	return out
+}
+
+// place is the address of a record by its place, whichever way code names it
+// ("5/0413" and "5/0" are one record): what makes two codes the same tag.
+func (k catalog) place(code string) string {
+	ref, err := mbus.ParsePointRef(code)
+	if err != nil {
+		return code
+	}
+	meter := ref.String()
+	if ref.Key != "" {
+		ref.Record = slices.IndexFunc(k[meter], func(r mbus.Record) bool { return r.Key == ref.Key })
+		if ref.Record < 0 {
+			return meter + "/" + ref.Key
+		}
+	}
+	return fmt.Sprintf("%s/%d", meter, ref.Record)
+}
+
+// imported finds the records that are tags: their indexes, by meter.
+func (k catalog) imported(ctx context.Context, db *sql.DB, gw int) (map[string][]int, error) {
+	rows, err := db.QueryContext(ctx, `SELECT code FROM tags WHERE gateway_id = $1`, gw)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	tags := map[string]bool{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		tags[k.place(code)] = true
+	}
+	out := map[string][]int{}
+	for meter, records := range k {
+		out[meter] = []int{}
+		for i := range records {
+			if tags[fmt.Sprintf("%s/%d", meter, i)] {
+				out[meter] = append(out[meter], i)
+			}
+		}
+	}
+	return out, rows.Err()
 }
 
 // MBusImportPoint is one record of one meter.
@@ -181,8 +250,8 @@ type MBusImportPoint struct {
 	Name    string `json:"name"`
 }
 
-// MBusImportRequest: whole meters (their current values: instantaneous,
-// storage 0), and/or single records.
+// MBusImportRequest: whole meters (their current values), and/or single
+// records.
 type MBusImportRequest struct {
 	Meters    []string          `json:"meters"`
 	Points    []MBusImportPoint `json:"points"`
@@ -205,128 +274,88 @@ func (h *MBusHandler) Import(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "send meters or points"})
 		return
 	}
-	ctx := c.Request.Context()
-	meters, err := h.meters(ctx, gw)
+	meters, err := h.meters(c.Request.Context(), gw)
 	if err != nil {
+		log.Printf("[MBUS] meters of gateway %d: %v", gw, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the meters"})
 		return
 	}
-	byAddr := map[string]*MBusMeter{}
-	for i := range meters {
-		byAddr[meters[i].Address] = &meters[i]
-	}
-	wanted, errs := mbusWanted(byAddr, &req)
-	historize := true
-	if req.Historize != nil {
-		historize = *req.Historize
-	}
-	created, skipped, err := h.createTags(ctx, gw, wanted, historize)
+	wanted, errs := mbusWanted(meters, &req)
+	historize := req.Historize == nil || *req.Historize
+	created, skipped, err := createImportedTags(c, h.db, gw, wanted, historize, mbusCatalog(meters).place)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error(), "created": created})
+		tagError(c, err)
 		return
 	}
-	// The driver reads its tags when told to.
-	if created > 0 && h.mqtt != nil {
-		_ = h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload")
+	if created > 0 {
+		reloadGateway(h.mqtt, gw)
 	}
 	c.JSON(http.StatusOK, gin.H{"created": created, "skipped": skipped, "errors": errs})
 }
 
-type mbusTag struct {
-	code, alias, dataType, unit string
-}
-
-// mbusWanted turns the request into tags: a whole meter is its current
-// values (instantaneous, storage 0, numeric), a point is the record asked.
-func mbusWanted(byAddr map[string]*MBusMeter, req *MBusImportRequest) ([]mbusTag, []string) {
-	var out []mbusTag
-	var errs []string
-	add := func(m *MBusMeter, r *mbus.Record, name string) {
+// mbusWanted turns an import request into tags: a whole meter is its current
+// values, a point the record asked.
+func mbusWanted(meters []MBusMeter, req *MBusImportRequest) ([]importTag, []string) {
+	byAddress := map[string]*MBusMeter{}
+	for i := range meters {
+		byAddress[meters[i].Address] = &meters[i]
+	}
+	wanted, errs := []importTag{}, []string{}
+	add := func(m *MBusMeter, i int, name string) {
+		r := &m.Records[i]
 		if name == "" {
-			name = mbusAlias(m, r)
+			name = recordAlias(m.MediumName, cmp.Or(m.Secondary, m.Address), r)
 		}
-		out = append(out, mbusTag{code: fmt.Sprintf("%s/%d", m.Address, r.Index), alias: name, dataType: r.DataType, unit: r.Unit})
+		wanted = append(wanted, importTag{code: fmt.Sprintf("%s/%d", m.Address, i), alias: name, dataType: r.DataType, unit: r.Unit})
 	}
 	for _, a := range req.Meters {
-		m := byAddr[strings.TrimSpace(a)]
+		m := byAddress[strings.TrimSpace(a)]
 		if m == nil {
 			errs = append(errs, fmt.Sprintf("meter %s was not found by a scan", a))
 			continue
 		}
 		for i := range m.Records {
-			r := &m.Records[i]
-			if r.Function == "instantaneous" && r.Storage == 0 && r.Tariff == 0 && r.DataType == "REAL" && r.Quantity != "unknown" {
-				add(m, r, "")
+			if currentValue(&m.Records[i]) {
+				add(m, i, "")
 			}
 		}
 	}
 	for _, p := range req.Points {
-		m := byAddr[strings.TrimSpace(p.Address)]
+		m := byAddress[strings.TrimSpace(p.Address)]
 		if m == nil || p.Record < 0 || p.Record >= len(m.Records) {
 			errs = append(errs, fmt.Sprintf("record %s/%d was not found by a scan", p.Address, p.Record))
 			continue
 		}
-		add(m, &m.Records[p.Record], strings.TrimSpace(p.Name))
+		add(m, p.Record, strings.TrimSpace(p.Name))
 	}
-	return out, errs
+	return wanted, errs
 }
 
-// mbusAlias: "Heat 12345678 Energy", "… Energy (storage 1)", "… (tariff 2)".
-func mbusAlias(m *MBusMeter, r *mbus.Record) string {
-	medium := m.MediumName
-	if medium == "" {
+// currentValue says whether a record is a measurement of now: not last
+// month's, not a peak, not a tariff's part, not a number or a text of the
+// manufacturer's. One the meter cannot measure today is.
+func currentValue(r *mbus.Record) bool {
+	return r.Function == "instantaneous" && r.Storage == 0 && r.Tariff == 0 && r.DataType != "STRING" &&
+		r.Quantity != "unknown" && r.Quantity != "manufacturer" && (r.Value != nil || r.Error != "") && r.Error != mbus.CutShort
+}
+
+// recordAlias: "Heat 12345678 Energy", "… Energy (storage 1)", "… (tariff 2)".
+func recordAlias(medium, id string, r *mbus.Record) string {
+	if medium == "" || strings.HasPrefix(medium, "0x") {
 		medium = "Meter"
-	}
-	id := m.Secondary
-	if id == "" {
-		id = m.Address
 	}
 	s := fmt.Sprintf("%s %s %s", strings.ToUpper(medium[:1])+medium[1:], id, r.Description)
 	if r.Function != "instantaneous" {
 		s += " " + r.Function
 	}
 	if r.Storage > 0 {
-		s += " (storage " + strconv.FormatUint(r.Storage, 10) + ")"
+		s += fmt.Sprintf(" (storage %d)", r.Storage)
 	}
 	if r.Tariff > 0 {
-		s += " (tariff " + strconv.FormatUint(r.Tariff, 10) + ")"
+		s += fmt.Sprintf(" (tariff %d)", r.Tariff)
+	}
+	if r.Subunit > 0 {
+		s += fmt.Sprintf(" (subunit %d)", r.Subunit)
 	}
 	return s
-}
-
-func (h *MBusHandler) createTags(ctx context.Context, gw int, wanted []mbusTag, historize bool) (created, skipped int, err error) {
-	existing := map[string]bool{}
-	rows, qerr := h.db.QueryContext(ctx, `SELECT code FROM tags WHERE gateway_id = $1`, gw)
-	if qerr != nil {
-		return 0, 0, qerr
-	}
-	for rows.Next() {
-		var code string
-		if rows.Scan(&code) == nil {
-			existing[code] = true
-		}
-	}
-	_ = rows.Close()
-	if qerr = rows.Err(); qerr != nil { // not knowing what is there, the import would add it twice
-		return 0, 0, qerr
-	}
-	var order float64
-	_ = h.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order), 0) FROM tags WHERE gateway_id = $1`, gw).Scan(&order)
-	for _, w := range wanted {
-		if existing[w.code] {
-			skipped++
-			continue
-		}
-		order++
-		if _, err = h.db.ExecContext(ctx, `
-			INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order, eu_unit)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			gw, w.code, truncateAlias(w.alias), w.dataType, historize && w.dataType != "STRING", order, w.unit); err != nil {
-			log.Printf("[MBUS] import %s: %v", w.code, err)
-			return created, skipped, fmt.Errorf("failed to create tag %s", w.code)
-		}
-		existing[w.code] = true
-		created++
-	}
-	return created, skipped, nil
 }

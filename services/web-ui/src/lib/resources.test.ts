@@ -3,7 +3,7 @@ import type { Booking, ChargesReport, Connector, Resource, ResourceAction, Resou
 import {
     atText, bookingForm, bookingInput, bookingProblem, bookingState, byDay, connectorForm, connectorInput, figuresPeriod, isForced, lanes, lastActions, lastRun,
     manualBy, resourceForm, resourceInput, resourceProblem, runs, runState, segment, serviceForm, serviceInput, serviceProblem, settingsForm, settingsInput, sourceName,
-    startDelay, today, totals, typedNumber, unitPrice, viewPeriod, whyNow,
+    startDelay, today, totals, unitPrice, viewPeriod, whyNow,
 } from './resources';
 
 const t0 = Date.parse('2026-06-10T08:00:00Z');
@@ -140,12 +140,6 @@ describe('bookings', () => {
 });
 
 describe('forms', () => {
-    it('read a number, or nothing', () => {
-        expect(['', ' ', '0', '1.5', 'x'].map(typedNumber)).toEqual([null, null, 0, 1.5, null]);
-        // A decimal comma, whatever the browser speaks.
-        expect(['0,25', '-1,5', '1.234,5'].map(typedNumber)).toEqual([0.25, -1.5, null]);
-    });
-
     it('send a resource with null where the settings hold', () => {
         const input = resourceInput({ ...resourceForm(), code: ' bay-2 ', lead_min: '0', lag_min: '' });
         expect(input).toMatchObject({ code: 'BAY-2', lead_min: 0, lag_min: null, power_kw: 0, on_value: 1, off_value: 0, command_tag_id: null, enabled: true });
@@ -161,6 +155,7 @@ describe('forms', () => {
         expect(resourceProblem({ ...f, services: [{ service_id: 1, run_tag_id: null, power_tag_id: null }] })).toBe('service_tag');
         // What is no number is told, not taken for an empty field.
         expect(resourceProblem({ ...f, lead_min: '10m' })).toBe('number');
+        expect(resourceProblem({ ...f, power_kw: '1,500' })).toBe('number');
     });
 
     it('send the days of the fixed hours, none for every day', () => {

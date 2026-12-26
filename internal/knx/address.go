@@ -1,9 +1,6 @@
-// Package knx speaks KNXnet/IP: tunnelling to a KNX IP interface and
-// routing on the KNX multicast group, group telegrams (read, response,
-// write) in cEMI, and the datapoint types (DPT) that give their bytes a
-// meaning. A building's lighting, blinds, heating valves and room
-// thermostats are KNX; OpenEdge reads their group addresses and, when
-// allowed, writes them.
+// Package knx speaks KNXnet/IP: tunnelling to a KNX IP interface and routing
+// on the KNX multicast group, group telegrams (read, response, write) in cEMI,
+// and the datapoint types that give their bytes a meaning.
 package knx
 
 import (
@@ -11,9 +8,11 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
-// ErrMalformed is a frame or a value that does not decode.
+// ErrMalformed is a frame that is not what its own header says.
 var ErrMalformed = errors.New("knx: malformed")
 
 // GroupAddress is a KNX group address, 16 bits: main/middle/sub as 5/3/8.
@@ -22,34 +21,33 @@ type GroupAddress uint16
 // ParseGroupAddress reads "1/2/3" (three levels), "1/515" (two levels) or
 // "2563" (free).
 func ParseGroupAddress(s string) (GroupAddress, error) {
-	s = strings.TrimSpace(s)
-	parts := strings.Split(s, "/")
-	n := make([]int, len(parts))
-	for i, p := range parts {
-		v, err := strconv.Atoi(strings.TrimSpace(p))
-		if err != nil || v < 0 {
-			return 0, fmt.Errorf("group address %q: want main/middle/sub, e.g. 1/2/3", s)
-		}
-		n[i] = v
-	}
-	switch len(n) {
-	case 3:
-		if n[0] > 31 || n[1] > 7 || n[2] > 255 {
-			return 0, fmt.Errorf("group address %q: main 0-31, middle 0-7, sub 0-255", s)
-		}
-		return GroupAddress(n[0]<<11 | n[1]<<8 | n[2]), nil
-	case 2:
-		if n[0] > 31 || n[1] > 2047 {
-			return 0, fmt.Errorf("group address %q: main 0-31, sub 0-2047", s)
-		}
-		return GroupAddress(n[0]<<11 | n[1]), nil
+	var limits []uint64
+	parts := strings.Split(strings.TrimSpace(s), "/")
+	switch len(parts) {
 	case 1:
-		if n[0] > 65535 {
-			return 0, fmt.Errorf("group address %q: 0-65535", s)
-		}
-		return GroupAddress(n[0]), nil
+		limits = []uint64{65535}
+	case 2:
+		limits = []uint64{31, 2047}
+	case 3:
+		limits = []uint64{31, 7, 255}
+	default:
+		return 0, fmt.Errorf("%q is not a group address: write it as 1/2/3", s)
 	}
-	return 0, fmt.Errorf("group address %q: want main/middle/sub, e.g. 1/2/3", s)
+	var g uint64
+	for i, p := range parts {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil {
+			return 0, fmt.Errorf("%q is not a group address: write it as 1/2/3", s)
+		}
+		if n > limits[i] {
+			return 0, fmt.Errorf("%q is not a group address: they go from 0/0/1 to 31/7/255 (or 31/2047, or 65535)", s)
+		}
+		g = g*(limits[i]+1) + n
+	}
+	if g == 0 {
+		return 0, fmt.Errorf("%q is not a group address: 0/0/0 is the broadcast of the bus", s)
+	}
+	return GroupAddress(g), nil
 }
 
 // String is the three-level form, "1/2/3".
@@ -62,22 +60,20 @@ type IndividualAddress uint16
 
 // ParseIndividualAddress reads "1.1.10".
 func ParseIndividualAddress(s string) (IndividualAddress, error) {
+	var a uint64
 	parts := strings.Split(strings.TrimSpace(s), ".")
-	if len(parts) != 3 {
-		return 0, fmt.Errorf("individual address %q: want area.line.device, e.g. 1.1.250", s)
-	}
-	var n [3]int
 	for i, p := range parts {
-		v, err := strconv.Atoi(p)
-		if err != nil || v < 0 {
-			return 0, fmt.Errorf("individual address %q: want area.line.device", s)
+		bits := 4
+		if i == 2 {
+			bits = 8
 		}
-		n[i] = v
+		n, err := strconv.ParseUint(p, 10, bits)
+		if err != nil || len(parts) != 3 {
+			return 0, fmt.Errorf("%q is not the address of a device: write it as 1.1.250 (area and line up to 15, device up to 255)", s)
+		}
+		a = a<<bits | n
 	}
-	if n[0] > 15 || n[1] > 15 || n[2] > 255 {
-		return 0, fmt.Errorf("individual address %q: area 0-15, line 0-15, device 0-255", s)
-	}
-	return IndividualAddress(n[0]<<12 | n[1]<<8 | n[2]), nil
+	return IndividualAddress(a), nil
 }
 
 // String is "1.1.10".
@@ -85,23 +81,23 @@ func (a IndividualAddress) String() string {
 	return fmt.Sprintf("%d.%d.%d", a>>12, (a>>8)&0x0F, a&0xFF)
 }
 
-// PointRef is what a tag reads: a group address in a datapoint type, and
-// the address its commands go to when that is another one (KNX often has a
-// switching address and a separate status address).
+// PointRef is what a tag reads: a group address in a datapoint type, and the
+// address its commands go to when that is another one. An actuator often has a
+// switching address and a separate one on which it reports what it did.
 type PointRef struct {
 	Status GroupAddress
 	DPT    DPT
 	Write  GroupAddress
 }
 
-// ParsePointRef reads a tag code: "1/2/3:9.001", or "1/4/1:1.001>1/4/0"
-// for status 1/4/1 commanded on 1/4/0.
+// ParsePointRef reads a tag's address: "1/2/3:9.001", or "1/4/1:1.001>1/4/0"
+// for what is reported on 1/4/1 and commanded on 1/4/0.
 func ParsePointRef(code string) (PointRef, error) {
 	var ref PointRef
-	main, write, hasWrite := strings.Cut(strings.TrimSpace(code), ">")
+	main, write, hasWrite := strings.Cut(strings.Join(strings.Fields(code), ""), ">")
 	ga, dpt, ok := strings.Cut(main, ":")
 	if !ok {
-		return ref, fmt.Errorf("tag code %q: want group address and datapoint type, e.g. 1/2/3:9.001", code)
+		return ref, fmt.Errorf("%q is not a KNX address: write the group address and its datapoint type, as 1/2/3:9.001", code)
 	}
 	var err error
 	if ref.Status, err = ParseGroupAddress(ga); err != nil {
@@ -112,14 +108,22 @@ func ParsePointRef(code string) (PointRef, error) {
 	}
 	ref.Write = ref.Status
 	if hasWrite {
-		if ref.Write, err = ParseGroupAddress(write); err != nil {
-			return ref, err
-		}
+		ref.Write, err = ParseGroupAddress(write)
 	}
-	return ref, nil
+	return ref, err
 }
 
-// String is the tag code of the reference.
+// CheckAddress checks a tag's address against its type, for whoever is
+// configuring it.
+func CheckAddress(address string, dt models.DataType) error {
+	ref, err := ParsePointRef(address)
+	if err != nil {
+		return err
+	}
+	return ref.DPT.Check(dt)
+}
+
+// String is the reference as a tag's address.
 func (r PointRef) String() string {
 	s := r.Status.String() + ":" + r.DPT.String()
 	if r.Write != r.Status {

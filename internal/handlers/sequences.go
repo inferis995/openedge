@@ -43,7 +43,7 @@ func seqError(c *gin.Context, err error) {
 	var b *sequences.BlockedError
 	switch {
 	case errors.As(err, &b):
-		interlockRefused(c, err)
+		c.JSON(writeAnswer(&WriteOutcome{Err: err}))
 	case errors.Is(err, sequences.ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found", "code": "not_found"})
 	case errors.Is(err, calc.ErrSyntax):
@@ -77,16 +77,8 @@ func (h *SequencesHandler) checkTags(ctx context.Context, set *calc.TagSet, writ
 		if !set.Has(w.TagID) {
 			return failure(http.StatusBadRequest, fmt.Sprintf("tag %d is not a tag of this organization", w.TagID))
 		}
-		var gw int
-		var code string
-		if err := h.DB.QueryRowContext(ctx, `SELECT gateway_id, code FROM tags WHERE id = $1`, w.TagID).Scan(&gw, &code); err != nil {
-			return failure(http.StatusBadRequest, fmt.Sprintf("tag %d: %v", w.TagID, err))
-		}
-		if err := GatewayAcceptsWrites(ctx, h.DB, gw, code); err != nil {
+		if err := CheckWritable(ctx, h.DB, w.TagID, w.Value); err != nil {
 			return failure(http.StatusBadRequest, fmt.Sprintf("tag %d cannot be written: %v", w.TagID, err))
-		}
-		if _, err := ToDeviceValue(ctx, h.DB, w.TagID, w.Value); err != nil {
-			return failure(http.StatusBadRequest, fmt.Sprintf("tag %d: %v", w.TagID, err))
 		}
 	}
 	return nil

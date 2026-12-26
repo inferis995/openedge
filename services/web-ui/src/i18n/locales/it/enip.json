@@ -1,16 +1,8 @@
 {
     "enip": {
-        "code_help": "Nome del tag Logix: Motor_Speed, Program:Main.Contatore, membri e indici Ricetta.Passi[3].Temp, bit Stato.5; :SINT/:UINT/:LREAL/:STRING quando il tipo del tag non basta. Attributo CIP di qualsiasi dispositivo: @classe/istanza/attributo, es. @1/1/7:SHORT_STRING.",
         "config": {
             "hint_path": "OpenEdge apre una connessione con il controllore e legge più tag in un solo messaggio.",
-            "hint_upload": "L'elenco dei tag del controllore, strutture comprese, si carica e si importa dal pannello Tag.",
-            "host": "Indirizzo del controllore",
-            "port": "Porta",
-            "path": "Percorso",
-            "path_hint": "Il percorso 1,0 è lo slot 0 del rack (ControlLogix). Lascialo vuoto per un controllore fuori dal rack: CompactLogix 5380, Micro800, inverter.",
-            "timeout_ms": "Attesa risposta",
-            "writes": "Comandi",
-            "writes_hint": "Permette di scrivere i tag del controllore dalla piattaforma."
+            "hint_upload": "L'elenco dei tag del controllore, strutture comprese, si carica e si importa dal pannello Tag."
         },
         "panel": {
             "button": "Tag",

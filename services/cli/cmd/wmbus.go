@@ -24,7 +24,7 @@ var (
 
 var gatewaysWmbusMetersCmd = &cobra.Command{
 	Use:   "meters <gateway-id>",
-	Short: "Meters heard: id, manufacturer, type, RSSI, whether encrypted and decrypted, records (code id/record)",
+	Short: "Meters heard: id, manufacturer, type, RSSI, whether encrypted and decrypted, records (the tag address is id/key)",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		raw, err := GetClient().RawGet("/api/gateways/" + args[0] + "/wmbus/meters")
@@ -109,7 +109,7 @@ func wmbusTools() []mcpTool {
 			Name: "list_wmbus_meters",
 			Description: "The meters a wireless M-Bus gateway heard: id (eight digits), manufacturer, medium, radio mode, " +
 				"RSSI, security (5: AES-CBC, -1: ELL AES-CTR), has_key, decrypted, error, records with value and unit " +
-				"(tag code = id/record), telegrams, last_seen; keys_storable says whether the server can store keys.",
+				"(tag code = id/key, the key being the record's header, 0C13), telegrams, last_seen; keys_storable says whether the server can store keys.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"gateway_id": gw("wireless M-Bus"),
 			}, []string{"gateway_id"}),

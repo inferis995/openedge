@@ -39,5 +39,7 @@ describe('values typed by hand', () => {
     it('says which line it cannot read', () => {
         expect(parseDayValues('2026-12-23 12\n24/12/2026 13').bad).toBe('24/12/2026 13');
         expect(parseDayValues('2026-12-24 ').bad).toBe('2026-12-24');
+        // One thousand and a half, or one and a half: whoever wrote it knows.
+        expect(parseDayValues('2026-12-24 1,500').bad).toBe('2026-12-24 1,500');
     });
 });

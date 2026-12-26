@@ -1,58 +1,65 @@
 package sequences
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
 
-// The interlocks are enforced where each publisher of a write converts the
-// value, not in one function every write calls: there are several publishers
-// (the tag write, i3X, the recipe load, core-api's sendWrite). This test reads
-// every internal package and core-api: a file that builds a write command with a value must call the check,
-// or a new path to the PLC would write past every permissive.
-
-var writeCommand = regexp.MustCompile(`NewWriteCommand\(([^,()]+(\([^()]*\))?),\s*([^,()]+(\([^()]*\))?),\s*([^,()]+)`)
-
-func TestEveryPublisherChecksTheInterlocks(t *testing.T) {
-	var files []string
-	for _, g := range []string{"../*/*.go", "../../services/core-api/*.go"} {
-		m, _ := filepath.Glob(g)
-		for _, f := range m {
-			if !strings.Contains(f, "/models/") { // where the command is defined
-				files = append(files, f)
+// The interlocks are enforced in one place, handlers.Writer.Send, and that is
+// enough only while it is the one place that commands a device. This test
+// reads the sources: a second publisher of write commands would be a way to
+// the PLC past every permissive.
+//
+//nolint:gocyclo // a walk through the sources
+func TestOnlyTheWriterCommandsDevices(t *testing.T) {
+	commands := func(src []byte) bool {
+		for _, s := range []string{"NewWriteCommand(", "models.WriteCommand{", `"cmd/write/"`, `"cmd/write/%d"`} {
+			if bytes.Contains(src, []byte(s)) {
+				return true
 			}
 		}
+		return false
 	}
-	publishers := 0
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		b, err := os.ReadFile(f) // #nosec G304 -- the repository's own sources
+	found := map[string]bool{}
+	for _, root := range []string{"../../internal", "../../services"} {
+		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				if err == nil && d.IsDir() && d.Name() == "node_modules" {
+					return filepath.SkipDir
+				}
+				return err
+			}
+			b, err := os.ReadFile(path) // #nosec G304 -- the repository's own sources
+			if err == nil && commands(b) {
+				found[strings.TrimPrefix(filepath.ToSlash(path), "../../")] = true
+			}
+			return err
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		src := string(b)
-		withValue := false
-		for _, m := range writeCommand.FindAllStringSubmatch(src, -1) {
-			if strings.TrimSpace(m[5]) != "nil" { // a BACnet release writes no value
-				withValue = true
+	}
+	if !found["internal/handlers/writer.go"] {
+		t.Fatal("handlers.Writer does not send write commands any more: this test looks in the wrong place")
+	}
+	for path := range found {
+		switch path {
+		case "internal/handlers/writer.go", // sends them
+			"internal/models/writecommand.go", // defines them
+			"internal/mqtt/dynsec.go":         // the broker's permissions
+		default:
+			if !strings.HasPrefix(path, "services/driver-") && !strings.HasPrefix(path, "internal/fielddriver/") { // hear them
+				t.Errorf("%s commands a device by itself: writes go through handlers.Writer, "+
+					"which checks the interlocks and waits for the device", path)
 			}
 		}
-		if !withValue {
-			continue
-		}
-		publishers++
-		if !strings.Contains(src, "CheckInterlocks(") {
-			t.Errorf("%s publishes a write without checking the interlocks (handlers.CheckInterlocks)", filepath.Base(f))
-		}
 	}
-	if publishers < 4 {
-		t.Fatalf("found %d publishers of a write, expected at least 4 (tags, recipes, i3x, core-api): "+
-			"this test is no longer looking where the writes are built", publishers)
+	src, err := os.ReadFile("../handlers/writer.go")
+	if err != nil || !strings.Contains(string(src), "CheckInterlocks(") {
+		t.Fatal("handlers.Writer does not check the interlocks")
 	}
 	main, err := os.ReadFile("../../services/core-api/sequences.go")
 	if err != nil || !strings.Contains(string(main), "handlers.InterlockGuard =") {

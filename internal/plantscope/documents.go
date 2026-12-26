@@ -31,6 +31,7 @@ var Documents = map[string]string{
 		FROM cmms_assets x LEFT JOIN assets a ON a.id = x.machine_id WHERE x.id = ANY($1)`,
 	"oee_profiles":    `SELECT id, to_jsonb(x) FROM oee_profiles x WHERE id = ANY($1)`,
 	"oee_alert_rules": `SELECT r.id, to_jsonb(p) FROM oee_alert_rules r JOIN oee_profiles p ON p.id = r.profile_id WHERE r.id = ANY($1)`,
+	"trend_notes":     `SELECT id, jsonb_build_object('tag_id', tag_id) FROM trend_notes WHERE id = ANY($1)`,
 	"custom_kpis":     `SELECT id, to_jsonb(x) FROM custom_kpis x WHERE id = ANY($1)`,
 	"downtime_detectors": `SELECT d.id, jsonb_build_object('run_tag_id', d.run_tag_id, 'state_tag_id', a.state_tag_id, 'area_id', a.area_id)
 		FROM downtime_detectors d JOIN assets a ON a.id = d.asset_id WHERE d.id = ANY($1)`,
@@ -46,7 +47,6 @@ var Documents = map[string]string{
 		FROM batch_equipment_units u JOIN assets a ON a.id = u.asset_id WHERE u.class_id = ANY($1) GROUP BY 1`,
 	"batch_recipes":    `SELECT recipe_id, jsonb_agg(v.procedure) FROM batch_recipe_versions v WHERE v.recipe_id = ANY($1) GROUP BY 1`,
 	"synoptics":        `SELECT id, to_jsonb(x) FROM synoptics x WHERE id = ANY($1)`,
-	"trend_notes":      `SELECT id, jsonb_build_object('tag_id', tag_id) FROM trend_notes WHERE id = ANY($1)`,
 	"energy_meters":    `SELECT id, to_jsonb(x) FROM energy_meters x WHERE id = ANY($1)`,
 	"energy_variables": `SELECT id, to_jsonb(x) FROM energy_variables x WHERE id = ANY($1)`,
 	"forecast_questions": `SELECT q.id, jsonb_build_object('tag_id', q.tag_id, 'meter', to_jsonb(m))

@@ -62,3 +62,27 @@ func TestFetchSendsWhoAsksAndGivesTheAnswer(t *testing.T) {
 		t.Fatalf("the original client's timeout changed: %v", err)
 	}
 }
+
+func TestClientSaysWhoItIsAndForWhom(t *testing.T) {
+	var got http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header
+		w.Header().Set("X-Total-Count", "2431")
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+	cli := New(srv.URL, "tok", 4)
+	if _, total, err := cli.GetPage("/x"); err != nil || total != 2431 {
+		t.Errorf("total %d %v", total, err)
+	}
+	if ua := got.Get("User-Agent"); !strings.HasPrefix(ua, "openedge-cli/") || got.Get(ClientHeader) != "" ||
+		got.Get("X-Organization-ID") != "4" || got.Get("Authorization") != "Bearer tok" {
+		t.Errorf("the CLI sends %v", got)
+	}
+	if err := cli.AsClient("mcp").WithOrg(5).Post("/x", map[string]int{"a": 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ua := got.Get("User-Agent"); !strings.HasPrefix(ua, "openedge-mcp/") || got.Get(ClientHeader) != "mcp" || got.Get("X-Organization-ID") != "5" {
+		t.Errorf("the MCP server sends %v", got)
+	}
+}

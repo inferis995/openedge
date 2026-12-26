@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/version"
 )
 
 // Client is the OpenEdge REST API client.
@@ -19,6 +21,7 @@ type Client struct {
 	baseURL    string
 	token      string
 	orgID      int
+	kind       string // "mcp" for the MCP server, see AsClient
 	httpClient *http.Client
 }
 
@@ -175,31 +178,13 @@ func (c *Client) WithToken(token string, orgID int) *Client {
 // ClientHeader names the kind of client on every request.
 const ClientHeader = "X-OpenEdge-Client"
 
-// clientTransport adds ClientHeader to every request.
-type clientTransport struct {
-	base http.RoundTripper
-	name string
-}
-
-func (t clientTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.Header.Set(ClientHeader, t.name)
-	return t.base.RoundTrip(r)
-}
-
 // AsClient returns a copy of the client that says, on every request, what
 // kind of client it is. The MCP server says "mcp": the core API then never
 // accepts an electronic signature from it, whatever a tool call carries
 // (signatures need a person re-entering their password, docs/modules/COMPLIANCE.md).
 func (c *Client) AsClient(name string) *Client {
 	clone := *c
-	hc := *c.httpClient
-	base := hc.Transport
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	hc.Transport = clientTransport{base: base, name: name}
-	clone.httpClient = &hc
+	clone.kind = name
 	return &clone
 }
 
@@ -221,34 +206,55 @@ func (c *Client) WithTimeout(d time.Duration) *Client {
 	return &clone
 }
 
-// Send makes a request and returns the response, its body still to be read
-// and closed by the caller. A refusal is a StatusError with the whole answer.
-func (c *Client) Send(ctx context.Context, method, path string, body interface{}) (*http.Response, error) {
+// roundTrip sends body as it is, with the client's credentials.
+func (c *Client) roundTrip(ctx context.Context, method, path string, body []byte, contentType string) (*http.Response, error) {
 	var in io.Reader
 	if body != nil {
-		data, err := json.Marshal(body)
-		if err != nil {
-			return nil, fmt.Errorf("marshal request body: %w", err)
-		}
-		in = bytes.NewReader(data)
+		in = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, in)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	if c.orgID > 0 {
 		req.Header.Set("X-Organization-ID", strconv.Itoa(c.orgID))
 	}
+	// The history of a tag's changes records which program made them.
+	kind := "cli"
+	if c.kind != "" {
+		kind = c.kind
+		req.Header.Set(ClientHeader, c.kind)
+	}
+	req.Header.Set("User-Agent", "openedge-"+kind+"/"+version.String())
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("execute request: %w", err)
 	}
+	return resp, nil
+}
+
+// Send makes a request and returns the response, its body still to be read
+// and closed by the caller. A refusal is a StatusError with the whole answer.
+func (c *Client) Send(ctx context.Context, method, path string, body interface{}) (*http.Response, error) {
+	var data []byte
+	contentType := ""
+	if body != nil {
+		var err error
+		if data, err = json.Marshal(body); err != nil {
+			return nil, fmt.Errorf("marshal request body: %w", err)
+		}
+		contentType = "application/json"
+	}
+	resp, err := c.roundTrip(ctx, method, path, data, contentType)
+	if err != nil {
+		return nil, err
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		data, _ = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		_ = resp.Body.Close()
 		return nil, &StatusError{Code: resp.StatusCode, Body: string(data)}
 	}
@@ -419,38 +425,40 @@ func VerifyMFA(baseURL, mfaToken, code string, insecure bool) (LoginResponse, er
 	return r, nil
 }
 
+// RawPut executes a PUT and returns the raw bytes.
+func (c *Client) RawPut(path string, body interface{}) ([]byte, error) {
+	data, _, err := c.Fetch(context.Background(), http.MethodPut, path, body)
+	return data, err
+}
+
 // RawDelete executes a DELETE and returns the raw bytes.
-//
-// Present because the MCP server can now remove things — a tag,
-// a mimic page — and an agent that can create without being able to
-// delete leaves a plant model that only ever grows.
 func (c *Client) RawDelete(path string) ([]byte, error) {
 	data, _, err := c.Fetch(context.Background(), http.MethodDelete, path, nil)
 	return data, err
 }
 
+// GetPage executes a GET of one page of a list and returns it with the number
+// of items on all the pages (X-Total-Count; -1 when the answer does not say).
+func (c *Client) GetPage(path string) ([]byte, int, error) {
+	data, header, err := c.Fetch(context.Background(), http.MethodGet, path, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := strconv.Atoi(header.Get("X-Total-Count"))
+	if err != nil {
+		total = -1
+	}
+	return data, total, nil
+}
+
 // Do sends body as is, with the given content type, and returns the response
-// bytes. It is what a request the typed helpers cannot express goes through:
-// a multipart upload, or a call typed by hand on the command line.
+// bytes, also those of a refusal. It is what a request the typed helpers cannot
+// express goes through: a multipart upload, or a call typed by hand on the
+// command line.
 func (c *Client) Do(method, path string, body []byte, contentType string) ([]byte, error) {
-	var reqBody io.Reader
-	if body != nil {
-		reqBody = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(context.Background(), method, c.baseURL+path, reqBody)
+	resp, err := c.roundTrip(context.Background(), method, path, body, contentType)
 	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	if c.orgID > 0 {
-		req.Header.Set("X-Organization-ID", strconv.Itoa(c.orgID))
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("execute request: %w", err)
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)

@@ -20,6 +20,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
@@ -269,12 +270,8 @@ func (m *machineEvents) lastValue(tagID int) (interface{}, int, int64) {
 	if m.redis == nil {
 		return nil, 2, 0
 	}
-	raw, err := m.redis.Get(fmt.Sprintf("realtime:%d", tagID))
-	if err != nil || raw == "" {
-		return nil, 2, 0
-	}
-	var p models.TagPayload
-	if json.Unmarshal([]byte(raw), &p) != nil {
+	p, ok := livevalue.One(m.redis, tagID)
+	if !ok {
 		return nil, 2, 0
 	}
 	return p.Value, p.Quality, p.Timestamp

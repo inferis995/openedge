@@ -80,9 +80,9 @@ func TestTheInventoryExportIsScopedAndCarriesNoPasswords(t *testing.T) {
 
 	const canary = "SuperSegreta123!"
 	victimGateway := seedInventoryGatewayWithConfig(t, db, victim.ID, "victim-plc-"+suffix,
-		`{"broker_host":"broker.example.com","broker_password":"`+canary+`","password":"`+canary+`"}`)
+		`{"host":"broker.example.com","username":"u","password":"`+canary+`"}`)
 	seedInventoryGatewayWithConfig(t, db, attackerOrg.ID, "own-plc-"+suffix,
-		`{"broker_host":"own.example.com","broker_password":"`+canary+`"}`)
+		`{"host":"own.example.com","username":"u","password":"`+canary+`"}`)
 	t.Logf("victim gateway %d", victimGateway)
 
 	attacker := createOrgAdmin(t, admin, attackerOrg.ID,
@@ -114,7 +114,7 @@ func TestTheInventoryExportIsScopedAndCarriesNoPasswords(t *testing.T) {
 // container for a PLC that does not exist.
 func seedInventoryGateway(t *testing.T, db *sql.DB, orgID int, name string) int {
 	t.Helper()
-	return seedInventoryGatewayWithConfig(t, db, orgID, name, `{"ip":"10.9.9.9","port":502,"slave_id":3}`)
+	return seedInventoryGatewayWithConfig(t, db, orgID, name, `{"host":"10.9.9.9","port":502,"slave_id":3}`)
 }
 
 func seedInventoryGatewayWithConfig(t *testing.T, db *sql.DB, orgID int, name, config string) int {

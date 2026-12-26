@@ -16,17 +16,17 @@ dopo i controlli di core-api.
 |-|------|-------------|----------------|-----------------|------|
 | Tipo di driver | `SNMP` | `ETHERNET_IP` | `WMBUS` | `IEC_104` | `DNP3` |
 | Immagine | `driver-snmp` | `driver-enip` | `driver-wmbus` | `driver-iec104` | `driver-dnp3` |
-| Codice tag | `1.3.6.1.2.1.33.1.2.5.0*0.1` | `Program:Main.Recipe.Steps[3].Temp`, `@1/1/7` | `12345678/0` | `1/1001:sp`, `1/1002:dp>5002` | `30/5`, `10/0:pulse`, `1/0>12/0` |
+| Codice tag | `1.3.6.1.2.1.33.1.2.5.0*0.1` | `Program:Main.Recipe.Steps[3].Temp`, `@1/1/7` | `12345678/0C13` | `1/1001:sp`, `1/1002:dp>5002` | `30/5`, `10/0:pulse`, `1/0>12/0` |
 | Rilevamento e import | walk (preimpostazioni, OID) | upload dell'elenco tag | contatori ricevuti | interrogazione generale | integrity poll |
-| Scritture | SET, `writes_enabled` | Write Tag, `writes_enabled` | nessuna (contatori) | C_SC, C_DC, C_SE con select-before-operate, `writes_enabled` | CROB, uscita analogica, select-before-operate o diretta, `writes_enabled` |
-| Eventi | trap e inform → allarmi | — | — | spontanei, CP56Time2a conservato | unsolicited e interrogati, con il loro orario conservato |
-| Libreria | [gosnmp](https://github.com/gosnmp/gosnmp) v1.47 (BSD-2) | [gologix](https://github.com/danomagnum/gologix) v0.44 (MIT) per la sessione, il Forward Open e l'elenco tag; i servizi codificati in `internal/enip` | `internal/wmbus` (framing, livelli link e trasporto, AES), `internal/mbus` (record) | `internal/iec104` | `internal/dnp3` |
-| Verificato con | pysnmp (`test/acceptance/snmpsim.py`) | il simulatore Logix di cpppo | `test/acceptance/wmbussim.py` (pycryptodome) su uno pseudo-terminale | c104 (lib60870-C), `iec104sim.py` | dnp3py, `dnp3sim.py` |
+| Scritture | SET, `writes_enabled` | Write Tag, bit, attributi, `writes_enabled` | nessuna (contatori) | comandi singoli, doppi, di passo, valori di riferimento, con selezione, `writes_enabled` | CROB, uscita analogica, select-before-operate o diretta, `writes_enabled` |
+| Eventi | trap e inform → allarmi | — | — | spontanei, con il loro orario | non sollecitati e chiesti, con il loro orario |
+| Libreria | [gosnmp](https://github.com/gosnmp/gosnmp) v1.47 (BSD-2) | `internal/enip` | `internal/wmbus` (framing, livelli link e trasporto, AES), `internal/mbus` (record) | `internal/iec104` | `internal/dnp3` |
+| Verificato con | pysnmp (`test/acceptance/snmpsim.py`) | il simulatore Logix di cpppo, il server di gologix | `test/acceptance/wmbussim.py` (pycryptodome) su uno pseudo-terminale | c104 (lib60870-C), `iec104sim.py` | dnp3py, `dnp3sim.py` |
 
 I pacchetti dei protocolli hanno test contro quelle implementazioni
-indipendenti (`internal/snmp/sim_test.go`, `internal/enip/sim_test.go`,
-`internal/wmbus/sim_test.go`, `internal/iec104/sim_test.go`,
-`internal/dnp3/sim_test.go`, eseguiti quando `OPENEDGE_BACNET_PYTHON` indica
+indipendenti (`internal/snmp/agent_test.go`, `internal/enip/independent_test.go`,
+`services/driver-wmbus/main_test.go`, `services/driver-iec104/main_test.go`,
+`services/driver-dnp3/main_test.go`, eseguiti quando `OPENEDGE_BACNET_PYTHON` indica
 il venv dei test di accettazione), e `test/acceptance/run.sh` esegue i
 driver end to end.
 
@@ -39,370 +39,648 @@ che la vista dei siti remoti del pacchetto Utility mostra
 
 ## SNMP
 
-UPS, PDU, switch, i contatori dei quadri elettrici. **Un gateway è un
-agente.**
+UPS, PDU, switch, schede di rete di quadri e gruppi di continuità, con SNMP
+versione 1, 2c e 3 su UDP. Un gateway è un agente.
+
+### Prima, sul dispositivo
+
+1. Attivare SNMP e scegliere la versione. La 3 con autenticazione e cifratura
+   è da preferire dove c'è; altrimenti la 2c. La 1 non ha i contatori a 64
+   bit.
+2. Creare un utente (o una community) che legge. Se si comanda, uno che può
+   anche scrivere. Molte schede accettano solo gli indirizzi in un elenco:
+   mettere quello di OpenEdge.
+3. Per gli allarmi, indicare OpenEdge come destinazione delle trap, sulla porta
+   di `trap_port`. Se il dispositivo sa usare solo la 162, reindirizzarla sulla
+   macchina.
+
+### Connessione
 
 ```json
 {"host": "192.168.1.40", "version": "3", "username": "ops",
  "auth_protocol": "SHA256", "auth_passphrase": "…", "priv_protocol": "AES", "priv_passphrase": "…",
- "trap_port": 1162, "writes_enabled": false}
+ "trap_port": 1162}
 ```
 
 | Campo | Predefinito | |
 |---|---|---|
 | `host`, `port` | —, 161 | l'agente |
 | `version` | `2c` | `1`, `2c`, `3` |
-| `community`, `write_community` | `public`, quella di lettura | v1/v2c |
-| `username`, `security_level` | —, dalle passphrase fornite | USM v3: `noAuthNoPriv`, `authNoPriv`, `authPriv` |
-| `auth_protocol`, `auth_passphrase` | `SHA` | `MD5`, `SHA`, `SHA224`, `SHA256`, `SHA384`, `SHA512` (almeno 8 caratteri) |
-| `priv_protocol`, `priv_passphrase` | `AES` | `DES`, `AES`, `AES192`, `AES256`, `AES192C`, `AES256C` |
-| `context_name` | | v3 |
-| `timeout_ms`, `retries` | 2000, 1 | per richiesta |
-| `max_oids`, `max_repetitions` | 30, 20 | OID in un GET, ripetizioni di un GETBULK |
-| `writes_enabled` | false | SET |
-| `trap_port` | 0 (spento) | 1024–65535: riceve trap e inform (il driver gira come utente, non root) |
-| `trap_community`, `trap_sources` | la community di lettura, `host` | ciò che una trap deve portare, da dove può provenire (indirizzi, CIDR, `*`) |
-| `trap_alarms`, `standard_traps` | —, true | regole, sotto |
+| `community`, `write_community` | `public`, quella di lettura | versioni 1 e 2c |
+| `username`, `context_name` | — | versione 3 |
+| `security_level` | dalle passphrase scritte | `noAuthNoPriv`, `authNoPriv`, `authPriv` |
+| `auth_protocol`, `auth_passphrase` | `SHA`, — | `MD5`, `SHA`, `SHA224`, `SHA256`, `SHA384`, `SHA512`; almeno 8 caratteri |
+| `priv_protocol`, `priv_passphrase` | `AES`, — | `DES`, `AES`, `AES192`, `AES256`, e `AES192C`, `AES256C` per i dispositivi Cisco; almeno 8 caratteri |
+| `timeout_ms`, `retries` | 2000, 1 | quanto si aspetta una risposta, e quante volte si chiede di nuovo |
+| `max_oids`, `max_repetitions` | 30, 20 | oggetti in una richiesta, e righe per volta in un walk. Se sono troppi per l'agente il driver scende da solo |
+| `writes_enabled` | `false` | permette le scritture |
+| `trap_port` | 0 (non si ricevono) | da 1024 in su |
+| `trap_community` | quella di lettura | con la versione 3, senza questa si accettano solo le trap dell'utente |
+| `trap_sources` | `host` | da dove si accettano le trap: indirizzi, reti (`10.1.0.0/16`), nomi, `*` |
+| `trap_alarms`, `standard_traps` | —, `true` | le regole, sotto |
 
-**Lettura.** A ogni scansione il driver esegue un GET dell'OID di ogni tag,
-`max_oids` per richiesta. Un agente v1 fa fallire un'intera richiesta per un
-solo oggetto che non ha (`noSuchName`): quella richiesta viene ripetuta OID
-per OID, così un tag sbagliato non fa cadere gli altri. I numeri
-(`INTEGER`, `Counter32/64`, `Gauge32`, `TimeTicks`, float opachi, e testo che
-è un numero: molte PDU restituiscono `"230.4"`) sono moltiplicati per il
-fattore del codice; un tag `BOOL` è vero per 1 (TruthValue, `ifOperStatus`
-up) e falso altrimenti; un tag `STRING` prende il testo (il binario come
-`00:1B:2C`). Un timeout mette il gateway in errore e i suoi tag in qualità
-cattiva; la scansione successiva si riconnette (un engine v3 viene
-rilevato di nuovo).
+### Indirizzi
 
-**Codice tag.** L'OID dell'istanza, poi facoltativamente `*factor` (l'unità
-della MIB: `upsBatteryVoltage` è in 0,1 V DC, `…*0.1`) e `:type` per il tipo
-inviato da un SET (`int`, `uint` = Gauge32, `string`, `bool01`; per
-impostazione predefinita INTEGER per i numeri, TruthValue 1/2 per BOOL,
-OCTET STRING per il testo). `trap:<rule>[/<instance>]` è lo stato di un
-allarme da trap, mantenuto dal driver.
+| Indirizzo | |
+|---|---|
+| `1.3.6.1.2.1.33.1.2.3.0` | un oggetto: l'OID con l'istanza, `.0` per quelli che non sono in una tabella |
+| `1.3.6.1.2.1.2.2.1.10.3` | la riga 3 di una tabella (traffico in ingresso della porta 3) |
+| `1.3.6.1.2.1.33.1.2.5.0*0.1` | il valore moltiplicato: l'UPS dà la tensione in decimi di volt |
+| `1.3.6.1.4.1.318.1.1.0:uint` | il tipo con cui si scrive: `int`, `uint` (Gauge32), `string`, `bool01` |
+| `trap:linkDown/3` | l'allarme di una trap, un `BOOL`: lo crea il driver |
 
-**Walk.** `POST /api/gateways/{id}/snmp/discover {"presets": [...], "roots": [...]}`:
-GETBULK (GETNEXT su v1) dei sottoalberi delle preimpostazioni — `system`
-(SNMPv2-MIB), `interfaces` (ifTable di IF-MIB), `ups` (UPS-MIB, RFC 1628),
-`entity_sensor` (ENTITY-SENSOR-MIB con entPhysicalName) — e di qualsiasi OID
-(una MIB proprietaria), al massimo 5000 oggetti. Non vengono caricati file
-MIB: gli oggetti di quelle MIB sono noti per nome, unità e fattore; i
-contatori di un'interfaccia prendono il nome dal suo `ifDescr`, un sensore
-dal suo `entPhysicalName` con il fattore dei propri `entPhySensorScale` ed
-`entPhySensorPrecision` e l'unità del suo `entPhySensorType`.
-`GET …/snmp/objects` li elenca con il tag che ciascuno crea;
-`POST …/snmp/import {"presets": ["ups"], "points": [{"oid", "name", "data_type", "factor", "unit"}]}`
-crea i tag (una preimpostazione: i suoi oggetti utili — i valori di
-batteria, ingresso e uscita, gli allarmi presenti; lo stato e il traffico di
-un'interfaccia; i sensori).
+Senza il tipo si scrive nel tipo che l'oggetto ha. Un `BOOL` è vero per 1 e
+falso per gli altri valori, come vogliono TruthValue e lo stato delle porte, e
+si scrive 1 e 2; con `:bool01` si scrive 1 e 0.
 
-**Trap e inform.** Con `trap_port` il driver ascolta su quella porta UDP e
-gira sulla rete dell'host (driver-manager), poiché i dispositivi inviano le
-loro trap all'indirizzo del box; puntarle su di esso (o reindirizzare la 162
-sulla porta). Trap versione 1 e 2c con la community delle trap, trap e
-inform v3 con l'utente del gateway; agli inform viene risposto. Ogni trap
-viene conservata in `snmp_traps` (le ultime 1000 per gateway), elencate da
-`GET …/snmp/traps`. Le regole ne fanno allarmi:
+### Letture
 
-| Regola | Sollevato da | Rientrato da | Istanza |
+Gli oggetti si leggono insieme, `max_oids` per richiesta. I contatori
+conservano tutte le cifre: per `Counter64` il tag è `ULINT`, per `Counter32` e
+`Gauge32` è `UDINT`. Un testo che è un numero (`"230.4"`, come fanno molte PDU)
+si legge anche con un tag numerico; un testo di byte con una `STRING` diventa
+`00:1B:2C`.
+
+- **Un oggetto che l'agente non ha** è `config_error`, uno che non riesce a
+  dare `device_error`; gli altri della stessa richiesta si leggono lo stesso.
+  Nella versione 1 un oggetto sbagliato fa rifiutare l'intera richiesta: il
+  driver lo trova una volta, lo mette da parte e lo richiede ogni minuto.
+- **I sensori di ENTITY-SENSOR-MIB** che l'agente dichiara guasti o fuori scala
+  sono `sensor_failure`.
+- **Un utente o una passphrase sbagliati** si leggono nella diagnostica con il
+  loro nome, se la versione 3 lo dice. Nelle versioni 1 e 2c un agente che non
+  accetta la community tace, e non si distingue da uno spento.
+- **Un agente riavviato o sostituito** si ritrova da solo.
+
+### Scritture
+
+Dopo la scrittura l'oggetto si rilegge. Un valore che l'oggetto non può
+contenere (fuori campo, con la virgola in un intero) si rifiuta prima di
+mandarlo, e il rifiuto dell'agente torna a chi ha scritto: sola lettura, valore
+non ammesso, nessun permesso.
+
+### Walk e importazione
+
+Il pulsante Oggetti del gateway fa percorrere l'agente e mostra quello che ha:
+i gruppi `system`, `interfaces` (IF-MIB), `ups` (UPS-MIB, RFC 1628) ed
+`entity_sensor` (ENTITY-SENSOR-MIB), o qualsiasi OID, fino a 5000 oggetti. Da
+lì si creano i tag. Gli oggetti di quei gruppi hanno già nome, unità, fattore e
+i nomi dei loro stati; quelli di una porta prendono il nome della porta, i
+sensori il loro nome, la loro scala e la loro unità. Non si caricano file MIB:
+di un oggetto del costruttore vanno scritti nome, unità e fattore.
+
+### Trap
+
+Il driver riceve trap e inform delle versioni 1, 2c e 3 e ne conserva le ultime
+1000. Un inform si conferma solo se è stato preso in carico. Le regole ne fanno
+allarmi:
+
+| Regola | Attivato da | Rientrato con | Uno per ogni |
 |---|---|---|---|
-| `linkDown` | linkDown | linkUp | il varbind `ifIndex` |
-| `upsAlarm` | upsTrapAlarmEntryAdded | upsTrapAlarmEntryRemoved | l'allarme noto (`upsAlarmLowBattery`…), con la sua gravità |
-| `upsOnBattery`, `coldStart`, `warmStart`, `authenticationFailure` | la trap | — (un evento) | |
+| `linkDown` | linkDown | linkUp | porta |
+| `upsAlarm` | upsTrapAlarmEntryAdded | upsTrapAlarmEntryRemoved | allarme dell'UPS (`upsAlarmLowBattery`…), con la sua gravità |
+| `upsOnBattery`, `coldStart`, `warmStart`, `authenticationFailure` | la trap | subito | — |
 
-Un gateway aggiunge le proprie in `trap_alarms`:
-`[{"name": "door", "raise": "1.3.6.1.4.1.x.0.1", "clear": "1.3.6.1.4.1.x.0.2", "instance_oid": "…", "instance_from": "value|index", "severity": "critical", "message": "Porta aperta"}]`
-(vengono prima di quelle standard; `standard_traps: false` le esclude). Una
-trap v1 di una notifica SMIv2 (`enterprise.0.specific`, RFC 3584)
-corrisponde all'OID della notifica. L'allarme vive su un tag BOOL
-`trap:<rule>/<instance>`, creato la prima volta: un allarme di OpenEdge
-(`alarm_events`, tipo `SNMP_TRAP`, notificato, riconosciuto come qualsiasi
-altro, pubblicato come `_events/alarm` della macchina nel namespace), e il
-valore del tag è vero finché l'allarme è sollevato. Seguono il workflow degli
-allarmi ([ALARMS.md](../modules/ALARMS.md)) come qualsiasi altro: una
-priorità dalla gravità (critical 1, warning 3, info 4), gli stati ISA-18.2 —
-una trap di rientro lascia un allarme non riconosciuto in RTNUN finché un
-operatore non lo riconosce —, il registro delle transizioni di
-`GET /api/alarms/{id}`, accantonamento, escalation. Un evento viene
-sollevato e fatto rientrare subito e non richiede riconoscimento
-(`ack_required` false): è nello storico, non in console. Le regole di
-allarme sui tag dei driver passano per `alarms.Manager`.
+Altre si aggiungono in `trap_alarms`, e vengono prima di queste;
+`"standard_traps": false` toglie queste.
 
-**Scritture.** Spente salvo `writes_enabled`; core-api risponde 409 prima, il
-driver verifica di nuovo. SET con la community di scrittura o l'utente v3,
-poi un GET lo rilegge; registrato nell'audit dal driver come `snmp.set`.
+```json
+{"name": "porta", "raise": "1.3.6.1.4.1.99999.0.1", "clear": "1.3.6.1.4.1.99999.0.2",
+ "instance_oid": "1.3.6.1.4.1.99999.1.1", "instance_from": "value", "severity": "critical", "message": "Porta del quadro aperta"}
+```
 
-**Sicurezza.** Le community e le passphrase v3 fanno parte della
-`connection_config` del gateway, come le credenziali degli altri driver.
+`instance_oid` è la variabile della trap che dice quale porta o quale allarme:
+con `instance_from` `value` conta il suo valore, con `index` la fine del suo
+OID. Senza `clear` la trap è un evento: resta nello storico e non chiede
+riconoscimento. La gravità è `info`, `warning` o `critical`.
+
+L'allarme ha un tag suo, `trap:porta/7`, creato la prima volta che si attiva e
+vero finché è attivo; per il resto è un allarme come gli altri
+([ALARMS.md](../modules/ALARMS.md)). Un rientro di cui non si è mai vista
+l'attivazione non crea nulla.
+
+### Limiti
+
+- Le trap sono UDP e senza conferma: una trap persa non torna. Per uno stato
+  che conta conviene leggere anche l'oggetto, o usare gli inform.
+- Un allarme attivato mentre il driver è fermo non si vede; il suo stato si
+  corregge alla trap dopo.
+- Un contatore a 32 bit di una porta veloce fa il giro in meno di un minuto:
+  usare quelli a 64 (`ifHCInOctets`, nel gruppo `interfaces`).
+- Solo UDP su IPv4 e IPv6: non c'è SNMP su TCP né su TLS.
+
+### Verificato con
+
+pysnmp 7.1, implementazione indipendente, nelle tre versioni: letture, walk,
+scritture (versioni 2c e 3), trap e inform, riavvii dell'agente, utenti e
+passphrase sbagliati. Le scritture in versione 1, `tooBig`, `noSuchName` e i
+walk interrotti sono provati con un agente scritto per i test. Nessun
+dispositivo vero è ancora stato provato, né DES, AES192 e AES256.
 
 ## EtherNet/IP (CIP)
 
-Rockwell ControlLogix e CompactLogix per nome del tag; qualsiasi
-dispositivo EtherNet/IP per attributo CIP.
+I controllori Rockwell ControlLogix, CompactLogix e Micro800, letti con il nome
+dei loro tag, e qualsiasi dispositivo EtherNet/IP per attributo CIP, sulla
+porta TCP 44818. Un gateway è un controllore.
+
+### Prima, sul controllore
+
+In Studio 5000 ogni tag ha la proprietà «External Access»: `Read/Write` per
+scriverlo, `Read Only` per leggerlo soltanto, `None` lo nasconde. In
+Connected Components Workbench (Micro800) si vedono solo le variabili globali.
+Non serve altro: né una configurazione dell'I/O né un messaggio nel programma.
+
+### Connessione
 
 ```json
-{"host": "192.168.1.50", "path": "1,0", "writes_enabled": false}
+{"host": "192.168.1.50", "path": "1,0"}
 ```
 
 | Campo | Predefinito | |
 |---|---|---|
-| `host`, `port` | —, 44818 | |
-| `path` | `1,0` | il percorso verso la CPU (backplane, slot); `slot: 3` è `1,3`; `""` per un dispositivo non in un rack (la porta integrata di un 5380, Micro800, un azionamento) |
-| `timeout_ms` | 3000 | |
-| `writes_enabled` | false | |
+| `host`, `port` | —, 44818 | il controllore, o il modulo Ethernet del suo rack |
+| `path` | `1,0` | la strada fino alla CPU, a coppie porta,indirizzo: `1` è il bus del rack, poi lo slot della CPU. Vuoto (`""`) per Micro800, azionamenti e ogni dispositivo che non sta in un rack. `1,2,2,192.168.2.9` prosegue dalla rete di un secondo modulo |
+| `slot` | — | `3` è come `path` `1,3` |
+| `timeout_ms` | 3000 | quanto si aspetta una risposta |
+| `writes_enabled` | `false` | permette le scritture |
 
-**Connessione.** Una connessione CIP (Large Forward Open, Forward Open
-standard quando rifiutato), messaggistica esplicita connessa; chiusa
-(Forward Close) all'arresto, riaperta dopo un errore.
+### Indirizzi
 
-**Codice tag.** Un percorso simbolico Logix — `Motor_Speed`,
-`Program:Main.Counter`, `Recipe.Steps[3].Temperature` (un membro di UDT, un
-elemento di array), `Matrix[1,2]`, `Status.5` (il bit 5 di un intero: un
-BOOL) — e facoltativamente `:TYPE` quando il tipo di dato del tag non lo
-indica (`SINT`, `USINT`, `UINT`, `UDINT`, `LINT`, `ULINT`, `LREAL`,
-`DWORD`…, `STRING`, `SHORT_STRING`). `@class/instance/attribute[:TYPE]`
-(decimale o esadecimale `0x`) è un attributo generico, letto con
-Get_Attribute_Single, scritto con Set_Attribute_Single:
-`@1/1/7:SHORT_STRING` è il nome del prodotto di qualsiasi dispositivo.
+| Indirizzo | |
+|---|---|
+| `Velocita` | un tag del controllore |
+| `Program:Main.Contatore` | un tag di un programma |
+| `Pompa.Marcia`, `Ricetta.Passi[3].Temp` | un membro di una struttura, un elemento di un array |
+| `Matrice[1,2]` | fino a tre dimensioni |
+| `Stato.5` | il bit 5 di un intero, per un `BOOL` |
+| `Allarmi[40]` | un elemento di un array di `BOOL` |
+| `Local:1:I.Data` | i dati di un modulo di I/O |
+| `@1/1/7:SHORT_STRING` | un attributo CIP di qualsiasi dispositivo: classe, istanza, attributo, decimali o `0x`, e il suo tipo |
 
-**Lettura.** A ogni scansione legge tutti i tag: richieste Read Tag
-raggruppate in Multiple Service Packet quante la connessione ne porta
-(richieste e risposte entrambe entro la sua dimensione); a un dispositivo
-senza Multiple Service Packet si chiede un tag alla volta. Ogni tipo atomico
-viene decodificato (`BOOL`, `SINT`…`ULINT`, `REAL`, `LREAL`,
-`BYTE`…`LWORD`), e il testo: la struttura `STRING` di Logix, `STRING` e
-`SHORT_STRING` CIP. Un'intera struttura non viene letta: i suoi membri sono
-tag. Un tag che il controllore non ha è di qualità cattiva, gli altri
-vengono letti.
+Maiuscole e minuscole non contano. Il tipo in fondo (`:DINT`, `:REAL`,
+`:STRING`…) serve per gli attributi; di un tag il controllore lo dice da sé, e
+se è scritto e non è quello il tag è `config_error`.
 
-**Scritture.** Spente salvo `writes_enabled`. Write Tag con il tipo con cui
-ha risposto il controllore (letto prima una volta); un bit tramite
-Read-Modify-Write (gli altri bit intatti, qualunque cosa faccia il programma
-nel frattempo); un attributo tramite Set_Attribute_Single; il valore
-riletto; registrato nell'audit come `enip.write`. I valori fuori campo (300
-per un SINT) sono rifiutati dal driver.
+### Letture
 
-**Elenco tag.** `POST /api/gateways/{id}/enip/discover` legge l'oggetto
-identity (nome del prodotto, produttore, revisione, numero di serie) e, da un
-Logix, l'oggetto Symbol del controllore e di ogni programma, con il template
-di ogni struttura (membri, loro tipi, strutture annidate, array).
-`GET …/enip/tags` li elenca con le loro *foglie* — i percorsi che leggono un
-valore (`Motor.Speed`, `Levels[0]`) — e
-`POST …/enip/import {"tags": ["Motor"], "points": [{"code", "name", "data_type"}]}`
-crea i tag: un tag del controllore (una struttura: ogni membro atomico; un
-array: il suo primo elemento), o qualsiasi codice. Un dispositivo che non è
-un Logix non ha un elenco tag: la sua identità viene comunque registrata.
+I tag si leggono con una sola connessione, la più grande che il controllore
+accetta (circa 4000 byte, altrimenti 500; se non ne dà nessuna si legge senza),
+tanti per messaggio quanti ce ne stanno. I bit della stessa parola si leggono
+una volta. Una stringa più lunga di un messaggio si legge a pezzi.
+
+Si leggono `BOOL`, gli interi da 8 a 64 bit con e senza segno, `REAL`, `LREAL`,
+le parole di bit e i testi: `STRING` e i tipi definiti allo stesso modo, di
+qualunque lunghezza. Il valore passa al tipo del tag; un `DINT` che non sta in un
+tag `INT` non viene troncato ma è `config_error`, come una struttura intera e un
+nome che non esiste. Gli altri tag si leggono lo stesso.
+
+Quando il programma viene caricato di nuovo o modificato in linea il driver
+dimentica quello che sapeva dei tag, si ricollega se serve e continua: non va
+riavviato.
+
+### Scritture
+
+Si scrive nel tipo che il tag ha nel controllore, e quello che non ci sta (300
+in un `SINT`, 12,7 in un `DINT`, 90 caratteri in una `STRING` da 82) si rifiuta.
+Un bit si cambia dentro il controllore, senza toccare gli altri. Dopo la
+scrittura il valore si rilegge: se il programma lo riscrive a ogni ciclo la
+scrittura risulta non riuscita, con il valore che c'è.
+
+### Elenco dei tag e importazione
+
+Il pulsante Tag del gateway legge dal controllore l'elenco dei tag, suoi e dei
+programmi, con i membri delle strutture; da lì si creano i tag, con il tipo che
+hanno. Di una struttura si importano tutti i valori, di un array il primo
+elemento: gli altri si aggiungono scrivendo l'indirizzo. Un dispositivo che non
+è un Logix non ha elenco: se ne legge solo l'identità.
+
+### Limiti
+
+- Solo messaggi espliciti: il driver chiede, il controllore risponde. Non è uno
+  scanner di I/O (connessioni implicite, classe 1).
+- PLC-5, SLC 500 e MicroLogix hanno un altro protocollo (PCCC) e non si leggono.
+- Non c'è CIP Security (TLS).
+- Il controllore ha un numero limitato di connessioni: il driver ne usa una.
+
+### Verificato con
+
+cpppo 5.8, implementazione indipendente di un controllore, per letture,
+scritture e cadute, e il server di gologix. L'elenco dei tag, gli array di
+`BOOL`, le stringhe lunghe e il cambio di programma sono provati con
+`internal/enip/enipsim`, un controllore simulato scritto per i test secondo i
+manuali Rockwell (1756-PM020). Nessun controllore vero è ancora stato provato:
+prima dell'uso in impianto conviene leggere e scrivere un tag di prova.
 
 ## Wireless M-Bus (EN 13757-4, OMS)
 
-Contatori di acqua, calore, gas ed elettricità e ripartitori di calore che
-trasmettono via radio, ricevuti da una chiavetta USB sul box.
+Contatori di acqua, calore, gas ed elettricità, ripartitori e sensori che
+trasmettono via radio a 868 MHz, ricevuti da una chiavetta. Un gateway è una
+chiavetta, con tutti i contatori che sente. Il driver ascolta soltanto: ogni
+contatore trasmette quando vuole lui, da ogni pochi secondi a qualche volta al
+giorno.
+
+### Prima
+
+1. **La chiavetta** è una IMST iM871A-USB (o un'altra IMST che parla lo stesso
+   protocollo HCI), nella macchina di OpenEdge o dietro un server seriale in
+   rete.
+2. **Il modo radio** è quello dei contatori: `T1` nella maggior parte dei casi,
+   `C1` per molti contatori recenti, `S1` per i più vecchi. Una chiavetta ne
+   sente uno solo; per due modi servono due gateway.
+3. **La chiave** di ogni contatore cifrato, 32 cifre esadecimali: la dà il
+   costruttore o chi ha venduto il contatore. Senza, si vede il contatore e non
+   i suoi valori.
+4. **La trasmissione accesa.** Alcuni contatori escono di fabbrica spenti e
+   cominciano dopo i primi litri, o con il programma del costruttore.
+
+### Connessione
 
 ```json
-{"device": "/dev/ttyUSB0", "mode": "T1"}
+{"device": "/dev/ttyUSB0", "mode": "T1", "stale_after_s": 900}
 ```
 
 | Campo | Predefinito | |
 |---|---|---|
-| `transport` | `serial` | oppure `tcp` (una chiavetta dietro un server seriale-TCP: `host`, `port`) |
-| `device` | — | la porta della chiavetta; driver-manager la mappa nel container (con il gruppo dialout), come per M-Bus |
-| `stick` | `im871a` | IMST iM871A HCI (iM871A, iM170A, iU891A in modalità wM-Bus) |
-| `mode` | `T1` | `T1`, `C1` (formato di trama B), `S1` |
-| `baud` | 57600 | |
-| `stale_s` | 900 | un contatore silenzioso per questo tempo ha i suoi tag marcati di qualità cattiva |
-| `max_meters` | 500 | contatori ricordati (un quartiere è pieno di contatori che nessuno vuole); quelli con una chiave o con tag lo sono sempre |
+| `transport` | `serial` | `serial`, o `tcp` per una chiavetta dietro un server seriale |
+| `device` | — | la porta: `/dev/ttyUSB0`, meglio `/dev/serial/by-id/…`, che non cambia con l'ordine delle prese |
+| `host`, `port` | — | il server seriale, per `tcp` |
+| `baud` | 57600 | la velocità della chiavetta |
+| `stick` | `im871a` | per ora l'unica |
+| `mode` | `T1` | `T1`, `C1`, `S1` |
+| `max_meters` | 500 | i contatori che si ricordano (1–10000): la radio sente anche quelli dei vicini. Quelli con dei tag o una chiave si ricordano sempre |
+| `time_zone` | `UTC` | il fuso orario degli orologi dei contatori, come `Europe/Rome` |
 
-**Ricezione.** Il driver apre la porta, imposta la modalità radio della
-chiavetta con l'RSSI dopo ogni telegramma (DEVMGMT SET_CONFIG, non salvato
-nella chiavetta) e accetta ogni WMBUSMSG_IND: il livello link (produttore,
-le otto cifre del contatore, versione, tipo di dispositivo), il livello
-link esteso (CI 0x8C, e 0x8D con AES-128-CTR, il CRC del payload che
-verifica la chiave), il livello di trasporto (intestazione corta 0x7A,
-intestazione lunga 0x72 — il contatore di un convertitore radio —, nessuna
-0x78) e la sua modalità di sicurezza: 0, o 5 (AES-128-CBC, IV
-dall'indirizzo e dall'access number, il controllo `2F 2F`). Il livello
-applicativo è decodificato da `internal/mbus`: gli stessi record, unità e
-nomi dell'M-Bus cablato. Le trame compatte (CI 0x79) e la modalità di
-sicurezza 7 non sono ancora decodificate (il contatore mostra l'errore). Il
-framing di un'altra chiavetta è un `wmbus.Stick` (richieste di
-configurazione e un decoder) da aggiungere a `internal/wmbus/stick.go`.
+**`stale_after_s` va messo sempre**: è l'unico modo di accorgersi di un
+contatore che ha smesso di trasmettere. Quindici minuti (900) vanno bene per
+chi trasmette almeno ogni pochi minuti; per chi lo fa qualche volta al giorno
+serve un giorno. Si può mettere anche sul singolo tag. `backup` e `simulation`
+valgono come per ogni driver ([README.md](README.md)).
 
-**Contatori.** Ogni contatore ricevuto è in `wmbus_meters` — identità,
-modalità radio, RSSI, sicurezza, se i suoi telegrammi si decifrano (o perché
-no), i record dell'ultimo telegramma, telegrammi ricevuti, primo e ultimo
-avvistamento — scritto quando qualcosa cambia e altrimenti al massimo ogni
-30 s. `GET /api/gateways/{id}/wmbus/meters`,
-`POST …/wmbus/import {"meters": ["12345678"], "points": [{"meter", "record", "name"}]}`
-(un contatore: i suoi valori correnti, come per M-Bus).
+### Indirizzi
 
-**Chiavi.** `PUT …/wmbus/meters/{id}/key {"key": "32 hex digits"}`
-(separatori ammessi). Salvate in `wmbus_keys` cifrate con `ENCRYPTION_KEY`
-(AES-GCM, `internal/crypto`), mai mostrate di nuovo; **409 quando il server
-non ha `ENCRYPTION_KEY`**: una chiave non viene mai salvata in chiaro. Il
-driver le decifra con la stessa chiave (gliela passa driver-manager) dal suo
-ricaricamento successivo. `DELETE` ne dimentica una. Solo amministratori.
+`contatore/dato`: le otto cifre del contatore, e un suo dato.
 
-**Codice tag.** `12345678/0`: il contatore e l'indice del record. Un
-contatore è in sola lettura: una scrittura risponde 409.
+| Indirizzo | |
+|---|---|
+| `12345678/0C13` | il dato con l'intestazione `0C 13` (il volume, in otto cifre) |
+| `12345678/4C13` | lo stesso dato all'ultima scadenza, di solito la fine del mese scorso |
+| `12345678/0` | il primo dato di ogni telegramma |
+
+L'intestazione sono i byte DIF, DIFE, VIF e VIFE del dato, come nel manuale e
+nell'elenco dei contatori: gli stessi dell'
+[M-Bus cablato](../modules/BUILDINGS.md#m-bus), con gli stessi tipi di tag. È
+la forma che usa l'importazione, e quella da preferire: molti contatori
+alternano telegrammi diversi, e il posto di un dato cambia dall'uno all'altro.
+
+**Contatori.** Quelli sentiti compaiono da soli nell'elenco (pulsante Contatori
+del gateway), con costruttore, tipo, segnale, dati, e perché non si leggono. Si
+sceglie un contatore intero (i suoi valori attuali) o i singoli dati, e
+diventano tag. L'elenco si aggiorna al più ogni 30 secondi per contatore.
+
+**Chiavi.** Si inseriscono nell'elenco, una per contatore, e valgono dal
+telegramma dopo. Sono salvate cifrate e non si rileggono più; il server deve
+avere `ENCRYPTION_KEY`, altrimenti l'inserimento risponde 409.
+
+### Letture
+
+- **Ogni telegramma conta una volta sola.** Quelli ripetuti da un ripetitore, o
+  che arrivano dopo uno più recente, si riconoscono dal numero progressivo.
+- **Un dato che manca** da un telegramma mantiene l'ultimo valore, se il
+  contatore l'ha già mandato in un altro; finché non arriva la prima volta è
+  `no_data`.
+- **Chiave mancante o sbagliata**: i tag di quel contatore sono `config_error`,
+  e la diagnostica dice quale delle due cose è.
+- **Un contatore che tace** oltre `stale_after_s` è `stale`.
+- **La chiavetta** che non risponde, che è stata tolta o che ha perso la sua
+  impostazione rende `comm_failure` tutti i tag; si riprova e si imposta di
+  nuovo da sola.
+- Stato del contatore, dati vuoti o non validi e ora del contatore valgono come
+  nell'M-Bus cablato.
+
+### Limiti
+
+- Si legge soltanto: niente comandi né comunicazione bidirezionale (T2, C2, S2).
+- Si leggono i telegrammi in chiaro, quelli con la modalità di sicurezza 5 (AES
+  con vettore iniziale dal numero progressivo) e quelli cifrati nel livello di
+  collegamento esteso. La modalità 7 di OMS 4 non si legge: i tag dicono quale
+  modalità ha usato il contatore.
+- I telegrammi compatti (CI `79`) non si leggono: vale il telegramma intero che
+  lo stesso contatore manda ogni tanto.
+- I dati propri di un costruttore, fuori dalla norma, si vedono come numeri
+  grezzi o non si vedono.
+
+### Verificato con
+
+Una chiavetta simulata su uno pseudo-terminale (`test/acceptance/wmbussim.py`),
+con i telegrammi cifrati da pycryptodome, implementazione indipendente di AES;
+i telegrammi d'esempio delle specifiche OMS; una seconda chiavetta simulata nei
+test (`internal/wmbus/wmbussim`) per ripetitori, telegrammi fuori ordine,
+chiavi cambiate, chiavetta scollegata. Una chiavetta e un contatore veri non
+sono ancora stati provati: prima dell'uso in impianto conviene confrontare i
+valori con quelli sul display.
 
 ## IEC 60870-5-104
 
-Telecontrollo di sottostazioni, RTU, reti idriche e del gas. **Un gateway è
-una stazione controllata** (un indirizzo comune), raggiunta a uno o due
-indirizzi di un gruppo di ridondanza.
+Sottostazioni, RTU, reti idriche e del gas, su TCP. Un gateway è una stazione
+controllata, raggiunta a un indirizzo o ai due di un gruppo di ridondanza.
+OpenEdge è la stazione controllante.
+
+### Prima, sulla stazione
+
+1. **Ammettere OpenEdge.** Molte stazioni accettano solo le stazioni
+   controllanti di un elenco, e una alla volta: mettere l'indirizzo della
+   macchina di OpenEdge, e un gruppo di ridondanza suo se ce n'è già un'altra.
+2. **L'elenco dei segnali**: indirizzo comune, indirizzo dell'oggetto (IOA) in
+   decimale, tipo, e l'IOA dei comandi, che di solito è diverso. Chi non ce
+   l'ha lo ricava con l'interrogazione, sotto.
+3. **La trasmissione spontanea** con l'orario (CP56Time2a) per i segnali di cui
+   conta la sequenza, e la partecipazione di tutti all'interrogazione generale.
+4. **L'orologio**: da un server NTP o dal GPS. Se non ha altra sorgente lo
+   regola OpenEdge con `clock_sync`. Va detto in che fuso segna (`time_zone`).
+
+I parametri della norma (`k`, `w`, `t1`…) sono già quelli che si trovano quasi
+ovunque; indirizzo comune di due byte, IOA di tre, causa di due, come la norma
+104 prescrive.
+
+### Connessione
 
 ```json
-{"host": "10.20.0.5", "backup_host": "10.20.1.5", "common_address": 7,
- "time_zone": "Europe/Rome", "writes_enabled": false}
+{"host": "10.20.0.5", "backup_host": "10.20.1.5", "common_address": 7, "time_zone": "Europe/Rome"}
 ```
 
 | Campo | Predefinito | |
 |---|---|---|
 | `host`, `port` | —, 2404 | la stazione |
-| `backup_host`, `backup_port` | —, `port` | l'altro indirizzo del gruppo di ridondanza |
-| `common_address` | 1 | l'indirizzo ASDU della stazione (1-65534) |
-| `originator` | 0 | originator address dei comandi |
-| `k`, `w` | 12, 8 | I-frame inviati senza conferma; ricevuti prima di un S-frame (w ≤ k) |
-| `t0_s`, `t1_s`, `t2_s`, `t3_s` | 30, 15, 10, 20 | connessione, conferma, nostra conferma (t2 < t1), test in assenza di traffico |
-| `gi_interval_s` | 900 | interrogazione generale (anche a ogni connessione e quando la stazione si reinizializza; 0: solo in quei casi) |
-| `ci_interval_s` | 900 | interrogazione dei contatori (0 spenta) |
-| `time_zone` | `UTC` | fuso del CP56Time2a della stazione (un nome IANA) |
-| `clock_sync` | false | C_CS_NA_1 dopo STARTDT |
-| `select_before_operate` | true | i comandi selezionano, poi eseguono |
-| `command_timeout_s` | 10 | ogni conferma, e la terminazione |
-| `writes_enabled` | false | comandi |
+| `backup_host`, `backup_port` | —, `port` | il secondo indirizzo dello stesso gruppo di ridondanza |
+| `common_address` | 1 | l'indirizzo comune da interrogare per l'elenco dei punti, e quando nessun tag ne dice uno (1–65534) |
+| `originator` | 0 | l'indirizzo di origine che accompagna i comandi |
+| `time_zone` | `UTC` | il fuso degli orari della stazione, come `Europe/Rome` |
+| `clock_sync` | `false` | il driver regola l'orologio della stazione: alla connessione, ogni ora e dopo un suo riavvio |
+| `gi_interval_s` | 900 | ogni quanto si interroga di nuovo tutto. 0: solo alla connessione e dopo un riavvio |
+| `ci_interval_s` | 900 | ogni quanto si interrogano i contatori. 0: solo quando lo chiede il pannello Punti |
+| `writes_enabled` | `false` | permette i comandi |
+| `select_before_operate` | `true` | i comandi selezionano, poi eseguono. `false` per le stazioni che accettano solo l'esecuzione diretta |
+| `command_timeout_s` | 10 | quanto si aspetta ogni risposta a un comando |
+| `k`, `w` | 12, 8 | trame mandate senza conferma, trame ricevute prima di confermare (`w` non oltre `k`) |
+| `t0_s`, `t1_s`, `t2_s`, `t3_s` | 30, 15, 10, 20 | per connettersi, per una conferma, per la nostra conferma (meno di `t1_s`), silenzio prima di una prova |
 
-**Collegamento.** Il driver si connette a `host` (`backup_host` quando non
-risponde o la connessione fallisce: si avvia una connessione alla volta,
-come nel gruppo di ridondanza dello standard), invia STARTDT, mantiene le
-finestre k/w e i timer t1/t2/t3 (TESTFR su un collegamento inattivo, la
-connessione chiusa quando un I-frame o un U-frame non viene confermato entro
-t1), e interroga la stazione: un'interrogazione generale (QOI 20) e
-un'interrogazione dei contatori (RQT generale) a ogni connessione, così non
-si perde nulla attraverso una commutazione o un'interruzione, poi ai loro
-intervalli.
+Con `backup_host` le due connessioni restano aperte e provate insieme, come
+vuole la norma; i dati passano su una, e sull'altra appena la prima cade. Se
+quella di riserva non risponde lo dice il pannello Punti; se i dati non partono
+nemmeno sull'altra i tag diventano cattivi. Per due stazioni distinte, che non
+fanno parte dello stesso gruppo, si usa invece `backup` ([README.md](README.md)).
 
-**Dati.** M_SP, M_DP, M_ME_NA (normalizzato, letto come -1…1), M_ME_NB
-(scalato), M_ME_NC (short float), M_IT (totali integrati) e le loro varianti
-con CP56Time2a (M_SP_TB, M_DP_TB, M_ME_TD/TE/TF, M_IT_TB), oggetti singoli e
-sequenze (SQ=1). Un oggetto spontaneo (causa 3) o con marca temporale è un
-**evento**: sempre pubblicato, con l'orario della stazione, che il
-namespace, lo storico e lo spool store-and-forward conservano; un valore
-interrogato viene pubblicato quando cambia. Il descrittore di qualità
-diventa la qualità del tag: IV cattiva; NT, SB, BL, OV (e CA, CY di un
-contatore) incerta; gli stati indeterminati di un doppio punto (0, 3)
-cattiva. I tag diventano di qualità cattiva finché nessuna connessione è
-avviata.
+`stale_after_s` di solito non serve: la connessione è provata ogni `t3_s`, e se
+cade tutti i tag diventano cattivi. Se lo si mette, deve essere più lungo di
+`gi_interval_s`: tra un'interrogazione e l'altra una misura ferma tace.
 
-**Codice tag.** `CA/IOA[:type][>command IOA]`: `1/1001:sp`, `1/1002:dp`,
-`1/2001:me_nc`, `1/3001:it`; senza tipo il tag prende qualunque cosa la
-stazione invii a quell'indirizzo. Tipi: `sp`, `dp`, `me_na`, `me_nb`,
-`me_nc`, `it`, e quelli solo di comando `sc`, `dc`, `se_na`, `se_nb`,
-`se_nc`. `1/1002:dp>5002` legge lo stato di un sezionatore a 1002 e lo
-comanda a 5002. Un singolo punto BOOL è vero quando è on; un doppio punto
-BOOL quando è on (2), uno INT è il suo stato 0-3.
+### Indirizzi
 
-**Comandi.** Spenti salvo `writes_enabled` (core-api risponde 409 prima, il
-driver verifica di nuovo). Il comando segue il tipo: `sp`/`sc` → C_SC_NA_1,
-`dp`/`dc` → C_DC_NA_1 (true on, false off), `me_na`/`se_na` → C_SE_NA_1,
-`me_nb`/`se_nb` → C_SE_NB_1, `me_nc`/`se_nc` → C_SE_NC_1; senza tipo decide
-il tipo di dato (BOOL comando singolo, REAL short float, INT/DINT scalato).
-Con `select_before_operate` il driver seleziona (S/E 1), attende la conferma
-di attivazione positiva, esegue (S/E 0), attende la sua conferma e la
-terminazione dell'attivazione: una conferma negativa o nessuna entro il
-timeout fa fallire il comando, una stazione che non invia la terminazione
-viene segnalata come tale. Il risultato (`cmd/write/result/{gateway}`) e
-l'audit (`iec104.command`) indicano fin dove si è arrivati.
+`indirizzo comune/IOA`, e se serve il tipo e l'IOA del comando.
 
-**Punti.** `POST /api/gateways/{id}/telecontrol/discover` interroga la
-stazione; `GET …/telecontrol/points` elenca ogni oggetto inviato
-(indirizzo, tipo, valore, flag di qualità, causa, orario di origine) con lo
-stato del collegamento;
-`POST …/telecontrol/import {"all": true}` o
-`{"points": [{"address": "1/2001", "name": "Portata"}]}` crea tag con il
-tipo con cui è arrivato ciascun punto, `{"points": [{"code": "1/5001:sc"}]}`
-qualsiasi codice.
+| Indirizzo | |
+|---|---|
+| `1/1001` | quello che la stazione manda a quell'indirizzo, di qualunque tipo |
+| `1/1001:sp` | un punto singolo: `BOOL` |
+| `1/1002:dp` | un punto doppio: `BOOL` (vero se chiuso), o `INT` per il codice da 0 a 3 |
+| `1/1002:dp>5002` | lo stesso, comandato all'IOA 5002 |
+| `1/2001:me_nc` | una misura in virgola mobile: `REAL` |
+| `1/2002:me_nb`, `1/2003:me_na` | una misura scalata (−32768…32767: `INT`), una normalizzata (−1…1: `REAL`) |
+| `1/2010:st`, `1/2011:bo` | la posizione di un commutatore sotto carico (`INT`), 32 bit insieme (`UDINT`) |
+| `1/3001:it` | un contatore: `DINT` |
+| `1/5001:sc`, `:dc`, `:rc`, `:bc` | un comando di cui la stazione non rimanda lo stato: singolo, doppio, di passo (su, giù), a 32 bit |
+| `1/6001:se_nc`, `:se_nb`, `:se_na` | un valore di riferimento in virgola mobile, scalato, normalizzato |
+
+Il tipo è lo stesso con e senza l'orario: `sp` legge M_SP_NA_1 e M_SP_TB_1. Un
+tipo di tag che non può contenere il punto si rifiuta al salvataggio. Se la
+stazione manda a quell'IOA un tipo diverso da quello scritto, il tag è
+`config_error` e il messaggio dà l'indirizzo giusto. I tag di uno stesso
+gateway possono avere indirizzi comuni diversi: si interrogano tutti.
+
+Un tag di solo comando tiene l'ultimo valore comandato, e fino al primo comando
+è `no_data`.
+
+### Letture
+
+Alla connessione, ai suoi intervalli e dopo un riavvio della stazione il driver
+interroga tutto, e poi i contatori; tra un'interrogazione e l'altra la stazione
+manda quello che cambia. Se non dice di aver finito, un'interrogazione si dà per
+conclusa dopo 30 secondi senza altri valori suoi, e comunque dopo 10 minuti. Una
+trama si conferma solo quando i suoi valori sono al broker, o su disco se il
+broker non risponde: se il driver si ferma prima, anche di colpo, la stazione li
+rimanda.
+
+- **I cambiamenti sono eventi**, ciascuno con il suo orario al millisecondo,
+  anche quando arrivano in molti nella stessa trama o in ritardo
+  ([README.md](README.md)). Un orario che la stazione dichiara non valido, o
+  troppo lontano dall'ora vera, non si usa: vale quello di arrivo, e l'orologio
+  avanti si legge nel pannello Punti.
+- **I valori di un'interrogazione** sono quelli di adesso, qualunque orario
+  portino.
+- **Un punto che la stazione non manda** in un'interrogazione completa è
+  `config_error`: non esiste, o non ne fa parte. Un indirizzo comune sbagliato
+  si legge come tale. Una stazione che rifiuta l'interrogazione dà valori solo
+  quando cambiano: fino ad allora i tag sono `no_data`.
+- **Le trame di prova** (bit T) non cambiano nulla.
+
+| Dalla stazione | Il tag |
+|---|---|
+| IV, non valido | cattivo, `device_error` |
+| NT, non aggiornato; BL, bloccato | incerto, `stale` |
+| SB, sostituito a mano | incerto, `manual` |
+| OV, oltre il campo; CY, giro del contatore | incerto, `out_of_range` |
+| CA, contatore ritoccato; commutatore tra due posizioni | incerto, `device_error` |
+| punto doppio intermedio (0) o indeterminato (3) | cattivo se `BOOL`; se `INT` il codice, incerto; `device_error` |
+
+### Scritture
+
+Il comando è quello del tipo: `sp` manda un comando singolo, `dp` uno doppio,
+`me_nc` un valore di riferimento in virgola mobile. Senza tipo decide il tag:
+`BOOL` singolo, `REAL` virgola mobile, `INT` scalato. Un comando doppio o di
+passo si scrive vero e falso, o 2 (chiudi, su) e 1 (apri, giù).
+
+Si seleziona, si aspetta la conferma, si esegue, si aspettano la conferma e la
+fine dell'esecuzione (un comando a 32 bit non ha selezione). La risposta dice fin dove si è arrivati: un rifiuto della
+stazione fa fallire la scrittura con la sua causa, e un comando mandato non si
+ripete mai da solo. Se la stazione conferma ma non dice di aver finito, o la
+connessione cade prima che lo dica, la scrittura riesce e il messaggio lo
+riporta. Il nuovo stato del punto lo manda la stazione, come ogni altro
+cambiamento. Ogni comando è nel registro (`iec104.command`).
+
+### Punti e importazione
+
+Il pannello Punti del gateway interroga la stazione e mostra quello che ha
+mandato: indirizzo, tipo, valore, qualità, causa, orario. Da lì si creano i tag,
+tutti o alcuni, con il tipo con cui sono arrivati; quelli già presenti si
+saltano. I comandi non compaiono, perché la stazione non li manda: si aggiungono
+con il loro indirizzo (`1/5001:sc`), o completando quello dello stato
+(`1/1001:sp>5001`).
+
+### Limiti
+
+- Non si leggono i tipi con l'orario breve (CP24Time2a), gli eventi delle
+  protezioni (M_EP), i punti a gruppi con rilevazione dei cambiamenti
+  (M_PS_NA_1), né si trasferiscono file. Se arrivano, il driver lo scrive nel
+  suo registro. Il comando di lettura di un punto solo (C_RD_NA_1) non si usa:
+  un valore arriva quando cambia o con un'interrogazione.
+- I comandi vanno senza orario (C_SC_TA_1 e simili non si mandano) e con il
+  qualificatore 0: la durata dell'impulso è quella impostata nella stazione.
+- Un comando ha 15 secondi in tutto, anche se `command_timeout_s` è più lungo.
+- Né TLS (IEC 62351) né la 101 su linea seriale: per quella serve un
+  convertitore.
+
+### Verificato con
+
+lib60870-C, implementazione indipendente, attraverso c104
+(`test/acceptance/iec104sim.py`): interrogazioni, eventi con il loro orario,
+misure non valide, comandi singoli, doppi e valori di riferimento con selezione.
+Il resto con la stazione simulata di `internal/iec104/iec104test`, scritta per i
+test: gli altri tipi, la ridondanza, i tempi e le finestre, i rifiuti, le
+risposte mancanti, gli orari sbagliati. Una stazione vera non è ancora stata
+provata: prima dell'uso in impianto conviene confrontare alcuni punti e provare
+un comando con il quadro in prova.
 
 ## DNP3
 
-Outstation su TCP: RTU, richiusori, stazioni di sollevamento, contatori.
-**Un gateway è un'outstation.**
+RTU, richiusori, stazioni di sollevamento, contatori, su TCP. Un gateway è una
+outstation; OpenEdge è il master.
+
+### Prima, sul dispositivo
+
+1. **Gli indirizzi di link**: quello del dispositivo e quello del master che
+   aspetta. A un indirizzo sbagliato un'outstation non risponde nulla, e dalla
+   rete non si distingue da una spenta: è la prima cosa da controllare.
+2. **La mappa dei punti**: per ogni tipo, gli indici da 0. Alcuni manuali li
+   contano da 1.
+3. **Le classi.** I punti che contano vanno in classe 1, 2 o 3, altrimenti i
+   loro cambiamenti si vedono solo all'integrity poll.
+4. **La variazione degli eventi** con l'orario: 2 per gli ingressi binari, 3 o 7
+   per gli analogici, 5 per i contatori. E per le misure con i decimali una
+   variazione in virgola mobile, statica (5) e degli eventi (5 o 7): con quelle
+   intere i decimali restano nel dispositivo.
+5. **Le risposte non sollecitate**, se il dispositivo le ha: i cambiamenti
+   arrivano subito invece che ogni `event_poll_s`.
+
+### Connessione
 
 ```json
-{"host": "10.30.0.9", "master_address": 1, "outstation_address": 10,
- "event_poll_s": 5, "unsolicited": true, "writes_enabled": false}
+{"host": "10.30.0.9", "master_address": 1, "outstation_address": 10}
 ```
 
 | Campo | Predefinito | |
 |---|---|---|
-| `host`, `port` | —, 20000 | l'outstation |
-| `master_address`, `outstation_address` | 1, 10 | indirizzi di link (0-65519, diversi) |
-| `integrity_interval_s` | 3600 | poll di classe 0123 (anche alla connessione e dopo un riavvio; 0: solo in quei casi) |
-| `event_poll_s` | 5 | poll di classe 1/2/3 (0: solo risposte unsolicited) |
-| `unsolicited` | true | abilita le risposte unsolicited (con `event_poll_s` 0 deve essere attivo) |
-| `time_sync` | `lan` | quando l'outstation lo chiede (NEED_TIME): `lan` (record current time, scrittura g50v3), `nonlan` (misura del ritardo, scrittura g50v1), `none` |
-| `response_timeout_s` | 5 | |
-| `select_before_operate` | true | SELECT poi OPERATE; false: DIRECT OPERATE |
-| `pulse_ms` | 1000 | il tempo on di un impulso CROB |
-| `writes_enabled` | false | comandi |
+| `host`, `port` | —, 20000 | il dispositivo |
+| `master_address`, `outstation_address` | 1, 10 | gli indirizzi di link, diversi (0–65519) |
+| `event_poll_s` | 5 | ogni quanto si chiedono gli eventi. 0: li manda il dispositivo da solo |
+| `integrity_interval_s` | 3600 | ogni quanto si rilegge tutto. 0: solo alla connessione, dopo un riavvio e quando il dispositivo ha perso eventi |
+| `unsolicited` | `true` | il dispositivo può mandare i suoi eventi da solo |
+| `time_sync` | `lan` | come si regola l'orologio quando il dispositivo lo chiede: `lan`, `nonlan` (misura il ritardo della linea: per radio e modem), `none` |
+| `response_timeout_s` | 5 | quanto si aspetta una risposta |
+| `writes_enabled` | `false` | permette i comandi |
+| `select_before_operate` | `true` | i comandi selezionano, poi operano. `false`: operano direttamente |
+| `pulse_ms` | 1000 | quanto dura un impulso |
 
-**Sessione.** Trame di link (FT3, CRC-16/DNP su ogni blocco), segmenti di
-trasporto, frammenti applicativi con i loro numeri di sequenza; risposte di
-più frammenti e conferme (CON) come richiesto. Alla connessione il master
-disabilita le risposte unsolicited, interroga le classi 1, 2, 3 e 0, azzera
-DEVICE_RESTART (scrittura g80v1 indice 7) e interroga di nuovo,
-sincronizza l'orologio quando l'outstation lo chiede, poi abilita le
-risposte unsolicited. Le risposte unsolicited vengono confermate (UNS); una
-che annuncia un riavvio provoca un integrity poll.
+`backup` e `simulation` valgono come per ogni driver ([README.md](README.md)).
+`stale_after_s` di solito non serve: un dispositivo che tace viene chiamato, e
+se non risponde tutti i tag diventano cattivi. Se lo si mette, deve essere più
+lungo di `integrity_interval_s`.
 
-**Dati.** Ingressi binari (g1v1 compattati, g1v2) e loro eventi (g2v1, g2v2
-con orario, g2v3 con il common time of occurrence g51), ingressi double-bit
-(g3, g4), stato delle uscite binarie (g10, g11), contatori (g20 v1/2/5/6,
-eventi g22 v1/2/5/6), contatori congelati (g21, g23), ingressi analogici
-(g30 v1-6, eventi g32 v1-8), stato delle uscite analogiche (g40, g42). Un
-evento viene sempre pubblicato con il proprio orario quando la sua
-variazione ne porta uno (altrimenti con l'orario di arrivo); un valore
-statico quando cambia. Flag: non ONLINE o COMM_LOST cattiva; RESTART,
-REMOTE/LOCAL_FORCED, CHATTER_FILTER, OVER_RANGE, REFERENCE_ERR, ROLLOVER,
-DISCONTINUITY incerta; un ingresso double-bit intermedio o indeterminato
-cattiva. Le variazioni compattate e senza flag sono buone.
+### Indirizzi
 
-**Codice tag.** `group/index[:option][>output]`: `1/0` (ingresso binario),
-`3/2` (double-bit), `10/4` (uscita binaria: scritta da un CROB su 4), `12/7`
-(un CROB solo di comando), `20/0`, `21/0` (contatore, contatore congelato),
-`30/5` (ingresso analogico), `40/1:float` (uscita analogica: g41v3),
-`41/3:int16` (solo di comando), e un ingresso con la sua uscita:
-`1/0>12/0`, `1/0:trip_close>0`. Opzioni CROB: `latch` (LATCH_ON/OFF,
-predefinita), `pulse` (PULSE_ON/OFF di `pulse_ms`), `trip_close`
-(CLOSE/TRIP con PULSE_ON); uscita analogica: `int32` (predefinita per i tag
-INT/DINT), `int16`, `float` (predefinita per REAL), `double`.
+`gruppo/indice`, con il gruppo dei valori statici della norma; gli eventi
+arrivano allo stesso tag.
 
-**Comandi.** Spenti salvo `writes_enabled`; un ingresso senza uscita è
-rifiutato (409). SELECT poi OPERATE (ciascuno deve restituire l'oggetto con
-stato SUCCESS: uno stato LOCAL, NOT_SUPPORTED… fa fallire il comando, un
-OPERATE non segue mai un SELECT rifiutato) o DIRECT OPERATE; poi un
-integrity poll rilegge l'uscita. Registrato nell'audit come `dnp3.command`.
+| Indirizzo | |
+|---|---|
+| `1/0` | ingresso binario 0: `BOOL` |
+| `3/2` | ingresso a due bit: `INT` per il codice da 0 a 3, o `BOOL` (vero se chiuso) |
+| `10/4` | uscita binaria: si legge il suo stato, e si comanda |
+| `20/0`, `21/0` | contatore, contatore congelato: `UDINT` |
+| `30/5` | ingresso analogico: `REAL` |
+| `40/1` | uscita analogica: si legge e si comanda |
+| `110/0` | stringa di byte: `STRING` |
+| `12/7`, `41/3` | un comando di cui non si legge lo stato: relè, valore di riferimento |
+| `1/0>12/0` | un ingresso con l'uscita che lo comanda (anche `1/0>0`) |
+| `1/0:trip_close>0` | lo stesso, per un interruttore con apertura e chiusura separate |
 
-**Punti.** Come per IEC 104: `POST …/telecontrol/discover` (un integrity
-poll), `GET …/telecontrol/points` (indirizzo `group/index`, la variazione
-vista, valore, flag, statico o evento, orario di origine),
-`POST …/telecontrol/import`.
+L'opzione dopo i due punti è come si comanda:
 
-**Libreria.** Nessuno dei due protocolli ne usa una: `internal/iec104` e
-`internal/dnp3` sono scritti a partire da IEC 60870-5-101/104 e IEEE
-1815-2012. Le librerie Go per IEC 104 trovate (go-iecp5, senza release dal
-2022, e un wrapper di un suo fork) non hanno select-before-operate né
-ridondanza; gli stack DNP3 mantenuti sono in C++ (opendnp3, archiviato) o in
-Rust dietro binding C, e il prodotto si compila senza CGO. Entrambi sono
-verificati contro implementazioni indipendenti: c104 (lib60870-C) come
-stazione IEC 104 (`test/acceptance/iec104sim.py`,
-`internal/iec104/sim_test.go`) e dnp3py (Python puro) come outstation
-(`test/acceptance/dnp3sim.py`, `internal/dnp3/sim_test.go`). dnp3py invia
-eventi analogici e binari senza orario (g32v1, g2v1) ed eventi di contatore
-con orario (g22v5): la verifica dell'orario di origine nel test di
-accettazione usa un contatore.
+- un relè: `latch` (predefinito, LATCH_ON e LATCH_OFF), `pulse` (un impulso di
+  `pulse_ms`), `trip_close` (un impulso sul contatto di chiusura o su quello di
+  apertura);
+- un valore di riferimento: `int32`, `int16`, `float`, `double`. Senza, `float`
+  per un tag `REAL`, `double` per `LREAL`, `int32` per gli interi.
+
+Un contatore arriva a 4294967295: `DINT` si rifiuta. Un tag di solo comando
+tiene l'ultimo valore comandato, e fino al primo comando è `no_data`.
+
+### Letture
+
+Alla connessione il driver legge tutto (un integrity poll: le classi 1, 2, 3 e
+0), regola l'orologio se il dispositivo lo chiede, e gli permette di mandare gli
+eventi da solo. Poi li chiede ogni `event_poll_s`, e rilegge tutto ogni
+`integrity_interval_s`, dopo un riavvio, quando il dispositivo dice di aver
+perso eventi e quando manda qualcosa che il driver non sa leggere. Gli eventi si
+confermano solo quando sono al broker, o su disco se il broker non risponde: se
+il driver si ferma prima, anche di colpo, il dispositivo li rimanda.
+
+- **I cambiamenti sono eventi**, ciascuno con il suo orario se la variazione lo
+  porta, altrimenti con quello di arrivo. Finché l'orologio del dispositivo non
+  è regolato i suoi orari non si usano, e il pannello Punti lo dice.
+- **Un punto fuori dalla classe 0** si chiede a parte. Uno che il dispositivo
+  non ha è `config_error`.
+- **Il dispositivo che dichiara un guasto**, la configurazione corrotta, le
+  uscite in locale o eventi persi lo si legge nel pannello Punti.
+
+| Dal dispositivo | Il tag |
+|---|---|
+| COMM_LOST | cattivo, `comm_failure` |
+| ONLINE assente | cattivo, `device_error`; dopo un riavvio, `no_data` |
+| LOCAL_FORCED, REMOTE_FORCED | incerto, `manual` |
+| RESTART | incerto, `stale` |
+| OVER_RANGE, ROLLOVER | incerto, `out_of_range` |
+| REFERENCE_ERR | incerto, `sensor_failure` |
+| CHATTER_FILTER, DISCONTINUITY | incerto, `device_error` |
+| ingresso a due bit intermedio (0) o indeterminato (3) | cattivo se `BOOL`; se `INT` il codice, incerto; `device_error` |
+
+### Scritture
+
+SELECT, e se il dispositivo lo accetta OPERATE; nient'altro passa tra i due. La
+risposta riporta l'esito in parole: uscita in locale, comando non ammesso,
+selezione scaduta. Un comando mandato non si ripete mai da solo. Gli eventi e il
+punto si chiedono subito dopo, poi ancora dopo 1, 5 e 15 secondi e alla fine
+dell'impulso, così il nuovo stato si vede senza aspettare il prossimo poll anche
+se l'uscita ci mette un po'. Un ingresso senza uscita (`1/0`) non si comanda: va
+detto quale (`1/0>12/0`). Ogni comando è nel registro (`dnp3.command`).
+
+Un valore di riferimento scritto con i decimali può rileggersi arrotondato: è la
+variazione con cui il dispositivo manda le sue uscite analogiche.
+
+### Punti e importazione
+
+Come per IEC 60870-5-104: il pannello Punti fa rileggere tutto, mostra
+indirizzo, variazione, valore, qualità, orario, e crea i tag. Le uscite di solo
+comando si aggiungono con il loro indirizzo (`12/7`).
+
+### Limiti
+
+- Solo TCP: non UDP, né la linea seriale (per quella serve un convertitore), né
+  TLS o l'autenticazione di DNP3 (SAv5).
+- Le bande morte e le classi si impostano sul dispositivo. Il driver non congela
+  i contatori, non legge gli analogici congelati, non trasferisce file e non
+  manda comandi a tutti i dispositivi insieme (broadcast).
+- Un comando ha 15 secondi in tutto, anche se `response_timeout_s` è più lungo.
+
+### Verificato con
+
+dnp3py, implementazione indipendente (`test/acceptance/dnp3sim.py`): integrity
+poll, eventi non sollecitati, l'orario di quelli dei contatori (gli unici che
+manda con l'orario), comandi con selezione. Il resto con l'outstation simulata
+di `internal/dnp3/dnp3test`, scritta per i test: gli altri tipi, i flag, gli
+eventi chiesti, le risposte in più frammenti, i riavvii, l'orologio, gli eventi
+e le conferme persi, i comandi diretti, i rifiuti. Un dispositivo vero non è
+ancora stato provato: prima dell'uso in impianto conviene confrontare alcuni
+punti e provare un comando con il quadro in prova.
 
 ## API, CLI, MCP
 

@@ -51,27 +51,24 @@ func (h *DecodersHandler) Test(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "payload is required"})
 		return
 	}
-	cfg := map[string]interface{}{}
-	if strings.TrimSpace(req.Script) != "" {
-		cfg["decoder_script"] = req.Script
-	} else if strings.TrimSpace(req.Preset) != "" {
-		cfg["decoder_preset"] = req.Preset
-	}
-	dec, err := decoder.FromConfig(cfg)
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"error": err.Error(), "samples": []decodedSample{}})
-		return
-	}
-	if dec == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "choose a preset or write a script"})
-		return
+	script, id := req.Script, strings.TrimSpace(req.Preset)
+	if strings.TrimSpace(script) == "" {
+		if id == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "choose a preset or write a script"})
+			return
+		}
+		var ships bool
+		if script, ships = decoder.PresetScript(id); !ships {
+			c.JSON(http.StatusOK, gin.H{"error": (&decoder.UnknownPresetError{ID: id}).Error(), "samples": []decodedSample{}})
+			return
+		}
 	}
 	payload, err := decodePastedPayload(req.Payload, req.PayloadEncoding)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	res, err := dec.Decode(payload, req.Topic, time.Now())
+	res, err := decoder.DecodeApart(c.Request.Context(), script, payload, req.Topic, time.Now())
 	out := gin.H{"logs": res.Logs, "samples": toDecodedSamples(res.Samples)}
 	if res.Logs == nil {
 		out["logs"] = []string{}
@@ -108,29 +105,4 @@ func decodePastedPayload(p, encoding string) ([]byte, error) {
 		return b, nil
 	}
 	return nil, fmt.Errorf("payload_encoding must be text, hex or base64")
-}
-
-// validateDecoderConfig refuses a gateway whose decoder would not run: a
-// script that does not compile, an unknown preset, a timeout that is not a
-// positive number. Saved, it would leave the gateway reading nothing with the
-// reason only in the driver's log.
-func validateDecoderConfig(cfg map[string]interface{}) error {
-	if cfg == nil {
-		return nil
-	}
-	if _, err := decoder.FromConfig(cfg); err != nil {
-		return err
-	}
-	if v, ok := cfg["stale_after_minutes"]; ok && v != nil {
-		f, isNum := v.(float64)
-		if !isNum || f < 0 {
-			return fmt.Errorf("stale_after_minutes must be a number of minutes (0 = off)")
-		}
-	}
-	if v, ok := cfg["alarms_on_history"]; ok && v != nil {
-		if _, isBool := v.(bool); !isBool {
-			return fmt.Errorf("alarms_on_history must be true or false")
-		}
-	}
-	return nil
 }

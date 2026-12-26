@@ -30,9 +30,9 @@ type Site struct {
 
 // Area represents a sub-section of a site
 type Area struct {
-	ID        int             `json:"id" db:"id"`
-	SiteID    int             `json:"site_id" db:"site_id"`
-	Name      string          `json:"name" db:"name"`
+	ID     int    `json:"id" db:"id"`
+	SiteID int    `json:"site_id" db:"site_id"`
+	Name   string `json:"name" db:"name"`
 	// Perimeter as a GeoJSON geometry (or Feature), drawn on the map page.
 	// NULL until someone pastes one in: an area without a boundary simply has
 	// no polygon.

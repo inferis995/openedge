@@ -377,6 +377,13 @@ func (c *Client) PublishQuiet(topic string, payload interface{}, qos byte, retai
 	return c.publish(topic, payload, qos, retained, false)
 }
 
+// PublishNow publishes a message or says why it could not: it never puts it in
+// the spool. For a state that is sent again and again, of which only the last
+// is any use.
+func (c *Client) PublishNow(topic string, payload interface{}, qos byte, retained bool) error {
+	return c.publishNow(topic, payload, qos, retained)
+}
+
 // PublishWithQoS publishes a message to a topic with specified QoS and retain flag.
 //
 // With store-and-forward on, a publish that fails — broker down, timeout,

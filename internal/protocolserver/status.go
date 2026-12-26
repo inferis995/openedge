@@ -1,10 +1,12 @@
 package protocolserver
 
 import (
+	"encoding/json"
 	"strconv"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/opcuaserver"
 )
 
@@ -58,6 +60,22 @@ type WriteRequest struct {
 	// Client is who wrote: the BACnet client's address, or the OPC UA user
 	// and address.
 	Client string `json:"client"`
+}
+
+// UnmarshalJSON reads the request with its value whole: a 64-bit counter has
+// more digits than a float64 holds.
+func (r *WriteRequest) UnmarshalJSON(b []byte) error {
+	type plain WriteRequest
+	aux := struct {
+		*plain
+		Value json.RawMessage `json:"value"`
+	}{plain: (*plain)(r)}
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	v, err := models.DecodeValue(aux.Value)
+	r.Value = v
+	return err
 }
 
 // Protocols the write request names.

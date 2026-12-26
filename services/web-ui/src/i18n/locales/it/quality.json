@@ -1,0 +1,38 @@
+{
+  "quality": {
+    "good": "Valido",
+    "good_hint": "Il dispositivo ha dato questo valore.",
+    "uncertain": "Incerto",
+    "uncertain_hint": "Il valore c'è, ma il dispositivo lo dà per dubbio.",
+    "bad": "Non valido",
+    "bad_hint": "Non c'è un valore da usare: si vede l'ultimo conosciuto.",
+    "unknown": "Sconosciuto",
+    "unknown_hint": "Non è ancora arrivato nessun valore.",
+    "reason": {
+      "comm_failure": "Non risponde",
+      "device_error": "Rifiutato dal dispositivo",
+      "sensor_failure": "Sensore guasto",
+      "out_of_range": "Fuori scala",
+      "config_error": "Configurazione errata",
+      "stale": "Vecchio",
+      "no_data": "Mai ricevuto",
+      "disabled": "Disattivato",
+      "manual": "Forzato a mano",
+      "simulated": "Simulato",
+      "input_not_good": "Dati di partenza non validi"
+    },
+    "reason_hint": {
+      "comm_failure": "Il dispositivo non risponde: controlla che sia acceso, il cavo e l'indirizzo del gateway.",
+      "device_error": "Il dispositivo risponde, ma rifiuta questo punto o dice che il suo valore non è valido.",
+      "sensor_failure": "La lettura è fuori da ciò che un sensore sano può dare: controlla il sensore e il suo cavo.",
+      "out_of_range": "La lettura supera la scala impostata: il valore è fermo al limite.",
+      "config_error": "L'indirizzo o il tipo di dato del tag non va bene per il dispositivo: correggi il tag.",
+      "stale": "La sorgente non manda valori da più tempo di quello ammesso.",
+      "no_data": "Non è arrivato nessun valore da quando il driver è partito: controlla l'indirizzo del tag.",
+      "disabled": "Il tag o il suo gateway è stato disattivato.",
+      "manual": "Il valore è stato messo da una persona, non viene dal dispositivo.",
+      "simulated": "Il valore è generato, non c'è un dispositivo dietro.",
+      "input_not_good": "Un valore calcolato i cui tag di partenza non sono validi."
+    }
+  }
+}

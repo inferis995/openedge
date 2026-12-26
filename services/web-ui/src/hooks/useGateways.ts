@@ -4,6 +4,9 @@ import { CreateGatewayDto } from '@/types';
 import { showApiError } from '@/lib/api-error-handler';
 import i18n from '@/i18n';
 
+/** The drivers say how they are doing every ten seconds. */
+const FOLLOW_MS = 10_000;
+
 export const useGateways = (areaId?: number | null) => {
     const queryClient = useQueryClient();
 
@@ -11,6 +14,7 @@ export const useGateways = (areaId?: number | null) => {
         queryKey: ['gateways', areaId],
         queryFn: () => gatewaysApi.getAll(areaId || undefined),
         enabled: !!areaId,
+        refetchInterval: FOLLOW_MS,
     });
 
     // Also fetch all gateways when no areaId is provided
@@ -18,14 +22,7 @@ export const useGateways = (areaId?: number | null) => {
         queryKey: ['gateways', 'all'],
         queryFn: () => gatewaysApi.getAll(),
         enabled: !areaId,
-    });
-
-    const createMutation = useMutation({
-        onError: (e) => showApiError(e, i18n.t('feedback.create_gateway_failed')),
-        mutationFn: (data: CreateGatewayDto) => gatewaysApi.create(data),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['gateways'] });
-        },
+        refetchInterval: FOLLOW_MS,
     });
 
     const deleteMutation = useMutation({
@@ -37,7 +34,6 @@ export const useGateways = (areaId?: number | null) => {
     });
 
     const updateMutation = useMutation({
-        onError: (e) => showApiError(e, i18n.t('feedback.update_gateway_failed')),
         mutationFn: ({ id, data }: { id: number; data: Partial<CreateGatewayDto> }) => gatewaysApi.update(id, data),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['gateways'] });
@@ -54,8 +50,6 @@ export const useGateways = (areaId?: number | null) => {
         isError: query.isError || allGatewaysQuery.isError,
         error: areaId ? query.error : allGatewaysQuery.error,
         refetch: areaId ? query.refetch : allGatewaysQuery.refetch,
-        create: createMutation.mutateAsync,
-        isCreating: createMutation.isPending,
         remove: deleteMutation.mutateAsync,
         isDeleting: deleteMutation.isPending,
         update: updateMutation.mutateAsync,

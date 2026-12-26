@@ -277,7 +277,7 @@ che il driver usa:
 | | che cosa riceve |
 |---|---|
 | Database | un ruolo suo, `<database>_openedge_driver`: legge gateway, tag e soglie, scrive allarmi, scansioni e registro delle attività. Non vede utenti, password, token né le altre tabelle; delle impostazioni vede solo quelle dei driver |
-| `ENCRYPTION_KEY` | solo i driver OPC UA e wireless M-Bus, che leggono un segreto salvato cifrato |
+| `ENCRYPTION_KEY` | mai. Riceve una chiave ricavata da quella per il suo gateway (`GATEWAY_KEY`): apre la password del suo apparecchio, il suo certificato OPC UA, le chiavi dei suoi contatori, e nient'altro |
 | Broker | il login dell'organizzazione del gateway (`DRIVER_MQTT_CREDENTIALS`) |
 | Redis | niente: non riceve la password (il driver Redis usa quella dell'apparecchio che legge) |
 | Server | nessun privilegio Linux (`cap_drop: ALL`, `no-new-privileges`), utente non root, disco in sola lettura tranne la sua coda, al massimo 512 processi |
@@ -290,9 +290,10 @@ aggiornamenti, e dopo un ripristino si ridanno da soli.
 Se il ruolo del server non può creare ruoli (un PostgreSQL gestito da altri), i
 driver usano il login del server e il log di `driver-manager` lo dice: dare
 `CREATEROLE` a quel ruolo, oppure `DRIVER_DB_CREDENTIALS=platform` se va bene
-così. Un driver vede la configurazione di connessione di tutti i gateway del
-database, non solo del suo: su un server condiviso tra più aziende è il limite
-da conoscere.
+così. Un driver può leggere indirizzi e impostazioni di tutti i gateway del
+database, non solo del suo, ma non le loro password, che sono cifrate con la
+chiave di ciascuno. Senza una `ENCRYPTION_KEY` di 32 caratteri le password
+restano in chiaro: si cifrano da sole al primo avvio con la chiave.
 
 ## Schema del database e migrazioni
 

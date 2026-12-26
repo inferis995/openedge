@@ -28,7 +28,7 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 
 | Pacchetto | Guide |
 |---|---|
-| Core | [Storico, trend ed esportazioni](modules/HISTORIAN.md) · [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) · [Server BACnet e OPC UA](modules/PROTOCOL_SERVERS.md) |
+| Core | [Tag](modules/TAGS.md) · [Storico, trend ed esportazioni](modules/HISTORIAN.md) · [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) · [Server BACnet e OPC UA](modules/PROTOCOL_SERVERS.md) |
 | Produzione / MES | [MES-lite](modules/MES.md) · [OEE e KPI](modules/OEE.md) · [Schedulazione](modules/SCHEDULING.md) · [Batch (ISA-88)](modules/BATCH.md) · [Tempi di lavoro](modules/LABOR.md) · [Giornale di turno](modules/SHIFT_LOG.md) · [CMMS](modules/CMMS.md) · [GS1](modules/GS1.md) |
 | Qualità | [Non conformità e CAPA](modules/QUALITY_NC.md) · SPC e tracciabilità nel [MES](modules/MES.md) |
 | Edifici / BMS | [Diagnostica guasti HVAC](modules/BUILDINGS.md) · [Interblocchi e sequenze](modules/SEQUENCES.md) · [Programmi orari e scenari](modules/AUTOMATION.md) · [Ingegneria massiva (modelli, EDE, Haystack)](modules/ENGINEERING.md) · [Occupazione degli spazi](modules/OCCUPANCY.md) · [Risorse e prenotazioni](modules/RESOURCES.md) · [Sistemi speciali](modules/SPECIAL_SYSTEMS.md) |
@@ -40,7 +40,7 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 
 ## Driver
 
-[Driver](drivers/DRIVERS.md): Modbus TCP/RTU, Siemens S7, OPC UA, MQTT, Redis,
+[Driver](drivers/README.md): Modbus TCP/RTU, Siemens S7, OPC UA, MQTT, Redis,
 LoRaWAN, BACnet/IP, KNX/IP, M-Bus, wireless M-Bus, SNMP, EtherNet/IP,
 IEC 60870-5-104, DNP3.
 
@@ -53,7 +53,7 @@ IEC 60870-5-104, DNP3.
 | [API REST](reference/API.md) | Autenticazione, organizzazioni, webhook, i3X, endpoint; specifica Swagger in [reference/api/](reference/api/) |
 | [CLI e skill per agenti](reference/CLI.md) | La riga di comando `openedge` e le skill per Claude Code / OpenCode |
 | [Server MCP](reference/MCP.md) | code mode (search ed execute) o un tool per operazione, su stdio o Streamable HTTP, OAuth 2.1 |
-| [Scalatura EU](reference/EU_SCALING.md) | Conversione in unità ingegneristiche e la revisione all'aggiornamento |
+| [Unità ingegneristiche](reference/EU_SCALING.md) | Dal valore del dispositivo al valore in unità, e ritorno |
 
 ## Decisioni di architettura
 

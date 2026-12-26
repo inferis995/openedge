@@ -69,6 +69,8 @@ func plant(t *testing.T) *sql.DB {
 		`CREATE TABLE user_sites (user_id INT, site_id INT)`,
 		`CREATE TABLE user_areas (user_id INT, area_id INT)`,
 		`CREATE TABLE alarm_events (id INT PRIMARY KEY, tag_id INT)`,
+		`CREATE TABLE trend_notes (id INT PRIMARY KEY, tag_id INT)`,
+		`INSERT INTO trend_notes VALUES (1, 1101), (2, 2101), (3, NULL)`,
 		`CREATE TABLE recipe_values (recipe_id INT, tag_id INT, value FLOAT)`,
 		`CREATE TABLE sequences (id INT PRIMARY KEY, definition JSONB)`,
 		`CREATE TABLE synoptics (id INT PRIMARY KEY, site_id INT, layout JSONB)`,
@@ -302,6 +304,7 @@ func TestRequests(t *testing.T) {
 	r.POST("/api/tags", reached)
 	r.POST("/api/sites", reached)
 	r.POST("/api/batches", reached)
+	r.DELETE("/api/history/notes/:id", reached)
 	r.POST("/api/alarms/acknowledge", reached)
 	r.POST("/api/automation/run", reached)
 	r.GET("/api/energy/balance", reached)
@@ -326,6 +329,9 @@ func TestRequests(t *testing.T) {
 		{name: "an own tag", method: "GET", path: "/api/tags/1101", status: 200, want: "reached"},
 		{name: "a tag of another area", method: "GET", path: "/api/tags/1201", status: 404, want: "not found"},
 		{name: "a tag of another area, no limits", user: 1, method: "GET", path: "/api/tags/2101", status: 200, want: "reached"},
+		{name: "a note on an own tag", method: "DELETE", path: "/api/history/notes/1", status: 200, want: "reached"},
+		{name: "a note on a tag of another area", method: "DELETE", path: "/api/history/notes/2", status: 404},
+		{name: "a note on no tag", method: "DELETE", path: "/api/history/notes/3", status: 200, want: "reached"},
 		{name: "a tag that is not there", method: "GET", path: "/api/tags/5", status: 200, want: "reached"},
 		{name: "a gateway with no area", method: "GET", path: "/api/gateways/999", status: 404},
 		{name: "a command to another area", method: "POST", path: "/api/gateways/210/act", body: `{}`, status: 404},

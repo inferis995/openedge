@@ -27,7 +27,7 @@ func newI3XHistory(t *testing.T) *historyAPI {
 			c.Set(middleware.ContextKeyOrganizationID, u.org)
 		}
 	})
-	r.GET("/api/i3x/v1/properties/:id/history", NewI3XHandler(d.DB, nil, nil).GetPropertyHistory)
+	r.GET("/api/i3x/v1/properties/:id/history", NewI3XHandler(d.DB, nil, nil, nil).GetPropertyHistory)
 	return &historyAPI{DB: d, r: r}
 }
 

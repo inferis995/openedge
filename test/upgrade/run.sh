@@ -300,7 +300,7 @@ SITE=$(json '["id"]')
 check "create an area" 201 "$(api POST /areas "{\"name\":\"Upgrade Line\",\"site_id\":$SITE}")"
 AREA=$(json '["id"]')
 # Disabled: nothing in this test answers on that address.
-check "create a gateway" 201 "$(api POST /gateways "{\"name\":\"Upgrade MB\",\"area_id\":$AREA,\"driver_type\":\"MODBUS_TCP\",\"scan_rate_ms\":1000,\"enabled\":false,\"connection_config\":{\"transport\":\"tcp\",\"ip_address\":\"127.0.0.1\",\"port\":15999,\"slave_id\":1}}")"
+check "create a gateway" 201 "$(api POST /gateways "{\"name\":\"Upgrade MB\",\"area_id\":$AREA,\"driver_type\":\"MODBUS_TCP\",\"scan_rate_ms\":1000,\"enabled\":false,\"connection_config\":{\"transport\":\"tcp\",\"host\":\"127.0.0.1\",\"port\":15999,\"slave_id\":1}}")"
 GW=$(json '["id"]')
 TAGS=()
 for spec in "40001|up_setpoint|INT" "40011|up_temperature|REAL" "00001|up_running|BOOL"; do

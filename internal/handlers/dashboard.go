@@ -9,8 +9,6 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -24,10 +22,11 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/history"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/memo"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
-	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -425,29 +424,32 @@ func (h *DashboardHandler) gateways(sc dashScope) GatewaysBlock {
 		return out
 	}
 	defer func() { _ = rows.Close() }()
+	var list []GatewayBrief
+	var ids []int
 	for rows.Next() {
 		var g GatewayBrief
 		if err := rows.Scan(&g.ID, &g.Name, &g.DriverType); err != nil {
 			continue
 		}
-		if h.Redis == nil {
-			out.Unknown++
-			continue
-		}
-		var health GatewayHealthStatus
-		raw, err := h.Redis.Get(fmt.Sprintf("gateway_health:%d", g.ID))
-		if err == nil && json.Unmarshal([]byte(raw), &health) == nil && health.Status == "online" {
+		list, ids = append(list, g), append(ids, g.ID)
+	}
+	if h.Redis == nil {
+		out.Unknown = len(list)
+		return out
+	}
+	reports := gatewayReports(h.Redis, ids...)
+	for _, g := range list {
+		switch reports[g.ID].health {
+		case "online":
 			out.Online++
-			continue
-		}
-		if errors.Is(err, redis.ErrUnavailable) {
+		case "unknown":
 			out.Unknown++ // Redis is away: nothing can be said of the gateway
-			continue
+		default:
+			// No health at all reads as offline, as on the gateways page: a
+			// driver that never reported is not running.
+			out.Offline++
+			out.OfflineList = append(out.OfflineList, g)
 		}
-		// No health at all reads as offline, as on the gateways page: a
-		// driver that never reported is not running.
-		out.Offline++
-		out.OfflineList = append(out.OfflineList, g)
 	}
 	return out
 }
@@ -622,8 +624,8 @@ func (h *DashboardHandler) count(ctx context.Context, query string) *float64 {
 	return &n
 }
 
-// tagsInError counts the tags whose current value cannot be relied on: bad
-// or uncertain as it came, or too old for its gateway. The current value is
+// tagsInError counts the tags whose current value cannot be relied on: bad or
+// uncertain, as the driver or the silence of the device made it. The current value is
 // the live one or, for a tag that has none, the last one stored. A tag that
 // has never had a value is not in error, nor is one of a gateway that is
 // switched off.
@@ -636,12 +638,17 @@ func (h *DashboardHandler) tagsInError(asked context.Context, sc dashScope) *flo
 			return 0, err
 		}
 		n := 0
-		live := liveShadows(ctx, h.db, h.Redis, tags)
+		var live map[int]models.TagPayload
+		if h.Redis != nil {
+			if live, err = livevalue.Get(h.Redis, tags); err != nil {
+				slog.Warn("dashboard: the live values", "error", err)
+			}
+		}
 		var rest []int64
 		for _, t := range tags {
-			if s, ok := live[t.id]; !ok {
-				rest = append(rest, int64(t.id))
-			} else if s.Quality != history.Good {
+			if v, ok := live[t]; !ok {
+				rest = append(rest, int64(t))
+			} else if v.Quality != models.QualityGood {
 				n++
 			}
 		}
@@ -658,7 +665,7 @@ func (h *DashboardHandler) tagsInError(asked context.Context, sc dashScope) *flo
 	}
 	var n int
 	var err error
-	if sc.plant.Limited() { // its own: what is kept is of the whole organization
+	if sc.plant.Limited() { // not the organization's figure
 		n, err = count()
 	} else {
 		n, err = h.inError.Get(sc.org, count)
@@ -671,21 +678,21 @@ func (h *DashboardHandler) tagsInError(asked context.Context, sc dashScope) *flo
 	return &v
 }
 
-func (h *DashboardHandler) enabledTags(ctx context.Context, sc dashScope) ([]tagRef, error) {
+func (h *DashboardHandler) enabledTags(ctx context.Context, sc dashScope) ([]int, error) {
 	//nolint:gosec // the scope's conditions are of constants and integers
-	rows, err := h.db.QueryContext(ctx, `SELECT t.id, t.gateway_id FROM tags t JOIN gateways g ON g.id = t.gateway_id
-		WHERE g.enabled AND `+sc.gateways("g.id"))
+	rows, err := h.db.QueryContext(ctx, `SELECT t.id FROM tags t JOIN gateways g ON g.id = t.gateway_id
+		WHERE g.enabled AND t.enabled AND `+sc.gateways("g.id"))
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var out []tagRef
+	var out []int
 	for rows.Next() {
-		var t tagRef
-		if err := rows.Scan(&t.id, &t.gateway); err != nil {
+		var id int
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		out = append(out, t)
+		out = append(out, id)
 	}
 	return out, rows.Err()
 }

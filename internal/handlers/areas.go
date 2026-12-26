@@ -15,6 +15,8 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/plantscope"
 )
 
+const badBoundary = "boundary must be a GeoJSON geometry or a Feature"
+
 // validBoundaryGeoJSON reports whether b is a GeoJSON geometry or Feature
 // worth storing: parsed JSON whose geometry is an object or null (a Feature
 // with null geometry, legal GeoJSON, draws nothing and costs nothing).
@@ -125,8 +127,11 @@ func (h *AreasHandler) Create(c *gin.Context) {
 		return
 	}
 
+	if string(req.Boundary) == "null" {
+		req.Boundary = nil
+	}
 	if !validBoundaryGeoJSON(req.Boundary) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "boundary must be a GeoJSON geometry or a Feature"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": badBoundary})
 		return
 	}
 
@@ -403,7 +408,9 @@ func (h *AreasHandler) Delete(c *gin.Context) {
 			SELECT id FROM gateways WHERE area_id = $1
 		)`, id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		if !heldBack(c, err) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete related tags"})
+		}
 		return
 	}
 
@@ -432,9 +439,9 @@ func (h *AreasHandler) Delete(c *gin.Context) {
 // UpdateAreaRequest represents the request body for updating an area
 type UpdateAreaRequest struct {
 	Name *string `json:"name" binding:"required"`
-	// Optional new perimeter. Nil leaves the stored boundary alone; an
+	// Optional new perimeter. Not sent, the stored boundary stays; an
 	// explicit JSON null clears it — an area taken off the map stays off.
-	Boundary *json.RawMessage `json:"boundary" swaggertype:"object"`
+	Boundary json.RawMessage `json:"boundary" swaggertype:"object"`
 }
 
 // Update handles PUT /api/areas/{id}
@@ -498,21 +505,20 @@ func (h *AreasHandler) Update(c *gin.Context) {
 
 	var area models.Area
 	var boundary sql.NullString
-	// Nil pointer: leave the stored boundary alone. Non-nil (even "null")
-	// replaces it — dereference first, then the same empty→NULL rule as the
-	// INSERT path.
-	boundArg := interface{}(nil)
-	if req.Boundary != nil {
-		boundArg = interface{}(*req.Boundary)
-		if len(*req.Boundary) == 0 {
-			boundArg = nil
+	var boundArg interface{}
+	if len(req.Boundary) > 0 && string(req.Boundary) != "null" {
+		if !validBoundaryGeoJSON(req.Boundary) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": badBoundary})
+			return
 		}
+		boundArg = req.Boundary
 	}
 	err = h.db.QueryRow(
-		"UPDATE areas SET name = $1, boundary = $2 WHERE id = $3 RETURNING id, site_id, name, boundary, created_at",
+		"UPDATE areas SET name = $1, boundary = CASE WHEN $4 THEN $2 ELSE boundary END WHERE id = $3 RETURNING id, site_id, name, boundary, created_at",
 		*req.Name,
 		boundArg,
 		id,
+		len(req.Boundary) > 0,
 	).Scan(&area.ID, &area.SiteID, &area.Name, &boundary, &area.CreatedAt)
 	if boundary.Valid {
 		area.Boundary = json.RawMessage(boundary.String)

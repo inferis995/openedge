@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"math"
 	"testing"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 )
 
 // image builds a device's holding registers: SunS at 40000, the common
 // model, a three-phase inverter with scale factors, a float inverter, a
-// meter, the end marker.
+// meter, storage, the end marker.
 func image() map[uint16]uint16 {
 	regs := map[uint16]uint16{}
 	addr := uint16(40000)
@@ -58,17 +61,17 @@ func image() map[uint16]uint16 {
 	m[36], m[37], m[52] = 0, 5000, 3
 	put(203, 105)
 	put(m...)
+	// 124: WChaMax = 5000 (SF 0), ChaState = 875 (SF -1)
+	st := make([]uint16, 24)
+	st[0], st[6], st[20] = 5000, 875, uint16(0xFFFF)
+	put(124, 24)
+	put(st...)
 	put(0xFFFF, 0)
 	return regs
 }
 
-func reader(regs map[uint16]uint16) (Reader, *int) {
-	calls := 0
+func reader(regs map[uint16]uint16) Reader {
 	return func(addr, n uint16) ([]uint16, error) {
-		calls++
-		if n > 125 {
-			return nil, fmt.Errorf("asked %d registers", n)
-		}
 		out := make([]uint16, n)
 		for i := range out {
 			v, ok := regs[addr+uint16(i)]
@@ -78,12 +81,12 @@ func reader(regs map[uint16]uint16) (Reader, *int) {
 			out[i] = v
 		}
 		return out, nil
-	}, &calls
+	}
 }
 
 //nolint:gocyclo // every model and point checked in one walk
 func TestWalkAndDecode(t *testing.T) {
-	read, _ := reader(image())
+	read := reader(image())
 	if _, err := WalkChain(read, 0); err == nil {
 		t.Fatal("found a chain at 0")
 	}
@@ -91,7 +94,7 @@ func TestWalkAndDecode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(chain) != 4 || chain[0].ID != 1 || chain[1].ID != 103 || chain[1].Address != 40070 || chain[3].ID != 203 {
+	if len(chain) != 5 || chain[0].ID != 1 || chain[1].ID != 103 || chain[1].Address != 40070 || chain[3].ID != 203 {
 		t.Fatalf("chain %+v", chain)
 	}
 	s := Summarize(chain)
@@ -117,14 +120,6 @@ func TestWalkAndDecode(t *testing.T) {
 	}
 	if got["W"].Address != 40072+12 {
 		t.Errorf("W at %d", got["W"].Address)
-	}
-	code, dt, f, ok := TagFor(&[]Value{got["A"]}[0], true)
-	if !ok || code != fmt.Sprint(400000+40072) || dt != "INT" || !near(f, 0.01) {
-		t.Errorf("A tag %s %s %v", code, dt, f)
-	}
-	code, dt, _, _ = TagFor(&[]Value{got["WH"]}[0], false)
-	if code != fmt.Sprint(400001+40072+22) || dt != "DINT" {
-		t.Errorf("WH tag %s %s", code, dt)
 	}
 	fv, _ := Decode(&chain[2])
 	for _, v := range fv {
@@ -176,7 +171,7 @@ func TestWalkAndDecode(t *testing.T) {
 func TestBrokenChains(t *testing.T) {
 	regs := image()
 	delete(regs, 40000+2+2+66+2+10) // a hole in the inverter
-	read, _ := reader(regs)
+	read := reader(regs)
 	chain, err := WalkChain(read, 40000)
 	if err == nil || len(chain) != 1 {
 		t.Fatalf("a broken model went through: %d %v", len(chain), err)
@@ -187,6 +182,75 @@ func TestBrokenChains(t *testing.T) {
 	}
 	if _, err := Decode(&Found{ID: 999}); err == nil {
 		t.Fatal("an unknown model decoded")
+	}
+}
+
+// The tag of a point gives what the point says over the whole range of its
+// type, and is bad when the device says that it does not have it.
+//
+//nolint:gocyclo // one table, and what each row must give
+func TestTagFor(t *testing.T) {
+	chain, err := WalkChain(reader(image()), 40000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]Value{}
+	for i := range chain {
+		vals, err := Decode(&chain[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range vals {
+			values[fmt.Sprintf("%d.%s", v.Model, v.Point)] = v
+		}
+	}
+	for _, c := range []struct {
+		point, code, dataType string
+		raw, want             interface{} // want nil: bad
+		access                string
+	}{
+		{"103.A", "440073", "UINT", 1234, 12.34, models.WriteAccessNone},
+		{"103.A", "440073", "UINT", 40000, 400.0, models.WriteAccessNone}, // was -255.36
+		{"103.A", "440073", "UINT", 0xFFFF, nil, models.WriteAccessNone},
+		{"103.PF", "440093", "INT", -950, -9.5, models.WriteAccessNone},
+		{"103.PF", "440093", "INT", math.MinInt16, nil, models.WriteAccessNone},
+		{"103.WH", "440095", "UDINT", uint32(3000000000), 3e9, models.WriteAccessNone}, // was negative
+		{"103.St", "440109", "UINT", 4, 4.0, models.WriteAccessNone},
+		{"113.W", "440145", "REAL", 3200.5, 3200.5, models.WriteAccessNone},
+		{"203.TotWhExp", "440223", "UDINT", 5000, 5e6, models.WriteAccessNone},
+		{"203.TotWhExp", "440223", "UDINT", uint32(4294967295), 4294967295e3, models.WriteAccessNone},
+		{"124.ChaState", "440300", "UINT", 875, 87.5, models.WriteAccessOperate},
+	} {
+		v := values[c.point]
+		tag, ok := TagFor(&v, false)
+		if !ok || tag.Code != c.code || tag.DataType != c.dataType || tag.WriteAccess != c.access || tag.EuUnit != v.Units {
+			t.Errorf("%s: %+v; want %s, %s, %s", c.point, tag, c.code, c.dataType, c.access)
+			continue
+		}
+		cfg := scaling.FromTag(&tag)
+		if err := cfg.Validate(tag.DataType); err != nil {
+			t.Errorf("%s: %v", c.point, err)
+		}
+		res := scaling.Convert(c.raw, &cfg)
+		got, isNumber := models.Number(res.Value)
+		if c.want == nil {
+			if res.Quality != models.QualityBad {
+				t.Errorf("%s: a raw %v, which means that there is none, is %+v", c.point, c.raw, res)
+			}
+		} else if want := c.want.(float64); !isNumber || res.Quality != models.QualityGood || math.Abs(got-want) > 1e-9*math.Abs(want) {
+			t.Errorf("%s: a raw %v is %+v, want %v", c.point, c.raw, res, want)
+		}
+	}
+	w := values["113.W"]
+	if tag, _ := TagFor(&w, true); tag.Code != "440144" {
+		t.Errorf("on a zero-based gateway: %s", tag.Code)
+	}
+	for _, p := range []string{"1.Mn", "103.Evt1"} {
+		if v := values[p]; v.Point != "" {
+			if tag, ok := TagFor(&v, false); ok {
+				t.Errorf("%s made the tag %+v", p, tag)
+			}
+		}
 	}
 }
 

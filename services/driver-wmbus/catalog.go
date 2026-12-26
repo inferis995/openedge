@@ -4,166 +4,138 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"sync"
+	"slices"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
+	"github.com/ralph/industrial-edge-middleware/internal/mbus"
 	"github.com/ralph/industrial-edge-middleware/internal/wmbus"
 )
 
-// The catalog: every meter heard, in wmbus_meters, for the meters panel and
-// the import. A meter is written when it is first heard or something about
-// it changed (it now decrypts, or no longer does), else at most every
-// writeEvery; telegrams heard meanwhile are counted. At most max_meters are
-// kept: past them, a meter nobody imported or gave a key is not recorded.
+// The catalog: every meter heard is in wmbus_meters, with what it sends,
+// for the people who look for theirs, enter its key and make tags of it. A
+// meter is stored when it is first heard and when it starts or stops being
+// readable, otherwise not more often than saveEvery.
+const (
+	saveEvery   = 30 * time.Second
+	saveTimeout = 30 * time.Second
+)
 
-const writeEvery = 30 * time.Second
+type row struct {
+	telegram *wmbus.Telegram // the last one, without its records
+	rssi     int
+	err      string
+	records  []mbus.Record // of all its telegrams
+	heard    time.Time
+	count    int64 // of the telegrams not stored yet
 
-type meterState struct {
-	written   time.Time
-	pending   *pendingWrite
-	decrypted bool
-	errText   string
-	count     int64
+	saved    time.Time
+	savedErr string
+	wanted   bool // it has tags or a key
 }
 
-type pendingWrite struct {
-	tel  wmbus.Telegram
-	rssi *int
-	err  string
-}
-
-type catalog struct {
-	d      *Driver
-	mu     sync.Mutex
-	meters map[string]*meterState
-	known  int // meters in the table
-	loaded bool
-	full   bool
-}
-
-func newCatalog(d *Driver) *catalog {
-	return &catalog{d: d, meters: map[string]*meterState{}}
-}
-
-func (c *catalog) load(ctx context.Context) {
-	if c.loaded {
-		return
-	}
-	c.loaded = true
-	rows, err := c.d.database.QueryContext(ctx, `SELECT meter_id FROM wmbus_meters WHERE gateway_id = $1`, c.d.gatewayID)
+// take puts a telegram in the row. The records are put together by their
+// headers: one meter sends its counters now, and its identity another time.
+func (r *row) take(t *wmbus.Telegram, rssi int, err error, now time.Time) {
+	r.telegram, r.rssi, r.heard, r.err = t, rssi, now, ""
+	r.count++
 	if err != nil {
-		log.Printf("%s meters: %v", logPrefix, err)
-		return
+		r.err = err.Error()
 	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil {
-			c.meters[id] = &meterState{}
-			c.known++
+	r.records = slices.Clone(r.records) // the one before may be on its way to the database
+	for i, rec := range t.Records {
+		same := func(o mbus.Record) bool { return o.Key == rec.Key }
+		if slices.IndexFunc(t.Records, same) < i {
+			continue // a tag reads the first with a header
 		}
+		at := slices.IndexFunc(r.records, same)
+		if at < 0 {
+			at = len(r.records)
+			r.records = append(r.records, rec)
+		}
+		rec.Index = at
+		r.records[at] = rec
 	}
 }
 
-// seen records a telegram (decoded, or not: err says why).
-func (c *catalog) seen(cfg *GatewayConfig, tel *wmbus.Telegram, rssi *int, decodeErr error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	c.mu.Lock()
-	c.load(ctx)
-	st := c.meters[tel.ID]
-	if st == nil {
-		_, hasKey := cfg.Keys[tel.ID]
-		c.d.configMu.RLock()
-		_, hasTags := c.d.byMeter[tel.ID]
-		c.d.configMu.RUnlock()
-		if c.known >= cfg.WMBus.MaxMeters && !hasKey && !hasTags {
-			if !c.full {
-				log.Printf("%s %d meters recorded (max_meters): the others heard are not", logPrefix, c.known)
-				c.full = true
+// admit gives a meter heard for the first time a place, nil when there is none
+// for it: those with tags or a key always have one.
+func (p *protocol) admit(id string, wanted bool) *meter {
+	if _, hasKey := p.keys[id]; !wanted && !hasKey && len(p.meters) >= p.cfg.MaxMeters {
+		if !p.full {
+			log.Printf("%d meters heard (max_meters): the new ones without tags are not remembered", len(p.meters))
+			p.full = true
+		}
+		return nil
+	}
+	m := &meter{}
+	p.meters[id] = m
+	return m
+}
+
+// save stores the rows that are due, without the radio waiting for the
+// database.
+func (p *protocol) save() {
+	if p.r.DB == nil || !p.saving.TryLock() {
+		return
+	}
+	now := time.Now()
+	var due []row
+	for id, m := range p.meters {
+		r := &m.row
+		if r.count > 0 && (now.Sub(r.saved) >= saveEvery || r.err != r.savedErr) {
+			_, hasKey := p.keys[id]
+			r.wanted = hasKey || len(p.points[id]) > 0
+			due = append(due, *r)
+			r.count, r.saved, r.savedErr = 0, now, r.err
+		}
+	}
+	if len(due) == 0 {
+		p.saving.Unlock()
+		return
+	}
+	cfg := p.cfg
+	bg.Go("wM-Bus catalog", func() {
+		for i := range due {
+			if err := p.store(&due[i], &cfg); err != nil {
+				log.Printf("the meter %s was not stored: %v", due[i].telegram.Header.ID, err)
 			}
-			c.mu.Unlock()
-			return
 		}
-		st = &meterState{}
-		c.meters[tel.ID] = st
-		c.known++
-	}
-	st.count++
-	errText := ""
-	if decodeErr != nil {
-		errText = decodeErr.Error()
-	}
-	decrypted := decodeErr == nil
-	p := &pendingWrite{tel: *tel, rssi: rssi, err: errText}
-	if st.written.IsZero() || decrypted != st.decrypted || errText != st.errText || time.Since(st.written) >= writeEvery {
-		count := st.count
-		st.count, st.pending = 0, nil
-		st.written, st.decrypted, st.errText = time.Now(), decrypted, errText
-		c.mu.Unlock()
-		c.write(ctx, p, count)
-		return
-	}
-	st.pending = p
-	c.mu.Unlock()
+		p.saving.Unlock()
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.save() // those that were heard meanwhile
+	})
 }
 
-// flush writes what is pending (every health tick).
-func (c *catalog) flush() {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func (p *protocol) store(r *row, cfg *wmbus.Config) error {
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	type job struct {
-		p     *pendingWrite
-		count int64
-	}
-	var jobs []job
-	c.mu.Lock()
-	for _, st := range c.meters {
-		if st.pending != nil && time.Since(st.written) >= writeEvery {
-			jobs = append(jobs, job{st.pending, st.count})
-			st.pending, st.count, st.written = nil, 0, time.Now()
+	var records, rssi interface{}
+	if len(r.records) > 0 {
+		b, err := json.Marshal(r.records)
+		if err != nil {
+			return err
 		}
+		records = b
 	}
-	c.mu.Unlock()
-	for _, j := range jobs {
-		c.write(ctx, j.p, j.count)
+	if r.rssi != 0 {
+		rssi = r.rssi
 	}
-}
-
-func (c *catalog) write(ctx context.Context, p *pendingWrite, count int64) {
-	t := &p.tel
-	var records []byte
-	if t.Records != nil {
-		records, _ = json.Marshal(t.Records)
-	}
-	cfg := c.d.cfg()
-	mode := ""
-	if cfg != nil {
-		mode = cfg.WMBus.Mode
-	}
-	security := t.Security
-	if t.ELLEncrypted && security == 0 {
-		security = -1 // the extended link layer's AES-CTR
-	}
-	if _, err := c.d.database.ExecContext(ctx, `
+	h := &r.telegram.Header
+	_, err := p.r.DB.ExecContext(ctx, `
 		INSERT INTO wmbus_meters (gateway_id, meter_id, manufacturer, version, device_type, medium_name, mode, rssi_dbm,
 			security, decrypted, error, records, telegrams, first_seen, last_seen)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), $12, $13, now(), now())
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text = '', NULLIF($10::text, ''), $11::jsonb, $12, $13::timestamptz, $13::timestamptz
+		WHERE $14 OR EXISTS (SELECT 1 FROM wmbus_meters WHERE gateway_id = $1 AND meter_id = $2)
+			OR (SELECT count(*) FROM wmbus_meters WHERE gateway_id = $1) < $15
 		ON CONFLICT (gateway_id, meter_id) DO UPDATE SET manufacturer = EXCLUDED.manufacturer, version = EXCLUDED.version,
 			device_type = EXCLUDED.device_type, medium_name = EXCLUDED.medium_name, mode = EXCLUDED.mode,
 			rssi_dbm = COALESCE(EXCLUDED.rssi_dbm, wmbus_meters.rssi_dbm), security = EXCLUDED.security,
 			decrypted = EXCLUDED.decrypted, error = EXCLUDED.error,
 			records = COALESCE(EXCLUDED.records, wmbus_meters.records),
-			telegrams = wmbus_meters.telegrams + EXCLUDED.telegrams, last_seen = now()`,
-		c.d.gatewayID, t.ID, t.Manufacturer, int(t.Version), int(t.DeviceType), t.MediumName, mode, p.rssi,
-		security, p.err == "", p.err, nullJSON(records), count); err != nil {
-		log.Printf("%s meter %s: %v", logPrefix, t.ID, err)
-	}
-}
-
-func nullJSON(b []byte) interface{} {
-	if len(b) == 0 {
-		return nil
-	}
-	return b
+			telegrams = wmbus_meters.telegrams + EXCLUDED.telegrams, last_seen = EXCLUDED.last_seen`,
+		p.r.GatewayID, h.ID, h.Manufacturer, int(h.Version), int(h.Medium), h.MediumName, cfg.Mode, rssi,
+		r.telegram.Security, r.err, records, r.count, r.heard, r.wanted, cfg.MaxMeters)
+	return err
 }

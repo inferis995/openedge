@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -13,6 +12,8 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
@@ -231,9 +232,7 @@ func (s *HistorianService) linkChanged(m message) (rows []historyRow, changed bo
 			return nil, false, unknown
 		}
 		s.recall(tags)
-		for i := range tags {
-			rows = append(rows, s.endValue(&tags[i], time.UnixMilli(m.At))...)
-		}
+		rows = s.endValues(tags, time.UnixMilli(m.At))
 	case !late:
 		s.resumeLater(k, m.At)
 	case !isDown(was.status):
@@ -303,30 +302,39 @@ func (s *HistorianService) recordEvent(m message) error {
 	return err
 }
 
-// endValue gives a tag's live value a bad quality and ends its value in the
-// history, if it has one. The calculated tags that read it are told either
-// way: nothing arrives that would say so.
-func (s *HistorianService) endValue(t *TagInfo, at time.Time) []historyRow {
-	// Read since, by when it arrived and not by its own time, which a device's
-	// clock may put ahead: the event had to wait, and the gateway is back.
-	last := s.base.lastHeard(t.ID)
-	if last.at <= at.UnixMilli() {
-		s.endLive(t.ID)
-		s.calc.observe(t.ID, nil, max(at.UnixMilli(), last.taken+1), bad)
+// endValues gives the live values of tags a bad quality and ends their values
+// in the history, where they have one. The calculated tags that read them are
+// told either way: nothing arrives that would say so.
+func (s *HistorianService) endValues(tags []TagInfo, at time.Time) []historyRow {
+	var lost []int
+	for i := range tags {
+		t := &tags[i]
+		// Read since, by when it arrived and not by its own time, which a
+		// device's clock may put ahead: the event had to wait, and the gateway
+		// is back.
+		last := s.base.lastHeard(t.ID)
+		if last.at <= at.UnixMilli() {
+			lost = append(lost, t.ID)
+			s.calc.observe(t.ID, nil, max(at.UnixMilli(), last.taken+1), bad)
+		}
 	}
-	if !t.Historize {
-		return nil
-	}
+	s.endLive(lost)
+	var rows []historyRow
 	longest, _ := s.storing()
-	return s.base.end(t, s.cacheOrRedis(), at, sourceOffline, longest)
+	for i := range tags {
+		if tags[i].Historize {
+			rows = append(rows, s.base.end(&tags[i], s.cacheOrRedis(), at, sourceOffline, longest)...)
+		}
+	}
+	return rows
 }
 
-func (s *HistorianService) endLive(tagID int) {
-	s.markLive(tagID, func(v *liveValue) bool {
-		if v.quality >= bad {
+func (s *HistorianService) endLive(tags []int) {
+	s.markLive(tags, func(v *models.TagPayload) bool {
+		if v.Quality >= bad {
 			return false
 		}
-		v.quality, v.reason, v.lost = bad, reasonLost, true
+		v.Quality, v.Reason, v.Lost = bad, models.ReasonComm, true
 		return true
 	})
 }
@@ -360,22 +368,22 @@ func (s *HistorianService) resumeValues(k linkKey, at time.Time) ([]historyRow, 
 		return nil, err
 	}
 	s.recall(tags)
+	now := map[int]models.TagPayload{}
+	s.markLive(idsOf(tags), func(v *models.TagPayload) bool {
+		lost := v.Lost
+		if lost {
+			v.Quality, v.Reason, v.Lost = uncertain, models.ReasonStale, false
+		}
+		now[v.TagID] = *v
+		return lost
+	})
 	var rows []historyRow
 	for i := range tags {
 		t := &tags[i]
-		var back *liveValue
-		s.markLive(t.ID, func(v *liveValue) bool {
-			back = v
-			if !v.lost {
-				return false
-			}
-			v.quality, v.reason, v.lost = uncertain, reasonStale, false
-			return true
-		})
 		// The calculated tags were told it was lost. What the gateway kept and
 		// sent since is from before that: they have not taken it for news.
-		if back != nil && back.quality < bad && back.ts < at.UnixMilli() {
-			s.calc.observe(t.ID, back.value, max(at.UnixMilli(), s.base.lastHeard(t.ID).taken), back.quality)
+		if v, ok := now[t.ID]; ok && v.Quality < bad && v.Timestamp < at.UnixMilli() {
+			s.calc.observe(t.ID, v.Value, max(at.UnixMilli(), s.base.lastHeard(t.ID).taken), v.Quality)
 		}
 		if t.Historize {
 			rows = append(rows, s.base.resume(t, s.cacheOrRedis(), at)...)
@@ -503,119 +511,45 @@ func (s *HistorianService) markLost() {
 // endAgain ends the values that are still good of tags lost at an instant.
 func (s *HistorianService) endAgain(tags []TagInfo, at int64) {
 	s.recall(tags)
-	live := s.goodLive(tags)
+	quiet := make([]int, 0, len(tags))
 	longest, _ := s.storing()
 	for i := range tags {
 		t := &tags[i]
 		if s.base.lastHeard(t.ID).at > at {
 			continue
 		}
-		if live[t.ID] {
-			s.endLive(t.ID)
-		}
+		quiet = append(quiet, t.ID)
 		if t.Historize {
 			s.addAll(s.base.end(t, s.cacheOrRedis(), time.UnixMilli(at), sourceOffline, longest))
 		}
 	}
+	s.endLive(quiet)
 }
 
-// goodLive says which tags have a live value that is not bad.
-func (s *HistorianService) goodLive(tags []TagInfo) map[int]bool {
+// markLive changes the quality of the tags' live values, and leaves the rest
+// of them as their writer stored it. The time stays the reading's: stamping
+// now would make a reading delivered late look older than the mark, and the
+// value would not get its quality back. change says whether there is something
+// to write; a value that arrives at that moment is left alone, and change is
+// asked again, about that one.
+func (s *HistorianService) markLive(tags []int, change func(*models.TagPayload) bool) {
 	if s.redisClient == nil || s.redisAway() || len(tags) == 0 {
-		return nil
-	}
-	keys := make([]string, len(tags))
-	for i := range tags {
-		keys[i] = liveKey(tags[i].ID)
-	}
-	values, err := s.redisClient.GetMany(keys)
-	if s.noteRedis(err) {
-		return nil
-	}
-	out := map[int]bool{}
-	for i := range tags {
-		var v RealtimeValue
-		if raw := values[keys[i]]; raw != "" && json.Unmarshal([]byte(raw), &v) == nil && v.Q < bad {
-			out[tags[i].ID] = true
-		}
-	}
-	return out
-}
-
-// ── The live value ───────────────────────────────────────────────────────────
-
-// Why a live value has the quality it has, when it is this service that gave
-// it: the payload's "qr", as the drivers fill it.
-const (
-	reasonLost  = "comm_failure"
-	reasonStale = "stale"
-)
-
-// liveValue is the part of a tag's live value this service may change.
-type liveValue struct {
-	value   interface{}
-	ts      int64
-	quality int
-	reason  string
-	// lost says it was given a bad quality here, for its gateway's link: a
-	// device its driver cannot reach has the same reason, and is not back when
-	// the gateway is.
-	lost bool
-}
-
-// markLive changes the quality of a tag's live value, and leaves the rest of
-// it as its writer stored it. The time stays the reading's: stamping now
-// would make a reading delivered late look older than the mark, and the value
-// would not get its quality back. change says whether there is something to
-// write. A value that arrives at that moment is left alone: change is asked
-// again, about that one.
-func (s *HistorianService) markLive(tagID int, change func(*liveValue) bool) {
-	if s.redisClient == nil || s.redisAway() {
 		return
 	}
-	key := liveKey(tagID)
-	for range 3 {
-		raw, err := s.redisClient.Get(key)
-		if s.noteRedis(err) || err != nil || raw == "" {
-			return
-		}
-		marked, ok := markedLive(raw, change)
-		if !ok {
-			return
-		}
-		done, err := s.redisClient.Replace(key, raw, marked, realtimeCacheTTL*time.Second)
-		if s.noteRedis(err) || done {
-			return
-		}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if s.live != nil && s.noteRedis(s.live.Flush(ctx)) {
+		return // the marks come after the values that came before
+	}
+	if err := livevalue.Mark(ctx, s.redisClient, tags, change); err != nil && !s.noteRedis(err) {
+		log.Printf("[HISTORIAN] live values not marked: %v", err)
 	}
 }
 
-// markedLive is a live value with what change does to it; false for nothing.
-func markedLive(raw string, change func(*liveValue) bool) (string, bool) {
-	var all map[string]json.RawMessage
-	var now struct {
-		V    interface{} `json:"v"`
-		Ts   int64       `json:"ts"`
-		Q    int         `json:"q"`
-		Qr   string      `json:"qr"`
-		Lost bool        `json:"lost"`
+func idsOf(tags []TagInfo) []int {
+	ids := make([]int, len(tags))
+	for i := range tags {
+		ids[i] = tags[i].ID
 	}
-	if json.Unmarshal([]byte(raw), &all) != nil || json.Unmarshal([]byte(raw), &now) != nil {
-		return "", false
-	}
-	v := liveValue{value: now.V, ts: now.Ts, quality: now.Q, reason: now.Qr, lost: now.Lost}
-	if !change(&v) {
-		return "", false
-	}
-	all["q"], _ = json.Marshal(v.quality)
-	all["qr"], _ = json.Marshal(v.reason)
-	delete(all, "lost")
-	if v.lost {
-		all["lost"] = json.RawMessage("true")
-	}
-	marked, err := json.Marshal(all)
-	return string(marked), err == nil
+	return ids
 }
-
-// liveKey has a tag's live value in Redis.
-func liveKey(tagID int) string { return fmt.Sprintf("realtime:%d", tagID) }

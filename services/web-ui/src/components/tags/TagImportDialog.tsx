@@ -17,11 +17,14 @@ import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { tagsApi, type TagSheetImportResult, type TagSheetProblem, type TagSheetRow } from '@/api/tags';
+import { DataTablePagination } from '@/components/ui/data-table';
 import { InfoTip } from '@/components/verticals/kit';
+import { usePagination } from '@/hooks/useDataTable';
 import { driverLabel } from '@/lib/gatewayDrivers';
 import { showApiError } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
 import { cn } from '@/lib/utils';
+import { fieldName, refusalText } from './tagFields';
 
 interface Props {
     open: boolean;
@@ -140,16 +143,15 @@ export default function TagImportDialog({ open, onOpenChange, gatewayId, driverT
         }
     };
 
-    const problemText = (p: TagSheetProblem) =>
-        t(`tagImport.problem.${p.code}`, {
-            field: p.field ? t(`tagImport.field.${p.field}`) : '',
-            value: p.value ?? '',
-            defaultValue: p.code,
-        });
+    const problemText = (p: TagSheetProblem) => i18n.exists(`tagImport.problem.${p.code}`)
+        ? t(`tagImport.problem.${p.code}`, { field: p.field ? fieldName(t, p.field) : '', value: p.value ?? '' })
+        : refusalText(t, p);
 
     const sheetProblems = preview?.problems ?? [];
     const blockingSheet = sheetProblems.some((p) => p.code !== 'unknown_column');
     const rows = (preview?.rows ?? []).filter((r) => !onlyProblems || r.action === 'invalid');
+    // A sheet of ten thousand tags is looked at a page at a time.
+    const pager = usePagination(rows, 100);
     const toWrite = (preview?.created ?? 0) + (preview?.updated ?? 0);
     const canApply = !!preview && preview.invalid === 0 && !blockingSheet && toWrite > 0;
 
@@ -266,20 +268,21 @@ export default function TagImportDialog({ open, onOpenChange, gatewayId, driverT
                                                 <TableHeader>
                                                     <TableRow>
                                                         <TableHead className="w-16 text-right">{t('tagImport.col_line')}</TableHead>
-                                                        <TableHead>{t('tagImport.field.alias')}</TableHead>
-                                                        <TableHead>{t('tagImport.field.address')}</TableHead>
-                                                        <TableHead className="w-20">{t('tagImport.field.data_type')}</TableHead>
+                                                        <TableHead>{fieldName(t, 'alias')}</TableHead>
+                                                        <TableHead>{fieldName(t, 'code')}</TableHead>
+                                                        <TableHead className="w-20">{fieldName(t, 'data_type')}</TableHead>
                                                         <TableHead className="w-28">{t('tagImport.col_action')}</TableHead>
                                                         <TableHead>{t('tagImport.col_detail')}</TableHead>
                                                     </TableRow>
                                                 </TableHeader>
                                                 <TableBody>
-                                                    {rows.map((r) => (
+                                                    {pager.visible.map((r) => (
                                                         <PreviewRow key={r.line} row={r} problemText={problemText} />
                                                     ))}
                                                 </TableBody>
                                             </Table>
                                         </div>
+                                        <DataTablePagination {...pager} />
                                     </>
                                 )}
 
@@ -356,7 +359,7 @@ function PreviewRow({ row, problemText }: { row: TagSheetRow; problemText: (p: T
                 {row.problems?.length
                     ? <div className="space-y-0.5">{row.problems.map((p, i) => <div key={i} className="text-status-critical">{problemText(p)}</div>)}</div>
                     : row.changes?.length
-                        ? t('tagImport.changes', { fields: row.changes.map((c) => t(`tagImport.field.${c}`)).join(', ') })
+                        ? t('tagImport.changes', { fields: row.changes.map((c) => fieldName(t, c)).join(', ') })
                         : null}
             </TableCell>
         </TableRow>

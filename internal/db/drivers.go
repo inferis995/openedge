@@ -75,7 +75,7 @@ var driverRights = []struct{ table, rights string }{
 	{"telecontrol_points", "SELECT, INSERT, UPDATE, DELETE"},
 	{"wmbus_keys", "SELECT"},
 	{"wmbus_meters", "SELECT, INSERT, UPDATE"},
-	// What the triggers of alarm_events and audit_logs do in their name.
+	// What the triggers of alarm_events, audit_logs and tags do in their name.
 	{"alarm_settings", "SELECT"},
 	{"alarm_transitions", "SELECT, INSERT"},
 	{"audit_chain_heads", "SELECT, INSERT, UPDATE"},
@@ -83,6 +83,7 @@ var driverRights = []struct{ table, rights string }{
 	{"organization_modules", "SELECT"},
 	{"siem_destinations", "SELECT (id, org_id, enabled, categories, min_severity, overflow, dropped_total), UPDATE (dropped_total)"},
 	{"siem_queue", "INSERT"},
+	{"tag_revisions", "SELECT, INSERT"},
 	{"users", "SELECT (id, org_id)"},
 }
 

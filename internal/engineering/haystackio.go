@@ -9,6 +9,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	hs "github.com/ralph/industrial-edge-middleware/internal/engineering/haystack"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
 )
 
@@ -270,16 +271,25 @@ func haystackPoint(r hs.Dict, line int, d *Desired, machineOf map[string]int, m 
 	if alias == "" {
 		alias = refID(r["id"])
 	}
-	row := tagsheet.Row{Line: line, Alias: alias, Historize: haystackHistory(r)}
-	row.DataType, dp.Kind = kindType(r.Str("kind"))
-	if unit := r.Str("unit"); unit != "" {
-		row.Unit = &unit
+	row := tagsheet.Row{Line: line}
+	t := &row.Tag
+	t.Alias, t.WriteAccess = alias, access(dp.Writable)
+	t.DataType, dp.Kind = kindType(r.Str("kind"))
+	if t.Code = haystackAddress(r, gw, opt); t.Code == "" {
+		prob("code", "no_address", "")
 	}
-	row.Address = haystackAddress(r, gw, opt)
-	if row.Address == "" {
-		prob("address", "no_address", "")
+	row.Give(tagsheet.FAlias, tagsheet.FAddress, tagsheet.FDataType, "write_access")
+	if kept := haystackHistory(r); kept != nil {
+		t.Historize = *kept
+		row.Give("historize")
 	}
-	dp.States = haystackStates(r, &row)
+	if t.EuUnit = r.Str("unit"); t.EuUnit != "" {
+		row.Give("eu_unit")
+	}
+	if l := haystackStates(r, t); l != nil {
+		t.ValueLabels = l
+		row.Give("value_labels")
+	}
 	dp.Row = row
 	dp.Haystack = extras(ms, m.PointMarkers(model, dp.Role, dp.Writable, nil))
 	return dp
@@ -314,16 +324,16 @@ func kindType(kind string) (string, valueKind) {
 
 // haystackStates are a point's value labels: oeStates, or a Bool's enum
 // (false,true). A numeric point with states is multi-state (DINT).
-func haystackStates(r hs.Dict, row *tagsheet.Row) map[string]string {
+func haystackStates(r hs.Dict, t *models.Tag) models.ValueLabels {
 	if s := r.Str("oeStates"); s != "" {
-		if row.DataType == "REAL" {
-			row.DataType = "DINT"
+		if t.DataType == "REAL" {
+			t.DataType = "DINT"
 		}
 		return decodeStates(s)
 	}
-	if e := r.Str("enum"); e != "" && row.DataType == "BOOL" {
+	if e := r.Str("enum"); e != "" && t.DataType == "BOOL" {
 		if parts := strings.SplitN(e, ",", 2); len(parts) == 2 {
-			return map[string]string{"0": strings.TrimSpace(parts[0]), "1": strings.TrimSpace(parts[1])}
+			return models.ValueLabels{"0": strings.TrimSpace(parts[0]), "1": strings.TrimSpace(parts[1])}
 		}
 	}
 	return nil
@@ -383,6 +393,15 @@ func rowMarkers(d hs.Dict) map[string]bool {
 		}
 	}
 	return out
+}
+
+// access is who may write a point: a point no source says is commanded is
+// read-only until someone says otherwise.
+func access(writable bool) string {
+	if writable {
+		return models.WriteAccessOperate
+	}
+	return models.WriteAccessNone
 }
 
 // extras are the markers of a row beyond those the mapping gives (and the

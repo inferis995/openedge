@@ -3,75 +3,108 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
-	"strconv"
 	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/enip"
 )
 
-// Discovery: on request (sys/enip/discover/{gateway}) the driver reads the
-// device's identity and, from a Logix controller, its tag list (controller
-// and program scope, with the members of its structures) into enip_tags,
-// where core-api offers them for import. A device that is not a Logix has
-// no tag list: its identity is still recorded, and its data is read by
-// attribute.
+// The upload of the controller's tag list: on request
+// (sys/enip/discover/{gateway}) what the device is goes to enip_discovery and
+// its tags, with the members of their structures, to enip_tags, from where
+// core-api makes the tags of the gateway.
 
-type discoverRequest struct{}
+const (
+	uploadLimit = 5 * time.Minute
+	saveTimeout = 30 * time.Second
+)
 
-func (d *Driver) handleDiscover(_ string, _ []byte) {
-	select {
-	case d.discoverCh <- discoverRequest{}:
-	default:
-		log.Printf("%s an upload is already queued", logPrefix)
+func discoverTopic(gateway int) string { return fmt.Sprintf("sys/enip/discover/%d", gateway) }
+
+func (p *protocol) onDiscover(string, []byte) {
+	if !p.uploading.CompareAndSwap(false, true) {
+		return // the one that runs answers for this too
 	}
+	bg.Go("tag list upload", func() {
+		defer p.uploading.Store(false)
+		p.discover()
+	})
 }
 
-func (d *Driver) discover(discoverRequest) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+// discover reads the list on a connection of its own, and the readings go on: a
+// large program takes minutes.
+func (p *protocol) discover() {
+	p.saveState("running", 0, "", &enip.Identity{})
+	cfg := p.cfg.Load()
+	if cfg == nil {
+		p.saveState("error", 0, "the gateway is switched off or not configured", &enip.Identity{})
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), uploadLimit)
 	defer cancel()
-	d.setDiscovery(ctx, "running", 0, "", nil)
-	d.plcMu.Lock()
-	id, idErr := d.client.ReadIdentity(ctx)
+	c := enip.NewClient(cfg)
+	defer c.Close()
+	id, err := c.ReadIdentity(ctx)
 	var tags []enip.TagInfo
-	var err error
-	if idErr == nil {
-		tags, err = d.client.ListTags(ctx)
-	} else {
-		err = idErr
+	if !enip.Lost(err) {
+		tags, err = c.ListTags(ctx)
+	}
+	message := ""
+	if err != nil && !enip.Lost(err) {
+		// Not a Logix: what the device is says enough to read it by attribute.
+		message, err = "the device has no list of tags: "+err.Error(), nil
+	}
+	if err == nil {
+		err = p.saveTags(tags)
 	}
 	if err != nil {
-		d.client.Close()
+		p.saveState("error", 0, err.Error(), &id)
+		return
 	}
-	d.plcMu.Unlock()
-	if idErr == nil {
-		d.saveTags(ctx, tags)
-	}
-	status, msg := "done", ""
-	switch {
-	case idErr != nil:
-		status, msg = "error", idErr.Error()
-	case err != nil:
-		// A device with no Symbol object: not a Logix. Its identity is
-		// enough to read it by attribute.
-		msg = "no tag list (not a Logix controller?): " + err.Error()
-	}
-	d.setDiscovery(ctx, status, len(tags), msg, &id)
-	log.Printf("%s upload %s: %s, %d tags", logPrefix, status, id.ProductName, len(tags))
+	p.saveState("done", len(tags), message, &id)
+	log.Printf("upload: %s, %d tags", id.ProductName, len(tags))
 }
 
-func (d *Driver) setDiscovery(ctx context.Context, status string, tags int, errMsg string, id *enip.Identity) {
-	var product, vendor, revision, serial string
-	if id != nil {
-		product, revision, serial = id.ProductName, id.Revision, id.Serial
-		vendor = id.VendorName
-		if vendor == "" && id.Vendor != 0 {
-			vendor = "vendor " + strconv.Itoa(int(id.Vendor))
+// saveTags replaces the uploaded list.
+func (p *protocol) saveTags(tags []enip.TagInfo) error {
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	tx, err := p.r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err = tx.ExecContext(ctx, `DELETE FROM enip_tags WHERE gateway_id = $1`, p.r.GatewayID); err != nil {
+		return err
+	}
+	for i := range tags {
+		t := &tags[i]
+		var members []byte
+		if len(t.Members) > 0 {
+			if members, err = json.Marshal(t.Members); err != nil {
+				return err
+			}
+		}
+		if _, err = tx.ExecContext(ctx, `
+			INSERT INTO enip_tags (gateway_id, name, program, type, type_code, dims, members, uploaded_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+			ON CONFLICT (gateway_id, name) DO NOTHING`,
+			p.r.GatewayID, t.Name, t.Program, t.Type, int(t.Code), pq.Array(t.Dims), members); err != nil {
+			return fmt.Errorf("tag %s: %w", t.Name, err)
 		}
 	}
-	if _, err := d.database.ExecContext(ctx, `
+	return tx.Commit()
+}
+
+// saveState stores how the upload is going, and what the device is.
+func (p *protocol) saveState(status string, tags int, message string, id *enip.Identity) {
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	if _, err := p.r.DB.ExecContext(ctx, `
 		INSERT INTO enip_discovery (gateway_id, status, started_at, finished_at, tags, error, product_name, vendor, revision, serial)
 		VALUES ($1, $2, now(), CASE WHEN $2 IN ('done','error') THEN now() END, $3, NULLIF($4, ''),
 			NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''))
@@ -82,43 +115,7 @@ func (d *Driver) setDiscovery(ctx context.Context, status string, tags int, errM
 			vendor = COALESCE(EXCLUDED.vendor, enip_discovery.vendor),
 			revision = COALESCE(EXCLUDED.revision, enip_discovery.revision),
 			serial = COALESCE(EXCLUDED.serial, enip_discovery.serial)`,
-		d.gatewayID, status, tags, errMsg, product, vendor, revision, serial); err != nil {
-		log.Printf("%s discovery status: %v", logPrefix, err)
-	}
-}
-
-// saveTags replaces the uploaded list.
-func (d *Driver) saveTags(ctx context.Context, tags []enip.TagInfo) {
-	tx, err := d.database.BeginTx(ctx, nil)
-	if err != nil {
-		log.Printf("%s tags: %v", logPrefix, err)
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM enip_tags WHERE gateway_id = $1`, d.gatewayID); err != nil {
-		log.Printf("%s tags: %v", logPrefix, err)
-		return
-	}
-	for i := range tags {
-		t := &tags[i]
-		var members []byte
-		if len(t.Members) > 0 {
-			members, _ = json.Marshal(t.Members)
-		}
-		dims := make([]int64, len(t.Dims))
-		for j, v := range t.Dims {
-			dims[j] = int64(v)
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO enip_tags (gateway_id, name, program, type, type_code, dims, members, uploaded_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, now())
-			ON CONFLICT (gateway_id, name) DO NOTHING`,
-			d.gatewayID, t.Name, t.Program, t.Type, int(t.Code), pq.Array(dims), members); err != nil {
-			log.Printf("%s tag %s: %v", logPrefix, t.Name, err)
-			return
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		log.Printf("%s tags: %v", logPrefix, err)
+		p.r.GatewayID, status, tags, message, id.ProductName, id.VendorName, id.Revision, id.Serial); err != nil {
+		log.Printf("the state of the upload: %v", err)
 	}
 }

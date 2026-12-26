@@ -15,7 +15,7 @@ const etsXML = `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
     <GroupRange Name="Luci" RangeStart="2560" RangeEnd="2815">
       <GroupAddress Name="Luce cucina" Address="1/2/0" DPTs="DPST-1-1,DPST-1-8" />
       <GroupAddress Name="Scena" Address="1/2/9" DPTs="DPT-17" />
-      <GroupAddress Name="Testo" Address="1/2/10" DPTs="DPST-16-0" />
+      <GroupAddress Name="Stato scena" Address="1/2/10" DPTs="DPST-26-1" />
     </GroupRange>
   </GroupRange>
 </GroupAddress-Export>`
@@ -36,10 +36,10 @@ func TestETSXML(t *testing.T) {
 	if list[2].DPT != "1.001" || list[2].DataType != "BOOL" {
 		t.Errorf("light %+v", list[2])
 	}
-	if list[3].DPT != "17.001" {
-		t.Errorf("a main type alone takes its first subtype: %+v", list[3])
+	if list[3].DPT != "17.000" || list[3].DataType != "INT" {
+		t.Errorf("a main type alone stays so: %+v", list[3])
 	}
-	if list[4].DPT != "" || list[4].RawDPT != "DPST-16-0" {
+	if list[4].DPT != "" || list[4].RawDPT != "DPST-26-1" {
 		t.Errorf("an unsupported type is left empty: %+v", list[4])
 	}
 }
@@ -75,31 +75,21 @@ func TestETSCSV31(t *testing.T) {
 	csv := "\"Piano terra\",\"\",\"\",\"1/-/-\",\"\",\"\",\"\",\"\",\"Auto\"\n" +
 		"\"\",\"Tapparelle\",\"\",\"1/3/-\",\"\",\"\",\"\",\"\",\"Auto\"\n" +
 		"\"\",\"\",\"Posizione soggiorno\",\"1/3/1\",\"\",\"\",\"\",\"DPST-5-1\",\"Auto\"\n"
-	list, err := ParseETSExport([]byte(csv))
-	if err != nil || len(list) != 1 {
-		t.Fatalf("%v %v", list, err)
-	}
-	if e := list[0]; e.Name != "Posizione soggiorno" || e.Path != "Piano terra / Tapparelle" || e.DPT != "5.001" || e.Unit != "%" {
-		t.Errorf("%+v", e)
-	}
-}
-
-func TestGatewayConfig(t *testing.T) {
-	c, err := ParseGatewayConfig(map[string]interface{}{"gateway_ip": "192.168.1.10"})
-	if err != nil || c.Mode != "tunnel" || c.Gateway != "192.168.1.10:3671" || c.WritesEnabled || !c.ReadOnStart || c.TelegramsPerS != 20 {
-		t.Errorf("defaults %+v %v", c, err)
-	}
-	c, err = ParseGatewayConfig(map[string]interface{}{"mode": "routing", "individual_address": "1.1.200", "writes_enabled": true})
-	if err != nil || c.Individual.String() != "1.1.200" || !c.WritesEnabled || c.Multicast != "224.0.23.12:3671" {
-		t.Errorf("routing %+v %v", c, err)
-	}
-	for _, bad := range []map[string]interface{}{
-		{}, {"gateway_ip": "1.2.3.4", "mode": "usb"}, {"gateway_ip": "1.2.3.4", "gateway_port": 70000.0},
-		{"mode": "routing", "multicast_group": "10.0.0.1"}, {"gateway_ip": "1.2.3.4", "telegrams_per_s": 500.0},
-		{"mode": "routing", "individual_address": "16.1.1"},
+	for name, export := range map[string]string{
+		"without a header": csv,
+		"with one":         `"Main","Middle","Sub","Address","Central","Unfiltered","Description","DatapointType","Security"` + "\n" + csv,
+		"in Italian":       `"Principale","Intermedio","Secondario","Indirizzo","Centrale","Non filtrato","Descrizione","Tipo"` + "\n" + csv,
+		"names repeated":   `"Main";"Middle";"Sub";"Address"` + "\n" + `"Piano terra";"Tapparelle";"Posizione soggiorno";"1/3/1";"";"";"";"DPST-5-1"`,
+		"two levels": `"Main";"Sub";"Address";"Central";"Unfiltered";"Description";"DatapointType"` + "\n" + `"Piano terra / Tapparelle";"";"1/-"` + "\n" +
+			`"";"Posizione soggiorno";"1/3/1";"";"";"";"DPST-5-1"`,
 	} {
-		if _, err := ParseGatewayConfig(bad); err == nil {
-			t.Errorf("%v accepted", bad)
+		list, err := ParseETSExport([]byte(export))
+		if err != nil || len(list) != 1 {
+			t.Errorf("%s: %v %v", name, list, err)
+			continue
+		}
+		if e := list[0]; e.Name != "Posizione soggiorno" || e.Path != "Piano terra / Tapparelle" || e.DPT != "5.001" || e.Unit != "%" {
+			t.Errorf("%s: %+v", name, e)
 		}
 	}
 }

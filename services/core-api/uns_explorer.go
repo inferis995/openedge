@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -11,8 +10,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/livevalue"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
-	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
@@ -187,23 +186,23 @@ func measureNode(t *uns.Tag) unsNode {
 
 // fillValues adds each measure's current value from Redis.
 func fillValues(rc *redis.Client, nodes []unsNode) {
-	if rc == nil {
+	var ids []int
+	for i := range nodes {
+		if nodes[i].TagID > 0 {
+			ids = append(ids, nodes[i].TagID)
+		}
+	}
+	if rc == nil || len(ids) == 0 {
+		return
+	}
+	now, err := livevalue.Get(rc, ids)
+	if err != nil {
 		return
 	}
 	for i := range nodes {
-		if nodes[i].TagID <= 0 {
-			continue
+		if p, ok := now[nodes[i].TagID]; ok {
+			nodes[i].Value, nodes[i].Quality, nodes[i].Ts = p.Value, &p.Quality, p.Timestamp
 		}
-		raw, err := rc.Get(fmt.Sprintf("realtime:%d", nodes[i].TagID))
-		if err != nil || raw == "" {
-			continue
-		}
-		var p models.TagPayload
-		if json.Unmarshal([]byte(raw), &p) != nil {
-			continue
-		}
-		q := p.Quality
-		nodes[i].Value, nodes[i].Quality, nodes[i].Ts = p.Value, &q, p.Timestamp
 	}
 }
 

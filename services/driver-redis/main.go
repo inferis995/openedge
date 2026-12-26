@@ -1,766 +1,233 @@
+// driver-redis reads and writes the values that a program of the plant keeps
+// in a Redis server (docs/drivers/REDIS.md): one gateway, one server. What it
+// shares with the other drivers is internal/fielddriver.
 package main
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"log"
-	"os"
-	"os/signal"
 	"strconv"
-	"sync"
-	"syscall"
-	"time"
 
-	"github.com/ralph/industrial-edge-middleware/internal/alarms"
-	"github.com/ralph/industrial-edge-middleware/internal/configwatch"
-	"github.com/ralph/industrial-edge-middleware/internal/db"
-	"github.com/ralph/industrial-edge-middleware/internal/models"
-	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
-	"github.com/ralph/industrial-edge-middleware/internal/settings"
-	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
-	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/ralph/industrial-edge-middleware/internal/naming"
-
-	"github.com/ralph/industrial-edge-middleware/internal/scaling"
+	"github.com/ralph/industrial-edge-middleware/internal/connconfig"
+	"github.com/ralph/industrial-edge-middleware/internal/fielddriver"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/rediskey"
 )
 
-// maxPollFailures is the number of consecutive poll failures after which the
-// driver reports health "error" and publishes BAD quality for all tags.
-const maxPollFailures = 3
+const (
+	// atOnce is how many values are asked for in one command: Redis does
+	// nothing else while it answers one.
+	atOnce = 500
+)
 
-// TagPayload represents the MQTT message payload for tag values (legacy format)
-// GatewayConfig holds the loaded gateway configuration
-type GatewayConfig struct {
-	Gateway models.Gateway
-	Tags    []models.Tag
-	OrgName string
-	Site    string
-	Area    string
-	OrgID   int
-	// Topics is where each tag is published, by tag id: its place in the
-	// Unified Namespace (internal/uns), which depends on the machine the tag
-	// belongs to and not only on this gateway.
-	Topics map[int]string
+func main() { fielddriver.Main("redis", newProtocol) }
+
+func newProtocol(r *fielddriver.Runtime) fielddriver.Protocol { return &protocol{r: r} }
+
+type protocol struct {
+	r         *fielddriver.Runtime
+	client    *redis.Client
+	addresses map[int]rediskey.Address
 }
 
-// Driver manages the Redis driver lifecycle
-type Driver struct {
-	gatewayID int
-	// orgID is the plant this gateway belongs to. Carried so the health
-	// topic can be scoped by organization instead of being readable and
-	// writable by every tenant.
-	orgID       int
-	database    *sql.DB
-	mqttClient  *mqtt.Client
-	redisClient *redis.Client
-	config      *GatewayConfig
-	configMu    sync.RWMutex
-	stopChan    chan struct{}
-	reloadChan  chan struct{}
-
-	// Report by Exception
-	previousValues map[int]interface{}
-	prevValuesMu   sync.RWMutex
-
-	// Connection state tracking for DBIRTH/DDEATH
-	isConnected  bool
-	wasConnected bool
-	connectionMu sync.RWMutex
-
-	// Consecutive poll failure tracking (Redis outage detection)
-	pollFailMu   sync.Mutex
-	pollFailures int
-	badPublished bool // BAD quality already published for this outage
-
-	// pub publishes every value: its namespace topic and, with Sparkplug B
-	// on (the default), this gateway's edge node.
-	pub *sparkplug.Publisher
-
-	// Settings manager for publish mode and RBE
-	settingsManager *settings.Manager
-
-	// Alarm Manager
-	alarmManager *alarms.Manager
-}
-
-func main() {
-	log.Println("[DRIVER-REDIS] Starting...")
-
-	gatewayIDStr := getEnv("GATEWAY_ID", "")
-	if gatewayIDStr == "" {
-		log.Fatal("GATEWAY_ID environment variable is required")
-	}
-	gatewayID, err := strconv.Atoi(gatewayIDStr)
-	if err != nil {
-		log.Fatalf("Invalid GATEWAY_ID: %v", err)
-	}
-
-	// Supplied by driver-manager. Absent when a driver is started by hand,
-	// and then the health topic falls back to the shape that carries no
-	// organization — which the platform still understands.
-	orgID := getEnvInt("ORG_ID", 0)
-
-	// Connect to PostgreSQL
-	dbCfg := db.Config{
-		Host:     getEnv("DB_HOST", "postgres"),
-		Port:     getEnvInt("DB_PORT", 5432),
-		User:     getEnv("DB_USER", "postgres"),
-		Password: getEnv("DB_PASSWORD", "postgres"),
-		Database: getEnv("DB_NAME", "industrial_edge"),
-	}
-
-	database, err := db.Connect(db.ForDriver(&dbCfg))
-	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
-	}
-	defer database.Close()
-	log.Println("[DRIVER-REDIS] Connected to PostgreSQL")
-
-	// Connect to MQTT
-	mqttCfg := mqtt.Config{
-		Host:     getEnv("MQTT_HOST", "localhost"),
-		Port:     getEnvInt("MQTT_PORT", 1883),
-		ClientID: fmt.Sprintf("driver-redis-%d", gatewayID),
-		// The OpenEdge broker runs with allow_anonymous false. Without these the
-		// driver is refused at CONNECT and retries forever: the gateway looks
-		// configured, the container looks up, and not one field value ever
-		// reaches the platform.
-		Username:      getEnv("MQTT_USERNAME", ""),
-		Password:      getEnv("MQTT_PASSWORD", ""),
-		CleanSession:  true,
-		AutoReconnect: true,
-		KeepAlive:     30 * time.Second,
-		LWTTopic:      topics.Health(orgID, gatewayID),
-		LWTPayload:    "offline",
-		LWTRetained:   true,
-
-		// Store-and-forward. Se il broker non risponde i campioni vanno su
-		// disco e ripartono alla riconnessione, invece di lasciare un buco
-		// nello storico. Il percorso sta su un volume: deve sopravvivere al
-		// riavvio del container, che è metà del motivo per cui esiste.
-		SpoolPath:     fmt.Sprintf("%s/driver-redis-%d.jsonl", getEnv("SPOOL_DIR", "/var/lib/openedge/spool"), gatewayID),
-		SpoolMaxBytes: int64(getEnvInt("SPOOL_MAX_BYTES", 64<<20)),
-	}
-
-	mqttClient := mqtt.NewClient(mqttCfg)
-	if err := mqttClient.Connect(); err != nil {
-		log.Fatalf("Failed to connect to MQTT broker: %v", err)
-	}
-	defer mqttClient.Disconnect(1000)
-	log.Println("[DRIVER-REDIS] Connected to MQTT broker")
-
-	// NOTE: Health status will be published by setConnectionState() when Redis connection is established
-	// This ensures the status reflects actual Redis connectivity, not just driver startup
-
-	// Initialize settings manager
-	settingsManager := settings.NewManager(database)
-
-	driver := &Driver{
-		gatewayID:       gatewayID,
-		database:        database,
-		mqttClient:      mqttClient,
-		stopChan:        make(chan struct{}),
-		reloadChan:      make(chan struct{}, 1),
-		previousValues:  make(map[int]interface{}),
-		settingsManager: settingsManager,
-		wasConnected:    false,
-		isConnected:     false,
-	}
-
-	if err := driver.settingsManager.Load(); err != nil {
-		log.Printf("[DRIVER-REDIS] Warning: Failed to load settings: %v", err)
-	}
-
-	driver.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: driver.publishMode})
-
-	watch := configwatch.New(database, gatewayID)
-	if err := driver.loadConfig(); err != nil {
-		log.Fatalf("Failed to load gateway configuration: %v", err)
-	}
-
-	// Subscribe to reload command
-	reloadTopic := fmt.Sprintf("sys/command/reload/%d", gatewayID)
-	if err := mqttClient.Subscribe(reloadTopic, watch.Start(driver.handleReloadCommand, driver.settingsManager.Load)); err != nil {
-		log.Fatalf("Failed to subscribe to reload topic: %v", err)
-	}
-
-	// Initialize Alarm Manager
-	driver.alarmManager = alarms.NewManager(database, mqttClient, gatewayID)
-
-	driver.alarmManager.OnAlarmEvent = func(eventID int, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
-		// Publish on sys/alarms: this is the ONLY route to core-api's
-		// handleAlarmEvent and therefore to the notification dispatcher.
-		//
-		// The previous publishDual(tagID, alias+"_Alarm", status == "ACTIVE", ...)
-		// was dropped on purpose: publishDual emits a value payload keyed by
-		// tag_id, so core-api's handleDataUpdate overwrote realtime:{tagID} and
-		// tag_shadow:{tagID} with true/false — the measured value was replaced
-		// by the alarm boolean on the HMI until the next poll. The alarm state
-		// now travels on its own topic, where it cannot be mistaken for it.
-		driver.publishAlarmEvent(eventID, tagID, alias, def, val, status)
-	}
-
-	go driver.alarmManager.StartTicker(context.Background())
-
-	go driver.run()
-
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-	<-sigChan
-
-	log.Println("[DRIVER-REDIS] Shutting down...")
-
-	// Announce the edge node's death to Sparkplug hosts before we go.
-	driver.pub.Close()
-
-	close(driver.stopChan)
-
-	if driver.redisClient != nil {
-		if err := driver.redisClient.Close(); err != nil {
-			log.Printf("[DRIVER-REDIS] Error closing Redis client: %v", err)
+// Configure takes the server's address and every tag's.
+func (p *protocol) Configure(_ context.Context, cfg *fielddriver.Config) error {
+	if cfg.ConnectionChanged || p.client == nil {
+		p.Close()
+		o, err := rediskey.ParseConfig(cfg.Connection())
+		if err != nil {
+			return err
 		}
+		p.client = redis.NewClient(o)
 	}
-}
-
-func (d *Driver) loadConfig() error {
-	d.configMu.Lock()
-	defer d.configMu.Unlock()
-
-	// Load gateway
-	query := `
-		SELECT g.id, g.area_id, g.name, g.driver_type, g.connection_config, g.scan_rate_ms, g.enabled,
-		       o.id, o.name as org_name, s.name as site_name, a.name as area_name
-		FROM gateways g
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		JOIN organizations o ON s.org_id = o.id
-		WHERE g.id = $1
-	`
-
-	var gateway models.Gateway
-	var connConfigBytes []byte
-	var orgID int
-	var orgName, siteName, areaName string
-
-	err := d.database.QueryRow(query, d.gatewayID).Scan(
-		&gateway.ID,
-		&gateway.AreaID,
-		&gateway.Name,
-		&gateway.DriverType,
-		&connConfigBytes,
-		&gateway.ScanRateMs,
-		&gateway.Enabled,
-		&orgID,
-		&orgName,
-		&siteName,
-		&areaName,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to load gateway: %w", err)
-	}
-
-	// Parse connection config
-	if err := json.Unmarshal(connConfigBytes, &gateway.ConnectionConfig); err != nil {
-		return fmt.Errorf("failed to parse connection config: %w", err)
-	}
-
-	if gateway.DriverType != "REDIS" && gateway.DriverType != "GENERIC" {
-		log.Printf("[DRIVER-REDIS] Warning: Driver type is %s, expected REDIS", gateway.DriverType)
-	}
-
-	// Load tags
-	tagsQuery := `
-		SELECT ` + models.DriverTagColumns + ` FROM tags WHERE gateway_id = $1
-	`
-
-	rows, err := d.database.Query(tagsQuery, d.gatewayID)
-	if err != nil {
-		return fmt.Errorf("failed to load tags: %w", err)
-	}
-	defer rows.Close()
-
-	var tags []models.Tag
-	for rows.Next() {
-		var tag models.Tag
-		if err := models.ScanDriverTag(rows, &tag); err != nil {
-			return fmt.Errorf("failed to scan tag: %w", err)
+	p.addresses = make(map[int]rediskey.Address, len(cfg.Tags))
+	for i := range cfg.Tags {
+		t := &cfg.Tags[i]
+		a, err := rediskey.Parse(t.Code)
+		if err != nil {
+			cfg.Reject(t.ID, err)
+			continue
 		}
-		tags = append(tags, tag)
+		p.addresses[t.ID] = a
 	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("failed to load tags: %w", err)
-	}
-
-	unsTopics, unsErr := d.pub.Load(context.Background(), d.database, d.gatewayID)
-	if unsErr != nil {
-		// Keep the previous configuration rather than publish nowhere.
-		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
-	}
-
-	d.config = &GatewayConfig{
-		Topics:  unsTopics,
-		Gateway: gateway,
-		Tags:    tags,
-		OrgName: slugify(orgName),
-		Site:    slugify(siteName),
-		Area:    slugify(areaName),
-		OrgID:   orgID,
-	}
-
-	// Reconnect/Update Redis connection if needed
-	if d.redisClient != nil {
-		_ = d.redisClient.Close()
-	}
-	if err := d.connectRedis(gateway.ConnectionConfig); err != nil {
-		log.Printf("[DRIVER-REDIS] Error connecting to Redis: %v", err)
-		d.setConnectionState(false)
-	} else {
-		d.setConnectionState(true)
-	}
-
-	log.Printf("[DRIVER-REDIS] Loaded config: %d tags", len(tags))
 	return nil
 }
 
-func (d *Driver) connectRedis(config map[string]interface{}) error {
-	host, _ := config["host"].(string)
-	if host == "" {
-		host = "localhost"
-	}
-	portVal := config["port"]
-	var port int
-	switch v := portVal.(type) {
-	case float64:
-		port = int(v)
-	case string:
-		port, _ = strconv.Atoi(v)
-	default:
-		port = 6379
-	}
-
-	dbIdxVal := config["db"]
-	var dbIdx int
-	switch v := dbIdxVal.(type) {
-	case float64:
-		dbIdx = int(v)
-	case int:
-		dbIdx = v
-	default:
-		dbIdx = 0
-	}
-
-	password, _ := config["password"].(string)
-
-	addr := fmt.Sprintf("%s:%d", host, port)
-	d.redisClient = redis.NewClient(&redis.Options{
-		Addr:     addr,
-		Password: password,
-		DB:       dbIdx,
-	})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	return d.redisClient.Ping(ctx).Err()
-}
-
-func (d *Driver) setConnectionState(connected bool) {
-	d.connectionMu.Lock()
-	wasConnected := d.isConnected
-	d.wasConnected = wasConnected
-	d.isConnected = connected
-	d.connectionMu.Unlock()
-
-	// Handle DBIRTH/DDEATH based on connection state change
-	d.handleConnectionStateChange(connected, wasConnected)
-}
-
-// handleConnectionStateChange: the edge node's devices die (DDEATH) and are
-// born again (DBIRTH) with the link to Redis.
-func (d *Driver) handleConnectionStateChange(connected, wasConnected bool) {
-	if connected != wasConnected {
-		d.pub.SetOnline(connected)
+// Close ends the connection.
+func (p *protocol) Close() {
+	if p.client != nil {
+		_ = p.client.Close()
+		p.client = nil
 	}
 }
 
-func (d *Driver) run() {
-	d.configMu.RLock()
-	scanRate := scanRateDuration(d.config.Gateway.ScanRateMs)
-	d.configMu.RUnlock()
+// question is one command: keys that hold a string, or the fields of a hash.
+type question struct {
+	hash  string // "" for the keys
+	names []string
+	tags  []int
+}
 
-	ticker := time.NewTicker(scanRate)
-	defer ticker.Stop()
-
-	healthTicker := time.NewTicker(30 * time.Second)
-	defer healthTicker.Stop()
-
-	// Initial connection check
-	d.checkConnection()
-
-	log.Printf("[DRIVER-REDIS] Starting polling loop with rate: %v", scanRate)
-
-	for {
-		select {
-		case <-d.stopChan:
-			return
-		case <-d.reloadChan:
-			d.loadConfig()
-			d.configMu.RLock()
-			ticker.Reset(scanRateDuration(d.config.Gateway.ScanRateMs))
-			d.configMu.RUnlock()
-		case <-healthTicker.C:
-			status := "online"
-			d.pollFailMu.Lock()
-			if d.pollFailures >= maxPollFailures {
-				status = "error"
-			}
-			d.pollFailMu.Unlock()
-			_ = d.mqttClient.PublishWithQoS(topics.Health(d.orgID, d.gatewayID), status, 1, true)
-			d.checkConnection()
-		case <-ticker.C:
-			d.poll()
+func (p *protocol) plan(tags []*models.Tag) []*question {
+	var plan []*question
+	last := map[string]*question{} // by hash
+	for _, t := range tags {
+		hash, name := "", p.addresses[t.ID].Key
+		if f := p.addresses[t.ID].Field; f != "" {
+			hash, name = name, f
 		}
+		q := last[hash]
+		if q == nil || len(q.names) == atOnce {
+			q = &question{hash: hash}
+			last[hash] = q
+			plan = append(plan, q)
+		}
+		q.names, q.tags = append(q.names, name), append(q.tags, t.ID)
 	}
+	return plan
 }
 
-func (d *Driver) checkConnection() {
-	if d.redisClient == nil {
-		d.setConnectionState(false)
-		return
+// Scan reads a group of tags in one exchange.
+func (p *protocol) Scan(ctx context.Context, g *fielddriver.Group) error {
+	if len(g.Tags) == 0 {
+		return p.explain(p.client.Ping(ctx).Err())
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	err := d.redisClient.Ping(ctx).Err()
-	d.setConnectionState(err == nil)
+	plan, ok := g.Plan.([]*question)
+	if !ok {
+		plan = p.plan(g.Tags)
+		g.Plan = plan
+	}
+	for len(plan) > 0 {
+		answers, err := p.ask(ctx, plan)
+		if err != nil {
+			return p.explain(err)
+		}
+		// One key that the user cannot read has the whole command refused:
+		// they are asked for again one by one.
+		var alone []*question
+		for i, q := range plan {
+			if q.hash == "" && len(q.names) > 1 && answers[i].Err() != nil {
+				for j := range q.names {
+					alone = append(alone, &question{names: q.names[j : j+1], tags: q.tags[j : j+1]})
+				}
+				continue
+			}
+			p.report(q, answers[i])
+		}
+		plan = alone
+	}
+	return nil
 }
 
-// poll reads all tags from Redis using MGET for efficiency
-func (d *Driver) poll() {
-	d.configMu.RLock()
-	config := d.config
-	d.configMu.RUnlock()
-
-	if config == nil || !config.Gateway.Enabled || d.redisClient == nil {
-		return
-	}
-
-	if len(config.Tags) == 0 {
-		return
-	}
-
-	// Collect keys
-	var keys []string
-	for _, tag := range config.Tags {
-		keys = append(keys, tag.Code)
-	}
-
-	// MGET optimization
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	values, err := d.redisClient.MGet(ctx, keys...).Result()
-	if err != nil {
-		log.Printf("[DRIVER-REDIS] Error executing MGET: %v", err)
-		d.setConnectionState(false)
-		d.recordPollFailure(config)
-		return
-	}
-
-	// Mark as connected if we got values
-	d.setConnectionState(true)
-	d.recordPollSuccess()
-
-	timestamp := time.Now().UnixMilli()
-
-	for i, val := range values {
-		tag := config.Tags[i]
-
-		// Parse value
-		parsedVal := val
-
-		if val != nil {
-			strVal := fmt.Sprintf("%v", val)
-			switch tag.DataType {
-			case "INT", "DINT", "UINT":
-				if v, err := strconv.Atoi(strVal); err == nil {
-					parsedVal = v
-				} else if v, err := strconv.ParseFloat(strVal, 64); err == nil {
-					parsedVal = int(v)
-				}
-			case "REAL", "FLOAT":
-				if v, err := strconv.ParseFloat(strVal, 64); err == nil {
-					parsedVal = v
-				}
-			case "BOOL":
-				if v, err := strconv.ParseBool(strVal); err == nil {
-					parsedVal = v
-				} else if strVal == "1" {
-					parsedVal = true
-				} else if strVal == "0" {
-					parsedVal = false
-				}
+// ask sends the questions together. The answers can have an error that is only
+// theirs (refused); any other is of the whole server.
+func (p *protocol) ask(ctx context.Context, questions []*question) ([]*redis.SliceCmd, error) {
+	answers := make([]*redis.SliceCmd, len(questions))
+	_, _ = p.client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		for i, q := range questions {
+			if q.hash == "" {
+				answers[i] = pipe.MGet(ctx, q.names...)
+			} else {
+				answers[i] = pipe.HMGet(ctx, q.hash, q.names...)
 			}
 		}
-
-		quality := 192 // GOOD (for alarm manager - OPC UA standard)
-		if val == nil {
-			quality = 0 // BAD
-		}
-
-		// Evaluate alarms via AlarmManager (uses OPC UA standard: 192=GOOD, 0=BAD)
-		if d.alarmManager != nil {
-			// The threshold on an alarm definition is typed into a form that
-			// shows engineering units, so the value it is compared against has
-			// to be in those units too. Comparing a bar threshold against raw
-			// counts does not fail: on a 0..27648 transmitter every threshold
-			// below full scale is exceeded on the first reading.
-			d.alarmManager.EvaluateTag(tag.ID, tag.Alias,
-				scaling.Apply(parsedVal, scaling.FromTag(&tag)), quality)
-		}
-
-		// Convert quality to internal standard for publish (0=GOOD, >0=BAD)
-		publishQuality := 0
-		if val == nil {
-			publishQuality = 2 // BAD (0=GOOD,1=UNCERTAIN,2=BAD), consistent with other drivers
-		}
-
-		// Check if we should publish (RBE logic)
-		if d.shouldPublish(tag.ID, parsedVal, publishQuality) {
-			d.publishTagValue(tag, parsedVal, timestamp, publishQuality)
-			d.updatePreviousValue(tag.ID, parsedVal)
-		}
-	}
-}
-
-// recordPollFailure counts consecutive poll failures. Once the threshold is
-// reached, BAD quality (q=2) is published once per tag on the legacy path so
-// downstream consumers don't keep trusting stale GOOD values during a Redis
-// outage. Health "error" is reported by the health ticker while in this state.
-func (d *Driver) recordPollFailure(config *GatewayConfig) {
-	d.pollFailMu.Lock()
-	d.pollFailures++
-	publishBad := d.pollFailures >= maxPollFailures && !d.badPublished
-	if publishBad {
-		d.badPublished = true
-	}
-	failures := d.pollFailures
-	d.pollFailMu.Unlock()
-
-	if !publishBad {
-		return
-	}
-
-	log.Printf("[DRIVER-REDIS] %d consecutive poll failures — publishing BAD quality for %d tags", failures, len(config.Tags))
-	timestamp := time.Now().UnixMilli()
-	for _, tag := range config.Tags {
-		d.prevValuesMu.Lock()
-		lastValue := d.previousValues[tag.ID]
-		// Clear the cached value so the first successful poll republishes
-		// GOOD quality even if the value is unchanged.
-		delete(d.previousValues, tag.ID)
-		d.prevValuesMu.Unlock()
-
-		// Route through publishDual so publish_mode is honored: in
-		// sparkplug_only deployments the legacy path reaches nobody and
-		// Sparkplug consumers would keep trusting the stale GOOD value.
-		d.publishDual(tag.ID, tag.Alias, lastValue, tag.DataType, 2, timestamp)
-	}
-}
-
-// recordPollSuccess resets the consecutive failure counter.
-func (d *Driver) recordPollSuccess() {
-	d.pollFailMu.Lock()
-	d.pollFailures = 0
-	d.badPublished = false
-	d.pollFailMu.Unlock()
-}
-
-func (d *Driver) shouldPublish(tagID int, newValue interface{}, quality int) bool {
-	if d.settingsManager == nil {
-		return d.hasValueChanged(tagID, newValue)
-	}
-
-	d.prevValuesMu.RLock()
-	oldValue, _ := d.previousValues[tagID]
-	d.prevValuesMu.RUnlock()
-
-	// For Redis driver, we don't track quality separately, so use 0 for old quality
-	return d.settingsManager.ShouldPublish(tagID, newValue, oldValue, quality, 0)
-}
-
-func (d *Driver) handleReloadCommand(topic string, payload []byte) {
-	if d.alarmManager != nil {
-		d.alarmManager.LoadDefinitions()
-	}
-	select {
-	case d.reloadChan <- struct{}{}:
-	default:
-	}
-}
-
-func (d *Driver) publishTagValue(tag models.Tag, value interface{}, timestamp int64, quality int) {
-	d.publishDual(tag.ID, tag.Alias, value, tag.DataType, quality, timestamp)
-}
-
-// scalingFor returns the engineering-unit conversion configured for a tag.
-//
-// The conversion is applied where the value leaves this process — in
-// publishDual and at the alarm evaluation — rather than at the point it is
-// read, so everything internal to the driver (write cooldowns, the optimistic
-// previous value, report-by-exception) keeps comparing raw counts against raw
-// counts, as it always has.
-func (d *Driver) scalingFor(tagID int) scaling.Config {
-	d.configMu.RLock()
-	cfg := d.config
-	d.configMu.RUnlock()
-	if cfg == nil {
-		return scaling.Config{}
-	}
-	for i := range cfg.Tags {
-		if cfg.Tags[i].ID == tagID {
-			return scaling.FromTag(&cfg.Tags[i])
-		}
-	}
-	return scaling.Config{}
-}
-
-// publishDual publishes a tag value: on its namespace topic and as a
-// Sparkplug metric, as the publish mode says (sparkplug.Publisher).
-func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataType string, quality int, timestamp int64) {
-	// Engineering-unit conversion happens here, once, on the way out — so every
-	// consumer (core-api, the historian, the cloud bridge) receives the same
-	// number in the same units, and the flag on the payload says so.
-	sc := d.scalingFor(tagID)
-	value = scaling.Apply(value, sc)
-	if err := d.pub.Publish(tagID, value, quality, timestamp, sc.Enabled); err != nil {
-		log.Printf("[DRIVER-REDIS] Publish error for %s: %v", alias, err)
-	}
-}
-
-// publishMode is the platform's publish mode (System → MQTT).
-func (d *Driver) publishMode() models.PublishMode {
-	if d.settingsManager == nil {
-		return models.PublishModeDual
-	}
-	return d.settingsManager.Get().PublishMode
-}
-
-// AlarmEventPayload is the sys/alarms message consumed by core-api
-// (handleAlarmEvent) and forwarded to the cloud by engine-historian.
-// EventID is the alarm_events row internal/alarms already wrote through the
-// driver's own DB connection: core-api uses it to skip its INSERT/UPDATE so
-// one alarm never produces two rows.
-type AlarmEventPayload struct {
-	EventID        int     `json:"event_id"`
-	TagID          int     `json:"tag_id"`
-	DefinitionID   int     `json:"definition_id"`
-	Status         string  `json:"status"`
-	AlarmType      string  `json:"alarm_type"`
-	Severity       string  `json:"severity"`
-	Message        string  `json:"message"`
-	ValueAtTrigger float64 `json:"value_at_trigger"`
-	Threshold      float64 `json:"threshold"`
-	TagAlias       string  `json:"tag_alias"`
-	Timestamp      int64   `json:"timestamp"`
-}
-
-// publishAlarmEvent publishes an alarm state change on
-// sys/alarms/{org_id}/{site}/{area}/{gateway}/{tag_alias}, using the same
-// slugified path components as the cmd/ topics.
-// Always legacy JSON, never Sparkplug: core-api only subscribes to sys/alarms.
-func (d *Driver) publishAlarmEvent(eventID int, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
-	d.configMu.RLock()
-	cfg := d.config
-	d.configMu.RUnlock()
-
-	if cfg == nil {
-		return
-	}
-
-	var threshold float64
-	if def.Threshold != nil {
-		threshold = *def.Threshold
-	}
-
-	topic := fmt.Sprintf("sys/alarms/%d/%s/%s/%s/%s",
-		cfg.OrgID, cfg.Site, cfg.Area, slugify(cfg.Gateway.Name), slugify(alias))
-	payload, err := json.Marshal(AlarmEventPayload{
-		EventID:        eventID,
-		TagID:          tagID,
-		DefinitionID:   def.ID,
-		Status:         status,
-		AlarmType:      def.AlarmType,
-		Severity:       def.Severity,
-		Message:        def.Message,
-		ValueAtTrigger: val,
-		Threshold:      threshold,
-		TagAlias:       alias,
-		Timestamp:      time.Now().UnixMilli(),
+		return nil
 	})
-	if err != nil {
-		log.Printf("[DRIVER-REDIS] Failed to encode alarm event for %s: %v", alias, err)
-		return
-	}
-	// QoS 1: an alarm that nobody is paged for is the whole point of this
-	// topic, so it must survive a broker hiccup. Not retained: it's an event.
-	if err := d.mqttClient.PublishWithQoS(topic, string(payload), 1, false); err != nil {
-		log.Printf("[DRIVER-REDIS] Failed to publish alarm event for %s on %s: %v", alias, topic, err)
-	}
-}
-
-func (d *Driver) hasValueChanged(tagID int, newValue interface{}) bool {
-	d.prevValuesMu.RLock()
-	prev, exists := d.previousValues[tagID]
-	d.prevValuesMu.RUnlock()
-
-	if !exists {
-		return true
-	}
-	return prev != newValue
-}
-
-func (d *Driver) updatePreviousValue(tagID int, value interface{}) {
-	d.prevValuesMu.Lock()
-	d.previousValues[tagID] = value
-	d.prevValuesMu.Unlock()
-}
-
-// scanRateDuration converts scan_rate_ms to a ticker duration with a
-// defensive floor: values below 100ms (including 0/negative from the DB)
-// would panic time.NewTicker/Reset or hammer Redis, so fall back to 1s.
-func scanRateDuration(ms int) time.Duration {
-	if ms < 100 {
-		log.Printf("[DRIVER-REDIS] Warning: invalid scan_rate_ms %d (< 100), using 1000ms", ms)
-		return 1000 * time.Millisecond
-	}
-	return time.Duration(ms) * time.Millisecond
-}
-
-// slugify reduces a name to the canonical topic form. The reduction itself
-// lives in internal/naming so the drivers, the ACL builder and the
-// historian's SQL cannot drift apart; see the package comment there.
-func slugify(s string) string {
-	return naming.Slug(s)
-}
-
-func getEnv(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
-
-func getEnvInt(key string, def int) int {
-	if v := os.Getenv(key); v != "" {
-		if i, err := strconv.Atoi(v); err == nil {
-			return i
+	for _, a := range answers {
+		if err := a.Err(); err != nil && refused(err) == nil {
+			return nil, err
 		}
 	}
-	return def
+	return answers, nil
+}
+
+func (p *protocol) report(q *question, answer *redis.SliceCmd) {
+	for i, tag := range q.tags {
+		r := fielddriver.Reading{Tag: tag, Err: refused(answer.Err())}
+		if r.Err == nil {
+			if r.Value = answer.Val()[i]; r.Value == nil {
+				r.Err = missing(q.hash, q.names[i])
+			}
+		}
+		p.r.Report(r)
+	}
+}
+
+func missing(hash, name string) error {
+	err := fmt.Errorf("there is no key %q, or it does not hold a string: the field of a hash is written key#field", name)
+	if hash != "" {
+		err = fmt.Errorf("the hash %q has no field %q", hash, name)
+	}
+	return fielddriver.Fault{Reason: models.ReasonNoData, Err: err}
+}
+
+// refused is what is wrong with a key when the server answers and refuses it;
+// nil when the error is not of the key.
+func refused(err error) error {
+	switch {
+	case redis.HasErrorPrefix(err, "WRONGTYPE"):
+		return fielddriver.ConfigFault("the key holds something else (a value is a string, or a field of a hash written key#field): %w", err)
+	case redis.IsPermissionError(err):
+		return fmt.Errorf("the gateway's user is not allowed to do this: %w", err)
+	}
+	return nil
+}
+
+func (p *protocol) explain(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("the Redis server %s: %w", p.client.Options().Addr, connconfig.Explain(err))
+}
+
+// Write writes a value and reads it back. The key keeps its expiry, and one
+// that holds something else is left as it is.
+func (p *protocol) Write(ctx context.Context, w *fielddriver.Write) (fielddriver.Written, error) {
+	if w.Release {
+		return fielddriver.Written{}, errors.New("a point is released on BACnet only")
+	}
+	a, value := p.addresses[w.Tag.ID], text(w.Value)
+	var err error
+	if a.Field != "" {
+		err = p.client.HSet(ctx, a.Key, a.Field, value).Err()
+	} else {
+		// With Get, a key that is not a string is refused and not replaced.
+		err = p.client.SetArgs(ctx, a.Key, value, redis.SetArgs{KeepTTL: true, Get: true}).Err()
+	}
+	switch {
+	case redis.HasErrorPrefix(err, "ERR syntax"):
+		return fielddriver.Written{}, fmt.Errorf("the server is older than Redis 6.2, which this write needs: %w", err)
+	case refused(err) != nil:
+		return fielddriver.Written{}, refused(err)
+	case err != nil && !errors.Is(err, redis.Nil):
+		return fielddriver.Written{}, p.explain(err)
+	}
+	var back string
+	if a.Field != "" {
+		back, err = p.client.HGet(ctx, a.Key, a.Field).Result()
+	} else {
+		back, err = p.client.Get(ctx, a.Key).Result()
+	}
+	done := fielddriver.Written{ReadErr: err}
+	if err == nil {
+		done.Read = back
+	}
+	return done, nil
+}
+
+// text is a value as the programs that use Redis write it.
+func text(v interface{}) string {
+	switch x := v.(type) {
+	case bool:
+		if x {
+			return "1"
+		}
+		return "0"
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
 }

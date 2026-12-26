@@ -482,7 +482,7 @@ func (h *ForecastHandler) Overview(c *gin.Context) {
 		JOIN sites s    ON s.id = a.site_id
 		LEFT JOIN tag_forecasts f ON f.tag_id = t.id
 		WHERE s.org_id = $1 AND t.historize = TRUE
-		  AND t.data_type IN ('INT', 'DINT', 'REAL', 'BOOL')
+		  AND t.data_type <> 'STRING'
 		  AND `+plantscope.From(c).Areas("a.id")+`
 		ORDER BY s.name, a.name, g.name, t.alias
 		LIMIT 5000`, orgID)

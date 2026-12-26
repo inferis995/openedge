@@ -13,12 +13,11 @@ export const CCP_PRESETS: Record<string, { unit: string; min?: number; max?: num
 /** Units a control point is usually measured in. */
 export const CCP_UNITS = ['°C', '°F', 'pH', '%', 'aw', 'ppm', 'min', 's', 'bar'];
 
-/** A typed number (comma or dot), null when the field is empty or not a number. */
-export function numOrNull(s: string): number | null {
-    const t = s.trim().replace(',', '.');
-    if (t === '' || t === '-') return null;
-    const v = Number(t);
-    return Number.isFinite(v) ? v : null;
+/** What is wrong with the critical limits, as an i18n key; NaN is a text that is not a number. */
+export function limitsProblem({ limit_min: min, limit_max: max }: { limit_min?: number | null; limit_max?: number | null }): string | null {
+    if (Number.isNaN(min) || Number.isNaN(max)) return 'tags.problem.bad_number';
+    if (min == null && max == null) return 'vx.ccp.need_limit';
+    return min != null && max != null && min > max ? 'vx.ccp.range_invalid' : null;
 }
 
 /** Whether a reading is within the critical limits (a value on a limit is). */
@@ -26,12 +25,4 @@ export function withinLimits(c: { limit_min?: number | null; limit_max?: number 
     if (c.limit_min != null && v < c.limit_min) return false;
     if (c.limit_max != null && v > c.limit_max) return false;
     return true;
-}
-
-/** A number typed by an operator, with a comma or a dot; null when it is none. */
-export function parseReading(s: string): number | null {
-    const t = s.trim().replace(',', '.');
-    if (t === '' || !/^[-+]?\d*\.?\d+$/.test(t)) return null;
-    const v = Number(t);
-    return Number.isFinite(v) ? v : null;
 }
