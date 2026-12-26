@@ -261,7 +261,7 @@ func (s *Scope) addBodyObjects(ctx context.Context, rule *Route, doc any, r *ref
 			}
 			_, v = splitI3X(text)
 		}
-		if id, ok := number(v); ok && id == int(int32(id)) {
+		if id, ok := number(v); ok && isColumnID(id) {
 			err = s.addObject(ctx, table, id, r)
 		}
 	}
@@ -305,7 +305,7 @@ func (s *Scope) addNamed(ctx context.Context, rule *Route, table, v string, r *r
 		}
 	}
 	id, err := addressID(v)
-	if err != nil || id == 0 || id != int(int32(id)) {
+	if err != nil || id == 0 || !isColumnID(id) {
 		return err // or the handler refuses it
 	}
 	return s.addObject(ctx, table, id, r)
@@ -593,7 +593,7 @@ func (s *Scope) Elsewhere(ctx context.Context, table string, ids ...int) (map[in
 func (s *Scope) elsewhere(ctx context.Context, table string, ids map[int]struct{}) (map[int]bool, error) {
 	list := make([]int64, 0, len(ids))
 	for id := range ids {
-		if id == int(int32(id)) {
+		if isColumnID(id) {
 			list = append(list, int64(id))
 		}
 	}

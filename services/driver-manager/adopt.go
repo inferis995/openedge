@@ -85,9 +85,26 @@ func envDrift(have, want []string) []string {
 		hv, hok := h[k]
 		wv, wok := w[k]
 		if hok != wok || hv != wv {
-			drift = append(drift, k)
+			drift = append(drift, envName(k))
 		}
 	}
 	sort.Strings(drift)
 	return drift
+}
+
+// envName is the name of a driver's variable as it is written in the log: one
+// of the names known here, so that nothing read from an environment, where the
+// passwords are, can end up there.
+func envName(k string) string {
+	for _, name := range driverEnvNames {
+		if k == name {
+			return name
+		}
+	}
+	return "another variable"
+}
+
+var driverEnvNames = []string{
+	"GATEWAY_ID", "ORG_ID", "TZ", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_MAX_OPEN_CONNS",
+	"MQTT_HOST", "MQTT_PORT", "MQTT_USERNAME", "MQTT_PASSWORD", "SPARKPLUG_ENABLED", "ENCRYPTION_KEY", "SPOOL_MAX_BYTES",
 }

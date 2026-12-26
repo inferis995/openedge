@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -186,6 +187,9 @@ func splitI3X(s string) (prefix, rest string) {
 	return "", s
 }
 
+// isColumnID reports whether a column of ids (INTEGER) can hold the number.
+func isColumnID(id int) bool { return id >= math.MinInt32 && id <= math.MaxInt32 }
+
 // number reads an id, as a JSON number or as text, in a body or in an answer.
 // It takes every way of writing it that some handler or PostgreSQL would take
 // ("0x15", "2_1", "+21"): to name too much is an error message, to name too
@@ -207,7 +211,7 @@ func number(v any) (int, bool) {
 	if n, err := strconv.Atoi(s); err == nil {
 		return n, true
 	}
-	if n, err := strconv.ParseInt(s, 0, 64); err == nil {
+	if n, err := strconv.ParseInt(s, 0, strconv.IntSize); err == nil {
 		return int(n), true
 	}
 	// 12.0 and 1.2e1 are the integer 12 to nobody but a careful reader: Go
@@ -449,7 +453,7 @@ func (s *Scope) outside(ctx context.Context, r *refs, unknown bool) (*refs, erro
 func (s *Scope) resolve(ctx context.Context, k Kind, query string, r, out *refs, unknown bool) error {
 	ids := make([]int64, 0, len(r[k]))
 	for id := range r[k] {
-		if id != int(int32(id)) { // not an id of ours: the column would refuse it
+		if !isColumnID(id) { // not an id of ours: the column would refuse it
 			if unknown {
 				out.add(k, id)
 			}
