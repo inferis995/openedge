@@ -228,7 +228,9 @@ func TestWhatTheSummarySays(t *testing.T) {
 	f.exec(`INSERT INTO tag_history (time, tag_id, value) SELECT $1::timestamptz + make_interval(secs => g), 4, 100 + g FROM generate_series(0, 50) g`, from)
 	f.exec(`INSERT INTO tags (gateway_id, code, alias, data_type, value_labels) VALUES (1, '7', 'machine', 'INT', '{"0": "Off", "2": "Fault"}')`)
 	f.exec(`INSERT INTO tag_history (time, tag_id, value) VALUES ($1, 7, 0), ($1::timestamptz + interval '30 seconds', 7, 2)`, from)
-	out, _ := f.file([]int{1, 3, 4, 7}, ExportQuery{Query: Query{Start: from, End: to, Mode: Raw}, Format: "xlsx", Labels: true})
+	f.exec(`INSERT INTO tags (gateway_id, code, alias, data_type) VALUES (1, '8', 'late', 'REAL')`)
+	f.exec(`INSERT INTO tag_history (time, tag_id, value) VALUES ($1, 8, 5)`, to.Add(-to.Sub(from)/4))
+	out, _ := f.file([]int{1, 3, 4, 7, 8}, ExportQuery{Query: Query{Start: from, End: to, Mode: Raw}, Format: "xlsx", Labels: true})
 	x, err := excelize.OpenReader(strings.NewReader(out))
 	if err != nil {
 		t.Fatal(err)
@@ -254,6 +256,7 @@ func TestWhatTheSummarySays(t *testing.T) {
 		{2, "average", "1.00"}, {2, "first", "Running"}, {2, "std. deviation", ""}, {2, "integral (unit × hours)", "0.01"},
 		{3, "increase", "50.00"},
 		{4, "average", ""}, {4, "minimum", "Off"}, {4, "maximum", "Fault"}, {4, "last", "Fault"}, {4, "increase", ""}, {4, "integral (unit × hours)", ""},
+		{4, "% time with data", "100.0"}, {5, "% time with data", "25.0"},
 	} {
 		if got := cell(c.row, c.head); got != c.want {
 			t.Errorf("%s, %s: %q, want %q", rows[c.row][0], c.head, got, c.want)

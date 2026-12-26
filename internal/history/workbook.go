@@ -202,6 +202,7 @@ func (x *xlsxFile) end() error {
 // without a reading, and when it had no usable value.
 type total struct {
 	bucket  Bucket
+	lasted  int64 // the period, up to now
 	silence int64
 	gaps    []piece
 	more    int // gaps beyond those
@@ -238,7 +239,7 @@ func (s *Store) totals(ctx context.Context, tags []*Tag, lo, hi int64) ([]total,
 		}
 		upTo := min(hi, w.now)
 		r.gap(at, upTo, most)
-		r.bucket, r.silence, r.texts = w.buckets[0], c.silence(w, upTo), w.texts.names
+		r.bucket, r.lasted, r.silence, r.texts = w.buckets[0], upTo-lo, c.silence(w, upTo), w.texts.names
 		return nil
 	})
 }
@@ -280,6 +281,9 @@ func (x *xlsxFile) totalRow(t *Tag, r *total, functions []Function) []any {
 	row := []any{t.Name, t.Path, t.Code, t.DataType, t.Unit}
 	for _, f := range functions {
 		v := f.Of(&r.bucket)
+		if f == PercentGood { // of the period, as on the screen: not only of when something was known
+			v = 100 * float64(r.bucket.GoodMs) / float64(max(r.lasted, 0))
+		}
 		switch {
 		case math.IsNaN(v) || !r.says(f, t):
 			row = append(row, nil)
@@ -311,8 +315,11 @@ func (s *Store) summary(ctx context.Context, x *xlsxFile, tags []*Tag) error {
 	functions := []Function{Count, PercentGood, Average, Min, Max, StdDev, First, Last, Delta, Increase, Integral}
 	for _, f := range functions {
 		name := q.word(string(f))
-		if f == Integral {
+		switch f {
+		case Integral:
 			name += " (" + q.word("unit_hours") + ")"
+		case PercentGood:
+			name = q.word("with_data")
 		}
 		head = append(head, name)
 	}
@@ -431,10 +438,11 @@ func (x *xlsxFile) info(sheet string, tags []*Tag, done Done) error {
 		{b("content"), content},
 		{b("tag"), len(tags)},
 		{b("rows"), done.Rows},
-		{b("readings"), done.Readings},
-		{b("made"), at(time.Now())},
-		{b("by"), q.User},
 	}
+	if q.Mode == Raw {
+		rows = append(rows, []any{b("readings"), done.Readings})
+	}
+	rows = append(rows, []any{b("made"), at(time.Now())}, []any{b("by"), q.User})
 	switch {
 	case q.Mode == Intervals:
 		rows = append(rows, []any{}, []any{q.word("empty")})

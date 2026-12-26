@@ -174,7 +174,7 @@ var words = map[string]map[string]string{
 		"opening":  "La prima riga dice quanto valeva ogni tag all'inizio del periodo. Una cella vuota è un istante in cui quel tag non ha avuto letture.",
 		"empty":    "Una cella vuota è un periodo senza valore valido.",
 		"address":  "Indirizzo", "type": "Tipo", "min_at": "Minimo il", "max_at": "Massimo il", "longest": "Silenzio più lungo (h)", "duration": "Durata (h)",
-		"unit_hours": "unità × ore", "more_gaps": "e altre %d interruzioni, che qui non sono elencate",
+		"unit_hours": "unità × ore", "with_data": "% tempo con dati", "more_gaps": "e altre %d interruzioni, che qui non sono elencate",
 	},
 	"en": {
 		"time": "Time", "offset": "UTC offset", "tag": "Tag", "path": "Location", "unit": "Unit", "value": "Value", "state": "State", "quality": "Quality",
@@ -188,7 +188,7 @@ var words = map[string]map[string]string{
 		"opening":  "The first row says what each tag was worth when the period began. An empty cell is an instant at which that tag had no reading.",
 		"empty":    "An empty cell is a time without a usable value.",
 		"address":  "Address", "type": "Type", "min_at": "Minimum at", "max_at": "Maximum at", "longest": "Longest silence (h)", "duration": "Duration (h)",
-		"unit_hours": "unit × hours", "more_gaps": "and %d more gaps that are not listed here",
+		"unit_hours": "unit × hours", "with_data": "% time with data", "more_gaps": "and %d more gaps that are not listed here",
 	},
 }
 
