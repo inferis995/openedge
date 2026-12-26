@@ -813,6 +813,8 @@ func (s *Store) Findings(ctx context.Context, org int) ([]Finding, error) {
 // DiagramAsset is an asset as the diagram draws it.
 type DiagramAsset struct {
 	ID       int64   `json:"id"`
+	SiteID   *int    `json:"site_id"`
+	AreaID   *int    `json:"area_id"`
 	Name     string  `json:"name"`
 	Role     string  `json:"role"`
 	IP       string  `json:"ip"`
@@ -860,7 +862,7 @@ func (s *Store) Diagram(ctx context.Context, org int) (*Diagram, error) {
 		if a.Lifecycle == Decommissioned {
 			continue
 		}
-		d.Assets = append(d.Assets, DiagramAsset{ID: a.ID, Name: a.Name, Role: a.Role, IP: a.IP, ZoneID: a.ZoneID, Vulns: a.Vulns + a.Suggested,
+		d.Assets = append(d.Assets, DiagramAsset{ID: a.ID, SiteID: a.SiteID, AreaID: a.AreaID, Name: a.Name, Role: a.Role, IP: a.IP, ZoneID: a.ZoneID, Vulns: a.Vulns + a.Suggested,
 			KEV: a.KEV, Exposure: a.Exposure})
 	}
 	findings, err := s.Findings(ctx, org)

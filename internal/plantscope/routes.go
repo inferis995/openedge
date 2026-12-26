@@ -215,9 +215,12 @@ var Routes = []Route{
 	{Path: "/api/nis2-registers", Access: Part, Files: true},
 	{Path: "/api/ot-assets", Access: Part, Params: id("ot_assets"),
 		Body: map[string]string{"machine_id": "assets", "cmms_asset_id": "cmms_assets", "zone_id": "ot_zones"}},
-	{Path: "/api/ot-zones", Access: Part, Params: id("ot_zones"),
-		Body: map[string]string{"asset_ids": "ot_assets", "src_zone_id": "ot_zones", "dst_zone_id": "ot_zones", "enforced_by_asset_id": "ot_assets"}},
-	{Path: "/api/ot-ids", Access: Part, Params: map[string]string{"sid": "ot_ids_sensors"}},
+	{Path: "/api/ot-assets/vulnerabilities", Access: Part, Params: map[string]string{"mid": "ot_vuln_matches"}, Refs: map[string]string{"asset_id": "ot_assets"}},
+	{Path: "/api/ot-zones", Access: Part, Params: map[string]string{"id": "ot_zones", "cid": "ot_conduits"},
+		Body: map[string]string{"asset_ids": "ot_assets", "zone_id": "ot_zones", "zone_a": "ot_zones", "zone_b": "ot_zones", "enforced_by_asset_id": "ot_assets"},
+		Refs: map[string]string{"zone_a": "ot_zones", "zone_b": "ot_zones", "src_zone_id": "ot_zones", "dst_zone_id": "ot_zones"}},
+	{Path: "/api/ot-ids", Access: Part, Params: map[string]string{"sid": "ot_ids_sensors", "did": "ot_ids_detections"},
+		Refs: map[string]string{"sensor_id": "ot_ids_sensors"}},
 	{Path: "/api/ot-risk", Access: Part},
 
 	// The whole organization, or the whole installation.

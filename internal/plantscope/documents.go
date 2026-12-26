@@ -61,9 +61,16 @@ var Documents = map[string]string{
 	"labor_operators":   `SELECT id, jsonb_build_object('area_id', area_id) FROM labor_operators WHERE id = ANY($1)`,
 	"ot_assets":         `SELECT id, jsonb_build_object('site_id', site_id, 'area_id', area_id, 'gateway_id', gateway_id) FROM ot_assets WHERE id = ANY($1)`,
 	"ot_zones":          `SELECT id, jsonb_build_object('site_id', site_id, 'area_id', area_id) FROM ot_zones WHERE id = ANY($1)`,
-	"ot_ids_sensors":    `SELECT id, jsonb_build_object('area_id', area_id, 'alarm_tag_id', alarm_tag_id) FROM ot_ids_sensors WHERE id = ANY($1)`,
-	"haccp_ccps":        `SELECT id, to_jsonb(x) FROM haccp_ccps x WHERE id = ANY($1)`,
-	"haccp_deviations":  `SELECT d.id, to_jsonb(x) FROM haccp_deviations d JOIN haccp_ccps x ON x.id = d.ccp_id WHERE d.id = ANY($1)`,
+	"ot_vuln_matches": `SELECT m.id, jsonb_build_object('site_id', a.site_id, 'area_id', a.area_id, 'gateway_id', a.gateway_id)
+		FROM ot_vuln_matches m JOIN ot_assets a ON a.id = m.asset_id WHERE m.id = ANY($1)`,
+	"ot_conduits": `SELECT x.id, jsonb_build_object('from', jsonb_build_object('site_id', a.site_id, 'area_id', a.area_id),
+		'to', jsonb_build_object('site_id', b.site_id, 'area_id', b.area_id)) FROM ot_conduits x
+		LEFT JOIN ot_zones a ON a.id = x.zone_a LEFT JOIN ot_zones b ON b.id = x.zone_b WHERE x.id = ANY($1)`,
+	"ot_ids_detections": `SELECT d.id, jsonb_build_object('area_id', s.area_id, 'alarm_tag_id', s.alarm_tag_id)
+		FROM ot_ids_detections d JOIN ot_ids_sensors s ON s.id = d.sensor_id WHERE d.id = ANY($1)`,
+	"ot_ids_sensors":   `SELECT id, jsonb_build_object('area_id', area_id, 'alarm_tag_id', alarm_tag_id) FROM ot_ids_sensors WHERE id = ANY($1)`,
+	"haccp_ccps":       `SELECT id, to_jsonb(x) FROM haccp_ccps x WHERE id = ANY($1)`,
+	"haccp_deviations": `SELECT d.id, to_jsonb(x) FROM haccp_deviations d JOIN haccp_ccps x ON x.id = d.ccp_id WHERE d.id = ANY($1)`,
 }
 
 // plantTables are the tables whose rows are things of the plant.
