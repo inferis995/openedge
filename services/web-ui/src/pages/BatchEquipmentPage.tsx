@@ -40,7 +40,7 @@ const BatchEquipmentPage = () => {
     return (
         <div className="space-y-6">
             <PageHeader title={t('batch.equipment.title')} description={t('batch.equipment.description')}
-                actions={isAdmin && <Button onClick={create}><Plus className="size-4" />{t('batch.equipment.new')}</Button>}
+                actions={isAdmin && data.length > 0 && <Button onClick={create}><Plus className="size-4" />{t('batch.equipment.new')}</Button>}
                 secondaryActions={<Button variant="outline" asChild><Link to="/batch-recipes">{t('batch.recipes.title')}</Link></Button>} />
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('batch.load_failed')}>
                 {data.length === 0 ? (

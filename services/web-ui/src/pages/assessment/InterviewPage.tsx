@@ -269,12 +269,13 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                 </div>
                 <span className="text-sm" data-testid="progress"><span className="font-semibold">{prog.done}/{prog.total}</span> <span className="text-muted-foreground max-sm:sr-only">{t('asm.iv.assessed')}</span></span>
                 <SyncState sync={sync} online={online} waiting={sync.pending + (uploadsWaiting.data ?? 0)} />
-                <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setShowList(true)}><List className="size-4" aria-hidden />{t('asm.iv.list')}</Button>
+                <Button variant="outline" size="sm" className="xl:hidden" onClick={() => setShowList(true)}><List className="size-4" aria-hidden />{t('asm.iv.list')}</Button>
             </div>
-            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
-                <QuestionList {...list} onPick={go} className="overflow-hidden rounded-lg border bg-card max-lg:hidden lg:sticky lg:top-10 lg:max-h-[max(20rem,calc(100dvh-14rem))]" />
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[19rem_minmax(0,1fr)]">
+                <QuestionList {...list} onPick={go} className="overflow-hidden rounded-lg border bg-card max-xl:hidden xl:sticky xl:top-10 xl:max-h-[max(20rem,calc(100dvh-14rem))]" />
                 <article ref={questionRef} className="min-w-0 scroll-mt-16 rounded-lg border bg-card" aria-labelledby="iv-q">
-                    <div className="space-y-5 p-4 sm:p-6">
+                    {/* The widths here are the card's own: with the menu open a tablet leaves it half the window. */}
+                    <div className="@container space-y-5 p-4 sm:p-6">
                         <div className="space-y-2">
                             <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm text-muted-foreground">
                                 <span>{tx(item.framework.domains.find((d) => d.key === item.domain)?.name, lang)}{interview.frameworks.length > 1 && `, ${splitName(item.framework.name, lang).short}`}</span>
@@ -290,12 +291,12 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
 
                         {answer?.carried && <StatusBadge tone="info">{t('asm.iv.carried')}</StatusBadge>}
                         {maturity ? (
-                            <div className="grid grid-cols-3 gap-2 md:grid-cols-7" role="radiogroup" aria-label={t('asm.iv.maturity')}>
+                            <div className="grid grid-cols-3 gap-2 @xl:grid-cols-7" role="radiogroup" aria-label={t('asm.iv.maturity')}>
                                 {LEVELS.map((m) => {
                                     const on = answer?.maturity === m && !naOn;
                                     return <Choice key={m} on={on} disabled={!writable} onPick={() => patch({ maturity: on ? -1 : m }, !on)} hint={t(`asm.iv.m${m}`)}>{m}</Choice>;
                                 })}
-                                <Choice on={naOn} disabled={!writable} onPick={() => patch({ value: naOn ? '' : 'na' }, !naOn)} hint={<Key>X</Key>} className="max-md:col-span-3">{t('asm.value.na')}</Choice>
+                                <Choice on={naOn} disabled={!writable} onPick={() => patch({ value: naOn ? '' : 'na' }, !naOn)} hint={<Key>X</Key>} className="@max-xl:col-span-3">{t('asm.value.na')}</Choice>
                             </div>
                         ) : (
                             <div className="space-y-3">
@@ -320,8 +321,8 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                             </div>
                         )}
 
-                        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 border-t pt-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                            <div className="space-y-4 text-sm xl:order-2">
+                        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 border-t pt-5 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                            <div className="space-y-4 text-sm @2xl:order-2">
                                 <Hint title={t('asm.iv.guidance')}>{tx(item.question.guidance, lang)}</Hint>
                                 <Hint title={t('asm.iv.evidence_expected')}>{tx(item.question.evidence, lang)}</Hint>
                                 <Hint title={t('asm.iv.remediation')}>{tx(item.question.remediation, lang)}</Hint>
@@ -336,21 +337,21 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                             </div>
                         </div>
                     </div>
-                    <div className="sticky -bottom-4 z-10 flex items-center gap-2 rounded-b-lg border-t bg-card px-4 py-3 *:max-lg:h-11 sm:px-6 md:-bottom-5">
-                        <Button variant="outline" onClick={() => step(-1)} disabled={pos === 0} aria-label={t('asm.iv.prev')}><ChevronLeft className="size-4" aria-hidden /><span className="hidden sm:inline">{t('asm.iv.prev')}</span></Button>
+                    <div className="@container sticky -bottom-6 z-10 rounded-b-lg border-t bg-card px-4 py-3 sm:px-6 md:-bottom-5"><div className="flex items-center gap-2 *:max-lg:h-11">
+                        <Button variant="outline" onClick={() => step(-1)} disabled={pos === 0} aria-label={t('asm.iv.prev')}><ChevronLeft className="size-4" aria-hidden /><span className="hidden @xl:inline">{t('asm.iv.prev')}</span></Button>
                         <Toggle on={!!answer?.flagged} disabled={!writable} onClick={() => patch({ flagged: !answer?.flagged })} icon={<Flag className="size-4" aria-hidden />}>{t('asm.iv.flag')}</Toggle>
                         <Toggle on={!!answer?.skipped} disabled={!writable} onClick={() => patch({ skipped: !answer?.skipped }, !answer?.skipped)} icon={<SkipForward className="size-4" aria-hidden />}>{t('asm.iv.skip')}</Toggle>
-                        <span className="flex-1 max-sm:hidden" />
-                        {hasNext && open >= 0 && <Button variant="ghost" className="hidden md:inline-flex" onClick={goOpen}>{t('asm.iv.next_open')}</Button>}
-                        {hasNext ? <Button className="max-sm:flex-1" onClick={() => step(1)}>{t('asm.iv.next')}<ChevronRight className="size-4" aria-hidden /></Button>
-                            : open >= 0 && open !== idx ? <Button className="max-sm:flex-1" onClick={goOpen}>{t('asm.iv.next_open')}</Button>
-                                : <Button className="max-sm:flex-1" asChild><Link to={`/assessments/${a.id}`}>{t('asm.iv.to_result')}</Link></Button>}
-                    </div>
+                        <span className="flex-1 @max-md:hidden" />
+                        {hasNext && open >= 0 && <Button variant="ghost" className="hidden @3xl:inline-flex" onClick={goOpen}>{t('asm.iv.next_open')}</Button>}
+                        {hasNext ? <Button className="@max-md:flex-1" onClick={() => step(1)}>{t('asm.iv.next')}<ChevronRight className="size-4" aria-hidden /></Button>
+                            : open >= 0 && open !== idx ? <Button className="@max-md:flex-1" onClick={goOpen}>{t('asm.iv.next_open')}</Button>
+                                : <Button className="@max-md:flex-1" asChild><Link to={`/assessments/${a.id}`}>{t('asm.iv.to_result')}</Link></Button>}
+                    </div></div>
                 </article>
             </div>
             {showList && (
                 <Dialog open onOpenChange={setShowList}>
-                    <DialogContent className="max-w-xl p-0! lg:hidden">
+                    <DialogContent className="max-w-xl p-0! xl:hidden">
                         <DialogHeader className="px-5 pt-5"><DialogTitle>{t('asm.iv.list')}</DialogTitle><DialogDescription>{t('asm.iv.list_help', { count: prog.total - prog.done })}</DialogDescription></DialogHeader>
                         <QuestionList {...list} onPick={(i) => { go(i); setShowList(false); }} className="max-h-[70dvh] border-t" />
                     </DialogContent>
@@ -375,7 +376,7 @@ function Choice({ on, disabled, onPick, hint, className, children }: { on: boole
 function Toggle({ on, disabled, onClick, icon, children }: { on: boolean; disabled: boolean; onClick: () => void; icon: ReactNode; children: ReactNode }) {
     return (
         <Button variant="outline" disabled={disabled} aria-pressed={on} onClick={onClick} className={cn(on && 'border-primary bg-primary/10 text-primary')}>
-            {icon}<span className="max-sm:sr-only">{children}</span></Button>
+            {icon}<span className="@max-md:sr-only">{children}</span></Button>
     );
 }
 

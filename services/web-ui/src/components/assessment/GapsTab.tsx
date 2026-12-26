@@ -89,8 +89,8 @@ export function GapsTab({ org, a, writer }: { org: number; a: Assessment; writer
                                     <Table>
                                         <TableHeader><TableRow>
                                             {writer && <TableHead className="w-10"><span className="sr-only">{t('asm.select')}</span></TableHead>}
-                                            <TableHead className="w-10 text-right">{t('asm.rank')}</TableHead><TableHead className="w-[34%]">{t('asm.gap')}</TableHead><TableHead>{t('asm.risk')}</TableHead>
-                                            <TableHead className="max-xl:hidden">{t('asm.remediation')}</TableHead><TableHead>{t('asm.horizon_label')}</TableHead><TableHead>{t('asm.action')}</TableHead>
+                                            <TableHead className="w-10 text-right">{t('asm.rank')}</TableHead><TableHead className="w-[32%]">{t('asm.gap')}</TableHead><TableHead>{t('asm.risk')}</TableHead>
+                                            <TableHead className="max-xl:hidden">{t('asm.remediation')}</TableHead><TableHead>{t('asm.horizon_label')}</TableHead><TableHead className="w-44 min-w-36">{t('asm.action')}</TableHead>
                                         </TableRow></TableHeader>
                                         <TableBody>{page.visible.map((g) => (
                                             <TableRow key={g.key} className="align-top *:align-top">

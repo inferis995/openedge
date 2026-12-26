@@ -166,7 +166,7 @@ function ParetoTab() {
     });
     const label = (b: { key: string; label: string }) =>
         b.key === 'unjustified' || b.key === 'unjustified_stop' ? t('mes.downtime.to_justify')
-            : groupBy === 'category' ? t(`mes.category.${b.key}`) : groupBy === 'loss' ? t(`mes.loss.${b.key}`, b.label) : b.label || t('mes.downtime.no_shift');
+            : groupBy === 'category' ? t(`mes.category.${b.key}`) : groupBy === 'loss' ? (b.key ? t(`mes.loss.${b.key}`, b.label) : t('vx.reasons.no_loss')) : b.label || t('mes.downtime.no_shift');
     return (
         <div className="space-y-6 pt-3">
             <Toolbar>

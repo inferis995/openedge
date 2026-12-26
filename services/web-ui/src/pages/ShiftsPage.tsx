@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dialog';
 import { confirmAction } from '@/lib/confirm';
 import { cn } from '@/lib/utils';
+import { toLocalInput } from '@/lib/mesFormat';
 import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
@@ -339,7 +340,7 @@ const AssignmentsDialog = ({ shift, onClose }: { shift: Shift | null; onClose: (
     });
 
     const [selectedUserID, setSelectedUserID] = useState<string>('');
-    const [validFrom, setValidFrom] = useState<string>(new Date().toISOString().slice(0, 10));
+    const [validFrom, setValidFrom] = useState<string>(() => toLocalInput(new Date()).slice(0, 10));
     const [validTo, setValidTo] = useState<string>('');
 
     const addMutation = useMutation({

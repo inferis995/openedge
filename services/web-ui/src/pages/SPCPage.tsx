@@ -173,7 +173,8 @@ function CharacteristicView({ c, onEdit, onDelete }: { c: Characteristic; onEdit
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1">
                     <h2 className="flex flex-wrap items-center gap-x-3 text-xl font-semibold">{c.name} {last && <State out={!!c.alarm_event_id || last.violations.length > 0} />}</h2>
-                    <p className="text-sm text-muted-foreground"><Tolerance c={c} />. {t(`mes.spc.chart.${c.chart}`)}, {t('vx.spc.per_sample', { count: c.subgroup_size })}.</p>
+                    <p className="text-sm text-muted-foreground"><Tolerance c={c} />. {t(`mes.spc.chart.${c.chart}`)}, {t('vx.spc.per_sample', { count: c.subgroup_size })}. {t(c.sampling === 'auto' ? 'mes.spc.sampling_auto' : 'mes.spc.sampling_manual')}.</p>
+                    {c.baseline_from && <p className="text-sm text-muted-foreground">{t('vx.spc.baseline_now', { from: fmtWhen(c.baseline_from), to: fmtWhen(c.baseline_to) })}</p>}
                 </div>
                 {(onEdit || onDelete) && (
                     <div className="flex gap-2">
