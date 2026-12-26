@@ -23,7 +23,7 @@ services:
 
   # ── Traefik v3 — reverse proxy + automatic TLS ──────────────────────────────
   traefik:
-    image: ${TRAEFIK_IMAGE:-traefik:v3.7.23}
+    image: ${TRAEFIK_IMAGE:-traefik:v3.8.3}
     mem_limit: ${TRAEFIK_MEM_LIMIT:-256m}
     cpus: ${TRAEFIK_CPUS:-1.0}
     pids_limit: 256
