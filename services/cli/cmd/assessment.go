@@ -20,11 +20,11 @@ import (
 // web UI (with an electronic signature when the Compliance pack asks).
 
 var (
-	asTitle, asFrameworks, asLang, asStatus, asFile, asFramework, asQuestion, asValue, asNotes, asZone, asKind, asFormat, asWhat, asEntity string
-	asZones                                                                                                                                []string
-	asSL, asMaturity, asOwner                                                                                                              int
-	asAssessment                                                                                                                           int64
-	asMinRisk                                                                                                                              float64
+	asTitle, asFrameworks, asLang, asNewLang, asStatus, asFile, asFramework, asQuestion, asValue, asNotes, asZone, asKind, asFormat, asWhat, asEntity string
+	asZones                                                                                                                                           []string
+	asSL, asMaturity, asOwner                                                                                                                         int
+	asAssessment                                                                                                                                      int64
+	asMinRisk                                                                                                                                         float64
 )
 
 var assessmentCmd = &cobra.Command{Use: "assessment", Aliases: []string{"assessments"},
@@ -78,7 +78,7 @@ var asCreateCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body := map[string]interface{}{"title": asTitle, "frameworks": strings.Split(asFrameworks, ","), "language": asLang, "sl_target": asSL}
+		body := map[string]interface{}{"title": asTitle, "frameworks": strings.Split(asFrameworks, ","), "language": asNewLang, "sl_target": asSL}
 		if len(zones) > 0 {
 			body["zones"] = zones
 		}
@@ -350,7 +350,7 @@ func init() {
 	asCreateCmd.Flags().StringVar(&asEntity, "entity", "", "acn_base: important (87 requirements) or essential (116); default the organization's NIS2 profile, else important")
 	asCreateCmd.Flags().StringArrayVar(&asZones, "zone", nil, "a zone and its target security level, name:SL (repeat)")
 	asCreateCmd.Flags().IntVar(&asSL, "sl", 2, "the SL-T of the default zone when IEC 62443 is chosen without --zone")
-	asCreateCmd.Flags().StringVar(&asLang, "lang", "it", "it or en")
+	asCreateCmd.Flags().StringVar(&asNewLang, "lang", "it", "it or en")
 	asAnswerCmd.Flags().StringVarP(&asFile, "file", "f", "", "answers: JSON or CSV (- for stdin)")
 	asAnswerCmd.Flags().StringVar(&asFramework, "framework", "", "framework key (default: the assessment's only one)")
 	asAnswerCmd.Flags().StringVar(&asQuestion, "question", "", "question id")

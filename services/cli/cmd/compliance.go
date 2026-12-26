@@ -18,9 +18,9 @@ import (
 // in the web interface, re-entering their password.
 
 var (
-	cmpOut, cmpFormat, cmpAction, cmpUser, cmpFrom, cmpTo, cmpFile, cmpRecordType, cmpRecordID, cmpMeanings, cmpTags, cmpStatus, cmpNote, cmpKind, cmpResult string
-	cmpLimit, cmpCCP                                                                                                                                         int
-	cmpRequired, cmpTwoPerson, cmpRelease                                                                                                                    bool
+	cmpOut, cmpFormat, cmpExportFormat, cmpPackFormat, cmpAction, cmpUser, cmpFrom, cmpTo, cmpFile, cmpRecordType, cmpRecordID, cmpMeanings, cmpTags, cmpStatus, cmpNote, cmpKind, cmpResult string
+	cmpLimit, cmpCCP                                                                                                                                                                         int
+	cmpRequired, cmpTwoPerson, cmpRelease                                                                                                                                                    bool
 )
 
 var complianceCmd = &cobra.Command{
@@ -120,7 +120,7 @@ var complianceExportCmd = &cobra.Command{
 		if q != "" {
 			sep = "&"
 		}
-		writeOrPrint(rawGet("/api/compliance/audit/export"+q+sep+"format="+url.QueryEscape(cmpFormat)), cmpOut)
+		writeOrPrint(rawGet("/api/compliance/audit/export"+q+sep+"format="+url.QueryEscape(cmpExportFormat)), cmpOut)
 	},
 }
 
@@ -299,7 +299,7 @@ var complianceValidationPackCmd = &cobra.Command{
 	Use:   "validation-pack",
 	Short: "The IQ/OQ documentation pack TEMPLATE (not a certification): --format md|pdf -o file",
 	Run: func(cmd *cobra.Command, args []string) {
-		f := cmpFormat
+		f := cmpPackFormat
 		if f == "" || f == "csv" || f == "jsonl" {
 			f = "md"
 		}
@@ -399,9 +399,9 @@ func init() {
 	for _, c := range []*cobra.Command{complianceExportCmd, complianceAnchorCmd, complianceSignaturesCmd, complianceArchiveDownloadCmd, complianceValidationPackCmd} {
 		c.Flags().StringVarP(&cmpOut, "output", "o", "", "Write to this file")
 	}
-	complianceExportCmd.Flags().StringVar(&cmpFormat, "format", "csv", "csv or jsonl")
+	complianceExportCmd.Flags().StringVar(&cmpExportFormat, "format", "csv", "csv or jsonl")
 	complianceSignaturesCmd.Flags().StringVar(&cmpFormat, "format", "", "csv: export")
-	complianceValidationPackCmd.Flags().StringVar(&cmpFormat, "format", "md", "md or pdf")
+	complianceValidationPackCmd.Flags().StringVar(&cmpPackFormat, "format", "md", "md or pdf")
 	complianceSignaturesCmd.Flags().StringVar(&cmpRecordType, "record-type", "", "recipe, tag_write, alarm, production_order, haccp_deviation, report, access_review…")
 	complianceSignaturesCmd.Flags().StringVar(&cmpRecordID, "record-id", "", "The record's id")
 	complianceSigActionSetCmd.Flags().BoolVar(&cmpRequired, "required", false, "The action requires a signature")
